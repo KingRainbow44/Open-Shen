@@ -105,8 +105,8 @@ pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached,
+    ActivityTriggerFailed, ActivityTriggerUpdated, ExhibitionAccumulated,
+    IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};

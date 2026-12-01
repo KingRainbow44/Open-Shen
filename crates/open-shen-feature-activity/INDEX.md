@@ -184,14 +184,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   record, `ElectroherculesBattleSettleNotify`), the detail.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
-  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.
+  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached`, `IrodoriPoetryFilled` and
+  `ExhibitionAccumulated`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id over official 3.4's exhibition tables, written only in an active
   series, the Lua write check, series refresh on an activity start and a dungeon entry,
   `ExhibitionReads`, `PendingExhibition` for writes held until a play succeeds (at most
   1000 uids), the server key writes by param and trigger (official `*WithParam`: set, set max,
   accumulable add and the unwatched reaction sum), and the `feature-activity/exhibitions` save
-  part; each landed write but the reaction sum goes to `watcher.rs`'s triggers.
+  part; each landed write but the reaction sum goes to `watcher.rs`'s triggers, and each
+  accumulable one is announced as `ExhibitionAccumulated` with the value after it.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
   every challenge row on start, today's challenge group registered through 058's
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the

@@ -65,6 +65,14 @@ pub struct IrodoriPoetryFilled {
     pub theme_id: u32,
 }
 
+/// An accumulable exhibition write landed; `accumulable` is the value after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExhibitionAccumulated {
+    pub uid: Uid,
+    pub exhibition_id: u32,
+    pub accumulable: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivityPlaySettled {
     pub uid: Uid,
@@ -82,3 +90,4 @@ impl Event for ActivityTriggerFailed {}
 impl Event for IrodoriFlowerThemeFinished {}
 impl Event for IrodoriPoetryFilled {}
 impl Event for IrodoriPoetryMinReached {}
+impl Event for ExhibitionAccumulated {}
