@@ -2382,3 +2382,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one`; resources
   `a_7_2_main_quest_row_parses_with_its_defaults` reads `activityId`. In-game check under ACC-101,
   not run.
+- [12-01-2026] The pack carries `Server/RewardOutputControl.json`, official 3.4's rows (5,882; the
+  110 with `sourceType` 0 are the activity mains' rows the entry above names), so every reward with
+  a 3.4 row is checked against its source type and counts; rewards newer than 3.4 have no row (079
+  "Item output limits"). ACC-101's Hachi check needs no pack edit now, and its Adventure Rank 2
+  check edits one row.
