@@ -61,6 +61,8 @@ pub struct MonsterScript {
     pub kill_score: u32,
     /// Official `MonsterGuestBanDrop` bits: the drops a co-op guest gets none of.
     pub guest_ban_drop: u32,
+    /// Official `is_ban_txt_drop`: neither the excel kill drop nor the HP drops fall.
+    pub ban_excel_drop: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -421,6 +423,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         tag: reader.opt("tag")?.unwrap_or_default(),
         kill_score: reader.opt("kill_score")?.unwrap_or_default(),
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
+        ban_excel_drop: reader.flag("ban_excel_drop")?,
     })
 }
 
@@ -1163,6 +1166,26 @@ gadgets = {
             .collect();
         assert_eq!(monsters, [63, 0]);
         assert_eq!(gadgets, [3, 0]);
+    }
+
+    #[test]
+    fn a_monster_reads_its_ban_excel_drop_absent_as_false() {
+        let group = load(
+            r#"
+monsters = {
+	{ config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 }, ban_excel_drop = true },
+	{ config_id = 2, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+
+        let banned: Vec<_> = group
+            .monsters
+            .iter()
+            .map(|monster| monster.ban_excel_drop)
+            .collect();
+        assert_eq!(banned, [true, false]);
     }
 
     #[test]
