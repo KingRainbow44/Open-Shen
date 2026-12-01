@@ -17,18 +17,19 @@ use open_shen_resources::{
     CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
     CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
     DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
-    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropTables, DungeonRow,
-    DungeonTables, GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType,
-    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LevelLockRow, LogicType, MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow,
-    MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType,
-    MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
-    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
-    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
-    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
-    RandomTemplateRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables,
-    WorldAreaRow, WorldAreaType,
+    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropCountLimits, DropTables,
+    DungeonRow, DungeonTables, GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction,
+    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
+    InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig, MainCoopRow,
+    MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow,
+    MapLayerRow, MaterialRow, MaterialType, MultiTable, OpenStateRow, OverlaySource,
+    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
+    QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
+    QuestGlobalVarRow, QuestTables, RandomElemRow, RandomEntranceRow, RandomQuestCond,
+    RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow, ResourcePack,
+    RewardControlRow, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
+    SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -82,6 +83,8 @@ pub(crate) const AES_KEY: &str = "00112233445566778899aabbccddeeff";
 /// `MAIN`'s reward: this much Mora.
 pub(crate) const REWARD: RewardId = RewardId(90001);
 pub(crate) const REWARD_MORA: u32 = 10;
+/// `COOP_REWARD`'s reward: `REWARD_MORA` Mora, granted once ever by its control row.
+pub(crate) const COOP_REWARD_ITEMS: RewardId = RewardId(90002);
 pub(crate) const WORD_BASE: u32 = 901101;
 pub(crate) const WORD_LINK: u32 = 901102;
 /// Unlocked by associating `WORD_BASE` with `WORD_LINK`; submitting it gives `WORD_CONCLUSION`.
@@ -420,7 +423,7 @@ pub(crate) const COOP_MIDDLE_QUEST: QuestId = QuestId(93902);
 pub(crate) const COOP_OPENING: QuestId = QuestId(93903);
 /// A rewind step of `COOP_MIDDLE` only, accepted once `COOP_MIDDLE_QUEST` runs, like 1900109.
 pub(crate) const COOP_FOLLOW: QuestId = QuestId(93904);
-/// `COOP_CHAPTER`'s, no conds, grants `REWARD`.
+/// `COOP_CHAPTER`'s, no conds, grants `COOP_REWARD_ITEMS`.
 pub(crate) const COOP_REWARD: u32 = 94001;
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
@@ -1120,7 +1123,7 @@ fn test_coop() -> CoopTables {
         id: COOP_REWARD,
         chapter_id: COOP_CHAPTER,
         reward_cond: Vec::new(),
-        reward_id: REWARD,
+        reward_id: COOP_REWARD_ITEMS,
     };
     CoopTables {
         mains: Table::from_rows("main coops", vec![main]).unwrap(),
@@ -1610,6 +1613,7 @@ fn test_pack() -> ResourcePack {
             &["9101,9102,9103"],
         ),
         limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
+        limit("CONST_VALUE_OUTPUT_CONTROL_SWITCH", &["1"]),
     ];
     let cricket = |id| MaterialRow {
         id,
@@ -1625,15 +1629,25 @@ fn test_pack() -> ResourcePack {
         item_limits: score_limit(),
         ..ItemTables::default()
     });
-    let reward = RewardRow {
-        reward_id: REWARD,
+    let reward = |reward_id| RewardRow {
+        reward_id,
         reward_item_list: vec![ItemCount {
             item: ItemId(202),
             count: REWARD_MORA,
         }],
     };
+    let once = RewardControlRow {
+        reward_id: COOP_REWARD_ITEMS,
+        count_limits: DropCountLimits {
+            history: Some(1),
+            ..DropCountLimits::default()
+        },
+        ..RewardControlRow::default()
+    };
+    let rewards = vec![reward(REWARD), reward(COOP_REWARD_ITEMS)];
     pack.set_drops(DropTables {
-        rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+        rewards: Table::from_rows("rewards", rewards).unwrap(),
+        reward_controls: Table::from_rows("reward controls", vec![once]).unwrap(),
         ..DropTables::default()
     });
     pack.set_scene(scene_tables());
