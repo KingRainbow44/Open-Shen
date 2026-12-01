@@ -10,6 +10,7 @@ pub mod consts;
 pub mod custom_gadget;
 pub mod custom_tree;
 pub mod death;
+pub mod echo_shell;
 mod elem_ball;
 pub mod env_animal;
 pub mod env_zones;
