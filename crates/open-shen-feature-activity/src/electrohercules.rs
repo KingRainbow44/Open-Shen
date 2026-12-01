@@ -9,6 +9,7 @@ use open_shen_resources::{ElectroherculesStageRow, NewActivityType};
 use open_shen_types::Retcode;
 use tracing::debug;
 
+use crate::cond_exec::{CondAction, met_actions};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -17,6 +18,7 @@ use crate::proto::ElectroherculesDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_login,
     on_daily_refresh: send_info,
     detail,
     ..ActivityKind::base(NewActivityType::ElectroherculesBattle)
@@ -77,6 +79,33 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
+/// A record whose open conds were met before their execs were known opens their stages.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<ElectroherculesDetailBin>(world, player, activity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().electrohercules;
+
+    let mut changed = false;
+    for action in met_actions(world, player, activity) {
+        let CondAction::OpenElectroherculesStage(stage_id) = action else {
+            continue;
+        };
+        if !tables.levels.contains(stage_id) || !tables.stages.contains(stage_id) {
+            continue;
+        }
+        if let Err(at) = detail.open_stages.binary_search(&stage_id) {
+            detail.open_stages.insert(at, stage_id);
+            changed = true;
+        }
+    }
+
+    if changed {
+        write_detail(world, player, activity, &detail);
+    }
+}
+
 fn is_stage_open(detail: &ElectroherculesDetailBin, stage_id: u32) -> bool {
     detail.open_stages.binary_search(&stage_id).is_ok()
 }
@@ -115,8 +144,8 @@ fn unfinished(level_id: u32) -> ElectroherculesBattleLevelInfo {
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ElectroherculesLevelRow, ElectroherculesTables, NewActivityRow, ResourcePack, Table,
-        TypeName,
+        ActivityTables, ElectroherculesLevelRow, ElectroherculesTables, NewActivityActionType,
+        NewActivityRow, ResourcePack, Table, TypeName,
     };
 
     use super::*;
@@ -127,6 +156,10 @@ mod tests {
     const GALLERY: u32 = 71_022;
 
     fn pack() -> ResourcePack {
+        pack_with(|_| {})
+    }
+
+    fn pack_with(edit: impl FnOnce(&mut ActivityTables)) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
         activities.push(NewActivityRow {
@@ -154,6 +187,7 @@ mod tests {
             )
             .unwrap(),
         };
+        edit(&mut tables);
 
         let mut pack = test_pack();
         pack.set_activity(tables);
@@ -236,5 +270,30 @@ mod tests {
         assert_eq!(level_gallery(world, 2, 2), Ok(GALLERY + 1));
         assert_eq!(level_gallery(world, 2, 3), Err(Retcode::FAIL));
         assert_eq!(level_gallery(world, 1, 2), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_record_whose_stage_open_exec_was_skipped_opens_it_on_login() {
+        let action = NewActivityActionType::ElectroherculesBattleOpenLevel;
+        let pack = pack_with(|tables| {
+            let execs = vec![cond_exec(action, 2, None), cond_exec(action, 16, None)];
+            add_day_one_cond(tables, ELECTROHERCULES, 5_173_003, execs);
+        });
+        let mut harness = Harness::open_in(ELECTROHERCULES, pack);
+        let live = listed(&harness);
+        let as_skipped_execs = |world: &mut World, player: Entity| {
+            let activity = ActivityId(ELECTROHERCULES);
+            write_detail(
+                world,
+                player,
+                activity,
+                &ElectroherculesDetailBin::default(),
+            );
+        };
+
+        harness.relog_with(as_skipped_execs);
+
+        assert_eq!(live, [(1, false, vec![16]), (2, true, vec![1, 2])]);
+        assert_eq!(listed(&harness), live);
     }
 }

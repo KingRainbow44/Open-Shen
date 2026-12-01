@@ -7,6 +7,7 @@ use open_shen_resources::{CoinCollectLevelRow, NewActivityType};
 use open_shen_types::Retcode;
 use tracing::debug;
 
+use crate::cond_exec::{CondAction, met_actions};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -15,6 +16,7 @@ use crate::proto::{CoinCollectDetailBin, CoinCollectLevelBin};
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_login,
     detail,
     ..ActivityKind::base(NewActivityType::CoinCollect)
 };
@@ -100,6 +102,32 @@ pub(crate) fn open_level(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
+/// A record whose open conds were met before their execs were known opens their levels.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<CoinCollectDetailBin>(world, player, activity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.activity().coin_collect_levels;
+
+    let mut changed = false;
+    for action in met_actions(world, player, activity) {
+        let CondAction::OpenCoinCollectLevel(level_id) = action else {
+            continue;
+        };
+        let Some(row) = rows.get(level_id) else {
+            continue;
+        };
+        let level = level_mut(&mut detail, row);
+        changed |= !level.is_level_open;
+        level.is_level_open = true;
+    }
+
+    if changed {
+        write_detail(world, player, activity, &detail);
+    }
+}
+
 /// A level the record never touched reads as `onPreStart` seeded it.
 fn level_state(
     detail: &CoinCollectDetailBin,
@@ -164,6 +192,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
+    use open_shen_resources::NewActivityActionType;
 
     use super::*;
     use crate::info::activity_info;
@@ -284,5 +313,25 @@ mod tests {
         record.content_closed = true;
         let closed = check_choose(&harness.world, harness.player, CoinCollectPlace::Free);
         assert_eq!(closed, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_record_whose_level_open_exec_was_skipped_opens_it_on_login() {
+        let mut tables = activity_tables();
+        let open_first = cond_exec(NewActivityActionType::OpenCoinCollectLevel, 1, None);
+        add_day_one_cond(&mut tables, COIN_COLLECT, 5_112_003, vec![open_first]);
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(COIN_COLLECT, pack);
+        let live = listed(&harness);
+        let as_skipped_exec = |world: &mut World, player: Entity| {
+            let activity = ActivityId(COIN_COLLECT);
+            write_detail(world, player, activity, &CoinCollectDetailBin::default());
+        };
+
+        harness.relog_with(as_skipped_exec);
+
+        assert_eq!(live, [(1, true, 3), (2, false, 0)]);
+        assert_eq!(listed(&harness), live);
     }
 }

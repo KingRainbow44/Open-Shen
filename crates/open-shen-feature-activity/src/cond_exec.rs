@@ -218,6 +218,22 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
     Ok(parsed)
 }
 
+/// The readable execs of `activity`'s met conds, for a kind catching up on execs it once skipped.
+pub(crate) fn met_actions(world: &World, player: Entity, activity: ActivityId) -> Vec<CondAction> {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return Vec::new();
+    };
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let rows = record.conds_in(CondState::Met).into_iter();
+    let rows = rows.filter_map(|cond| conds.get(cond));
+
+    let execs = rows.flat_map(|row| &row.meet_exec);
+    execs.filter_map(|exec| parse(exec).ok()).collect()
+}
+
 impl CondAction {
     /// Official `refreshAction`'s types.
     fn replays(&self) -> bool {

@@ -13,6 +13,7 @@ use open_shen_resources::{NewActivityActionType, NewActivityType, RogueStageRow}
 use open_shen_types::Retcode;
 use tracing::debug;
 
+use crate::cond_exec::{CondAction, met_actions};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -22,7 +23,7 @@ use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
-    on_login: unlock_default_runes,
+    on_login,
     on_exec,
     detail,
     ..ActivityKind::base(NewActivityType::RoguelikeDungeon)
@@ -34,6 +35,41 @@ const MAX_EQUIPPED_RUNES: usize = 3;
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     unlock_default_runes(world, player, activity);
     send_info(world, player, activity);
+}
+
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    unlock_default_runes(world, player, activity);
+    catch_up(world, player, activity);
+}
+
+/// A record whose conds were met before their execs were known opens and closes what they name.
+fn catch_up(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let stages = &data.activity().roguelike.stages;
+
+    let mut changed = false;
+    for action in met_actions(world, player, activity) {
+        match action {
+            CondAction::OpenRoguelikeStage(stage_id) if stages.contains(stage_id) => {
+                if let Err(at) = detail.open_stages.binary_search(&stage_id) {
+                    detail.open_stages.insert(at, stage_id);
+                    changed = true;
+                }
+            }
+            CondAction::Kind(NewActivityActionType::CloseRoguelikeDungeonContent) => {
+                changed |= !detail.is_content_closed;
+                detail.is_content_closed = true;
+            }
+            _ => {}
+        }
+    }
+
+    if changed {
+        write_detail(world, player, activity, &detail);
+    }
 }
 
 /// Official `execAction`'s `CLOSE_ROGUELIKE_DUNGEON_CONTENT`: its own flag, the info every time.
@@ -170,8 +206,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ActivityEntryRow, NewActivityRow, ResourcePack, RogueStageRow, RoguelikeRuneRow,
-        RoguelikeTables, Table, TypeName,
+        ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
+        RoguelikeRuneRow, RoguelikeTables, Table, TypeName,
     };
 
     use super::*;
@@ -182,6 +218,10 @@ mod tests {
     const CONTENT_DAYS: u32 = 18;
 
     fn pack() -> ResourcePack {
+        pack_with(|_| {})
+    }
+
+    fn pack_with(edit: impl FnOnce(&mut ActivityTables)) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
         activities.push(NewActivityRow {
@@ -211,6 +251,7 @@ mod tests {
             runes: Table::from_rows("runes", runes).unwrap(),
             entries: Table::from_rows("entries", vec![entry]).unwrap(),
         };
+        edit(&mut tables);
 
         let mut pack = test_pack();
         pack.set_activity(tables);
@@ -330,5 +371,32 @@ mod tests {
             ActivityId(ROGUELIKE),
             other
         ));
+    }
+
+    #[test]
+    fn a_record_whose_stage_and_close_execs_were_skipped_catches_up_on_login() {
+        let stage_two = cond_exec(NewActivityActionType::OpenRoguelikeDungeonStage, 2, None);
+        let close = kind_exec(NewActivityActionType::CloseRoguelikeDungeonContent);
+        let pack = pack_with(|tables| {
+            add_day_one_cond(tables, ROGUELIKE, 2_008_001, vec![stage_two, close]);
+        });
+        let mut harness = Harness::open_in(ROGUELIKE, pack);
+        let live = roguelike_detail(&harness);
+        let as_skipped_execs = |world: &mut World, player: Entity| {
+            let activity = ActivityId(ROGUELIKE);
+            let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap();
+            detail.open_stages.clear();
+            detail.is_content_closed = false;
+            write_detail(world, player, activity, &detail);
+        };
+
+        harness.relog_with(as_skipped_execs);
+
+        let caught_up = roguelike_detail(&harness);
+        for detail in [live, caught_up] {
+            let open: Vec<bool> = detail.stage_list.iter().map(|s| s.is_open).collect();
+            assert_eq!(open, [false, true]);
+            assert!(detail.is_content_closed);
+        }
     }
 }

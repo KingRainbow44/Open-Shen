@@ -730,19 +730,49 @@ fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondIte
     }
 }
 
-fn kind_exec(action: NewActivityActionType) -> ActivityCondExec {
+pub(crate) fn kind_exec(action: NewActivityActionType) -> ActivityCondExec {
     ActivityCondExec {
         exec_type: TypeName::Known(action),
         param: Vec::new(),
     }
 }
 
-fn cond_exec(action: NewActivityActionType, first: u32, second: Option<u32>) -> ActivityCondExec {
+pub(crate) fn cond_exec(
+    action: NewActivityActionType,
+    first: u32,
+    second: Option<u32>,
+) -> ActivityCondExec {
     let params = [Some(first), second].into_iter().flatten();
     ActivityCondExec {
         exec_type: TypeName::Known(action),
         param: params.map(|param| param.to_string()).collect(),
     }
+}
+
+/// Gives `activity` a cond met from its first day that runs `execs`.
+pub(crate) fn add_day_one_cond(
+    tables: &mut ActivityTables,
+    activity: u32,
+    cond_id: u32,
+    execs: Vec<ActivityCondExec>,
+) {
+    let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
+    let row = activities
+        .iter_mut()
+        .find(|row| row.activity_id == activity);
+    row.expect("the activity has a row")
+        .cond_group
+        .push(cond_id);
+    tables.activities = Table::from_rows("activities", activities).unwrap();
+
+    let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
+    conds.push(ActivityCondRow {
+        cond_id,
+        items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+        meet_exec: execs,
+        ..ActivityCondRow::default()
+    });
+    tables.conds = Table::from_rows("conds", conds).unwrap();
 }
 
 fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
