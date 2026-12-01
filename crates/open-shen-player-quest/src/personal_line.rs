@@ -469,6 +469,23 @@ mod tests {
     }
 
     #[test]
+    fn a_redeem_at_the_key_cap_is_refused_and_keeps_the_count() {
+        let mut harness = Harness::new();
+        open(&mut harness);
+        keys(&mut harness, 3);
+        for _ in 0..8 {
+            commission(&mut harness, true);
+        }
+
+        let redeemed = redeem(&mut harness.world, harness.player);
+
+        assert_eq!(redeemed, Err(Retcode::LEGENDARY_KEY_EXCEED_LIMIT));
+        assert_eq!(lines(&harness).finished_daily_tasks, 8);
+        let player = harness.player;
+        assert_eq!(prop(&harness.world, player, PlayerProp::LegendaryKey), 3);
+    }
+
+    #[test]
     fn a_commission_counts_nothing_while_the_lines_are_closed() {
         let mut harness = Harness::new();
 
