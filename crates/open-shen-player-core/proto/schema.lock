@@ -23,6 +23,7 @@ message AvatarBin
   field 21 mirror MirrorBin implicit
   field 22 skill_cds map<uint32,SkillCdBin> repeated
   field 23 equip_affix_cds EquipAffixCdBin repeated
+  field 24 is_focus bool implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 2 costumes uint32 repeated
