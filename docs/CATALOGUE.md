@@ -11853,8 +11853,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     group bundle 20160101 loads. Hunt boars until the script finishes the stage; the gallery
     stops, the own team comes back, the trial goes, and the next `ActivityInfoNotify` for 2016
     shows stage 1 with `is_finish` and the score as `record_value`.
-  - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt, wait out the
-    reconnect grace and log in again (a quick reconnect is a relogin and keeps them); the login's group link notifies no longer list bundle 20160101, and group 133002075
+  - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then quit the game mid-hunt,
+    wait out the reconnect grace and log in again (a quick reconnect is a relogin and keeps
+    them); the login's group link notifies no longer list bundle 20160101, and group 133002075
     is gone from scene 3 with groups 133002084 and 133002085 back in its place.
   - [ ] **In-game:** with the same entry, run `vintage hunt 1`, then teleport to a waypoint in
     scene 3 while the gallery runs; the avatar arrives as the lent traveller alone and gallery
