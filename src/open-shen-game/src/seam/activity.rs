@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::assist::{FetchFriendBriefs, on_friend_briefs};
+use open_shen_feature_activity::bartender::LockRoomScene;
 use open_shen_feature_activity::expedition_path::{SendExpeditionAssist, add_assist_record};
 use open_shen_feature_activity::graven_innocence;
 use open_shen_feature_activity::index::ActivityIndex;
@@ -32,6 +33,7 @@ use open_shen_world_gadget::reward::GeneralRewardTaken;
 use open_shen_world_group::challenge::mark::{ChallengeMarked, EventMark};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::load::block_group_script;
+use open_shen_world_scene::room_lock::set_room_locked;
 use tracing::{debug, warn};
 
 use crate::multi::{calendar, calls};
@@ -47,6 +49,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(send_expedition_assist);
     r.on_intent(send_vintage_dividend);
     r.on_intent(change_activity_ability_groups);
+    r.on_intent(lock_room_scene);
     if !has_social(r) {
         r.on_intent(no_friend_briefs);
     }
@@ -73,6 +76,16 @@ fn has_social(r: &Registrar) -> bool {
 #[cfg(not(feature = "feature-social"))]
 fn has_social(_: &Registrar) -> bool {
     false
+}
+
+/// Official answers a refused lock with -1, which the bartender only logs.
+fn lock_room_scene(world: &mut World, intent: LockRoomScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    if !set_room_locked(world, player, intent.scene_id, intent.locked) {
+        debug!("{intent:?} refused");
+    }
 }
 
 /// Without social no briefs come, so the waiting slab save or expedition start fails at once.

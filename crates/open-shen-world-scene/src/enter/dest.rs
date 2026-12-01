@@ -77,11 +77,12 @@ pub enum TransferReason {
     GalleryBack,
     VintageHunting,
     IrodoriMaster,
+    ForceQuitScene,
     FungusFighter,
 }
 
 impl TransferReason {
-    const ALL: [Self; 36] = [
+    const ALL: [Self; 37] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -117,6 +118,7 @@ impl TransferReason {
         Self::GalleryBack,
         Self::VintageHunting,
         Self::IrodoriMaster,
+        Self::ForceQuitScene,
         Self::FungusFighter,
     ];
 
@@ -157,6 +159,7 @@ impl TransferReason {
             Self::GalleryBack => EnterReason::GALLERY_BACK,
             Self::VintageHunting => EnterReason::VINTAGE_HUNTING_TRANSFER,
             Self::IrodoriMaster => EnterReason::IRODORI_MASTER_TRANSFER,
+            Self::ForceQuitScene => EnterReason::FORCE_QUIT_SCENE,
             Self::FungusFighter => EnterReason::FUNGUS_FIGHTER_TRANSFER,
         };
         reason.0 as u32

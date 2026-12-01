@@ -316,7 +316,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352 and the fleur fair dungeon mission count with FEA-281's section watchers included; the kinds left wait on 073's custom dungeons, the miracle ring widget, an activity score source and the 062 plays of the other battle pass kinds)
-- [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -500,7 +499,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (5 tests): FEA-218, FEA-330
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
-- [ ] **FEA 10.22** Open-world activities (23 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365
+- [ ] **FEA 10.22** Open-world activities (28 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365, FEA-285
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
@@ -763,6 +762,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Aster mission rewards"): FEA-285 (test)
 - [ ] server data (079 "Avatar rename mails"): ACC-175
 - [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test), GCG-65 (test)
+- [ ] server data (079 "Bartender formula unlocks", the bar room's `sceneId` from official 3.4 data): FEA-285 (test)
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Blossom day offset"): FEA-128

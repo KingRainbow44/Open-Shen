@@ -11,9 +11,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
-- `proto/save.proto`: Save parts `ScenePresenceCompBin` and `OwnedWorldCompBin` (a scene's
-  weather and climate areas and its forecasts in `SceneWeatherAreasBin`); pinned by
-  `proto/schema.lock`.
+- `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks) and
+  `OwnedWorldCompBin` (a scene's weather and climate areas and its forecasts in
+  `SceneWeatherAreasBin`); pinned by `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
   motions after a meet (`appear_extras`), `ViewHooks`.
@@ -90,7 +90,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order;
   a full entry asks the `entry_avatar_rows` hooks for each field avatar after the game time.
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason` (with official's three trans climate
-  reasons, the home scene jump, the gallery and the gallery back), `resolve` to a scene and position (a
+  reasons, the home scene jump, the gallery, the gallery back and the force quit), `resolve` to a scene and position (a
   dummy point through `SceneDummyPoints`; a dungeon's born point is its `SceneBornPoints` entry,
   as official `DungeonScene::getBornPoint`; a `Resume` whose saved scene is of the other world
   kind, as a save made in a home, goes to `prev_*`, else the main scene; a `prev_*` of the
@@ -194,6 +194,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries;
   `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
+- `src/room_lock.rs`: Official `PlayerRoomScene`'s lock: `set_room_locked` (an entered room of
+  the player's own world from anywhere, never the main scene; a guest's waits in
+  `PendingRoomLocks`) and the 1 s timer landing those, then sending a locked room's owner to the
+  main scene's last valid place, else its born point (`ForceQuitScene`).
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `SceneBornPoints`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
@@ -251,5 +255,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   its `trans_duration` kept in later notifies, dropped when the area closes),
   `weather_area_by_position`, and the `SceneAreaWeatherNotify` builder (official
   `WeatherArea::toClient`).
-- `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
+- `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene` (with its room lock),
+  `WorldRoot`,
   `set_mode`, the `WorldDataNotify` prop keys, `notify_mp_mode` and `notify_world_players`.

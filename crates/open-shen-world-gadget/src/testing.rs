@@ -84,6 +84,8 @@ pub(crate) const THUNDER_SEED: GadgetId = GadgetId(70330064);
 pub(crate) const SAKURA_CHAIN: u32 = 100002;
 /// Typed `ViewPoint`, 7.2's only viewpoint gadget; its config gives it 20 HP.
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
+/// Typed `EchoShell`, 7.2's dream conch.
+pub(crate) const ECHO_CONCH: GadgetId = GadgetId(70500033);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
@@ -397,6 +399,7 @@ fn gadget_tables() -> GadgetTables {
             ..gadget_row(THUNDER_SEED, "Gadget", "")
         },
         hp_row(VIEWPOINT, "ViewPoint", "ViewPoint"),
+        gadget_row(ECHO_CONCH, "EchoShell", ""),
         hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
         hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),

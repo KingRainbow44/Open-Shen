@@ -49,6 +49,8 @@ pub struct OwnedScene {
     pub tag_ops: Vec<SceneTagOp>,
     /// Absent until a weather or climate area of the scene changes.
     pub weather_areas: Option<WeatherAreas>,
+    /// Official `PlayerRoomScene`'s lock; only a room scene other than the main one takes it.
+    pub room_locked: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

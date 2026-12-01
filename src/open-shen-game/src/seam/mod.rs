@@ -30,6 +30,8 @@ mod crystal_link;
 mod draft;
 mod dungeon;
 mod dungeon_entry;
+#[cfg(feature = "feature-activity")]
+mod echo_shell;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod effigy_v2;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -228,6 +230,7 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+        echo_shell::register(r);
         graven_innocence::register(r);
         trial_avatar::register_reward(r);
         if r.has(open_shen_world_dungeon::PLUGIN.name) {

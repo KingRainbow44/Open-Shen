@@ -39,6 +39,8 @@ pub struct BartenderBasicRow {
     pub min_material_count: u32,
     #[serde(alias = "KKDKNNLIHIE")]
     pub max_material_count: u32,
+    /// The bar's room, an official 3.4 server column; 0 without it.
+    pub scene_id: u32,
 }
 
 impl Row for BartenderBasicRow {
@@ -419,7 +421,7 @@ mod tests {
         BartenderTables {
             basics: rows(
                 r#"[{"GAOOJODLEJO": 3, "KKDKNNLIHIE": 5, "LMBNLBGCEDA": 4,
-                    "activityId": 5062}]"#,
+                    "activityId": 5062, "sceneId": 1068}]"#,
             ),
             affixes: rows(
                 r#"[{"id": 101, "materialCount": 1, "materialId": 410004,
@@ -484,6 +486,7 @@ mod tests {
         let tables = tables();
 
         assert_eq!(tables.material_counts(), (3, 5));
+        assert_eq!(tables.basics.get(5062).map(|row| row.scene_id), Some(1068));
         assert!(tables.is_material(410_004));
         assert!(!tables.is_material(410_002));
     }

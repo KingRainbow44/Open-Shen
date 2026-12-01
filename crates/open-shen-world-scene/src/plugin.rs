@@ -35,6 +35,7 @@ use crate::movement::{
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
 use crate::players::{RTT_PERIOD, broadcast_rtt};
+use crate::room_lock::{ROOM_LOCK_PERIOD, on_room_lock_timer};
 use crate::scene::{SceneDummyPoints, SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
 use crate::time::{
@@ -135,6 +136,7 @@ fn init(world: &mut World, init: &WorldInit) {
         (STALE_CHECK_PERIOD, refresh_stale_holders),
         (TIME_SYNC_PERIOD, sync_game_time),
         (WEATHER_CHECK_PERIOD, check_weather),
+        (ROOM_LOCK_PERIOD, on_room_lock_timer),
     ] {
         let spec = TimerSpec {
             clock: Clock::Wall,

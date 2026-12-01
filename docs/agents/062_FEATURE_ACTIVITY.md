@@ -3865,9 +3865,8 @@ Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. Th
   check here, so a closed content still finishes its level.
 - Detail: every camp stage (its level, the first while closed), race level, photo and carve
   stage with its open state; `is_content_closed`.
-- Not built: photo tracking marks (they need the server-only `photoGroupVarName`), race scores
-  (no race gallery settle), carve edits and coins. The photo objects are under "Stubbed requests,
-  part 2".
+- Not built: race scores (no race gallery settle), carve edits and coins. The photo objects are
+  under "Stubbed requests, part 2", their tracking marks under "Stubbed kinds, part 7".
 - Tests: `the_execs_open_each_stage_once_and_register_its_bundle`,
   `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`,
   `a_finished_camp_level_moves_its_own_watcher_only`,
@@ -5238,15 +5237,14 @@ class cut to its stubbed request and the state that request reads; the rows leav
   `ACTIVITY_CLOSE` (the reply then echoes no id); no reward row, fewer taken shells than its
   `shellCount`, or a reward taken is `FAIL`; then `check_grant` of the row's reward
   (`ECHO_SHELL_REWARD`, limit 1602), grant, record, info. `take_shell` (official `addVoice`,
-  for the shell gadget, not built): no row is `FAIL`, a taken shell is `Ok` with nothing done,
+  for the shell gadget, part 7): no row is `FAIL`, a taken shell is `Ok` with nothing done,
   else it is recorded, counted in its summer time dungeon when the player is in one, and
   `EchoShellUpdateNotify` (403) goes out, then the info. `on_chest_opened` and
   `on_dungeon_finished` (official `onChestOpenEvent`, `onFinishDungeonEvent`): a chest in a
   summer time dungeon row, and a pass of a dungeon some shell names (`relatedDungeonID`), are
   recorded and the info sent. The detail lists every summer time dungeon row (7.2 scrambles its
   counts: `GDLGGMDMIOO` the chests, `NNDJLCLCJPD` the shells, read against official 3.4's
-  table). Not wired: the game seam does not yet call the three entry points (no shell gadget,
-  chest or dungeon hook). Not
+  table). The game seam calls the three entry points under "Stubbed kinds, part 7". Not
   built: official `initEventObserver`'s `ClimateMeterFullEvent` half (`onClimateMeterFullEvent`:
   `triggerHeroCourseTransfer`, `triggerSeaMistSurroundTransfer`).
 - Spice (`NEW_ACTIVITY_SPICE`, 2602; 5066 and 5125): `SpiceDetailBin` keeps the open stages,
@@ -5268,7 +5266,7 @@ class cut to its stubbed request and the state that request reads; the rows leav
 - Bartender (`NEW_ACTIVITY_BARTENDER`, 2502; 5062): only `onBartenderCancelOrderReq`, which
   undoes nothing: no opening bartender is `ACTIVITY_CLOSE`, a closed content `FAIL`, else 0,
   the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` is the kind's own exec (part 4: the
-  content closed, a running level settled, then the info; its room scene lock is not built).
+  content closed, a running level settled, then the info; its room scene lock is part 7).
   Not built: the formula table and order matching behind
   `BartenderGetFormulaReq` and `BartenderCompleteOrderReq` (official
   `internalGetFormulaAndAffix`, the material-to-formula map with its affix expansion,
@@ -5313,7 +5311,8 @@ assumed). Each built request leaves `stubs.rs` in its own hunk.
   `GravenInnocenceDetailBin`), `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` (061's leaf, official
   `GravenInnocencePhotoFinishWatcher`: one step when `param[0]`'s id list holds the object) is
   reported and the info resent; the detail lists every kept object. Official never sets a photo
-  stage finished, so `is_finished` stays false. The tracking marks are not built (above).
+  stage finished, so `is_finished` stays false. The tracking marks are under "Stubbed kinds,
+  part 7".
   Tests: `a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher`,
   `a_stage_takes_photos_up_to_its_object_limit`,
   `a_photo_of_an_unknown_object_or_an_unopened_stage_fails`,
@@ -5912,7 +5911,8 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   columns are official 3.4 server values the pack carries, read as optional; 1023 and 1024 have
   none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
-  level runtime (no base command id starts a level), the room's scene lock and the stat logs.
+  level runtime (no base command id starts a level) and the stat logs; the room's scene lock is
+  part 7.
   columns are official 3.4 server values the pack carries from the next pack on, read as
   optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. The level runtime
@@ -5929,9 +5929,8 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   `finish_level` take the handlers' checks first, as `start_level` does: no opening bartender
   is `ACTIVITY_CLOSE` (860), a closed content `FAIL`. `BartenderStartLevelReq`,
   `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema,
-  so no handler calls the three functions yet. Not built: the room's scene lock (open-shen has
-  no locked room scene, nor the force quit that empties one) and the stat logs (no stat log
-  sink).
+  so no handler calls the three functions yet. The room's scene lock is part 7. Not built: the
+  stat logs (no stat log sink).
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
   the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
   the owner's activity reports the reach score watcher, then keeps the day's best and sends
@@ -6053,6 +6052,102 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
   handles nowhere (no handler, no activity logic) and no reference builds; their rows stay in
   `stubs.rs`. `SumoSwitchTeamReq` stays as part 4 says. Official `openMinigame` adding the
   minigame row's `watcherIdList` is not built (FEA-279).
+
+### Stubbed kinds, part 7 (agent, FEA-285, build-first sprint)
+
+The world hooks parts 1, 2 and 4 left out, read against official 3.4 `EchoShellComp`,
+`EchoShellActivity::onChestOpenEvent` and `onFinishDungeonEvent`,
+`GravenInnocenceActivity::updatePhotoBundleTrackingMark` and `invaildGravenPhotoBundleMark`,
+`PlayerGroupLinkComp::broadcastActiveGroupLuaEvent`, `BartenderActivity::unlockRoomSceneOnStart`
+and `lockRoomSceneWhenContentClosed`, `PlayerSceneComp::lockPlayerRoomScene` and
+`unlockPlayerRoomScene`, and `PlayerRoomScene::onTimer`.
+
+```rust
+// resources excel/echo_shell.rs
+pub enum EchoShellType { SpecialEcho = 1, NormalImage = 2, SpecialImage = 3,
+    NormalInteract = 4, NormalEcho = 0 }                  // a row without one is NormalEcho
+pub struct EchoShellRow { .., pub echo_shell_type: EchoShellType, pub reminder_list: Vec<u32> }
+// world-gadget echo_shell.rs
+#[derive(Component)] pub struct EchoShell { pub voice_id: u32 }  // the script's first argument
+pub enum ShellAct { Picked, Played { shell_type: u32, reminder: u32 } }
+// InteractKind::EchoShell (INTERACT_TYPE_ECHO_SHELL), InteractEffect::EchoShell(ShellAct)
+// feature-activity echo_shell.rs
+pub struct ShellInteract { pub shell_type: EchoShellType, pub reminder: u32 }
+pub fn check_shell_interact(world: &World, player: Entity) -> Result<(), Retcode>;
+pub fn interact_shell(world: &mut World, player: Entity, shell_id: u32,
+    dungeon: Option<DungeonId>) -> Result<ShellInteract, Retcode>;
+// resources excel/graven_innocence.rs, excel/bartender.rs
+pub struct GravenInnocenceRow { pub activity_id: u32, pub photo_succ_reminder_id: u32,
+    pub photo_fail_reminder_id: u32, pub photo_group_var_name: String }
+pub struct GravenInnocencePhotoObjectRow { pub id: u32, pub group_bundle_id: u32 }
+pub struct BartenderBasicRow { .., pub scene_id: u32 }
+// feature-activity group_bundle.rs, graven_innocence.rs, bartender.rs
+pub struct ActivateGroupBundle { pub uid: Uid, pub bundle_id: u32, pub activated: bool }
+// GroupBundleReads gains hint_group_var: fn(&World, Entity, u32, &str) -> Option<i64>
+pub struct RefreshPhotoGroups { pub uid: Uid, pub bundle_id: u32 }
+pub fn invalid_photo_bundle(world: &mut World, player: Entity, bundle_id: u32);
+pub struct LockRoomScene { pub uid: Uid, pub scene_id: SceneId, pub locked: bool }
+// world-scene room_lock.rs; OwnedScene gains room_locked (save field 8)
+pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, locked: bool)
+    -> bool;
+// TransferReason::ForceQuitScene (ENTER_REASON_FORCE_QUIT_SCENE, 71)
+```
+
+- Tests: the row reads, the gadget's shell id, its owner check and both acts, the activity's
+  interact, the photo marks, the bartender's lock requests and the room lock and its expulsion
+  are unit tests; the seam's routing is an in-game check.
+- Echo shell gadget: an `EchoShell` gadget (excel type 56) without an interact row carries
+  `EchoShell` with the script's first argument (official `modifyGadgetParamByArgs`, 0 without
+  one) and shows it as `SceneGadgetInfo.shell_info`. `GadgetInteractReq` on it answers
+  `INTERACT_TYPE_ECHO_SHELL`: past the interactable check (802), a guest is refused with -1
+  (official: only the scene's owner), then the seam asks the activity on both ops (no opening
+  echo shell is 860). On a Finish a gadget outside a group is -1, then `interact_shell`: no
+  shell row is -1, no opening echo shell 860, a shell of any type but `NORMAL_INTERACT` is taken
+  (`take_shell`, official `addVoice`, counted in the player's summer time dungeon). A
+  `NORMAL_ECHO` shell then dies out of its group (`ANY_GADGET_DIE`, dead, `VISION_DIE`); any
+  other type raises `EVENT_ECHO_SHELL_INTERACT` on its group with the gadget's config id, the
+  type, the row's first reminder (0 without one) and the player's uid, and stays. Official
+  raises one more group event after a `NORMAL_ECHO` death whose type the 3.4 binary does not
+  name; it is not raised until that type is recovered.
+- Chests and passes: world-gadget's `ChestOpened` reaches the world owner's `on_chest_opened`
+  with the opener's current dungeon (official `ChestOpenEvent` to the scene's own player, its
+  `dungeon_id` from the chest's dungeon scene; a chest outside a dungeon counts nothing), and a
+  won `DungeonSettled` reaches each settled player's `on_dungeon_finished` (official
+  `FinishDungeonEvent` of a win).
+- Photo tracking marks: opening a photo stage marks its bundles once the cond's queued
+  registers have run (`MarkPhotoStage`, as lantern rite's salvage marks), a kept photo marks
+  again, and `InvaildGravenPhotoBundleMark` marks for the scene's own player with that bundle
+  invalid (its smallest object's stage). The stage's bundles are its objects' nonzero
+  `groupBundleID`s in id order. A held bundle unregisters when the stage holds its
+  `objectLimitNum` photos, or when every object of the bundle is kept. Otherwise its hint group
+  is found in the player's own main world scene, loaded there when it is not (official
+  `Scene::findGroup`): a bundle without one, or whose group is not found, is left alone; a group
+  lacking the `photoGroupVarName` variable reads 0. The first
+  bundle neither cleared (the variable nonzero, or the invalid one) nor following a target is
+  the target; every later one, and a cleared one in the player's own world, has its mark hidden
+  and is deactivated. With no target the first held bundle left is the target and
+  `EVENT_GRAVEN_PHOTO_REFRESH_GROUP` (3001) is raised with the player's uid on each of its groups
+  active in its scene. The target's mark shows and it activates. A guest's hint groups are not
+  in this world, so they read as not found. `GravenInnocencePhotoReminderNotify` has no
+  command id in either schema, so the success and fail reminders are not sent.
+  `photoGroupVarName` is an official 3.4 server column the pack lacks (079 "Group link bundle
+  server fields").
+- Bartender room lock: the kind's start unlocks the basic row's `sceneId`, and
+  `CLOSE_BARTENDER_CONTENT` locks it after the level settles, before the info. The seam runs
+  world-scene's `set_room_locked` on the player's own world from wherever it stands, as
+  official `getMyPlayerWorld` does. It refuses (official -1, logged) the main scene, a scene
+  that is not a room, a scene never entered (official has no scene object for it) and a second
+  lock; a refusal leaves the save untouched. A guest in another's world keeps the lock with its
+  presence (`PendingRoomLocks`, saved), and it lands, with the same refusals, on the next second
+  the player holds its own world. The flag is saved with the scene. Every second a locked room
+  holding its owner, not in a transfer, sends the owner to the main scene at its last valid
+  place there, else the scene's born point (official `getPlayerLocation`, then `jumpToScene`
+  with `ENTER_REASON_FORCE_QUIT_SCENE`). Official's
+  guest branch (`backMyWorld`) is not built: the bar's room 1068 is a single player scene, so no
+  guest stands in it. `sceneId` is an official 3.4 server column the pack lacks (079 "Bartender
+  formula unlocks").
+- Not built: the stat logs (log output), the climate meter half (part 1), the photo reminders
+  (no command id) and official base activity's skipped suite refresh in a locked room.
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -9103,6 +9198,10 @@ most need an operator calendar entry, set through admin:
   kind (activity 5230) sends its detail at 1700 empty, as "Card game festival detail" says; its
   watchers are stepped by feature-gcg (074). The test failed on `todo!()` first. In-game checks
   under GCG-65 and PRO-320, not run.
+- [12-01-2026] (21:18:44) FEA-285 on `feat/feature-activity-stub-hooks`: "Stubbed kinds, part 7",
+  the echo shell gadget, chest and dungeon hooks, the Graven Innocence photo tracking marks and
+  the bartender room lock. Each test failed on `todo!()` first. The photo variable and the room
+  scene wait on the next pack (079). In-game checks under FEA-285, not run.
 - [12-01-2026] GCG-65 on `fix/proto-v72-roguelike-detail-artistry-open`: the
   `GCG_AUTO_BATTLE_CARD` kind sets the detail's `is_mode_open` (7.2 1) while its schedule's mode is
   open, by the festival flag's rule ("Card game festival detail"). The test failed first. The

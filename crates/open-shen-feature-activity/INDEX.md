@@ -75,11 +75,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its room scene
-  lock): the material, story, level and develop module unlock execs in `BartenderDetailBin`, the
-  story tasks a parent quest finishes, the default and quest formula unlocks,
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity`): the material, story,
+  level and develop module unlock execs in `BartenderDetailBin`, the story tasks a parent quest
+  finishes, the default and quest formula unlocks,
   `FINISH_BARTENDER_LEVEL`, the level runtime in memory (`start_level`, `cancel_level`,
-  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, the detail, and the
+  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, `LockRoomScene` (the
+  bar's room unlocked at the start and locked at the content close), the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
   gives a picture, so the accept finds none and answers -1, echoing the sender and index.
@@ -183,6 +184,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/echo_shell.rs`: The `ECHO_SHELL` kind (official `EchoShellActivity`): `EchoShellDetailBin`'s
   taken rewards and shells, summer time dungeon chests and shells and passed dungeons;
   `take_reward` (`EchoShellTakeRewardReq`), `take_shell` with `EchoShellUpdateNotify`,
+  the shell gadget's `check_shell_interact` and `interact_shell` (`ShellInteract`),
   `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
@@ -307,17 +309,18 @@ activity records, open and per-activity conds, activity watchers and score rewar
   reduced): the four stage open execs (a camp stage or race level registers its bundle), the
   world owner's won camp challenges finishing a level (its `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL`
   watchers) and opening the next, `finish_photo` (`GravenInnocencePhotoFinishReq`: kept photo
-  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
-  Photo tracking marks, race scores, carve edits and coins are not built.
+  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), the photo tracking marks
+  (`MarkPhotoStage` after a stage opens, after each photo and from `invalid_photo_bundle`;
+  `RefreshPhotoGroups` when no bundle is left to mark), and the detail. Race scores, carve edits
+  and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `BundleTold`
-  (the notify the seam sends once a register succeeds), `GroupBundleReads` (069's held and
-  finished answers, and the relogin read), the kinds' `register` and `register_telling`, which
-  skip a bundle held or finished under the activity, and `unregister`.
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login),
-  `ShowGroupBundleMark` (069's `set_mark_shown`), `GroupBundleReads` (069's held and finished
-  answers, the relogin read, the hint group and player positions), the kinds' `register`, which
-  skips a bundle held or finished under the activity, `unregister` and `show_mark`.
+  (the notify the seam sends once a register succeeds), `ShowGroupBundleMark` (069's
+  `set_mark_shown`), `ActivateGroupBundle` (069's `activate` and `deactivate`),
+  `GroupBundleReads` (069's held and finished answers, the relogin read, the hint group and
+  player positions, the hint group's variable), the kinds' `register` and `register_telling`,
+  which skip a bundle held or finished under the activity, `unregister`, `show_mark` and
+  `activate`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),

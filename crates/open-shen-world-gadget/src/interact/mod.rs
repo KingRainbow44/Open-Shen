@@ -20,6 +20,7 @@ pub use check::{
 pub(crate) use check::{visible as visible_gadget, within_reach};
 
 use crate::chest::{self, Chest};
+use crate::echo_shell::{self, EchoShell, ShellAct};
 use crate::env_animal::EnvAnimal;
 use crate::gadget::{Gadget, Interactable, QuestGadget, leave_dead, record_left};
 use crate::gather::{self, Gather};
@@ -48,6 +49,7 @@ impl InteractOp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractKind {
     Consume,
+    EchoShell,
     Gather,
     OpenChest,
     /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
@@ -63,6 +65,7 @@ impl InteractKind {
         match self {
             Self::EnvAnimal => InteractType::NONE,
             Self::Consume => InteractType::CONSUME,
+            Self::EchoShell => InteractType::ECHO_SHELL,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
@@ -142,6 +145,8 @@ pub enum InteractEffect {
     PickUp,
     QuestGadget,
     View,
+    /// Set by the seam once the echo shell activity answers a Finish.
+    EchoShell(ShellAct),
 }
 
 #[derive(Debug)]
@@ -270,6 +275,8 @@ pub fn plan(
         plan.effect = InteractEffect::QuestGadget;
     } else if world.get::<View>(gadget).is_some() {
         plan.effect = InteractEffect::View;
+    } else if world.get::<EchoShell>(gadget).is_some() {
+        echo_shell::check(world, uid)?;
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
@@ -405,6 +412,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             leave_dead(world, gadget);
         }
         InteractEffect::View => crate::view::view(world, gadget, plan.uid),
+        InteractEffect::EchoShell(shell_act) => echo_shell::act(world, gadget, plan.uid, shell_act),
     }
     if let Some(caught) = caught {
         emit(world, caught);
@@ -454,6 +462,8 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
         InteractKind::QuestGadget
     } else if world.get::<View>(gadget).is_some() {
         InteractKind::View
+    } else if world.get::<EchoShell>(gadget).is_some() {
+        InteractKind::EchoShell
     } else {
         InteractKind::Consume
     }
