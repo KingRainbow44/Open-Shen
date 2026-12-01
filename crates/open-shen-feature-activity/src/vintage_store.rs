@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_watcher as watcher;
+use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
 use open_shen_proto::game::{
     Retcode, VintageMarketFinishStorePlayReq, VintageMarketFinishStorePlayRsp,
     VintageMarketStartStorePlayReq, VintageMarketStartStorePlayRsp,
@@ -14,7 +14,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     ActivityCondItem, VintageEventKind, VintageMarketEffect, VintageMarketTables,
-    WatcherTriggerType,
+    WatcherTriggerType, reward,
 };
 use open_shen_types::Uid;
 use tracing::{debug, warn};
@@ -25,7 +25,7 @@ use crate::info::{send_coin_info, send_info};
 use crate::proto::{
     VintageDetailBin, VintageMarketBin, VintageNpcEventBin, VintageRandomPoolBin, VintageStoreBin,
 };
-use crate::record::{read_detail, write_detail};
+use crate::record::{Activities, read_detail, write_detail};
 use crate::vintage::{self, opening_vintage};
 use crate::vintage_market::{self, COIN_A, COIN_B, COIN_C};
 use crate::vintage_store_effect::{self as effect, Buffed, Income, ReturnCoinB};
@@ -84,6 +84,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     };
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().vintage_market;
+    let coin_b = held(&detail.coins, COIN_B);
 
     let market = detail.market.get_or_insert_default();
     let first_finish = exec == VintageExec::FinishStoreContent && !market.store_content_finished;
@@ -108,6 +109,9 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     }
     write_detail(world, player, activity, &detail);
 
+    if held(&detail.coins, COIN_B) != coin_b {
+        send_coin_info(world, player, activity);
+    }
     if first_finish {
         let kind = WatcherTriggerType::VintageMarketContentFinish;
         watcher::report(world, player, kind, 0, 1);
@@ -336,7 +340,7 @@ pub(crate) fn on_start_store_play(
     let (prev_round_coin_b, prev_round_coin_c) = outcome.unwrap_or_default();
 
     VintageMarketStartStorePlayRsp {
-        store_round: req.store_round,
+        store_round: outcome.map_or(0, |_| req.store_round),
         prev_round_coin_b,
         prev_round_coin_c,
         retcode: outcome.err().unwrap_or(Retcode::SUCC).0,
@@ -482,11 +486,46 @@ fn finish_store_play(
     world.entity_mut(player).remove::<StoreSettling>();
 
     let detail = read_detail::<VintageDetailBin>(world, player, activity).unwrap_or_default();
-    rsp.round_delta_coin_c = held(&detail.coins, COIN_C).saturating_sub(prev_c);
+    let coin_c = held(&detail.coins, COIN_C).saturating_add(coin_c_owed(world, player, activity));
+    rsp.round_delta_coin_c = coin_c.saturating_sub(prev_c);
     send_info(world, player, activity);
     send_coin_info(world, player, activity);
 
     Ok(())
+}
+
+/// Coin C of the auto-grant watchers this settle finished; their grant lands after the reply.
+fn coin_c_owed(world: &World, player: Entity, activity: ActivityId) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let tables = data.activity();
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity));
+    let (Some(row), Some(record)) = (tables.activities.get(activity.0), record) else {
+        return 0;
+    };
+
+    let mut owed: u32 = 0;
+    for &id in &row.watchers {
+        let Some(config) = tables.watchers.get(id) else {
+            continue;
+        };
+        let live = WatcherId::new(WatcherKind::Activity, id);
+        let progress = watcher::progress(world, player, live);
+        let finished = progress.is_some_and(|progress| progress.status == WatcherStatus::Finished);
+        if !config.is_auto_grant || !finished || record.finished_watchers.contains(&id) {
+            continue;
+        }
+
+        let Ok(items) = reward::items(data, config.reward_id) else {
+            continue;
+        };
+        for line in items.iter().filter(|line| line.item.0 == COIN_C) {
+            owed = owed.saturating_add(line.count);
+        }
+    }
+
+    owed
 }
 
 /// Official `checkAndRewriteStoreOperationOnStrategy`: one op per open store, each strategy once.
@@ -883,7 +922,10 @@ fn held(coins: &BTreeMap<u32, u32>, coin: u32) -> u32 {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use open_shen_proto::game::ActivityCoinInfoNotify;
+    use open_shen_player_core::item::AppliedVirtual;
+    use open_shen_proto::game::{
+        ActivityCoinInfoNotify, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
+    };
     use open_shen_resources::{
         ActivityCondExec, ActivityCondRow, ActivityWatcherRow, DropTables, LogicType,
         NewActivityActionType, NewActivityCondType, ResourcePack, RewardRow, Table, TriggerConfig,
@@ -909,6 +951,10 @@ pub(crate) mod tests {
     const HELP_SKILL: u32 = 601;
     const STRATEGIES: [u32; 2] = [501, 502];
     const CONTENT_FINISH_WATCHER: u32 = 12_016_049;
+    const POPULARITY_REWARD: RewardId = RewardId(3_057_408);
+    /// An auto-grant coin A watcher paying coin C, as official 12016042 to 12016048.
+    const COIN_C_WATCHER: u32 = 12_016_042;
+    const COIN_C_REWARD: RewardId = RewardId(3_057_419);
     /// Store round past 2 inside a settle: official 2016029 with its finish exec.
     const COND_STORE_SETTLE: u32 = 2_016_029;
 
@@ -1055,7 +1101,8 @@ pub(crate) mod tests {
             .filter(|row| row.activity_id == VINTAGE)
         {
             row.cond_group.push(COND_STORE_SETTLE);
-            row.watchers.push(CONTENT_FINISH_WATCHER);
+            row.watchers
+                .extend([CONTENT_FINISH_WATCHER, COIN_C_WATCHER]);
         }
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let item = |cond_type, params: &[&str]| ActivityCondItem {
@@ -1085,24 +1132,44 @@ pub(crate) mod tests {
                 params: Default::default(),
             },
             progress: 1,
+            reward_id: POPULARITY_REWARD,
+            ..ActivityWatcherRow::default()
+        };
+        let mut coin_a_params: [Box<str>; 5] = Default::default();
+        coin_a_params[0] = "10000".into();
+        let coin_c = ActivityWatcherRow {
+            id: COIN_C_WATCHER,
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::VintageMarketCoinA),
+                params: coin_a_params,
+            },
+            progress: 1,
+            reward_id: COIN_C_REWARD,
+            is_auto_grant: true,
             ..ActivityWatcherRow::default()
         };
         let mut watchers: Vec<_> = tables.watchers.iter().cloned().collect();
-        watchers.push(finish);
+        watchers.extend([finish, coin_c]);
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
 
         let coin = |item, count| ItemCount {
             item: ItemId(item),
             count,
         };
-        let npc_reward = RewardRow {
-            reward_id: NPC_REWARD,
-            reward_item_list: vec![coin(COIN_A, 500), coin(COIN_C, 50)],
+        let reward = |reward_id, reward_item_list| RewardRow {
+            reward_id,
+            reward_item_list,
         };
+        let popularity = AppliedVirtual::VintagePopularity.item_id().0;
+        let rewards = vec![
+            reward(NPC_REWARD, vec![coin(COIN_A, 500), coin(COIN_C, 50)]),
+            reward(POPULARITY_REWARD, vec![coin(popularity, 20)]),
+            reward(COIN_C_REWARD, vec![coin(COIN_C, 100)]),
+        ];
         let mut pack = test_pack();
         pack.set_activity(tables);
         pack.set_drops(DropTables {
-            rewards: Table::from_rows("rewards", vec![npc_reward]).unwrap(),
+            rewards: Table::from_rows("rewards", rewards).unwrap(),
             ..DropTables::default()
         });
         pack
@@ -1336,7 +1403,7 @@ pub(crate) mod tests {
             )
         };
 
-        assert_eq!(start(&mut harness, 2), (2, 0, 0, Retcode::FAIL.0));
+        assert_eq!(start(&mut harness, 2), (0, 0, 0, Retcode::FAIL.0));
         assert_eq!(start(&mut harness, 1), (1, 3980, 40, 0));
         assert!(market(&harness).round_tips_viewed);
     }
@@ -1368,6 +1435,53 @@ pub(crate) mod tests {
         assert_eq!(market.env_events, BTreeMap::from([(ENV_EVENT, 3)]));
         assert_eq!(market.npc_events[&NPC_EVENT].last_round, 2);
         assert_eq!(harness.sent_of::<ActivityCoinInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn the_coin_c_delta_counts_what_the_coin_a_watchers_pay_in_the_settle() {
+        let mut harness = opened();
+        edit(&mut harness, |detail| {
+            detail.coins.insert(COIN_A, 9_000);
+            detail.coins.insert(COIN_C, 40);
+        });
+
+        let rsp = finish(&mut harness, 1, plain_ops());
+
+        assert_eq!(rsp.round_delta_coin_c, 100);
+        assert_eq!(coin(&harness, COIN_C), 140);
+        assert_eq!(market(&harness).prev_coin_c, 40);
+    }
+
+    #[test]
+    fn opening_a_store_sends_its_coin_b_once() {
+        let mut harness = Harness::open_in(VINTAGE, store_pack());
+        exec(&mut harness, VintageExec::OpenMarketContent);
+        harness.sent();
+
+        exec(&mut harness, VintageExec::OpenStore(1));
+        let opened = harness.sent_of::<ActivityCoinInfoNotify>();
+        exec(&mut harness, VintageExec::OpenStore(1));
+
+        assert_eq!(opened.len(), 1);
+        assert_eq!(opened[0].activity_coin_map[&COIN_B], 2000);
+        assert!(harness.sent_of::<ActivityCoinInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn the_content_finish_watcher_s_popularity_reward_can_be_claimed() {
+        let mut harness = opened();
+        exec(&mut harness, VintageExec::FinishStoreContent);
+        let req = ActivityTakeWatcherRewardReq {
+            activity_id: VINTAGE,
+            watcher_id: CONTENT_FINISH_WATCHER,
+            ..ActivityTakeWatcherRewardReq::default()
+        };
+
+        let rsp: ActivityTakeWatcherRewardRsp = harness.request(req.into());
+
+        let popularity = AppliedVirtual::VintagePopularity.item_id().0;
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(coin(&harness, popularity), 20);
     }
 
     #[test]
