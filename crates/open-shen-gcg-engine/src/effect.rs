@@ -1089,6 +1089,7 @@ impl Duel {
                 .into_iter()
                 .collect(),
             Target::LowestHp => self.lowest_hp(owner).into_iter().collect(),
+            Target::Previous => self.previous_character(owner).into_iter().collect(),
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
             }
@@ -5080,6 +5081,22 @@ mod tests {
 
         assert_eq!(tied, [own[0]]);
         assert_eq!(duel.targets(&catalog, &ctx, Target::LowestHp), [own[2]]);
+    }
+
+    #[test]
+    fn previous_names_the_owners_living_character_before_the_active_one() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+
+        let wrapped = duel.targets(&catalog, &ctx, Target::Previous);
+        set_hp(&mut duel, own[2], 0);
+        let skipped = duel.targets(&catalog, &ctx, Target::Previous);
+        set_hp(&mut duel, own[1], 0);
+
+        assert_eq!((wrapped, skipped), (vec![own[2]], vec![own[1]]));
+        assert_eq!(duel.targets(&catalog, &ctx, Target::Previous), []);
     }
 
     #[test]

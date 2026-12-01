@@ -1509,6 +1509,8 @@ pub enum Target {
     EventCharacterPrevious,
     /// The owner's living character with the least HP, the first of a tie.
     LowestHp,
+    /// The owner's living character before its active one, wrapping; none when it is alone.
+    Previous,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
