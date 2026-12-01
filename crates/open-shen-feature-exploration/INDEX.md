@@ -47,7 +47,8 @@ list).
   `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
-  the point's `exploreRatio`), `add_item_points`, `city_explore_percent` (sectional or pooled by
+  the point's `exploreRatio`), the unlock reward (`unlock_reward`: the point's
+  `TransPointRewardConfigData` row, else its domain entrance's `rewardDataId`), `add_item_points`, `city_explore_percent` (sectional or pooled by
   the first area's ratio), `pooled_areas_percent` and `GetAreaExplorePointReq`; every points add
   re-reads the explore percent watchers.
 - `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod`,

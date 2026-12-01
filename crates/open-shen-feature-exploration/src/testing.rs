@@ -48,10 +48,10 @@ use open_shen_resources::{
     ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
     ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
     RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TribeEntranceRow,
-    TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
-    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
+    TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig,
+    TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction,
+    WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
@@ -167,6 +167,10 @@ pub(crate) const SHRINE_OPEN_STATE: u32 = 6004;
 pub(crate) const SHRINE_UI_STATE: u32 = 6013;
 /// A waypoint of `CITY_SCENE`, the shrine row's scene.
 pub(crate) const SHRINE_POINT: u32 = 1708;
+/// A waypoint of `CITY_SCENE` whose unlock grants `WAYPOINT_GEMS`.
+pub(crate) const REWARD_POINT: u32 = 1709;
+pub(crate) const WAYPOINT_GEMS: u32 = 5;
+const WAYPOINT_REWARD: RewardId = RewardId(8124);
 /// A waypoint of `ROOM_SCENE`, unlocked as `"<point>,<scene>"`.
 pub(crate) const ROOM_POINT: u32 = 2;
 pub(crate) const ROOM_SCENE: u32 = 1159;
@@ -616,21 +620,33 @@ fn scene_tables() -> SceneTables {
         refresh_type: RefreshType::Weekly,
         time: vec![14400],
     };
-    let waypoint = |point| {
-        let config = ScenePoint {
-            kind: ScenePointKind::SceneTransPoint,
-            ..ScenePoint::default()
+    let waypoints = |ids: &[u32]| {
+        let config = |&id| {
+            let point = ScenePoint {
+                kind: ScenePointKind::SceneTransPoint,
+                ..ScenePoint::default()
+            };
+            (PointId(id), point)
         };
         ScenePoints {
-            points: BTreeMap::from([(PointId(point), config)]),
+            points: ids.iter().map(config).collect(),
         }
     };
     let points = HashMap::from([
-        (SceneId(CITY_SCENE), waypoint(SHRINE_POINT)),
-        (SceneId(ROOM_SCENE), waypoint(ROOM_POINT)),
+        (
+            SceneId(CITY_SCENE),
+            waypoints(&[SHRINE_POINT, REWARD_POINT]),
+        ),
+        (SceneId(ROOM_SCENE), waypoints(&[ROOM_POINT])),
     ]);
+    let waypoint_reward = TransPointRewardRow {
+        scene_id: SceneId(CITY_SCENE),
+        point_id: PointId(REWARD_POINT),
+        reward_id: WAYPOINT_REWARD,
+    };
     SceneTables {
         cities: Table::from_rows("cities", vec![city]).unwrap(),
+        trans_point_rewards: Table::from_rows("waypoint rewards", vec![waypoint_reward]).unwrap(),
         refresh_policies: Table::from_rows("refresh policies", vec![weekly]).unwrap(),
         world_areas: Table::from_rows("world areas", vec![area(AREA_1), area(AREA_2)]).unwrap(),
         points,
@@ -1650,6 +1666,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
             DONATION_REWARD,
             &[(TRIBE_EXP_ITEM, DONATION_EXP), (GEM, DONATION_GEMS)],
         ),
+        reward(WAYPOINT_REWARD, &[(GEM, WAYPOINT_GEMS)]),
     ];
     let link_drop = DropRow {
         id: LINK_DROP,
