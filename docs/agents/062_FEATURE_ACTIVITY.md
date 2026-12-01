@@ -5114,21 +5114,37 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, no reply command, so a refusal only logs) runs
   official `selectAvatarAndEnterInitDungeon`: own world and not in co-op, then no opening
   roguelike `ACTIVITY_CLOSE`, its closed content `ROGUELIKE_ACTIVITY_CONTENT_CLOSED`, no stage
-  row `FAIL`, a stage not open `ROGUELIKE_DUNGEON_NOT_OPEN`, any stage in combat
-  `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`, an earlier stage not passed
-  `ROGUELIKE_DUNGEON_PRE_STAGE_NOT_FINISHED`, an unfinished pre-quest
+  row `FAIL`, a stage not open `ROGUELIKE_DUNGEON_NOT_OPEN`, any other stage in combat
+  `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS` (the stage's own run resumes, below), an earlier
+  stage not passed `ROGUELIKE_DUNGEON_PRE_STAGE_NOT_FINISHED`, an unfinished pre-quest
   `ROGUELIKE_DUNGEON_PRE_QUEST_NOT_FINISHED`, then one to four formal avatars onstage and up to
   four backstage, each once, else `FAIL`. Level 1's dungeon is a weighted pick of the stage
   level's rows; none is `FAIL`. The revise monster level is official `findReviseLevel`: the
   stage's `reviseLevelId` grade at the world level (`start_world_level`, standing in for
-  official `calcWorldLevelLimit`), else its last grade, else 0. The dungeon scene keeps the run
-  as `ActivityDungeon::Roguelike`.
-- Team: on joining the level, the seam mirrors the onstage then the backstage avatars (official
-  `addMirrorAvatars`) and fields the onstage mirrors; leaving the scene recalls them. Official
-  passes `AVATAR_SNAPSHOT_TYPE_NONE`; the mirrors here take the crystal link's
-  `ROGUE_ACTIVITY` kind (agent pick).
+  official `calcWorldLevelLimit`), else its last grade; with no grow row the dungeon row's own
+  level stays and the detail shows 0. The dungeon scene keeps the run as
+  `ActivityDungeon::Roguelike`.
+- The v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields, only its command id 9347, so a
+  7.2 client's entry reads as stage 0 and is refused (`FAIL`, no stage row). Its stage and team
+  fields are client recovery (017); until then no run starts from a 7.2 client.
+- Left run (q378, banked and assumed; agent pick): official keeps a cancelled level's stage in
+  combat for `RogueResumeDungeonReq` or `RoguelikeGiveUpReq`, and neither has a 7.2 command id.
+  A 9347 for that stage resumes it instead of refusing it, as official `resumeRoguelikeDungeon`
+  does: the saved level's dungeon, or a fresh pick of the next level when it stopped between two,
+  with the run's team, coins and rune counts. A player still inside a level gets `FAIL`. The
+  rune equip and shikigami refusal holds only while the player stands inside a level of the run,
+  not for a left run's stage still in combat.
+- Team: on joining a level, the seam mirrors the onstage then the backstage avatars (official
+  `addMirrorAvatars`), reusing the run's copies, fields the onstage ones and marks the player as
+  inside a level (`InRoguelikeLevel`). The copies carry their HP and deaths from one level to the
+  next, as official `clearWhenLeaveScene` skips `recallAllAvatars` while the next level is
+  entered. Leaving for any scene that is not a level of the run, a logout
+  (`PlayerPhase::Leaving`) and the activity's settle or drop (the kind lends `ROGUE_ACTIVITY`)
+  take them back. Official passes `AVATAR_SNAPSHOT_TYPE_NONE`, the crystal link's kind here, so
+  runs take `ROGUE_ACTIVITY` (agent pick).
 - Entering a level sets the stage in combat and explored with the team and the equipped runes at
-  their `defaultUseCount` (level 1), the level, weight row and dungeon, and sends the info. With
+  their `defaultUseCount` (a fresh run; a resumed or next level keeps them), the level, weight
+  row and dungeon, and sends the info. With
   player-quest it raises `QuestTrigger::EnterRogueDungeon` (official `PostEnterRogueDungeonEvent`,
   QST-260).
 - Settle (game seam `dungeon.rs` settle chain): a cancel is official's temporary leave and keeps
@@ -5136,15 +5152,17 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   run: the settle info is filled, coin B is flushed whole and coin C up to `maxCoin`, the runtime
   is cleared, and a win passes the stage and unlocks its `unlockRuneList`.
   `EnterRogueDungeonNextLevel` (053) settles the level won once and asks the seam for the next
-  level's dungeon, which keeps the stage's return point; a passed stage just leaves.
+  level's dungeon, entered from inside the settled level through world-dungeon's `enter_from`
+  (the player leaves the old instance first; its quits lead out, not back to the level left) and
+  keeping the stage's return point; a passed stage just leaves.
 - `TriggerRoguelikeRuneReq` needs the player in the run's level; a chosen rune with uses left
   loses one, at 0 `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH`, else `FAIL`; the reply always echoes the rune
   and its uses left.
-- `UpgradeRoguelikeShikigamiReq` (official `upgradeRoguelikeShikigami`): closed content, then a
-  stage in combat (also refusing `EquipRoguelikeRuneReq`), then only the held level plus one up
-  to the group's last, with its unlock conds met (activity day, stage passed, another
-  shikigami's level), paid in coin B from the detail (`ROGUELIKE_COIN_B_NOT_ENOUGH`) or any other
-  item through the item store.
+- `UpgradeRoguelikeShikigamiReq` (official `upgradeRoguelikeShikigami`): closed content, then the
+  player inside a level (also refusing `EquipRoguelikeRuneReq`; q378 above), then only the held
+  level plus one up to the group's last, with its unlock conds met (activity day, stage passed,
+  another shikigami's level), paid in coin B from the detail (`ROGUELIKE_COIN_B_NOT_ENOUGH`) or any
+  other item through the item store.
 - The detail adds each stage's records, revise monster level and, in combat, its level, rune
   counts and team (the mirrors' life state), and the shikigami list.
 - Rogue diary (`rogue_diary.rs`, `NEW_ACTIVITY_ROGUE_DIARY`, 2704): `OPEN_ROGUE_DIARY_STAGE`
@@ -5157,15 +5175,19 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   stages, the progress and its cards before the dungeon is entered.
 - Not built: the cell runtime (cells, card draws and refreshes, curses, traps, the spring and with
   it `RogueSwitchAvatarReq`, the coins cells pay, and the cell script calls of 053),
-  `RoguelikeGiveUpReq`, `RogueResumeDungeonReq` and a stage's first pass reward; the diary dungeon
+  `RoguelikeGiveUpReq`, `RogueResumeDungeonReq` (the 9347 resume stands in) and a stage's first
+  pass reward; the diary dungeon
   runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, card draws, tiredness and
   `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data.
 - Tests: resources `a_stage_and_a_rune_read_their_7_2_run_columns`,
   `the_weights_list_a_stage_levels_rows_and_none_for_another_level`,
   `a_shikigami_group_reads_its_levels_costs_and_unlock_conds`,
   `a_diary_stages_first_dungeon_is_the_head_of_its_difficultys_list`; feature-activity
-  `roguelike_run.rs` (8), `roguelike.rs` (3) and `rogue_diary.rs` (5); script-feature-activity
-  `enter_rogue_dungeon_next_level_settles_a_runs_level_won_once`. The entry, team, settle,
+  `roguelike_run.rs` (10), `roguelike.rs` (4) and `rogue_diary.rs` (5); script-feature-activity
+  `enter_rogue_dungeon_next_level_settles_a_runs_level_won_once`; game seam `roguelike.rs`
+  `a_won_level_hands_over_to_the_next_from_inside_it_with_the_same_copies`,
+  `leaving_the_run_by_its_way_out_takes_back_the_copies` and
+  `a_logout_inside_a_level_saves_no_copies`. The entry, team, settle,
   requests and quest trigger are in-game checks under FEA-283 and QST-260.
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
@@ -8050,3 +8072,9 @@ most need an operator calendar entry, set through admin:
   the rogue diary kind with its start, each piece its own commit. The three requests with no 7.2
   command id are built on the assumed answer (q368). Each test failed on `todo!()` first. The
   cell runtime and the diary dungeon runtime are not built. In-game checks under FEA-283, not run.
+- [11-30-2026] Review fixes on the same branch: the next level entered through `enter_from` from
+  inside the settled one, the run's copies kept across levels and taken back on a logout and by
+  the activity's settle, the left run resumed by 9347 and the rune and shikigami refusal only
+  inside a level (q378, agent pick), no revise level without a grow row, and the 9347 fields'
+  client recovery recorded. Each new test failed before its fix. In-game checks under FEA-283
+  and QST-260, not run.

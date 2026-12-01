@@ -3098,8 +3098,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] plan 062 (FEA-283): official 3.4 data holds the run's columns, one dungeon per
   stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). Resources
   reads them from the optional `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
-  `dungeonId`, `weight`), which the next pack carries; without it a stage start is refused. The
-  card pools, curse pool and gadget counts wait on the cell runtime, not built.
+  `dungeonId`, `weight`), which no pack carries yet (the next pack will); without it a stage
+  start is refused. The card pools, curse pool and gadget counts wait on the cell runtime, not
+  built.
 
 ### Hide and seek skill gallery indexes
 
