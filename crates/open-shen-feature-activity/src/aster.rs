@@ -381,6 +381,7 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
+/// Official `is_content_closed_`, which the base login reads before its groups and watchers.
 fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let detail = read_detail::<AsterDetailBin>(world, player, activity);
     detail.is_some_and(|detail| detail.is_content_closed)
@@ -987,6 +988,8 @@ mod tests {
     const STAGE_TWO_WATCHER: u32 = 12_001_103;
     /// The mid phase's one watcher, which the special reward needs.
     const MID_WATCHER: u32 = 12_001_201;
+    /// Listed on the Aster's own row, so the base adds it at the start and each login.
+    const ROW_WATCHER: u32 = 12_001_301;
 
     fn pack() -> ResourcePack {
         pack_with(vec![1011, 1012])
@@ -999,6 +1002,7 @@ mod tests {
         activities.push(NewActivityRow {
             activity_id: ASTER,
             activity_type: TypeName::Known(NewActivityType::Aster),
+            watchers: vec![ROW_WATCHER],
             ..NewActivityRow::default()
         });
         tables.activities = Table::from_rows("activities", activities).unwrap();
@@ -1033,6 +1037,7 @@ mod tests {
         for id in little_watchers.into_iter().chain([MID_WATCHER]) {
             watchers.push(watcher_row(id, "", false));
         }
+        watchers.push(watcher_row(ROW_WATCHER, "7", false));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         let mut ability_groups: Vec<_> = tables.ability_groups.iter().cloned().collect();
         ability_groups.push(ActivityAbilityGroupRow {
@@ -1364,6 +1369,18 @@ mod tests {
         let caught = harness.caught().ability_groups.iter();
         let changes: Vec<_> = caught.map(|intent| intent.change).collect();
         assert_eq!(changes, [AbilityGroupChange::Attach]);
+    }
+
+    #[test]
+    fn a_login_after_the_content_closed_adds_back_no_row_watchers() {
+        let mut harness = Harness::open_in(ASTER, pack());
+        let id = WatcherId::new(WatcherKind::Activity, ROW_WATCHER);
+        assert!(watcher::progress(&harness.world, harness.player, id).is_some());
+
+        exec(&mut harness, AsterExec::CloseContent);
+        harness.relog();
+
+        assert!(watcher::progress(&harness.world, harness.player, id).is_none());
     }
 
     #[test]

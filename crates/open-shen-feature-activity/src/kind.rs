@@ -27,7 +27,7 @@ pub struct ActivityKind {
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Official `onLogin` of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
-    /// Official `is_content_closed_` of the kind's detail; a login then adds no ability groups.
+    /// Official `is_content_closed_` of the kind's detail; a login then adds no groups or watchers.
     pub content_closed: fn(&World, Entity, ActivityId) -> bool,
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
