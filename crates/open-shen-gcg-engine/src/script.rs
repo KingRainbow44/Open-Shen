@@ -1120,6 +1120,8 @@ pub enum Condition {
     CurCardIsThis,
     /// The `Discard` event's card was tuned, not discarded by an effect.
     Tuned,
+    /// The `Discard` event's card left the hand, by an effect or a tune, not the deck's top.
+    FromHand,
     /// The event is its side's own action: no effect switched or played a card for it.
     PlayerAction,
     /// The mark a `Marked` event's card gained is one of these.
@@ -1375,6 +1377,7 @@ impl Condition {
             | Self::CurCardIs { .. }
             | Self::CurCardIsThis
             | Self::Tuned
+            | Self::FromHand
             | Self::PlayerAction
             | Self::MarkIn { .. }
             | Self::CurCardPlayedBefore

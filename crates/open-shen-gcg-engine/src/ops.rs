@@ -1091,6 +1091,7 @@ impl Duel {
         });
         let discarded = Event {
             card: Some(card),
+            left: Some(Zone::Hand),
             ..Event::at(TriggerPoint::Discard, who)
         };
         let priority = self.dice_priority(who);

@@ -395,6 +395,7 @@ impl Duel {
                     card: Some(top),
                     skill: Some(ctx.skill),
                     amount: Some(u32::try_from(dice).unwrap_or(u32::MAX)),
+                    left: Some(Zone::Deck),
                     ..Event::at(TriggerPoint::Discard, whose)
                 };
                 let heard = ScriptCtx {
@@ -1420,6 +1421,7 @@ impl Duel {
         Action::Fire(Event {
             card: Some(card),
             skill: Some(skill),
+            left: Some(Zone::Hand),
             ..Event::at(TriggerPoint::Discard, owner)
         })
     }
@@ -6913,6 +6915,36 @@ mod tests {
         duel.apply(&catalog, Controller::A, tune, T0).unwrap();
 
         assert_eq!(token(&duel, counter, STAT), Some(1));
+    }
+
+    #[test]
+    fn from_hand_hears_hand_discards_and_tunes_but_not_a_deck_top_discard() {
+        let catalog = status(
+            r#""triggers": [{"point": "Discard", "when": {"type": "FromHand"},
+                "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let a = duel.active(Controller::A).unwrap();
+        let counter = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardDeckTop"}"#),
+        );
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardHand", "random": 1}"#),
+        );
+        let card = duel.field(Controller::A).hand[0];
+        let tune = Operation::Tune { card, die: 0 };
+        duel.apply(&catalog, Controller::A, tune, T0).unwrap();
+
+        assert_eq!(token(&duel, counter, STAT), Some(2));
     }
 
     #[test]

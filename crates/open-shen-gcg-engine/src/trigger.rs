@@ -52,6 +52,8 @@ pub(crate) struct Event {
     pub(crate) decreased_by: Vec<CardGuid>,
     /// The skill whose effect switched or played a card for the side, not its own action.
     pub(crate) effect: Option<SkillId>,
+    /// The zone a `Discard` event's card left.
+    pub(crate) left: Option<Zone>,
 }
 
 impl Event {
@@ -74,6 +76,7 @@ impl Event {
             mark: None,
             decreased_by: Vec::new(),
             effect: None,
+            left: None,
         }
     }
 }
@@ -587,6 +590,7 @@ impl Duel {
                 .is_some_and(|guid| self.cards[&guid].id == *card),
             Condition::Tuned => event
                 .is_some_and(|event| event.point == TriggerPoint::Discard && event.skill.is_none()),
+            Condition::FromHand => event.is_some_and(|event| event.left == Some(Zone::Hand)),
             Condition::PlayerAction => event.is_some_and(|event| event.effect.is_none()),
             Condition::CurCardIsThis => event.is_some_and(|event| event.card == Some(ctx.this)),
             Condition::MarkIn { marks } => event
