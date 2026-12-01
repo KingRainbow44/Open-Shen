@@ -195,6 +195,20 @@ pub struct DungeonRosterPool {
     pub dungeon_list: Vec<DungeonId>,
 }
 
+/// An element trial dungeon; the server reads no column past its id.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonElementChallengeRow {
+    pub dungeon_id: DungeonId,
+}
+
+impl Row for DungeonElementChallengeRow {
+    type Key = DungeonId;
+    fn key(&self) -> DungeonId {
+        self.dungeon_id
+    }
+}
+
 /// A daily domain's dungeons by weekday, keyed by the ids an entrance's `dungeonRandomList` names.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

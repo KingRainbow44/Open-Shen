@@ -79,7 +79,7 @@ pub use binout::level_entity::LevelEntity;
 pub use binout::quest::{QuestShowType, SubQuestRow};
 pub use binout::scene_npc_born::NpcBornGroups;
 pub use binout::scene_point::{
-    FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType,
+    FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType, dungeon_entrances,
 };
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{
@@ -177,8 +177,9 @@ pub use excel::delivery::{
     DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow,
 };
 pub use excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryCond, DungeonEntryRow, DungeonPassCond,
-    DungeonPassRow, DungeonRosterPool, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryCond,
+    DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool, DungeonRosterRow,
+    DungeonRow, DungeonSerialRow,
 };
 pub use excel::echo_shell::{
     EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables,
