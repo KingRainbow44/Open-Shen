@@ -1133,7 +1133,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - [x] `DUNGEON_OPEN_STATUE`, `FINISH_DAILY_DUNGEON` and `FINISH_WEEKLY_DUNGEON`, as designed
     in Progress (11-28 09:10:00); tests first (QST-289).
   - [x] `ENTER_ROGUE_DUNGEON` (QST-260): the game seam raises it on each roguelike level entry
-    of 062's runs (FEA-283); the next pack carries `Server/RoguelikeDungeonWeight.json`.
+    of 062's runs (FEA-283); the pack carries `Server/RoguelikeDungeonWeight.json`.
   - [x] Exec `OPEN_BORED`: the saved bored play switch, as official (Progress 11-30 12:15:34); the
     bored play it enables has no plan.
 - [x] Record the in-game items; full gate. Recorded under the QST features of
@@ -3471,5 +3471,5 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     recovery blocker on the trial flag and the tag table.
 - [12-01-2026] (01:12:04) `ENTER_ROGUE_DUNGEON` (docs, `docs/tick-audit-3`):
   ticked, as the game seam raises it on each roguelike level entry of 062's runs (FEA-283) and
-  the next pack carries `Server/RoguelikeDungeonWeight.json`. QST-286's in-game check now waits
+  the pack carries `Server/RoguelikeDungeonWeight.json`. QST-286's in-game check now waits
   only on the 7.2 fields of `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, client recovery).
