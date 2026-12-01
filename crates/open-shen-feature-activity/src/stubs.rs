@@ -67,6 +67,7 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
+    // The game seam answers it only with world-dungeon; this covers the builds without.
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
     SeaLampTakeContributionRewardReq => SeaLampTakeContributionRewardRsp,
@@ -100,8 +101,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last twenty-one are the game seam's: dungeon starts, plays, the arena, rewards, picks.
-    const HANDLED: [&str; 59] = [
+    /// The last twenty-two are the game seam's: dungeon starts, plays, the arena, rewards, picks.
+    const HANDLED: [&str; 60] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -161,6 +162,7 @@ mod tests {
         "StartBuoyantCombatGalleryReq",
         "TriggerRoguelikeRuneReq",
         "SelectAsterMidDifficultyReq",
+        "RogueSwitchAvatarReq",
     ];
 
     /// Names of the schema's messages that carry a command id.
