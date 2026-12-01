@@ -556,7 +556,6 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
-- [ ] client recovery (059 open question "UNREGISTER_DYNAMIC_GROUP third param": what the third param names): QST-71
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345 (test), WLD-388 (test)
 - [ ] client recovery (the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (the 7.2 numbers only the single-file export gives: `GCGSettleNotify` 188 and its fields, not sent until checked, and `GCGPlayerField` 623): GCG-103 (test), PRO-319 (test)
@@ -825,7 +824,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Parent quest video keys", the six mains' `aesKey`): QST-28 (test), PLT-266
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364
-- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test)
+- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
 - [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)

@@ -8353,8 +8353,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
-  - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses is ignored / what it names is open (059 open question)
-  - blocked: client recovery (059 open question "UNREGISTER_DYNAMIC_GROUP third param": what the third param names, read from the 7.2 client)
+  - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses, a `QuestPlaceConfigData` place (059 open question, 12-01), is ignored / what the out-of-range unregister does with the place
+  - blocked: server data (079 "Post-3.4 quest, talk and watcher server types": what the out-of-range unregister does with its quest place)
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
