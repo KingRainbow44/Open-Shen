@@ -8887,6 +8887,7 @@ fn the_gcg81_slice_four_is_playable() {
         STORED_KNOWLEDGE,
         EMPEROR[0],
         MOLTEN_MAIL,
+        OVERLOAD_BLESSING,
     ];
 
     let unplayable: Vec<u32> = cards
