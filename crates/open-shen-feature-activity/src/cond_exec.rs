@@ -14,6 +14,7 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::MAIN_WORLD_SCENE;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gear;
@@ -30,9 +31,6 @@ use crate::spice;
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
-
-/// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
-const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// One parsed `NewActivityExec` the base runs.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -17,9 +17,10 @@ use open_shen_protobuf::Message;
 use open_shen_resources::{
     ExpeditionChallengeRow, NewActivityType, ResourcePack, TypeName, reward,
 };
-use open_shen_types::{GroupId, ItemLimitType, SceneId, UnixMillis};
+use open_shen_types::{GroupId, ItemLimitType, UnixMillis};
 use tracing::{debug, warn};
 
+use crate::MAIN_WORLD_SCENE;
 use crate::expedition_path;
 use crate::ids::ActivityId;
 use crate::info::activity_info;
@@ -37,8 +38,6 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::Expedition)
 };
 
-/// Official `getMainWorldScene`: every challenge group registers in the big world.
-const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 const HOUR_MS: u64 = 3_600_000;
 const HOURS_PER_DAY: u32 = 24;
 const CONTENT_DURATION: &str = "CONST_VALUE_ACTIVITY_EXPEDITION_CONTENT_DURATION";
@@ -311,7 +310,7 @@ fn challenge_entry(detail: &mut ExpeditionDetailBin, id: u32) -> &mut Expedition
     &mut detail.challenges[at]
 }
 
-/// Official `registerGroups` with revise level 0, the group's saved suite kept.
+/// Official `registerGroups` in the big world (`getMainWorldScene`), revise level 0, suite kept.
 fn register(world: &mut World, player: Entity, group: GroupId) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;

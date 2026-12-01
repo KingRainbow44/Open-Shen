@@ -17,6 +17,7 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, Retcode, SceneId};
 use tracing::debug;
 
+use crate::MAIN_WORLD_SCENE;
 use crate::dungeon_context::opening_of_type;
 use crate::group_bundle;
 use crate::ids::ActivityId;
@@ -24,9 +25,6 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{GravenCampStageBin, GravenInnocenceDetailBin, GravenPhotoObjectBin};
 use crate::record::{Activities, read_detail, write_detail};
-
-/// Official `getDefaultWorldMainSceneId`: a photo is taken only in the big world.
-const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
@@ -98,7 +96,7 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
     send_info(world, player, activity);
 }
 
-/// Official `finishPhoto`; `scene` is the player's current scene, `None` when it has none.
+/// Official `finishPhoto`, big world only; `scene` is the player's current one, `None` if none.
 pub fn finish_photo(
     world: &mut World,
     player: Entity,

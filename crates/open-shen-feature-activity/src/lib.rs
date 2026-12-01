@@ -85,6 +85,7 @@ use open_shen_player_quest::event::{
     TalkFinished,
 };
 use open_shen_proto::Command;
+use open_shen_types::SceneId;
 
 pub use calendar::{
     ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
@@ -127,6 +128,9 @@ pub const PLUGIN: Plugin = Plugin {
     api: 1,
     build,
 };
+
+/// Official `getDefaultWorldMainSceneId`, the big world.
+pub(crate) const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// The game's burst rank; a test pins it to its table.
 const RANK_ACTIVITY: LoginRank = LoginRank(2300);
