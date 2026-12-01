@@ -338,7 +338,7 @@ pub use excel::region_search::{
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reunion::{
     ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionScheduleRow,
-    ReunionSignInRow, ReunionTables, ReunionWatcherRow,
+    ReunionSignInRow, ReunionTables, ReunionV2ScheduleRow, ReunionV2WatcherRow, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
 pub use excel::rogue_diary::{
