@@ -693,6 +693,10 @@ Design (agent, from the above; built 12-01-2026):
   character, `Effect_ABC_DamageAll_<Element>` to every opposing character (`SkillRun::Attack`).
 - Elemental Mastery is the side's: the sum over its cards in play of `ABC_ELEMENT_MASTERY_ADD`
   less `_DOWN`, live or row as for ATK, floored at 0; `Value::Mastery` reads the reacting side's.
+- Elemental Mastery shown: the battle start and every automatic turn after it, beside the ATK
+  writes, send each side whose EM differs from the last value sent its new EM
+  (`Msg::ElementMasteryChange`, `GCGMsgElementMasteryChange`, 7.2 `GCGMessage` 1884, one per
+  side); a side never sent one counts as 0.
 - Discover refresh (037): each side starts with `discover_refreshes`; multi grants
   `ARTISTRY_DISCOVER_REFRESHES` (1, agent) until the overall row's column is recovered.
 
@@ -702,7 +706,8 @@ the 500 action cap and its draw; Frostbite's ATK down per stack; one refresh per
 automatic switch-in is a real switch (`AfterSwitch` fires and the character counts as switched
 in, so "after you switch" effects trigger on most turns); the battle never ends a round, so
 round-end effects (Perpetual Burn's halving, `ROUND_COUNT` durations) never run and round uses
-clear only at battle entry; with both a Heated Battle Mode and an Automatic Artistry schedule open
+clear only at battle entry; EM is sent where ATK is written, so a change inside a turn shows
+after it, and a 0 is never sent first; with both a Heated Battle Mode and an Automatic Artistry schedule open
 and naming the same match (116), the Heated Battle Mode one plays.
 
 Not built: playing cards in the preparation (the mode's cards have no scripts in the pack, 079
@@ -714,8 +719,9 @@ players' own decks and no seated character carries the ABC rows' ATK.
 
 Also not built:
 
-- `GCGMsgElementMasteryChange` (7.2 `GCGMessage` case 1884): the base schema has no such message,
-  so the side's EM is never sent; adding it is a protocol schema change.
+- The Automatic Artistry settle detail, `GCGSettleNotify`'s `auto_battle_card_activity_settle`
+  (7.2 1843): only the single-file export gives it, a class of two obfuscated uint32 fields at 1
+  and 3, so it is not added and the settle carries none (009 Tasks, client recovery).
 - Statuses that keep their bonus in `GCG_TOKEN_ABC_ATK` itself (136 "ATK Increase", 502201,
   503107) add nothing, and 152 "ATK Bonus" (`ABC_ATK_BASE`, no `LIFE`) counts once whatever its
   stacks: `attack_of` reads only `ABC_ATK_BASE`, `_ADD` and `_DOWN`. No script creates them yet;
@@ -734,8 +740,8 @@ Also not built:
 
 Tests: the preparation's reorder and its refusals, both passes starting the battle, the left to
 right turns and the Burst choice, the switch-in, the defeat replacement, the action cap, ATK
-with equipment and Frostbite, the ABC damage skills, the side's EM, and the setup bin's new
-fields. What the client shows of each is an in-game check (GCG-65, GCG-30).
+with equipment and Frostbite, the ABC damage skills, the side's EM and its message, and the setup
+bin's new fields. What the client shows of each is an in-game check (GCG-65, GCG-30).
 
 ### Script vocabulary (stage 2)
 
@@ -4101,3 +4107,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   The client data holds no lineup, so the ATK and Frostbite checks wait on 079 "Automatic
   Artistry runs"; the EM message, the ATK statuses and 5230's watchers are listed as not built.
   Tests seen failing first. In-game checks under GCG-65 and GCG-30, not run.
+- [12-01-2026] GCG-65 on `feat/gcg-engine-artistry-mastery-settle`: the battle start and each
+  automatic turn send every side whose Elemental Mastery moved its new value
+  (`Msg::ElementMasteryChange`, multi's `element_mastery_change`, 7.2 1884). The Automatic
+  Artistry settle detail (7.2 1843) is not added: only the single-file export gives it, so it is
+  a client recovery item (009 Tasks). Tests seen failing first. In-game checks under GCG-65, not
+  run.

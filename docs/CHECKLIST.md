@@ -619,8 +619,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
 
-- [ ] client recovery (activity 5230's detail is the unmapped oneof 1700, and what the `ABC` page sends to start): GCG-65 (test)
+- [ ] client recovery (activity 5230's detail is the unmapped oneof 1700, and what the `ABC` page sends to start): GCG-65 (test), PRO-319 (test)
 - [ ] client recovery (the Automatic Artistry battle's guesses: its phase changes between automatic turns, the skill pick, the action cap): GCG-65 (test)
+- [ ] client recovery (when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
+- [ ] client recovery (`GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, only the single-file export gives it; the settle carries none): GCG-65 (test)
 - [ ] client recovery (Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
 - [ ] client recovery (which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
 - [ ] client recovery (which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
@@ -670,7 +672,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
-- [ ] prerequisite (Automatic Artistry's sender, GCG-65): PRO-319 (test), PRO-320 (test)
+- [ ] prerequisite (Automatic Artistry's sender, GCG-65): PRO-320 (test)
 - [ ] prerequisite (FEA-204's energy sources: the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` ability actions and item use): FEA-204 (test)
 
 - [ ] prerequisite (`tp` entering scene 6): FEA-265 (test)
