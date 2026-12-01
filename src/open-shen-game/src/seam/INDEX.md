@@ -193,6 +193,9 @@ and info hooks, and the moderation callout.
   entrances in player-core; a level up or a finished quest releases each `entry::newly_explorable`
   one, sends `DungeonEntryToBeExploreNotify` and feeds the player `DungeonEntryToBeExplored`
   (official `onTriggerDungeonEntryEvent`).
+- `echo_shell.rs`: With feature-activity, the echo shell gadget's interact (the activity's check
+  on both ops, then `interact_shell` and the gadget's `ShellAct`, from `interact.rs`), and
+  `ChestOpened` and won `DungeonSettled` to the activity's chest and pass counts.
 - `effigy_v2.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_EFFIGY_CHALLENGE_V2`
   kind (official `EffigyChallengeV2Gallery`) on 062's `ActivityDungeon::EffigyV2`: the start reads
   the level's difficulty row (T uses), the dungeon creator as host and the room's skill (a normal
