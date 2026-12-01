@@ -332,8 +332,16 @@ impl Duel {
                 actions
             }
 
-            Effect::DiscardHand { highest, random } => {
-                let hand = self.fields[owner.index()].hand.clone();
+            Effect::DiscardHand {
+                highest,
+                random,
+                cost,
+            } => {
+                let mut hand = self.fields[owner.index()].hand.clone();
+                if let Some(cost) = cost {
+                    let dice = amount(self, *cost).unsigned_abs() as usize;
+                    hand.retain(|card| self.current_dice(catalog, *card) == dice);
+                }
                 let picked = match (highest, random) {
                     (_, Some(count)) => {
                         let mut hand = hand;
@@ -4244,6 +4252,30 @@ mod tests {
         let left = &duel.field(Controller::A).hand;
         assert_eq!(left.len(), hand.len() - 2);
         assert!(left.iter().all(|card| hand.contains(card)));
+        assert_eq!(duel.field(Controller::A).round_vars.discards, 2);
+    }
+
+    #[test]
+    fn discard_hand_with_a_cost_takes_only_hand_cards_of_that_current_cost() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand: Vec<CardGuid> = [TestCatalog::EVENT.0, costly, costly, costly]
+            .into_iter()
+            .map(|id| duel.add_card(CardId(id), Controller::A, Zone::Hand))
+            .collect();
+        duel.fields[0].hand = hand.clone();
+        let reduced = hand[3];
+        let marks = &mut duel.cards.get_mut(&reduced).unwrap().marks;
+        marks.insert(CardMark::CostReduction, 1);
+
+        let discard = r#"{"type": "DiscardHand", "random": 5, "cost": 3}"#;
+        run(&mut duel, &catalog, a, effect(discard));
+
+        assert_eq!(duel.field(Controller::A).hand, [hand[0], reduced]);
         assert_eq!(duel.field(Controller::A).round_vars.discards, 2);
     }
 

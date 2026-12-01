@@ -440,6 +440,9 @@ pub enum Effect {
         /// That many random hand cards instead.
         #[serde(default)]
         random: Option<Value>,
+        /// Only hand cards whose current dice cost is this.
+        #[serde(default)]
+        cost: Option<Value>,
     },
     /// Copies of the top `count` cards of `side`'s deck go to the owner's hand, the top first.
     CopyDeckTop {
@@ -698,8 +701,12 @@ impl Effect {
             Self::SetHp { hp, .. } => out.push(*hp),
             Self::HandToDeckBottom { count, .. } => out.push(*count),
             Self::MarkCards { count, .. } => out.push(*count),
-            Self::DiscardHand { highest, random } => {
-                out.extend(highest.iter().chain(random).copied());
+            Self::DiscardHand {
+                highest,
+                random,
+                cost,
+            } => {
+                out.extend(highest.iter().chain(random).chain(cost).copied());
             }
             Self::ConvertDice { count, .. } => out.extend(count.iter().copied()),
             Self::Conditional { when, .. } => {
