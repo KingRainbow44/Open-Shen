@@ -10,7 +10,7 @@ use open_shen_proto::game::{StartBuoyantCombatGalleryReq, StartBuoyantCombatGall
 use open_shen_resources::NewActivityType;
 use open_shen_types::Retcode;
 use open_shen_world_play::gallery::buoyant_combat::set_level;
-use open_shen_world_play::gallery::{find, prepare_for, start_for, stop};
+use open_shen_world_play::gallery::{discard_prepared, find, prepare_for, start_for, stop};
 use open_shen_world_play::{GalleryId, GallerySettled, SettleDetail, StopReason};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::world::WorldState;
@@ -67,10 +67,15 @@ fn start(world: &mut World, ctx: &HandlerCtx, gallery_id: u32, level: u32) -> Re
         Retcode::FAIL
     };
     let gallery = prepare_for(world, scene, id, vec![ctx.uid]).map_err(refused)?;
-    set_level(world, gallery, level)?;
-    start_for(world, scene, id, vec![ctx.uid]).map_err(refused)?;
+    let started = set_level(world, gallery, level).and_then(|()| {
+        let started = start_for(world, scene, id, vec![ctx.uid]);
+        started.map(drop).map_err(refused)
+    });
+    if started.is_err() {
+        discard_prepared(world, gallery);
+    }
 
-    Ok(())
+    started
 }
 
 /// Official raises the settle on the gallery's owner, whose activity runs its own checks.

@@ -298,6 +298,14 @@ pub fn prepare_for(
     spawn(world, scene, row, owner, players)
 }
 
+/// Takes a gallery away while still prepared, as `launch` does with a refused start.
+pub fn discard_prepared(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery);
+    if held.is_some_and(|held| held.stage == GalleryStage::Init) {
+        remove(world, gallery);
+    }
+}
+
 /// Official `initGallery`'s checks outside a home; the scene's owner owns the gallery.
 fn check_world_init(
     world: &World,
@@ -1353,6 +1361,24 @@ mod tests {
         assert!(harness.sent::<GalleryStartNotify>().is_empty());
         let lines = harness.sequence();
         assert!(lines.iter().all(|line| !line.starts_with("9 70 1001")));
+    }
+
+    #[test]
+    fn a_discarded_prepared_gallery_can_be_prepared_again_and_a_running_one_stays() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        let prepared = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+
+        discard_prepared(&mut harness.world, prepared);
+        let gone = find(&harness.world, scene, TIMED);
+        let again = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        discard_prepared(&mut harness.world, again);
+        let running = start(&mut harness.world, scene, PREPARED).unwrap();
+        discard_prepared(&mut harness.world, running);
+
+        assert!(gone.is_none());
+        assert_eq!(find(&harness.world, scene, PREPARED), Some(running));
     }
 
     #[test]
