@@ -1460,6 +1460,8 @@ pub enum EventValue {
     Amount,
     /// The id of the event's cur card.
     Card,
+    /// The current dice cost of the event's cur card, its marks counted.
+    CardCost,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

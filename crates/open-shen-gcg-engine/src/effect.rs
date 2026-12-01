@@ -1442,7 +1442,7 @@ impl Duel {
     }
 
     /// The dice `card` costs after its marks, play cost revises left out (keyword 3002).
-    fn current_dice(&self, catalog: &CardCatalog, card: CardGuid) -> usize {
+    pub(crate) fn current_dice(&self, catalog: &CardCatalog, card: CardGuid) -> usize {
         let row = catalog
             .card(self.cards[&card].id)
             .and_then(|def| def.cost.clone());

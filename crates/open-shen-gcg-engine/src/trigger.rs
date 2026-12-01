@@ -1057,6 +1057,15 @@ impl Duel {
                 .as_ref()
                 .and_then(|event| event.card)
                 .map_or(0, |card| number(self.cards[&card].id.0)),
+            Value::Event {
+                event: EventValue::CardCost,
+            } => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.card)
+                .map_or(0, |card| {
+                    i32::try_from(self.current_dice(catalog, card)).unwrap_or(i32::MAX)
+                }),
             Value::Attached {
                 attached,
                 token,
@@ -3635,6 +3644,26 @@ mod tests {
 
         let id = i32::try_from(duel.cards[&hand].id.0).unwrap();
         assert_eq!(duel.value(&catalog, &ctx, card), id);
+    }
+
+    #[test]
+    fn an_event_card_cost_value_reads_the_current_dice_cost_of_the_events_cur_card() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let card = duel.add_card(TestCatalog::EVENT, Controller::A, Zone::Removed);
+        let marks = &mut duel.cards.get_mut(&card).unwrap().marks;
+        marks.insert(crate::script::CardMark::CostIncrease, 2);
+        let ctx = ScriptCtx {
+            event: Some(Event {
+                card: Some(card),
+                ..any_event()
+            }),
+            ..ctx
+        };
+        let cost = Value::Event {
+            event: EventValue::CardCost,
+        };
+
+        assert_eq!(duel.value(&catalog, &ctx, cost), 3);
     }
 
     #[test]
