@@ -23,6 +23,7 @@ use crate::record::{Activities, read_detail, write_detail};
 use crate::{send_to, vintage};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_settle,
     on_login,
     on_general_reward_taken,
     cond,
@@ -76,6 +77,11 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
             send_info(world, player, activity);
         }
     }
+}
+
+/// Official `onSettle`'s `closeAsterContent`.
+fn on_settle(world: &mut World, player: Entity, activity: ActivityId) {
+    run_exec(world, player, activity, AsterExec::CloseContent);
 }
 
 /// Official `onOpenPhase`; its phase watchers are not built.
@@ -528,7 +534,7 @@ mod tests {
         AsterMidDifficultyRow, AsterMidGroupsRow, AsterMidRow, AsterPreviewRow, AsterStageRow,
         AsterTables, ConstValueRow, ConstValues, NewActivityRow, ResourcePack, Table,
     };
-    use open_shen_types::TalkId;
+    use open_shen_types::{TalkId, UnixMillis};
 
     use super::*;
     use crate::info::activity_info;
@@ -773,6 +779,23 @@ mod tests {
             select(&mut harness, CAMP_GROUP, DIFFICULTY),
             Err(Retcode::FAIL)
         );
+    }
+
+    #[test]
+    fn a_settle_closes_the_content_unloading_the_camps_and_the_battle() {
+        let mut harness = open_mid_with_camps();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(WorldLevel(2));
+        select(&mut harness, CAMP_GROUP, DIFFICULTY).unwrap();
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+
+        let unloaded = &harness.caught().unregistered;
+        assert_eq!(unloaded.len(), 1);
+        assert_eq!(unloaded[0].groups.len(), 3);
+        assert!(harness.world.get::<AsterMidBattle>(player).is_none());
+        let saved = read_detail::<AsterDetailBin>(&harness.world, player, ActivityId(ASTER));
+        assert!(saved.unwrap().is_content_closed);
     }
 
     #[test]
