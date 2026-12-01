@@ -955,6 +955,7 @@ pub(crate) mod tests {
     /// An auto-grant coin A watcher paying coin C, as official 12016042 to 12016048.
     const COIN_C_WATCHER: u32 = 12_016_042;
     const COIN_C_REWARD: RewardId = RewardId(3_057_419);
+    const RETURN_STRATEGY: u32 = 503;
     /// Store round past 2 inside a settle: official 2016029 with its finish exec.
     const COND_STORE_SETTLE: u32 = 2_016_029;
 
@@ -1032,6 +1033,10 @@ pub(crate) mod tests {
             VintageSkillRow {
                 id: STRATEGIES[1],
                 effect_list: vec![effect(Effect::RewardFactor, &[10])],
+            },
+            VintageSkillRow {
+                id: RETURN_STRATEGY,
+                effect_list: vec![effect(Effect::ProbReturnCostWhenAttrGeAim, &[1, 50, 100])],
             },
         ];
         let help = VintageHelpSkillRow {
@@ -1435,6 +1440,75 @@ pub(crate) mod tests {
         assert_eq!(market.env_events, BTreeMap::from([(ENV_EVENT, 3)]));
         assert_eq!(market.npc_events[&NPC_EVENT].last_round, 2);
         assert_eq!(harness.sent_of::<ActivityCoinInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn an_attr_under_its_aim_settles_without_the_round_reward_factor() {
+        let mut harness = opened();
+        edit(&mut harness, |detail| {
+            let market = detail.market.get_or_insert_default();
+            market.stores.get_mut(&2).unwrap().aims = vec![120, 100, 100];
+        });
+
+        let rsp = finish(&mut harness, 1, plain_ops());
+
+        assert_eq!(rsp.store_income_map, BTreeMap::from([(1, 660), (2, 300)]));
+    }
+
+    #[test]
+    fn a_raised_attr_settles_clamped_to_its_max_and_keeps_the_raw_level() {
+        let mut harness = opened();
+        let ops = vec![op(1, &[60, 0, 0], &[]), op(2, &[0; 3], &[])];
+
+        let rsp = finish(&mut harness, 1, ops);
+
+        assert_eq!((rsp.retcode, rsp.store_income_map[&1]), (0, 750));
+        assert_eq!(market(&harness).stores[&1].attrs, [160, 100, 100]);
+    }
+
+    #[test]
+    fn a_help_skill_s_aim_buff_never_finishes_an_attr_under_its_base_aim() {
+        let mut harness = opened();
+        edit(&mut harness, |detail| {
+            let market = detail.market.get_or_insert_default();
+            market.stores.get_mut(&1).unwrap().aims = vec![140, 100, 100];
+        });
+        let mut ops = vec![op(1, &[0; 3], &[]), op(2, &[0; 3], &[])];
+        ops[0].help_uid = HELPER.0;
+        ops[0].help_skill_id = HELP_SKILL;
+
+        let rsp = finish(&mut harness, 1, ops);
+
+        assert_eq!((rsp.retcode, rsp.store_income_map[&1]), (0, 300));
+    }
+
+    #[test]
+    fn an_open_env_event_raises_its_attr_in_every_store_s_settle() {
+        let mut harness = opened();
+        edit(&mut harness, |detail| {
+            let market = detail.market.get_or_insert_default();
+            market.env_events.insert(ENV_EVENT, 1);
+        });
+
+        let rsp = finish(&mut harness, 1, plain_ops());
+
+        assert_eq!(rsp.store_income_map, BTreeMap::from([(1, 690), (2, 465)]));
+    }
+
+    #[test]
+    fn a_return_strategy_pays_a_finished_attr_s_raise_back_in_coin_b() {
+        let mut harness = opened();
+        edit(&mut harness, |detail| {
+            let market = detail.market.get_or_insert_default();
+            market.unlocked_strategies = vec![RETURN_STRATEGY];
+            market.stores.get_mut(&1).unwrap().slot_count = 1;
+        });
+        let ops = vec![op(1, &[20, 0, 0], &[RETURN_STRATEGY]), op(2, &[0; 3], &[])];
+
+        let rsp = finish(&mut harness, 1, ops);
+
+        assert_eq!((rsp.retcode, rsp.display_return_coin_b), (0, 20));
+        assert_eq!(coin(&harness, COIN_B), 6555);
     }
 
     #[test]
