@@ -730,6 +730,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,002 entries in 1,671 groups
   (1,599 in scene 3): 942 give a chest whose script has no drop its tag, and 1,060 name a chest
   its group script lacks.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,020 entries in 1,687 groups
+  (1,614 in scene 3): 949 give a chest whose script has no drop its tag, and 1,071 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1412,6 +1415,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,461 of the 4,507 mains. 1,205 sub quests in 1,046 mains still have none.
 - [11-30-2026] QST-87: the pack holds accept data for 33,046 of the 34,249 sub quests, on every
   step of 3,462 of the 4,507 mains. 1,203 sub quests in 1,045 mains still have none.
+- [11-30-2026] QST-87: the pack holds accept data for 33,047 of the 34,249 sub quests, on every
+  step of 3,463 of the 4,507 mains. 1,202 sub quests in 1,044 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -2227,9 +2232,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording of each would settle: how far Overloaded: Thunderstrike's Piercing grows, which
   character an "independent" Proliferated Organism or Half-Tulpa takes, and whether the blessings
   and Flamelord's Blessing read a card's current or printed cost.
-- [11-30-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 and 2,
-  `Char_Skill_22081_Talent_1` and `Char_Skill_24063` included, with their review fixes; slice
-  3's are not in it yet.
+- [11-30-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 3,
+  `Char_Skill_22081_Talent_1` and `Char_Skill_24063` included, with their review fixes.
 
 ### GCG AI trees and timing
 
@@ -3635,6 +3639,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   4702 their base scores (381 dungeons).
 - [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives daily domains 4668
   and 4698 their base scores (383 dungeons).
+- [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives daily domain 4667
+  its base scores (384 dungeons).
 
 ### Encounter point amounts
 
@@ -5318,7 +5324,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids, groups and scales; weights and traits stay a guess). Official
   3.4's table covers activity 5080 in full and is the source.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-gacha-robots` (FEA-346).
-- [11-30-2026] The next pack carries official 3.4's 77 target rows as
+- [11-30-2026] The pack carries official 3.4's 77 target rows as
   `Server/ActivityGachaTarget.json` (`targetId`, `id`, `type`, `groupIdList`, `robotType`,
   `robotNum`, `weight`, `scale`); 7.2's activity 5080 uses the same stage and group ids.
 

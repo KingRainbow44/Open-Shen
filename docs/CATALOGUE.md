@@ -4247,8 +4247,8 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
-  - partial: the pack's `Server/ChestDropFix.json` gives 942 chests whose script has no drop a
-    drop tag (2,002 entries in 1,671 groups, 1,599 of them in scene 3; the other 1,060 name a chest
+  - partial: the pack's `Server/ChestDropFix.json` gives 949 chests whose script has no drop a
+    drop tag (2,020 entries in 1,687 groups, 1,614 of them in scene 3; the other 1,071 name a chest
     its group script lacks) / the other chests without a drop
   - blocked: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
@@ -7637,7 +7637,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
 - [x] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
   - plan: 050, 070; crates: resources, player-core (`avatar/strengthen.rs`), world-dungeon (`revive.rs`), world-group (`challenge/mod.rs`), game seam (`dungeon.rs` settle route and hook)
   - unit-tested: resources `a_base_point_row_reads_its_scores_by_type`, `a_point_row_keys_on_its_type_rank_and_level`, `every_type_codes_as_official`, `a_point_without_a_row_is_zero`, `a_quality_codes_as_official`, `the_real_pack_carries_official_3_4_strengthen_points`; player-core `an_avatar_scores_each_type_from_its_level_gear_and_skills`, `an_avatar_without_a_weapon_or_a_row_scores_zero`, `a_team_sums_its_points_against_each_base_score`, `a_dungeon_without_a_base_row_gets_no_advice`; world-dungeon `the_die_notify_carries_the_strengthen_advice_for_its_player`; world-group `only_a_failed_challenge_carries_the_owners_strengthen_advice`; game `only_a_failed_settle_carries_the_teams_strengthen_points`, `a_failed_co_op_settle_carries_no_strengthen_points`, `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points`, `a_lone_failed_settle_without_a_team_carries_no_strengthen_points`, `a_failed_tower_level_sums_both_halves_of_its_run`, `the_strengthen_hook_reads_the_dungeon_off_its_scene`; proto-v72 `v72_strengthen_point_data_carries_the_base_at_1_and_the_team_points_at_4`
-  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domain 155, Abyss chambers 3665, 3689, 3692, 3693 and 3694, daily domains 4662, 4668, 4686, 4690 and 4698, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
+  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domain 155, Abyss chambers 3665, 3689, 3692, 3693 and 3694, daily domains 4662, 4667, 4668, 4686, 4690 and 4698, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - blocked: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
   - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the whole team fall; the all-dead prompt shows the strengthen advice bars.
@@ -8416,8 +8416,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
-- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,046 of 4,507 mains in the live pack).
-  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,046 of the 34,249 sub quests have accept data in the live pack, on every step of 3,462 mains / 1,203 sub quests in 1,045 mains still have none, listed in 079's open list (080 C1)
+- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,044 of 4,507 mains in the live pack).
+  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,047 of the 34,249 sub quests have accept data in the live pack, on every step of 3,463 mains / 1,202 sub quests in 1,044 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
@@ -12316,7 +12316,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same entry and stage 1 open, slot the widget 220052 and gather a
     stage 1 target; `GachaActivityPercentNotify` carries the target's count and stage 1's sub
     percent, and the third group finished moves the detail to stage 2.
-    - blocked: server data (079 "Gacha activity targets": the target table is not in the live pack)
     - blocked: client recovery (`GachaActivityPercentNotify` has no 7.2 command id)
   - [ ] **In-game:** with stages 1 to 3 finished, create a robot; the detail lists it as the tech
     robot, quest content key 401 counts once, and the robot converts to its furniture through
@@ -13692,31 +13691,18 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [ ] **In-game:** `give` Millennial Pearl Seahorse (2403), build a deck holding it and duel an NPC guest; once Fontemer Pearl is used up, using Swirling School of Fish, then Fontemer Hoarthunder, then Swirling School of Fish again in one round adds a usage to the new Pearl on the second Swirling School of Fish.
   - [ ] **In-game:** `give` Hydro Hypostasis (2208) and Treacherous Torrent (222081), build a deck holding them and another monster and duel an NPC guest; after the Hypostasis or Water Droplet deals damage, your monster with the least HP heals 1, up to three times a round.
   - [ ] **In-game:** `give` Elemental Transfiguration: Superconduct Blessing (331004), build a deck holding it and duel an NPC guest; the next Roll Phase holds at least two Cryo and two Electro dice, and after your first Superconduct the support leaves and offers Deep Freeze or Electric Surge, the picked one joining your hand.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Elemental Transfiguration: Rimegrass Blessing (331008), build a deck holding it and duel an NPC guest; once an opposing character holds both Cryo and Dendro, the support leaves as your next turn opens and offers Thorn Frost or Cold Vine before you act.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` each of the other seven Elemental Transfigurations (331005 to 331007, 331009 to 331011, 331013), build decks holding them and duel an NPC guest; each fixes two dice of each of its elements in the Roll Phase and, after its reaction, leaves and offers its two blessings, and each blessing picked does what its card text says once played.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Ororon (1416) and Trails Amidst the Forest Fog (214161), build a deck holding them and duel an NPC guest; with the talent equipped the round's first Electro-Charged you trigger deals 2 Piercing to each opposing standby character, later ones 1.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Venti (1503) and Embrace of Winds (215031), build a deck holding them and duel an NPC guest; equipped, Venti uses Skyward Sonnet and leaves a Stormzone that, once a switch uses it, makes your next Normal Attack this round cost one Unaligned die less (Winds of Harmony shows).
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Goldflame Qucusaur Tyrant (2306) and Flamelord's Blessing (223061), build a deck holding them and duel an NPC guest; Rising Scorchwind gives two Flying Swirl stacks that each take 1 off a hit, Goldflame State burns for 1 Pyro and 1 Piercing to standby characters in the End Phase while the Tyrant is active, even rounds open with a Goldflame stack, and with the talent equipped the burn discards a random hand card and adds its cost.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Gluttonous Yumkasaur Mountain King (2704) and The All-Devourer (227041), build a deck holding them and Food cards and duel an NPC guest; the King is never Satiated, twice a round a Food gives Well Fed and Strong, Well Fed and Sturdy or 1 Max HP, Flying Fruit draws a Food, and the talent makes the opponent draw one card and steals their costliest.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Guardian of Apep's Oasis (2702) and A Thousand Young (227021), build a deck holding them and duel an NPC guest; the deck starts with five Awaken, My Kindred, each played or discarded summons a separate Proliferated Organism, Oasis Nourishment cuts an Awaken by one, the fourth Organism gives the Guardian Reignited Heart of Oasis (3 more damage) and a Shield point, and the talent seeds four more Awaken and adds 1 to each Organism.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Hydro Tulpa (2206) and Flow Convergence (222061), build a deck holding them and duel an NPC guest; Storm Surge sets off one of your summons and pierces the Tulpa for 1, Thundering Tide sets off all of them, another summon leaving splits off a Half-Tulpa for 2 of the Tulpa's HP once a round, a Half-Tulpa leaving heals the Tulpa 2, and with the talent the Tulpa stays Hydro-applied, ignores Hydro damage and splits a Half-Tulpa as you declare the end of the round.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Hydro Hilichurl Rogue (2205) and Featherweight Foam (222051), build a deck holding them and duel an NPC guest; Bubblefloat Blitz hands a Mist Bubble Slime, its Technique prepares Mist Bubble Lockdown, which deals 1 Hydro and leaves Mist Bubble Prison so the target cannot use skills this round, Slash of Surging Tides gives 1 more Energy once a round against a Frozen or imprisoned foe, and the talent cuts a Technique by one die once a round.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Lava Blessing: Turnfire (303071) and Lithic Spear (311402), build a deck holding them, a Liyue polearm character and a Pyro character, and duel an NPC guest; with Turnfire out, equip the spear so its Lithic Guard shows, then switch to the Pyro character: its Pyro damage deals 1 more while the shield sits on the standby character.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** `give` Venti (1503) and Embrace of Winds (215031), build a deck holding them and duel an NPC guest; with the talent's Stormzone out, a switch the opponent forces (Overloaded) leaves no Winds of Harmony and Stormzone keeps its usages, while your own switch it pays for leaves Winds of Harmony.
-    - blocked: server data (079 "GCG skill configs")
   - [ ] **In-game:** Duel an NPC guest fielding the NPC Hydro Tulpa (4210) or Guardian of Apep's Oasis (4705, 4706); a Half-Tulpa leaving heals that Hydro Tulpa 2, and the Guardian's fourth Proliferated Organism gives it Reignited Heart of Oasis and a Shield point.
-    - blocked: server data (079 "GCG skill configs")
 
 ### 12.14 Card game achievements and quests
 Crates: feature-gcg (`watchers.rs`, `progress.rs`), player-watcher, player-quest. Plans: 074, 059, 061, 067. Milestone: M8.

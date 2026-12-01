@@ -5522,10 +5522,10 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
 - The game seam feeds `Gathered` (the gatherer) and `BossKilledByHate` (each hater) with the
   player's quick-use widget, with feature-widget and world-gadget present.
 - Data: the target table is server-only (`079#gacha-activity-targets`); official 3.4's covers
-  5080's six stages and goes into the next pack as `Server/ActivityGachaTarget.json`. Until then
-  no target counts. 7.2's base row scrambles its columns; they are placed by value against
-  3.4's row, and `robot_guar_num` and `robot_hidden_first_guar_num` (both 2) by key order, the
-  same either way on the one row (client recovery to tell them apart).
+  5080's six stages and the pack carries it as `Server/ActivityGachaTarget.json`. 7.2's base row
+  scrambles its columns; they are placed by value against 3.4's row, and `robot_guar_num` and
+  `robot_hidden_first_guar_num` (both 2) by key order, the same either way on the one row (client
+  recovery to tell them apart).
 - Tests (each against a `todo!()` first): resources
   `the_gacha_activity_rows_read_their_7_2_and_server_shapes`,
   `a_target_is_found_in_the_first_stage_group_holding_it`; feature-activity `gacha_activity.rs`
@@ -5551,9 +5551,8 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   cond_exec `each_run_exec_reads_its_params` and `an_exec_the_base_cannot_run_or_read_is_refused`
   (the new exec); player-watcher
   `the_gacha_kinds_are_leaves_the_gacha_activity_reports`.
-- In-game, unticked under FEA-346: the detail and the stage opens run today; the gathering
-  carries `blocked: server data` until the next pack, and robot creation, reset and next stage
-  carry `blocked: client recovery`.
+- In-game, unticked under FEA-346: the detail and the stage opens run today; the gathering,
+  robot creation, reset and next stage carry `blocked: client recovery`.
 
 ### Quest contents (`quest_content.rs`, M8 sweep batch 15)
 
