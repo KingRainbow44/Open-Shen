@@ -4429,6 +4429,7 @@ Tests: `salesman.rs` `the_reward_request_answers_success_with_nothing_granted_or
 `echo_shell.rs` `a_reward_pays_once_its_shell_count_is_taken_and_only_once`,
 `a_reward_without_a_row_or_the_activity_closed_is_refused`,
 `a_shell_is_taken_once_notified_and_counted_in_its_summer_time_dungeon`,
+`a_taken_shell_resends_the_info_listing_it`,
 `chests_count_only_in_summer_time_dungeons_and_only_related_dungeons_pass`; `spice.rs`
 `without_an_open_exec_a_stage_opens_on_its_day_and_raises_the_fetter_limit`,
 `an_open_exec_opens_its_stages_and_no_day_does`,
@@ -7100,3 +7101,7 @@ most need an operator calendar entry, set through admin:
   difficulty, gacha reward, the 3.4 arena start, the Irodori chess entry, the roguelike runes,
   shikigami and avatar switch, the rogue diary start and the roguelike dungeon kind (FEA-283).
   Tests seen failing first. In-game check under FEA-285, not run.
+- [11-30-2026] Review fixes on `feat/feature-activity-stub-kinds-1`, with FEA-285 part 2 merged:
+  `take_shell` resends the info after `EchoShellUpdateNotify`, as official `addVoice` (test
+  `a_taken_shell_resends_the_info_listing_it`, seen failing first); the kinds share one
+  `MAIN_WORLD_SCENE`; the Graven photo check is blocked on PRO-181, not client recovery.

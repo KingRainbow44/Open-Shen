@@ -324,7 +324,16 @@ mod tests {
         let stored = stored(&harness);
         assert_eq!(stored.taken_shells, [SHELLS[1]]);
         assert_eq!(stored.dungeons[&SHELL_DUNGEON.0].taken_shells, 1);
-        assert_eq!(last_detail(&mut harness).shell_list, [SHELLS[1]]);
+    }
+
+    #[test]
+    fn a_taken_shell_resends_the_info_listing_it() {
+        let mut harness = open();
+        harness.sent();
+
+        shell(&mut harness, SHELLS[0], None);
+
+        assert_eq!(last_detail(&mut harness).shell_list, [SHELLS[0]]);
     }
 
     #[test]
