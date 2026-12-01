@@ -74,6 +74,7 @@ use crate::excel::matching::{
     DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow, MpPlayMatchRow,
     MpPlayScoreRow,
 };
+use crate::excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
     MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
@@ -431,6 +432,8 @@ const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
+const MIRACLE_RING_EXCEL: &str = "ExcelBinOutput/MiracleRingExcelConfigData.json";
+const MIRACLE_RING_DROP_EXCEL: &str = "ExcelBinOutput/MiracleRingDropExcelConfigData.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
 const OUTPUT_CONTROL_LIMIT_OVERLAY: &str = "Server/OutputControlLimit.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
@@ -527,6 +530,9 @@ pub struct ItemTables {
     pub material_deletes: Table<MaterialDeleteRow>,
     /// Official item output caps, from the optional server overlays; empty caps nothing.
     pub item_limits: ItemLimits,
+    /// What each item delivered to the miracle ring is worth; absent loads empty.
+    pub miracle_rings: Table<MiracleRingRow>,
+    pub miracle_ring_drops: Table<MiracleRingDropRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1202,6 +1208,8 @@ impl ItemTables {
             share_cds: load.read_table(SHARE_CD_EXCEL),
             material_deletes,
             item_limits,
+            miracle_rings: load.optional_table(MIRACLE_RING_EXCEL),
+            miracle_ring_drops: load.optional_table(MIRACLE_RING_DROP_EXCEL),
         };
         load.finish(tables)
     }

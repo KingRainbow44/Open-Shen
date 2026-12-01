@@ -47,6 +47,7 @@ pub(crate) mod item;
 pub(crate) mod ley_line;
 pub(crate) mod mail;
 pub(crate) mod matching;
+pub(crate) mod miracle_ring;
 pub(crate) mod monster;
 pub(crate) mod npc;
 pub(crate) mod op_activity;

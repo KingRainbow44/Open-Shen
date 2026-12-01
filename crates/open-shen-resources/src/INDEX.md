@@ -127,7 +127,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
-  `isEnterCodex`, the bonfire's `combatDestroyDistance`, the quick hit tree's `hitRadius`,
+  `isEnterCodex`, the bonfire's and miracle ring's `combatDestroyDistance`, the ring's
+  `createGadgetId`, the quick hit tree's `hitRadius`,
   `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and
   optional `quickUseCostEnergy`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
@@ -456,6 +457,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   aliases), and `DraftRow`
   with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
   (padding dropped).
+- `excel/miracle_ring.rs`: `MiracleRingRow` (`MiracleRingExcelConfigData`: an item's
+  `miracleValue` and its real `MiracleTag`s), `MiracleRingDropRow` (a tag's drop, slot 0) and
+  `MiracleTag` with its 3.4 code, read into `ItemTables` when present.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `controller` (the trimmed
