@@ -584,6 +584,8 @@ message RoguelikeDetailBin {
   // Official `activity_coin_map_`'s coin B (virtual item 133) and coin C (134).
   uint32 coin_b = 7;
   uint32 coin_c = 8;
+  // Official coin A (virtual item 132), paid by won challenges and emptied when a run ends.
+  uint32 coin_a = 9;
 }
 
 // Official `RogueStageData` with the runtime team and rune counts of its run.
@@ -609,6 +611,35 @@ message RoguelikeStageBin {
   uint32 dungeon_id = 16;
   // Official `is_taken_first_reward`: the stage's first pass reward was taken.
   bool is_taken_reward = 17;
+  // Official `rogue_cell_map_` of the current level, by ascending cell id.
+  repeated RoguelikeCellBin cells = 18;
+  // Official `explored_cell_set_`, ascending.
+  repeated uint32 explored_cells = 19;
+  uint32 cur_cell_id = 20;
+  // Official `finish_challenge_num_map`, by ascending difficulty.
+  repeated RoguelikeChallengeCountBin finished_challenges = 21;
+}
+
+// Official `RogueCell`: one room of the running level.
+message RoguelikeCellBin {
+  uint32 cell_id = 1;
+  // Official `RogueCellType` and `RogueCellState` codes.
+  uint32 cell_type = 2;
+  uint32 state = 3;
+  // Official `diff_montser_pool_map`: a normal room's pool, an elite room's easy and hard ones.
+  uint32 normal_pool = 4;
+  uint32 elite_easy_pool = 5;
+  uint32 elite_hard_pool = 6;
+  // Official `select_diff_type`, runtime only there: the difficulty an elite challenge took.
+  uint32 elite_difficulty = 7;
+}
+
+// Official `RoguelikeSettleCoinInfo` of one challenge difficulty.
+message RoguelikeChallengeCountBin {
+  uint32 difficulty = 1;
+  uint32 cell_num = 2;
+  uint32 coin_b = 3;
+  uint32 coin_c = 4;
 }
 
 // `ActivityRecordBin.detail` of a rogue diary: official `RogueDiaryScheduleBin`'s part.

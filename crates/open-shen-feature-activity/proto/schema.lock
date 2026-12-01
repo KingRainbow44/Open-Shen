@@ -311,6 +311,19 @@ message RogueDiaryStageBin
   field 4 is_finish bool implicit
   field 5 round uint32 implicit
   field 6 finish_time uint32 implicit
+message RoguelikeCellBin
+  field 1 cell_id uint32 implicit
+  field 2 cell_type uint32 implicit
+  field 3 state uint32 implicit
+  field 4 normal_pool uint32 implicit
+  field 5 elite_easy_pool uint32 implicit
+  field 6 elite_hard_pool uint32 implicit
+  field 7 elite_difficulty uint32 implicit
+message RoguelikeChallengeCountBin
+  field 1 difficulty uint32 implicit
+  field 2 cell_num uint32 implicit
+  field 3 coin_b uint32 implicit
+  field 4 coin_c uint32 implicit
 message RoguelikeDetailBin
   field 1 open_stages uint32 repeated
   field 2 runes uint32 repeated
@@ -320,6 +333,7 @@ message RoguelikeDetailBin
   field 6 shikigami map<uint32,uint32> repeated
   field 7 coin_b uint32 implicit
   field 8 coin_c uint32 implicit
+  field 9 coin_a uint32 implicit
 message RoguelikeRuneCountBin
   field 1 rune_id uint32 implicit
   field 2 left_count uint32 implicit
@@ -342,6 +356,10 @@ message RoguelikeStageBin
   field 15 weight_id uint32 implicit
   field 16 dungeon_id uint32 implicit
   field 17 is_taken_reward bool implicit
+  field 18 cells RoguelikeCellBin repeated
+  field 19 explored_cells uint32 repeated
+  field 20 cur_cell_id uint32 implicit
+  field 21 finished_challenges RoguelikeChallengeCountBin repeated
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

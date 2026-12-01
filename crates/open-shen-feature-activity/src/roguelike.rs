@@ -356,10 +356,14 @@ pub fn take_first_pass_reward(
     Ok(())
 }
 
-/// Official `fillActivityCoinInfo`: coins A, B and C, A emptied by every run.
+/// Official `fillActivityCoinInfo`: coins A, B and C, A emptied when a run starts or ends.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
-    BTreeMap::from([(COIN_A, 0), (COIN_B, saved.coin_b), (COIN_C, saved.coin_c)])
+    BTreeMap::from([
+        (COIN_A, saved.coin_a),
+        (COIN_B, saved.coin_b),
+        (COIN_C, saved.coin_c),
+    ])
 }
 
 /// Official `toClient`; a stage in combat adds its team, level and rune counts.

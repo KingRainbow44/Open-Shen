@@ -230,6 +230,8 @@ pub struct RogueDungeonCellRow {
     pub weight_id: u32,
     /// Fixed before any sequence runs; `None` for a room the sequences fill.
     pub special_type: RogueCellType,
+    /// The room the boss reachability walk starts from.
+    pub is_init_cell: bool,
 }
 
 impl Row for RogueDungeonCellRow {
@@ -651,10 +653,12 @@ mod tests {
         assert_eq!(first.adjacency_cell_list, [13, 2]);
         assert_eq!(first.special_type, RogueCellType::None);
         assert_eq!(tables.cell_of_group(247001033).unwrap().cell_id, 12);
+        let init = tables.cell(3020, 1).unwrap();
         assert_eq!(
-            tables.cell(3020, 1).unwrap().special_type,
-            RogueCellType::Init
+            (init.special_type, init.is_init_cell),
+            (RogueCellType::Init, true)
         );
+        assert!(!first.is_init_cell);
         assert_eq!(RogueCellType::Boss.code(), 6);
         assert_eq!(RogueCellType::from_code(5), Some(RogueCellType::Spring));
 

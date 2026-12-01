@@ -6,16 +6,19 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::avatar::mirror::SnapshotKind;
 use open_shen_player_quest::api::is_quest_finished;
-use open_shen_proto::game::RoguelikeDungeonSettleInfo;
+use open_shen_proto::game::{RoguelikeDungeonSettleInfo, RoguelikeSettleCoinInfo};
 use open_shen_resources::{NewActivityType, ResourcePack, RogueStageRow};
 use open_shen_types::{DungeonId, Guid, QuestId, Retcode, Uid};
 use tracing::debug;
 
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
-use crate::info::send_info;
-use crate::proto::{RoguelikeDetailBin, RoguelikeRuneCountBin, RoguelikeStageBin};
+use crate::info::{send_coin_info, send_info};
+use crate::proto::{
+    RoguelikeChallengeCountBin, RoguelikeDetailBin, RoguelikeRuneCountBin, RoguelikeStageBin,
+};
 use crate::record::{Activities, read_detail, write_detail};
+use crate::roguelike_cell::construct;
 
 /// Official `RogueDungeonContext` with the run's picks, kept on the level's dungeon scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -263,8 +266,11 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
     };
     let data = world.resource::<GameData>().0.clone();
     let runes = equipped_rune_counts(&data, &detail.equipped_runes);
+    let coin_a = std::mem::take(&mut detail.coin_a);
     let stage = stage_bin(&mut detail, run.stage_id);
-    if !stage.is_in_combat {
+    let is_fresh = !stage.is_in_combat;
+    let is_new_level = is_fresh || stage.is_entering_next_level;
+    if is_fresh {
         stage.is_in_combat = true;
         stage.is_explored = true;
         stage.onstage_guids = run.onstage.iter().map(|guid| guid.0).collect();
@@ -276,8 +282,18 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
     stage.has_temp_leaved = false;
     stage.weight_id = run.weight_id;
     stage.dungeon_id = run.dungeon_id.0;
+    if is_new_level {
+        let mut rng = world.resource_mut::<WorldRng>();
+        construct(&mut rng, &data.activity().roguelike, stage);
+    }
+    if !is_fresh {
+        detail.coin_a = coin_a;
+    }
 
     write_detail(world, player, activity, &detail);
+    if is_fresh && coin_a > 0 {
+        send_coin_info(world, player, activity);
+    }
     send_info(world, player, activity);
 }
 
@@ -332,6 +348,12 @@ pub fn settle_level(
             clear_runtime(stage);
         }
     }
+    let ended = info.is_final_level || end == LevelEnd::Lost;
+    let coin_a = if ended {
+        std::mem::take(&mut detail.coin_a)
+    } else {
+        0
+    };
     detail.coin_b = detail.coin_b.saturating_add(coins.0);
     detail.coin_c = detail.coin_c.saturating_add(coins.1);
     if end == LevelEnd::Won {
@@ -339,6 +361,9 @@ pub fn settle_level(
     }
 
     write_detail(world, player, activity, &detail);
+    if coin_a > 0 {
+        send_coin_info(world, player, activity);
+    }
     if end != LevelEnd::Left {
         send_info(world, player, activity);
     }
@@ -354,6 +379,17 @@ fn fill_settle_info(
     if !stage.is_in_combat {
         return;
     }
+    let count = |count: &RoguelikeChallengeCountBin| {
+        let coins = RoguelikeSettleCoinInfo {
+            cell_num: count.cell_num,
+            coin_b: count.coin_b,
+            coin_c: count.coin_c,
+            ..RoguelikeSettleCoinInfo::default()
+        };
+        (count.difficulty, coins)
+    };
+    let finished = stage.finished_challenges.iter().map(count);
+    info.finished_challenge_cell_num_map = finished.collect();
     info.total_coin_b_num = stage.cached_coin_b_num;
     info.total_coin_c_num = stage.cached_coin_c_num;
     let coin_c = stage.coin_c_num.saturating_add(stage.cached_coin_c_num);
@@ -385,6 +421,10 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.runes.clear();
     stage.weight_id = 0;
     stage.dungeon_id = 0;
+    stage.cells.clear();
+    stage.explored_cells.clear();
+    stage.cur_cell_id = 0;
+    stage.finished_challenges.clear();
 }
 
 /// Official `updateUnlockRuneVec`: ascending, each once.
@@ -478,7 +518,10 @@ pub fn rune_left(world: &World, player: Entity, rune_id: u32) -> u32 {
     rune.map_or(0, |rune| rune.left_count)
 }
 
-fn roguelike_detail(world: &World, player: Entity) -> Option<(ActivityId, RoguelikeDetailBin)> {
+pub(crate) fn roguelike_detail(
+    world: &World,
+    player: Entity,
+) -> Option<(ActivityId, RoguelikeDetailBin)> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)?;
     let detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     Some((activity, detail))
