@@ -67,6 +67,8 @@ mod intents;
 mod interact;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod irodori_chess;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod irodori_master;
 mod item;
 #[cfg(feature = "feature-activity")]
 mod ley_line;
@@ -251,6 +253,7 @@ fn build(r: &mut Registrar) {
         fungus_fighter::register(r);
         hide_and_seek::register(r);
         irodori_chess::register(r);
+        irodori_master::register(r);
         luminance::register(r);
         mist_trial::register(r);
         vintage::register(r);

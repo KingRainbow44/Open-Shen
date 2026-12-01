@@ -443,6 +443,11 @@ and info hooks, and the moderation callout.
   chest's, and each `drop_map` drop dropped there; then `pay` and `reward::apply`.
 - `irodori_chess.rs`: With world-play and feature-activity, 051's `IrodoriChessRecord` over
   062's `chess_dungeon_settled`, the Irodori chess settle's level record.
+- `irodori_master.rs`: With world-play and feature-activity, `IrodoriMasterStartGalleryReq`
+  (062's checks, the level's scene, world-play's gallery, then a reason 82 jump; its reply has no
+  base command id), the arrival's dynamic group, trial (reason 8) and `EVENT_SELECT_DIFFICULTY`,
+  `IrodoriMasterGalleryCgEndNotify` (the clock and `EVENT_IRODORI_MASTER_READY`) and the
+  `GallerySettled` recycle, `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
