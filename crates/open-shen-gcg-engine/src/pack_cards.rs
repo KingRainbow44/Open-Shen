@@ -7134,3 +7134,501 @@ fn pearl_solidification_adds_a_usage_and_a_second_spared_summon_hit() {
     assert_eq!(token(&duel, pearl, TokenKey::LIFE), 3);
     assert_eq!(token(&duel, pearl, COUNTER), 2);
 }
+
+const SUPERCONDUCT_BLESSING: u32 = 331004;
+const VAPORIZE_BLESSING: u32 = 331005;
+const BLOOM_BLESSING: u32 = 331006;
+const LAVA_BLESSING: u32 = 331007;
+const RIMEGRASS_BLESSING: u32 = 331008;
+const STORMGALE_BLESSING: u32 = 331009;
+const AQUABREEZE_BLESSING: u32 = 331010;
+const THUNDERBLOOM_BLESSING: u32 = 331011;
+const BURNING_BLESSING: u32 = 331013;
+const DEEP_FREEZE: u32 = 303041;
+const ELECTRIC_SURGE: u32 = 303042;
+const WILD_WAVES: u32 = 303051;
+const WILD_WAVES_IN_EFFECT: u32 = 303053;
+const SEARING_BURN: u32 = 303052;
+const AMRITA: u32 = 303061;
+const OVERGROW: u32 = 303062;
+const TURNFIRE: u32 = 303071;
+const REMELTING: u32 = 303072;
+const THORN_FROST: u32 = 303081;
+const COLD_VINE: u32 = 303082;
+const SWIFT_BOLT: u32 = 303091;
+const WIND_FORCE: u32 = 303092;
+const WATERBURST: u32 = 303101;
+const VORTEX: u32 = 303102;
+const SHATTERBOLT: u32 = 303111;
+const NEXUS: u32 = 3003112;
+const THUNDERSTRIKE: u32 = 303122;
+const MAXIMAL_FEROCITY: u32 = 303131;
+const SUPREME_SYMPHONY: u32 = 3003132;
+const CATALYZING_FIELD: u32 = 117;
+const TRAILS_AMIDST_THE_FOREST_FOG: u32 = 214161;
+const TALENT_STORMZONE: u32 = 115032;
+const WINDS_OF_HARMONY: u32 = 115033;
+const EMBRACE_OF_WINDS: u32 = 215031;
+
+/// Applies each of `elements` to B's character in `slot`, none reacting.
+fn auras(duel: &mut Duel, catalog: &CardCatalog, slot: usize, elements: &[Element]) {
+    let guid = character(duel, B, slot);
+    let aura = &mut duel.character_mut(guid).unwrap().aura;
+    aura.clear();
+    for element in elements {
+        aura.apply(*element, catalog.reactions(), &[]);
+    }
+}
+
+fn aura_of(duel: &Duel, who: Controller, slot: usize) -> Vec<Element> {
+    let guid = character(duel, who, slot);
+
+    duel.character(guid).unwrap().aura.elements().to_vec()
+}
+
+fn faces_of(duel: &Duel, who: Controller, element: Element) -> usize {
+    let faces = duel.fields[who.index()].dice.faces();
+
+    faces
+        .iter()
+        .filter(|face| **face == DieFace::Of(element))
+        .count()
+}
+
+fn max_hp(duel: &Duel, who: Controller, slot: usize) -> u32 {
+    duel.character(character(duel, who, slot)).unwrap().max_hp
+}
+
+#[test]
+fn the_gcg81_slice_three_is_playable() {
+    let catalog = pack!();
+    let cards = [
+        SUPERCONDUCT_BLESSING,
+        VAPORIZE_BLESSING,
+        BLOOM_BLESSING,
+        LAVA_BLESSING,
+        RIMEGRASS_BLESSING,
+        STORMGALE_BLESSING,
+        AQUABREEZE_BLESSING,
+        THUNDERBLOOM_BLESSING,
+        BURNING_BLESSING,
+        TRAILS_AMIDST_THE_FOREST_FOG,
+        EMBRACE_OF_WINDS,
+    ];
+
+    let unplayable: Vec<u32> = cards
+        .into_iter()
+        .filter(|id| !catalog.is_playable(CardId(*id)))
+        .collect();
+
+    assert_eq!(unplayable, Vec::<u32>::new());
+}
+
+#[test]
+fn a_transfiguration_offers_its_two_blessings_after_its_reaction_and_leaves() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ORORON, FOES);
+    play_new(&mut duel, catalog, A, SUPERCONDUCT_BLESSING, &[]);
+    aura(&mut duel, B, Element::Cryo);
+
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let offer = offered(&duel);
+    pick(&mut duel, catalog, A);
+
+    assert_eq!(offer, [DEEP_FREEZE, ELECTRIC_SURGE]);
+    assert_eq!(in_play(&duel, A, SUPERCONDUCT_BLESSING), []);
+    assert_eq!(held(&duel, A, DEEP_FREEZE).len(), 1);
+}
+
+#[test]
+fn rimegrass_transfiguration_trades_itself_as_a_turn_opens_on_a_cryo_and_dendro_foe() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    play_new(&mut duel, catalog, A, RIMEGRASS_BLESSING, &[]);
+    auras(&mut duel, catalog, 1, &[Element::Cryo, Element::Dendro]);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    b_passes(&mut duel, catalog);
+
+    assert_eq!(offered(&duel), [THORN_FROST, COLD_VINE]);
+}
+
+#[test]
+fn a_blessing_fixes_two_dice_of_each_of_its_elements_in_the_roll() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, ELECTRIC_SURGE);
+
+    pass_round(catalog, &mut duel);
+
+    assert!(faces_of(&duel, A, Element::Cryo) >= 2);
+    assert!(faces_of(&duel, A, Element::Electro) >= 2);
+}
+
+#[test]
+fn electric_surge_pierces_the_healthiest_foe_after_superconduct() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, ELECTRIC_SURGE);
+    let healthiest = character(&duel, B, 1);
+    set_hp(&mut duel, healthiest, FOE_HP + 5);
+    aura(&mut duel, B, Element::Cryo);
+
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Electro", 1, "OpponentActive"),
+    );
+
+    assert_eq!(hp(&duel, B, 1), FOE_HP + 5 - 2);
+    assert_eq!(hp(&duel, B, 2), FOE_HP - 1);
+}
+
+#[test]
+fn deep_freeze_marks_a_foe_hand_card_after_each_of_two_physical_or_cryo_hits() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, DEEP_FREEZE);
+
+    for element in ["Physical", "Cryo", "Physical"] {
+        effect(&mut duel, catalog, A, &damage(element, 1, "OpponentActive"));
+    }
+
+    assert_eq!(marks(&duel, B, CardMark::Untunable).0, 2);
+    assert_eq!(marks(&duel, B, CardMark::CostIncrease).0, 2);
+}
+
+#[test]
+fn wild_waves_heals_the_lowest_after_vaporize_and_its_next_hit_adds_one() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, WILD_WAVES);
+    let lowest = character(&duel, A, 1);
+    set_hp(&mut duel, lowest, 5);
+    aura(&mut duel, B, Element::Pyro);
+
+    effect(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"));
+    let marked = holder(&duel, in_play(&duel, A, WILD_WAVES_IN_EFFECT)[0]);
+    switch_to(&mut duel, catalog, 1);
+    let next = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+
+    assert_eq!((hp(&duel, A, 1), marked), (6, Some(lowest)));
+    assert_eq!(next, 2);
+    assert_eq!(in_play(&duel, A, WILD_WAVES_IN_EFFECT), []);
+}
+
+#[test]
+fn searing_burn_cuts_a_pyro_elemental_skill_twice_a_round() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, SEARING_BURN);
+    switch_to(&mut duel, catalog, 1);
+
+    let costs: Vec<usize> = (0..3)
+        .map(|_| {
+            b_passes_once(&mut duel, catalog);
+            skill_cost(&mut duel, catalog, A, SkillTag::Elemental)
+        })
+        .collect();
+
+    assert_eq!(costs, [2, 2, 3]);
+}
+
+/// B passes unless it already has, so A keeps the turn.
+fn b_passes_once(duel: &mut Duel, catalog: &CardCatalog) {
+    if duel.current() == B {
+        b_passes(duel, catalog);
+    }
+}
+
+#[test]
+fn amrita_grows_the_most_hurt_on_the_rounds_second_play() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, AMRITA);
+    let hurt = character(&duel, A, 2);
+    set_hp(&mut duel, hurt, 5);
+    let before = max_hp(&duel, A, 2);
+
+    play_new(&mut duel, catalog, A, FREE_EVENT, &[]);
+    let after_one = max_hp(&duel, A, 2);
+    play_new(&mut duel, catalog, A, FREE_EVENT, &[]);
+
+    assert_eq!(after_one, before);
+    assert_eq!((max_hp(&duel, A, 2), hp(&duel, A, 2)), (before + 2, 7));
+}
+
+#[test]
+fn overgrow_adds_a_hydro_hit_after_the_rounds_first_reaction() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, OVERGROW);
+
+    let losses: Vec<u32> = (0..2)
+        .map(|_| {
+            aura(&mut duel, B, Element::Pyro);
+            loss(&mut duel, catalog, A, &damage("Hydro", 1, "OpponentActive"))
+        })
+        .collect();
+
+    assert_eq!(losses, [3 + 1, 3]);
+}
+
+#[test]
+fn turnfire_adds_one_to_pyro_and_geo_while_shielded() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, TURNFIRE);
+    let bare = loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+    create(
+        &mut duel,
+        catalog,
+        A,
+        SHIELD,
+        Place::CombatStatus { side: Side::Own },
+    );
+
+    let pyro = loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+    let physical = loss(
+        &mut duel,
+        catalog,
+        A,
+        &damage("Physical", 1, "OpponentActive"),
+    );
+    auras(&mut duel, catalog, 0, &[]);
+    let geo = loss(&mut duel, catalog, A, &damage("Geo", 1, "OpponentActive"));
+
+    assert_eq!((bare, pyro, physical, geo), (1, 2, 1, 2));
+}
+
+#[test]
+fn remelting_shields_two_once_a_round_after_a_pyro_or_geo_hit() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, REMELTING);
+
+    effect(&mut duel, catalog, A, &damage("Geo", 1, "OpponentActive"));
+    effect(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+
+    let shield = in_play(&duel, A, SHIELD);
+    assert_eq!(shield.len(), 1);
+    assert_eq!(token(&duel, shield[0], TokenKey::LIFE), 2);
+}
+
+#[test]
+fn thorn_frost_pierces_and_clears_cryo_and_dendro_foes_in_the_end_phase() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, THORN_FROST);
+    auras(&mut duel, catalog, 0, &[Element::Cryo]);
+    auras(&mut duel, catalog, 1, &[Element::Cryo, Element::Dendro]);
+
+    pass_round(catalog, &mut duel);
+
+    let hps = [0, 1, 2].map(|slot| hp(&duel, B, slot));
+    assert_eq!(hps, [FOE_HP - 2, FOE_HP - 2, FOE_HP]);
+    assert_eq!(
+        (aura_of(&duel, B, 0), aura_of(&duel, B, 1)),
+        (vec![], vec![])
+    );
+}
+
+#[test]
+fn cold_vine_strips_cryo_strikes_draws_and_heals_after_a_skill() {
+    let catalog = pack!();
+    let mut duel = table(catalog, [1301, 1201, 1101], FOES);
+    support(&mut duel, catalog, COLD_VINE);
+    auras(&mut duel, catalog, 0, &[Element::Cryo, Element::Dendro]);
+    let hurt = character(&duel, A, 1);
+    set_hp(&mut duel, hurt, 5);
+    let cards = hand_size(&duel, A);
+
+    let lost = skill_loss(&mut duel, catalog, SkillTag::Normal);
+
+    assert_eq!(lost, 2 + 2);
+    assert_eq!(aura_of(&duel, B, 0), [Element::Dendro]);
+    assert_eq!((hand_size(&duel, A), hp(&duel, A, 1)), (cards + 1, 6));
+}
+
+#[test]
+fn swift_bolt_charges_one_for_each_electro_foe_in_the_end_phase() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, SWIFT_BOLT);
+    auras(&mut duel, catalog, 0, &[Element::Electro]);
+    auras(&mut duel, catalog, 2, &[Element::Electro]);
+
+    pass_round(catalog, &mut duel);
+
+    assert_eq!((character_energy(&duel, A, 0), energy(&duel, A)), (2, 2));
+}
+
+#[test]
+fn wind_force_adds_two_anemo_after_the_rounds_first_swirl() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, WIND_FORCE);
+
+    let losses: Vec<u32> = (0..2)
+        .map(|_| {
+            aura(&mut duel, B, Element::Pyro);
+            loss(&mut duel, catalog, A, &damage("Anemo", 1, "OpponentActive"))
+        })
+        .collect();
+
+    assert_eq!(losses, [1 + 2, 1]);
+}
+
+#[test]
+fn waterburst_strikes_for_two_anemo_once_a_round_when_healed() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, WATERBURST);
+    let active = character(&duel, A, 0);
+    set_hp(&mut duel, active, 5);
+    let heal = r#"{"type": "Heal", "amount": 1, "target": "Active"}"#;
+
+    effect(&mut duel, catalog, A, heal);
+    effect(&mut duel, catalog, A, heal);
+
+    assert_eq!(hp(&duel, B, 0), FOE_HP - 2);
+}
+
+#[test]
+fn vortex_adds_one_to_a_swirl_and_heals_the_most_hurt() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, VORTEX);
+    let hurt = character(&duel, A, 2);
+    set_hp(&mut duel, hurt, 5);
+    aura(&mut duel, B, Element::Pyro);
+
+    let lost = loss(&mut duel, catalog, A, &damage("Anemo", 1, "OpponentActive"));
+
+    assert_eq!((lost, hp(&duel, A, 2)), (2, 6));
+}
+
+#[test]
+fn thunderbloom_blessings_cut_bursts_and_skills_while_a_catalyzing_field_is_out() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, SHATTERBOLT);
+    support(&mut duel, catalog, NEXUS);
+    let bare = skill_cost(&mut duel, catalog, A, SkillTag::Elemental);
+    let place = Place::CombatStatus { side: Side::Own };
+    create(&mut duel, catalog, A, CATALYZING_FIELD, place);
+
+    let mut costs = Vec::new();
+    for tag in [SkillTag::Burst, SkillTag::Burst, SkillTag::Elemental] {
+        b_passes_once(&mut duel, catalog);
+        costs.push(skill_cost(&mut duel, catalog, A, tag));
+    }
+
+    assert_eq!(bare, 3);
+    assert_eq!(costs, [1, 3, 2]);
+}
+
+#[test]
+fn thunderstrike_pierces_the_new_foe_for_one_more_each_switch_up_to_three() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, THUNDERSTRIKE);
+    let switch = r#"{"type": "ChangeOnstage", "to": "Next"}"#;
+
+    let losses: Vec<u32> = (0..4)
+        .map(|_| {
+            effect(&mut duel, catalog, B, switch);
+            let active = duel.active(B).unwrap();
+            FOE_HP - duel.character(active).unwrap().hp
+        })
+        .collect();
+
+    assert_eq!(losses, [1, 2, 3, 1 + 3]);
+}
+
+#[test]
+fn maximal_ferocity_stacks_burning_flame_and_a_free_card_sets_it_off() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, MAXIMAL_FEROCITY);
+    aura(&mut duel, B, Element::Dendro);
+
+    effect(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"));
+    let flame = in_play(&duel, A, BURNING_FLAME)[0];
+    let usages = token(&duel, flame, TokenKey::LIFE);
+    let before = hp(&duel, B, 0);
+    play_new(&mut duel, catalog, A, FREE_EVENT, &[]);
+
+    assert_eq!(usages, 2);
+    assert_eq!(before - hp(&duel, B, 0), 1);
+    assert_eq!(token(&duel, flame, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn supreme_symphony_adds_one_to_burning_flame_per_costly_card_up_to_three() {
+    let catalog = pack!();
+    let mut duel = table(catalog, PARTY, FOES);
+    support(&mut duel, catalog, SUPREME_SYMPHONY);
+    for _ in 0..3 {
+        play_new(&mut duel, catalog, A, FILLER, &[]);
+    }
+    let place = Place::Summon { side: Side::Own };
+    let flame = create(&mut duel, catalog, A, BURNING_FLAME, place);
+    let before = hp(&duel, B, 0);
+
+    let end_phase = r#"{"type": "TriggerEndPhase", "target": "Summons"}"#;
+    effect(&mut duel, catalog, A, end_phase);
+
+    assert_eq!(before - hp(&duel, B, 0), 1 + 3);
+    assert!(!duel.in_play(flame));
+}
+
+#[test]
+fn trails_amidst_the_forest_fog_pierces_once_more_on_the_rounds_first_electro_charged() {
+    let catalog = pack!();
+    let mut duel = table(catalog, ORORON, FOES);
+    equip(&mut duel, catalog, TRAILS_AMIDST_THE_FOREST_FOG, 0);
+
+    let losses: Vec<u32> = (0..2)
+        .map(|_| {
+            let before = hp(&duel, B, 1);
+            aura(&mut duel, B, Element::Hydro);
+            effect(
+                &mut duel,
+                catalog,
+                A,
+                &damage("Electro", 1, "OpponentActive"),
+            );
+            before - hp(&duel, B, 1)
+        })
+        .collect();
+
+    assert_eq!(losses, [2, 1]);
+}
+
+#[test]
+fn embrace_of_winds_makes_stormzone_cut_the_next_normal_attack_after_a_switch() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VENTI, FOES);
+
+    equip(&mut duel, catalog, EMBRACE_OF_WINDS, 0);
+    let zones = (
+        in_play(&duel, A, STORMZONE).len(),
+        in_play(&duel, A, TALENT_STORMZONE).len(),
+    );
+    b_passes(&mut duel, catalog);
+    let before = dice(&duel, A);
+    switch_to(&mut duel, catalog, 1);
+    let switch = before - dice(&duel, A);
+    let harmony = in_play(&duel, A, WINDS_OF_HARMONY).len();
+    let normal = skill_cost(&mut duel, catalog, A, SkillTag::Normal);
+
+    assert_eq!(zones, (0, 1));
+    assert_eq!((switch, harmony, normal), (0, 1, 2));
+}
