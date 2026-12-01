@@ -40,12 +40,16 @@ const NPC: EntityId = EntityId::from_raw(0x1000_0002);
 const OPENING: QuestId = QuestId(35104);
 
 fn real_pack() -> Option<Arc<ResourcePack>> {
+    real_pack_with(&[])
+}
+
+fn real_pack_with(extra: &[Area]) -> Option<Arc<ResourcePack>> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
     let config = ResourcesConfig { path: pack.into() };
-    let areas = [
+    let mut areas = vec![
         Area::Avatar,
         Area::Weapon,
         Area::Item,
@@ -53,6 +57,7 @@ fn real_pack() -> Option<Arc<ResourcePack>> {
         Area::Quest,
         Area::Scene,
     ];
+    areas.extend_from_slice(extra);
     Some(Arc::new(ResourcePack::load(&config, &areas).unwrap()))
 }
 
@@ -200,7 +205,7 @@ fn prologue_act_one_is_startable_trial_avatar_temples_included() {
     };
 
     for main in ACT_ONE {
-        let found = startability(data.quest(), MainQuestId(main), &[]);
+        let found = startability(&data, MainQuestId(main), &[]);
         assert_eq!(found, Startability::Startable, "main {main}");
     }
 }
@@ -212,7 +217,7 @@ fn the_later_trial_avatar_mains_are_startable() {
     };
 
     for main in LATER_TRIALS {
-        let found = startability(data.quest(), MainQuestId(main), &[]);
+        let found = startability(&data, MainQuestId(main), &[]);
         assert_eq!(found, Startability::Startable, "main {main}");
     }
 }
@@ -223,7 +228,7 @@ fn main_388_is_startable() {
         return;
     };
 
-    let found = startability(data.quest(), MainQuestId(388), &[]);
+    let found = startability(&data, MainQuestId(388), &[]);
 
     assert_eq!(found, Startability::Startable);
 }
@@ -231,6 +236,11 @@ fn main_388_is_startable() {
 /// Finishes on getting off the drillhead saurian, fails on getting off the hookwalker.
 const LEAVE_DRILLHEAD: QuestId = QuestId(7508307);
 const DRILLHEAD: GadgetId = GadgetId(45003011);
+/// Finishes on boarding a drillhead (tag 30011), fails on boarding a hookwalker (tag 30012).
+const BOARD_DRILLHEAD_TAG: QuestId = QuestId(7508304);
+/// Finishes on boarding a shamansaurus (tag 30015), as 45003051 is.
+const BOARD_SHAMANSAURUS_TAG: QuestId = QuestId(7515702);
+const SHAMANSAURUS: GadgetId = GadgetId(45003051);
 /// Finishes once schedule 5328001 has ended.
 const AFTER_SCHEDULE: QuestId = QuestId(7551201);
 /// Test main 800's step finishing once quest vars 0 to 2 all differ from 1.
@@ -275,6 +285,31 @@ fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
     assert_eq!(now(LEAVE_DRILLHEAD), QuestState::Finished);
     assert_eq!(now(AFTER_SCHEDULE), QuestState::Finished);
     assert_eq!(now(VARS_NOT_ONE), QuestState::Finished);
+}
+
+#[test]
+fn boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other() {
+    let Some(data) = real_pack_with(&[Area::Gadget, Area::Ability]) else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    world.insert_resource(WorldReads::default());
+
+    for quest in [BOARD_DRILLHEAD_TAG, BOARD_SHAMANSAURUS_TAG] {
+        force_accept(&mut world, player, quest, Gate::Skip).unwrap();
+    }
+    settled(&mut world, &registry, &mut react);
+    for gadget_id in [SHAMANSAURUS, HOOKWALKER] {
+        trigger(&mut world, player, QuestTrigger::EnterVehicle { gadget_id });
+    }
+    settled(&mut world, &registry, &mut react);
+
+    let now = |quest| state(&world, player, quest);
+    assert_eq!(now(BOARD_SHAMANSAURUS_TAG), QuestState::Finished);
+    assert_eq!(now(BOARD_DRILLHEAD_TAG), QuestState::Failed);
 }
 
 #[test]
@@ -428,14 +463,16 @@ fn the_bargain_main_is_startable() {
         return;
     };
 
-    let found = startability(data.quest(), BARGAIN_MAIN, &[]);
+    let found = startability(&data, BARGAIN_MAIN, &[]);
 
     assert_eq!(found, Startability::Startable);
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 6] = [
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 8] = [
     (5011, "unbuilt-abyss-war-clear"),
+    (7011, "unbuilt-widget-attach"),
+    (7013, "unbuilt-player-train"),
     (19182, "unbuilt-quest-check"),
     (71139, "unbuilt-scenery-end"),
     (75000, "unbuilt-misc-rename"),
@@ -456,11 +493,12 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
         "feature-gcg",
         "feature-shop",
         "feature-tower",
+        "feature-widget",
     ];
 
     let mut open = Vec::new();
     for (main, producer) in UNBUILT_PRODUCER_MAINS {
-        let found = startability(data.quest(), MainQuestId(main), &plugins);
+        let found = startability(&data, MainQuestId(main), &plugins);
         let Startability::Blocked(reasons) = found else {
             open.push(main);
             continue;
@@ -472,6 +510,23 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
     }
 
     assert!(open.is_empty(), "not refused for their producer: {open:?}");
+}
+
+/// Waits at 7402526 on exhibition 13502001's accumulable value.
+const EXHIBITION_MAIN: MainQuestId = MainQuestId(74025);
+
+#[test]
+fn main_74025_stays_refused_while_its_exhibitions_have_no_row() {
+    let Some(data) = real_pack_with(&[Area::Activity]) else {
+        return;
+    };
+
+    let found = startability(&data, EXHIBITION_MAIN, &["feature-activity"]);
+
+    let Startability::Blocked(reasons) = found else {
+        panic!("74025 opens with no exhibition row to move it");
+    };
+    assert!(reasons.contains(&BlockReason::NoExhibitionData(13502001)));
 }
 
 #[test]
@@ -541,7 +596,7 @@ fn the_statues_of_the_seven_are_startable() {
         return;
     };
 
-    let found = startability(data.quest(), STATUES, &[]);
+    let found = startability(&data, STATUES, &[]);
 
     assert_eq!(found, Startability::Startable);
 }
@@ -663,10 +718,7 @@ fn every_ascension_waits_on_its_adventure_rank() {
     assert_eq!(named, ASCENSIONS.map(|(main, _)| main));
     for (main, level) in ASCENSIONS {
         let main = MainQuestId(main);
-        assert_eq!(
-            startability(data.quest(), main, &[]),
-            Startability::Startable
-        );
+        assert_eq!(startability(&data, main, &[]), Startability::Startable);
         let entrance = data.quest().subs_of(main)[0];
         let sub = data.quest().subs.get(entrance).unwrap();
         let accept = sub.accept.as_ref().unwrap();

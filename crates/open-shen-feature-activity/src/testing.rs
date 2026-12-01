@@ -73,8 +73,8 @@ use crate::assist::FetchFriendBriefs;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached,
+    ActivityTriggerFailed, ActivityTriggerUpdated, ExhibitionAccumulated,
+    IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
 use crate::expedition_path::SendExpeditionAssist;
 use crate::group_bundle::{
@@ -3716,6 +3716,7 @@ pub(crate) struct Caught {
     pub flower_themes: Vec<IrodoriFlowerThemeFinished>,
     pub poetry_minimums: Vec<IrodoriPoetryMinReached>,
     pub poetry_fills: Vec<IrodoriPoetryFilled>,
+    pub accumulated: Vec<ExhibitionAccumulated>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
@@ -3806,6 +3807,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_event::<IrodoriPoetryFilled>(|world, event| {
             world.resource_mut::<Caught>().poetry_fills.push(*event)
+        });
+        r.on_event::<ExhibitionAccumulated>(|world, event| {
+            world.resource_mut::<Caught>().accumulated.push(*event)
         });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)

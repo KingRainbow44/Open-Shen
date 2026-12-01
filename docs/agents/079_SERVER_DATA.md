@@ -1617,6 +1617,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `RUNNING` stays refused at accept (71139, 059 Progress 11-30 16:35:50). Through 40223, 40224 and
   71162, the down packets after `ACTIVATE_SCENERY` 10100102 and 10100103 up to the next login, and
   any step of 71139 accepted or failed then, name when 101001 leaves `RUNNING` and what moves it.
+- [12-01-2026] `TIME_VAR_PASS_REFRESH_POLICY` (059 Progress 12-01 02:36:31, built on a guess):
+  its `param_str` names a `RefreshPolicyExcelConfigData` row, and 990210, 200004 and 200005 are in
+  no 7.2 or 3.4 policy table, so they read as one daily reset. Through 76046 (7604605's
+  `INIT_TIME_VAR` 1, then 7604603 on 990210), 76215 to 76217 (on 76202's time var 1, policy 200004)
+  and 77659 to 77663 (7765904's `INIT_TIME_VAR` 1, policy 200005), the time each waiting step's
+  `QuestListUpdateNotify` (down) reports it finished, set against the time var in
+  `QuestUpdateQuestTimeVarNotify` or the parent's `time_var_map`, gives each policy's refresh
+  rule; two runs set at different hours of the day tell a daily point from an interval.
+- [12-01-2026] `EXHIBITION_ACCUMULATE_GT_EQ` (059 Progress 12-01 02:36:31, built on a guess):
+  74025's 7402526, 7402529, 7402534 and 7402539 wait on the accumulable values of exhibitions
+  13502001, 13503001, 13504001 and 13505001 (300 or 500), which no `Server/PlayerExhibition.json`
+  row names, so no write reaches them and the gate keeps 74025 refused at accept until those rows
+  exist (`NoExhibitionData`). Missing: each id's row
+  (series, key type, trigger key) and its series row. Through 74025, the step's progress in
+  `QuestListUpdateNotify` (down) after each play of the step's minigame, set against what the
+  play scored, gives what each id accumulates and which play writes it.
 
 ### Random tasks and encounter quests
 

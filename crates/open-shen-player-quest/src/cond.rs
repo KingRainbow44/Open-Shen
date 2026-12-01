@@ -383,11 +383,12 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 24] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 30] = [
         QuestContentType::GcgGuideProgress,
         QuestContentType::AchievementIsachieved,
         QuestContentType::EventsItemStatus,
         QuestContentType::AchievementStateEqual,
+        QuestContentType::ExhibitionAccumulateGtEq,
         QuestContentType::UnlockAnyTransPoint,
         QuestContentType::ItemNumEqual,
         QuestContentType::ItemNumGreater,
@@ -398,14 +399,19 @@ mod tests {
         QuestContentType::QuestCheckEqual,
         QuestContentType::PresentAtSpecificScene,
         QuestContentType::MiscRenameComplete,
+        QuestContentType::EnterFeatureTagVehicle,
+        QuestContentType::LeaveFeatureTagVehicle,
         QuestContentType::LeaveVehicle,
         QuestContentType::AbyssWarLevelStateEqual,
         QuestContentType::AbyssWarLimitReigonStateEqual,
         QuestContentType::ParentQuestStateEqual,
         QuestContentType::FinishAnyFoodCook,
+        QuestContentType::TimeVarPassRefreshPolicy,
         QuestContentType::SceneryStateEqual,
         QuestContentType::ActivityEnd,
         QuestContentType::AvatarCaptureAnimal,
+        QuestContentType::SpecificWidgetAttached,
+        QuestContentType::CallPlayerTrainInRange,
         QuestContentType::PlaceOccupied,
         QuestContentType::PlaceNotOccupied,
     ];

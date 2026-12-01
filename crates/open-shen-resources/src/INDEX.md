@@ -16,6 +16,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   rows, `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
   `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -330,8 +331,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `InteractAction` and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack,
   defense and their curves), `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by
   chain id (with its `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's
-  base gadget and point offsets, padding points kept so indexes match official), and `TreeDropRow`
-  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name.
+  base gadget and point offsets, padding points kept so indexes match official), `TreeDropRow`
+  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name, and `VehicleRow` (a
+  vehicle gadget's feature tag group).
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   its groups and their revise level flag, client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's

@@ -15,7 +15,8 @@ use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
     AbilityGroupChange, ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId,
     ActivitySettled, ActivityTriggerFailed, ActivityTriggerUpdated, ChangeActivityAbilityGroups,
-    IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached, set_cond_state,
+    ExhibitionAccumulated, ExhibitionId, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
+    IrodoriPoetryMinReached, exhibition, set_cond_state,
 };
 use open_shen_feature_activity::{SendVintageDividend, receive_dividend};
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
@@ -291,6 +292,7 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(irodori_flower_theme_finished);
     r.on_event(irodori_poetry_min_reached);
     r.on_event(irodori_poetry_filled);
+    r.on_event(exhibition_accumulated);
     r.on_intent(set_activity_cond_state);
     r.init_world(|world, _| install_quest_reads(world));
 }
@@ -306,6 +308,8 @@ fn install_quest_reads(world: &mut World) {
     reads.activity_schedule_ended = schedule_ended;
     reads.activity_quest_content =
         |world, player, activity, key| quest_content(world, player, ActivityId(activity), key);
+    reads.exhibition_accumulable =
+        |world, player, id| Some(exhibition::value(world, player, ExhibitionId(id)).accumulable);
     world.insert_resource(reads);
 }
 
@@ -408,6 +412,17 @@ fn irodori_poetry_min_reached(world: &mut World, event: &IrodoriPoetryMinReached
 
 fn irodori_poetry_filled(world: &mut World, event: &IrodoriPoetryFilled) {
     irodori_poetry(world, event.uid, IrodoriKind::PoetryFilled, event.theme_id);
+}
+
+fn exhibition_accumulated(world: &mut World, event: &ExhibitionAccumulated) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let quest_trigger = QuestTrigger::ExhibitionAccumulated {
+        exhibition_id: event.exhibition_id,
+        accumulable: event.accumulable,
+    };
+    trigger(world, player, quest_trigger);
 }
 
 fn irodori_poetry(world: &mut World, uid: Uid, kind: IrodoriKind, theme_id: u32) {

@@ -63,6 +63,30 @@ fn schedule_ended(cx: &ContentCx, content: &QuestContent) -> bool {
     (WorldReads::of(cx.world).activity_schedule_ended)(cx.world, schedule)
 }
 
+/// Assumed: `params[0]` an exhibition, progress its accumulable value, so `count` is the bar.
+pub(super) fn exhibition_accumulate_gt_eq(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::ExhibitionAccumulated {
+        exhibition_id,
+        accumulable,
+    }) = *event
+    else {
+        return None;
+    };
+    first_is(content, exhibition_id).then_some(Step::Set(accumulable))
+}
+
+pub(super) fn exhibition_accumulate_gt_eq_now(
+    cx: &ContentCx,
+    content: &QuestContent,
+) -> Option<u32> {
+    let exhibition_id = u32::try_from(*content.params.first()?).ok()?;
+    (WorldReads::of(cx.world).exhibition_accumulable)(cx.world, cx.player, exhibition_id)
+}
+
 pub(super) fn irodori_finish_flower_combination(
     _: &ContentCx,
     content: &QuestContent,
@@ -122,6 +146,33 @@ mod tests {
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
+
+    #[test]
+    fn an_exhibition_content_follows_its_accumulable_value() {
+        let mut harness = Harness::new();
+        let gallery = content(QuestContentType::ExhibitionAccumulateGtEq, &[13502001, 0]);
+        let accumulated = |exhibition_id, accumulable| {
+            ContentEvent::World(QuestTrigger::ExhibitionAccumulated {
+                exhibition_id,
+                accumulable,
+            })
+        };
+        let unread = exhibition_accumulate_gt_eq_now(&cx(&harness), &gallery);
+
+        harness.world.insert_resource(WorldReads {
+            exhibition_accumulable: |_, _, id| (id == 13502001).then_some(120),
+            ..WorldReads::default()
+        });
+
+        assert_eq!(unread, None);
+        let got = |event| exhibition_accumulate_gt_eq(&cx(&harness), &gallery, &event);
+        assert_eq!(got(accumulated(13502001, 300)), Some(Step::Set(300)));
+        assert_eq!(got(accumulated(13503001, 300)), None);
+        let other = content(QuestContentType::ExhibitionAccumulateGtEq, &[13503001, 0]);
+        let now = |content| exhibition_accumulate_gt_eq_now(&cx(&harness), content);
+        assert_eq!(now(&gallery), Some(120));
+        assert_eq!(now(&other), None);
+    }
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {

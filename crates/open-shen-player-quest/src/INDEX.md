@@ -80,7 +80,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
   it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built),
   the three `IRODORI_*` contents (set to 1 on their own event's theme id) and the recovered
-  `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle).
+  `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle)
+  and the assumed `EXHIBITION_ACCUMULATE_GT_EQ` (progress set to the exhibition's accumulable
+  value, on its write or at the refresh; the gate refuses its main while the id has no row).
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -110,7 +112,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   refuses furniture or other fish, no params never counts), and the recovered `ITEM_NUM_EQUAL`,
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item), and the assumed `AVATAR_CAPTURE_ANIMAL` (the
-  `"avatar;monster"` pair of a catch; its trigger is unbuilt, so its mains stay refused).
+  `"avatar;monster"` pair of a catch; its trigger is unbuilt, so its mains stay refused) and
+  `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot; no widget config holds
+  220133, so its main stays refused).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
@@ -143,7 +147,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   never resets it), `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
   entered in the player's own home), `ENTER_VEHICLE` (boarding the gadget `params[0]` names,
   any when 0, or riding it at the refresh; getting off never resets it), and the recovered
-  `LEAVE_VEHICLE` (getting off that gadget, any when 0; no refresh).
+  `LEAVE_VEHICLE` (getting off that gadget, any when 0; no refresh) and
+  `ENTER_FEATURE_TAG_VEHICLE` and `LEAVE_FEATURE_TAG_VEHICLE` (the same for a vehicle whose
+  `VehicleExcelConfigData` tag group holds the tag `params[0]`), and the assumed
+  `CALL_PLAYER_TRAIN_IN_RANGE` (a train call from inside `LEAVE_SCENE_RANGE`'s range; its trigger
+  is unbuilt, so its mains stay refused).
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters with
   their points, seen endings and taken rewards, viewed, current point, the running `MainCoop`
   with its save points, confidence and vars), opening chapters by begin time, the coop conds and
@@ -290,7 +298,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one
-  on); a talk the main owns counts its finish execs. The gate holds
+  on), or waits on an exhibition the pack has no row for (`NoExhibitionData`); a talk the main
+  owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
   one pack, plugin list and handler table, shared by every world; the world paths read it.
@@ -305,8 +314,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
 - `handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER` (the
   plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet, which
-  keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
-  each kind's needs and provenance) and the sorted table lookup.
+  keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests
+  swap them, with each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
   (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
   when its main has none, -1 for a parent not running or a main without a row); 7.2's
@@ -383,10 +392,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, and the `sub_row` and
   `main_row` lookups the lifecycle and contents read a random step through.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
-  reputation request, Aranara state, activity cond, activity schedule, activity quest content,
-  learned recipe, achievement status, shop sell-out, current vehicle, Invokation exp overflow,
-  group region and talked-to gadget reads the seam installs.
+  group position, current avatar on scene, current avatar dead, group reach, current dungeon,
+  dummy point, own world, city level, reputation request, Aranara state, activity cond, activity
+  schedule, activity quest content, exhibition accumulable value, learned recipe, achievement
+  status, shop sell-out, widget slot, current vehicle, Invokation exp overflow, group region and
+  talked-to gadget reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
@@ -438,7 +448,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
-  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
+  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, the
+  recovered `TIME_VAR_PASS_REFRESH_POLICY` content (a refresh policy's next refresh, guessed as
+  one daily reset for a missing policy and `time` resets for an unknown type; a typeless row never
+  passes), and the
   300 s check timer that moves the contents and runs the accepts, started by the exec or at login
   with a first check at once; `on_clock_rewound` moves every time var back by a live rewind and
   resends each moved parent's map.
@@ -448,7 +461,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
   battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
-  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, the assumed sold out shops and achievement moves from the seam, and the assumed avatar animal catches, quest pot dishes and misc renames nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, the assumed sold out shops, achievement moves, exhibition writes and widget slot changes from the seam, and the assumed avatar animal catches, quest pot dishes, misc renames and train calls nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

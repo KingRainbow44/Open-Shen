@@ -31,9 +31,12 @@ pub(crate) const TOWER: &str = "feature-tower";
 pub(crate) const UNBUILT_ABYSS_WAR_CLEAR: &str = "unbuilt-abyss-war-clear";
 pub(crate) const UNBUILT_AVATAR_CATCH: &str = "unbuilt-avatar-animal-catch";
 pub(crate) const UNBUILT_MISC_RENAME: &str = "unbuilt-misc-rename";
+pub(crate) const UNBUILT_PLAYER_TRAIN: &str = "unbuilt-player-train";
 pub(crate) const UNBUILT_QUEST_CHECK: &str = "unbuilt-quest-check";
 pub(crate) const UNBUILT_QUEST_POT: &str = "unbuilt-quest-pot-cook";
 pub(crate) const UNBUILT_SCENERY_END: &str = "unbuilt-scenery-end";
+/// No widget config holds 220133, so feature-widget never slots it.
+pub(crate) const UNBUILT_WIDGET_ATTACH: &str = "unbuilt-widget-attach";
 
 /// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

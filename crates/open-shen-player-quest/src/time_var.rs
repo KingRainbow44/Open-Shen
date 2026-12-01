@@ -5,7 +5,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_proto::game as wire;
-use open_shen_resources::{QuestCond, QuestCondType, QuestContent, QuestExec};
+use open_shen_resources::{QuestCond, QuestCondType, QuestContent, QuestExec, RefreshType};
 use open_shen_types::{MainQuestId, Retcode, UnixMillis};
 use tracing::{debug, error};
 
@@ -14,6 +14,7 @@ use crate::content::{ContentCx, ContentEvent, Step};
 use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::notify::{audience, send_parent_update};
 use crate::state::QuestBook;
+use crate::tables;
 use crate::trigger::{accept_by_cond, update};
 
 /// Official `QUEST_TIME_VAR_LEN`: keys 0 to 9.
@@ -104,6 +105,15 @@ pub(crate) fn time_var_pass_day(
     event: &ContentEvent,
 ) -> Option<Step> {
     timed_content(cx, content, event, days_passed)
+}
+
+/// Recovered: a `RefreshPolicyExcelConfigData` id in `param_str`, a missing one as one reset.
+pub(crate) fn time_var_pass_refresh_policy(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    timed_content(cx, content, event, policy_passed)
 }
 
 /// Official `onLogin`: the check timer runs again when any parent holds a time var.
@@ -201,12 +211,35 @@ fn hours_passed_in(_: &World, set: u32, now: u32, hours: i64) -> bool {
 
 /// Official `getTimeDay` with the `NextDayClock` offset: reset boundaries, not 24 hours.
 fn days_passed(world: &World, set: u32, now: u32, days: i64) -> bool {
-    let rules = world
-        .get_resource::<DailyRules>()
-        .copied()
-        .unwrap_or_default();
+    let rules = daily_rules(world);
     let millis = |secs: u32| UnixMillis(u64::from(secs) * 1000);
     i64::from(boundaries_crossed(millis(set), millis(now), rules)) >= days
+}
+
+fn daily_rules(world: &World) -> DailyRules {
+    world
+        .get_resource::<DailyRules>()
+        .copied()
+        .unwrap_or_default()
+}
+
+/// Guessed: no row is one reset, an unknown type is `time` resets, a typeless row never passes.
+fn policy_passed(world: &World, set: u32, now: u32, policy: i64) -> bool {
+    let data = tables(world);
+    let row = u32::try_from(policy)
+        .ok()
+        .and_then(|id| data.scene().refresh_policies.get(id));
+    let Some(row) = row else {
+        return days_passed(world, set, now, 1);
+    };
+    if row.refresh_type == RefreshType::Unknown {
+        let days = row.time.first().copied().unwrap_or(1);
+        return days_passed(world, set, now, i64::from(days));
+    }
+
+    let zone = daily_rules(world).timezone;
+    row.next_refresh(i64::from(set), zone)
+        .is_some_and(|next| i64::from(now) >= next)
 }
 
 fn now_secs(world: &World) -> u32 {
@@ -270,8 +303,11 @@ fn check(world: &mut World, player: Entity) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
-    use open_shen_resources::{QuestContentType, TypeName};
+    use open_shen_resources::{
+        QuestContentType, RefreshPolicyRow, ResourcePack, SceneTables, Table, TypeName,
+    };
 
     use super::*;
     use crate::api::state;
@@ -570,6 +606,78 @@ mod tests {
 
         assert!(!without);
         assert!(harness.world.get::<CheckTimer>(harness.player).is_some());
+    }
+
+    const HOUR_SECS_U32: u32 = 3600;
+
+    fn policy_world() -> World {
+        let policy = |id, refresh_type, time: &[u32]| RefreshPolicyRow {
+            id,
+            refresh_type,
+            time: time.to_vec(),
+        };
+        let policies = vec![
+            policy(1, RefreshType::Interval, &[86_400]),
+            policy(101_000, RefreshType::Daily, &[14_400]),
+            policy(990_120, RefreshType::Unknown, &[2]),
+        ];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_scene(SceneTables {
+            refresh_policies: Table::from_rows("policies", policies).unwrap(),
+            ..SceneTables::default()
+        });
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        world
+    }
+
+    #[test]
+    fn a_refresh_policy_time_var_waits_for_the_policy_s_next_refresh() {
+        let world = policy_world();
+        // `NOW` is noon UTC and the default rules reset at 04:00 UTC.
+        let three_am = (NOW.0 / 1000) as u32 - 9 * HOUR_SECS_U32;
+        let at = |hours: u32| three_am + hours * HOUR_SECS_U32;
+        let passed = |set, now, policy| policy_passed(&world, set, now, policy);
+
+        assert!(!passed(three_am, at(23), 1));
+        assert!(passed(three_am, at(24), 1));
+        assert!(passed(three_am, at(2), 101_000));
+        assert!(!passed(at(2), at(24), 101_000));
+        assert!(!passed(three_am, at(2), 990_120));
+        assert!(passed(three_am, at(26), 990_120));
+        assert!(passed(three_am, at(2), 990_210));
+        assert!(!passed(at(2), at(24), 990_210));
+    }
+
+    #[test]
+    fn a_refresh_policy_time_var_content_moves_only_on_the_check() {
+        let mut harness = timed();
+        harness
+            .world
+            .insert_resource(GameData(policy_world().resource::<GameData>().0.clone()));
+        mark(&mut harness, 0, NOW);
+        set_clock(&mut harness, after(24));
+        let content = |policy: &str| QuestContent {
+            kind: TypeName::Known(QuestContentType::TimeVarPassRefreshPolicy),
+            params: vec![i64::from(TIME_MAIN.0), 0],
+            param_str: policy.into(),
+            ..QuestContent::default()
+        };
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: TIME_QUEST,
+            main: TIME_MAIN,
+            start_game_minutes: 0,
+        };
+        let check = |policy| {
+            time_var_pass_refresh_policy(&cx, &content(policy), &ContentEvent::TimeVarCheck)
+        };
+
+        assert_eq!(check("1"), Some(Step::Set(1)));
+        assert_eq!(check("990120"), None);
+        let other = time_var_pass_refresh_policy(&cx, &content("1"), &ContentEvent::GlobalVar);
+        assert_eq!(other, None);
     }
 
     #[test]

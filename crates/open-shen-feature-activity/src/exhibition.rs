@@ -8,6 +8,7 @@ use open_shen_resources::{ExhibitionSeriesType, ExhibitionServerTrigger, Exhibit
 use open_shen_types::{DungeonId, GroupId, Uid};
 use tracing::debug;
 
+use crate::event::ExhibitionAccumulated;
 use crate::ids::{ActivityId, ExhibitionId, ExhibitionSeriesId};
 use crate::proto::{ExhibitionBin, ExhibitionsCompBin};
 use crate::record::Activities;
@@ -177,8 +178,26 @@ pub fn add(
         after,
     };
     watcher::on_exhibition_added(world, player, &change);
+    announce_accumulated(world, player, &change);
 
     true
+}
+
+/// For the quests' `EXHIBITION_ACCUMULATE_GT_EQ`, which reads the value after the write.
+fn announce_accumulated(world: &mut World, player: Entity, change: &ExhibitionChange) {
+    if change.field != ExhibitionField::Accumulable {
+        return;
+    }
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let accumulated = ExhibitionAccumulated {
+        uid,
+        exhibition_id: change.id.0,
+        accumulable: change.after,
+    };
+
+    emit(world, accumulated);
 }
 
 /// Official `add*DataByLuaTrigger` after its write check: every id the key names.
@@ -537,7 +556,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        BEGIN, DAY_MS, DUNGEON, DUNGEON_BLITZ, DUNGEON_BLITZ_KEY, EMPTY_SERIES, Harness,
+        BEGIN, Caught, DAY_MS, DUNGEON, DUNGEON_BLITZ, DUNGEON_BLITZ_KEY, EMPTY_SERIES, Harness,
         IDLESS_KEY, MIST_TRIAL, MIST_TRIAL_BLOW, MIST_TRIAL_DUNGEON, MIST_TRIAL_REACTIONS,
         MIST_TRIAL_SHORTEST, MIST_TRIAL_SUCCESS, MIST_TRIAL_TWIN_SHORTEST, NURSERY_FARM,
         NURSERY_FARM_KEY, NURSERY_GROUP, NURSERY_LEVEL, NURSERY_LEVEL_KEY, NURSERY_ODD,
@@ -655,6 +674,27 @@ mod tests {
 
         assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_BLOW)), both(0, 0));
         assert_eq!(read(&harness, ExhibitionId(MIST_TRIAL_SUCCESS)), both(0, 0));
+    }
+
+    #[test]
+    fn an_accumulable_write_announces_the_value_after_it_and_a_replaceable_one_nothing() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, dungeon) = (harness.player, MIST_TRIAL_DUNGEON.0);
+        let success = ExhibitionServerTrigger::MistTrialSuccess;
+        let blow = ExhibitionServerTrigger::MistTrialStrongestBlow;
+
+        add_server_accumulable(&mut harness.world, player, dungeon, success, 2);
+        add_server_accumulable(&mut harness.world, player, dungeon, success, 3);
+        set_server_replaceable(&mut harness.world, player, dungeon, blow, 7);
+        harness.settle();
+
+        let accumulated = &harness.world.resource::<Caught>().accumulated;
+        let after = |accumulable| ExhibitionAccumulated {
+            uid: UID,
+            exhibition_id: MIST_TRIAL_SUCCESS,
+            accumulable,
+        };
+        assert_eq!(accumulated[..], [after(2), after(5)]);
     }
 
     #[test]

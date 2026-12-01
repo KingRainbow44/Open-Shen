@@ -252,6 +252,22 @@ fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     Ok(index.map_or(0, |index| index as u32 + 1))
 }
 
+/// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries; 0 is none.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VehicleRow {
+    pub id: GadgetId,
+    #[serde(rename = "featureTagGroupID")]
+    pub feature_tag_group_id: u32,
+}
+
+impl Row for VehicleRow {
+    type Key = GadgetId;
+    fn key(&self) -> GadgetId {
+        self.id
+    }
+}
+
 impl Row for GadgetRow {
     type Key = GadgetId;
     fn key(&self) -> GadgetId {
@@ -311,6 +327,24 @@ impl Row for GadgetInteractRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vehicle_row_reads_its_gadget_and_tag_group_and_a_bare_one_none() {
+        let rows: Vec<VehicleRow> = serde_json::from_str(
+            r#"[{"PLEKNGHGHKF": true, "featureTagGroupID": 30000011, "id": 45003011},
+                {"id": 45001001}]"#,
+        )
+        .unwrap();
+
+        let read: Vec<(GadgetId, u32)> = rows
+            .iter()
+            .map(|row| (row.key(), row.feature_tag_group_id))
+            .collect();
+        assert_eq!(
+            read,
+            [(GadgetId(45003011), 30000011), (GadgetId(45001001), 0)]
+        );
+    }
 
     #[test]
     fn a_tree_drop_row_is_keyed_by_its_tree_type_code() {

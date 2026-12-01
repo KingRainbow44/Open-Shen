@@ -7,6 +7,7 @@ use open_shen_resources::QuestContent;
 use open_shen_types::ItemId;
 
 use super::{ContentCx, ContentEvent, ItemChange, Step, first_is};
+use crate::reads::WorldReads;
 use crate::tables;
 use crate::trigger::QuestTrigger;
 
@@ -201,6 +202,27 @@ pub(super) fn use_widget(
     first_is(content, material_id.0).then_some(Step::Add(1))
 }
 
+/// Assumed: `params[0]` a widget material sitting in a widget slot, set 1 once it does.
+pub(super) fn specific_widget_attached(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    if *event != ContentEvent::World(QuestTrigger::WidgetSlotsChanged) {
+        return None;
+    }
+    widget_attached(cx, content)?.then_some(Step::Set(1))
+}
+
+pub(super) fn specific_widget_attached_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    widget_attached(cx, content).map(u32::from)
+}
+
+fn widget_attached(cx: &ContentCx, content: &QuestContent) -> Option<bool> {
+    let material = ItemId(u32::try_from(*content.params.first()?).ok()?);
+    (WorldReads::of(cx.world).widget_attached)(cx.world, cx.player, material)
+}
+
 /// Official `CAPTURE_SUCC`: one per capture of a listed monster.
 pub(super) fn capture_succ(
     _: &ContentCx,
@@ -318,6 +340,35 @@ mod tests {
             main: MAIN,
             start_game_minutes: 0,
         }
+    }
+
+    #[test]
+    fn a_widget_attached_content_sets_once_its_widget_sits_in_a_slot() {
+        let mut harness = Harness::new();
+        let lamp = content(QuestContentType::SpecificWidgetAttached, &[220133, 0]);
+        let changed = ContentEvent::World(QuestTrigger::WidgetSlotsChanged);
+        let used = ContentEvent::World(QuestTrigger::UseWidget {
+            material_id: ItemId(220133),
+        });
+        let unread = specific_widget_attached(&cx(&harness), &lamp, &changed);
+        let unread_now = specific_widget_attached_now(&cx(&harness), &lamp);
+
+        harness.world.insert_resource(WorldReads {
+            widget_attached: |_, _, material| Some(material == ItemId(220133)),
+            ..WorldReads::default()
+        });
+
+        assert_eq!(unread, None);
+        assert_eq!(unread_now, None);
+        let other = content(QuestContentType::SpecificWidgetAttached, &[220009, 0]);
+        let got =
+            |content, event: &ContentEvent| specific_widget_attached(&cx(&harness), content, event);
+        assert_eq!(got(&lamp, &changed), Some(Step::Set(1)));
+        assert_eq!(got(&other, &changed), None);
+        assert_eq!(got(&lamp, &used), None);
+        let now = |content| specific_widget_attached_now(&cx(&harness), content);
+        assert_eq!(now(&lamp), Some(1));
+        assert_eq!(now(&other), Some(0));
     }
 
     fn give(harness: &mut Harness, count: u32) {

@@ -1054,7 +1054,13 @@ mod tests {
 
     #[test]
     fn a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk() {
-        let blocked = startability_with(&test_tables(), TALK_BLOCKED_MAIN, &[], &Handlers::BUILT);
+        let blocked = startability_with(
+            &test_tables(),
+            None,
+            TALK_BLOCKED_MAIN,
+            &[],
+            &Handlers::BUILT,
+        );
 
         let later = BlockReason::UnknownTypeName("TALK_EXEC_LATER".into());
         let none = HandlerKind::TalkExec(TalkExecType::None);
