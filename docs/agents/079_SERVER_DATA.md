@@ -330,8 +330,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts and crystal link difficulties reworded to what the pack carries; dated lines under the
   chest drop fields, quest accept, strengthen point, Imaginarium Theater and GCG skill config
   entries (`docs/wave69-unblocks`).
-- [12-01-2026] New entry: fungus training round transfer points (062 "Fungus training runtime",
-  `feat/feature-activity-vintage-fungus-runtime`, FEA-267).
 
 ## Entries
 
@@ -5653,23 +5651,3 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
   through a run, beside the run's phase changes and `game_over`s, settles both.
 
-### Fungus training round transfer points
-
-- **Plans:** `062_FEATURE_ACTIVITY.md` "Fungus training runtime" (`open-shen-feature-activity`
-  `fungus_training.rs`, the game seam's `fungus_training.rs`).
-- **Missing:** `FungusTrainingDungeonExcelConfigData.transferPointConfigId`, the point of the
-  training row's fungus group the player is moved to between attack rounds (official 3.4: 2006
-  on dungeons 8101 to 8105, none on the defend dungeons 8106 to 8110), and the same point
-  official's snapshot re-entry starts at. Without it a round ends where the player stands.
-- **Why server-side:** a server-only column: the 7.2 training rows carry every other column of
-  official 3.4's table but this one, and only the server's `transferPlayerToSpecifiedPos` and
-  `getTrainingDungeonEnterOpt` read it.
-- **Packets:** `PlayerEnterSceneNotify` (down) with enter reason 88
-  (`ENTER_REASON_FUNGUS_FIGHTER_TRANSFER`) right after a training round's gallery stops with
-  `GALLERY_STOP_REASON_LUA_INTERRUPT_SUCCESS` in dungeons 8101 to 8105: its `pos`; and the
-  `PlayerEnterSceneNotify` of a training dungeon entered with a snapshot (a run left between
-  rounds) for the same position.
-- **Derivation:** the transfer's `pos` matched against the `points` of the row's
-  `fungusGroupId` group (247101002) names the point config id. One round end per dungeon.
-- **Recoverable:** full.
-- **Recorded:** `[12-01-2026]` plan 062, FEA-267, `feat/feature-activity-vintage-fungus-runtime`.

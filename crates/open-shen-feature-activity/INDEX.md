@@ -274,8 +274,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (the fungus spawned on the dungeon's points by the caller's spawner),
   `FungusFighterRuntimeDataNotify`, `fungus_died` naming the gallery to stop once all are dead,
   `training_gallery_settled` (each round's snapshot and transfer point, the last round's score,
-  `FungusFighterTrainingGallerySettleNotify`), `valid_backup_fungus` for Lua and
-  `clear_snapshot`.
+  `FungusFighterTrainingGallerySettleNotify` for the seam to send after the dungeon's settle),
+  `valid_backup_fungus` for Lua, `clear_snapshot` and the content close's `content_closed`.
 - `src/gacha_activity.rs`: The `GACHA` kind (official `GachaActivity`): every robot and stage
   saved at pre-start (or at login for a record opened without a detail, with its met conds'
   stage opens), the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
@@ -361,7 +361,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `MasterStart`), `master_gallery_started` (`CurrentMasterGallery`, the tried flag),
   `is_current_master`, `mark_master_cg_viewed` and `master_settled` (`MasterSettled`: the least
   finish time and the `TRIGGER_IRODORI_FINISH_MASTER_STAGE` watchers).
-- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, daily refresh, conds rechecked, group bundle
+- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, content close, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
   hilichurl, fungus fighter, gacha activity, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,

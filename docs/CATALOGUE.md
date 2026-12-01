@@ -12073,7 +12073,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `UpdatePlayerGalleryScore` failure, and after a relog the fungus no longer spawns there.
 - [x] **FEA-267** Fungus fighter cultivation by request, renaming, the training runtime, round settle and snapshots.
   - partial: cultivation by request (`FungusCultivateReq`, unlocked by the overlay's cultivate execs, a lower step a new record) and renaming (`FungusRenameReq`, a name from the fungus row's list) are built on the base schema, both refused with 10410 once cond 2017501's `COMMON_CLOSE_CONTENT` exec closes the content; the training final score (official `calAndRecordFinalScore`), each training dungeon's best score in the detail, and a new best stepping its `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` watchers; the training runtime (fungus select and backups on the base schema run by the console's `fungustrain`, the fungus spawned on the dungeon's points, `FungusFighterRuntimeDataNotify`, the training gallery and `FungusFighterTrainingInfoNotify`, the all-dead stop, each round's settle with its snapshot, transfer and the last round's score and `FungusFighterTrainingGallerySettleNotify`, the snapshot's progress list and clearing) / `FungusFighterRestartTrainingDungeonReq`, the snapshot re-entry point, the pool previews, the lone entering avatar and `FungusFighterPlotInfoNotify` are not
-  - unit-tested: feature-activity `a_fresh_entry_starts_every_candidate_alive_and_answers_the_skill_count`, `an_entry_restores_the_dungeons_snapshot_and_a_second_one_only_resends`, `select_spawns_the_fighters_on_their_points_and_names_the_gallery`, `select_refuses_officials_bad_picks_and_ignores_a_second_pick`, `a_backup_takes_the_first_dead_fighters_place_once`, `the_last_fungus_death_names_the_gallery_to_stop`, `an_attack_round_won_snapshots_the_run_and_moves_to_the_next_round`, `the_last_round_won_scores_the_run_and_steps_its_reach_score_watcher`, `a_round_lost_or_after_the_dungeon_settled_only_removes_the_fungus`, `a_defend_round_won_keeps_the_gadget_life_and_ends_the_run`, `clear_snapshot_is_refused_while_running`, `start_training_resumes_from_the_snapshot`, `the_detail_lists_each_snapshot_as_progress`; script-feature-activity `valid_backup_fungus_lists_the_running_picks_alive_backups`; world-scene `reason_codes_match_the_enter_reason_values`; game `a_score_update_keeps_named_fields_and_times_a_buff_from_the_scene_clock`, `the_console_parses_each_request_and_refuses_a_bad_line`; feature-activity `the_training_score_is_officials_base_time_defence_and_death_terms`, `a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once`, `a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept`; resources `the_7_2_dungeon_and_camp_rows_read_their_named_fields`; player-watcher `fungus_training_reach_score_is_a_leaf_the_training_settle_reports`; resources `the_cond_exec_names_read_as_their_actions`, `a_fungus_is_found_by_its_capture_monster`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`, `cultivate_needs_an_unlocked_row_its_min_step_and_a_held_fungus`, `every_cultivation_moves_the_watchers_its_row_and_step_match`, `rename_keeps_a_listed_name_of_a_held_fungus`, `the_detail_shows_names_steps_and_unlocks`, `the_cultivate_and_rename_requests_answer_with_the_outcome`, `cultivate_and_rename_are_refused_once_the_content_closes`, `gm_cultivation_keeps_the_least_step`, `the_close_content_exec_closes_the_record_once_and_resends_the_info`, `every_cmd_activity_request_has_a_handler_or_a_stub`
+  - unit-tested: feature-activity `a_fresh_entry_starts_every_candidate_alive_and_answers_the_skill_count`, `an_entry_restores_the_dungeons_snapshot_and_a_second_one_only_resends`, `select_spawns_the_fighters_on_their_points_and_names_the_gallery`, `select_refuses_officials_bad_picks_and_ignores_a_second_pick`, `a_backup_takes_the_first_dead_fighters_place_once`, `the_last_fungus_death_names_the_gallery_to_stop`, `an_attack_round_won_snapshots_the_run_and_moves_to_the_next_round`, `the_last_round_won_scores_the_run_and_steps_its_reach_score_watcher`, `a_round_with_no_transfer_point_resends_the_runtime_and_one_with_a_point_waits`, `closing_the_content_clears_the_run_and_every_snapshot`, `a_round_lost_or_after_the_dungeon_settled_only_removes_the_fungus`, `a_defend_round_won_keeps_the_gadget_life_and_ends_the_run`, `clear_snapshot_is_refused_while_running`, `start_training_resumes_from_the_snapshot`, `the_detail_lists_each_snapshot_as_progress`; script-feature-activity `valid_backup_fungus_lists_the_running_picks_alive_backups`; world-scene `reason_codes_match_the_enter_reason_values`; game `a_score_update_keeps_named_fields_and_times_a_buff_from_the_scene_clock`, `the_console_parses_each_request_and_refuses_a_bad_line`; feature-activity `the_training_score_is_officials_base_time_defence_and_death_terms`, `a_new_best_training_score_is_kept_and_moves_its_reach_score_watcher_once`, `a_score_of_an_unopened_or_rowless_dungeon_or_a_closed_activity_is_not_kept`; resources `the_7_2_dungeon_and_camp_rows_read_their_named_fields`; player-watcher `fungus_training_reach_score_is_a_leaf_the_training_settle_reports`; resources `the_cond_exec_names_read_as_their_actions`, `a_fungus_is_found_by_its_capture_monster`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `the_cultivate_exec_unlocks_its_id_once_and_resends_the_info`, `cultivate_needs_an_unlocked_row_its_min_step_and_a_held_fungus`, `every_cultivation_moves_the_watchers_its_row_and_step_match`, `rename_keeps_a_listed_name_of_a_held_fungus`, `the_detail_shows_names_steps_and_unlocks`, `the_cultivate_and_rename_requests_answer_with_the_outcome`, `cultivate_and_rename_are_refused_once_the_content_closes`, `gm_cultivation_keeps_the_least_step`, `the_close_content_exec_closes_the_record_once_and_resends_the_info`, `every_cmd_activity_request_has_a_handler_or_a_stub`
   - plan: 062 ("Fungus cultivation and renaming", "Fungus training runtime")
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2017001 2017 <begin> <end>`,
     `<begin>` four days before now and `<end>` a month later (both like `2026-11-22T05:00:00Z`),
@@ -12089,23 +12089,29 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     fungus lost; the settle's score is above 500, the next `ActivityInfoNotify` for 2017 lists it
     as 8101's `best_score`, and `ActivityUpdateWatcherNotify` shows watcher 1201731 finished.
     - blocked: client recovery (the fungus training runtime's three requests have no 7.2 command id)
-  - [ ] **In-game:** with the same entry and fungus 1 to 3 held, enter training dungeon 8101 and
-    run `fungustrain select 1,2 3`; fungus 1 and 2 appear on the dungeon's first two points,
-    the gate trace shows `FungusFighterRuntimeDataNotify` with them fighting and 3 as backup,
-    and `FungusFighterTrainingInfoNotify` follows once the gallery starts.
-  - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 3`;
-    fungus 3 appears on the first point and a second `fungustrain backup 3` is refused.
-  - [ ] **In-game:** with the same run, win the first round; the avatar is moved to point 2006
-    with enter reason 88, and the next `ActivityInfoNotify` for 2017 lists 8101 in
-    `training_dungeon_progress_detail_list` at round 2.
-    - blocked: server data (079 "Fungus training round transfer points": the 7.2 rows lack `transferPointConfigId`)
-  - [ ] **In-game:** with the same run, win all three rounds; the gate trace shows
-    `FungusFighterTrainingGallerySettleNotify` with `is_final_settle` and the score, the dungeon
-    settles as a success, and with battle pass schedule 3200 open a score of 1000 on 8105 finishes
-    mission 76806.
-    - blocked: server data (079 "Fungus training round transfer points": the 7.2 rows lack `transferPointConfigId`)
-  - [ ] **In-game:** with a snapshot left on 8101, run `fungustrain clear 8101` outside the dungeon;
-    the next `ActivityInfoNotify` for 2017 no longer lists 8101's progress, and the same command
+  - [ ] **In-game:** with the same entry, `fungus capture 1`, `fungus capture 2` and
+    `fungus capture 5`, then `fungus cultivate 1 1`, `fungus cultivate 5 1` and
+    `fungus cultivate 4 1` (a fungus must be cultivated to fight), enter training dungeon 8102
+    with `actdungeon fungus 8102` and run `fungustrain select 1,2 5`; fungus 1 and 2 appear on
+    the dungeon's first two points, the gate trace shows `FungusFighterRuntimeDataNotify` with
+    them fighting and 5 as backup, and `FungusFighterTrainingInfoNotify` follows once the
+    gallery starts.
+  - [ ] **In-game:** with the same run, let fungus 1 fall, then run `fungustrain backup 5`;
+    fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
+    `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
+    spawns and no new `FungusFighterRuntimeDataNotify` goes out.
+  - [ ] **In-game:** with the same run on a pack whose 8102 row carries `transferPointConfigId`
+    2006 (official 3.4's value), win the first round; the avatar is moved to point 2006 with
+    enter reason 88, `FungusFighterRuntimeDataNotify` shows round 2, and the next
+    `ActivityInfoNotify` for 2017 lists 8102 in `training_dungeon_progress_detail_list` at
+    round 2. On a pack without the point the avatar stays put and the same notifies go out.
+  - [ ] **In-game:** with the same run, win all three rounds, running `fungustrain select` with
+    fungus still alive at the start of each round (each round's select starts its gallery); the
+    gate trace shows the dungeon's settle as a success, then
+    `FungusFighterTrainingGallerySettleNotify` with `is_final_settle` and the score. The same on 8105 with battle pass schedule 3200 open and a
+    score of 1000 finishes mission 76806.
+  - [ ] **In-game:** with a snapshot left on 8102, run `fungustrain clear 8102` outside the dungeon;
+    the next `ActivityInfoNotify` for 2017 no longer lists 8102's progress, and the same command
     inside a running round is refused.
 - [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` answers -1.
   - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`; script-feature-activity `unlock_float_signal_answers_minus_one`

@@ -782,7 +782,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "Fish catch drops"): FEA-318
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
-- [ ] server data (079 "Fungus training round transfer points"): FEA-267 (test)
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
 - [ ] server data (079 "GCG match punish times"): GCG-46

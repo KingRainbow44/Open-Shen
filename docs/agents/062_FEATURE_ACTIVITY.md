@@ -604,6 +604,8 @@ pub struct ActivityKind {
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Official `onLogin` of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `onContentClosed`: `commonCloseContent` closed the record, before its info goes out.
+    pub on_content_closed: fn(&mut World, Entity, ActivityId),
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     pub cond: fn(&World, Entity, ActivityId, &ActivityCondItem) -> Option<bool>,
@@ -3583,9 +3585,10 @@ message FungusBin { ..; uint32 name_id = 4; uint32 min_cultivate_step = 5; }
 - Content close: the base runs `NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT` (official
   `commonCloseContent`; 7.2's only row is cond 2017501, day 19 of 2017): once per schedule it
   sets `ActivityRecord::content_closed` (`ActivityRecordBin` 22) and resends the info, whose
-  `is_common_content_closed` carries it (7.2 maps no such field). Official's kind hook
-  `onContentClosed` (the fungus fighter's training observers and runtime) has nothing built to
-  clear. The training and plot entries' content close checks are not built.
+  `is_common_content_closed` carries it (7.2 maps no such field). Between the two, the kind's
+  `ActivityKind::on_content_closed` hook runs (official `onContentClosed`); the fungus fighter's
+  clears the training runtime and every snapshot ("Fungus training runtime"). The training and
+  plot entries' content close checks are not built.
 - The training runtime (fungus select, backups, monster rounds, round settle and the
   per-dungeon snapshot) is under "Fungus training runtime"; the final score and best score are
   built (below).
@@ -3641,7 +3644,7 @@ pub fn settle_training(world: &mut World, player: Entity, dungeon_id: DungeonId,
 Official 3.4 `FungusFighterRuntimeMgr` and `FungusFighterTrainingGallery`: the fungus a player
 picks for a training dungeon, the backup, the rounds and the per-dungeon snapshot, closing with the
 final score above. The select, backup and clear requests have no 7.2 command id, so they run on
-the base schema from the console's `fungus` verbs; built on the assumed answer (q368).
+the base schema from the console's `fungustrain` verbs; built on the assumed answer (q368).
 
 ```rust
 // 017: FungusBaseRow gains skill_name, initial_skill_count; FungusTrainingDungeonRow gains
@@ -3667,7 +3670,8 @@ pub fn fungus_died(world: &mut World, player: Entity, entity: EntityId) -> Optio
 pub struct RoundEnd { pub gallery_id: u32, pub used_time: u32, pub reason: GalleryStopReason,
     pub dungeon_settled: bool, pub skill_count: Option<u32>, pub gadget_life_percentage: u32,
     pub hp_percentages: BTreeMap<EntityId, f32> }
-pub enum RoundOutcome { Unsettled, Won, NextRound { group: GroupId, point: u32 }, Lost }
+pub enum RoundOutcome { Unsettled, Won(FungusFighterTrainingGallerySettleNotify),
+    NextRound { group: GroupId, point: u32 }, Lost }
 pub struct RoundSettled { pub outcome: RoundOutcome, pub removed: Vec<EntityId> }
 pub fn training_gallery_settled(world: &mut World, player: Entity, scene: Entity,
     dungeon_id: DungeonId, end: &RoundEnd) -> Option<RoundSettled>;
@@ -3686,7 +3690,8 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
 ```
 
 - Entry (`training_entered`, official `onPostEnterSceneEvent` and `init`): an opening fungus
-  fighter and the scene's `FungusFighter` context. Not running: the dungeon's snapshot, else a
+  fighter whose content is not closed (official unregisters the entry's observer on the close)
+  and the scene's `FungusFighter` context. Not running: the dungeon's snapshot, else a
   fresh run (the base row's `initialSkillCount`, round 1, every candidate alive at 100, no picks,
   the context's rand index and pool); no snapshot and no candidate starts nothing. A fresh or
   restored run answers the base row's `skillName` and the run's skill count, which the seam sets
@@ -3712,7 +3717,8 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   the lists are kept, the backup used and the runtime data sent.
 - `valid_backup_fungus` (Lua `GetCurFungusFighterTrainingValidBackupFungusIdList`): the backup
   list's alive fungus.
-- `fungus_died` (official `onFungusTrainingDungeonMonsterDie`, the content open): a spawned
+- `fungus_died` (official `onFungusTrainingDungeonMonsterDie`, the content open, so after the
+  close a death stops nothing, as official): a spawned
   fungus is marked dead (hp 0), leaves the alive map and the runtime data goes out; the last one
   answers the row's gallery, which the seam force-stops with `GALLERY_STOP_FUNGUS_ALL_DIE`.
 - `training_gallery_settled` (official `onFungusFighterTrainingGallerySettleEvent`): the current
@@ -3720,12 +3726,14 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   settled only removes the fungus. Else on `GALLERY_STOP_LUA_INTERRUPT_SUCCESS`: an attack
   round adds the gallery's used time to `total_used_time`, a defend one sets it and keeps the
   defended gadget's life percentage. The last round (`roundCount`) counts the dead fungus,
-  scores through `settle_training`'s path, drops the snapshot, answers `Won` (the seam settles
-  the dungeon a success) and sends `FungusFighterTrainingGallerySettleNotify` (`is_final_settle`,
-  score, new record, time, dead, life, reason). An earlier round steps `cur_round` (the scene's
-  context too), an attack dungeon snapshots the run (skill count and each alive fungus's hp,
-  capped at 100) and answers `NextRound` with the row's fungus group and transfer point, which
-  the seam jumps the player to with `ENTER_REASON_FUNGUS_FIGHTER_TRANSFER` (88); the round
+  scores through `settle_training`'s path, drops the snapshot and answers `Won` with
+  `FungusFighterTrainingGallerySettleNotify` (`is_final_settle`, score, new record, time, dead,
+  life, reason); the seam settles the dungeon a success first and sends the notify after, in
+  official's order. An earlier round steps `cur_round` (the scene's context too), an attack
+  dungeon snapshots the run (skill count and each alive fungus's hp, capped at 100, then the
+  info, as official `saveShapshot`) and answers `NextRound` with the row's fungus group and
+  transfer point, which the seam jumps the player to with `ENTER_REASON_FUNGUS_FIGHTER_TRANSFER`
+  (88), the entry resending the runtime data; a row with no point resends it at once. The round
   state clears. Any other stop answers `Lost` (the seam settles the dungeon a failure). Every
   answered settle removes the spawned fungus.
 - `clear_snapshot` (official `onFungusFighterClearTrainingRuntimeDataReq`): the content closed
@@ -3735,7 +3743,10 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   pool, round), as official `fillTrainingDungeonContext`.
 - Detail: `training_dungeon_progress_detail_list`, one per snapshot (official
   `FungusTrainingShapshotData::toClient`), without the pool previews.
-- Seam (`seam/fungus_fighter.rs`): the `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (official
+- Content close (`ActivityKind::on_content_closed`, official `onContentClosed`'s `clearAll`):
+  the runtime clears with the empty runtime data sent, every snapshot goes and the info is sent;
+  the spawned fungus stay, as official.
+- Seam (`seam/fungus_training.rs`): the `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (official
   `FungusFighterTrainingGallery`: `updatePlayerScore` keeps `killed_monster_count`,
   `buff_last_time` with `buff_id` and the scene time as `buff_start_time` (no last time clears
   both), `max_monster_count`, `rest_skill_count` and `max_skill_count`, then
@@ -3743,14 +3754,16 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   entry on `SceneEnterDone` in a `DUNGEON_FUNGUS_FIGHTER_TRAINING` scene, `LeftScene`,
   `MonsterDied`, `GallerySettled` (used time the gallery's duration, reason its stop), the spawner
   (the group's script monster at the point's position and rotation, its hp ratio set) and the
-  console `fungustrain select`, `fungustrain backup` and `fungustrain clear` verbs.
+  console `fungustrain select`, `fungustrain backup` and `fungustrain clear` verbs. The select
+  finds the gallery's control group before anything spawns; none refuses `FAIL` with no fungus
+  up.
 - Not built: `FungusFighterRestartTrainingDungeonReq` (050's dungeon restart is a stub), the
   snapshot re-entry at the transfer point (official `getTrainingDungeonEnterOpt`; the entry uses
   the born point), the pool previews (official `findMonsterPoolPreviewByPoolId`), the lone
   entering avatar (official `initEnterSceneAvatar`) and the plot dungeon's
-  `FungusFighterPlotInfoNotify`. The 7.2 training rows lack `transferPointConfigId` (official
-  3.4: 2006 on 8101 to 8105; 079#fungus-training-round-transfer-points); until the pack
-  carries it a round ends without the transfer.
+  `FungusFighterPlotInfoNotify`. The 7.2 training rows lack `transferPointConfigId`; the pack
+  tool seeds official 3.4's value (2006 on 8101 to 8105, a point of group 247101002's 7.2 Lua),
+  and a pack without it ends a round in place with the runtime resent.
 - Tests (each against a `todo!()` first, `fungus_training.rs`):
   `a_fresh_entry_starts_every_candidate_alive_and_answers_the_skill_count`,
   `an_entry_restores_the_dungeons_snapshot_and_a_second_one_only_resends`,
@@ -3760,6 +3773,8 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   `the_last_fungus_death_names_the_gallery_to_stop`,
   `an_attack_round_won_snapshots_the_run_and_moves_to_the_next_round`,
   `the_last_round_won_scores_the_run_and_steps_its_reach_score_watcher`,
+  `a_round_with_no_transfer_point_resends_the_runtime_and_one_with_a_point_waits`,
+  `closing_the_content_clears_the_run_and_every_snapshot`,
   `a_round_lost_or_after_the_dungeon_settled_only_removes_the_fungus`,
   `a_defend_round_won_keeps_the_gadget_life_and_ends_the_run`,
   `clear_snapshot_is_refused_while_running`, `start_training_resumes_from_the_snapshot`,
@@ -3767,8 +3782,7 @@ message FungusFighterMonsterBin { uint32 fungus_id = 1; float cur_hp_percentage 
   `a_score_update_keeps_named_fields_and_times_a_buff_from_the_scene_clock` and
   `the_console_parses_each_request_and_refuses_a_bad_line`; script-feature-activity
   `valid_backup_fungus_lists_the_running_picks_alive_backups`; resources `the_7_2_dungeon_and_camp_rows_read_their_named_fields` gains the runtime columns.
-- In-game, unticked under FEA-267 with `client recovery` (the three requests) and
-  `server data` for the transfer point.
+- In-game, unticked under FEA-267; the console stands in for the three requests.
 
 ### Treasure seelie regions, slab camps and summer time groups (agent, M8 sweep)
 
@@ -9040,3 +9054,9 @@ most need an operator calendar entry, set through admin:
   hunting's `VINTAGE_HUNTING_FINISH_BOSS` needed no code: "Vintage hunting" already reports it
   from the third stage's settle. The tests failed on `todo!()` first. In-game checks under
   FEA-267 and FEA-340, not run.
+- [12-01-2026] FEA-267 review fixes: the content close clears the training runtime and every
+  snapshot through the new `ActivityKind::on_content_closed` hook (official `clearAll`), and a
+  closed content starts no run; the last round's settle notify goes out after the dungeon's
+  settle; a round with no transfer point resends the runtime data; the console's select finds
+  the control group before spawning. The transfer point is a seeded 3.4 value, not server data.
+  The new tests failed first. In-game checks under FEA-267 reworded for 8102, not run.
