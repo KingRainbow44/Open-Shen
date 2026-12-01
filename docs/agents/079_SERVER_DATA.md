@@ -727,6 +727,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,957 entries in 1,639 groups
   (1,555 in scene 3): 929 give a chest whose script has no drop its tag, and 1,028 name a chest
   its group script lacks.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,002 entries in 1,671 groups
+  (1,599 in scene 3): 942 give a chest whose script has no drop its tag, and 1,060 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1407,6 +1410,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,440 of the 4,507 mains. 1,230 sub quests in 1,067 mains still have none.
 - [11-30-2026] QST-87: the pack holds accept data for 33,044 of the 34,249 sub quests, on every
   step of 3,461 of the 4,507 mains. 1,205 sub quests in 1,046 mains still have none.
+- [11-30-2026] QST-87: the pack holds accept data for 33,046 of the 34,249 sub quests, on every
+  step of 3,462 of the 4,507 mains. 1,203 sub quests in 1,045 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1987,6 +1992,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   plays stay unreachable from the 7.2 client, so no recording of 5082 shows a level or picture
   finish: neither start request has a command id, and 7.2 has neither finish (658 and 659 are
   base-schema only). Quest 7051502's key 101 needs that client recovery, not server data.
+- [11-30-2026] PLT-271: `Server/NewActivityCondExcelConfigData.json` carries the server columns of
+  1,147 of the 3,063 conds, 5350009 and 5350020 among them.
 
 ### Sign-in, bonus and op activity schedules
 
@@ -2220,6 +2227,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording of each would settle: how far Overloaded: Thunderstrike's Piercing grows, which
   character an "independent" Proliferated Organism or Half-Tulpa takes, and whether the blessings
   and Flamelord's Blessing read a card's current or printed cost.
+- [11-30-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 and 2,
+  `Char_Skill_22081_Talent_1` and `Char_Skill_24063` included, with their review fixes; slice
+  3's are not in it yet.
 
 ### GCG AI trees and timing
 
@@ -4832,6 +4842,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   dungeon, waves and entries: acts 1 and 2 of season 31's difficulty 129, act 1 of the shared
   (season 0) difficulty 3, act 2 of the shared difficulty 9 and act 2 of season 4's difficulty 6.
   Still missing: every other act's place (`actIndex`) and level (`levelId`).
+- [11-30-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 11 act rows, each with its
+  dungeon, waves and entries: acts 1 and 2 of season 32's difficulty 134 and of season 31's 129,
+  acts 1 and 2 of season 4's difficulty 7, act 2 of its difficulty 6, act 1 of the shared
+  (season 0) difficulty 3 and act 2 of the shared difficulty 9; shared difficulty 3's act 1 and
+  season 4 difficulty 6's act 2 have a row for each of two levels. `Server/RoleCombatActRoll.json`
+  weights two levels for each of 13 acts. Still missing: every other act's place (`actIndex`)
+  and level (`levelId`), and the coin a run opens with.
 
 ### Stygian Onslaught bosses and rewards
 
