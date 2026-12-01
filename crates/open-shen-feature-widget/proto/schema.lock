@@ -29,6 +29,12 @@ message FireworksParamBin
 message FireworksReformBin
   field 1 id uint32 implicit
   field 2 params FireworksParamBin repeated
+message MiracleRingCompBin
+  field 1 last_take_reward_time uint32 implicit
+  field 2 drops MiracleRingDropBin repeated
+message MiracleRingDropBin
+  field 1 tag uint32 implicit
+  field 2 count uint32 implicit
 message VectorBin
   field 1 x float implicit
   field 2 y float implicit

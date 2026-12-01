@@ -72,3 +72,15 @@ message FireworksParamBin {
   uint32 kind = 1;
   int32 value = 2;
 }
+
+// The `feature-widget/miracle-ring` part, official `PlayerMiracleRingCompBin`.
+message MiracleRingCompBin {
+  uint32 last_take_reward_time = 1;
+  repeated MiracleRingDropBin drops = 2;
+}
+
+// Official `MiracleRingDropParam`: a 3.4 `MiracleTag` code and its delivered count.
+message MiracleRingDropBin {
+  uint32 tag = 1;
+  uint32 count = 2;
+}

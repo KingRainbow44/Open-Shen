@@ -921,6 +921,13 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `widget/miracle_ring.rs`: The miracle ring's world side (official `PlayerMiracleRingComp`,
+  FEA-372): `UseMiracleRingReq` (place the ring gadget, or retract it silently, then the
+  material's cooldown notify), `MiracleRingDeliverItemReq` (feature-widget's checks and value,
+  the stock, the pay, state 201), `MiracleRingTakeRewardReq` (plain success), the ring's death
+  hook (the tag-picked drops, the bag and ground split, `MiracleRingDropResultNotify`), and its
+  destroy on the owner's combat, view exit (040's `ViewHooks`), scene leave or 100 m leash; the
+  three miracle ring watchers.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then

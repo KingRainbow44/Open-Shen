@@ -308,6 +308,7 @@ pub use excel::matching::{
     DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow,
     MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
 };
+pub use excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow, MiracleTag};
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EntityMultiPlayerRow,
     EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow,
