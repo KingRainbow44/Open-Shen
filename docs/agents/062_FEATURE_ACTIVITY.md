@@ -6591,6 +6591,8 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
   and the login hook pass adds no groups for a record whose kind says closed; `aster.rs` reads
   its detail's `is_content_closed`. A close the Aster login itself catches up on (a met
   `CLOSE_ASTER_CONTENT` the save never ran) is read after the add, so that login still adds them.
+  Official closed Aster also skips `BaseActivity::onLogin`, so the same hook keeps `on_spawned`
+  from adding the record's row watchers back; their saved progress stays dormant.
 - The seam (`seam/activity.rs`) executes the intent with 044's `attach_avatar_ability_groups`
   or `detach_avatar_ability_groups` on the uid's player.
 - Data: the 7.2 rows of activity 2001 carry `avatarId` but not the server column `abilityGroup`
@@ -6601,8 +6603,8 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
 - Tests (`ability_group.rs`): an activity's start attaches its named rows' groups, skipping
   rows without a group or an avatar; a login attaches them again for an opening record; a settle
   detaches them; a record dropped for a newer schedule detaches them; an activity without rows
-  sends nothing. `aster.rs`: a login after the content closed adds none. The seam call is
-  wiring (in-game check under FEA-369).
+  sends nothing. `aster.rs`: a login after the content closed adds no groups and no row
+  watchers. The seam call is wiring (in-game check under FEA-369).
 
 ## Persistence
 
