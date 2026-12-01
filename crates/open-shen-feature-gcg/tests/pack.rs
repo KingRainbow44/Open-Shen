@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use open_shen_feature_gcg::deck::try_unlock_slots;
 use open_shen_feature_gcg::duel::DUEL_DUNGEON;
 use open_shen_feature_gcg::items::face_type;
-use open_shen_feature_gcg::model::GcgDeckSystem;
+use open_shen_feature_gcg::model::{GcgDeckSystem, GcgTavern};
+use open_shen_feature_gcg::tavern::{sit_point, stand_point};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
@@ -72,6 +73,22 @@ fn every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists() {
     assert_eq!(kind(DUEL_DUNGEON.0), Some("DUNGEON_GCG"));
     assert_eq!(kind(2163), Some("DUNGEON_GCG_REPLAY"));
     assert_eq!(kind(2164), Some("DUNGEON_GCG_WATCH"));
+}
+
+#[test]
+fn the_7_2_const_pairs_the_7_2_clients_tavern_sit_point_with_a_stand_point() {
+    let Some(data) = real_pack(&[Area::Gcg, Area::Item]) else {
+        return;
+    };
+    let seating = data.gcg().scene_distributions.iter().next().unwrap();
+    let mut tavern = GcgTavern::default();
+    tavern.scene.distribution_id = seating.id;
+
+    let sit = sit_point(&tavern, data.gcg(), None);
+    let stand = stand_point(&data.item().const_values, sit);
+
+    assert_eq!(sit, 8);
+    assert_ne!(stand, 0, "the tavern point const pairs no stand with {sit}");
 }
 
 #[test]

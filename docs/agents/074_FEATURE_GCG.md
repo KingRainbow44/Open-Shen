@@ -609,8 +609,10 @@ Tavern characters (`tavern.rs`), official `GCGTavernChallenge`:
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId, pub point_id: u32,
     pub owner_in_duel: bool, pub last_duel_won: bool }
-/// Official `getCharacterNpcSitPoint`: the current seating's `inviteScenePoint`, 0 before one.
-pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32;
+/// Official `getCharacterNpcSitPoint` (the seating's `inviteScenePoint`) for a session the gate
+/// named an older version, 8 for "v72" or none; 0 before a seating.
+pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables,
+    protocol: Option<&ProtocolVersion>) -> u32;
 /// Official `findGCGCharacterNpcStandPoint`: `CONST_VALUE_GCG_TAVERN_POINT_ID`'s first value,
 /// `"sit:stand,sit:stand"`, 0 for an unpaired sit point.
 pub fn stand_point(values: &ConstValues, sit: u32) -> u32;
@@ -704,8 +706,18 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   same sit, whose other point (10) is a `GCGScenePointExcelConfigData` row giving the position and
   rotation. Over 7.2's `["8:9", "8:10"]` only a character on point 8 or 9 gets the owner shown at
   10; on 1 or 4 the lookup misses and the owner's avatar takes the default position. So the 7.2
-  client expects the invited character on 8 (stand 9). Not changed: the human's 11-26-2026
-  confirmation of 1 or 4 stands until the human rules on open question 3 (GCG-41).
+  client expects the invited character on 8 (stand 9).
+- The seat per protocol (built 12-01-2026, open question 3): `sit_point` reads the owner's
+  `ProtocolVersion`, the gate's per-session version name that hide-and-seek's info shape already
+  switches on. "v72", or no name (the gate's default manifest), seats the character on 8; any
+  other name (an older client) keeps the seating's `inviteScenePoint` 1 or 4, as official. The
+  settle's stand point stays official's lookup over `CONST_VALUE_GCG_TAVERN_POINT_ID`, which
+  pairs 8 with 9 on 7.2 and leaves 1 and 4 unpaired (stand 0). In co-op the owner's version
+  places the character for everyone in the tavern (agent pick: the invite holds one point, and
+  every broadcast carries it). Tests: the sit point per version, a 7.2 invite on 8, a 7.2 settle
+  on 9, the older invite and settle on the seating's points, and a pack test that the pack's
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` still pairs 8 with a stand point, so a pack that drops the
+  pair fails it instead of standing the character on 0.
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -2340,7 +2352,7 @@ proves:
   `is_owner_in_duel` and which `is_last_duel_win` (Progress 11-26-2026), then set both.
 - [x] Recover from the 7.2 client which scene point the invited character takes (seating
   `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8): 8 (Progress
-  11-27-2026); moving the seat waits on open question 3.
+  11-27-2026); the seat moved to 8 for the 7.2 client per open question 3 (12-01-2026).
 - [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained. The client reads none of them; the order is
@@ -2415,7 +2427,8 @@ proves:
    seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
    Answered (human, 11-28-2026): 8 and 9 for the 7.2 client, 1 and 4 kept for older clients,
-   set up as a per-protocol option. Not built yet (GCG-41).
+   set up as a per-protocol option. Built 12-01-2026 ("Tavern characters", the seat per
+   protocol; GCG-41).
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
    official 3.4 has no arena to show the check. Keep the refusal? Queueing for the arena's match
@@ -3484,3 +3497,14 @@ proves:
   Endless Swarm end with no defeat keeps no best. The two Endless Swarm in-game checks now name
   the pack's schedule 5148011 and stage 1101, and the puzzle check stage 1081 of schedule 5152009.
   Tests seen failing first.
+- [12-01-2026] GCG-41 on `feat/feature-gcg-tavern-seat-points`: the invited tavern character's
+  seat per protocol, as the human answered open question 3 ("Tavern characters", the seat per
+  protocol). `sit_point` reads the owner's `ProtocolVersion`: "v72" or no name seats on 8 and
+  the settle stands on 9 through official's const lookup; an older client keeps the seating's
+  `inviteScenePoint`. In co-op the owner's version places the character for everyone (agent
+  pick). Tests seen failing on `todo!()` first. In-game: GCG-41's 7.2 point 8 check, and the
+  invite and settle checks reworded for older clients; none run.
+- [12-01-2026] GCG-41 review fixes on `feat/feature-gcg-tavern-seat-points`: a pack test that
+  the pack's `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs the 7.2 sit point 8 with a stand point;
+  GCG-41 joins the tavern batch, its 7.2 check also confirms the duel still starts from the
+  invite page, and the co-op check's stale not-built line is gone. In-game: none run.

@@ -23,6 +23,7 @@ use crate::intent::{
     BackToDuel, BroadcastTavernInfo, BroadcastTavernNpcs, CreateDuel, CreateInviteDuel,
     ForwardDuelInit, ForwardPickCall, GiveUpDuel, LeaveDungeon, RefreshTavernCats,
 };
+use crate::tavern::V72_SIT_POINT;
 use crate::{DECK_SYSTEM_OPEN_STATE, LEVEL_OPEN_STATE};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -42,6 +43,8 @@ pub(crate) const TAVERN_REGULARS: usize = 2;
 /// Seating 1's invite point and its stand point in `CONST_VALUE_GCG_TAVERN_POINT_ID`.
 pub(crate) const INVITE_SIT: u32 = 104;
 pub(crate) const INVITE_STAND: u32 = 105;
+/// The stand point 7.2's `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs with its sit point 8.
+pub(crate) const V72_STAND: u32 = 9;
 /// The arena schedule `NOW` falls in; schedule 1 ended before it.
 pub(crate) const ARENA_SCHEDULE: u32 = 2;
 /// PvE challenge 1001 of this schedule plays game 1.
@@ -326,7 +329,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     let invite_points = ConstValueRow {
         name: "CONST_VALUE_GCG_TAVERN_POINT_ID".into(),
         value: vec![
-            format!("{INVITE_SIT}:{INVITE_STAND},106:107"),
+            format!("{INVITE_SIT}:{INVITE_STAND},106:107,{V72_SIT_POINT}:{V72_STAND}"),
             "104:108".into(),
         ],
     };
