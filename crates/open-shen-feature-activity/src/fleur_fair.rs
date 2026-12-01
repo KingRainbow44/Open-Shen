@@ -33,7 +33,7 @@ use crate::record::{Activities, read_detail, write_detail};
 use crate::score::reward_item_limit;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
-    on_login: add_open_section_watchers,
+    on_login,
     on_watcher_finished,
     detail,
     coins,
@@ -632,6 +632,35 @@ fn fall_settle_notify(
         minigame_id,
         ..FleurFairFallSettleNotify::default()
     }
+}
+
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    add_open_section_watchers(world, player, activity);
+    open_missing_music_records(world, player, activity);
+}
+
+/// A save from before the music records gets the ones its minigame's open would have made.
+fn open_missing_music_records(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut saved) = read_detail::<FleurFairDetailBin>(world, player, activity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.activity();
+    let missing: Vec<&FleurFairMiniGameRow> = saved
+        .open_minigames
+        .iter()
+        .filter(|id| !saved.musics.contains_key(id))
+        .filter_map(|&id| tables.fleur_fair_minigames.get(id))
+        .filter(|row| row.mini_game_type == MUSIC)
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+
+    for row in missing {
+        open_music(&mut saved, row, &tables.music_infos);
+    }
+    write_detail(world, player, activity, &saved);
 }
 
 /// Official keeps them across logins; this crate's watchers load dormant, so login adds them back.
@@ -1340,6 +1369,26 @@ mod tests {
             .filter(|(_, record)| record.is_unlock);
         let unlocked: Vec<u32> = unlocked.map(|(id, _)| *id).collect();
         assert_eq!(unlocked, [1]);
+    }
+
+    #[test]
+    fn a_login_opens_the_records_of_a_music_minigame_opened_without_them() {
+        let mut harness = Harness::open(FLEUR_FAIR);
+        exec(&mut harness, FleurFairExec::OpenMinigame(MUSIC_MINIGAME));
+        let opened = records(&harness);
+        let mut older = saved(&harness);
+        older.musics.clear();
+        let (world, player) = (&mut harness.world, harness.player);
+        write_detail(world, player, ActivityId(FLEUR_FAIR), &older);
+
+        harness.relog();
+        let settled = music_settle(&mut harness, 1, 90, 0);
+        harness.relog();
+
+        let records = records(&harness);
+        assert_eq!(records[..2], [(0, false, 0, 0), (1, true, 90, 90)]);
+        assert_eq!(records[2..], opened[2..]);
+        assert_eq!(answer(&settled), (0, 1, true, false));
     }
 
     #[test]
