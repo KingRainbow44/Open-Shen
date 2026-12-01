@@ -2210,7 +2210,7 @@ mod tests {
         let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
         let a = duel.active(Controller::A).unwrap();
 
-        run(&mut duel, &catalog, a, Effect::PlayHighest);
+        run(&mut duel, &catalog, a, Effect::PlayHighest { filter: None });
         let next = Effect::ChangeOnstage { to: SwitchTo::Next };
         run(&mut duel, &catalog, a, next);
         let by_effects = count(&duel, status);

@@ -166,8 +166,11 @@ impl Duel {
                     .collect()
             }
 
-            Effect::PlayHighest => {
-                let hand = self.fields[owner.index()].hand.clone();
+            Effect::PlayHighest { filter } => {
+                let mut hand = self.fields[owner.index()].hand.clone();
+                if let Some(filter) = filter {
+                    hand.retain(|card| self.fits(catalog, *card, filter));
+                }
                 let count = hand.len();
                 let by_cost = self.highest_cost(catalog, hand, count);
                 by_cost
@@ -479,6 +482,17 @@ impl Duel {
                 for target in self.living(catalog, ctx, *target) {
                     self.set_hp(target, hp);
                 }
+                Vec::new()
+            }
+            Effect::HandToDeckTop { filter } => {
+                let mut taken = self.fields[owner.index()].hand.clone();
+                taken.retain(|card| self.fits(catalog, *card, filter));
+                if !taken.is_empty() {
+                    let bound = u32::try_from(taken.len()).expect("a hand fits u32");
+                    let card = taken[self.rng.below(bound) as usize];
+                    self.hand_to_deck_top(owner, card);
+                }
+
                 Vec::new()
             }
             Effect::HandToDeckBottom { count, pick, side } => {
@@ -1519,6 +1533,22 @@ impl Duel {
             from: Zone::Hand,
             to: Zone::Deck,
             cards: cards.to_vec(),
+            failed: Vec::new(),
+            reason: Reason::Effect,
+        });
+    }
+
+    /// Puts `card` of `whose` hand on its deck's top.
+    fn hand_to_deck_top(&mut self, whose: Controller, card: CardGuid) {
+        let field = &mut self.fields[whose.index()];
+        field.hand.retain(|held| *held != card);
+        field.deck.push(card);
+        self.cards.get_mut(&card).expect("hand cards exist").zone = Zone::Deck;
+        self.emit(Msg::MoveCard {
+            controller: whose,
+            from: Zone::Hand,
+            to: Zone::Deck,
+            cards: vec![card],
             failed: Vec::new(),
             reason: Reason::Effect,
         });
@@ -4604,6 +4634,52 @@ mod tests {
     }
 
     const PLAY_HIGHEST: &str = r#"{"type": "PlayHighest"}"#;
+
+    #[test]
+    fn play_highest_with_a_filter_plays_only_a_hand_card_it_takes() {
+        const DEAR: u32 = 330_900;
+        let catalog = CardCatalog::for_tests()
+            .card(
+                DEAR,
+                GcgCardType::Event,
+                &[(CostKind::Matching, 3)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let dear = add_to_hand(&mut duel, Controller::A, DEAR);
+        let cheap = add_to_hand(&mut duel, Controller::A, TestCatalog::EVENT.0);
+        let only_cheap = format!(
+            r#"{{"type": "PlayHighest", "filter": {{"card": {}}}}}"#,
+            TestCatalog::EVENT.0
+        );
+
+        run(&mut duel, &catalog, a, effect(&only_cheap));
+
+        assert_eq!(duel.cards[&dear].zone, Zone::Hand);
+        assert_eq!(duel.cards[&cheap].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn hand_to_deck_top_puts_a_hand_card_the_filter_takes_on_the_deck_top() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let reduced = duel.field(Controller::A).hand[1];
+        let marks = &mut duel.cards.get_mut(&reduced).unwrap().marks;
+        marks.insert(CardMark::CostReduction, 1);
+        let hand = duel.field(Controller::A).hand.len();
+        let top = r#"{"type": "HandToDeckTop", "filter": {"mark": "CostReduction"}}"#;
+
+        run(&mut duel, &catalog, a, effect(top));
+        run(&mut duel, &catalog, a, effect(top));
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.hand.len(), hand - 1);
+        assert_eq!(field.deck.last(), Some(&reduced));
+        assert_eq!(duel.cards[&reduced].zone, Zone::Deck);
+    }
     const ALIVE: (GcgChooseCondType, u32) = (GcgChooseCondType::IsAliveCharacter, 1);
 
     /// A character choice of `camp` taking `tags` and `conds`, numbered as card `id`.

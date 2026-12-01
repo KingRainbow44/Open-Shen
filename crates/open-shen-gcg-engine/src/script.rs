@@ -504,7 +504,15 @@ pub enum Effect {
         highest: Value,
     },
     /// The owner's costliest playable hand card is played free, on the first target it takes.
-    PlayHighest,
+    PlayHighest {
+        /// Only hand cards this filter takes.
+        #[serde(default)]
+        filter: Option<CardFilter>,
+    },
+    /// One random hand card of the owner that `filter` takes goes to its deck's top.
+    HandToDeckTop {
+        filter: CardFilter,
+    },
     /// The owner's spot among `spots` gains an Adventure Experience, else `spots` are offered.
     Adventure {
         spots: Vec<CardId>,
@@ -758,7 +766,8 @@ impl Effect {
             | Self::HenshinInHand { .. }
             | Self::Unmark { .. }
             | Self::RemoveAura { .. }
-            | Self::PlayHighest
+            | Self::PlayHighest { .. }
+            | Self::HandToDeckTop { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
