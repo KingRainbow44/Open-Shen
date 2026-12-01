@@ -90,6 +90,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::find_hilichurl::KIND,
     crate::fleur_fair::KIND,
     crate::fungus_fighter::KIND,
+    crate::gacha_activity::KIND,
     crate::gear::KIND,
     crate::graven_innocence::KIND,
     crate::gcg_festival::KIND,

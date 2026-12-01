@@ -16,6 +16,7 @@ use tracing::{debug, warn};
 
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
+use crate::gacha_activity;
 use crate::gear;
 use crate::graven_innocence::{self, GravenExec};
 use crate::group_bundle;
@@ -69,6 +70,8 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
+    /// `ActivityGachaStageExcelConfigData` ids.
+    OpenGachaStages(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -164,6 +167,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::OpenGachaStage => CondAction::OpenGachaStages(listed(params)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -365,6 +369,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
         CondAction::OpenVintageHuntingStages(stages) => {
             vintage_hunting::open_stages(world, player, activity, &stages)
+        }
+        CondAction::OpenGachaStages(stages) => {
+            gacha_activity::open_stages(world, player, activity, &stages)
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
@@ -622,6 +629,10 @@ mod tests {
                 CondAction::OpenVintageHuntingStages(vec![2, 3]),
             ),
             (
+                exec(Action::OpenGachaStage, &["4", "5", "6"]),
+                CondAction::OpenGachaStages(vec![4, 5, 6]),
+            ),
+            (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
             ),
@@ -700,6 +711,11 @@ mod tests {
             (exec(Action::OpenGearStage, &[]), ExecError::BadParams),
             (
                 exec(Action::OpenVintageHuntingStage, &[]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::OpenGachaStage, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenGachaStage, &["4", "five"]),
                 ExecError::BadParams,
             ),
             (

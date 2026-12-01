@@ -19,8 +19,7 @@ use open_shen_proto::game::{
     EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
     FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
-    GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
@@ -84,7 +83,6 @@ activity_stubs! {
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq => GachaActivityTakeRewardRsp,
     GravenInnocencePhotoFinishReq => GravenInnocencePhotoFinishRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
@@ -127,7 +125,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last thirteen are the game seam's: eight dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 35] = [
+    const HANDLED: [&str; 36] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -145,6 +143,7 @@ mod tests {
         "ExpeditionTakeRewardReq",
         "FungusCultivateReq",
         "FungusRenameReq",
+        "GachaActivityTakeRewardReq",
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
         "GetActivityScheduleReq",
