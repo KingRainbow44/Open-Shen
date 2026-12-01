@@ -1999,10 +1999,13 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   it, 5119's before 5230's (agent). Client recovery: activity 5230's detail is the unmapped oneof 1700
   (`GCGAutoBattleCardDetailInfo`), so the open flag the `GCG_FESTIVAL` detail carries may not be
   the one its page reads, and what the `ABC` page sends to start is not recovered.
-- Design and built (12-01-2026, agent, from activity 5230's watcher rows and the Fandom wiki's
-  reward table: "Play 10 Matches", "Win 7 Times", "Win at least 4 times in a single match"): the
-  trigger names count rounds inside a battle, so each settled duel of Automatic Artistry's game
-  (`gameType` `PVE_ABC`) counts as one round of its run (`watchers::report_settle`):
+- Design and built (12-01-2026, agent, from activity 5230's watcher rows and the client's
+  challenge text: "Play 10 matches", "Win 7 times", "Win at least 4 times in a single match",
+  whose Chinese counts fights for the first and one run for the third): the trigger names count
+  rounds inside a battle (battle the whole run, round one fight), so each settled `MATCH` or
+  `PVP` duel of Automatic Artistry's game (`gameType` `PVE_ABC`) counts as one round of its run
+  (`watchers::report_settle`); player-watcher's table holds both kinds as recovered leaves, so
+  the reports reach the watchers:
   - `TRIGGER_GCG_AUTO_BATTLE_CARD_FINISH_ROUND_NUM_REACH` (1523001, progress 10): one step per
     settled duel, won, lost or drawn.
   - `TRIGGER_GCG_AUTO_BATTLE_CARD_ROUND_WIN_NUM_REACH` (1523002, progress 7): one step per won
@@ -2015,7 +2018,10 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - The kind (062 "Card game festival detail") sends activity 5230's detail at 1700 empty; its
     fields stay client recovery.
   - Tests: feature-gcg `an_automatic_artistry_settle_steps_its_rounds_and_a_win_its_wins`,
-    `only_a_param_0_of_0_takes_an_automatic_artistry_step`. In-game: GCG-65.
+    `only_a_param_0_of_0_takes_an_automatic_artistry_step`,
+    `a_settled_artistry_or_festival_duel_steps_its_activity_watchers`; player-watcher
+    `the_festival_and_automatic_artistry_kinds_are_recovered_leaves_their_settles_report`.
+    In-game: GCG-65.
 - Not built:
   - Automatic Artistry's run around its battles (079 "Automatic Artistry runs").
   - The pick modes' AI fallback and six random action cards are built ("Pick duels",
@@ -2026,6 +2032,8 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
     invite, whose game plays a festival mode adds one to the watchers whose param 0 is 0 or that
     mode's `GCGFestivalModeType` number (`watchers::report_settle`; agent: a loss counts, as the
     text says complete, not win; an invite counts, as the wiki names invites a way to play).
+    The watchers step from 12-01-2026, when player-watcher's table gained the kind as a
+    recovered leaf; before, each report was dropped.
   - An invite naming a mode (`GCGInviteGuestBattleReq.festival_mode_type`, 7.2 14; agent, as
     official 3.4 has no festival): checked after the self check, the host's open schedule must
     play that mode, built and not a pick mode (a pick invite would need a two-seat draft), else
@@ -3565,3 +3573,8 @@ proves:
   1523001 and 1523002 ("Heated Battle Mode", agent: a duel is one round of the run). The battle
   watcher 1523003 needs the run and is not built (079 "Automatic Artistry runs"). Tests seen
   failing first. In-game check under GCG-65, not run.
+- [12-01-2026] GCG-65 review fixes on `feat/feature-activity-gcg-auto-battle`: player-watcher's
+  table gains `GCG_PLAY_FESTIVAL_MODE` and the two `GCG_AUTO_BATTLE_CARD` round kinds as recovered
+  leaves, so their reports, dropped before, step activities 5119's and 5230's watchers (GCG-106,
+  GCG-65); Automatic Artistry rounds count only `MATCH` and `PVP` settles, as the festival mode
+  does. Tests seen failing first.
