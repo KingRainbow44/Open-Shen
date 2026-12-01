@@ -242,10 +242,11 @@ pub use excel::gcg::{
     GcgGameGroupRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond,
     GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow,
     GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
-    GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveStageRow,
-    GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow,
-    GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
-    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveRewardRow,
+    GcgPveStageRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow,
+    GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables,
+    GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow,
+    GcgWorldLevelRow,
 };
 pub use excel::gear::{GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables};
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};

@@ -54,6 +54,11 @@ const PVE_INFINITE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEInfiniteLevelExce
 const PVE_INFINITE_SCORE_EXCEL: &str =
     "ExcelBinOutput/ActivityGCGPVEInfiniteMonsterScoreExcelConfigData.json";
 const PVE_PUZZLE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEPuzzleLevelExcelConfigData.json";
+const PVE_REWARD_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVERewardConfigData.json";
+const PVE_INFINITE_REWARD_EXCEL: &str =
+    "ExcelBinOutput/ActivityGCGPVEInfiniteRewardExcelConfigData.json";
+const PVE_PUZZLE_REWARD_EXCEL: &str =
+    "ExcelBinOutput/ActivityGCGPVEPuzzleRewardExcelConfigData.json";
 const PICK_GROUP_EXCEL: &str = "ExcelBinOutput/GCGPickGroupExcelConfigData.json";
 const DECK_CARD_EXCEL: &str = "ExcelBinOutput/GCGDeckCardExcelConfigData.json";
 const PICK_STAGE_EXCEL: &str = "ExcelBinOutput/ActivityJourneyGCGPickStageExcelConfigData.json";
@@ -1064,6 +1069,24 @@ impl Row for GcgPveInfiniteScoreRow {
     }
 }
 
+/// A reward watcher of a card game PvE challenge or stage; the activity row lists only the last's.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPveRewardRow {
+    pub id: u32,
+    /// A challenge id of `GCG_PVE`, else a stage id of its own kind.
+    pub challenge_id: u32,
+    pub watcher_id: u32,
+}
+
+impl Row for GcgPveRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `GCGGameGroupExcelConfigData`: a group of tutorial levels, in the order they are played.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1355,6 +1378,10 @@ pub struct GcgTables {
     pub pve_infinite_scores: Table<GcgPveInfiniteScoreRow>,
     /// `ActivityGCGPVEPuzzleLevelExcelConfigData`.
     pub pve_puzzle_stages: Table<GcgPveStageRow>,
+    /// `ActivityGCGPVERewardConfigData`.
+    pub pve_rewards: Table<GcgPveRewardRow>,
+    pub pve_infinite_rewards: Table<GcgPveRewardRow>,
+    pub pve_puzzle_rewards: Table<GcgPveRewardRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
     pub pick_stages: Table<GcgPickStageRow>,
     /// The optional `GCGDeckCardExcelConfigData`; only a pick draft's random cards read it.
@@ -1431,6 +1458,9 @@ impl GcgTables {
             pve_infinite_stages: load.optional_table(PVE_INFINITE_EXCEL),
             pve_infinite_scores: load.optional_table(PVE_INFINITE_SCORE_EXCEL),
             pve_puzzle_stages: load.optional_table(PVE_PUZZLE_EXCEL),
+            pve_rewards: load.optional_table(PVE_REWARD_EXCEL),
+            pve_infinite_rewards: load.optional_table(PVE_INFINITE_REWARD_EXCEL),
+            pve_puzzle_rewards: load.optional_table(PVE_PUZZLE_REWARD_EXCEL),
             pick_groups: load.optional_table(PICK_GROUP_EXCEL),
             pick_stages: load.optional_table(PICK_STAGE_EXCEL),
             deck_cards: load.optional_table(DECK_CARD_EXCEL),
@@ -1498,6 +1528,9 @@ impl GcgTables {
             self.pve_infinite_stages.len(),
             self.pve_infinite_scores.len(),
             self.pve_puzzle_stages.len(),
+            self.pve_rewards.len(),
+            self.pve_infinite_rewards.len(),
+            self.pve_puzzle_rewards.len(),
             self.pick_groups.len(),
             self.pick_stages.len(),
             self.festivals.len(),
@@ -1837,6 +1870,18 @@ mod tests {
         assert_eq!(
             (row.id, row.game_id, row.card_id, row.score),
             (1, 60201, 3302, 800)
+        );
+    }
+
+    #[test]
+    fn a_pve_reward_row_reads_its_challenge_and_watcher() {
+        let json = r#"{"challengeId": 1101, "id": 121, "watcherId": 15148181}"#;
+
+        let row: GcgPveRewardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.challenge_id, row.watcher_id),
+            (121, 1101, 15_148_181)
         );
     }
 
