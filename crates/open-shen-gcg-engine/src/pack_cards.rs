@@ -7351,6 +7351,8 @@ const SEARING_BURN: u32 = 303052;
 const AMRITA: u32 = 303061;
 const OVERGROW: u32 = 303062;
 const TURNFIRE: u32 = 303071;
+/// A character status of 1 Shield point.
+const SHIELD_STATUS: u32 = 301026;
 const REMELTING: u32 = 303072;
 const THORN_FROST: u32 = 303081;
 const COLD_VINE: u32 = 303082;
@@ -7617,6 +7619,20 @@ fn turnfire_adds_one_to_pyro_and_geo_while_shielded() {
 }
 
 #[test]
+fn turnfire_counts_a_shield_status_on_either_standby_character() {
+    let catalog = pack!();
+
+    let losses = [Target::Next, Target::Previous].map(|on| {
+        let mut duel = table(catalog, PARTY, FOES);
+        support(&mut duel, catalog, TURNFIRE);
+        create(&mut duel, catalog, A, SHIELD_STATUS, Place::Status { on });
+        loss(&mut duel, catalog, A, &damage("Pyro", 1, "OpponentActive"))
+    });
+
+    assert_eq!(losses, [2, 2]);
+}
+
+#[test]
 fn remelting_shields_two_once_a_round_after_a_pyro_or_geo_hit() {
     let catalog = pack!();
     let mut duel = table(catalog, PARTY, FOES);
@@ -7842,6 +7858,26 @@ fn embrace_of_winds_makes_stormzone_cut_the_next_normal_attack_after_a_switch() 
     assert_eq!((switch, harmony, normal), (0, 1, 2));
 }
 
+#[test]
+fn embrace_of_winds_leaves_winds_of_harmony_only_after_a_switch_stormzone_cut() {
+    let catalog = pack!();
+    let mut duel = table(catalog, VENTI, FOES);
+    equip(&mut duel, catalog, EMBRACE_OF_WINDS, 0);
+    b_passes(&mut duel, catalog);
+
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "ChangeOnstage", "to": "Next"}"#,
+    );
+    let by_effect = in_play(&duel, A, WINDS_OF_HARMONY).len();
+    switch_to(&mut duel, catalog, 0);
+
+    assert_eq!(by_effect, 0);
+    assert_eq!(in_play(&duel, A, WINDS_OF_HARMONY).len(), 1);
+}
+
 const GOLDFLAME_TYRANT: [u32; 3] = [2306, 1301, 1101];
 const GOLDFLAME_STATE: u32 = 123061;
 const FLYING_SWIRL: u32 = 123062;
@@ -7853,6 +7889,7 @@ const THE_ALL_DEVOURER: u32 = 227041;
 const JUEYUN_GUOBA: u32 = 333001;
 const SATIATED: u32 = 303300;
 const APEP: [u32; 3] = [2702, 1301, 1101];
+const NPC_APEP: [u32; 3] = [4705, 1301, 1101];
 const AWAKEN_MY_KINDRED: u32 = 127021;
 const PROLIFERATED_ORGANISMS: [u32; 4] = [127022, 127023, 127024, 127025];
 const OASIS_NOURISHMENT: u32 = 127026;
@@ -7860,6 +7897,7 @@ const REIGNITED_HEART_OF_OASIS: u32 = 127027;
 const HEART_OF_OASIS: u32 = 127029;
 const A_THOUSAND_YOUNG: u32 = 227021;
 const HYDRO_TULPA: [u32; 3] = [2206, 1301, 1101];
+const NPC_HYDRO_TULPA: [u32; 3] = [4210, 1301, 1101];
 const HALF_TULPAS: [u32; 4] = [122061, 122062, 122063, 122064];
 const ELEMENTAL_LIFEFORM_HYDRO: u32 = 222062;
 const FLOW_CONVERGENCE: u32 = 222061;
@@ -8032,6 +8070,24 @@ fn awaken_my_kindred_summons_organisms_until_four_reignite_the_guardians_heart()
 }
 
 #[test]
+fn an_npc_guardian_gains_the_reignited_heart_after_four_organisms() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NPC_APEP, FOES);
+    let place = Place::Summon { side: Side::Own };
+
+    for organism in PROLIFERATED_ORGANISMS {
+        create(&mut duel, catalog, A, organism, place);
+    }
+
+    let heart = in_play(&duel, A, REIGNITED_HEART_OF_OASIS);
+    assert_eq!(heart.len(), 1);
+    assert_eq!(
+        duel.cards[&heart[0]].attached_to,
+        Some(character(&duel, A, 0))
+    );
+}
+
+#[test]
 fn reignited_heart_adds_three_and_spends_the_nourishment_on_healing() {
     let catalog = pack!();
     let mut duel = table(catalog, APEP, FOES);
@@ -8085,6 +8141,25 @@ fn storm_surge_sets_off_a_summon_and_a_lost_half_tulpa_heals_the_tulpa() {
     assert_eq!(tide, 4 + 1);
     assert!(!duel.in_play(half));
     assert_eq!(hp(&duel, A, 0), 10);
+}
+
+#[test]
+fn a_lost_half_tulpa_heals_an_npc_hydro_tulpa() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NPC_HYDRO_TULPA, FOES);
+    let tulpa = character(&duel, A, 0);
+    set_hp(&mut duel, tulpa, 5);
+    let place = Place::Summon { side: Side::Own };
+    create(&mut duel, catalog, A, HALF_TULPAS[0], place);
+
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "DestroyCard", "target": "Summons", "card": 122061}"#,
+    );
+
+    assert_eq!(hp(&duel, A, 0), 5 + 2);
 }
 
 #[test]
