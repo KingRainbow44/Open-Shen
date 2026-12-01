@@ -653,6 +653,13 @@ message RoguelikeStageBin {
   uint32 free_refreshes = 31;
   // Official `noheal_guid_set_`, as the source avatars' guids.
   repeated uint64 noheal_guids = 32;
+  // Official `dynamic_team_sgv_map_`: each dynamic combat value as the team last held it.
+  map<string, float> dynamic_team_values = 33;
+  // Official `viewed_card_set_` and `viewed_curse_set_`: records the client marked seen.
+  repeated uint32 viewed_cards = 34;
+  repeated uint32 viewed_curses = 35;
+  // Official `chosen_card_type_count_map_`: the run's picks by card type code.
+  map<uint32, uint32> chosen_card_types = 36;
 }
 
 // Official `RogueCell`: one room of the running level.

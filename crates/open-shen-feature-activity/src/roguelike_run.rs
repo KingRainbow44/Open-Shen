@@ -1,6 +1,6 @@
 //! Official `RogueLikeDungeonRuntimeMgr` reduced to its levels: the entry, settles and rune counts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
@@ -18,7 +18,7 @@ use crate::proto::{
     RoguelikeChallengeCountBin, RoguelikeDetailBin, RoguelikeRuneCountBin, RoguelikeStageBin,
 };
 use crate::record::{Activities, read_detail, write_detail};
-use crate::roguelike_card::{clear_level, rune_free_percent};
+use crate::roguelike_card::{clear_level, report_settled_picks, rune_free_percent};
 use crate::roguelike_cell::{clear_when_temp_leave, construct};
 
 /// Official `RogueDungeonContext` with the run's picks, kept on the level's dungeon scene.
@@ -337,6 +337,7 @@ pub fn settle_level(
 
     let stage = stage_bin(&mut detail, run.stage_id);
     let mut coins = (0, 0);
+    let mut settled_picks = BTreeMap::new();
     match end {
         LevelEnd::Left => {
             stage.has_temp_leaved = true;
@@ -352,6 +353,9 @@ pub fn settle_level(
                 stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
                 stage.is_passed = true;
                 info.is_final_level = true;
+            }
+            if end == LevelEnd::Lost {
+                settled_picks = std::mem::take(&mut stage.chosen_card_types);
             }
             fill_settle_info(stage, stage_row, &mut info);
             coins = flush_coins(stage, stage_row);
@@ -371,6 +375,7 @@ pub fn settle_level(
     }
 
     write_detail(world, player, activity, &detail);
+    report_settled_picks(world, player, &settled_picks);
     if coin_a > 0 {
         send_coin_info(world, player, activity);
     }
@@ -446,6 +451,10 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.draws_without_ssr = 0;
     stage.free_refreshes = 0;
     stage.noheal_guids.clear();
+    stage.dynamic_team_values.clear();
+    stage.viewed_cards.clear();
+    stage.viewed_curses.clear();
+    stage.chosen_card_types.clear();
 }
 
 /// Official `updateUnlockRuneVec`: ascending, each once.
@@ -504,10 +513,12 @@ pub fn give_up(world: &mut World, player: Entity, stage_id: u32) -> Result<GiveU
     };
     fill_settle_info(stage, row, &mut info);
     let (coin_b, coin_c) = flush_coins(stage, row);
+    let settled_picks = std::mem::take(&mut stage.chosen_card_types);
     clear_runtime(stage);
     detail.coin_b = detail.coin_b.saturating_add(coin_b);
     detail.coin_c = detail.coin_c.saturating_add(coin_c);
     write_detail(world, player, activity, &detail);
+    report_settled_picks(world, player, &settled_picks);
     send_info(world, player, activity);
 
     Ok(GiveUp::Ended(info))

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, mirror::mirror_of};
-use open_shen_player_watcher as watcher;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{
     ClearRoguelikeCurseNotify, RogueCellState, RogueEffectRecord, RoguelikeCardGachaNotify,
     RoguelikeEffectDataNotify, RoguelikeResourceBonusPropUpdateNotify, RoguelikeRuneRecord,
@@ -33,8 +33,15 @@ const OFFER_SIZE: usize = 3;
 /// Server global values a card or curse leaves: on the team entity, and on copies by guid.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RoguelikeValues {
-    pub team: Vec<(String, f32)>,
+    pub team: Vec<(String, TeamValue)>,
     pub avatars: Vec<(Guid, String, f32)>,
+}
+
+/// Official sets the team's values on entry and on a clear, and adds a pick's or curse's share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TeamValue {
+    Set(f32),
+    Add(f32),
 }
 
 /// Official `afterDrawCard`: the room goes to `FINISH`, then hears event 92 with its cell id.
@@ -48,7 +55,8 @@ pub struct CardRoomDone {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardsDrawn {
-    pub cards: Vec<u32>,
+    /// `None` when the roll failed after replacing a store offer, which official still closes.
+    pub cards: Option<Vec<u32>>,
     /// A store offer this draw replaced; its room is done.
     pub replaced: Option<CardRoomDone>,
 }
@@ -62,6 +70,7 @@ pub struct CardPicked {
 /// The run's effect accumulators, rebuilt from its picked cards and curses.
 #[derive(Default)]
 struct Totals {
+    /// Official recovers only the static combat sums; the dynamic values are saved live.
     team: BTreeMap<String, f32>,
     noheal: Vec<(String, f32)>,
     rune_free: u32,
@@ -96,7 +105,7 @@ impl Totals {
     fn add(&mut self, effect: &RoguelikeEffect) {
         let number = effect.number().unwrap_or(0);
         match effect.effect_type {
-            RoguelikeEffectType::StaticCombat | RoguelikeEffectType::DynamicCombat => {
+            RoguelikeEffectType::StaticCombat => {
                 let value = self.team.entry(effect.effect_key.clone()).or_default();
                 *value += effect.float().unwrap_or(0.0);
             }
@@ -121,6 +130,15 @@ impl Totals {
             }
             _ => {}
         }
+    }
+
+    /// Official `team_sgv_map_`: the static sums, then each dynamic value as the team last held it.
+    fn team_values(&self, stage: &RoguelikeStageBin) -> BTreeMap<String, f32> {
+        let mut team = self.team.clone();
+        for (key, value) in &stage.dynamic_team_values {
+            team.entry(key.clone()).or_insert(*value);
+        }
+        team
     }
 
     /// Official `randRoguelikeCardVec`'s odds, R doubled as official does, clipped to 100 in all.
@@ -159,10 +177,12 @@ fn add_type(weights: &mut BTreeMap<RoguelikeCardType, u32>, effect: &RoguelikeEf
 /// What applying one effect left to send once the save is written.
 #[derive(Default)]
 struct Applied {
+    team: Vec<(String, TeamValue)>,
     runes_changed: bool,
     bonus_changed: bool,
     cleared: Vec<ClearRoguelikeCurseNotify>,
     marked: Vec<u64>,
+    curses: u32,
 }
 
 /// Official `doRoguelikeDungeonCardByLua`: the group's won room draws three cards of its depot.
@@ -191,7 +211,11 @@ pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<Ca
     if !stage.offered_cards.is_empty() {
         if stage.card_cell_id == row.cell_id {
             let cards = stage.offered_cards.clone();
-            return Ok(CardsDrawn { cards, replaced });
+            send_offer(world, player, &cards);
+            return Ok(CardsDrawn {
+                cards: Some(cards),
+                replaced,
+            });
         }
         if !stage.is_offer_refreshable || stage.drawn_cells.contains(&row.cell_id) {
             return Err(Retcode::FAIL);
@@ -206,20 +230,32 @@ pub fn draw_cards(world: &mut World, player: Entity, group_id: u32) -> Result<Ca
     let mask = element_mask(world, player, stage);
     let mut rng = world.resource_mut::<WorldRng>();
     let cards = roll_offer(&mut rng, tables, stage, depot_id, mask, is_store);
-    let cards = cards.ok_or(Retcode::FAIL)?;
-    stage.offered_cards = cards.clone();
-    stage.offered_depot_id = depot_id;
-    stage.is_offer_refreshable = is_store;
-    stage.card_cell_id = row.cell_id;
-    stage.drawn_cells.push(row.cell_id);
+    if cards.is_none() && replaced.is_none() {
+        return Err(Retcode::FAIL);
+    }
+    // Official closes a replaced store offer before the roll, so a failed roll still saves that.
+    if let Some(cards) = &cards {
+        stage.offered_cards = cards.clone();
+        stage.offered_depot_id = depot_id;
+        stage.is_offer_refreshable = is_store;
+        stage.card_cell_id = row.cell_id;
+        stage.drawn_cells.push(row.cell_id);
+    }
 
     write_detail(world, player, activity, &detail);
+    if let Some(cards) = &cards {
+        send_offer(world, player, cards);
+    }
+    Ok(CardsDrawn { cards, replaced })
+}
+
+/// Official `DoRoguelikeCardGachaByLua`'s notify, the cards only, a repeat draw's too.
+fn send_offer(world: &mut World, player: Entity, cards: &[u32]) {
     let notify = RoguelikeCardGachaNotify {
-        card_list: cards.clone(),
+        card_list: cards.to_vec(),
         ..RoguelikeCardGachaNotify::default()
     };
     crate::send_to(world, player, notify);
-    Ok(CardsDrawn { cards, replaced })
 }
 
 /// Official `refreshRoguelikeCard`: a store offer drawn again for the dungeon's refresh cost.
@@ -248,23 +284,25 @@ pub fn refresh_cards(world: &mut World, player: Entity) -> Result<Vec<u32>, Retc
     let free_prob = Totals::of(tables, stage).free_prob;
     let mut rng = world.resource_mut::<WorldRng>();
     let is_free = rng.chance(free_prob, 100) && stage.free_refreshes < tables.max_free_refreshes();
-    let depot_id = stage.offered_depot_id;
-    let cards = roll_offer(&mut rng, tables, stage, depot_id, mask, false);
-    let cards = cards.ok_or(Retcode::FAIL)?;
     if is_free {
         stage.free_refreshes += 1;
         debug!("roguelike refresh was free, the reminder has no 7.2 id");
     } else {
         detail.coin_a -= count;
     }
-    stage.offered_cards = cards.clone();
-    stage.refresh_count += 1;
+    // Official spends first, so a failed roll keeps the spend and the old offer.
+    let depot_id = stage.offered_depot_id;
+    let cards = roll_offer(&mut rng, tables, stage, depot_id, mask, false);
+    if let Some(cards) = &cards {
+        stage.offered_cards = cards.clone();
+        stage.refresh_count += 1;
+    }
 
     write_detail(world, player, activity, &detail);
     if !is_free {
         send_coin_info(world, player, activity);
     }
-    Ok(cards)
+    cards.ok_or(Retcode::FAIL)
 }
 
 /// Official `selectRoguelikeDungeonCard`; 7.2 and the base schema give its request no id.
@@ -284,14 +322,14 @@ pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<Ca
 
     let mut rng = world.resource_mut::<WorldRng>();
     let mut applied = Applied::default();
-    apply(
-        &mut rng,
-        stage,
-        &card.effect_config,
-        Some(card_id),
-        &mut applied,
-    );
+    let effect = &card.effect_config;
+    apply(&mut rng, tables, stage, effect, Some(card_id), &mut applied);
     *stage.selected_cards.entry(card_id).or_default() += 1;
+    *stage
+        .chosen_card_types
+        .entry(card.card_type.code())
+        .or_default() += 1;
+    stage.viewed_cards.retain(|&viewed| viewed != card_id);
     if stage.is_offer_refreshable {
         let (pool_id, shop_prob) = tables.curse_pool(stage.dungeon_id).unwrap_or_default();
         let sub = Totals::of(tables, stage).curse_sub;
@@ -306,13 +344,14 @@ pub fn select_card(world: &mut World, player: Entity, card_id: u32) -> Result<Ca
 
     let stage = stage.clone();
     write_detail(world, player, activity, &detail);
-    let kind = WatcherTriggerType::RogueSelectCardNum;
-    watcher::report(world, player, kind, card.card_type.code(), 1);
+    report_picks(world, player, card.card_type.code(), 1, Picks::Picked);
+    report_curses(world, player, applied.curses);
     let marks = Marks {
         marked: &applied.marked,
         lifted: &lifted,
     };
-    let values = values(world, player, tables, &stage, &before, marks);
+    let team = std::mem::take(&mut applied.team);
+    let values = values(world, player, &stage, &before, marks, team);
     send_applied(world, player, tables, &stage, applied);
     Ok(CardPicked { room, values })
 }
@@ -355,17 +394,19 @@ pub fn trigger_curse(world: &mut World, player: Entity) -> Result<RoguelikeValue
 
     let stage = stage.clone();
     write_detail(world, player, activity, &detail);
+    report_curses(world, player, applied.curses);
     let marks = Marks {
         marked: &applied.marked,
         lifted: &[],
     };
-    let values = values(world, player, tables, &stage, &before, marks);
+    let team = std::mem::take(&mut applied.team);
+    let values = values(world, player, &stage, &before, marks, team);
     send_applied(world, player, tables, &stage, applied);
     Ok(values)
 }
 
-/// Official `onPlayerEnterRoguelikeDungeon`: the effect and offer notifies, and the values to set.
-pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues {
+/// Official `setRoguelikeTeamSgv` and `setRoguelikeAvatarSgv` on entering a level.
+pub fn entered_level(world: &World, player: Entity) -> RoguelikeValues {
     let Some((_, detail)) = roguelike_detail(world, player) else {
         return RoguelikeValues::default();
     };
@@ -373,12 +414,28 @@ pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues {
         return RoguelikeValues::default();
     };
     let data = world.resource::<GameData>().0.clone();
-    let tables = &data.activity().roguelike;
-    let totals = Totals::of(tables, stage);
+    let totals = Totals::of(&data.activity().roguelike, stage);
 
-    let team = totals.team.clone().into_iter().collect();
+    let team = totals.team_values(stage).into_iter();
+    let team = team.map(|(key, value)| (key, TeamValue::Set(value)));
     let avatars = noheal_values(world, player, stage, &stage.noheal_guids, &totals.noheal);
-    let effects = effect_notify(world, player, tables, stage);
+    RoguelikeValues {
+        team: team.collect(),
+        avatars,
+    }
+}
+
+/// Official `onPlayerEnterRoguelikeDungeon`'s notifies, sent once the entry's values are set.
+pub fn notify_entered_level(world: &mut World, player: Entity) {
+    let Some((_, detail)) = roguelike_detail(world, player) else {
+        return;
+    };
+    let Some(stage) = running_level(&detail.stages) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+
+    let effects = effect_notify(world, player, &data.activity().roguelike, stage);
     crate::send_to(world, player, effects);
     if !stage.offered_cards.is_empty() {
         let notify = RoguelikeCardGachaNotify {
@@ -388,7 +445,110 @@ pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues {
         };
         crate::send_to(world, player, notify);
     }
-    RoguelikeValues { team, avatars }
+}
+
+/// Official `onTeamServerGlobalValueChangeEvent`: a run's dynamic value follows the team's.
+pub fn team_value_changed(world: &mut World, player: Entity, key: &str, value: f32) {
+    if world.get::<InRoguelikeLevel>(player).is_none() {
+        return;
+    }
+    let Some((activity, mut detail)) = roguelike_detail(world, player) else {
+        return;
+    };
+    let Some(stage) = running_level_mut(&mut detail.stages) else {
+        return;
+    };
+    let Some(held) = stage.dynamic_team_values.get_mut(key) else {
+        return;
+    };
+    if (*held - value).abs() <= f32::EPSILON {
+        return;
+    }
+    *held = value;
+
+    let stage = stage.clone();
+    write_detail(world, player, activity, &detail);
+    let data = world.resource::<GameData>().0.clone();
+    let effects = effect_notify(world, player, &data.activity().roguelike, &stage);
+    crate::send_to(world, player, effects);
+}
+
+/// Official `onRoguelikeEffectViewReq`; 7.2 and the base schema give its request no id.
+pub fn view_effects(
+    world: &mut World,
+    player: Entity,
+    cards: &[u32],
+    curses: &[u32],
+) -> Result<(), Retcode> {
+    if world.get::<InRoguelikeLevel>(player).is_none() {
+        return Err(Retcode::FAIL);
+    }
+    let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
+    let stage = running_level_mut(&mut detail.stages).ok_or(Retcode::FAIL)?;
+    for (viewed, ids) in [
+        (&mut stage.viewed_cards, cards),
+        (&mut stage.viewed_curses, curses),
+    ] {
+        let unseen: Vec<u32> = ids
+            .iter()
+            .filter(|id| !viewed.contains(id))
+            .copied()
+            .collect();
+        viewed.extend(unseen);
+    }
+
+    let stage = stage.clone();
+    write_detail(world, player, activity, &detail);
+    let data = world.resource::<GameData>().0.clone();
+    let effects = effect_notify(world, player, &data.activity().roguelike, &stage);
+    crate::send_to(world, player, effects);
+    Ok(())
+}
+
+/// Whether official `triggerRogueSelectCard` reports a pick or the run's settle.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Picks {
+    Picked,
+    Settled,
+}
+
+/// Official `onRoguelikeDungeonSettle`: each card type's picks of a lost or given-up run.
+pub(crate) fn report_settled_picks(world: &mut World, player: Entity, chosen: &BTreeMap<u32, u32>) {
+    for (&card_type, &count) in chosen {
+        report_picks(world, player, card_type, count, Picks::Settled);
+    }
+}
+
+fn report_picks(world: &mut World, player: Entity, card_type: u32, count: u32, picks: Picks) {
+    let kind = WatcherTriggerType::RogueSelectCardNum;
+    watcher::report_with(world, player, kind, &(card_type, count, picks), pick_step);
+}
+
+/// Official `RogueSelectCardWatcher`: p0 the type, p1 1 to count the settle's total instead.
+fn pick_step(
+    config: &WatcherConfig,
+    &(card_type, count, picks): &(u32, u32, Picks),
+) -> Option<Step> {
+    if config.param(0) != Some(card_type) {
+        return None;
+    }
+    let is_replaceable = config.param(1) == Some(1);
+    match (is_replaceable, picks) {
+        (true, Picks::Settled) => Some(Step::Set(count)),
+        (false, Picks::Picked) => Some(Step::Add(count)),
+        _ => None,
+    }
+}
+
+/// Official `triggerRogueCurse`, once per curse caught.
+fn report_curses(world: &mut World, player: Entity, curses: u32) {
+    if curses == 0 {
+        return;
+    }
+    let kind = WatcherTriggerType::RogueCurseNum;
+    watcher::report_with(world, player, kind, &curses, |_, &curses| {
+        Some(Step::Add(curses))
+    });
 }
 
 /// Official `clearRoguelikeDungeonLevelRelatedData` as the next level begins.
@@ -405,6 +565,9 @@ pub(crate) fn clear_level(tables: &RoguelikeTables, stage: &mut RoguelikeStageBi
             .get(*id)
             .is_none_or(|row| !row.is_clear_at_next_level)
     };
+    for (effect, count) in level_bound_effects(tables, stage) {
+        lower_dynamic(stage, &effect, count);
+    }
     stage.selected_cards.retain(|id, _| card_stays(id));
     stage.curses.retain(|id, _| curse_stays(id));
     lift_noheal(tables, stage);
@@ -412,6 +575,34 @@ pub(crate) fn clear_level(tables: &RoguelikeTables, stage: &mut RoguelikeStageBi
     close_offer(stage);
     stage.drawn_cells.clear();
     stage.free_refreshes = 0;
+}
+
+/// The picked cards and caught curses marked `isClearAtNextLevel`, with their counts.
+fn level_bound_effects(
+    tables: &RoguelikeTables,
+    stage: &RoguelikeStageBin,
+) -> Vec<(RoguelikeEffect, u32)> {
+    let mut effects = Vec::new();
+    for (&id, &count) in &stage.selected_cards {
+        if let Some(row) = tables
+            .cards
+            .get(id)
+            .filter(|row| row.is_clear_at_next_level)
+        {
+            effects.push((row.effect_config.clone(), count));
+        }
+    }
+    for (&id, &count) in &stage.curses {
+        if let Some(row) = tables
+            .curses
+            .get(id)
+            .filter(|row| row.is_clear_at_next_level)
+        {
+            effects.push((row.effect_config.clone(), count));
+        }
+    }
+
+    effects
 }
 
 /// Official `bonus_resource_prop_`: the share coin A rises by.
@@ -573,8 +764,10 @@ fn trigger_from_pool(
         return false;
     };
 
-    apply(rng, stage, &curse.effect_config, None, applied);
+    apply(rng, tables, stage, &curse.effect_config, None, applied);
     *stage.curses.entry(curse_id).or_default() += 1;
+    stage.viewed_curses.retain(|&viewed| viewed != curse_id);
+    applied.curses += 1;
     debug!("roguelike curse {curse_id} triggered, its notify has no 7.2 id");
     true
 }
@@ -582,6 +775,7 @@ fn trigger_from_pool(
 /// The parts of `doRoguelikeEffectAndGetParamVec` that change saved state rather than a sum.
 fn apply(
     rng: &mut WorldRng,
+    tables: &RoguelikeTables,
     stage: &mut RoguelikeStageBin,
     effect: &RoguelikeEffect,
     card_id: Option<u32>,
@@ -589,6 +783,14 @@ fn apply(
 ) {
     let number = effect.number().unwrap_or(0);
     match effect.effect_type {
+        RoguelikeEffectType::StaticCombat | RoguelikeEffectType::DynamicCombat => {
+            let key = effect.effect_key.clone();
+            let delta = effect.float().unwrap_or(0.0);
+            if effect.effect_type == RoguelikeEffectType::DynamicCombat {
+                *stage.dynamic_team_values.entry(key.clone()).or_default() += delta;
+            }
+            applied.team.push((key, TeamValue::Add(delta)));
+        }
         RoguelikeEffectType::AddRuneMaxCount => {
             for rune in &mut stage.runes {
                 rune.left_count += number;
@@ -622,6 +824,7 @@ fn apply(
                 *count -= 1;
                 stage.curses.retain(|_, count| *count > 0);
             }
+            clear_curse_values(tables, stage, &cleared, applied);
             applied
                 .cleared
                 .push(clear_notify(stage, cleared, false, card_id));
@@ -629,6 +832,7 @@ fn apply(
         RoguelikeEffectType::ClearAllCurse => {
             let cleared = std::mem::take(&mut stage.curses);
             let card_id = card_id.unwrap_or(0);
+            clear_curse_values(tables, stage, &cleared, applied);
             applied
                 .cleared
                 .push(clear_notify(stage, cleared, true, card_id));
@@ -653,6 +857,50 @@ fn apply(
         }
         _ => {}
     }
+}
+
+/// Official `clearRoguelikeEffect` of cleared combat curses: each team value drops to what is left.
+fn clear_curse_values(
+    tables: &RoguelikeTables,
+    stage: &mut RoguelikeStageBin,
+    cleared: &BTreeMap<u32, u32>,
+    applied: &mut Applied,
+) {
+    let statics = Totals::of(tables, stage).team;
+    for (&curse_id, &count) in cleared {
+        let Some(curse) = tables.curses.get(curse_id) else {
+            continue;
+        };
+        let effect = &curse.effect_config;
+        let value = match effect.effect_type {
+            RoguelikeEffectType::StaticCombat => {
+                Some(statics.get(&effect.effect_key).copied().unwrap_or(0.0))
+            }
+            RoguelikeEffectType::DynamicCombat => lower_dynamic(stage, effect, count),
+            _ => None,
+        };
+        if let Some(value) = value {
+            applied
+                .team
+                .push((effect.effect_key.clone(), TeamValue::Set(value)));
+        }
+    }
+}
+
+/// Official `clearRoguelikeEffect` on a dynamic value: its share off the live value, floored at 0.
+fn lower_dynamic(
+    stage: &mut RoguelikeStageBin,
+    effect: &RoguelikeEffect,
+    count: u32,
+) -> Option<f32> {
+    if effect.effect_type != RoguelikeEffectType::DynamicCombat {
+        return None;
+    }
+    let share = effect.float().unwrap_or(0.0) * count as f32;
+    let live = stage.dynamic_team_values.entry(effect.effect_key.clone());
+    let live = live.or_default();
+    *live = (*live - share).max(0.0);
+    Some(*live)
 }
 
 fn clear_notify(
@@ -729,20 +977,17 @@ fn lift_noheal(tables: &RoguelikeTables, stage: &mut RoguelikeStageBin) -> Vec<u
     Vec::new()
 }
 
-/// The team sums after a change, a sum that left set back to 0, and the marked copies.
+/// The team changes as applied, and the marked and freed copies' no-heal values.
 fn values(
     world: &World,
     player: Entity,
-    tables: &RoguelikeTables,
     stage: &RoguelikeStageBin,
     before: &Totals,
     marks: Marks,
+    team: Vec<(String, TeamValue)>,
 ) -> RoguelikeValues {
-    let after = Totals::of(tables, stage);
-    let mut team = after.team.clone();
-    for key in before.team.keys() {
-        team.entry(key.clone()).or_insert(0.0);
-    }
+    let data = world.resource::<GameData>().0.clone();
+    let after = Totals::of(&data.activity().roguelike, stage);
 
     let mut avatars = noheal_values(world, player, stage, marks.marked, &after.noheal);
     let lifted: Vec<_> = before
@@ -751,10 +996,7 @@ fn values(
         .map(|(key, _)| (key.clone(), 0.0))
         .collect();
     avatars.extend(noheal_values(world, player, stage, marks.lifted, &lifted));
-    RoguelikeValues {
-        team: team.into_iter().collect(),
-        avatars,
-    }
+    RoguelikeValues { team, avatars }
 }
 
 /// Official `setAvatarSGV` for the no-heal curse, on fielded copies only.
@@ -813,14 +1055,13 @@ fn send_applied(
     crate::send_to(world, player, effects);
 }
 
-/// Official `notifyRoguelikeEffectData`; 7.2 has no view request, so every entry stays new.
+/// Official `notifyRoguelikeEffectData`: a record is new until a view request lists it.
 fn effect_notify(
     world: &World,
     player: Entity,
     tables: &RoguelikeTables,
     stage: &RoguelikeStageBin,
 ) -> RoguelikeEffectDataNotify {
-    let totals = Totals::of(tables, stage);
     let avatar_ids: Vec<u32> = stage
         .noheal_guids
         .iter()
@@ -828,12 +1069,15 @@ fn effect_notify(
         .filter_map(|entity| world.get::<Avatar>(entity))
         .map(|avatar| avatar.avatar_id.0)
         .collect();
-    let record = |source_id: u32, count: u32, effect: Option<&RoguelikeEffect>| {
+    let record = |source_id: u32, count: u32, effect: Option<&RoguelikeEffect>, is_new: bool| {
         let extra_param_list = match effect {
             Some(effect) if effect.effect_type == RoguelikeEffectType::DynamicCombat => {
-                let value = totals.team.get(&effect.effect_key).copied().unwrap_or(0.0);
-                let shown = value as i32 + effect.display_offset;
-                u32::try_from(shown).into_iter().collect()
+                let value = stage.dynamic_team_values.get(&effect.effect_key);
+                let shown = value.map(|&value| value as i32 + effect.display_offset);
+                shown
+                    .and_then(|shown| u32::try_from(shown).ok())
+                    .into_iter()
+                    .collect()
             }
             Some(effect) if effect.effect_type == RoguelikeEffectType::RandomAvatarNoheal => {
                 avatar_ids.clone()
@@ -844,18 +1088,18 @@ fn effect_notify(
             extra_param_list,
             count,
             source_id,
-            is_new: true,
+            is_new,
             ..RogueEffectRecord::default()
         }
     };
 
     let cards = stage.selected_cards.iter().map(|(&id, &count)| {
         let effect = tables.cards.get(id).map(|card| &card.effect_config);
-        record(id, count, effect)
+        record(id, count, effect, !stage.viewed_cards.contains(&id))
     });
     let curses = stage.curses.iter().map(|(&id, &count)| {
         let effect = tables.curses.get(id).map(|curse| &curse.effect_config);
-        record(id, count, effect)
+        record(id, count, effect, !stage.viewed_curses.contains(&id))
     });
     RoguelikeEffectDataNotify {
         card_list: cards.collect(),
@@ -867,6 +1111,7 @@ fn effect_notify(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::avatar::{self, mirror};
+    use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
     use open_shen_proto::game::{
         ClearRoguelikeCurseNotify, RoguelikeCardGachaNotify, RoguelikeEffectDataNotify,
     };
@@ -874,14 +1119,15 @@ mod tests {
         NewActivityRow, NewActivityType, ResourcePack, RogueCellType, RogueDungeonCellRow,
         RogueStageRow, RoguelikeCardPoolRow, RoguelikeCardRow, RoguelikeCardType,
         RoguelikeCursePoolRow, RoguelikeCurseRow, RoguelikeDungeonWeightRow, RoguelikeEffect,
-        RoguelikeEffectType, Table, TypeName,
+        RoguelikeEffectType, Table, TriggerConfig, TypeName,
     };
+    use open_shen_types::DungeonId;
 
     use super::*;
     use crate::ids::ActivityId;
     use crate::proto::{RoguelikeCellBin, RoguelikeDetailBin, RoguelikeRuneCountBin};
     use crate::record::{read_detail, write_detail};
-    use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT};
+    use crate::roguelike_run::{InRoguelikeLevel, LevelEnd, RoguelikeRun, SNAPSHOT, settle_level};
     use crate::testing::*;
 
     const ROGUELIKE: u32 = 2008;
@@ -896,6 +1142,7 @@ mod tests {
     const FINISH: u32 = 3;
     const MONSTER_BUFF: &str = "SGV_ROGUECURSE_MONSTERBUFF";
     const NOHEAL: &str = "SGV_ROGUE_CURSE_NOHEAL";
+    const TRAPBLOCK: &str = "SGV_ROGUE_TRAPBLOCK";
 
     fn group(cell_id: u32) -> u32 {
         247_001_000 + cell_id
@@ -986,7 +1233,7 @@ mod tests {
             card(21, Sr, static_combat("SGV_ROGUE_D", "1")),
             card(30, R, static_combat("SGV_ROGUE_E", "1")),
             card(31, R, static_combat("SGV_ROGUE_F", "1")),
-            card(40, Sr, effect(E::DynamicCombat, "SGV_ROGUE_TRAPBLOCK", "2")),
+            card(40, Sr, effect(E::DynamicCombat, TRAPBLOCK, "2")),
         ];
         cards[1].stack_limit = 2;
         cards[5].is_clear_at_next_level = true;
@@ -1137,6 +1384,46 @@ mod tests {
         cards
     }
 
+    fn add(key: &str, delta: f32) -> (String, TeamValue) {
+        (key.to_string(), TeamValue::Add(delta))
+    }
+
+    fn set(key: &str, value: f32) -> (String, TeamValue) {
+        (key.to_string(), TeamValue::Set(value))
+    }
+
+    fn extra_params(effects: &RoguelikeEffectDataNotify, card_id: u32) -> Vec<u32> {
+        let card = effects
+            .card_list
+            .iter()
+            .find(|card| card.source_id == card_id);
+        card.map(|card| card.extra_param_list.clone())
+            .unwrap_or_default()
+    }
+
+    fn watch(
+        harness: &mut Harness,
+        id: u32,
+        kind: WatcherTriggerType,
+        params: [&str; 2],
+    ) -> WatcherId {
+        let mut trigger = TriggerConfig {
+            trigger: TypeName::Known(kind),
+            params: Default::default(),
+        };
+        trigger.params[0] = params[0].into();
+        trigger.params[1] = params[1].into();
+        let id = WatcherId::new(WatcherKind::Activity, id);
+        let config = WatcherConfig::new(&trigger, 10);
+        watcher::add(&mut harness.world, harness.player, id, &config);
+        id
+    }
+
+    fn cur(harness: &Harness, id: WatcherId) -> u32 {
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
     #[test]
     fn a_won_room_draws_three_distinct_cards_of_its_depot_and_keeps_the_offer() {
         let (mut harness, _) = in_level(0);
@@ -1144,12 +1431,13 @@ mod tests {
 
         let drawn = draw_cards(&mut harness.world, player, group(NORMAL)).unwrap();
 
-        assert_eq!(sorted(drawn.cards.clone()), [11, 14, 15]);
+        let cards = drawn.cards.clone().unwrap();
+        assert_eq!(sorted(cards.clone()), [11, 14, 15]);
         assert_eq!(drawn.replaced, None);
         let sent = harness.sent_of::<RoguelikeCardGachaNotify>();
-        assert_eq!(sent.last().unwrap().card_list, drawn.cards);
+        assert_eq!(sent.last().unwrap().card_list, cards);
         let saved = stage(&harness);
-        assert_eq!(saved.offered_cards, drawn.cards);
+        assert_eq!(saved.offered_cards, cards);
         assert_eq!(
             (saved.card_cell_id, saved.drawn_cells),
             (NORMAL, vec![NORMAL])
@@ -1159,6 +1447,43 @@ mod tests {
         assert_eq!(again.cards, drawn.cards);
         let elsewhere = draw_cards(&mut harness.world, player, group(BOSS));
         assert_eq!(elsewhere, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn drawing_again_in_the_same_room_sends_its_offer_again() {
+        let (mut harness, _) = in_level(0);
+        let player = harness.player;
+        let drawn = draw_cards(&mut harness.world, player, group(NORMAL)).unwrap();
+        harness.sent();
+
+        let again = draw_cards(&mut harness.world, player, group(NORMAL)).unwrap();
+
+        assert_eq!(again.cards, drawn.cards);
+        let sent = harness.sent_of::<RoguelikeCardGachaNotify>();
+        let sent: Vec<_> = sent.into_iter().map(|notify| notify.card_list).collect();
+        assert_eq!(Some(sent), drawn.cards.map(|cards| vec![cards]));
+    }
+
+    #[test]
+    fn a_failed_draw_that_replaced_a_store_offer_still_finishes_the_store_room() {
+        let (mut harness, _) = in_level(0);
+        let player = harness.player;
+        offer(&mut harness, STORE, &[12, 13, 30], true);
+        edit(&mut harness, |detail| {
+            detail.stages[0].cells[1].elite_difficulty = 1;
+        });
+
+        let drawn = draw_cards(&mut harness.world, player, group(ELITE)).unwrap();
+
+        assert_eq!(drawn.cards, None);
+        let replaced = drawn.replaced.unwrap();
+        assert_eq!(
+            (replaced.cell_id, replaced.state.unwrap().state),
+            (STORE, FINISH)
+        );
+        let saved = stage(&harness);
+        assert!(saved.offered_cards.is_empty());
+        assert_eq!(saved.drawn_cells, [STORE]);
     }
 
     #[test]
@@ -1181,8 +1506,9 @@ mod tests {
 
         let drawn = draw_cards(&mut harness.world, player, group(ELITE)).unwrap();
 
-        assert_eq!(drawn.cards[0], 10);
-        assert_eq!(sorted(drawn.cards[1..].to_vec()).len(), 2);
+        let cards = drawn.cards.unwrap();
+        assert_eq!(cards[0], 10);
+        assert_eq!(sorted(cards[1..].to_vec()).len(), 2);
         assert_eq!(stage(&harness).draws_without_ssr, 2);
     }
 
@@ -1198,7 +1524,7 @@ mod tests {
         );
         let picked = select_card(&mut harness.world, player, 14).unwrap();
 
-        assert!(drawn.cards.contains(&14));
+        assert!(drawn.cards.unwrap().contains(&14));
         assert_eq!(
             (picked.room.cell_id, picked.room.group_id),
             (NORMAL, group(NORMAL))
@@ -1263,7 +1589,7 @@ mod tests {
 
         assert_eq!(short, Err(Retcode::ROGUELIKE_COIN_A_NOT_ENOUGH));
         assert_eq!(refreshed.len(), 3);
-        assert_eq!(drawn.cards.len(), 3);
+        assert_eq!(drawn.cards.map(|cards| cards.len()), Some(3));
         assert_eq!(detail(&harness).coin_a, 30);
         let saved = stage(&harness);
         assert_eq!(
@@ -1273,12 +1599,25 @@ mod tests {
         let picked = select_card(&mut harness.world, player, refreshed[0]).unwrap();
         assert_eq!(picked.room.cell_id, STORE);
         assert_eq!(stage(&harness).curses.get(&3), Some(&1));
-        assert!(
-            picked
-                .values
-                .team
-                .contains(&(MONSTER_BUFF.to_string(), 1.0))
-        );
+        assert!(picked.values.team.contains(&add(MONSTER_BUFF, 1.0)));
+    }
+
+    #[test]
+    fn a_refresh_spends_its_coins_even_when_its_roll_fails() {
+        let (mut harness, _) = in_level(0);
+        let player = harness.player;
+        offer(&mut harness, STORE, &[12, 13, 30], true);
+        edit(&mut harness, |detail| {
+            detail.coin_a = 150;
+            detail.stages[0].offered_depot_id = 2;
+        });
+
+        let refreshed = refresh_cards(&mut harness.world, player);
+
+        assert_eq!(refreshed, Err(Retcode::FAIL));
+        let saved = detail(&harness);
+        assert_eq!(saved.coin_a, 30);
+        assert_eq!(saved.stages[0].refresh_count, 0);
     }
 
     #[test]
@@ -1311,8 +1650,8 @@ mod tests {
         let second = trigger_curse(&mut harness.world, player).unwrap();
         let third = trigger_curse(&mut harness.world, player).unwrap();
 
-        assert_eq!(first.team, [(MONSTER_BUFF.to_string(), 1.0)]);
-        assert_eq!(second.team, [(MONSTER_BUFF.to_string(), 2.0)]);
+        assert_eq!(first.team, [add(MONSTER_BUFF, 1.0)]);
+        assert_eq!(second.team, [add(MONSTER_BUFF, 1.0)]);
         assert_eq!(third, RoguelikeValues::default());
         assert_eq!(stage(&harness).curses.get(&3), Some(&2));
         edit(&mut harness, |detail| detail.stages[0].dungeon_id = 3999);
@@ -1348,7 +1687,7 @@ mod tests {
         let one_more = stage(&harness).runes[0].left_count;
         pick(&mut harness, NORMAL, 13).unwrap();
 
-        assert_eq!(combat.values.team, [("SGV_ROGUE_A".to_string(), 1.0)]);
+        assert_eq!(combat.values.team, [add("SGV_ROGUE_A", 1.0)]);
         assert_eq!(one_more, 1);
         assert_eq!(stage(&harness).runes[0].left_count, 2);
     }
@@ -1365,14 +1704,14 @@ mod tests {
         let all = pick(&mut harness, NORMAL, 15).unwrap();
         let cleared_all = harness.sent_of::<ClearRoguelikeCurseNotify>();
 
-        assert_eq!(one.values.team, [(MONSTER_BUFF.to_string(), 1.0)]);
+        assert_eq!(one.values.team, [set(MONSTER_BUFF, 1.0)]);
         let notify = cleared_one.last().unwrap();
         assert_eq!(
             (notify.card_id, notify.clear_curse_map.get(&3)),
             (16, Some(&1))
         );
         assert!(!notify.is_clear_all);
-        assert_eq!(all.values.team, [(MONSTER_BUFF.to_string(), 0.0)]);
+        assert_eq!(all.values.team, [set(MONSTER_BUFF, 0.0)]);
         let notify = cleared_all.last().unwrap();
         assert!(notify.is_clear_all && notify.is_curse_all_clear);
         assert!(stage(&harness).curses.is_empty());
@@ -1409,6 +1748,7 @@ mod tests {
         stage.selected_cards.insert(10, 1);
         stage.selected_cards.insert(15, 1);
         stage.selected_cards.insert(40, 1);
+        stage.dynamic_team_values.insert(TRAPBLOCK.into(), 1.5);
         stage.curses.insert(3, 1);
 
         clear_level(tables, &mut stage);
@@ -1418,36 +1758,116 @@ mod tests {
         assert!(stage.curses.is_empty() && stage.offered_cards.is_empty());
         assert!(stage.drawn_cells.is_empty());
         assert_eq!((stage.card_cell_id, stage.free_refreshes), (0, 0));
+        assert_eq!(stage.dynamic_team_values.get(TRAPBLOCK), Some(&0.0));
     }
 
     #[test]
-    fn entering_a_level_sends_the_effects_and_the_open_offer_and_lists_the_values() {
+    fn a_used_up_dynamic_charge_stays_used_after_an_unrelated_pick_and_on_reentry() {
+        let (mut harness, _) = in_level(0);
+        let player = harness.player;
+        let trap = pick(&mut harness, NORMAL, 40).unwrap();
+        team_value_changed(&mut harness.world, player, TRAPBLOCK, 1.0);
+        team_value_changed(&mut harness.world, player, "SGV_ROGUE_A", 5.0);
+        let shown = harness.sent_of::<RoguelikeEffectDataNotify>();
+
+        let unrelated = pick(&mut harness, NORMAL, 10).unwrap();
+        let entered = entered_level(&harness.world, player);
+
+        assert_eq!(trap.values.team, [add(TRAPBLOCK, 2.0)]);
+        assert_eq!(extra_params(shown.last().unwrap(), 40), [1]);
+        assert_eq!(unrelated.values.team, [add("SGV_ROGUE_A", 1.0)]);
+        let saved = stage(&harness).dynamic_team_values;
+        assert_eq!(
+            saved.into_iter().collect::<Vec<_>>(),
+            [(TRAPBLOCK.into(), 1.0)]
+        );
+        assert_eq!(entered.team, [set("SGV_ROGUE_A", 1.0), set(TRAPBLOCK, 1.0)]);
+    }
+
+    #[test]
+    fn curses_and_a_lost_runs_picks_move_their_watchers_as_official() {
+        use WatcherTriggerType::{RogueCurseNum, RogueSelectCardNum};
+
+        let (mut harness, _) = in_level(0);
+        let player = harness.player;
+        let curses = watch(&mut harness, 1, RogueCurseNum, ["", ""]);
+        let picked = watch(&mut harness, 2, RogueSelectCardNum, ["2", ""]);
+        let settled = watch(&mut harness, 3, RogueSelectCardNum, ["2", "1"]);
+
+        trigger_curse(&mut harness.world, player).unwrap();
+        pick(&mut harness, NORMAL, 14).unwrap();
+        pick(&mut harness, NORMAL, 11).unwrap();
+        let during = (cur(&harness, picked), cur(&harness, settled));
+        let run = RoguelikeRun {
+            stage_id: 1,
+            level: 1,
+            weight_id: 1,
+            dungeon_id: DungeonId(DUNGEON),
+            onstage: Vec::new(),
+            backstage: Vec::new(),
+        };
+        settle_level(&mut harness.world, player, &run, LevelEnd::Lost);
+        harness.settle();
+
+        assert_eq!(cur(&harness, curses), 1);
+        assert_eq!(during, (2, 0));
+        assert_eq!((cur(&harness, picked), cur(&harness, settled)), (2, 2));
+        assert!(stage(&harness).chosen_card_types.is_empty());
+    }
+
+    #[test]
+    fn a_viewed_record_reads_old_until_it_is_picked_again() {
+        let (mut harness, _) = in_level(0);
+        let player = harness.player;
+        pick(&mut harness, NORMAL, 14).unwrap();
+        trigger_curse(&mut harness.world, player).unwrap();
+
+        view_effects(&mut harness.world, player, &[14], &[3]).unwrap();
+        let viewed = harness.sent_of::<RoguelikeEffectDataNotify>();
+        pick(&mut harness, NORMAL, 14).unwrap();
+        let picked = harness.sent_of::<RoguelikeEffectDataNotify>();
+
+        let is_new = |effects: &RoguelikeEffectDataNotify| {
+            (effects.card_list[0].is_new, effects.curse_list[0].is_new)
+        };
+        assert_eq!(is_new(viewed.last().unwrap()), (false, false));
+        assert_eq!(is_new(picked.last().unwrap()), (true, false));
+        harness
+            .world
+            .entity_mut(player)
+            .remove::<InRoguelikeLevel>();
+        let outside = view_effects(&mut harness.world, player, &[14], &[]);
+        assert_eq!(outside, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn entering_a_level_lists_the_values_then_sends_the_effects_and_the_open_offer() {
         let (mut harness, copy) = in_level(0);
         let player = harness.player;
         edit(&mut harness, |detail| {
             let stage = &mut detail.stages[0];
             stage.selected_cards.insert(14, 2);
             stage.selected_cards.insert(40, 1);
+            stage.dynamic_team_values.insert(TRAPBLOCK.into(), 2.0);
             stage.curses.insert(4, 1);
             stage.noheal_guids = stage.onstage_guids.clone();
         });
         offer(&mut harness, STORE, &[12, 13, 30], true);
+        harness.sent();
 
-        let values = entered_level(&mut harness.world, player);
+        let values = entered_level(&harness.world, player);
+        let sent_first = harness.sent();
+        notify_entered_level(&mut harness.world, player);
 
-        assert_eq!(values.team, [("SGV_ROGUE_TRAPBLOCK".to_string(), 2.0)]);
+        assert!(sent_first.is_empty());
+        assert_eq!(values.team, [set(TRAPBLOCK, 2.0)]);
         assert_eq!(values.avatars, [(copy, NOHEAL.to_string(), 1.0)]);
         let sent = harness.sent();
         let effects = sent.iter().cloned();
         let mut effects =
             effects.filter_map(|packet| RoguelikeEffectDataNotify::try_from(packet).ok());
         let effects = effects.next_back().unwrap();
-        let trap = effects
-            .card_list
-            .iter()
-            .find(|card| card.source_id == 40)
-            .unwrap();
-        assert_eq!(trap.extra_param_list, [2]);
+        assert_eq!(extra_params(&effects, 40), [2]);
         let offer = sent.into_iter();
         let mut offer = offer.filter_map(|packet| RoguelikeCardGachaNotify::try_from(packet).ok());
         let offer = offer.next_back().unwrap();

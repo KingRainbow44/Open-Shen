@@ -3,7 +3,7 @@ use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_feature_activity::rogue_diary::progress_stage;
 use open_shen_feature_activity::rogue_diary_run::{finish_room, round_and_room};
-use open_shen_feature_activity::roguelike_card::{self, CardRoomDone, RoguelikeValues};
+use open_shen_feature_activity::roguelike_card::{self, CardRoomDone, RoguelikeValues, TeamValue};
 use open_shen_feature_activity::roguelike_cell::{self, CellStateEvent};
 use open_shen_feature_activity::roguelike_run::EnterRoguelikeNextLevel;
 use open_shen_lua::ScriptEvent;
@@ -11,7 +11,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{GroupId, Uid};
-use open_shen_world_ability::values::set_server_global_value;
+use open_shen_world_ability::values::{add_server_global_value, set_server_global_value};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, settle};
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::consts::EventType;
@@ -134,7 +134,10 @@ fn card_gacha(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
     if let Some(done) = drawn.replaced {
         finish_card_room(cx.world, cx.frame.scene, cx.frame.owner_uid, owner, done);
     }
-    Ok(0)
+    match drawn.cards {
+        Some(_) => Ok(0),
+        None => Err(refused("the roguelike room's cards could not be drawn")),
+    }
 }
 
 /// Official `afterDrawCard`: the room's `FINISH`, then `EVENT_ROGUE_CELL_FINISH_SELECT_CARD`.
@@ -180,7 +183,10 @@ fn trigger_curse(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
 fn set_run_values(world: &mut World, scene: Entity, uid: Uid, values: &RoguelikeValues) {
     if let Some(team) = team_entity(world, scene, uid) {
         for (key, value) in &values.team {
-            set_server_global_value(world, team, key, *value);
+            match *value {
+                TeamValue::Set(value) => set_server_global_value(world, team, key, value),
+                TeamValue::Add(delta) => add_server_global_value(world, team, key, delta).is_some(),
+            };
         }
     }
     for (guid, key, value) in &values.avatars {

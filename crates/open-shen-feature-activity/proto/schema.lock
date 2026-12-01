@@ -411,6 +411,10 @@ message RoguelikeStageBin
   field 30 draws_without_ssr uint32 implicit
   field 31 free_refreshes uint32 implicit
   field 32 noheal_guids uint64 repeated
+  field 33 dynamic_team_values map<string,float> repeated
+  field 34 viewed_cards uint32 repeated
+  field 35 viewed_curses uint32 repeated
+  field 36 chosen_card_types map<uint32,uint32> repeated
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit
