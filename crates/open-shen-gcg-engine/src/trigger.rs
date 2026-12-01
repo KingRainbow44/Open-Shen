@@ -52,6 +52,8 @@ pub(crate) struct Event {
     pub(crate) decreased_by: Vec<CardGuid>,
     /// The skill whose effect switched or played a card for the side, not its own action.
     pub(crate) effect: Option<SkillId>,
+    /// The zone a `Discard` event's card left.
+    pub(crate) left: Option<Zone>,
 }
 
 impl Event {
@@ -74,6 +76,7 @@ impl Event {
             mark: None,
             decreased_by: Vec::new(),
             effect: None,
+            left: None,
         }
     }
 }
@@ -587,6 +590,7 @@ impl Duel {
                 .is_some_and(|guid| self.cards[&guid].id == *card),
             Condition::Tuned => event
                 .is_some_and(|event| event.point == TriggerPoint::Discard && event.skill.is_none()),
+            Condition::FromHand => event.is_some_and(|event| event.left == Some(Zone::Hand)),
             Condition::PlayerAction => event.is_some_and(|event| event.effect.is_none()),
             Condition::CurCardIsThis => event.is_some_and(|event| event.card == Some(ctx.this)),
             Condition::MarkIn { marks } => event
@@ -1057,6 +1061,15 @@ impl Duel {
                 .as_ref()
                 .and_then(|event| event.card)
                 .map_or(0, |card| number(self.cards[&card].id.0)),
+            Value::Event {
+                event: EventValue::CardCost,
+            } => ctx
+                .event
+                .as_ref()
+                .and_then(|event| event.card)
+                .map_or(0, |card| {
+                    i32::try_from(self.current_dice(catalog, card)).unwrap_or(i32::MAX)
+                }),
             Value::Attached {
                 attached,
                 token,
@@ -2201,7 +2214,7 @@ mod tests {
         let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
         let a = duel.active(Controller::A).unwrap();
 
-        run(&mut duel, &catalog, a, Effect::PlayHighest);
+        run(&mut duel, &catalog, a, Effect::PlayHighest { filter: None });
         let next = Effect::ChangeOnstage { to: SwitchTo::Next };
         run(&mut duel, &catalog, a, next);
         let by_effects = count(&duel, status);
@@ -3635,6 +3648,26 @@ mod tests {
 
         let id = i32::try_from(duel.cards[&hand].id.0).unwrap();
         assert_eq!(duel.value(&catalog, &ctx, card), id);
+    }
+
+    #[test]
+    fn an_event_card_cost_value_reads_the_current_dice_cost_of_the_events_cur_card() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let card = duel.add_card(TestCatalog::EVENT, Controller::A, Zone::Removed);
+        let marks = &mut duel.cards.get_mut(&card).unwrap().marks;
+        marks.insert(crate::script::CardMark::CostIncrease, 2);
+        let ctx = ScriptCtx {
+            event: Some(Event {
+                card: Some(card),
+                ..any_event()
+            }),
+            ..ctx
+        };
+        let cost = Value::Event {
+            event: EventValue::CardCost,
+        };
+
+        assert_eq!(duel.value(&catalog, &ctx, cost), 3);
     }
 
     #[test]

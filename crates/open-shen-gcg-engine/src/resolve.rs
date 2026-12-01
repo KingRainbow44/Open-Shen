@@ -177,7 +177,7 @@ impl Duel {
         self.mark_round_use(catalog, used.card, used.skill);
 
         let (token, amount) = match used.spend {
-            Spend::Usage => return self.consume(catalog, used.card, 1),
+            Spend::Usage(count) => return self.consume(catalog, used.card, count),
             Spend::Nothing => return Vec::new(),
             Spend::Token(token, amount) => (token, amount),
         };

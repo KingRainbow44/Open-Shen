@@ -31,7 +31,8 @@ pub(crate) struct Used {
 /// What a modifier that acted takes from its card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Spend {
-    Usage,
+    /// That many usages.
+    Usage(u8),
     /// That much of the token, never below 0; the card never leaves play for it.
     Token(TokenKey, i32),
     Nothing,
@@ -42,7 +43,7 @@ impl Used {
         Self {
             card: held.card,
             skill: held.skill,
-            spend: Spend::Usage,
+            spend: Spend::Usage(1),
         }
     }
 
@@ -73,7 +74,7 @@ impl CostChange {
         Self {
             delta,
             on,
-            spend: Spend::Usage,
+            spend: Spend::Usage(1),
         }
     }
 }
@@ -299,6 +300,7 @@ impl Duel {
                         scope,
                         spend,
                         keep_usage,
+                        usages,
                     } => {
                         let covered = match scope {
                             HitScope::Covered => self.covers(held.card, damage.target),
@@ -310,7 +312,7 @@ impl Duel {
                         sum += i64::from(self.value(catalog, &ctx, *delta));
                         let spend = match (keep_usage, spend) {
                             (true, _) => Spend::Nothing,
-                            (false, None) => Spend::Usage,
+                            (false, None) => Spend::Usage(*usages),
                             (false, Some(token)) => Spend::Token(*token, 1),
                         };
                         added.push(Used {
@@ -447,7 +449,7 @@ impl Duel {
                 let applies = covered && duel.holds(catalog, &ctx, when);
                 let spend = match (keep_usage, spend) {
                     (true, _) => Spend::Nothing,
-                    (false, None) => Spend::Usage,
+                    (false, None) => Spend::Usage(1),
                     (false, Some(token)) => Spend::Token(*token, 1),
                 };
                 applies.then_some(CostChange {
@@ -491,7 +493,7 @@ impl Duel {
                     ..event.clone()
                 };
                 let ctx = duel.ctx(held, event);
-                let spend = spend.map_or(Spend::Usage, |token| Spend::Token(token, 1));
+                let spend = spend.map_or(Spend::Usage(1), |token| Spend::Token(token, 1));
                 duel.holds(catalog, &ctx, when).then_some(CostChange {
                     delta: *delta,
                     on: *on,
@@ -1338,6 +1340,26 @@ mod tests {
         assert_eq!(hp(&duel, a), 7);
         assert_eq!(duel.cards[&frog].tokens[&TokenKey::SHIELD], 0);
         assert_eq!(duel.cards[&frog].zone, Zone::Summon);
+    }
+
+    #[test]
+    fn a_hit_lessened_with_usages_takes_that_many_and_the_card_leaves_once_they_run_out() {
+        let catalog = holding(
+            GcgCardType::Summon,
+            r#""usage": {"count": 3}, "modifiers": [{"type": "BeingHitDamageRevise",
+                "delta": -1, "scope": "OwnActive", "usages": 2}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let summon = Place::Summon { side: Side::Own };
+        let shadow = create(&mut duel, &catalog, Controller::A, CARD, summon);
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 2);
+        let left = duel.cards[&shadow].tokens[&TokenKey::LIFE];
+        hit_from_b(&mut duel, &catalog, Target::OpponentActive, 2);
+
+        assert_eq!((hp(&duel, a), left), (8, 1));
+        assert_eq!(duel.cards[&shadow].zone, Zone::Removed);
     }
 
     #[test]

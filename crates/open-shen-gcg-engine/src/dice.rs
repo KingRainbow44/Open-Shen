@@ -210,6 +210,8 @@ pub enum CostKind {
     Legend,
     /// Fighting Spirit its user must hold; the skill's own script spends it, the cost none.
     SpecialEnergy,
+    /// Serpent's Subtlety, held and spent as `SpecialEnergy` is.
+    SkirkSpecialEnergy,
 }
 
 impl CostKind {
@@ -222,6 +224,7 @@ impl CostKind {
             Self::Unaligned => 10,
             Self::Element(element) => 10 + element.die_side(),
             Self::SpecialEnergy => 19,
+            Self::SkirkSpecialEnergy => 20,
         }
     }
 }
@@ -242,7 +245,10 @@ impl Cost {
             .filter(|item| {
                 !matches!(
                     item.kind,
-                    CostKind::Energy | CostKind::Legend | CostKind::SpecialEnergy
+                    CostKind::Energy
+                        | CostKind::Legend
+                        | CostKind::SpecialEnergy
+                        | CostKind::SkirkSpecialEnergy
                 )
             })
             .map(|item| usize::from(item.count))
@@ -259,6 +265,10 @@ impl Cost {
 
     pub fn special_energy(&self) -> u32 {
         self.count_of(CostKind::SpecialEnergy)
+    }
+
+    pub fn skirk_special_energy(&self) -> u32 {
+        self.count_of(CostKind::SkirkSpecialEnergy)
     }
 
     fn count_of(&self, kind: CostKind) -> u32 {
@@ -385,6 +395,18 @@ mod tests {
         assert_eq!(CostKind::SpecialEnergy.wire(), 19);
         assert_eq!(burst.dice_count(), 4);
         assert_eq!(burst.special_energy(), 3);
+    }
+
+    #[test]
+    fn serpents_subtlety_is_cost_type_20_and_takes_no_die() {
+        let burst = cost(&[
+            (CostKind::Element(Cryo), 3),
+            (CostKind::SkirkSpecialEnergy, 2),
+        ]);
+        assert_eq!(CostKind::SkirkSpecialEnergy.wire(), 20);
+        assert_eq!(burst.dice_count(), 3);
+        assert_eq!(burst.skirk_special_energy(), 2);
+        assert_eq!(burst.special_energy(), 0);
     }
 
     #[test]

@@ -440,6 +440,9 @@ pub enum Effect {
         /// That many random hand cards instead.
         #[serde(default)]
         random: Option<Value>,
+        /// Only hand cards whose current dice cost is this.
+        #[serde(default)]
+        cost: Option<Value>,
     },
     /// Copies of the top `count` cards of `side`'s deck go to the owner's hand, the top first.
     CopyDeckTop {
@@ -472,6 +475,9 @@ pub enum Effect {
         face: DiceGen,
         #[serde(default)]
         count: Option<Value>,
+        /// Omni dice stay as they are, so fewer convert when too few others are held.
+        #[serde(default)]
+        keep_omni: bool,
     },
     /// Living targets gain that much maximum HP and as much HP.
     IncreaseMaxHp {
@@ -501,7 +507,15 @@ pub enum Effect {
         highest: Value,
     },
     /// The owner's costliest playable hand card is played free, on the first target it takes.
-    PlayHighest,
+    PlayHighest {
+        /// Only hand cards this filter takes.
+        #[serde(default)]
+        filter: Option<CardFilter>,
+    },
+    /// One random hand card of the owner that `filter` takes goes to its deck's top.
+    HandToDeckTop {
+        filter: CardFilter,
+    },
     /// The owner's spot among `spots` gains an Adventure Experience, else `spots` are offered.
     Adventure {
         spots: Vec<CardId>,
@@ -698,8 +712,12 @@ impl Effect {
             Self::SetHp { hp, .. } => out.push(*hp),
             Self::HandToDeckBottom { count, .. } => out.push(*count),
             Self::MarkCards { count, .. } => out.push(*count),
-            Self::DiscardHand { highest, random } => {
-                out.extend(highest.iter().chain(random).copied());
+            Self::DiscardHand {
+                highest,
+                random,
+                cost,
+            } => {
+                out.extend(highest.iter().chain(random).chain(cost).copied());
             }
             Self::ConvertDice { count, .. } => out.extend(count.iter().copied()),
             Self::Conditional { when, .. } => {
@@ -751,7 +769,8 @@ impl Effect {
             | Self::HenshinInHand { .. }
             | Self::Unmark { .. }
             | Self::RemoveAura { .. }
-            | Self::PlayHighest
+            | Self::PlayHighest { .. }
+            | Self::HandToDeckTop { .. }
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -792,6 +811,9 @@ pub enum Modifier {
         /// Takes no usage.
         #[serde(default)]
         keep_usage: bool,
+        /// Usages one use takes.
+        #[serde(default = "one")]
+        usages: u8,
     },
     BeingHitDamageReduceToHalf {
         #[serde(default)]
@@ -1101,6 +1123,8 @@ pub enum Condition {
     CurCardIsThis,
     /// The `Discard` event's card was tuned, not discarded by an effect.
     Tuned,
+    /// The `Discard` event's card left the hand, by an effect or a tune, not the deck's top.
+    FromHand,
     /// The event is its side's own action: no effect switched or played a card for it.
     PlayerAction,
     /// The mark a `Marked` event's card gained is one of these.
@@ -1356,6 +1380,7 @@ impl Condition {
             | Self::CurCardIs { .. }
             | Self::CurCardIsThis
             | Self::Tuned
+            | Self::FromHand
             | Self::PlayerAction
             | Self::MarkIn { .. }
             | Self::CurCardPlayedBefore
@@ -1453,6 +1478,8 @@ pub enum EventValue {
     Amount,
     /// The id of the event's cur card.
     Card,
+    /// The current dice cost of the event's cur card, its marks counted.
+    CardCost,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

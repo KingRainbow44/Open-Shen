@@ -69,7 +69,7 @@ const CHARACTER_COUNT: &str = "CONST_VALUE_GCG_CHAR_LIMIT_SIZE";
 const COPY_LIMIT: &str = "CONST_VALUE_GCG_CARD_LIMIT";
 const ROUND_LIMIT: &str = "CONST_VALUE_GCG_ROUND_LIMIT";
 
-/// `GCGCostExcelConfigData` types; Skirk's special energy reads as `Unknown`.
+/// `GCGCostExcelConfigData` types.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgCostType {
     #[serde(rename = "GCG_COST_DICE_CRYO")]
@@ -97,6 +97,9 @@ pub enum GcgCostType {
     /// Mavuika's Fighting Spirit.
     #[serde(rename = "GCG_COST_SPECIAL_ENERGY")]
     SpecialEnergy,
+    /// Skirk's Serpent's Subtlety.
+    #[serde(rename = "GCG_COST_SKIRK_SPECIAL_ENERGY")]
+    SkirkSpecialEnergy,
     #[default]
     #[serde(other)]
     Unknown,
@@ -1869,6 +1872,17 @@ mod tests {
 
         assert_eq!(row.cost_list[1].cost_type, GcgCostType::SpecialEnergy);
         assert_eq!(row.cost_list[1].count, 3);
+    }
+
+    #[test]
+    fn a_serpents_subtlety_cost_reads_as_skirk_special_energy() {
+        let json = r#"{"costList": [{"costType": "GCG_COST_DICE_CRYO", "count": 3},
+            {"costType": "GCG_COST_SKIRK_SPECIAL_ENERGY", "count": 2}], "id": 11163}"#;
+
+        let row: GcgSkillRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.cost_list[1].cost_type, GcgCostType::SkirkSpecialEnergy);
+        assert_eq!(row.cost_list[1].count, 2);
     }
 
     #[test]

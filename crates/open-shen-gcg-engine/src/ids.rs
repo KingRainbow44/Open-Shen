@@ -102,6 +102,9 @@ impl TokenKey {
     /// Mavuika's Fighting Spirit, as the 7.1 client numbers `GCG_TOKEN_SPECIAL_ENERGY`.
     pub const SPECIAL_ENERGY: Self = Self(28);
     pub const MAX_SPECIAL_ENERGY: Self = Self(29);
+    /// Skirk's Serpent's Subtlety, as the 7.1 client numbers `GCG_TOKEN_SKIRK_SPECIAL_ENERGY`.
+    pub const SKIRK_SPECIAL_ENERGY: Self = Self(30);
+    pub const MAX_SKIRK_SPECIAL_ENERGY: Self = Self(31);
     /// Automatic Artistry's Elemental Mastery, raised and lowered, as the 7.1 client numbers them.
     pub const ABC_ELEMENT_MASTERY_ADD: Self = Self(1001);
     pub const ABC_ELEMENT_MASTERY_DOWN: Self = Self(1002);
@@ -149,6 +152,8 @@ mod tests {
             (TokenKey::NYX_VALUE, 27),
             (TokenKey::SPECIAL_ENERGY, 28),
             (TokenKey::MAX_SPECIAL_ENERGY, 29),
+            (TokenKey::SKIRK_SPECIAL_ENERGY, 30),
+            (TokenKey::MAX_SKIRK_SPECIAL_ENERGY, 31),
         ];
 
         for (key, value) in client {
