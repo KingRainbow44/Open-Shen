@@ -50,6 +50,8 @@ pub(crate) struct Event {
     pub(crate) mark: Option<CardMark>,
     /// The cards whose shields took some of the damage taken, or whose modifiers a switch used.
     pub(crate) decreased_by: Vec<CardGuid>,
+    /// The skill whose effect switched or played a card for the side, not its own action.
+    pub(crate) effect: Option<SkillId>,
 }
 
 impl Event {
@@ -71,6 +73,7 @@ impl Event {
             holder: None,
             mark: None,
             decreased_by: Vec::new(),
+            effect: None,
         }
     }
 }
@@ -582,6 +585,9 @@ impl Duel {
             Condition::CurCardIs { card } => event
                 .and_then(|event| event.card)
                 .is_some_and(|guid| self.cards[&guid].id == *card),
+            Condition::Tuned => event
+                .is_some_and(|event| event.point == TriggerPoint::Discard && event.skill.is_none()),
+            Condition::PlayerAction => event.is_some_and(|event| event.effect.is_none()),
             Condition::CurCardIsThis => event.is_some_and(|event| event.card == Some(ctx.this)),
             Condition::MarkIn { marks } => event
                 .and_then(|event| event.mark)
@@ -923,6 +929,7 @@ impl Duel {
             Count::SupportsDiscarded => field.supports_discarded as usize,
             Count::Supports => field.supports.len(),
             Count::Discards => field.round_vars.discards as usize,
+            Count::SkillDamage => self.skill_damage as usize,
             Count::Defeated => field
                 .characters
                 .iter()
@@ -1138,12 +1145,13 @@ mod tests {
 
     use super::*;
     use crate::catalog::SkillTag;
+    use crate::damage::Damage;
     use crate::dice::{DieFace, Element};
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
     use crate::phase::Awaiting;
-    use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, Target, Value};
+    use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, SwitchTo, Target, Value};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
@@ -2107,6 +2115,135 @@ mod tests {
     }
 
     #[test]
+    fn skill_damage_sums_what_the_last_skill_dealt_and_the_next_skill_starts_over() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let dealt = |than: i32| {
+            format!(
+                r#"{{"type": "Compare", "value": {{"count": "SkillDamage"}}, "cmp": "Eq",
+                "than": {than}}}"#
+            )
+        };
+        let attack = |skill, dice: Vec<u32>| Operation::Attack {
+            skill: SkillId(skill),
+            dice,
+        };
+
+        duel.apply(&catalog, Controller::A, attack(11012, vec![0, 1, 2]), T0)
+            .unwrap();
+        let after_elemental = holds_on(&duel, &catalog, &ctx, &dealt(3));
+        duel.apply(&catalog, Controller::B, attack(11011, vec![0, 1, 2]), T0)
+            .unwrap();
+
+        assert!(after_elemental);
+        assert!(holds_on(&duel, &catalog, &ctx, &dealt(2)));
+    }
+
+    #[test]
+    fn tuned_tells_a_tuned_card_from_a_discarded_one() {
+        let (catalog, duel, mut ctx) = ctx_on_status(any_event());
+        let tuned = r#"{"type": "Tuned"}"#;
+        let discard = Event::at(TriggerPoint::Discard, Controller::A);
+
+        ctx.event = Some(discard.clone());
+        let by_tune = holds_on(&duel, &catalog, &ctx, tuned);
+        ctx.event = Some(Event {
+            skill: Some(SkillId(11012)),
+            ..discard
+        });
+        let by_effect = holds_on(&duel, &catalog, &ctx, tuned);
+        ctx.event = Some(any_event());
+
+        assert_eq!((by_tune, by_effect), (true, false));
+        assert!(!holds_on(&duel, &catalog, &ctx, tuned));
+    }
+
+    #[test]
+    fn skill_damage_leaves_out_what_the_other_side_deals_during_the_skill() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 8);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let pierce = |source, target| Damage {
+            source,
+            target,
+            element: DamageElement::Piercing,
+            amount: 1,
+            skill: SkillId(11012),
+            from_seq: 0,
+        };
+        let elemental = Operation::Attack {
+            skill: SkillId(11012),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
+
+        duel.deal(&catalog, pierce(b, a));
+        duel.deal(&catalog, pierce(a, b));
+
+        let dealt = r#"{"type": "Compare", "value": {"count": "SkillDamage"}, "cmp": "Eq",
+            "than": 4}"#;
+        assert!(holds_on(&duel, &catalog, &ctx, dealt));
+    }
+
+    #[test]
+    fn player_action_leaves_out_the_switches_and_plays_an_effect_made() {
+        let add = r#"[{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]"#;
+        let body = format!(
+            r#""triggers": [
+                {{"point": "AfterSwitch", "when": {{"type": "PlayerAction"}}, "then": {add}}},
+                {{"point": "AfterPlayCard", "when": {{"type": "PlayerAction"}}, "then": {add}}}]"#
+        );
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let status = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+        let a = duel.active(Controller::A).unwrap();
+
+        run(&mut duel, &catalog, a, Effect::PlayHighest);
+        let next = Effect::ChangeOnstage { to: SwitchTo::Next };
+        run(&mut duel, &catalog, a, next);
+        let by_effects = count(&duel, status);
+        let play = Operation::PlayCard {
+            card: duel.field(Controller::A).hand[0],
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let back = Operation::SelectOnStage {
+            character: a,
+            dice: vec![0],
+        };
+        duel.apply(&catalog, Controller::A, back, T0).unwrap();
+
+        assert_eq!((by_effects, count(&duel, status)), (0, 2));
+    }
+
+    #[test]
+    fn a_reroll_granted_as_a_turn_opens_is_taken_before_that_turns_action() {
+        let body = r#""triggers": [{"point": "BeforeAction", "then": [
+            {"type": "Reroll", "times": 1}, {"type": "DestroyCard", "target": "This"}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        let Awaiting::Reroll { who, .. } = duel.awaiting() else {
+            panic!("no reroll as B's turn opened: {:?}", duel.awaiting());
+        };
+        assert_eq!(who, &BTreeSet::from([Controller::B]));
+    }
+
+    #[test]
     fn event_character_is_and_event_by_character_read_the_events_character() {
         let (catalog, duel, mut ctx) = ctx_on_status(any_event());
         let a = duel.active(Controller::A).unwrap();
@@ -2633,6 +2770,8 @@ mod tests {
             target: Target::This,
             card: None,
             random: false,
+            tag: None,
+            except: None,
         };
 
         let own = create(&mut duel, &catalog, Controller::A, summon_id, summon);
@@ -2764,6 +2903,8 @@ mod tests {
             target: Target::This,
             card: None,
             random: false,
+            tag: None,
+            except: None,
         };
 
         run(&mut duel, &catalog, gone, destroy);

@@ -287,6 +287,12 @@ pub enum Effect {
         /// Only one of the cards it would take, at random.
         #[serde(default)]
         random: bool,
+        /// Only cards whose rows carry this tag, taken as `card` takes them.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Never a card of this id.
+        #[serde(default)]
+        except: Option<CardId>,
     },
     /// One copy of `card` leaves the owner's hand.
     DiscardCard {
@@ -449,6 +455,9 @@ pub enum Effect {
     DiscardDeckTop {
         #[serde(default)]
         then: Vec<Effect>,
+        /// Whose deck, from this card's owner.
+        #[serde(default)]
+        side: Side,
     },
     /// A copy of the event's card goes to the owner's hand.
     CopyEventCard,
@@ -491,6 +500,8 @@ pub enum Effect {
     StealHand {
         highest: Value,
     },
+    /// The owner's costliest playable hand card is played free, on the first target it takes.
+    PlayHighest,
     /// The owner's spot among `spots` gains an Adventure Experience, else `spots` are offered.
     Adventure {
         spots: Vec<CardId>,
@@ -611,7 +622,7 @@ impl Effect {
                 then, otherwise, ..
             } => (then, otherwise),
             Self::ForEach { then, .. }
-            | Self::DiscardDeckTop { then }
+            | Self::DiscardDeckTop { then, .. }
             | Self::Chance { then, .. }
             | Self::PickRandom { options: then, .. } => (then, &[]),
             _ => (&[], &[]),
@@ -740,6 +751,7 @@ impl Effect {
             | Self::HenshinInHand { .. }
             | Self::Unmark { .. }
             | Self::RemoveAura { .. }
+            | Self::PlayHighest
             | Self::TriggerEndPhase { .. } => {}
         }
     }
@@ -1087,6 +1099,10 @@ pub enum Condition {
     },
     /// The cur card is this card itself, not another copy of it.
     CurCardIsThis,
+    /// The `Discard` event's card was tuned, not discarded by an effect.
+    Tuned,
+    /// The event is its side's own action: no effect switched or played a card for it.
+    PlayerAction,
     /// The mark a `Marked` event's card gained is one of these.
     MarkIn {
         marks: Vec<CardMark>,
@@ -1339,6 +1355,8 @@ impl Condition {
             | Self::CurCardKind { .. }
             | Self::CurCardIs { .. }
             | Self::CurCardIsThis
+            | Self::Tuned
+            | Self::PlayerAction
             | Self::MarkIn { .. }
             | Self::CurCardPlayedBefore
             | Self::TargetAura { .. }
@@ -1710,6 +1728,8 @@ pub enum Count {
     Defeated,
     /// Kinds of mark, Invalidation included, on the owner's hand cards.
     HandMarkKinds,
+    /// Damage the last skill a character used dealt before shields, reactions' hits included.
+    SkillDamage,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

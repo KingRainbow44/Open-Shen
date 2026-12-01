@@ -256,6 +256,10 @@ pub struct Duel {
     pub(crate) starting_decks: [Vec<CardId>; 2],
     /// Elements of the hits the last skill a character used dealt, reactions' included.
     pub(crate) skill_hits: Vec<DamageElement>,
+    /// Damage the last skill a character used dealt before shields, reactions' hits included.
+    pub(crate) skill_damage: u32,
+    /// The side of the last character to use a skill; only its hits count in `skill_damage`.
+    pub(crate) skill_side: Option<Controller>,
     /// The reaction skills the last skill a character used set off.
     pub(crate) skill_reactions: Vec<SkillId>,
     /// Uses of each skill by each character this duel, effects and talents included.
@@ -338,6 +342,8 @@ impl Duel {
             log: Vec::new(),
             starting_decks: setup.seats.clone().map(|seat| seat.deck.cards),
             skill_hits: Vec::new(),
+            skill_damage: 0,
+            skill_side: None,
             skill_reactions: Vec::new(),
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,

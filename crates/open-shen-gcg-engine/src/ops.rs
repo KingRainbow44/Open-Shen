@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::ai::free_play_targets;
 use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Payment, pay};
 use crate::effect::SUPPORTS_MAX;
@@ -712,6 +713,34 @@ impl Duel {
         }
 
         Ok(())
+    }
+
+    /// Plays a hand card free for `skill`'s effect on the targets the NPC would pick; no turn end.
+    pub(crate) fn play_free(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+        card: CardGuid,
+        skill: SkillId,
+    ) -> Option<Vec<Action>> {
+        let targets = free_play_targets(self, catalog, who, card)?;
+        let (def, cost, placement) = self.checked_play(catalog, who, card, &targets, None).ok()?;
+        let field = &mut self.fields[who.index()];
+        if cost.legend() && field.used_legend {
+            return None;
+        }
+        field.used_legend |= cost.legend();
+
+        let mut actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
+        actions.push(Action::Fire(Event {
+            card: Some(card),
+            created_before: Some(self.next_guid),
+            effect: Some(skill),
+            ..Event::at(TriggerPoint::AfterPlayCard, who)
+        }));
+        actions.push(Action::CountPlayed { who, card: def.id });
+
+        Some(actions)
     }
 
     /// Official `GCGActionPlayCard` as a preview runs it: no dice, energy, after-play or turn end.
