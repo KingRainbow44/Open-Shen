@@ -56,7 +56,9 @@ activity_stubs! {
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
