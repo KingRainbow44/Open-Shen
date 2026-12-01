@@ -9,7 +9,7 @@ use open_shen_proto::game::{
 use open_shen_types::Retcode;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_play::GalleryId;
-use open_shen_world_play::gallery::{raise_on_control_group, start_for};
+use open_shen_world_play::gallery::{prepare_for, raise_on_control_group};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::world::WorldState;
@@ -27,8 +27,8 @@ fn select_difficulty(
     ctx: &HandlerCtx,
     req: ElectroherculesBattleSelectDifficultyReq,
 ) -> ElectroherculesBattleSelectDifficultyRsp {
-    let started = start(world, ctx, req.stage_id, req.difficulty);
-    if let Err(retcode) = started {
+    let prepared = prepare(world, ctx, req.stage_id, req.difficulty);
+    if let Err(retcode) = prepared {
         debug!(
             "{} cannot pick difficulty {} of stage {}: {retcode:?}",
             ctx.uid, req.difficulty, req.stage_id
@@ -36,16 +36,16 @@ fn select_difficulty(
     }
 
     ElectroherculesBattleSelectDifficultyRsp {
-        retcode: started.err().unwrap_or(Retcode::SUCC).0,
-        gallery_id: started.unwrap_or(0),
+        retcode: prepared.err().unwrap_or(Retcode::SUCC).0,
+        gallery_id: prepared.unwrap_or(0),
         difficulty: req.difficulty,
         stage_id: req.stage_id,
         ..ElectroherculesBattleSelectDifficultyRsp::default()
     }
 }
 
-/// Official `selectGalleryDifficulty`; world-play has no init without a start, so it starts.
-fn start(
+/// Official `selectGalleryDifficulty`: the control group's Lua starts the prepared gallery.
+fn prepare(
     world: &mut World,
     ctx: &HandlerCtx,
     stage_id: u32,
@@ -61,8 +61,8 @@ fn start(
     let scene = scene.ok_or(Retcode::FAIL)?;
 
     let players = players_in_scene(world, scene);
-    let gallery = start_for(world, scene, GalleryId(gallery_id), players).map_err(|error| {
-        debug!("electrohercules gallery {gallery_id} not started: {error}");
+    let gallery = prepare_for(world, scene, GalleryId(gallery_id), players).map_err(|error| {
+        debug!("electrohercules gallery {gallery_id} not prepared: {error}");
         Retcode::FAIL
     })?;
     let evt = ScriptEvent {
