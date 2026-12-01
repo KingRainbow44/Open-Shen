@@ -5645,25 +5645,25 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   starts on its open day, else a timer waits for that day plus up to five seconds, and finishes
   once each of its missions' watchers is taken, the next stage accepted unless it was the last.
   Each opened phase adds its missions' watchers (finished or taken ones skipped) and lists them
-  before the row's; a login adds them again and restarts an unstarted stage, the settle deletes
-  them and the content close stops the stage timer. Credit (109) and token (110) live in the
-  detail: a grant is refused with 860 while no Aster is open and past `u32` with 874 or 875
-  (the token's check reads the credit, as official's does); a payment short of them is refused
-  with 876 or 877. No Aster mission reward in the pack pays either (079 "Aster mission
-  rewards"), so a GM grant is their only source. `take_special_reward` pays the preview row's
-  reward once all its watchers are finished, then 878. `TakeAsterSpecialRewardReq` and
+  before the row's; a login, unless the content is closed, adds them again and restarts an unstarted
+  stage, the settle deletes them and the content close stops the stage timer. Credit (109) and token
+  (110) live in the detail: a grant is refused with 860 while no Aster is open and past `u32` with
+  874 or 875 (the token's check reads the credit, as official's does); a payment short of them is
+  refused with 876 or 877. No Aster mission reward in the pack pays either (079 "Aster mission
+  rewards"), so a GM grant is their only source. `take_special_reward` pays the preview row's reward
+  once all its watchers are finished, then 878. `TakeAsterSpecialRewardReq` and
   `AsterMiscInfoNotify` have no command id in either schema: no handler calls the reward, and a
   credit or token change reaches the client with the next activity info. Not built: the ability
-  groups (world-ability has no avatar-filter group target and the 7.2 rows lack `abilityGroup`,
-  079 "Aster ability groups") and the seal battle stat logs. `mid_reward_destroyed` (official
+  groups (world-ability has no avatar-filter group target and the 7.2 rows lack `abilityGroup`, 079
+  "Aster ability groups") and the seal battle stat logs. `mid_reward_destroyed` (official
   `onGeneralRewardDestroy`) finishes a camp and says so; world-gadget's `GeneralRewardDestroyed`
-  (official `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner)
-  reaches it through the seam, which then broadcasts `AsterMidCampInfoNotify` at once, so both
-  come before the gadget's `EVENT_ANY_GADGET_DIE` and `EVENT_GENERAL_REWARD_DIE` Lua, as
-  official's synchronous event does. A refresh's camps finish and the mid NPC lays out the next.
-  The activity index maps a mission's watcher only to the Aster rows with a stage row of its
-  phase (`activity_watchers`); official's `isContainsWatcher` takes every mission, which the
-  index's one activity per watcher cannot hold for two Aster rows.
+  (official `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner) reaches
+  it through the seam, which then broadcasts `AsterMidCampInfoNotify` at once, so both come before
+  the gadget's `EVENT_ANY_GADGET_DIE` and `EVENT_GENERAL_REWARD_DIE` Lua, as official's synchronous
+  event does. A refresh's camps finish and the mid NPC lays out the next. The activity index maps a
+  mission's watcher only to the Aster rows with a stage row of its phase (`activity_watchers`);
+  official's `isContainsWatcher` takes every mission, which the index's one activity per watcher
+  cannot hold for two Aster rows.
 - Sumo: not built. `SumoSwitchTeamReq` switches the team of a running sumo stage dungeon, which
   is entered only through `SumoSelectTeamAndEnterDungeonReq` after `SumoSaveTeamReq`. Neither
   the 7.2 client nor the base schema carries a command for those two, so no stage can be entered
