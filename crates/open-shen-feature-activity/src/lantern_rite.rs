@@ -6,13 +6,16 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::salvage_challenge_info::ChallengeDetail;
 use open_shen_proto::game::{
-    LanternProjectionInfo, LanternRiteActivityDetailInfo, LanternRiteFireworksInfo,
-    SalvageBundleChallengeInfo, SalvageChallengeInfo, SalvageScoreChallengeInfo, SalvageStageInfo,
+    LanternProjectionInfo, LanternRiteActivityDetailInfo, LanternRiteDoFireworksReformReq,
+    LanternRiteDoFireworksReformRsp, LanternRiteFireworksInfo, SalvageBundleChallengeInfo,
+    SalvageChallengeInfo, SalvageScoreChallengeInfo, SalvageStageInfo, UpdateSalvageBundleMarkReq,
+    UpdateSalvageBundleMarkRsp,
 };
 use open_shen_resources::{
     ActivityCondItem, NewActivityCondType, NewActivityType, ResourcePack, SalvageChallengeRow,
     SalvagePlayType, SalvageStageRow, TypeName,
 };
+use open_shen_types::{Retcode, Uid, Vec3};
 use tracing::debug;
 
 use crate::cond::{eval_group, with_ctx};
@@ -67,6 +70,183 @@ pub fn set_lua_use_value(world: &mut World, player: Entity, activity: ActivityId
     values.get_mut().0.insert(activity, value);
 }
 
+/// Official `doFireworksReform`; with no base start request the reform is always the reset one.
+pub(crate) fn on_do_fireworks_reform(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: LanternRiteDoFireworksReformReq,
+) -> LanternRiteDoFireworksReformRsp {
+    if opening_lantern_rite(world, ctx.player).is_none() {
+        return LanternRiteDoFireworksReformRsp {
+            retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..LanternRiteDoFireworksReformRsp::default()
+        };
+    }
+
+    let reset_ids = req.stage_id == 0 && req.challenge_id == 0;
+    let retcode = match reset_ids {
+        true => Retcode::LANTERN_RITE_FIREWORKS_REFORM_SKILL_LOCK,
+        false => Retcode::LANTERN_RITE_FIREWORKS_REFORM_PARAM_ERROR,
+    };
+    debug!(
+        "{} cannot reform fireworks with none started: {retcode:?}",
+        ctx.uid
+    );
+
+    LanternRiteDoFireworksReformRsp {
+        stage_id: req.stage_id,
+        challenge_id: req.challenge_id,
+        retcode: retcode.0,
+        ..LanternRiteDoFireworksReformRsp::default()
+    }
+}
+
+/// Official `clientRequestUpdateSalvageBundleMark`: only a land or sea mark moves.
+pub(crate) fn on_update_bundle_mark(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: UpdateSalvageBundleMarkReq,
+) -> UpdateSalvageBundleMarkRsp {
+    let Some(activity) = opening_lantern_rite(world, ctx.player) else {
+        return UpdateSalvageBundleMarkRsp {
+            retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..UpdateSalvageBundleMarkRsp::default()
+        };
+    };
+
+    let marked = [SalvagePlayType::Land, SalvagePlayType::Sea];
+    let play_type = marked
+        .into_iter()
+        .find(|kind| kind.code() == req.challenge_type);
+    let retcode = match play_type {
+        Some(play_type) => {
+            track_nearest(world, ctx.player, activity, req.stage_id, &[play_type]);
+            Retcode::SUCC
+        }
+        None => {
+            debug!(
+                "lantern rite {activity:?}: no mark for challenge type {}",
+                req.challenge_type
+            );
+            Retcode::FAIL
+        }
+    };
+
+    UpdateSalvageBundleMarkRsp {
+        challenge_type: req.challenge_type,
+        stage_id: req.stage_id,
+        retcode: retcode.0,
+        ..UpdateSalvageBundleMarkRsp::default()
+    }
+}
+
+/// Official marks right after its registers; 069 runs ours from the queue, so this follows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarkOpenedStage {
+    uid: Uid,
+    activity: ActivityId,
+    stage_id: u32,
+}
+
+impl Intent for MarkOpenedStage {}
+
+pub(crate) fn mark_opened_stage(world: &mut World, intent: MarkOpenedStage) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    let marked = [SalvagePlayType::Land, SalvagePlayType::Sea];
+    track_nearest(world, player, intent.activity, intent.stage_id, &marked);
+}
+
+/// Official `updateSalveBundleTrackingMark`: each type's nearest held, unfinished bundle.
+fn track_nearest(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    stage_id: u32,
+    play_types: &[SalvagePlayType],
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(stage) = data.activity().salvage.stages.get(stage_id) else {
+        debug!("lantern rite {activity:?}: no salvage stage {stage_id} to mark");
+        return;
+    };
+    let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
+        return;
+    };
+    let open = detail.open_salvage_stages.contains(&stage_id);
+    if !open || is_finished(stage, &detail) {
+        debug!("lantern rite {activity:?}: stage {stage_id} not open or finished, no mark");
+        return;
+    }
+    let reads = group_bundle::reads(world);
+    let Some(from) = (reads.player_pos)(world, player) else {
+        debug!("lantern rite {activity:?}: no world to measure the marks from");
+        return;
+    };
+
+    for &play_type in play_types {
+        let bundles = match play_type {
+            SalvagePlayType::Land => &stage.land_group_link_list,
+            SalvagePlayType::Sea => &stage.sea_group_link_list,
+            _ => continue,
+        };
+        let nearest = nearest_bundle(world, player, activity, bundles, from);
+        let code = play_type.code();
+        let old = detail.tracking_bundles.get(&code).copied();
+        let old = old.filter(|old| bundles.contains(old));
+        if let Some(old) = old.filter(|&old| (reads.is_registered)(world, player, old)) {
+            group_bundle::show_mark(world, player, old, false);
+            detail.tracking_bundles.remove(&code);
+        }
+        if let Some(bundle) = nearest {
+            group_bundle::show_mark(world, player, bundle, true);
+            detail.tracking_bundles.insert(code, bundle);
+        }
+    }
+    write_detail(world, player, activity, &detail);
+}
+
+/// Official measures on the plane and keeps the first of equally near bundles.
+fn nearest_bundle(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+    bundles: &[u32],
+    from: Vec3,
+) -> Option<u32> {
+    let reads = group_bundle::reads(world);
+    let open = |bundle: u32| {
+        (reads.is_registered)(world, player, bundle)
+            && !(reads.is_finished)(world, player, activity.0, bundle)
+    };
+    let placed = bundles
+        .iter()
+        .filter(|&&bundle| open(bundle))
+        .filter_map(|&bundle| {
+            let Some(pos) = (reads.hint_pos)(world, bundle) else {
+                debug!("lantern rite {activity:?}: bundle {bundle} has no hint group place");
+                return None;
+            };
+            Some((bundle, (pos.x - from.x).hypot(pos.z - from.z)))
+        });
+
+    placed
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(bundle, _)| bundle)
+}
+
+/// Official `clearSalvageBundleMark`: hides each tracked bundle still held.
+fn clear_marks(world: &mut World, player: Entity, detail: &mut LanternRiteDetailBin) {
+    let reads = group_bundle::reads(world);
+    for bundle in std::mem::take(&mut detail.tracking_bundles).into_values() {
+        if (reads.is_registered)(world, player, bundle) {
+            group_bundle::show_mark(world, player, bundle, false);
+        }
+    }
+}
+
 fn forget(world: &mut World, player: Entity, activity: ActivityId) {
     if let Some(mut values) = world.get_mut::<LuaUseValues>(player) {
         values.0.remove(&activity);
@@ -111,6 +291,17 @@ fn open_due_stages(world: &mut World, player: Entity, activity: ActivityId) -> b
     write_detail(world, player, activity, &detail);
     for stage in due {
         register_stage(world, player, activity, &data, stage, &detail);
+        if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+            let stage_id = stage.stage_id;
+            request(
+                world,
+                MarkOpenedStage {
+                    uid,
+                    activity,
+                    stage_id,
+                },
+            );
+        }
     }
 
     true
@@ -181,11 +372,19 @@ fn on_bundle_finished(world: &mut World, player: Entity, activity: ActivityId, b
     }
 
     insert_sorted(&mut detail.finished_salvage_bundles, bundle_id);
-    write_detail(world, player, activity, &detail);
     if is_finished(stage, &detail) {
+        clear_marks(world, player, &mut detail);
+        write_detail(world, player, activity, &detail);
         register_stage(world, player, activity, &data, stage, &detail);
         // Opened before the one send below; the recheck after this hook then sends nothing more.
         open_due_stages(world, player, activity);
+    } else {
+        write_detail(world, player, activity, &detail);
+        let play_type = match stage.land_group_link_list.contains(&bundle_id) {
+            true => SalvagePlayType::Land,
+            false => SalvagePlayType::Sea,
+        };
+        track_nearest(world, player, activity, stage.stage_id, &[play_type]);
     }
 
     send_info(world, player, activity);
@@ -376,6 +575,153 @@ mod tests {
         for &bundle in bundles {
             harness.finish_bundle(LANTERN, bundle);
         }
+    }
+
+    const NEAR: Vec3 = Vec3::new(10.0, 0.0, 5.0);
+    const FAR: Vec3 = Vec3::new(100.0, 0.0, 0.0);
+
+    /// The player stands high above the origin; the marks measure on the plane only.
+    fn place(harness: &mut Harness, hints: &[(u32, Vec3)]) {
+        let mut caught = harness.world.resource_mut::<Caught>();
+        caught.hint_places.extend(hints.iter().copied());
+        caught.player_pos = Some(Vec3::new(0.0, 500.0, 0.0));
+    }
+
+    fn marks(harness: &Harness) -> Vec<(u32, bool)> {
+        let marks = harness.caught().bundle_marks.iter();
+        marks.map(|mark| (mark.bundle_id, mark.shown)).collect()
+    }
+
+    fn tracking(harness: &Harness) -> Vec<(u32, u32)> {
+        let tracking = state(harness).tracking_bundles;
+        let mut pairs: Vec<(u32, u32)> = tracking.into_iter().collect();
+        pairs.sort_unstable();
+        pairs
+    }
+
+    fn mark(
+        harness: &mut Harness,
+        stage_id: u32,
+        challenge_type: u32,
+    ) -> UpdateSalvageBundleMarkRsp {
+        let req = UpdateSalvageBundleMarkReq {
+            stage_id,
+            challenge_type,
+            ..UpdateSalvageBundleMarkReq::default()
+        };
+        harness.request(req.into())
+    }
+
+    fn reform(
+        harness: &mut Harness,
+        stage_id: u32,
+        challenge_id: u32,
+    ) -> LanternRiteDoFireworksReformRsp {
+        let req = LanternRiteDoFireworksReformReq {
+            stage_id,
+            challenge_id,
+            skill_id: 1,
+            factor_id: 1,
+            ..LanternRiteDoFireworksReformReq::default()
+        };
+        harness.request(req.into())
+    }
+
+    #[test]
+    fn a_reform_with_none_started_is_refused_with_officials_reset_checks() {
+        let mut harness = Harness::open(LANTERN);
+
+        let other = reform(&mut harness, 1, 101);
+        let reset = reform(&mut harness, 0, 0);
+
+        let answer =
+            |rsp: &LanternRiteDoFireworksReformRsp| (rsp.retcode, rsp.stage_id, rsp.challenge_id);
+        let param = Retcode::LANTERN_RITE_FIREWORKS_REFORM_PARAM_ERROR.0;
+        assert_eq!(answer(&other), (param, 1, 101));
+        let skill = Retcode::LANTERN_RITE_FIREWORKS_REFORM_SKILL_LOCK.0;
+        assert_eq!(answer(&reset), (skill, 0, 0));
+    }
+
+    #[test]
+    fn a_reform_without_a_lantern_rite_answers_activity_close() {
+        let mut harness = Harness::open(BANNER);
+
+        let rsp = reform(&mut harness, 1, 101);
+
+        assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
+        assert_eq!((rsp.stage_id, rsp.challenge_id), (0, 0));
+    }
+
+    #[test]
+    fn an_opened_stage_marks_its_nearest_land_and_sea_bundles_by_plane_distance() {
+        let mut harness = Harness::open(LANTERN);
+        let [first_land, second_land, _] = SALVAGE_LAND;
+        place(
+            &mut harness,
+            &[(first_land, NEAR), (second_land, FAR), (SALVAGE_SEA, FAR)],
+        );
+
+        unlock_stage_one(&mut harness);
+
+        assert_eq!(marks(&harness), [(first_land, true), (SALVAGE_SEA, true)]);
+        assert_eq!(tracking(&harness), [(1, first_land), (2, SALVAGE_SEA)]);
+    }
+
+    #[test]
+    fn a_finished_marked_bundle_moves_its_mark_and_a_finished_stage_clears_them() {
+        let mut harness = Harness::open(LANTERN);
+        let [first_land, second_land, _] = SALVAGE_LAND;
+        place(
+            &mut harness,
+            &[(first_land, NEAR), (second_land, FAR), (SALVAGE_SEA, FAR)],
+        );
+        unlock_stage_one(&mut harness);
+
+        finish(&mut harness, &[first_land]);
+        assert_eq!(marks(&harness)[2..], [(second_land, true)]);
+        assert_eq!(tracking(&harness), [(1, second_land), (2, SALVAGE_SEA)]);
+
+        finish(&mut harness, &[second_land, SALVAGE_SEA]);
+        assert_eq!(marks(&harness).len(), 3);
+        assert!(tracking(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_mark_request_moves_a_land_or_sea_mark_and_refuses_another_type() {
+        let mut harness = Harness::open(LANTERN);
+        let [first_land, second_land, _] = SALVAGE_LAND;
+        place(&mut harness, &[(first_land, FAR), (second_land, NEAR)]);
+        unlock_stage_one(&mut harness);
+        assert_eq!(marks(&harness), [(second_land, true)]);
+        let moved = [(first_land, NEAR), (second_land, FAR), (SALVAGE_SEA, NEAR)];
+        place(&mut harness, &moved);
+
+        let land = mark(&mut harness, 1, 1);
+        let carriage = mark(&mut harness, 1, 3);
+        let closed_stage = mark(&mut harness, 2, 2);
+
+        let answer =
+            |rsp: &UpdateSalvageBundleMarkRsp| (rsp.retcode, rsp.stage_id, rsp.challenge_type);
+        assert_eq!(answer(&land), (0, 1, 1));
+        assert_eq!(answer(&carriage), (Retcode::FAIL.0, 1, 3));
+        assert_eq!(answer(&closed_stage), (0, 2, 2));
+        let expected = [
+            (second_land, true),
+            (second_land, false),
+            (first_land, true),
+        ];
+        assert_eq!(marks(&harness), expected);
+        assert_eq!(tracking(&harness), [(1, first_land)]);
+    }
+
+    #[test]
+    fn a_mark_request_without_a_lantern_rite_answers_activity_close() {
+        let mut harness = Harness::open(BANNER);
+
+        let rsp = mark(&mut harness, 1, 1);
+
+        assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
+        assert_eq!((rsp.stage_id, rsp.challenge_type), (0, 0));
     }
 
     #[test]

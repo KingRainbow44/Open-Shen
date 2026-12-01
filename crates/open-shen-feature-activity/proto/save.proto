@@ -305,6 +305,8 @@ message LanternRiteDetailBin {
   repeated uint32 open_salvage_stages = 1;
   // Ascending; land and sea bundles finished while their stage was open.
   repeated uint32 finished_salvage_bundles = 2;
+  // Official `salvage_current_tracking_bundle_map_`: the play type's code, then its marked bundle.
+  map<uint32, uint32> tracking_bundles = 3;
 }
 
 // A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
@@ -439,6 +441,14 @@ message SlabRoundBin {
 message EffigyDetailBin {
   // Challenge day index to that day's best challenge score.
   map<uint32, uint32> max_scores = 1;
+  // Ascending challenge day indexes whose first pass reward was taken.
+  repeated uint32 first_pass_taken = 2;
+}
+
+// `ActivityRecordBin.detail` of an effigy challenge V2; official `level_data_map_`, cut.
+message EffigyV2DetailBin {
+  // Level id to its `challenge_mode_last_choose_skill_no`.
+  map<uint32, uint32> last_skills = 1;
 }
 
 // `ActivityRecordBin.detail` of a crystal link; official `CrystalLinkScheduleBin`.
@@ -694,6 +704,19 @@ message FleurFairDetailBin {
   // Official `token_` and `obtained_token_`: held now, and obtained toward the section's cap.
   uint32 token = 5;
   uint32 obtained_token = 6;
+  // By open music minigame id.
+  map<uint32, FleurFairMusicBin> musics = 7;
+}
+
+// Official `FleurFairMusic::music_game_record_map_`, by music basic id.
+message FleurFairMusicBin {
+  map<uint32, FleurFairMusicRecordBin> records = 1;
+}
+
+message FleurFairMusicRecordBin {
+  bool is_unlock = 1;
+  uint32 max_score = 2;
+  uint32 max_combo = 3;
 }
 
 // `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.

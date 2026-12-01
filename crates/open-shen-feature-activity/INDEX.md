@@ -16,7 +16,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
   passes, last picks in `SlabLoopPicksBin`, last difficulty), the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
-  best scores), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
+  best scores, music records in `FleurFairMusicBin` and `FleurFairMusicRecordBin`), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
   touch, best score and last marks), the expedition's `ExpeditionDetailBin` (challenges, paths and their finish count), `ExpeditionChallengeBin` and
   `ExpeditionPathBin`, the
   fungus fighter's
@@ -27,13 +27,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GachaActivityDetailBin` (robots, stages, conversions, the item and sub stage, the guarantees'
   state) and `GachaStageBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
-  `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
+  `LanternRiteDetailBin` (salvage stages, tracked marks), the echo shell's `EchoShellDetailBin` and
   `EchoShellDungeonBin`, the spice's `SpiceDetailBin`, the bartender's `BartenderDetailBin` and `BartenderLevelBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage), the effigy's
-  `EffigyDetailBin` (best score by challenge day), the chess's `ChessDetailBin`
+  `EffigyDetailBin` (best score by challenge day, first pass rewards taken), the effigy V2's
+  `EffigyV2DetailBin` (last skill by level), the chess's `ChessDetailBin`
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
@@ -68,6 +69,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   tasks a parent quest finishes, the default and quest formula unlocks,
   `FINISH_BARTENDER_LEVEL`, the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
+- `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
+  gives a picture, so the accept finds none and answers -1, echoing the sender and index.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -171,12 +174,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
-  `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, and the detail listing each day.
+  `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, the detail listing each day, and the
+  `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq` answers.
 - `src/effigy_v2.rs`: `room_finished`, official
   `EffigyChallengeV2Activity::onGallerySettleEvent`: with the activity open and the dungeon some
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
-  `dayIndex`.
+  `dayIndex`, with its last skill, which `EffigyChallengeV2ChooseSkillReq` keeps.
 - `src/electrohercules.rs`: The `ELECTROHERCULES_BATTLE` kind (official
   `ElectroherculesBattleActivity`): open stages and each level's fastest finish in
   `ElectroherculesDetailBin`, the stage open exec and its login catch-up, `check_stage` and
@@ -217,8 +221,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   has not run, closes the content and cancels every assignment's quest by day and index; the
   info resent each daily refresh; the detail (level day starts, player day, content close time,
   end quest, minimum level); `opening_find_hilichurl` for 053.
-- `src/fleur_fair.rs`: The `FLEUR_FAIR` kind (official `FleurFairActivity` without coins, music
-  and GM): `FleurFairExec` and `run_exec` for the unlock, section and minigame open cond execs
+- `src/fleur_fair.rs`: The `FLEUR_FAIR` kind (official `FleurFairActivity` without coins and
+  GM): `FleurFairExec` and `run_exec` for the unlock, section and minigame open cond execs
   (kept in `FleurFairDetailBin`), `latest_dungeon_section` (official `getLastestDungeonSectionId`:
   the highest section a saved cond exec opened), `check_enter_dungeon` (the unlock, then the
   latest section's dungeon), `MinigameSettle` and `minigame_settled` (a balloon or fall
@@ -230,6 +234,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `dungeon_finished` (the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watcher kinds on a
   won play), `dungeon_won` (the section's success reward with the fleur fair open) and its
   tokens (item 119 obtained, cut to the latest section's `obtainCoinLimit`, shown as the coin).
+  The music records `FleurFairMusicGameSettleReq` keeps, and `replay_point` (the replay's checks
+  up to its gallery's revive point, for the seam).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -280,8 +286,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
   Photo tracking marks, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `GroupBundleReads` (069's held and finished answers, and the relogin read), the
-  kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login),
+  `ShowGroupBundleMark` (069's `set_mark_shown`), `GroupBundleReads` (069's held and finished
+  answers, the relogin read, the hint group and player positions), the kinds' `register`, which
+  skips a bundle held or finished under the activity, `unregister` and `show_mark`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
@@ -331,8 +339,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `lua_use_value` and `set_lua_use_value` for 053); the salvage stages in `LanternRiteDetailBin`,
   each opened once its `unlockCondId` cond holds (079) with its land and sea bundles registered,
   finished by them, then its carriage and escort registered, the boss from the open; the
-  `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
-  galleries are not built.
+  `FINISH_SALVAGE_STAGE` cond and the detail's stage list; the tracking marks (official
+  `updateSalveBundleTrackingMark`, `UpdateSalvageBundleMarkReq`) and the
+  `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
 - `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
@@ -485,8 +494,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
   are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
-  3.4 arena start, buoyant combat start and Aster mid difficulty are stubbed too for builds
-  without world-play.
+  3.4 arena start, buoyant combat start, Aster mid difficulty and the fleur fair music start and
+  minigame replay are stubbed too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each

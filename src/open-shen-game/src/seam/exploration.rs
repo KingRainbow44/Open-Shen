@@ -137,6 +137,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_event(blossom_activity_cond_changed);
         r.on_intent(register_group_bundle);
         r.on_intent(unregister_group_bundle);
+        r.on_intent(show_group_bundle_mark);
         r.on_intent(open_region_search);
         r.on_intent(close_region_search);
         r.on_event(group_bundle_finished);
@@ -667,7 +668,33 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
         is_registered: group_link::is_registered,
         is_finished: group_link::is_finished,
         is_relogin,
+        hint_pos: bundle_hint_pos,
+        player_pos: |world, player| {
+            world.get::<ScenePresence>(player)?;
+            world
+                .get::<PlayerLocation>(player)
+                .map(|location| location.pos)
+        },
     }
+}
+
+/// Official `findBundleHintGroupPos`: the bundle row's hint group, placed by its block.
+#[cfg(feature = "feature-activity")]
+fn bundle_hint_pos(world: &World, bundle_id: u32) -> Option<Vec3> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.exploration().group_link_bundles.get(bundle_id)?;
+    group_place(world, row.hint_group).map(|(_, pos)| pos)
+}
+
+#[cfg(feature = "feature-activity")]
+fn show_group_bundle_mark(
+    world: &mut World,
+    intent: open_shen_feature_activity::group_bundle::ShowGroupBundleMark,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    group_link::set_mark_shown(world, player, intent.bundle_id, intent.shown);
 }
 
 /// Official kinds log a refused `registerGroupBundle` and carry on.

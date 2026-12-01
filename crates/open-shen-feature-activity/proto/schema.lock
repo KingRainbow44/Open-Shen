@@ -111,6 +111,9 @@ message EchoShellDungeonBin
   field 2 taken_shells uint32 implicit
 message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
+  field 2 first_pass_taken uint32 repeated
+message EffigyV2DetailBin
+  field 1 last_skills map<uint32,uint32> repeated
 message ElectroherculesDetailBin
   field 1 open_stages uint32 repeated
   field 2 levels map<uint32,ElectroherculesLevelBin> repeated
@@ -167,6 +170,13 @@ message FleurFairDetailBin
   field 4 best_scores map<uint32,uint32> repeated
   field 5 token uint32 implicit
   field 6 obtained_token uint32 implicit
+  field 7 musics map<uint32,FleurFairMusicBin> repeated
+message FleurFairMusicBin
+  field 1 records map<uint32,FleurFairMusicRecordBin> repeated
+message FleurFairMusicRecordBin
+  field 1 is_unlock bool implicit
+  field 2 max_score uint32 implicit
+  field 3 max_combo uint32 implicit
 message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit
@@ -254,6 +264,7 @@ message IrodoriPoetryThemeBin
 message LanternRiteDetailBin
   field 1 open_salvage_stages uint32 repeated
   field 2 finished_salvage_bundles uint32 repeated
+  field 3 tracking_bundles map<uint32,uint32> repeated
 message LeyLineClearBin
   field 1 schedule_id uint32 implicit
   field 2 difficulty uint32 implicit

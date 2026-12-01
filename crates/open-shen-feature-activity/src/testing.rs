@@ -1,6 +1,6 @@
 //! Test-only activity tables over made-up rows, and a `Harness` with one restored level 30 player.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -46,14 +46,15 @@ use open_shen_resources::{
     IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
     LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
     LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QualityType,
-    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
-    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
-    SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
+    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
+    QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
+    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
+    SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow,
+    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabLoopRewardRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
+    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -64,7 +65,7 @@ use open_shen_resources::{
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
     ItemType, MainQuestId, MonsterId, PointId, QuestId, Retcode, RewardId, SceneId, SkillDepotId,
-    SkillId, Uid, UnixMillis,
+    SkillId, Uid, UnixMillis, Vec3,
 };
 
 use crate::assist::FetchFriendBriefs;
@@ -75,7 +76,9 @@ use crate::event::{
     IrodoriPoetryMinReached,
 };
 use crate::expedition_path::SendExpeditionAssist;
-use crate::group_bundle::{GroupBundleReads, RegisterGroupBundle, UnregisterGroupBundle};
+use crate::group_bundle::{
+    GroupBundleReads, RegisterGroupBundle, ShowGroupBundleMark, UnregisterGroupBundle,
+};
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
 use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
@@ -244,8 +247,12 @@ const PYRO_DEPOT: SkillDepotId = SkillDepotId(101);
 const ELECTRO_DEPOT: SkillDepotId = SkillDepotId(104);
 const AVATAR_WEAPON: ItemId = ItemId(11_301);
 
+/// Balloon gallery 1001's revive point, as official's row.
+pub(crate) const FLEUR_FAIR_REVIVE: (GroupId, ConfigId) = (GroupId(133_003_795), ConfigId(795_002));
 /// A `SEA_LAMP_2_4`, official's Lantern Rite.
 pub(crate) const LANTERN: u32 = 2010;
+/// 7.2's blessing activity.
+pub(crate) const BLESSING: u32 = 5016;
 /// The Lantern Rite's salvage stage 1 land bundles, then stage 2's only one.
 pub(crate) const SALVAGE_LAND: [u32; 3] = [20_104_101, 20_104_102, 20_104_104];
 /// Stage 1's only sea bundle; stages 2 and 3 have none.
@@ -1552,6 +1559,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ],
         ),
         kind(LANTERN, NewActivityType::SeaLamp24),
+        kind(BLESSING, NewActivityType::Blessing),
         kind(HIDE_AND_SEEK, NewActivityType::Hideandseek),
         kind(COIN_COLLECT, NewActivityType::CoinCollect),
         kind(FLEUR_FAIR, NewActivityType::FleurFair),
@@ -1797,6 +1805,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         fleur_fair_chapters: fleur_fair_chapters(),
         fleur_fair_minigames: fleur_fair_minigames(),
         fleur_fair_previews: Table::from_rows("previews", vec![fleur_fair_preview()]).unwrap(),
+        music_game_basics: music_game_basics(),
+        music_infos: Table::from_rows("music infos", vec![music_info()]).unwrap(),
         graven_camp_stages: graven_camp_stages(),
         graven_camp_levels: graven_camp_levels(),
         graven_race_levels: Table::from_rows("races", vec![graven_race()]).unwrap(),
@@ -2580,6 +2590,31 @@ fn fleur_fair_minigames() -> Table<FleurFairMiniGameRow> {
     Table::from_rows("minigames", minigames).unwrap()
 }
 
+/// Music 1's levels: 1 (to 100 and 200), 2 (to 150) and 3, which names no score level.
+fn music_game_basics() -> Table<MusicGameBasicRow> {
+    let basic = |id, music_level, score_level_list: &[u32]| MusicGameBasicRow {
+        id,
+        music_id: 1,
+        music_level,
+        score_level_list: score_level_list.to_vec(),
+    };
+    let basics = vec![
+        basic(1, 1, &[100, 200]),
+        basic(2, 2, &[150]),
+        basic(3, 3, &[]),
+    ];
+
+    Table::from_rows("music basics", basics).unwrap()
+}
+
+/// Music 1, minigame 3001's, padded with 0 as the 7.2 rows are.
+fn music_info() -> MusicInfoRow {
+    MusicInfoRow {
+        music_id: 1,
+        level_id: vec![1, 2, 3, 0],
+    }
+}
+
 fn exhibition_tables() -> ExhibitionTables {
     let exhibition = |id, series_id, key: &str| PlayerExhibitionRow {
         id,
@@ -2883,7 +2918,11 @@ fn dungeon_tables() -> DungeonTables {
     let galleries = vec![
         gallery(28009, 51008),
         gallery(28001, 51008),
-        gallery(1001, 3),
+        GalleryRow {
+            revive_point_group_id: FLEUR_FAIR_REVIVE.0,
+            revive_point_config_id: FLEUR_FAIR_REVIVE.1,
+            ..gallery(1001, 3)
+        },
         gallery(ARENA_GALLERY, 3),
         gallery(ARENA_SECOND_GALLERY, 3),
         gallery(ARENA_EXTRA_GALLERY, 3),
@@ -2920,6 +2959,7 @@ fn effigy_tables() -> EffigyTables {
         day_index,
         dungeon_id: EFFIGY_DUNGEON,
         conditions,
+        first_pass_reward_id: FIVE_GEMS,
     };
     let difficulty = |id, difficulty, monster_level, score_ratio| EffigyDifficultyRow {
         id,
@@ -3592,6 +3632,7 @@ pub(crate) struct Caught {
     pub scene_tags: Vec<SetSceneTag>,
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
+    pub bundle_marks: Vec<ShowGroupBundleMark>,
     pub mails: Vec<SendMail>,
     pub friend_briefs: Vec<FetchFriendBriefs>,
     pub expedition_assists: Vec<SendExpeditionAssist>,
@@ -3602,6 +3643,8 @@ pub(crate) struct Caught {
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
     pub relogin: bool,
+    pub hint_places: BTreeMap<u32, Vec3>,
+    pub player_pos: Option<Vec3>,
     /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
     pub finished_plays: BTreeSet<u32>,
     pub finished_searches: BTreeSet<(u32, u32)>,
@@ -3615,6 +3658,11 @@ fn group_bundle_reads() -> GroupBundleReads {
             finished.contains(&(activity_id, bundle_id))
         },
         is_relogin: |world, _| world.resource::<Caught>().relogin,
+        hint_pos: |world, bundle_id| {
+            let places = &world.resource::<Caught>().hint_places;
+            places.get(&bundle_id).copied()
+        },
+        player_pos: |world, _| world.resource::<Caught>().player_pos,
     }
 }
 
@@ -3709,6 +3757,9 @@ const CATCHER: Plugin = Plugin {
             let mut caught = world.resource_mut::<Caught>();
             caught.held.remove(&intent.bundle_id);
             caught.unregistered_bundles.push(intent);
+        });
+        r.on_intent(|world, intent: ShowGroupBundleMark| {
+            world.resource_mut::<Caught>().bundle_marks.push(intent)
         });
     },
 };
