@@ -5,7 +5,9 @@ use open_shen_feature_activity::ActivitySettled;
 use open_shen_feature_activity::buoyant_combat::{
     check_gallery, difficulty_levels, level_galleries,
 };
+use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_proto::game::{StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp};
+use open_shen_resources::NewActivityType;
 use open_shen_types::Retcode;
 use open_shen_world_play::gallery::{find, start_for, stop};
 use open_shen_world_play::{GalleryId, StopReason};
@@ -26,6 +28,7 @@ fn start_buoyant_combat_gallery(
     ctx: &HandlerCtx,
     req: StartBuoyantCombatGalleryReq,
 ) -> StartBuoyantCombatGalleryRsp {
+    let echoed = opening_of_type(world, ctx.player, NewActivityType::BuoyantCombat).is_some();
     let started = start(world, ctx, req.gallery_id, req.gallery_level);
     if let Err(retcode) = started {
         debug!(
@@ -33,7 +36,6 @@ fn start_buoyant_combat_gallery(
             ctx.uid, req.gallery_id
         );
     }
-    let echoed = started != Err(Retcode::ACTIVITY_CLOSE);
 
     StartBuoyantCombatGalleryRsp {
         retcode: started.err().unwrap_or(Retcode::SUCC).0,
