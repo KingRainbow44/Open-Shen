@@ -715,7 +715,9 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   pairs 8 with 9 on 7.2 and leaves 1 and 4 unpaired (stand 0). In co-op the owner's version
   places the character for everyone in the tavern (agent pick: the invite holds one point, and
   every broadcast carries it). Tests: the sit point per version, a 7.2 invite on 8, a 7.2 settle
-  on 9, the older invite and settle on the seating's points.
+  on 9, the older invite and settle on the seating's points, and a pack test that the pack's
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` still pairs 8 with a stand point, so a pack that drops the
+  pair fails it instead of standing the character on 0.
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -3502,3 +3504,7 @@ proves:
   `inviteScenePoint`. In co-op the owner's version places the character for everyone (agent
   pick). Tests seen failing on `todo!()` first. In-game: GCG-41's 7.2 point 8 check, and the
   invite and settle checks reworded for older clients; none run.
+- [12-01-2026] GCG-41 review fixes on `feat/feature-gcg-tavern-seat-points`: a pack test that
+  the pack's `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs the 7.2 sit point 8 with a stand point;
+  GCG-41 joins the tavern batch, its 7.2 check also confirms the duel still starts from the
+  invite page, and the co-op check's stale not-built line is gone. In-game: none run.
