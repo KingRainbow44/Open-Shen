@@ -23,7 +23,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
   bargains, the booth gadget, the open hunting stages, their records in `VintageHuntingRecordBin`,
-  the boss weak times) and `VintageBargainBin`, the gear's
+  the boss weak times, the market store) and `VintageBargainBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
   `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
   `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
@@ -497,12 +497,17 @@ activity records, open and per-activity conds, activity watchers and score rewar
   events: the hunting watchers, `SceneGalleryVintageHuntingSettleNotify`, the stage's record),
   and `unregister_held_bundles`, the login's forced drop of every still-held hunting bundle.
   The transfer and the galleries are world-play's and the game seam's.
-- `src/vintage_market.rs`: The `VINTAGE` kind's market, cut to its bargains (official
-  `VintageActivity`): a finished market bargain records its price, its parent quest's finish
-  pays it once as coin A (148, kept on the activity) with the coin notify, the
-  `VINTAGE_MARKET_COIN_A` watchers and a cond update; the coin A cond and the detail's
-  `market_info` (trader demands, paid bargains). The store requests have no 7.2 command id and
-  stay stubbed.
+- `src/vintage_market.rs`: The `VINTAGE` kind's market (official `VintageActivity`): a
+  finished market bargain records its price, its parent quest's finish pays it once as coin A
+  (148, kept on the activity) with the coin notify, the `VINTAGE_MARKET_COIN_A` watchers and a
+  cond update; coin items 148 to 150 landing on the activity, trader deliveries, npc event
+  talks, the dividend intent `SendVintageDividend` and `receive_dividend`; the coin A cond and
+  the detail's full `market_info`.
+- `src/vintage_store.rs`: The `VINTAGE` kind's market store (062 "Vintage market store"): the
+  market cond execs, rounds and their aim draws, the store play start and finish, slots,
+  strategies, env and npc event opening and the store round conds, on the base schema.
+- `src/vintage_store_effect.rs`: The store settle's effect math: attrs, aims, returned coin B
+  and income.
 - `src/watcher.rs`: Activity watcher progress to the client (each watcher finishes once into
   the record's finished set and is deleted there, as official, shown at its total from then on,
   an auto-grant one claimed before its one notify; `restore_finished` fills the set from a save

@@ -306,6 +306,8 @@ message TrialAvatarDetailBin
 message VintageBargainBin
   field 1 price uint32 implicit
   field 2 rewarded bool implicit
+message VintageDeliveryBin
+  field 1 items map<uint32,uint32> repeated
 message VintageDetailBin
   field 1 open_stages uint32 repeated
   field 2 taken_presents uint32 repeated
@@ -321,9 +323,47 @@ message VintageDetailBin
   field 12 open_hunting_stages uint32 repeated
   field 13 hunting_records map<uint32,VintageHuntingRecordBin> repeated
   field 14 boss_weak_times uint32 implicit
+  field 15 market VintageMarketBin implicit
+message VintageDividendBin
+  field 1 uid uint32 implicit
+  field 2 result uint32 implicit
 message VintageHuntingRecordBin
   field 1 record_value uint32 implicit
   field 2 is_finish bool implicit
+message VintageMarketBin
+  field 1 content_open bool implicit
+  field 2 content_finished bool implicit
+  field 3 deliveries map<uint32,VintageDeliveryBin> repeated
+  field 4 store_content_finished bool implicit
+  field 5 store_content_interrupted bool implicit
+  field 6 stores map<uint32,VintageStoreBin> repeated
+  field 7 round uint32 implicit
+  field 8 round_incomes uint32 repeated
+  field 9 prev_coin_b uint32 implicit
+  field 10 prev_coin_c uint32 implicit
+  field 11 round_tips_viewed bool implicit
+  field 12 env_events map<uint32,uint32> repeated
+  field 13 npc_events map<uint32,VintageNpcEventBin> repeated
+  field 14 unlocked_strategies uint32 repeated
+  field 15 viewed_strategies uint32 repeated
+  field 16 strategy_module_open bool implicit
+  field 17 help_module_open bool implicit
+  field 18 next_help_round uint32 implicit
+  field 19 help_skill uint32 implicit
+  field 20 dividends map<uint32,VintageDividendBin> repeated
+  field 21 dividend_id uint32 implicit
+  field 22 dividend_reward_count uint32 implicit
+message VintageNpcEventBin
+  field 1 last_round uint32 implicit
+  field 2 finished bool implicit
+message VintageRandomPoolBin
+  field 1 ids uint32 repeated
+message VintageStoreBin
+  field 1 attrs uint32 repeated
+  field 2 aims uint32 repeated
+  field 3 slot_count uint32 implicit
+  field 4 strategies uint32 repeated
+  field 5 random_pools map<uint32,VintageRandomPoolBin> repeated
 message WaterSpiritDetailBin
   field 1 region_search_play_id uint32 implicit
 message WinterCampBattleBin

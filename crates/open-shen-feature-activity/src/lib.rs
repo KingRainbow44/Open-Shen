@@ -71,6 +71,8 @@ pub mod vintage_booth;
 mod vintage_camp;
 pub mod vintage_hunting;
 mod vintage_market;
+mod vintage_store;
+mod vintage_store_effect;
 mod watcher;
 mod water_spirit;
 pub mod winter_camp;
@@ -79,7 +81,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::{SlabTokenCheck, SlabTokenSpend, WeaponSaleRatio};
+use open_shen_player_core::item::{
+    SlabTokenCheck, SlabTokenSpend, VintageCoinCheck, WeaponSaleRatio,
+};
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
     TalkFinished,
@@ -104,6 +108,7 @@ pub use play::{PlayOutcome, PlaySettle, PlaySource, StartGallery, on_play_settle
 pub use record::CondActive;
 pub use save::ACTIVITIES;
 pub use vintage_booth::{BoothDecoration, decorate_booth};
+pub use vintage_market::{SendVintageDividend, receive_dividend};
 
 use crate::index::ActivityIndex;
 
@@ -148,6 +153,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, ley_line::on_leaving);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<PlayerEvent>(vintage_booth::on_player_event);
+    r.on_event::<PlayerEvent>(vintage_market::on_player_event);
     r.on_event::<PlayerEvent>(treasure_map::on_player_event);
     r.on_event::<PlayerEvent>(chess::on_player_event);
     r.on_event::<PlayerEvent>(slab_loop::on_player_event);
@@ -160,6 +166,7 @@ fn build(r: &mut Registrar) {
     r.on_event(watcher::on_progressed);
     r.on_event(delivery::on_progressed);
     r.on_event::<TalkFinished>(retired_page::on_talk_finished);
+    r.on_event::<TalkFinished>(vintage_market::on_talk_finished);
     r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
     r.on_event::<BargainFinished>(vintage_market::on_bargain_finished);
     r.on_event::<ParentQuestStateChanged>(vintage_market::on_parent_quest);
@@ -181,6 +188,12 @@ fn build(r: &mut Registrar) {
     r.on_request(gear::on_finish_play_picture);
     r.on_request(salesman::on_take_reward);
     r.on_request(spice::on_finish_make_spice);
+    r.on_request(vintage_market::on_deliver);
+    r.on_request(vintage_store::on_start_store_play);
+    r.on_request(vintage_store::on_finish_store_play);
+    r.on_request(vintage_store::on_unlock_slot);
+    r.on_request(vintage_store::on_choose_strategy);
+    r.on_request(vintage_store::on_view_strategy);
     r.on_request(slab_loop::on_select_condition);
     r.on_request(slab_loop::on_take_first_pass_reward);
     r.on_request(slab_loop::on_take_score_reward);
@@ -218,6 +231,7 @@ fn init(world: &mut World, init: &WorldInit) {
         },
         pay: slab_loop::spend_tokens,
     });
+    world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());

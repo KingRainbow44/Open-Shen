@@ -1956,6 +1956,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   2016 schedule after each cond meets, `vintage_info` (7.2 field 1180), its `market_info`
   (field 6) `open_store_list` (field 7) entries' `store_id` (1) and `slot_count` (2), gives each
   store's opening cond and starting slots; the content flags have no 7.2 field.
+- `[11-30-2026]` The pack's cond overlay carries the vintage market execs for conds 2016023 to
+  2016033, and 062 "Vintage market store" runs them (FEA-341).
 - `[11-27-2026]` The schedules' resource is the optional `Server/ActivitySchedule.json` (pack
   format 2.17, 036 and 062): `{"scheduleId", "activityId", "beginTime", "endTime"}`, times RFC
   3339 UTC, keyed by `scheduleId`. Multi serves each row as a pack calendar entry; an operator

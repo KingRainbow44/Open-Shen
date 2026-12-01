@@ -32,6 +32,7 @@ use crate::spice;
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
+use crate::vintage_store::{self, VintageExec};
 
 /// One parsed `NewActivityExec` the base runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +78,7 @@ pub(crate) enum CondAction {
     CloseContent,
     FleurFair(FleurFairExec),
     Graven(GravenExec),
+    Vintage(VintageExec),
     /// A `RegionSearchExcelConfigData` id.
     OpenRegionSearch(u32),
     CloseRegionSearch(u32),
@@ -171,6 +173,25 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
         Action::OpenIrodoriMasterStage => CondAction::OpenIrodoriMasterStages(listed(params)?),
         Action::OpenSpiceStage => CondAction::OpenSpiceStages(readable(params)?),
+        Action::CloseVintageContent => CondAction::Vintage(VintageExec::CloseContent),
+        Action::VintageOpenMarketContent => CondAction::Vintage(VintageExec::OpenMarketContent),
+        Action::VintageCloseMarketContent => CondAction::Vintage(VintageExec::CloseMarketContent),
+        Action::VintageFinishMarketContent => CondAction::Vintage(VintageExec::FinishMarketContent),
+        Action::VintageOpenMarketShop => {
+            CondAction::Vintage(VintageExec::OpenStore(nth(params, 0)?))
+        }
+        Action::VintageOpenMarketShopContent => CondAction::Vintage(VintageExec::OpenStoreContent),
+        Action::VintageInterruptMarketShopContent => {
+            CondAction::Vintage(VintageExec::InterruptStoreContent(nth(params, 0)?))
+        }
+        Action::VintageFinishMarketShopContent => {
+            CondAction::Vintage(VintageExec::FinishStoreContent)
+        }
+        Action::VintageShopUnlockStrategyModule => {
+            CondAction::Vintage(VintageExec::UnlockStrategyModule)
+        }
+        Action::VintageShopUnlockHelpModule => CondAction::Vintage(VintageExec::UnlockHelpModule),
+        Action::VintageShopRefreshHelpCd => CondAction::Vintage(VintageExec::RefreshHelpCd),
         Action::CommonCloseContent
         | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
@@ -381,6 +402,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
+        CondAction::Vintage(exec) => vintage_store::run_exec(world, player, activity, exec),
         CondAction::OpenRegionSearch(play) => region_search::open(world, player, activity, play),
         CondAction::CloseRegionSearch(play) => region_search::close(world, player, activity, play),
         CondAction::OpenFungusCultivate(cultivate_id) => {
@@ -642,6 +664,22 @@ mod tests {
                 CondAction::Kind(Action::OpenIrodoriChessStage),
             ),
             (
+                exec(Action::VintageOpenMarketShop, &["2"]),
+                CondAction::Vintage(VintageExec::OpenStore(2)),
+            ),
+            (
+                exec(Action::VintageInterruptMarketShopContent, &["0"]),
+                CondAction::Vintage(VintageExec::InterruptStoreContent(0)),
+            ),
+            (
+                exec(Action::VintageShopRefreshHelpCd, &[]),
+                CondAction::Vintage(VintageExec::RefreshHelpCd),
+            ),
+            (
+                exec(Action::CloseVintageContent, &[]),
+                CondAction::Vintage(VintageExec::CloseContent),
+            ),
+            (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
             ),
@@ -726,6 +764,10 @@ mod tests {
                 ExecError::BadParams,
             ),
             (exec(Action::OpenGearStage, &[]), ExecError::BadParams),
+            (
+                exec(Action::VintageOpenMarketShop, &[]),
+                ExecError::BadParams,
+            ),
             (
                 exec(Action::OpenVintageHuntingStage, &[]),
                 ExecError::BadParams,

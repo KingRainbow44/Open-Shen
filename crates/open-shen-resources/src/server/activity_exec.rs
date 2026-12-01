@@ -45,6 +45,17 @@ pub enum NewActivityActionType {
     OpenFungusFighterFungusCaltivate,
     OpenGearStage,
     OpenVintageHuntingStage,
+    CloseVintageContent,
+    VintageOpenMarketContent,
+    VintageCloseMarketContent,
+    VintageFinishMarketContent,
+    VintageOpenMarketShop,
+    VintageOpenMarketShopContent,
+    VintageInterruptMarketShopContent,
+    VintageFinishMarketShopContent,
+    VintageShopUnlockStrategyModule,
+    VintageShopUnlockHelpModule,
+    VintageShopRefreshHelpCd,
     CommonCloseContent,
     OpenCrystalLinkLevel,
     OpenIrodoriChessStage,
@@ -109,6 +120,27 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_GEAR_STAGE" => Self::OpenGearStage,
             "NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE" => Self::OpenVintageHuntingStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_VINTAGE_CONTENT" => Self::CloseVintageContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_CONTENT" => Self::VintageOpenMarketContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_CLOSE_MARKET_CONTENT" => Self::VintageCloseMarketContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_FINISH_MARKET_CONTENT" => Self::VintageFinishMarketContent,
+            "NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_SHOP" => Self::VintageOpenMarketShop,
+            "NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_SHOP_CONTENT" => {
+                Self::VintageOpenMarketShopContent
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_INTERRUPT_MARKET_SHOP_CONTENT" => {
+                Self::VintageInterruptMarketShopContent
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_FINISH_MARKET_SHOP_CONTENT" => {
+                Self::VintageFinishMarketShopContent
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_UNLOCK_STRATEGY_MODULE" => {
+                Self::VintageShopUnlockStrategyModule
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_UNLOCK_HELP_MODULE" => {
+                Self::VintageShopUnlockHelpModule
+            }
+            "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_REFRESH_HELP_CD" => Self::VintageShopRefreshHelpCd,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
@@ -267,6 +299,22 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE"),
             Some(NewActivityActionType::OpenSpiceStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_VINTAGE_CONTENT"),
+            Some(NewActivityActionType::CloseVintageContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_VINTAGE_OPEN_MARKET_SHOP"),
+            Some(NewActivityActionType::VintageOpenMarketShop)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_VINTAGE_INTERRUPT_MARKET_SHOP_CONTENT"),
+            Some(NewActivityActionType::VintageInterruptMarketShopContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_VINTAGE_SHOP_REFRESH_HELP_CD"),
+            Some(NewActivityActionType::VintageShopRefreshHelpCd)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),

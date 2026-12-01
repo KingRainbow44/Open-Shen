@@ -34,6 +34,7 @@ use crate::excel::salvage::SalvageTables;
 use crate::excel::spice::SpiceTables;
 use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
+use crate::excel::vintage_market::VintageMarketTables;
 use crate::excel::watcher::TriggerConfig;
 use crate::excel::winter_camp::WinterCampTables;
 use crate::json::{Presence, read_rows};
@@ -880,12 +881,13 @@ impl Row for VintageDealRow {
     }
 }
 
-/// One trader's demand for a deal item; official's `price` serves the delivery, unbuilt.
+/// One trader's demand for a deal item; `price` is coin A per item delivered.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct VintageTraderDemand {
     pub id: u32,
     pub num: u32,
+    pub price: u32,
 }
 
 /// The 7.2 rows pad each trader list to two slots with `{}`.
@@ -1342,6 +1344,7 @@ pub struct ActivityTables {
     pub vintage_hunting_monsters: Table<VintageHuntingMonsterRow>,
     pub vintage_bargains: Table<VintageBargainRow>,
     pub vintage_deals: Table<VintageDealRow>,
+    pub vintage_market: VintageMarketTables,
     pub luminance_stages: Table<LuminanceStageRow>,
     pub luminance_overalls: Table<LuminanceOverallRow>,
     pub mist_trial_levels: Table<ActivityMistTrialLevelRow>,
@@ -1459,6 +1462,7 @@ impl ActivityTables {
             vintage_hunting_monsters: table(pack, VINTAGE_HUNTING_MONSTER_EXCEL, &mut errors),
             vintage_bargains: table(pack, VINTAGE_BARGAIN_EXCEL, &mut errors),
             vintage_deals: table(pack, VINTAGE_DEAL_EXCEL, &mut errors),
+            vintage_market: VintageMarketTables::load(pack, &mut errors),
             luminance_stages: table(pack, LUMINANCE_STAGE_EXCEL, &mut errors),
             luminance_overalls: table(pack, LUMINANCE_OVERALL_EXCEL, &mut errors),
             mist_trial_levels: table(pack, MIST_TRIAL_LEVEL_EXCEL, &mut errors),
@@ -1602,6 +1606,7 @@ impl ActivityTables {
         counts.extend(self.echo_shell.row_counts());
         counts.extend(self.spice.row_counts());
         counts.extend(self.trial_avatar.row_counts());
+        counts.extend(self.vintage_market.row_counts());
         counts.extend(self.op.row_counts());
         counts
     }
@@ -1733,10 +1738,12 @@ mod tests {
         let row: VintageDealRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.item_id, ItemId(100016));
-        assert_eq!(
-            row.trader_config,
-            [VintageTraderDemand { id: 30236, num: 5 }]
-        );
+        let demand = VintageTraderDemand {
+            id: 30236,
+            num: 5,
+            price: 140,
+        };
+        assert_eq!(row.trader_config, [demand]);
     }
 
     #[test]

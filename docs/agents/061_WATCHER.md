@@ -2874,3 +2874,6 @@ achievements) under the feature each proves:
   leaves; the photo kind moves from "no event found" to the activity triggers. Tests
   `the_spice_make_kinds_are_leaves_the_spice_reports` and
   `the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report`. Not run.
+- [11-30-2026] `VINTAGE_MARKET_CONTENT_FINISH` (FEA-341) on
+  `feat/feature-activity-vintage-market-store`: a leaf, reported once by 062's market store when
+  its store content finishes ("Vintage market store"). Not run.

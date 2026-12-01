@@ -362,6 +362,13 @@ pub use excel::tribal::{
     NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
     TribeRow,
 };
+pub use excel::vintage_market::{
+    VintageAttrFactorRow, VintageAttrTemplateRow, VintageAttrUpgradeCost, VintageAttrUpgradeRow,
+    VintageEnvEventRow, VintageEventKind, VintageEventRow, VintageEventTrigger,
+    VintageHelpSkillRow, VintageMarketConstRow, VintageMarketEffect, VintageMarketEffectType,
+    VintageMarketTables, VintageNpcEventBranch, VintageNpcEventRow, VintageRoundRow,
+    VintageRoundStore, VintageSkillRow, VintageStoreAttr, VintageStoreRow,
+};
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,
     WatcherPredicate, WatcherPredicateType,

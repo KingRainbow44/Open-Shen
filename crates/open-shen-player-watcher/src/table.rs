@@ -824,6 +824,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::VintageFinishCamp),
     leaf(T::VintageMarketCoinA),
     leaf(T::VintageHuntingBossGoWeak),
+    leaf(T::VintageMarketContentFinish),
     leaf(T::FungusFighterCaptureFungus),
     leaf(T::FungusFighterCultivateFungus),
     leaf(T::EffigyChallengeV2FinishRoom),
@@ -1215,6 +1216,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn vintage_market_content_finish_is_a_leaf_the_store_reports() {
+        let mode = handler(T::VintageMarketContentFinish).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]

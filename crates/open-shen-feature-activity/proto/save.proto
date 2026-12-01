@@ -168,12 +168,77 @@ message VintageDetailBin {
   map<uint32, VintageHuntingRecordBin> hunting_records = 13;
   // Official `boss_weak_times_`: every third stage settle's weak times added up.
   uint32 boss_weak_times = 14;
+  VintageMarketBin market = 15;
 }
 
 // A settled hunting stage: its best value (score, captures or seconds left).
 message VintageHuntingRecordBin {
   uint32 record_value = 1;
   bool is_finish = 2;
+}
+
+// Official `VintageActivity`'s market store play, trader deliveries and dividends.
+message VintageMarketBin {
+  bool content_open = 1;
+  bool content_finished = 2;
+  // Official `deliver_item_map_`: by trader id.
+  map<uint32, VintageDeliveryBin> deliveries = 3;
+  bool store_content_finished = 4;
+  bool store_content_interrupted = 5;
+  // Official `store_map_`, by store id.
+  map<uint32, VintageStoreBin> stores = 6;
+  uint32 round = 7;
+  // Official `store_round_income_vec_`: each settled round's coin A income.
+  repeated uint32 round_incomes = 8;
+  uint32 prev_coin_b = 9;
+  uint32 prev_coin_c = 10;
+  bool round_tips_viewed = 11;
+  // Official `env_to_round_map_`: env event id to its last round.
+  map<uint32, uint32> env_events = 12;
+  // Official `npc_to_round_finish_map_`, by npc event id.
+  map<uint32, VintageNpcEventBin> npc_events = 13;
+  // Ascending strategy ids.
+  repeated uint32 unlocked_strategies = 14;
+  // Ascending strategy ids.
+  repeated uint32 viewed_strategies = 15;
+  bool strategy_module_open = 16;
+  bool help_module_open = 17;
+  uint32 next_help_round = 18;
+  uint32 help_skill = 19;
+  // Official `dividend_map_`, by dividend id.
+  map<uint32, VintageDividendBin> dividends = 20;
+  uint32 dividend_id = 21;
+  uint32 dividend_reward_count = 22;
+}
+
+// Item id to the count delivered.
+message VintageDeliveryBin {
+  map<uint32, uint32> items = 1;
+}
+
+message VintageStoreBin {
+  repeated uint32 attrs = 1;
+  repeated uint32 aims = 2;
+  uint32 slot_count = 3;
+  // The strategies chosen, in the order chosen.
+  repeated uint32 strategies = 4;
+  // Official `attr_random_pool_map`: by template id, the random rows not drawn yet.
+  map<uint32, VintageRandomPoolBin> random_pools = 5;
+}
+
+message VintageRandomPoolBin {
+  repeated uint32 ids = 1;
+}
+
+message VintageNpcEventBin {
+  uint32 last_round = 1;
+  bool finished = 2;
+}
+
+// Official `VintageMarketDividendResult`: 1 over the limit, 2 store content finished, 3 paid.
+message VintageDividendBin {
+  uint32 uid = 1;
+  uint32 result = 2;
 }
 
 // A finished market bargain's coin and whether its parent quest paid it.
