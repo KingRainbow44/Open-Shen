@@ -863,7 +863,9 @@ built on that reading and marked as an assumption pending the maintainer. Built 
 and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` (the Spiral Abyss stars newly earned while the battle
 pass schedule runs). Built so (11-30, build-first sprint, built on the assumed answer):
 the three `*_AREA_EXPLORE_PERCENT` kinds and the six activity play level kinds (Progress 11-30
-15:50). Each recovered type gets a catalog note naming
+15:50); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds, `ANY_AVATAR_UPGRADE_LEVEL`,
+`ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` (Progress 12-01). Each recovered
+type gets a catalog note naming
 its evidence and an in-game check on one goal that uses it.
 
 Recovery order (agent; a work list, not a ruling on meaning): client-mode types first (one static
@@ -1110,8 +1112,8 @@ achievements) under the feature each proves:
     not what the server counts for them. `FINISH_CHAPTER`,
     `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` and `TOWER_STARS_NUM_CROSS_BP_SCHEDULE` are built on
     assumed readings (Progress 11-26), the `*_AREA_EXPLORE_PERCENT` and activity play level kinds
-    too (Progress 11-30 15:50). The rest wait on 079 "Post-3.4 quest, talk and watcher server
-    types" (QST-145).
+    too (Progress 11-30 15:50), and the five Stellar Reunion V2 kinds (Progress 12-01). The rest
+    wait on 079 "Post-3.4 quest, talk and watcher server types" (QST-145).
 - [x] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
 - [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
   `MonsterDied`, `EnteredScene`, `AvatarDied`, `ChallengeFinished`, `ChestOpened`,
@@ -2952,3 +2954,29 @@ achievements) under the feature each proves:
   `ReunionV2` watcher at the settle with the new `delete_kind` (084 "V2 watchers"), so the
   explore percent kinds and `FINISH_CHAPTER` move those rows. Its unlock area, avatar and weapon
   level and Beyond kinds still have no route (QST-145). Not run.
+- [12-01-2026] The five kinds the Stellar Reunion V2 rows use and no code moved (QST-145), on
+  `feat/player-watcher-area-level-kinds`, build-first sprint. All are post-3.4, so no official
+  class exists; built on the assumed answer, each reading taken from the 7.2 rows' params and goal
+  texts and the nearest 3.4 class (agent picks, pending the maintainer; 079 "Post-3.4 quest, talk
+  and watcher server types" names what settles them). The four with an event on main are
+  `Recovered` server entries on the events player-core already raises, so no new reporter:
+  - `UNLOCK_ANY_SPECIFIC_AREA` (5 7.2 reunion rows, p0 the scene, p1 the areas, progress 1) and
+    `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA` (12 rows, p0 the areas): official `UnlockAreaWatcher`
+    with "any" for "all", as the goal texts' "any Statue of The Seven in A, B or C" read, on
+    `AreaUnlocked`. The watcher event carries player-core's scene, which only
+    `UNLOCK_ANY_SPECIFIC_AREA` reads (p0); the multi-scene kind matches the area alone, as level 1
+    area ids are unique across scenes in the 7.2 data. The refreshes count an area unlocked
+    before the add, in scene p0 or in the scene its `WorldAreaConfigData` level 1 row names, as
+    `UNLOCK_AREA`'s does.
+  - `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (3 rows each, no params, progress 20
+    to 60): every level a character or weapon gains adds one, as "level up any characters a total
+    of N levels" reads and as `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` counts; on `AvatarLevelUp`
+    and `WeaponUpgraded`, an upgrade that gains no level adding nothing. No refresh: levels gained
+    before the add do not count.
+  - `BEYOND_FINISH_PLAY_CNT_REACH` (27 rows over the Beyond and reunion tables, no params): a
+    `Recovered` leaf, one per Miliastra Wonderland play finished ("Play N Wonderland stages"),
+    through `report` with param 0 and delta 1; the nearest 3.4 shape is `HUNTING_FINISH_NUM`'s
+    param-free count per finish. Nothing on main runs a Wonderland play and main lacks its 7.2
+    messages, so its check keeps a prerequisite and client recovery.
+  - Tests seen failing first on `todo!()` stubs and, for the leaf, on the missing entry. In-game
+    checks under QST-145, not run.

@@ -1660,6 +1660,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (2203011 on groups 133220391, 133209020 and 133209022, place 32200839), the down packets that
   remove the groups' entities after the step finishes, once while the player stays in range and
   once after walking out, set against the place's other running steps, settle it.
+- [12-01-2026] Five more watcher kinds built on assumed readings (061 Progress 12-01): the two
+  `*_UNLOCK_ANY_SPECIFIC_AREA` kinds (any listed area unlocked finishes them, areas unlocked before
+  the add count), `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (each level gained adds
+  one, none before the add) and `BEYOND_FINISH_PLAY_CNT_REACH` (one per Wonderland play finished).
+  What settles them: the reunion watcher update notifies (down) after a statue unlocks an area of
+  53046's or 53058's list, and on an account that unlocked one before the reunion starts; after a
+  character level-up of several levels at once and an exp add that gains none (53040), and the
+  same for a weapon (53043); and after a finished Wonderland stage, set against 53095 to 53097.
 
 ### Random tasks and encounter quests
 
