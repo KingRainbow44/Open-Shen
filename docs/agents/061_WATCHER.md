@@ -2572,9 +2572,9 @@ achievements) under the feature each proves:
     sprint boat marks, but official finds the race by group through its medal watchers' p0,
     1200501 to 1200518, which the 7.2 activity watcher table lacks: FEA-342),
     `WINTER_CAMP_SNOWMAN_COMPLEIET` (snowman edits), `VINTAGE_HUNTING_FINISH_BOSS` (hunting),
-    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime), `IRODORI_FINISH_MASTER_STAGE`
-    (the master gallery settle), `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle;
-    GM `setChessScoreByGm` raises nothing) and
+    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime),
+    `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle; GM `setChessScoreByGm` raises
+    nothing) and
     `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess play's settle, WLD-388).
   - Still waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS` (the
     `FLIGHT` kind's daily records; world-group raises the flight marks), `BOUNCE_CONJURING_SCORE`
@@ -2883,3 +2883,5 @@ achievements) under the feature each proves:
 - [11-30-2026] `VINTAGE_MARKET_CONTENT_FINISH` (FEA-341) on
   `feat/feature-activity-vintage-market-store`: a leaf, reported once by 062's market store when
   its store content finishes ("Vintage market store"). Not run.
+- [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
+  leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.
