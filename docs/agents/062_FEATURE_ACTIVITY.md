@@ -3328,9 +3328,9 @@ Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. Th
   check here, so a closed content still finishes its level.
 - Detail: every camp stage (its level, the first while closed), race level, photo and carve
   stage with its open state; `is_content_closed`.
-- Not built: photo objects (no 7.2 `GravenInnocencePhotoFinishReq` command id; tracking marks
-  need the server-only `photoGroupVarName`), race scores (no race gallery settle), carve edits,
-  coins, the photo finish event and its watchers.
+- Not built: photo tracking marks (they need the server-only `photoGroupVarName`), race scores
+  (no race gallery settle), carve edits and coins. The photo objects are under "Stubbed requests,
+  part 2".
 - Tests: `the_execs_open_each_stage_once_and_register_its_bundle`,
   `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`,
   `a_finished_camp_level_moves_its_own_watcher_only`,
@@ -4438,6 +4438,30 @@ Tests: `salesman.rs` `the_reward_request_answers_success_with_nothing_granted_or
 `a_cancel_answers_success_while_the_content_is_open_and_fail_once_closed`,
 `a_cancel_without_the_opening_activity_answers_activity_close`; 017 `echo_shell.rs` and
 `spice.rs` row reads. In-game checks under FEA-285.
+
+### Stubbed requests, part 2 (agent, FEA-285 batch 2, build-first sprint)
+
+Requests of the stub list read against official 3.4 and built on their base schema shapes. None
+has a 7.2 command id, so each in-game check stays blocked on client recovery (human banked q368,
+assumed). Each built request leaves `stubs.rs` in its own hunk.
+
+- Graven Innocence photos (`graven_innocence.rs`, seam `graven_innocence.rs`): official
+  `finishPhoto`. `finish_photo(scene, object_id, param)`: an opening 2015 with its content open
+  (else `ACTIVITY_CLOSE`), a current scene (else `AVATAR_NOT_ON_SCENE`) that is the big world 3
+  (else official's 531, `SCENE_GROUP_NOT_MATCH`), the first photo stage row listing the object,
+  open, with fewer kept objects of that stage than its `objectLimitNum` and the object not kept
+  yet (each else `FAIL`). The object keeps its param and finish time (`photo_objects` in
+  `GravenInnocenceDetailBin`), `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` (061's leaf, official
+  `GravenInnocencePhotoFinishWatcher`: one step when `param[0]`'s id list holds the object) is
+  reported and the info resent; the detail lists every kept object. Official never sets a photo
+  stage finished, so `is_finished` stays false. The tracking marks are not built (above).
+  Tests: `a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher`,
+  `a_stage_takes_photos_up_to_its_object_limit`,
+  `a_photo_of_an_unknown_object_or_an_unopened_stage_fails`,
+  `a_photo_is_refused_outside_the_big_world_and_without_a_scene`,
+  `a_photo_needs_the_opening_activity_with_its_content_open`,
+  `the_detail_lists_each_photographed_object`; 061's
+  `the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report`. In-game: FEA-285.
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -7069,3 +7093,10 @@ most need an operator calendar entry, set through admin:
   festival and the Sea Lamp contributions; the echo shell's gadget, chest and dungeon hooks are
   not wired in the game seam. Tests seen failing first, except the 017 row reads and the 061
   leaf check, written with their code. In-game checks under FEA-285, not run.
+- [11-30-2026] (build-first sprint, FEA-285 batch 2) Built the Graven Innocence photos under
+  "Stubbed requests, part 2": `finish_photo` and its seam handler, the kept objects in the
+  detail and `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` as 061's leaf; its stub row is gone. Not
+  built in this batch: buoyant combat, electrohercules, sumo, coin collect skill, Aster mid
+  difficulty, gacha reward, the 3.4 arena start, the Irodori chess entry, the roguelike runes,
+  shikigami and avatar switch, the rogue diary start and the roguelike dungeon kind (FEA-283).
+  Tests seen failing first. In-game check under FEA-285, not run.

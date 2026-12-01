@@ -272,6 +272,8 @@ pub(crate) const GRAVEN_CAMP_GROUPS: [GroupId; 3] = [
 pub(crate) const GRAVEN_RACE_BUNDLE: u32 = 20_150_121;
 /// `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL` watchers of camp levels 1 and 2, to 1.
 pub(crate) const GRAVEN_CAMP_WATCHERS: [u32; 2] = [12_015_101, 12_015_102];
+/// `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` over objects 22 and 23, to 2.
+pub(crate) const GRAVEN_PHOTO_WATCHER: u32 = 12_015_401;
 pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
 /// Section 3's, a made-up `DUNGEON_FLEUR_FAIR` dungeon.
 pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
@@ -1228,6 +1230,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(FLEUR_LATE_SECTION_WATCHER, in_limit_time, [0, 0], 1),
         exhibition_watcher(GRAVEN_CAMP_WATCHERS[0], camp_level, [1, 0], 1),
         exhibition_watcher(GRAVEN_CAMP_WATCHERS[1], camp_level, [2, 0], 1),
+        graven_photo_watcher(),
         seelie_watcher(SEELIE_REGION_WATCHERS[0], 1),
         seelie_watcher(SEELIE_REGION_WATCHERS[1], 2),
         exhibition_watcher(SLAB_OTHER_SCHEDULE_WATCHER, all_camp, [SLAB, 2], 1),
@@ -1410,7 +1413,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         with_watchers(
             GRAVEN,
             NewActivityType::GravenInnocence,
-            GRAVEN_CAMP_WATCHERS.to_vec(),
+            [GRAVEN_CAMP_WATCHERS.as_slice(), &[GRAVEN_PHOTO_WATCHER]].concat(),
         ),
         with_conds(GROUPED_DIG, NewActivityType::Dig, vec![DIG_COND_GROUP]),
         NewActivityRow {
@@ -2293,9 +2296,24 @@ fn graven_race() -> GravenInnocenceRaceLevelRow {
 fn graven_photo() -> GravenInnocencePhotoStageRow {
     GravenInnocencePhotoStageRow {
         id: 1,
-        object_id_list: vec![22, 23],
-        object_limit_num: 4,
+        object_id_list: vec![22, 23, 24],
+        object_limit_num: 2,
         open_day: 1,
+    }
+}
+
+fn graven_photo_watcher() -> ActivityWatcherRow {
+    let mut params: [Box<str>; 5] = Default::default();
+    params[0] = "22,23".into();
+    let trigger_config = TriggerConfig {
+        trigger: TypeName::Known(WatcherTriggerType::GravenInnocencePhotoCompleteNum),
+        params,
+    };
+
+    ActivityWatcherRow {
+        trigger_config,
+        progress: 2,
+        ..watcher_row(GRAVEN_PHOTO_WATCHER, "", false)
     }
 }
 
