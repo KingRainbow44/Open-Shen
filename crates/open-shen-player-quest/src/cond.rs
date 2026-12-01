@@ -383,11 +383,12 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 28] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 29] = [
         QuestContentType::GcgGuideProgress,
         QuestContentType::AchievementIsachieved,
         QuestContentType::EventsItemStatus,
         QuestContentType::AchievementStateEqual,
+        QuestContentType::ExhibitionAccumulateGtEq,
         QuestContentType::UnlockAnyTransPoint,
         QuestContentType::ItemNumEqual,
         QuestContentType::ItemNumGreater,

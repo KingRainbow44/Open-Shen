@@ -583,6 +583,12 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         player::achievement_state_equal,
         Some(player::achievement_state_equal_now),
     ),
+    recovered_on(
+        ACTIVITY,
+        QuestContentType::ExhibitionAccumulateGtEq,
+        activity::exhibition_accumulate_gt_eq,
+        Some(activity::exhibition_accumulate_gt_eq_now),
+    ),
     recovered(
         QuestContentType::UnlockAnyTransPoint,
         player::unlock_any_trans_point,

@@ -23,7 +23,8 @@ and info hooks, and the moderation callout.
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` as the three
-  `IRODORI_*` triggers,
+  `IRODORI_*` triggers, `ExhibitionAccumulated` and the exhibition accumulable read for
+  `EXHIBITION_ACCUMULATE_GT_EQ`,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its

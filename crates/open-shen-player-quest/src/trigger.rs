@@ -141,6 +141,11 @@ pub enum QuestTrigger {
         config_id: ConfigId,
         win: bool,
     },
+    /// Feature-activity's accumulable exhibition write, with the value after it.
+    ExhibitionAccumulated {
+        exhibition_id: u32,
+        accumulable: u32,
+    },
     /// Feature-widget's slot change after a `SetWidgetSlotReq`; the content reads the slots.
     WidgetSlotsChanged,
     /// Official `UseWidgetEvent`, after a bag or quick use went through.

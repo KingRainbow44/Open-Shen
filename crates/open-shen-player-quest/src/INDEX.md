@@ -80,7 +80,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ACTIVITY_TRIGGER_UPDATE` (exactly the activity and key; refreshed to the record's count while
   it is opening), `ACTIVITY_TRIGGER_FAILED` (no producer: the delivery kind is not built),
   the three `IRODORI_*` contents (set to 1 on their own event's theme id) and the recovered
-  `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle).
+  `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle)
+  and the assumed `EXHIBITION_ACCUMULATE_GT_EQ` (progress set to the exhibition's accumulable
+  value, on its write or at the refresh).
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -388,6 +390,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
+  exhibition accumulable value,
   learned recipe, achievement status, shop sell-out, widget slot, current vehicle, Invokation exp overflow,
   group region and talked-to gadget reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
@@ -453,7 +456,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
   battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
-  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, the assumed sold out shops, achievement moves and widget slot changes from the seam, and the assumed avatar animal catches, quest pot dishes and misc renames nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, the assumed sold out shops, achievement moves, exhibition writes and widget slot changes from the seam, and the assumed avatar animal catches, quest pot dishes, and misc renames nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only

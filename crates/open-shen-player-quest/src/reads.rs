@@ -51,6 +51,8 @@ pub struct WorldReads {
     pub achievement_status: fn(&World, Entity, u32) -> Option<u32>,
     /// Every goods of the shop type is at its buy limit; `None` for a type with no goods.
     pub shop_sold_out: fn(&World, Entity, u32) -> Option<bool>,
+    /// An exhibition's accumulable value; `None` until feature-activity's seam installs it.
+    pub exhibition_accumulable: fn(&World, Entity, u32) -> Option<u32>,
     /// The widget material sits in a widget slot; `None` until feature-widget's seam installs it.
     pub widget_attached: fn(&World, Entity, ItemId) -> Option<bool>,
     /// Official `getCurVehicle`: the gadget id of the vehicle the player rides.
@@ -90,6 +92,7 @@ impl Default for WorldReads {
             recipe_unlocked: |_, _, _| None,
             achievement_status: |_, _, _| None,
             shop_sold_out: |_, _, _| None,
+            exhibition_accumulable: |_, _, _| None,
             widget_attached: |_, _, _| None,
             cur_vehicle: |_, _| None,
             gcg_exp_overflow: |_, _, _| false,

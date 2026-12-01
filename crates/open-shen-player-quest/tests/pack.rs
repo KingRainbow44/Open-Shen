@@ -491,6 +491,7 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
         "feature-gcg",
         "feature-shop",
         "feature-tower",
+        "feature-widget",
     ];
 
     let mut open = Vec::new();

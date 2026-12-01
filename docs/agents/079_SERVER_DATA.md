@@ -1606,6 +1606,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down) reports it finished, set against the time var in
   `QuestUpdateQuestTimeVarNotify` or the parent's `time_var_map`, gives each policy's refresh
   rule; two runs set at different hours of the day tell a daily point from an interval.
+- [12-01-2026] `EXHIBITION_ACCUMULATE_GT_EQ` (059 Progress 12-01 02:36:31, built on a guess):
+  74025's 7402526, 7402529, 7402534 and 7402539 wait on the accumulable values of exhibitions
+  13502001, 13503001, 13504001 and 13505001 (300 or 500), which no `Server/PlayerExhibition.json`
+  row names, so no write reaches them and the main stalls at 7402526. Missing: each id's row
+  (series, key type, trigger key) and its series row. Through 74025, the step's progress in
+  `QuestListUpdateNotify` (down) after each play of the step's minigame, set against what the
+  play scored, gives what each id accumulates and which play writes it.
 
 ### Random tasks and encounter quests
 
