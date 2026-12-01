@@ -657,6 +657,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::ChessReachLevel),
+    leaf(T::RogueSelectCardNum),
     server(
         T::FinishQuestAnd,
         On::QuestFinished,
@@ -1209,6 +1210,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn the_rogue_card_pick_kind_is_a_leaf_the_roguelike_reports() {
+        let mode = handler(T::RogueSelectCardNum).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
