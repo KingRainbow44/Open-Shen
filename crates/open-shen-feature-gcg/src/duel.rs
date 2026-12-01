@@ -440,7 +440,8 @@ fn check_rewards(
         GCGLevelType::BREAK,
         GCGLevelType::QUEST,
     ];
-    if unchecked.contains(&level_type) {
+    // A PvE stage's level id is a stage id, which can match another game's reward row.
+    if unchecked.contains(&level_type) || PveStage::of(level_type).is_some() {
         return Ok(());
     }
     if level.0 == 0 {
@@ -2964,7 +2965,7 @@ pub(crate) mod tests {
     fn a_start_forbids_the_challenges_the_bag_refuses() {
         let mut harness = Harness::new();
         with_valid_deck(&mut harness);
-        with_unfinished_reward_of_unknown_item(&mut harness);
+        with_unfinished_reward_of_unknown_item(&mut harness, 1);
         let req = GCGStartChallengeReq {
             level_type: GCGLevelType::WORLD,
             level_id: 1,
@@ -2982,7 +2983,7 @@ pub(crate) mod tests {
     #[test]
     fn a_settle_keeps_multis_forbidden_challenges_and_names_the_winner() {
         let mut harness = Harness::new();
-        with_unfinished_reward_of_unknown_item(&mut harness);
+        with_unfinished_reward_of_unknown_item(&mut harness, 1);
         let player = harness.player;
         let link = GcgDuelLink::new(LinkState::Running, None);
         harness.world.entity_mut(player).insert((active(5), link));
@@ -3089,7 +3090,7 @@ pub(crate) mod tests {
             .insert_resource(GameData(std::sync::Arc::new(pack)));
     }
 
-    fn with_unfinished_reward_of_unknown_item(harness: &mut Harness) {
+    fn with_unfinished_reward_of_unknown_item(harness: &mut Harness, level_id: u32) {
         let mut pack = crate::testing::test_pack();
         pack.set_weapon(open_shen_resources::WeaponTables::default());
         let reward = open_shen_resources::RewardRow {
@@ -3104,7 +3105,7 @@ pub(crate) mod tests {
             ..open_shen_resources::DropTables::default()
         });
         let level = GcgGameRewardRow {
-            level_id: 1,
+            level_id,
             challenge_reward_list: vec![open_shen_resources::GcgChallengeReward {
                 challenge_id: 1,
                 reward_id: open_shen_types::RewardId(900),
@@ -3124,7 +3125,7 @@ pub(crate) mod tests {
     fn a_reward_the_bag_refuses_answers_the_check_reward_start_at_once() {
         let mut harness = Harness::new();
         with_valid_deck(&mut harness);
-        with_unfinished_reward_of_unknown_item(&mut harness);
+        with_unfinished_reward_of_unknown_item(&mut harness, 1);
 
         let ctx = harness.ctx(9);
         let req = check_reward_req(GCGLevelType::WORLD, 1);
@@ -3140,7 +3141,7 @@ pub(crate) mod tests {
     fn a_guide_level_starts_without_the_reward_check() {
         let mut harness = Harness::new();
         with_valid_deck(&mut harness);
-        with_unfinished_reward_of_unknown_item(&mut harness);
+        with_unfinished_reward_of_unknown_item(&mut harness, 1);
 
         let ctx = harness.ctx(9);
         let req = check_reward_req(GCGLevelType::GUIDE_GROUP, 1);
@@ -3150,6 +3151,24 @@ pub(crate) mod tests {
         assert!(check_reward_answers(&mut harness).is_empty());
         assert_eq!(harness.captured().creates.len(), 1);
         assert_eq!(link_state(&harness), Some(LinkState::Creating));
+    }
+
+    #[test]
+    fn a_stage_start_skips_the_reward_check_of_the_game_sharing_its_id() {
+        let mut harness = Harness::new();
+        with_valid_deck(&mut harness);
+        with_unfinished_reward_of_unknown_item(&mut harness, INFINITE_STAGE);
+        with_stages_open(&mut harness);
+
+        let ctx = harness.ctx(9);
+        let req = check_reward_req(LEVEL_PVE_INFINITE, INFINITE_STAGE);
+        on_start_by_check_reward(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert!(check_reward_answers(&mut harness).is_empty());
+        let creates = &harness.captured().creates;
+        let business: Vec<_> = creates.iter().map(|create| create.plan.business).collect();
+        assert_eq!(business, [BusinessType::PveInfinite]);
     }
 
     fn settle_option_answer(
