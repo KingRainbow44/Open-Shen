@@ -14,7 +14,7 @@ use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, Dungeo
 use open_shen_world_group::find_group;
 use open_shen_world_group::variable::set_variable;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::scene::{players_in_scene, scene_entity};
+use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
 use super::{MultistagePlay, SceneMultistagePlays, take_ended};
