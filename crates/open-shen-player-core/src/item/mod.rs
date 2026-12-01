@@ -156,13 +156,17 @@ pub enum AppliedVirtual {
     ChessExp,
     /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
     SlabToken,
+    /// Official `VintageActivity::addVirtualCoin`'s coins A, B and C; the vintage kind adds them.
+    VintageCoinA,
+    VintageCoinB,
+    VintageCoinC,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -171,6 +175,9 @@ impl AppliedVirtual {
         Self::TreasureMapToken,
         Self::ChessExp,
         Self::SlabToken,
+        Self::VintageCoinA,
+        Self::VintageCoinB,
+        Self::VintageCoinC,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -184,6 +191,9 @@ impl AppliedVirtual {
             Self::TreasureMapToken => 114,
             Self::ChessExp => 129,
             Self::SlabToken => 122,
+            Self::VintageCoinA => 148,
+            Self::VintageCoinB => 149,
+            Self::VintageCoinC => 150,
             Self::CityReputationExp(item) => item.0,
         })
     }
@@ -386,6 +396,13 @@ mod tests {
             class(122),
             Some(ItemClass::Applied(AppliedVirtual::SlabToken))
         );
+        let coins = [148, 149, 150].map(class);
+        let applied = [
+            AppliedVirtual::VintageCoinA,
+            AppliedVirtual::VintageCoinB,
+            AppliedVirtual::VintageCoinC,
+        ];
+        assert_eq!(coins, applied.map(|coin| Some(ItemClass::Applied(coin))));
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);
