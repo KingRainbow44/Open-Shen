@@ -21,6 +21,7 @@ use open_shen_resources::{
 use open_shen_types::{DungeonId, ItemId, Retcode};
 use tracing::{debug, warn};
 
+use crate::cond_exec::{self, CondAction};
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::event::{IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached};
 use crate::ids::ActivityId;
@@ -31,14 +32,52 @@ use crate::proto::{
     IrodoriChessMapBin, IrodoriDetailBin, IrodoriFlowerShelfBin, IrodoriMasterDetailBin,
     IrodoriPoetryThemeBin,
 };
-use crate::record::{Activities, read_detail, write_detail};
+use crate::record::{Activities, CondState, read_detail, write_detail};
 use crate::vintage::day_index;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_login,
     on_exec,
     detail,
     ..ActivityKind::base(NewActivityType::Irodori)
 };
+
+/// A record whose open conds were met before their execs were known opens what they open.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<IrodoriDetailBin>(world, player, activity) else {
+        return;
+    };
+    let Some(record) = world.get::<Activities>(player).and_then(|all| all.get(activity)) else {
+        return;
+    };
+    let met = record.conds_in(CondState::Met);
+    let data = world.resource::<GameData>().0.clone();
+    let conds = &data.activity().conds;
+
+    let mut opens_chess = false;
+    let mut master_levels = Vec::new();
+    let rows = met.iter().filter_map(|cond| conds.get(*cond));
+    for exec in rows.flat_map(|row| &row.meet_exec) {
+        match cond_exec::parse(exec) {
+            Ok(CondAction::Kind(NewActivityActionType::OpenIrodoriChessStage)) => {
+                opens_chess = true;
+            }
+            Ok(CondAction::OpenIrodoriMasterStages(levels)) => master_levels.extend(levels),
+            _ => {}
+        }
+    }
+
+    if opens_chess && !detail.chess_open {
+        detail.chess_open = true;
+        write_detail(world, player, activity, &detail);
+    }
+
+    let held = &detail.master_details;
+    master_levels.retain(|level_id| !held.iter().any(|held| held.level_id == *level_id));
+    if !master_levels.is_empty() {
+        open_master_levels(world, player, activity, &master_levels);
+    }
+}
 
 /// Official `execAction`'s `OPEN_IRODORI_CHESS_STAGE`: the chess opens once.
 fn on_exec(
@@ -1364,6 +1403,27 @@ mod tests {
         assert!(early.is_empty());
         assert_eq!(opened, [(1, vec![1, 2, 3])]);
         assert_eq!(masters(&harness), opened);
+    }
+
+    #[test]
+    fn a_record_whose_open_execs_were_skipped_opens_the_chess_and_masters_on_login() {
+        let mut harness = Harness::open(IRODORI);
+        let as_skipped_execs = |world: &mut World, player: Entity| {
+            let activity = ActivityId(IRODORI);
+            let mut detail = read_detail::<IrodoriDetailBin>(world, player, activity).unwrap();
+            detail.chess_open = false;
+            detail.master_details.clear();
+            write_detail(world, player, activity, &detail);
+        };
+
+        harness.relog_with(as_skipped_execs);
+        let early = (chess(&harness).is_open, masters(&harness));
+        chess_day(&mut harness, IRODORI_MASTER_DAY);
+        harness.relog_with(as_skipped_execs);
+
+        assert_eq!(early, (false, Vec::new()));
+        assert!(chess(&harness).is_open);
+        assert_eq!(masters(&harness), [(1, vec![1, 2, 3])]);
     }
 
     fn arrangement(slots: &[(&str, u32)], used: &[(ItemId, u32)]) -> FlowerArrangement {
