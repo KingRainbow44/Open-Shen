@@ -672,10 +672,10 @@ refill time (the official `last_refresh_time`).
   through the watcher reports.
 - Published: `cook::FoodCooked { uid, group_id, config_id, item_id }`, once per dish line of a
   successful `PlayerCookReq` whose `cooking_gadget_group_id` and `cooking_gadget_config_id` are
-  both set (the pot the 7.2 client cooks at), extra dishes left out; routed by the seam (032) to
-  `QuestTrigger::FoodCooked` for 059's `FINISH_ANY_FOOD_COOK`. Assumed: 3.4 has no quest pot, so
-  the per-dish reading is ours; the content's `param_str` lists dishes (108880, 108881), which
-  is what it is matched against.
+  both set (the pot the 7.2 client cooks at, taken from the request unchecked), extra dishes left
+  out; routed by the seam (032) to `QuestTrigger::FoodCooked` for 059's `FINISH_ANY_FOOD_COOK`.
+  Assumed: 3.4 has no quest pot, so the per-dish reading is ours; the content's `param_str` lists
+  dishes (108880, 108881), which is what it is matched against.
 - Watcher reports (`player_watcher::report_with`, Watcher reports above): `DO_COOK`,
   `SKILLED_AT_RECIPE`, `UNLOCK_RECIPE`, `UNLOCK_SPECIFIC_RECIPE_OR`, `DO_COMPOUND`, `DO_FORGE`,
   `FORGE_WEAPON`, `DO_COMBINE`, `COMBINE_ITEM`.

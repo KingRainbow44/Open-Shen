@@ -3587,6 +3587,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   a named pot (068 Events and intents), the seam raises `QuestTrigger::FoodCooked`, and the
   content needs `CRAFT` instead of `UNBUILT_QUEST_POT` (removed), so 76033 and 76059 open at
   accept with feature-craft loaded. 3.4 has no quest pot; the content and its per-dish trigger
-  stay assumed readings. Tests first: the gate unit test, the real-pack
+  stay assumed readings. One auto cook with an assistant can finish and fail 7605906 in item id
+  order; the official order is unknown. Tests first: the gate unit test, the real-pack
   `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks` and feature-craft's two publish
   tests failed before the change. In-game checks under QST-59 and QST-286, not run.

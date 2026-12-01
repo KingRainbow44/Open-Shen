@@ -20,11 +20,11 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   and `CompoundDataNotify`; `unlock_compound` (official `unlockCompoundId`, a caught fish's
   compound, with `CompoundUnlockNotify`).
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
-  extra dishes, proficiency, a `FoodCooked` per dish cooked at a named pot), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`
-  (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks, `ESCOFFIER_SKILL_COOK_OVER_LIMIT` once
-  the week's `EscoffierCooks` reach `CookRules`' cap, then one of the Escoffier cook drop const
-  row's trees picked by weight, rolled and granted under `COOK`, `FAIL` on any gap), reached only
-  by `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
+  extra dishes, proficiency, a `FoodCooked` per dish cooked at a named pot), `PlayerCookArgsReq`,
+  `CookDataNotify`, and `ability_cook` (`CAN_NOT_FIND_AVATAR` for an avatar the player lacks,
+  `ESCOFFIER_SKILL_COOK_OVER_LIMIT` once the week's `EscoffierCooks` reach `CookRules`' cap, then
+  one of the Escoffier cook drop const row's trees picked by weight, rolled and granted under
+  `COOK`, `FAIL` on any gap), reached only by `AvatarEscoffierSkillCookReq` (`on_escoffier_cook`).
 - `src/forge.rs`: `ForgeQueues`, forge points, `ForgeStartReq`, `ForgeQueueManipulateReq`,
   `ForgeGetQueueDataReq`, `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`; a
   queue whose next item is over one item time away, left by a clock since set back, keeps its
