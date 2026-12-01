@@ -764,7 +764,7 @@ Crates: player-core (`equip/mod.rs`), game (seam `equip.rs`). Plans: 056, 032. M
   - [x] **In-game:** equip a weapon and two artifacts on an avatar, log out, wait for the save, log in; the character screen shows the same weapon and artifacts worn.
 
 ### 1.24 Character stats and the character screen
-Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), game (seam `avatar.rs`), world-combat. Plans: 056, 042. Milestones: M1, M4.
+Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `avatar/focus.rs`, `avatar/anim.rs`), game (seam `avatar.rs`), world-combat. Plans: 056, 042. Milestones: M1, M4.
 
 - [x] **ACC-142** Base stats from level and ascension rows, weapon base, sub stat and refinement affix, artifact main and sub stats and set bonuses (two and four piece) add up on the attributes page; ability props reach only max HP and max energy, as official.
   - unit-tested: player-core `ayaka_level_90_promote_6_base_hp_is_12858`, `totals_apply_the_percent_and_flat_props_with_hp_full`, `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`, `main_stat_value_is_the_level_row_entry_of_its_prop_type`, `a_two_piece_set_activates_only_the_first`, `a_four_piece_set_activates_both_set_affixes`, `ability_props_reach_only_max_hp_and_max_energy`
@@ -798,6 +798,14 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`), ga
   - partial: both lists are sent empty / what the official server lists there is not recovered
   - see also: PRO-301
   - [x] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
+- [x] **ACC-295** Marking a character as focused (`FocusAvatarReq` 618, answered on 7543): a formal avatar takes the flag, the answer echoes the guid and the flag, `AvatarInfo.is_focus` carries it and it is saved; a trial or mirror guid is `CAN_NOT_FIND_AVATAR` with nothing echoed, as official.
+  - unit-tested: player-core `a_focus_change_shows_in_the_avatar_info_and_is_echoed`, `an_unknown_guid_is_can_not_find_avatar_with_nothing_echoed`, `the_focus_mark_round_trips_and_the_anim_hash_does_not`
+  - [ ] **In-game:** on the 7.2 character screen, use the action that sends `FocusAvatarReq` (618) on an owned character, then relog; the gate trace shows 618 answered on 7543 with `retcode` 0 and the flag echoed, the screen shows the mark, and after the relog the `AvatarDataNotify` entry of that character carries `is_focus` and the screen still shows it.
+    - blocked: client recovery (which 7.2 screen sends `FocusAvatarReq` and what it shows)
+- [x] **ACC-296** A character's animation hash (`AvatarChangeAnimHashReq` 26420, answered on 22911): any of the player's avatars, trial ones included, takes the hash, which rides in `AvatarInfo` and the scene avatar info; it is not saved, as official; an unknown guid is `CAN_NOT_FIND_AVATAR` with the guid echoed.
+  - unit-tested: player-core `an_anim_hash_rides_in_the_avatar_info_and_the_scene_info`, `a_trial_avatar_takes_an_anim_hash_too`, `an_unknown_guid_is_can_not_find_avatar_with_the_guid_echoed`, `the_focus_mark_round_trips_and_the_anim_hash_does_not`
+  - [ ] **In-game:** do what makes the 7.2 client send `AvatarChangeAnimHashReq` (26420) for the field character, then teleport to another waypoint; the gate trace shows 26420 answered on 22911 with `retcode` 0 and the hash echoed, and the character's `SceneAvatarInfo` in the next appear carries the same `anim_hash`.
+    - blocked: client recovery (which 7.2 action sends `AvatarChangeAnimHashReq`)
 
 ### 1.25 Traveler elements
 Crates: player-core (`avatar/depot.rs`), game (seam `quest_exec.rs`). Plans: 056, 059. Milestone: M5.

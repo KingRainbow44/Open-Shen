@@ -557,6 +557,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (059 open question "UNREGISTER_DYNAMIC_GROUP third param": what the third param names): QST-71
+- [ ] client recovery (which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-295 (test), ACC-296 (test)
 - [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345 (test), WLD-388 (test)
 - [ ] client recovery (the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
