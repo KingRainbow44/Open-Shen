@@ -111,6 +111,7 @@ pub struct EffigyChallengeRow {
     pub dungeon_id: DungeonId,
     #[serde(rename = "limitingConditionVec")]
     pub conditions: Vec<u32>,
+    pub first_pass_reward_id: RewardId,
 }
 
 impl Row for EffigyChallengeRow {
@@ -678,6 +679,21 @@ mod tests {
         assert_eq!(level(1, 2), Some(49));
         assert_eq!(level(2, 1), Some(31));
         assert_eq!(level(2, 2), None);
+    }
+
+    #[test]
+    fn an_effigy_challenge_reads_its_day_dungeon_picks_and_first_pass_reward() {
+        let json = r#"{"dayIndex": 1, "dungeonId": 4030, "firstPassRewardId": 3004001, "id": 1,
+            "limitingConditionVec": [21, 22]}"#;
+
+        let row: EffigyChallengeRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.day_index, row.dungeon_id),
+            (1, 1, DungeonId(4030))
+        );
+        assert_eq!(row.conditions, [21, 22]);
+        assert_eq!(row.first_pass_reward_id, RewardId(3_004_001));
     }
 
     #[test]

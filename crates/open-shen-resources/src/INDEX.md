@@ -193,7 +193,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `id`, the master level), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames` and `fleur_fair_previews`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
@@ -263,7 +263,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/echo_shell.rs`: 062's `EchoShellTables` (`EchoShellExcelConfigData` with its related
   dungeon, the rewards by shell count, the summer time dungeons with their scrambled chest and
   shell totals) and `is_related_dungeon`.
-- `excel/effigy.rs`: 062's `EffigyTables` (challenge, difficulty, limiting condition, V2 level
+- `excel/effigy.rs`: 062's `EffigyTables` (challenge with its first pass reward, difficulty, limiting condition, V2 level
   (with its normal galleries' skills), V2 difficulty (key 0 kept, the scrambled T use limit), V2
   skill and V2 overall (the scrambled T skill value key) rows, the highest V2 difficulty the
   largest row id, a V2 level by either dungeon) and `SlabTables` (loop
@@ -304,7 +304,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   open day, watchers, initial energy and its limit), with official's two server columns when a pack carries them
   (`galleryWeights` per room, `abilityGroups` per energy grade); pools that do not match the
   grades fail the load. `FleurFairChapterRow`, `FleurFairMiniGameRow` (a balloon or fall
-  minigame's `configId` is its gallery) and `FleurFairPreviewRow` (the stay in days).
+  minigame's `configId` is its gallery, a music one's its music), `FleurFairPreviewRow` (the stay
+  in days), `MusicGameBasicRow` (a music level and its score levels) and `MusicInfoRow` (a
+  music's levels in order).
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus with its names, camp with its quest task, cultivate
   with its min step and quest task, base, training dungeon (with its final score terms) and plot dungeon
   rows, every file optional) and

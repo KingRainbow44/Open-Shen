@@ -89,6 +89,42 @@ impl Row for FleurFairPreviewRow {
     }
 }
 
+/// `MusicGameBasicConfigData`: one difficulty of a song, keyed by its music basic id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MusicGameBasicRow {
+    pub id: u32,
+    #[serde(rename = "musicID")]
+    pub music_id: u32,
+    pub music_level: u32,
+    pub score_level_list: Vec<u32>,
+}
+
+impl Row for MusicGameBasicRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `MusicInfoConfigData`: a song and its difficulties' music basic ids, padded with 0.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MusicInfoRow {
+    #[serde(rename = "musicID")]
+    pub music_id: u32,
+    pub level_id: Vec<u32>,
+}
+
+impl Row for MusicInfoRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.music_id
+    }
+}
+
 /// Official `rewriteFleurFairDungeonConfig`: one non-empty pool per energy grade, when present.
 pub(crate) fn check_fleur_fair_dungeons(
     path: &str,
@@ -189,6 +225,26 @@ mod tests {
             (preview.activity_id, preview.activity_stay_time),
             (2003, 18)
         );
+    }
+
+    #[test]
+    fn the_music_game_rows_read_their_7_2_shapes() {
+        let basic = r#"{"bpm": 145.0, "id": 2, "jsonPath": "XiaoGong_Normal", "musicID": 1,
+            "musicLevel": 2, "noteCount": 122, "scoreLevelList": [1685, 2022, 3033, 3370]}"#;
+        let info = r#"{"condID": 5072001, "instrumentID": 3, "levelId": [1, 2, 3, 0],
+            "musicID": 1, "musicTime": 97, "watcherList": [15072001, 15072002, 15072003]}"#;
+
+        let basic: MusicGameBasicRow = serde_json::from_str(basic).unwrap();
+        let info: MusicInfoRow = serde_json::from_str(info).unwrap();
+
+        let expected = MusicGameBasicRow {
+            id: 2,
+            music_id: 1,
+            music_level: 2,
+            score_level_list: vec![1685, 2022, 3033, 3370],
+        };
+        assert_eq!(basic, expected);
+        assert_eq!((info.music_id, info.level_id), (1, vec![1, 2, 3, 0]));
     }
 
     #[test]
