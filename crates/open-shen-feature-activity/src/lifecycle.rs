@@ -377,7 +377,7 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
     }
 }
 
-/// Watchers load dormant, so each open record re-adds its own.
+/// Watchers load dormant, so each open record re-adds its own unless its kind's content closed.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(activities) = world.get::<Activities>(player) else {
         return;
@@ -391,6 +391,11 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for activity in open {
         restore_finished(world, player, activity);
+        let row = data.activity().activities.get(activity.0);
+        let kind = row.map(|row| kind_of(world, &row.activity_type));
+        if kind.is_some_and(|kind| (kind.content_closed)(world, player, activity)) {
+            continue;
+        }
         add_watchers(world, player, &data, activity);
     }
 }
@@ -443,7 +448,9 @@ type KindHook = fn(&mut World, Entity, ActivityId);
 /// Official `onLogin` of each opening record but `except`'s: its ability groups, then the kind's.
 fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
     for (activity, kind) in opening_kinds(world, player, except) {
-        ability_group::attach(world, player, activity);
+        if !(kind.content_closed)(world, player, activity) {
+            ability_group::attach(world, player, activity);
+        }
         (kind.on_login)(world, player, activity);
     }
 }

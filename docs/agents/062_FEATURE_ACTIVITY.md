@@ -6585,10 +6585,14 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
   official `onLogin` calls `initAbilityGroup` first; `settle_activity` and the drop of an open
   record detach before the kind's `on_settle`, as official `onSettle` clears first. A login after
   an attach in the same pass is refused by 044 as held, as official logs the duplicate.
-- Official Aster's login skips the add once its own content closed (`is_content_closed_`, the
-  `ASTER` kind's detail), so a relog after `CLOSE_ASTER_CONTENT` and before the settle keeps no
-  groups there; the base cannot read a kind's detail, so it adds them back. Not built; it is a
-  one-line gate in `aster.rs`, which this change does not touch.
+- Official Aster's login skips the add once its own content closed (`is_content_closed_`), so a
+  relog after `CLOSE_ASTER_CONTENT` and before the settle keeps no groups. The base cannot read a
+  kind's detail, so `ActivityKind::content_closed` (`|_, _, _| false` in `base`) answers for it,
+  and the login hook pass adds no groups for a record whose kind says closed; `aster.rs` reads
+  its detail's `is_content_closed`. A close the Aster login itself catches up on (a met
+  `CLOSE_ASTER_CONTENT` the save never ran) is read after the add, so that login still adds them.
+  Official closed Aster also skips `BaseActivity::onLogin`, so the same hook keeps `on_spawned`
+  from adding the record's row watchers back; their saved progress stays dormant.
 - The seam (`seam/activity.rs`) executes the intent with 044's `attach_avatar_ability_groups`
   or `detach_avatar_ability_groups` on the uid's player.
 - Data: the 7.2 rows of activity 2001 carry `avatarId` but not the server column `abilityGroup`
@@ -6599,7 +6603,8 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
 - Tests (`ability_group.rs`): an activity's start attaches its named rows' groups, skipping
   rows without a group or an avatar; a login attaches them again for an opening record; a settle
   detaches them; a record dropped for a newer schedule detaches them; an activity without rows
-  sends nothing. The seam call is wiring (in-game check under FEA-369).
+  sends nothing. `aster.rs`: a login after the content closed adds no groups and no row
+  watchers. The seam call is wiring (in-game check under FEA-369).
 
 ## Persistence
 
