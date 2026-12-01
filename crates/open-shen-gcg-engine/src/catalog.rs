@@ -954,7 +954,8 @@ fn named_element(element: &str) -> Option<DamageElement> {
         "Ice" => DamageElement::Of(Element::Cryo),
         "Water" => DamageElement::Of(Element::Hydro),
         "Fire" => DamageElement::Of(Element::Pyro),
-        "Elec" => DamageElement::Of(Element::Electro),
+        // The Automatic Artistry rows spell Electro `Elc`.
+        "Elec" | "Elc" => DamageElement::Of(Element::Electro),
         "Wind" => DamageElement::Of(Element::Anemo),
         "Rock" => DamageElement::Of(Element::Geo),
         "Grass" => DamageElement::Of(Element::Dendro),
@@ -993,6 +994,10 @@ mod tests {
         assert_eq!(
             attack_damage("Effect_ABC_Damage_Physic").map(|damage| damage.element),
             Some(DamageElement::Physical)
+        );
+        assert_eq!(
+            attack_damage("Effect_ABC_Damage_Elc").map(|damage| damage.element),
+            Some(DamageElement::Of(Element::Electro))
         );
         for name in [
             "Effect_ABC_Damage_Lava",
