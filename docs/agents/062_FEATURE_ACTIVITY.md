@@ -8881,3 +8881,7 @@ most need an operator calendar entry, set through admin:
   back to the standby pools. Built on the assumed answer of q368 (`ChessPickCardReq` on its base
   schema shape). The settle's exp stays blocked on 079 "Exhibition keys, series and displays".
   In-game checks under WLD-388 and FEA-345, not run.
+- [12-01-2026] GCG-65 on `feat/feature-activity-gcg-auto-battle`: the `GCG_AUTO_BATTLE_CARD`
+  kind (activity 5230) sends its detail at 1700 empty, as "Card game festival detail" says; its
+  watchers are stepped by feature-gcg (074). The test failed on `todo!()` first. In-game checks
+  under GCG-65 and PRO-320, not run.
