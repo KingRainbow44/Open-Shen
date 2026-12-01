@@ -742,6 +742,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,169 entries in 1,803 groups
   (1,744 in scene 3): 1,007 give a chest whose script has no drop its tag, and 1,162 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,223 entries in 1,838 groups
+  (1,785 in scene 3): 1,032 give a chest whose script has no drop its tag, and 1,191 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1456,6 +1459,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,479 of the 4,507 mains. 1,182 sub quests in 1,028 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,080 of the 34,249 sub quests, on every
   step of 3,491 of the 4,507 mains. 1,169 sub quests in 1,016 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,091 of the 34,249 sub quests, on every
+  step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -3797,6 +3802,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   5021 its base scores (385 dungeons).
 - [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives talent domain 4697
   and artifact domain 5025 their base scores (387 dungeons).
+- [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 168
+  and talent domain 4691 their base scores (389 dungeons).
 
 ### Encounter point amounts
 
@@ -4187,6 +4194,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   newer than 3.4 (chapters 101501, 107401, 107601 and 108301), 26 with an `endQuestList` and 10
   end points with an `endMainCoop`. The other 78 newer points still have no row, and the quests'
   `coopPointList` is still missing.
+- `[12-01-2026]` QST-232, QST-134: the pack's `Server/CoopPointEnd.json` also holds three more
+  points newer than 3.4: 10810101 (chapter 108101) and 10150112 with an `endQuestList`, and
+  10150193, chapter 101501's second end point, with an `endMainCoop`. The other 75 newer points
+  still have no row, and the quests' `coopPointList` is still missing.
 
 ### Avatar rename mails
 
