@@ -3,6 +3,7 @@
 use open_shen_ecs::prelude::*;
 use tracing::warn;
 
+use crate::info::InfoHooks;
 use crate::scene::SceneRoot;
 
 /// The scene row's config first, then each one added; only names the pack holds.
@@ -11,6 +12,31 @@ pub struct LevelConfigs(pub Vec<String>);
 
 /// Official `addInitLevelConfig`: a config the pack lacks is refused, nothing added.
 pub fn add_level_config(world: &mut World, scene: Entity, name: &str) -> bool {
+    let added = push_level_config(world, scene, name);
+    if added {
+        run_changed_hooks(world, scene);
+    }
+    added
+}
+
+/// Back to the scene row's config alone, as official's fresh `createSceneEntity`.
+pub fn reset_level_configs(world: &mut World, scene: Entity) {
+    init_level_configs(world, scene);
+    run_changed_hooks(world, scene);
+}
+
+/// At spawn, before the spawned hooks build the scene's abilities from it.
+pub(crate) fn init_level_configs(world: &mut World, scene: Entity) {
+    world.entity_mut(scene).insert(LevelConfigs::default());
+    let Some(name) = row_config(world, scene) else {
+        return;
+    };
+    if !name.is_empty() {
+        push_level_config(world, scene, &name);
+    }
+}
+
+fn push_level_config(world: &mut World, scene: Entity, name: &str) -> bool {
     if !in_pack(world, name) {
         warn!("level entity config {name} is not in the pack, {scene} goes without it");
         return false;
@@ -22,14 +48,10 @@ pub fn add_level_config(world: &mut World, scene: Entity, name: &str) -> bool {
     true
 }
 
-/// Back to the scene row's config alone, as official's fresh `createSceneEntity`.
-pub fn reset_level_configs(world: &mut World, scene: Entity) {
-    world.entity_mut(scene).insert(LevelConfigs::default());
-    let Some(name) = row_config(world, scene) else {
-        return;
-    };
-    if !name.is_empty() {
-        add_level_config(world, scene, &name);
+fn run_changed_hooks(world: &mut World, scene: Entity) {
+    let hooks = world.resource::<InfoHooks>().level_configs_changed.clone();
+    for hook in hooks {
+        hook(world, scene);
     }
 }
 

@@ -91,11 +91,6 @@ fn build(r: &mut Registrar) {
                 .before(ResonanceResend),
         );
         schedule.add_systems(
-            team::sync_scene_level_configs
-                .in_set(Phase::World)
-                .before(CombatSet::Recalc),
-        );
-        schedule.add_systems(
             area::sync_area_groups
                 .in_set(Phase::World)
                 .before(CombatSet::Recalc)
@@ -124,6 +119,9 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.team_enter.push(sync::team_enter);
     hooks.mp_level_enter.push(sync::mp_level_enter);
     hooks.spawned.push(team::init_server_entity_abilities);
+    hooks
+        .level_configs_changed
+        .push(team::level_configs_changed);
     hooks.avatar_entered.push(init::rebuild_abilities);
     hooks.avatar_left.push(init::clear_abilities);
     hooks.joining.push(area::drop_on_scene_change);

@@ -1,9 +1,7 @@
-use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::ResourcePack;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::ServerEntity;
-use open_shen_world_scene::level_config::LevelConfigs;
 use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile, scene_levels};
@@ -74,15 +72,9 @@ fn team_level_wanted(world: &World, team: Entity, data: &ResourcePack) -> Vec<Wa
     wanted
 }
 
-/// React schedule: a scene whose level configs changed takes their abilities.
-pub(crate) fn sync_scene_level_configs(
-    world: &mut World,
-    scenes: &mut QueryState<Entity, Changed<LevelConfigs>>,
-) {
-    let changed: Vec<Entity> = scenes.iter(world).collect();
-    for scene in changed {
-        init_server_entity_abilities(world, scene, ServerEntity::Scene);
-    }
+/// `InfoHooks::level_configs_changed`: the scene's list rebuilt with the new configs.
+pub(crate) fn level_configs_changed(world: &mut World, scene: Entity) {
+    init_server_entity_abilities(world, scene, ServerEntity::Scene);
 }
 
 #[cfg(test)]
