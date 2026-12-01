@@ -392,6 +392,13 @@ message WinterCampDetailBin {
   bool is_race_started = 5;
   // Ascending race id.
   repeated WinterCampRaceBin races = 6;
+  // Official `used_item_data_map_`: snowman gadget id to its parts.
+  map<uint32, WinterCampSnowmanBin> snowmen = 7;
+}
+
+message WinterCampSnowmanBin {
+  // Item id to the count the snowman's parts use.
+  map<uint32, uint32> used_items = 1;
 }
 
 message WinterCampExploreBin {

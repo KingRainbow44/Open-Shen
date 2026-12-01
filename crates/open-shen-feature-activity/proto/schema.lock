@@ -561,6 +561,7 @@ message WinterCampDetailBin
   field 4 is_content_closed bool implicit
   field 5 is_race_started bool implicit
   field 6 races WinterCampRaceBin repeated
+  field 7 snowmen map<uint32,WinterCampSnowmanBin> repeated
 message WinterCampExploreBin
   field 1 id uint32 implicit
   field 2 drop_group_index uint32 implicit
@@ -570,3 +571,5 @@ message WinterCampExploreBin
 message WinterCampRaceBin
   field 1 id uint32 implicit
   field 2 max_score uint32 implicit
+message WinterCampSnowmanBin
+  field 1 used_items map<uint32,uint32> repeated

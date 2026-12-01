@@ -914,3 +914,7 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
+  (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
+  tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
+  `update_tree` and 062's `report_snowman_edit` (official order); the node words are `vintage.rs`'s `node_arg`.

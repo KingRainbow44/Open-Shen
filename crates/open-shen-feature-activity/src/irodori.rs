@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_core::item;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
+use open_shen_player_watcher::table::Cx;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
@@ -582,8 +583,38 @@ pub fn chess_dungeon_settled(
 
     *best = settle_score;
     write_detail(world, player, activity, &detail);
+    let kind = WatcherTriggerType::IrodoriChessStageReachScore;
+    let record = (level_id, is_hard_map, settle_score);
+    watcher::report_with(world, player, kind, &record, chess_score_step);
     send_info(world, player, activity);
     Some(true)
+}
+
+pub(crate) fn install_refresh(world: &mut World) {
+    let kind = WatcherTriggerType::IrodoriChessStageReachScore;
+    watcher::set_leaf_refresh(world, kind, chess_score_now);
+}
+
+/// Official `IrodoriChessStageReachScoreWatcher`: p0 the level, p1 1 for hard, p2 the score.
+fn chess_score_step(
+    config: &WatcherConfig,
+    &(level_id, is_hard_map, best): &(u32, bool, u32),
+) -> Option<Step> {
+    let is_hard = config.param(1).unwrap_or(0) != 0;
+    let is_map = config.param(0) == Some(level_id) && is_hard == is_hard_map;
+
+    (is_map && best >= config.param(2).unwrap_or(0)).then_some(Step::Max(1))
+}
+
+/// Official `refreshProgressImpl`: the opening Irodori's best on the watcher's map.
+fn chess_score_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let activity = opening_irodori(cx.world, cx.player).ok()?;
+    let detail = read_detail::<IrodoriDetailBin>(cx.world, cx.player, activity)?;
+    let level_id = config.param(0)?;
+    let is_hard_map = config.param(1).unwrap_or(0) != 0;
+    let best = best_score(&detail, level_id, is_hard_map);
+
+    chess_score_step(config, &(level_id, is_hard_map, best))
 }
 
 /// Official GM `IRODORI FLOWER_FINISH`; `FAIL` for a theme with no row, where official is silent.
@@ -1642,6 +1673,45 @@ mod tests {
         assert_eq!(satisfied(&harness), [1]);
         let level = chess(&harness).level_data_list.swap_remove(0);
         assert_eq!(level.normal_map_data.unwrap().best_score, 300);
+    }
+
+    #[test]
+    fn a_new_chess_record_moves_the_score_watchers_of_its_map_once_it_reaches_theirs() {
+        let mut harness = Harness::open(IRODORI);
+        let player = harness.player;
+        let cur = |harness: &Harness| {
+            (
+                harness.watcher_cur(CHESS_SCORE_WATCHER),
+                harness.watcher_cur(CHESS_HARD_SCORE_WATCHER),
+            )
+        };
+
+        chess_dungeon_settled(&mut harness.world, player, 1, false, 200);
+        harness.settle();
+        let short = cur(&harness);
+        chess_dungeon_settled(&mut harness.world, player, 2, false, 900);
+        chess_dungeon_settled(&mut harness.world, player, 1, true, 100);
+        harness.settle();
+        let hard = cur(&harness);
+        chess_dungeon_settled(&mut harness.world, player, 1, false, 300);
+        harness.settle();
+
+        assert_eq!(short, (0, 0));
+        assert_eq!(hard, (0, 1));
+        assert_eq!(cur(&harness), (1, 1));
+    }
+
+    #[test]
+    fn a_chess_score_watcher_counts_a_best_already_held_when_it_is_added() {
+        let mut harness = Harness::open(IRODORI);
+        edit_detail(&mut harness, |detail| {
+            detail.chess_levels.entry(1).or_default().normal_best_score = 300;
+        });
+
+        harness.relog();
+
+        assert_eq!(harness.watcher_cur(CHESS_SCORE_WATCHER), 1);
+        assert_eq!(harness.watcher_cur(CHESS_HARD_SCORE_WATCHER), 0);
     }
 
     #[test]

@@ -604,8 +604,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
 - `excel/winter_camp.rs`: 062's `WinterCampTables`: `WinterCampExploreRow` (group, bundle,
-  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index)
-  and `WinterCampRaceRow` (gallery, bundle, open day); every file optional.
+  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index),
+  `WinterCampRaceRow` (gallery, bundle, open day) and `WinterCampSnowmanRow` (by schedule, the
+  snowman groups and part items); every file optional.
 - `formula/accept_cycle.rs`: `accept_cycle::cycles` and `StepEvent`, the step accepts and
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the

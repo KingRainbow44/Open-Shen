@@ -770,6 +770,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishAllArenaChallengeWatcherInSchedule),
     leaf(T::GalleryBuoyantCombatReachScore),
     leaf(T::BuoyantCombatReachNewScoreLevel),
+    leaf(T::WinterCampSnowmanCompleiet),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -813,6 +814,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::IrodoriFinishMasterStage),
+    leaf(T::IrodoriChessStageReachScore),
     leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::CrystalLinkLevelScoreReach),
     leaf(T::CrystalLinkTotalMaxScoreReach),
@@ -1124,6 +1126,20 @@ mod tests {
     #[test]
     fn irodori_finish_master_stage_is_a_leaf_the_master_settle_reports() {
         let mode = handler(T::IrodoriFinishMasterStage).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn irodori_chess_stage_reach_score_is_a_leaf_the_chess_settle_reports() {
+        let mode = handler(T::IrodoriChessStageReachScore).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn winter_camp_snowman_compleiet_is_a_leaf_the_snowman_edit_reports() {
+        let mode = handler(T::WinterCampSnowmanCompleiet).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

@@ -4341,16 +4341,57 @@ fn detail_info(tables: &ActivityTables, activity: ActivityId, saved: &FindHilich
 - Detail, official `toClient`: `is_content_closed`; `explore_info` with `id`, `is_finished` and,
   for a stage with a row, `cur_progress` (drifts taken) and `total_progress`; `battle_info` with
   `cur_progress` 0 or 1 of 1; `race_info_list` with `id` and `max_score`. 7.2's detail has no
-  taken reward or wish lists; `used_item_list` stays empty (snowmen not built).
+  taken reward or wish lists; `used_item_list` sums the snowmen's parts (below).
 - Not sent: `WinterCampStageInfoChangeNotify` (official `sendStageInfoNotify` after every stage
   change and daily refresh) and `WinterCampRaceScoreNotify`, neither with a 7.2 command.
-- Not built, each because the 7.2 client has no command for its request: snowmen
-  (`WinterCampEditSnowmanCombinationReq`; the home furniture path needs it first), gifts and
+- Snowmen, official `onEditSnowmanCombinationReq` ("Winter camp snowmen" below). Not built,
+  each because the 7.2 client has no command for its request: gifts and
   wishes (`WinterCampGiveFriendItemReq`, `WinterCampAcceptGiveItemReq`,
   `WinterCampAcceptAllGiveItemReq`, `WinterCampSetWishListReq`, `WinterCampGetFriendWishListReq`,
   `WinterCampGetCanGiveFriendItemReq`, `WinterCampGetRecvItemListReq`), the explore and battle
   rewards (`WinterCampTakeExploreRewardReq`, `WinterCampTakeBattleRewardReq`) and
-  `WinterCampTriathlonRestartReq`. The activity coins go with them.
+  `WinterCampTriathlonRestartReq`. The activity coins go with them, as does the home furniture
+  snowman count (official `onHomeCustomFurnitureChangeEvent`), which only the gifts read.
+
+### Winter camp snowmen (`winter_camp.rs`, game seam `winter_camp.rs`, agent)
+
+Official 3.4 `WinterCampActivity::onEditSnowmanCombinationReq`, `checkUsedItemNumLimit`,
+`updateActivityUsedItemInfo`, `getSnowmanCompleteNum` and `WinterCampSnowmanCompleteWatcher`.
+
+```rust
+// winter_camp.rs
+pub fn check_snowman_group(world: &World, player: Entity, group_id: GroupId)
+    -> Result<(), Retcode>;
+pub fn edit_snowman(world: &mut World, player: Entity, gadget_id: GadgetId,
+    used_items: &BTreeMap<ItemId, u32>) -> Result<(), Retcode>;
+pub fn report_snowman_edit(world: &mut World, player: Entity);
+```
+
+- 017 reads `WinterCampSnowmanExcelConfigData` (`WinterCampSnowmanRow`, keyed by schedule: its
+  `groupIdList` and `itemIdList`); the 7.2 client holds the row.
+- The request, in official order (game seam, console `wintercamp snowman`, as the 7.2 client has
+  no command id for it): no opening winter camp `ACTIVITY_CLOSE`; no scene
+  `CUR_SCENE_IS_NULL`; not the world owner `NOT_IN_SELF_SCENE`; no gadget of the entity id
+  `ENTITY_NOT_EXIST`; a gadget with no custom tree, or whose group the schedule's snowman row
+  does not list (`check_snowman_group`), `WINTER_CAMP_GADGET_INVALID`; a tree world-gadget's
+  `check_tree` refuses `GADGET_CUSTOM_COMBINATION_INVALID`; then `edit_snowman`, then the
+  gadget's tree is replaced (`update_tree`, its `GadgetCustomTreeInfoNotify`), then
+  `report_snowman_edit` (official `triggerWinterCampSnowmanEdit` comes last).
+- `edit_snowman`: the edited snowman's counted parts plus every other snowman's must all be held
+  (`ITEM_COUNT_NOT_ENOUGH`); then the snowman's parts replace its old ones in
+  `WinterCampDetailBin.snowmen` (gadget id to `WinterCampSnowmanBin.used_items`) and the info is
+  resent. `report_snowman_edit` reports `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET`. Pass parts are not checked,
+  as official. The settle and the content close do not refuse an edit, as official.
+- The watcher is set to the number of snowmen whose part counts sum to at least p0, never
+  lowered, on each edit and when added (refreshable).
+- The detail's `used_item_list` is every snowman's parts summed by item, ascending.
+- Tests (`winter_camp.rs`): `a_snowman_needs_the_opening_camp_and_a_group_its_schedule_lists`,
+  `every_snowmans_parts_must_be_held_at_once`, `the_detail_sums_every_snowmans_parts_by_item`,
+  `the_snowman_watcher_counts_the_snowmen_of_at_least_its_parts`,
+  `a_snowman_watcher_counts_the_snowmen_built_before_it_was_added`; 017
+  `a_snowman_row_reads_its_schedule_groups_and_items`; the seam
+  `the_console_line_reads_the_snowman_entity_and_its_nodes`. In-game under FEA-343, blocked on
+  client recovery for the request itself.
 - Find hilichurl assignments, official `FindHilichurlLevelInfo.quest_id_vec`: 017's
   `FindHilichurlAssignmentExcelConfigData` rows (`dayIndex`, `index`, `questID`) the activity's
   `assignmentIdList` names. Their quests are accepted by the base `ACCEPT_QUEST` cond execs;
@@ -4682,10 +4723,15 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   level's normal or hard best score (`IrodoriDetailBin.chess_levels`, an
   `IrodoriChessLevelBin` per level) takes a higher score, resends the info and answers
   `Some(true)`; an equal or lower one `Some(false)`. The detail's maps show these bests and a hard
-  map opens against the normal one (below). Not built: official's
-  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report. Tests
+  map opens against the normal one (below). A new best reports
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` before the info, as official
+  `triggerIrodoriChessSettleNewRecord`; the watcher (p0 the level, p1 1 for the hard map, p2 the
+  score) goes to 1 once that map's best reaches p2, and as a refreshable watcher reads the best
+  held when added. Tests
   `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
-  `a_chess_settle_with_the_irodori_closed_records_nothing`.
+  `a_chess_settle_with_the_irodori_closed_records_nothing`,
+  `a_new_chess_record_moves_the_score_watchers_of_its_map_once_it_reaches_theirs`,
+  `a_chess_score_watcher_counts_a_best_already_held_when_it_is_added`.
 
 ### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
 
@@ -4994,8 +5040,8 @@ pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: Ac
   (base command 1868; no 7.2 command id) enters it with the map's `entryPointId` as the return
   point where the current scene has it, as `EnterChessDungeonReq` does; the dungeon entry checks
   (MP mode among them) are `enter_activity_dungeon`'s. The console's `actdungeon irodori` keeps its explicit cards.
-- The chess settle's best scores are `chess_dungeon_settled`'s ("Fleur fair and Irodori");
-  `IRODORI_CHESS_STAGE_REACH_SCORE` still has no leaf.
+- The chess settle's best scores and its `IRODORI_CHESS_STAGE_REACH_SCORE` report are
+  `chess_dungeon_settled`'s ("Fleur fair and Irodori").
 - Flower edit, the activity half (official past the handler's scene, entity and world-home
   `check_tree` checks, which wait on the request's command id): no opening Irodori
   `ACTIVITY_CLOSE`; no theme with the shelf's gadget id or a day index below its `unlockDay` -1;
@@ -9081,3 +9127,10 @@ most need an operator calendar entry, set through admin:
   settle; a round with no transfer point resends the runtime data; the console's select finds
   the control group before spawning. The transfer point is a seeded 3.4 value, not server data.
   The new tests failed first. In-game checks under FEA-267 reworded for 8102, not run.
+- [12-01-2026] FEA-358 and FEA-343 on `feat/feature-activity-snowman-chess-gallery`: the Irodori
+  chess settle's new best reports `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` ("Fleur fair and
+  Irodori"), and the winter camp snowmen are built ("Winter camp snowmen"): the request's checks
+  in the game seam, run by the console's `wintercamp snowman` as the 7.2 client has no command id
+  for it, the held part limit, the saved parts, the detail's used items and the snowman watcher.
+  Tests failed on `todo!()` or the dropped report first. In-game checks under FEA-358 and
+  FEA-343, not run.
