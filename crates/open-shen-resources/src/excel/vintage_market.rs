@@ -102,21 +102,12 @@ pub struct VintageMarketEffect {
     pub params: Vec<u32>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
 struct RawEffect {
     #[serde(rename = "type")]
     effect_type: TypeName<VintageMarketEffectType>,
     param: String,
-}
-
-impl Default for RawEffect {
-    fn default() -> Self {
-        Self {
-            effect_type: TypeName::default(),
-            param: String::new(),
-        }
-    }
 }
 
 impl TryFrom<RawEffect> for VintageMarketEffect {
