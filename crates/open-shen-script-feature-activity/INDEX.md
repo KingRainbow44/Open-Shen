@@ -83,9 +83,9 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `SetMistTrialServerGlobalValue` (the owner's level row key on the owner's team entity, then
   `MistTrialFloorLevelNotify`), -1 off a dungeon and, for the second, without the activity, the
   row or the team entity.
-- `src/roguelike.rs`: The eleven roguelike and rogue diary functions on official's no-runtime
-  path, as 062 builds neither kind: the four rogue cell calls -1 (`GetRogueCellState` 0), as no
-  dungeon is entered by the roguelike activity (its levels are server-only, 079);
+- `src/roguelike.rs`: The eleven roguelike and rogue diary functions: `EnterRogueDungeonNextLevel`
+  settles a run's level won and asks the seam for the next (-1 off a run or once settled); the
+  three other rogue cell calls -1 (`GetRogueCellState` 0), as no run holds cells;
   `IsRogueBossCellPrevCellFinish` false; `DoRoguelikeCardGachaByLua` -1;
   `TriggerRoguelikeCurseByLua` and `DisableRoguelikeTrapBySgv` 0 in a dungeon with the scene
   owner's opening roguelike activity (no curse pool, no command for the trap notify), else -1;

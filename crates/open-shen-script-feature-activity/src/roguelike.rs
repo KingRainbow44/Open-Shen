@@ -1,9 +1,11 @@
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
+use open_shen_feature_activity::roguelike_run::EnterRoguelikeNextLevel;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
-use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, settle};
 use tracing::debug;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -42,8 +44,26 @@ fn set_cell_state(cx: &mut ScriptCx, _args: (u32, u32)) -> Result<i64, ScriptErr
     Err(not_a_rogue_dungeon(cx))
 }
 
+/// Official `causeDungeonSuccessAndEnterNext`: the level settles won, the seam enters the next.
 fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
-    Err(not_a_rogue_dungeon(cx))
+    in_dungeon(cx)?;
+    let scene = cx.frame.scene;
+    if !matches!(
+        cx.world.get::<ActivityDungeon>(scene),
+        Some(ActivityDungeon::Roguelike(_))
+    ) {
+        return Err(not_a_rogue_dungeon(cx));
+    }
+    opening_roguelike(cx)?;
+    let instance = cx.world.get::<DungeonScene>(scene);
+    if instance.is_some_and(|instance| matches!(instance.phase, DungeonPhase::Settled(_))) {
+        return Err(refused("the roguelike level has already settled"));
+    }
+
+    settle(cx.world, scene, DungeonOutcome::Success);
+    let uid = cx.frame.owner_uid;
+    request(cx.world, EnterRoguelikeNextLevel { uid });
+    Ok(0)
 }
 
 fn boss_cell_prev_cell_finish(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
@@ -92,13 +112,11 @@ fn finish_diary_room(cx: &mut ScriptCx, _is_fail: bool) -> Result<i64, ScriptErr
     Err(diary_not_running())
 }
 
-/// Official `isEnterByRoguelikeActivity` holds for no dungeon here, as nothing can enter one.
+/// No run here holds the cells official's runtime builds, so every cell lookup fails.
 fn not_a_rogue_dungeon(cx: &ScriptCx) -> ScriptError {
     match in_dungeon(cx) {
         Err(error) => error,
-        Ok(()) => {
-            refused("no dungeon is entered by the roguelike activity: its levels are server-only")
-        }
+        Ok(()) => refused("no roguelike cell runtime: a run's levels hold no cells"),
     }
 }
 
@@ -245,5 +263,33 @@ mod tests {
         let mut harness = in_dungeon(ROGUE_DIARY, calls);
 
         assert_eq!(harness.call(), ["0", "0", "-1"]);
+    }
+
+    #[test]
+    fn enter_rogue_dungeon_next_level_settles_a_runs_level_won_once() {
+        use open_shen_feature_activity::ActivityDungeon;
+        use open_shen_feature_activity::roguelike_run::RoguelikeRun;
+        use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene};
+
+        let call = "Record(context, ScriptLib.EnterRogueDungeonNextLevel(context))";
+        let mut harness = in_dungeon(ROGUELIKE, call);
+        let run = RoguelikeRun {
+            stage_id: 1,
+            level: 1,
+            weight_id: 1,
+            dungeon_id: OTHER_DUNGEON,
+            onstage: Vec::new(),
+            backstage: Vec::new(),
+        };
+        harness.put_context(ActivityDungeon::Roguelike(run));
+
+        assert_eq!(harness.call(), ["0"]);
+        let phase = harness
+            .world
+            .get::<DungeonScene>(harness.scene)
+            .unwrap()
+            .phase;
+        assert_eq!(phase, DungeonPhase::Settled(DungeonOutcome::Success));
+        assert_eq!(harness.call(), ["-1"]);
     }
 }
