@@ -447,6 +447,65 @@ fn is_area_marked(cx: &Cx, area: u32) -> bool {
         || scene_progress::is_area_unlocked(cx.world, cx.player, MAIN_WORLD_SCENE, area)
 }
 
+/// Recovered, assumed: `UNLOCK_AREA` with any listed area; p0 the scene, p1 the areas.
+pub(super) fn unlock_any_specific_area(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    listed_area_unlocked(&id_set(config, 1), event)
+}
+
+pub(super) fn unlock_any_specific_area_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let scene = SceneId(config.param(0)?);
+    let unlocked = |&area: &u32| scene_progress::is_area_unlocked(cx.world, cx.player, scene, area);
+    id_set(config, 1)
+        .iter()
+        .any(unlocked)
+        .then_some(Step::Set(1))
+}
+
+/// Recovered, assumed: p0 the areas, of any scene.
+pub(super) fn multi_scene_unlock_any_specific_area(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    listed_area_unlocked(&id_set(config, 0), event)
+}
+
+pub(super) fn multi_scene_unlock_any_specific_area_refresh(
+    cx: &Cx,
+    config: &WatcherConfig,
+) -> Option<Step> {
+    let unlocked = |&area: &u32| {
+        level1_area_scene(cx, area)
+            .is_some_and(|scene| scene_progress::is_area_unlocked(cx.world, cx.player, scene, area))
+    };
+    id_set(config, 0)
+        .iter()
+        .any(unlocked)
+        .then_some(Step::Set(1))
+}
+
+/// The event names no scene, which holds while level 1 area ids are unique across scenes.
+fn listed_area_unlocked(areas: &[u32], event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::AreaUnlocked { area_id } = *event else {
+        return None;
+    };
+    areas.contains(&area_id).then_some(Step::Set(1))
+}
+
+fn level1_area_scene(cx: &Cx, area: u32) -> Option<SceneId> {
+    let data = &cx.world.resource::<GameData>().0;
+    let row = data
+        .scene()
+        .world_areas
+        .iter()
+        .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area)?;
+    Some(row.scene_id)
+}
+
 /// Official `OpenWorldChestWatcher`: p0 the gadgets, p1 a city (0 any), p2 the areas (none any).
 pub(super) fn open_world_chest(
     cx: &Cx,
@@ -500,7 +559,7 @@ mod tests {
     use crate::input::{SceneClass, WatcherEvent};
     use crate::state::{WatcherId, WatcherKind};
     use crate::testing::{
-        AREA, CHEST, DOMAIN, DUNGEON_SCENE, FAR_AREA, FAR_WAYPOINT, Harness, ISLAND,
+        AREA, CHEST, DOMAIN, DUNGEON_SCENE, FAR_AREA, FAR_WAYPOINT, Harness, ISLAND, ISLAND_AREA,
         ISLAND_WAYPOINT, OTHER_WAYPOINT, STATUE, TEYVAT, WAYPOINT, config,
     };
 
@@ -1044,6 +1103,83 @@ mod tests {
         harness.feed(WatcherEvent::AreaUnlocked { area_id: 600 });
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_any_specific_area_finishes_on_any_listed_area_of_its_scene() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::UnlockAnySpecificArea,
+            ["3", "2,9", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        harness.unlock_area(TEYVAT, AREA);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.unlock_area(TEYVAT, FAR_AREA);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_any_specific_area_refresh_counts_an_area_unlocked_before_the_add() {
+        let mut harness = Harness::new();
+        harness.unlock_area(TEYVAT, FAR_AREA);
+        let watcher = |scene| {
+            config(
+                WatcherTriggerType::UnlockAnySpecificArea,
+                [scene, "2", "", "", ""],
+                1,
+            )
+        };
+        let island_id = WatcherId::new(WatcherKind::MpPlay, 2);
+
+        harness.add(ID, &watcher("3"));
+        harness.add(island_id, &watcher("5"));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(island_id).unwrap().cur, 0);
+    }
+
+    #[test]
+    fn multi_scene_unlock_any_specific_area_finishes_on_an_area_of_any_scene() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::MultiSceneUnlockAnySpecificArea,
+            ["9,600", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        harness.unlock_area(TEYVAT, AREA);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.unlock_area(ISLAND, ISLAND_AREA);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn multi_scene_unlock_any_specific_area_refresh_reads_each_area_in_its_own_scene() {
+        let mut harness = Harness::new();
+        harness.unlock_area(ISLAND, ISLAND_AREA);
+        let unlocked = config(
+            WatcherTriggerType::MultiSceneUnlockAnySpecificArea,
+            ["1,600", "", "", "", ""],
+            1,
+        );
+        let locked = config(
+            WatcherTriggerType::MultiSceneUnlockAnySpecificArea,
+            ["1,2", "", "", "", ""],
+            1,
+        );
+        let locked_id = WatcherId::new(WatcherKind::MpPlay, 2);
+
+        harness.add(ID, &unlocked);
+        harness.add(locked_id, &locked);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(locked_id).unwrap().cur, 0);
     }
 
     fn open_chest(harness: &mut Harness, scene_id: SceneId, area_id: u32) {

@@ -880,8 +880,32 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::DungeonRewindHint),
     recovered_client(T::AdventureGlossaryUnlock),
     recovered_leaf(T::Level1AreaExplorePercent),
+    recovered_server(
+        T::UnlockAnySpecificArea,
+        On::AreaUnlocked,
+        scene::unlock_any_specific_area,
+        Some(scene::unlock_any_specific_area_refresh),
+    ),
     recovered_leaf(T::MultiSceneLevel1AreaExplorePercent),
+    recovered_server(
+        T::MultiSceneUnlockAnySpecificArea,
+        On::AreaUnlocked,
+        scene::multi_scene_unlock_any_specific_area,
+        Some(scene::multi_scene_unlock_any_specific_area_refresh),
+    ),
     recovered_leaf(T::MultiAreaExplorePercent),
+    recovered_server(
+        T::AnyWeaponUpgradeLevel,
+        On::WeaponUpgraded,
+        equip::any_weapon_upgrade_level,
+        None,
+    ),
+    recovered_server(
+        T::AnyAvatarUpgradeLevel,
+        On::AvatarLevelUp,
+        avatar::any_avatar_upgrade_level,
+        None,
+    ),
     recovered_server(
         T::AnyRankLevelReliquaryUpgradeLevel,
         On::RelicUpgraded,
@@ -908,6 +932,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_leaf(T::ActivityPlayLevelSuccWithHitPoint),
     recovered_leaf(T::LeyLineChallengeFinishDifficulty),
     recovered_leaf(T::LeyLineChallengeConsumeResin),
+    recovered_leaf(T::BeyondFinishPlayCntReach),
     recovered_client(T::ClientSubscribeBeyondLevel),
     recovered_client(T::ClientOpenEditBeyondPersonal),
 ];
@@ -941,6 +966,10 @@ mod tests {
     use open_shen_resources::TypeName;
 
     use super::*;
+    use crate::state::{WatcherId, WatcherKind};
+    use crate::testing::{Harness, config};
+
+    const ID: WatcherId = WatcherId::new(WatcherKind::Investigation, 1);
 
     #[test]
     fn handler_table_is_sorted_and_unique() {
@@ -995,6 +1024,21 @@ mod tests {
             assert_eq!(provenance(kind), Some(Provenance::Recovered), "{kind:?}");
             assert!(matches!(mode(kind), Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_wonderland_play_report_adds_one_to_its_paramless_watchers() {
+        let mut harness = Harness::new();
+        let watcher = config(T::BeyondFinishPlayCntReach, ["", "", "", "", ""], 3);
+        harness.add(ID, &watcher);
+
+        for _ in 0..2 {
+            harness.run(|world, player| {
+                crate::report(world, player, T::BeyondFinishPlayCntReach, 0, 1)
+            });
+        }
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 2);
     }
 
     #[test]

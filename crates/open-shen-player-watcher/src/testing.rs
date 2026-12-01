@@ -108,9 +108,10 @@ pub(crate) const FAR_WAYPOINT: PointId = PointId(551);
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA: u32 = 1;
 pub(crate) const FAR_AREA: u32 = 2;
-/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint.
+/// No city holds an area of it; `ISLAND_WAYPOINT` is its waypoint, `ISLAND_AREA` its area.
 pub(crate) const ISLAND: SceneId = SceneId(5);
 pub(crate) const ISLAND_WAYPOINT: PointId = PointId(1);
+pub(crate) const ISLAND_AREA: u32 = 600;
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(4001);
 
 pub(crate) const CHEST: GadgetId = GadgetId(70_210_001);
@@ -314,14 +315,19 @@ fn scene_tables() -> SceneTables {
     let file = |points: Vec<(PointId, ScenePoint)>| ScenePoints {
         points: points.into_iter().collect(),
     };
-    let area = |id| WorldAreaRow {
+    let area = |id, scene_id| WorldAreaRow {
         id,
-        scene_id: TEYVAT,
+        scene_id,
         area_type: WorldAreaType::Level1,
         area_id1: id,
         area_id2: 0,
         ..Default::default()
     };
+    let areas = vec![
+        area(AREA, TEYVAT),
+        area(FAR_AREA, TEYVAT),
+        area(ISLAND_AREA, ISLAND),
+    ];
     let city = CityRow {
         city_id: CITY,
         area_id_vec: vec![AREA, FAR_AREA],
@@ -340,8 +346,7 @@ fn scene_tables() -> SceneTables {
         points: [(TEYVAT, file(points)), (ISLAND, file(island))]
             .into_iter()
             .collect(),
-        world_areas: Table::from_rows("WorldAreaConfigData.json", vec![area(AREA), area(FAR_AREA)])
-            .unwrap(),
+        world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
         cities: Table::from_rows("CityConfigData.json", vec![city]).unwrap(),
         ..SceneTables::default()
     }
