@@ -1807,15 +1807,22 @@ impl VintageMarketTables {
 }
 pub enum VintageMarketEffectType { AttrAddFixed, AttrSubFixed, AimAttrAddFixed, .. }
 // feature-activity, vintage_store_effect.rs: pure effect math over one store's settle
-pub(crate) struct StoreSettle { actual: Vec<(u32, i32)>, aim: Vec<(u32, i32)>, finished: Vec<usize>,
-    return_coin_b, display_return_coin_b, fix_income, income_factor }
+pub(crate) struct Buffed { pub base: u32, pub buff: i32 }   // an attr or aim and its effects
+pub(crate) struct ReturnCoinB { pub returned: u32, pub displayed: u32 }
+pub(crate) struct Income { pub fixed: u32, pub factor: f32 }
 // vintage_store.rs
-pub(crate) enum MarketExec { OpenContent, CloseContent, OpenStore(u32), OpenStoreContent,
-    InterruptStoreContent(u32), FinishStoreContent, FinishContent, UnlockStrategyModule,
-    UnlockHelpModule, RefreshHelpCd }
+struct StoreSettle { store_id: u32, adds: Vec<u32>, attrs: Vec<u32>, cost: u32,
+    reward_factor: f32, fixed_income: u32 }                 // attrs clamped to their max
+pub(crate) enum VintageExec { CloseContent, OpenMarketContent, CloseMarketContent,
+    FinishMarketContent, OpenStore(u32), OpenStoreContent, InterruptStoreContent(u32),
+    FinishStoreContent, UnlockStrategyModule, UnlockHelpModule, RefreshHelpCd }
 // vintage_market.rs
 pub struct SendVintageDividend { pub from: Uid, pub to: Uid, pub schedule_id: u32, pub max_length: u32 }
 pub fn receive_dividend(world: &mut World, player: Entity, from: Uid, schedule_id: u32);
+pub(crate) fn check_coins(world: &World, player: Entity, item: ItemId, count: u32)
+    -> Result<(), Retcode>;                                 // installed as player-core's check
+// open-shen-player-core, item/grant.rs
+pub struct VintageCoinCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
 ```
 
 ```proto
@@ -1836,11 +1843,14 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   spelled so. The upgrade row with no `id` is level 0; official's cost of level L is the sum of
   the single costs below L, and level 0 has no cost entry. Effect params read as `;` numbers at
   load. The deal row's `price` is now read.
-- Coins: A (148), B (149) and C (150) are the activity's (`coins` in the detail), official
-  `addActivityCoin`: an add past `u32` is refused, coin A's total reports
-  `TRIGGER_VINTAGE_MARKET_COIN_A` on every add. Player-core classifies the three as applied
-  virtual items, so a reward or watcher paying them lands on the opening vintage through
-  `ItemsObtained`; with none open they are lost at `debug!`.
+- Coins: popularity (147) and A (148), B (149) and C (150) are the activity's (`coins` in the
+  detail), official `isCoinTypeValid`; coin A's total reports `TRIGGER_VINTAGE_MARKET_COIN_A` on
+  every add. Player-core classifies the four as applied virtual items, so a reward or watcher
+  paying them lands on the opening vintage through `ItemsObtained`. Official
+  `checkAddVirtualItem` refuses the whole grant up front: 860 (`ACTIVITY_CLOSE`) with no vintage
+  opening, `FAIL` when an add would pass `u32` (`checkAddActivityCoin`); player-core's
+  `check_grant` runs `check_coins` through `VintageCoinCheck`, as main's slab token check. A
+  grant nobody checked still drops such coins at `debug!` or `warn!`.
 - Execs (the 2016 conds' `meetExec`s): open and close market content and finish it set their
   flags; `OPEN_MARKET_SHOP` is `internalOpenStore` (row, not open twice, its `defaultCoin` of
   coin B, attrs and aims its defaults, slots 0, its aims rolled when the round is past 0);
@@ -1848,7 +1858,8 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   `INTERRUPT_MARKET_SHOP_CONTENT` sets interrupt to `param == 0`, as official; finishing the store
   content reports `TRIGGER_VINTAGE_MARKET_CONTENT_FINISH` (061 leaf) the first time; the two
   module unlocks and `REFRESH_HELP_CD` (next help round 0). `CLOSE_VINTAGE_CONTENT` runs
-  `closeContent`. Each sends the info. A missing param fails the exec at parse.
+  `closeContent`. Each sends the info; an opened store's coin B first sends
+  `ActivityCoinInfoNotify`, as official `addActivityCoin`. A missing param fails the exec at parse.
 - Checks: market play `VINTAGE_CONTENT_CLOSED` (10396), market content not open `FAIL`, away from
   the own world `MP_IN_MP_MODE` (1202); store play adds store content finished (10397),
   interrupted (10400), no open store `FAIL`.
@@ -1856,7 +1867,7 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   aims: per store its round config's template pool (the saved remainder, else the template's
   rows shuffled), the first id taken and its adds summed onto the aims, any failure aborting all.
 - Start: the round must be the current one and not past `max_round`; marks the round tips viewed,
-  answers the round and previous coins, sends the info.
+  answers the round (only on success, as official) and previous coins, sends the info.
 - Finish: official order. One op per open store, each open and named once; strategies within the
   store's slots, non-zero, unlocked and used once across stores; at most one help op, whose help
   skill has a row and whose round is at least the next help round (official only logs a
@@ -1875,6 +1886,9 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   and a dividend sent to the helper, the finished round's env and npc events opened
   (`VINTAGE_MARKET_EVENT_TRIGGER_ROUND` rows whose param is the finished round), the conds updated
   inside the settle (`VINTAGE_STORE_ROUND_SETTLE` holds), coin C's delta answered, the info sent.
+  Official's delta includes the coin C the auto-grant coin A watchers pay in the same settle;
+  here their grant lands after the reply (queued signals), so the delta adds the coin C of each
+  auto-grant watcher that is finished but not yet marked (`coin_c_owed`).
 - Env events last `duration` rounds from the round they open, dropped once past; npc events list
   while the round is at most their last round and not finished.
 - Npc events (058's `TalkFinished`): a branch talk of an open, current, unfinished npc event pays
@@ -1888,7 +1902,10 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   delivery, updates the conds, sends the info and the coins.
 - Dividends: the helper's world gets `SendVintageDividend` (official `sendOfflineOp` with
   `max_length` the const row's `helpRewardCountLimit`); the game seam owns the friend check, the
-  offline op and its delivery. `receive_dividend` is official `onOfflineOpExec`: settled or closed
+  offline op and its delivery. When wired, the seam must drop a dividend whose `to` is not a
+  friend of `from`: official `sendDividendByOfflineOp` logs and sends nothing for a non-friend
+  (the settle itself still succeeds; `checkUseHelpModule` only logs). The settling player's own
+  uid is no friend, so it is dropped too; without this a client farms `helpReward` coin A. `receive_dividend` is official `onOfflineOpExec`: settled or closed
   logs; another schedule logs; the result is 2 when the store content finished, 3 with
   `helpReward` coin A while under `helpRewardCountLimit`, else 1; the entry joins the list, the
   oldest dropped past `helpDisplayCountLimit`; conds and info. `VintageMarketDividendFinishNotify`
@@ -1900,13 +1917,25 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   fields, the rest is client recovery.
 - Not built: the help skill's gift wish (`fillActivitySocialData`, `setGiftWish`,
   `getRecvGiftUids`, `sendHaveRecvGiftNotify`), stat logs and server log notifies, GM commands.
-- Tests (each against a `todo!()` first): resources `the_market_store_rows_read_their_scrambled_keys`,
+- Tests (the first build's feature-activity tests were written with the code, not seen failing
+  first): resources `the_market_store_rows_read_their_scrambled_keys`,
   `the_attr_cost_of_a_level_sums_the_single_costs_below_it`,
   `the_attr_factor_is_the_last_row_at_or_below_the_attr`,
   `the_real_pack_vintage_market_store_tables_match_the_7_2_data`; `vintage_store_effect.rs` per effect
   type; `vintage_store.rs` exec, round, aim roll, start, finish (income, cost, low store, help,
   events), slot, strategy, view, conds; `vintage_market.rs` deliver, talk, dividend, coin items;
-  player-watcher `vintage_market_content_finish_is_a_leaf_the_store_reports`.
+  player-watcher `vintage_market_content_finish_is_a_leaf_the_store_reports`. Review fixes:
+  `a_coin_grant_is_refused_up_front_without_a_vintage_or_past_u32`,
+  `the_coin_c_delta_counts_what_the_coin_a_watchers_pay_in_the_settle`,
+  `the_content_finish_watcher_s_popularity_reward_can_be_claimed`,
+  `opening_a_store_sends_its_coin_b_once` and the start's round, seen failing first; the settle
+  tests `an_attr_under_its_aim_settles_without_the_round_reward_factor`,
+  `a_raised_attr_settles_clamped_to_its_max_and_keeps_the_raw_level`,
+  `a_help_skill_s_aim_buff_never_finishes_an_attr_under_its_base_aim`,
+  `an_open_env_event_raises_its_attr_in_every_store_s_settle` and
+  `a_return_strategy_pays_a_finished_attr_s_raise_back_in_coin_b`, each seen failing against a
+  deliberately broken settle (reward factor always, no clamp, buffed aim, no env effects, no
+  returned coin B) before it was restored.
 - In-game, unticked under FEA-341 with `blocked: client recovery` (none of the six requests has a
   7.2 command id): the store opens through the cond execs and its info, the round play, slots,
   strategies, delivery, npc events and dividends.
@@ -7124,3 +7153,10 @@ most need an operator calendar entry, set through admin:
   and C on the activity; player-core classifies coins 148 to 150 as applied virtual items and
   061 gains the `VINTAGE_MARKET_CONTENT_FINISH` leaf. The game seam does not deliver
   `SendVintageDividend` yet. In-game checks under FEA-341, blocked on client recovery, not run.
+- [11-30-2026] Review fixes on `feat/feature-activity-vintage-market-store` (FEA-341), as
+  "Vintage market store" above: coins 147 to 150 refused up front through `VintageCoinCheck`
+  (860 with no vintage open, `FAIL` past `u32`); popularity (147) classified and kept with the
+  coins, so watcher 12016049's reward claims; the coin C delta counts the auto-grant watchers'
+  coin C; an opened store sends `ActivityCoinInfoNotify`; the start answers its round only on
+  success; the dividend seam's friend rule recorded. Tests as listed there. Two in-game checks
+  added under FEA-341, blocked on client recovery, not run.
