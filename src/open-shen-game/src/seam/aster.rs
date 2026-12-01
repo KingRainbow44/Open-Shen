@@ -10,10 +10,10 @@ use open_shen_proto::game::{
     AsterMidCampInfo, AsterMidCampInfoNotify, SelectAsterMidDifficultyReq,
     SelectAsterMidDifficultyRsp, Vector,
 };
-use open_shen_types::{EntityId, GroupId, Retcode, Uid};
+use open_shen_types::{EntityCategory, EntityId, GroupId, Retcode, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
-use open_shen_world_group::group::{FromGroup, MemberKind};
+use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_play::{SealBattleEnded, SealKind};
 use open_shen_world_scene::ids::EntityIndex;
@@ -72,9 +72,10 @@ fn select(
         .ok_or(Retcode::FAIL)?;
     let id = EntityId::from_raw(req.gadget_entity_id);
     let gadget = world.resource::<EntityIndex>().get(scene, id);
-    let from = gadget.and_then(|gadget| world.get::<FromGroup>(gadget));
-    let from = from.filter(|from| from.kind == MemberKind::Gadget);
-    let from = *from.ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    let from = gadget
+        .and_then(|gadget| world.get::<FromGroup>(gadget))
+        .copied();
+    let from = picked_group(id, gadget.is_some(), from)?;
 
     let monster_level = select_mid_difficulty(world, ctx.player, from.group_id, req.difficulty_id)?;
     let evt = ScriptEvent {
@@ -92,6 +93,15 @@ fn select(
     );
 
     Ok(())
+}
+
+/// Official `findEntity<Gadget>`, then its group: no gadget answers 504, one outside a group -1.
+fn picked_group(id: EntityId, found: bool, from: Option<FromGroup>) -> Result<FromGroup, Retcode> {
+    if !found || id.category() != Some(EntityCategory::Gadget) {
+        return Err(Retcode::ENTITY_NOT_EXIST);
+    }
+
+    from.ok_or(Retcode::FAIL)
 }
 
 fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
@@ -146,11 +156,30 @@ fn on_camps_changed(world: &mut World, event: &AsterMidCampsChanged) {
 #[cfg(test)]
 mod tests {
     use open_shen_types::{ConfigId, SceneId};
+    use open_shen_world_group::group::MemberKind;
 
     use super::*;
 
     const OWNER: Uid = Uid(10001);
     const GUEST: Uid = Uid(10002);
+
+    #[test]
+    fn a_pick_names_a_gadget_of_a_group_else_504_or_fail() {
+        let gadget = EntityId::new(EntityCategory::Gadget, 7).unwrap();
+        let monster = EntityId::new(EntityCategory::Monster, 7).unwrap();
+        let from = FromGroup {
+            group: Entity::PLACEHOLDER,
+            group_id: GroupId(302_001_020),
+            config_id: ConfigId(1),
+            kind: MemberKind::Gadget,
+        };
+
+        assert_eq!(picked_group(gadget, true, Some(from)), Ok(from));
+        assert_eq!(picked_group(gadget, true, None), Err(Retcode::FAIL));
+        let missing = Err(Retcode::ENTITY_NOT_EXIST);
+        assert_eq!(picked_group(gadget, false, None), missing);
+        assert_eq!(picked_group(monster, true, Some(from)), missing);
+    }
 
     #[test]
     fn only_an_energy_charge_seal_ends_a_battle_and_on_the_scene_owner() {
