@@ -5599,8 +5599,9 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `a_player_count_change_leaves_dungeon_monsters_alone`,
     `a_player_leaving_rescales_monsters_back`, `a_dying_monster_is_not_rescaled`
   - see also: MP-24, MP-26
-  - [x] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
+  - [ ] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar shows
     the rescaled maximum.
+    - 2026-12-01: unticked for a rerun; rescaling now reads `EntityMultiPlayerExcelConfigData`.
 - [x] **WLD-304** Summons alive by their owner leave the scene with it.
   - unit-tested: world-gadget `summons_living_by_their_owner_leave_the_scene_with_it`,
     `a_silent_removal_takes_the_weapons_and_raises_no_die`,
@@ -6768,10 +6769,12 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - unit-tested: world-combat `a_monster_at_level_90_gets_curve_scaled_base_props`, `a_monster_config_lock_and_invincible_set_the_base_slots`, `an_unknown_monster_fails_init`, `a_monster_first_recalc_sends_nothing`, `an_entity_with_a_creature_level_shows_it_as_prop_level`
   - [x] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate above a hilichurl shows that level.
   - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball, `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and back; the HP bar shows the same value as before the hits.
-- [x] **CMB-6** Monsters rescale for co-op: the MP percent column for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
-  - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`
+- [x] **CMB-6** Monsters rescale for co-op: the `EntityMultiPlayerExcelConfigData` percent column (every `mpPropID`, 101-109 included) for the player count, rescaled with the HP ratio kept when players join or leave, and the official adjusted monster level formula.
+  - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `a_monster_naming_a_10x_mp_row_scales_by_the_player_count`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`; resources `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`
   - see also: MP-24, MP-26
-  - [x] **In-game:** capturing packets, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent, the HP bar keeps the same fraction, and the value falls back once the guest leaves.
+  - [ ] **In-game:** capturing packets, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent, the HP bar keeps the same fraction, and the value falls back once the guest leaves.
+    - 2026-12-01: unticked for a rerun; the percents now come from `EntityMultiPlayerExcelConfigData`, whose row 1 has no ATK percent.
+  - [ ] **In-game:** capturing packets, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each still reacts to the interaction or the hit.

@@ -565,16 +565,17 @@ pub struct GadgetCombat {
   0 and 2), `(m - n) / (min(L + m, B) - 1) * (base - 1) + L + n`, rounded half up as official
   adds 0.5 before truncating; the base level when the divisor is 0 or the result is not in
   1..=10000; Grasscutter's `max(base, L)` is not used). `CreatureLevel` is inserted.
-- Co-op: when `mp.players > 1`, the monster row's `mpPropID` selects a
-  `MonsterMultiPlayerExcelConfigData` row whose `PropValue[players - 2]` for `HP_MP_PERCENT` and
-  `ATTACK_MP_PERCENT` goes into `PropSource::Extra` (the multiplicative factor in `max_hp` and
-  `cur_attack`). When the world's player count changes, monsters already spawned rescale in M6
-  through `refresh_mp_props(world, entity, MpScale)`, which 049 calls for every living group
-  monster in the world's big world scenes (official `Monster::refreshMpProp`, called from
+- Co-op: when `mp.players > 1`, the monster row's `mpPropID` selects an
+  `EntityMultiPlayerExcelConfigData` row (official `Monster::getPropMpPercent` reads only this
+  table; `MonsterMultiPlayerExcelConfigData` is never read) whose `propValueVec[players - 2]` for
+  `HP_MP_PERCENT` and `ATTACK_MP_PERCENT` goes into `PropSource::Extra` (the multiplicative factor
+  in `max_hp` and `cur_attack`). When the world's player count changes, monsters already spawned
+  rescale in M6 through `refresh_mp_props(world, entity, MpScale)`, which 049 calls for every living
+  group monster in the world's big world scenes (official `Monster::refreshMpProp`, called from
   `PlayerWorld::onPlayerCountChange` through `Group::refreshMonsterMpProp`): it swaps the
   `PropSource::Extra` percents for the new count, recalculates, keeps the HP ratio
-  (`cur_hp = max_hp * old_ratio`, 1 if that is below 1e-7) and sends `MAX_HP`, `CUR_ATTACK`
-  and `CUR_HP` in `EntityFightPropUpdateNotify`.
+  (`cur_hp = max_hp * old_ratio`, 1 if that is below 1e-7) and sends `MAX_HP`, `CUR_ATTACK` and
+  `CUR_HP` in `EntityFightPropUpdateNotify`.
 - Gadget (official 3.4 `Gadget::assignProp`, corrected from this plan's first text, which read
   every gadget's HP from its config): a `GadgetPropExcelConfigData` row by gadget id gives each
   of `BASE_HP`, `BASE_ATTACK` and `BASE_DEFENSE` whose base is not 0 as the base times (or plus,
@@ -716,7 +717,7 @@ Handled: `SceneAvatarStaminaStepReq` (stamina.rs) and the `ENTITY_MOVE` combat i
 | `ConstValueExcelConfigData` | energy ratios, stamina costs, die invincible | present (1,027 rows) |
 | `GadgetPropExcelConfigData` | gadget base HP, attack, defense and their curves | present (327 rows) |
 | `BinOutput/Gadget` combat block | `GadgetCombat` (flat props, lock HP, invincible) | present (15,805 configs) |
-| `MonsterMultiPlayerExcelConfigData` | co-op HP and ATK percents | present (5 rows) |
+| `EntityMultiPlayerExcelConfigData` | co-op HP and ATK percents | present (15 rows: 1-5, 101-109, 201) |
 | `WorldLevelExcelConfigData` | `adjust_monster_level` | present |
 
 `ConstValueExcelConfigData` is not in 017's list; this plan adds `ConstValueRow { name, value:
@@ -1105,3 +1106,19 @@ layer too, under `recompute_damage` only (11-29 entry).
   first: world-combat `a_recomputed_creator_property_gadget_hit_counts_its_creators_resonance`
   (Lv6 Zhongli under `Actor_AttackRatio` 0.25, one 10.75% hit of `Zhongli_Attack05` on a Lv1
   hilichurl recomputes to the client's 3.155224).
+- [12-01-2026] On `fix/world-ability-entity-multiplayer-scaling` (CMB-6, WLD-303): co-op scaling
+  read `MonsterMultiPlayerExcelConfigData` (ids 1-5), so every monster naming an `mpPropID` of
+  101-109 found no row and never scaled. Official 3.4 resolves `mpPropID` only against
+  `EntityMultiPlayerExcelConfigData` (`Monster::getPropMpPercent`, `refreshMpProp`, and
+  `checkMonsterExcelConfig`, which refuses a monster naming an id the table lacks). Design: 017's
+  `MonsterTables::multi_players` becomes `Table<EntityMultiPlayerRow>` read from that table in its
+  7.2 shape (`id`, `propPerVec` of `propType` and `propValueVec`; unknown columns accepted as
+  every client excel row does); `init_monster_props` and `refresh_mp_props` are unchanged.
+  Row 1 now gives no ATK percent, as the official table does. Gadget rows carry an `mpPropID`
+  too, but the official game server never reads it, so gadgets stay unscaled. Tests:
+  resources `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`
+  and `describe_affix_and_multi_player_rows_read_their_renamed_keys` (7.2 row shape), seen
+  failing before the loader change; world-combat
+  `a_monster_naming_a_10x_mp_row_scales_by_the_player_count` (hand-built rows, so it passed
+  before the loader change too; it pins the 106 percents per player count). In-game: CMB-6 and WLD-303 checks
+  unticked for a rerun, plus a CMB-6 check on a 10x monster.
