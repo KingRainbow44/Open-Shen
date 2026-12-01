@@ -599,6 +599,12 @@ and info hooks, and the moderation callout.
   `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
+- `roguelike.rs`: With feature-activity and world-dungeon, the roguelike runs:
+  `RoguelikeSelectAvatarAndEnterDungeonReq` (7.2 command 9347, no reply command, so a refusal
+  only logs) after the own single world check, the level's mirrored team on joining (onstage
+  fielded) and recalled on leaving, `TriggerRoguelikeRuneReq` in the run's dungeon, the level
+  settle detail and the `EnterRoguelikeNextLevel` executor (the next level keeping the stage's
+  return point, or out once passed).
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
