@@ -495,6 +495,16 @@ The other official adds, built as official 3.4:
   `getExploreUnlockPoint`. Agent pick: that const is `CONST_VALUE_EXPLORE` (4 in 7.2), the only
   explore const in the data; the 3.4 loader of `explore_unlock_point_` is not in the decompiled
   sources. 7.2 gives `exploreRatio` only to the post-3.0 areas' waypoints.
+- Waypoint reward (`Scene::onTransferPointUnlocked`, on the same `PointUnlocked`, FEA-370):
+  `unlock_reward` reads the point's `TransPointRewardConfigData` row (keyed by scene and point)
+  and grants its `rewardId` with `ACTION_REASON_UNLOCK_POINT_REWARD` and
+  `ITEM_LIMIT_UNLOCK_TRANS_POINT` (5) through `grantReward`, no bag check, so the grant's
+  `ItemAddHintNotify` is what the client shows; a row with reward 0 grants nothing. A point with
+  no row grants its `DungeonEntryExcelConfigData` row's `rewardDataId` under
+  `ITEM_LIMIT_UNLOCK_DUNGEON` (6). Player-core emits `PointUnlocked` only when the point enters
+  the set, as official's insert, so it pays once per point unless a quest or GM relock takes the
+  point out again, as official. Not built: the row's `groupIdVec` (`EVENT_UNLOCK_TRANS_POINT` to
+  each group) and its unlock area list (official `unlock_area_id_vec`).
 - Temple (`GadgetInteractComp::interact`, then `Area::tryAddExplorePointOnTempleInteract`): the
   seam, on `GadgetInteracted` of kind `Consume` (a gadget its interact row drives) whose group script
   gadget has an `interact_id` and an `explore`, outside a pattern group, by the scene owner, pays
@@ -3194,3 +3204,9 @@ None.
   offering's type as `sourceType`, so none is refused. The four post-3.4 names have no known code
   and stay none (client recovery: the 7.2 client's `ItemLimitType` values); their rewards carry no
   output control row, so nothing they would be checked against changes.
+- [12-01-2026] `feat/world-scene-waypoint-unlock-reward` (FEA-370): unlocking a waypoint grants
+  its `TransPointRewardConfigData` reward, else its domain entrance's `rewardDataId`, as official
+  `Scene::onTransferPointUnlocked` (under `explore`). Resources load the table as
+  `SceneTables::trans_point_rewards` (optional, unknown columns ignored) and the entrance's
+  `rewardDataId`; types gain official 3.4's limit codes 5 and 6 for the two sources. The row's
+  group event and area unlock list are left for later. In-game checks under FEA-370, not run.

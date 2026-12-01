@@ -76,6 +76,8 @@ impl ItemLimitType {
     pub const GM: Self = Self(2);
     pub const QUEST: Self = Self(3);
     pub const CITY_UPGRADE: Self = Self(4);
+    pub const UNLOCK_TRANS_POINT: Self = Self(5);
+    pub const UNLOCK_DUNGEON: Self = Self(6);
     pub const INVESTIGATION: Self = Self(7);
     pub const PLAYER_LEVEL_UPGRADE: Self = Self(8);
     pub const PUSH_TIPS_REWARD: Self = Self(9);
