@@ -92,8 +92,8 @@ pub fn check_and_record_reward(
     let data = world.resource::<GameData>().0.clone();
     let drops = data.drops();
     if drops.rewards.get(reward).is_none() {
-        debug!("reward {reward} refused: it has no row");
-        return false;
+        debug!("reward {reward} has no row");
+        return !output_control_forbids(&data);
     }
     let row = drops
         .reward_controls
@@ -131,45 +131,12 @@ where
 {
     let data = world.resource::<GameData>().0.clone();
     let type_caps = limit_type_caps(&data, limit);
-    let checked = limit != ItemLimitType::GM;
-    if checked
-        && let Some(caps) = type_caps
-        && with_counts(
-            world,
-            player,
-            limit,
-            |counts: &mut LimitTypeCounts, activity| refuses(counts, activity, limit, 1, caps),
-        )
-    {
-        debug!(
-            "{} {key} refused: limit type {limit} handed out its count",
-            control.kind
-        );
-        return false;
-    }
-    if !source_admits(control.source, limit) {
-        debug!(
-            "{} {key} refused: given under {limit}, its row's source is {}",
-            control.kind, control.source
-        );
-        return false;
-    }
-    let caps = control.caps;
-    let counted = !caps.is_unlimited();
-    if checked
-        && counted
-        && with_counts(
-            world,
-            player,
-            limit,
-            |counts: &mut OutputCounts<K>, activity| refuses(counts, activity, key, rolls, caps),
-        )
-    {
-        debug!(
-            "{} {key} refused: {rolls} more pass its row's counts",
-            control.kind
-        );
-        return false;
+    if let Some(reason) = refusal(world, player, key, rolls, limit, control, type_caps) {
+        if output_control_forbids(&data) {
+            debug!("{} {key} refused: {reason}", control.kind);
+            return false;
+        }
+        debug!("{} {key} kept, output control off: {reason}", control.kind);
     }
 
     if type_caps.is_some() {
@@ -182,7 +149,7 @@ where
             },
         );
     }
-    if counted {
+    if !control.caps.is_unlimited() {
         with_counts(
             world,
             player,
@@ -196,6 +163,51 @@ where
     true
 }
 
+/// Why the limit type's count, the row's source type or the row's counts refuse the output.
+fn refusal<K>(
+    world: &mut World,
+    player: Entity,
+    key: K,
+    rolls: u32,
+    limit: ItemLimitType,
+    control: Control,
+    type_caps: Option<DropCountLimits>,
+) -> Option<String>
+where
+    K: Hash + Eq + Copy + Send + Sync + 'static,
+{
+    let checked = limit != ItemLimitType::GM;
+    if checked
+        && let Some(caps) = type_caps
+        && with_counts(
+            world,
+            player,
+            limit,
+            |counts: &mut LimitTypeCounts, activity| refuses(counts, activity, limit, 1, caps),
+        )
+    {
+        return Some(format!("limit type {limit} handed out its count"));
+    }
+    if !source_admits(control.source, limit) {
+        let source = control.source;
+        return Some(format!("given under {limit}, its row's source is {source}"));
+    }
+    let caps = control.caps;
+    if checked
+        && !caps.is_unlimited()
+        && with_counts(
+            world,
+            player,
+            limit,
+            |counts: &mut OutputCounts<K>, activity| refuses(counts, activity, key, rolls, caps),
+        )
+    {
+        return Some(format!("{rolls} more pass its row's counts"));
+    }
+
+    None
+}
+
 /// Official `checkAndRecordItemLimitOutputCount`: false, counting nothing, past the type's counts.
 pub fn check_and_record_output_count(
     world: &mut World,
@@ -206,13 +218,14 @@ pub fn check_and_record_output_count(
     let Some(caps) = limit_type_caps(&data, limit) else {
         return true;
     };
+    let forbids = output_control_forbids(&data);
 
     with_counts(
         world,
         player,
         limit,
         |counts: &mut LimitTypeCounts, activity| {
-            if refuses(counts, activity, limit, 1, caps) {
+            if refuses(counts, activity, limit, 1, caps) && forbids {
                 debug!("an output under {limit} refused: the limit type handed out its count");
                 return false;
             }
@@ -322,6 +335,16 @@ fn add<K: Hash + Eq>(held: &mut HashMap<K, u32>, key: K, rolls: u32) {
     *count = count.saturating_add(rolls);
 }
 
+/// Official `getIsOutputControlCanForbid`: off, a refused output is counted and kept; on in 7.2.
+fn output_control_forbids(data: &ResourcePack) -> bool {
+    data.item()
+        .const_values
+        .u32(OUTPUT_CONTROL_SWITCH)
+        .is_some_and(|on| on != 0)
+}
+
+const OUTPUT_CONTROL_SWITCH: &str = "CONST_VALUE_OUTPUT_CONTROL_SWITCH";
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -333,7 +356,7 @@ mod tests {
     use crate::basic::testing::{
         ACTIVITY_DROP, EVERYDAY_DROP, HISTORY_DROP, Harness, LEVEL_2_REWARD, LOOT_CHEST_DROP, NOW,
         ONCE_REWARD, OUTPUT_COUNTED_LIMIT, SOURCED_DROP, SOURCED_DROP_LIMIT, SOURCED_REWARD,
-        test_pack,
+        const_values_without, test_pack, test_pack_with,
     };
     use crate::item::{RollError, roll_drop};
 
@@ -343,7 +366,10 @@ mod tests {
     const CAMP: TypeName<NewActivityType> = TypeName::Known(NewActivityType::WinterCamp);
 
     fn pack() -> ResourcePack {
-        let mut pack = test_pack();
+        with_camp(test_pack())
+    }
+
+    fn with_camp(mut pack: ResourcePack) -> ResourcePack {
         pack.set_activity(ActivityTables {
             item_limits: ActivityItemLimits {
                 drops: [(CAMP, CAMP_LIMIT)].into(),
@@ -356,6 +382,12 @@ mod tests {
 
     fn harness() -> Harness {
         Harness::restored_on(pack(), &Default::default(), NOW, true)
+    }
+
+    fn switched_off() -> Harness {
+        let values = const_values_without(OUTPUT_CONTROL_SWITCH);
+        let pack = with_camp(test_pack_with(values));
+        Harness::restored_on(pack, &Default::default(), NOW, true)
     }
 
     /// The items rolled, `None` when the row's counts refuse the roll.
@@ -517,6 +549,25 @@ mod tests {
         assert_eq!(counts.daily, [(counted, 2)].into());
     }
 
+    #[test]
+    fn with_the_output_control_switch_off_a_refused_roll_or_output_drops_and_counts() {
+        let mut harness = switched_off();
+        let player = harness.player;
+        let (none, counted) = (ItemLimitType::NONE, OUTPUT_COUNTED_LIMIT);
+        let monster = ItemLimitType::MONSTER_EXCEL_DROP;
+
+        assert_eq!(roll(&mut harness, HISTORY_DROP, 3, none), Some(3));
+        assert_eq!(roll(&mut harness, SOURCED_DROP, 1, monster), Some(1));
+        let outputs =
+            [(); 3].map(|()| check_and_record_output_count(&mut harness.world, player, counted));
+
+        assert_eq!(outputs, [true; 3]);
+        let counts = harness.world.get::<DropCounts>(player).unwrap();
+        assert_eq!(counts.history, [(HISTORY_DROP, 3)].into());
+        let counts = harness.world.get::<LimitTypeCounts>(player).unwrap();
+        assert_eq!(counts.daily, [(counted, 3)].into());
+    }
+
     fn reward(harness: &mut Harness, reward: RewardId, limit: ItemLimitType) -> bool {
         let player = harness.player;
         check_and_record_reward(&mut harness.world, player, reward, limit)
@@ -574,6 +625,21 @@ mod tests {
         assert!(!reward(&mut harness, ONCE_REWARD, ItemLimitType::NONE));
 
         assert!(!reward(&mut harness, RewardId(1), ItemLimitType::NONE));
+        let counts = harness.world.get::<RewardCounts>(harness.player).unwrap();
+        assert_eq!(counts.history, [(ONCE_REWARD, 2)].into());
+    }
+
+    #[test]
+    fn with_the_output_control_switch_off_a_refused_reward_is_kept_and_counted() {
+        let mut harness = switched_off();
+        let none = ItemLimitType::NONE;
+        let monster = ItemLimitType::MONSTER_EXCEL_DROP;
+
+        assert!(reward(&mut harness, ONCE_REWARD, none));
+        assert!(reward(&mut harness, ONCE_REWARD, none));
+        assert!(reward(&mut harness, SOURCED_REWARD, monster));
+
+        assert!(reward(&mut harness, RewardId(1), none));
         let counts = harness.world.get::<RewardCounts>(harness.player).unwrap();
         assert_eq!(counts.history, [(ONCE_REWARD, 2)].into());
     }

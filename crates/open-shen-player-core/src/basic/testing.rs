@@ -2006,6 +2006,10 @@ fn const_rows() -> Vec<ConstValueRow> {
             "CONST_VALUE_AVATAR_RENAME_COOL_DOWM",
             &["1", "1440", "3", "10080", "", ""],
         ),
+        row(
+            "CONST_VALUE_OUTPUT_CONTROL_SWITCH",
+            &["1", "", "", "", "", ""],
+        ),
     ]
 }
 
