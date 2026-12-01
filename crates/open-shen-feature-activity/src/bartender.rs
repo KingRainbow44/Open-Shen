@@ -23,7 +23,7 @@ use open_shen_types::Retcode;
 use tracing::{debug, warn};
 
 use crate::cond::update_conds;
-use crate::cond_exec::{CondAction, close_content, met_actions};
+use crate::cond_exec::{CondAction, mark_content_closed, met_actions};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -564,7 +564,7 @@ fn level_score_step(config: &WatcherConfig, &(level_id, score): &(u32, u32)) -> 
     reached.then_some(Step::Add(1))
 }
 
-/// Official `execAction`'s `CLOSE_BARTENDER_CONTENT`: the common close, then the level settles.
+/// Official `execAction`'s `CLOSE_BARTENDER_CONTENT`: closed, the level settled, then the info.
 fn on_exec(
     world: &mut World,
     player: Entity,
@@ -575,8 +575,10 @@ fn on_exec(
         return false;
     }
 
-    close_content(world, player, activity);
+    mark_content_closed(world, player, activity);
     settle_level(world, player);
+    send_info(world, player, activity);
+
     true
 }
 
@@ -667,6 +669,7 @@ fn cancel_order(world: &World, player: Entity) -> Retcode {
 #[cfg(test)]
 mod tests {
     use open_shen_player_quest::state::ParentQuestState;
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityCondExec, ActivityCondRow, ActivityTables, ActivityWatcherRow, BartenderAffixRow,
@@ -1436,5 +1439,22 @@ mod tests {
         assert!(current(&harness).is_content_closed);
         assert_eq!(progress(&mut harness), [(true, false, 0)]);
         assert!(!is_running(&harness));
+    }
+
+    #[test]
+    fn the_content_close_sends_the_settle_progress_and_info_before_the_close_info() {
+        let mut harness = start_bar_level();
+        let (player, activity) = (harness.player, ActivityId(BARTENDER));
+
+        let close = NewActivityActionType::CloseBartenderContent;
+        on_exec(&mut harness.world, player, activity, close);
+
+        let kinds: Vec<MessageKind> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        let expected = [
+            MessageKind::BartenderLevelProgressNotify,
+            MessageKind::ActivityInfoNotify,
+            MessageKind::ActivityInfoNotify,
+        ];
+        assert_eq!(kinds, expected);
     }
 }

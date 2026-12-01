@@ -487,19 +487,26 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
 
 /// Official `commonCloseContent`: once per schedule, then the info.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+    if mark_content_closed(world, player, activity) {
+        send_info(world, player, activity);
+    }
+}
+
+/// False when there is no record or its content was closed already.
+pub(crate) fn mark_content_closed(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
-        return;
+        return false;
     };
     let Some(record) = activities.records.get_mut(&activity) else {
-        return;
+        return false;
     };
     if record.content_closed {
         debug!("activity {activity:?}: content already closed this schedule");
-        return;
+        return false;
     }
 
     record.content_closed = true;
-    send_info(world, player, activity);
+    true
 }
 
 fn run_kind(
