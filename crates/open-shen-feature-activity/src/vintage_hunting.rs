@@ -14,6 +14,7 @@ use open_shen_types::{PointId, Retcode, UnixMillis};
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
+use crate::group_bundle::{self, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::proto::VintageDetailBin;
@@ -87,6 +88,28 @@ pub fn hunting_gallery_started(world: &mut World, player: Entity, stage_id: u32)
     };
 
     update_quest_content(world, player, activity, row.quest_trigger_id);
+}
+
+/// Official `tryUnregisterHuntingGroupBundle`: a gallery left by a logout keeps its bundles held.
+pub(crate) fn unregister_held_bundles(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let is_registered = group_bundle::reads(world).is_registered;
+
+    for row in data.activity().vintage_hunts.iter() {
+        for &bundle_id in &row.group_bundle_id_list {
+            if is_registered(world, player, bundle_id) {
+                let unregister = UnregisterGroupBundle {
+                    uid,
+                    bundle_id,
+                    force: true,
+                };
+                request(world, unregister);
+            }
+        }
+    }
 }
 
 /// Official `GalleryVintageHuntingStage*SettleEvent`: the notify's oneof and what it leaves out.
@@ -305,6 +328,40 @@ mod tests {
         let start = |stage_id| start_hunting(&harness.world, harness.player, stage_id);
         assert_eq!(start(HUNTING_LATE_STAGE), Err(Retcode::FAIL));
         assert_eq!(start(404), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_login_forces_out_every_held_hunting_bundle_and_a_relogin_keeps_them() {
+        let mut harness = Harness::open(VINTAGE);
+        let mut caught = harness.world.resource_mut::<Caught>();
+        caught.held.extend(HUNTING_BUNDLES);
+        caught.relogin = true;
+        caught.unregistered_bundles.clear();
+
+        harness.relog();
+        assert!(harness.caught().unregistered_bundles.is_empty());
+
+        harness.world.resource_mut::<Caught>().relogin = false;
+        harness.relog();
+
+        let forced = HUNTING_BUNDLES.map(|bundle_id| UnregisterGroupBundle {
+            uid: UID,
+            bundle_id,
+            force: true,
+        });
+        assert_eq!(harness.caught().unregistered_bundles, forced);
+    }
+
+    #[test]
+    fn a_login_leaves_a_hunting_bundle_nobody_holds() {
+        let mut harness = Harness::open(VINTAGE);
+        let mut caught = harness.world.resource_mut::<Caught>();
+        caught.held.insert(HUNTING_BUNDLES[1]);
+        caught.unregistered_bundles.clear();
+
+        harness.relog();
+
+        assert_eq!(harness.unregistered_bundles(), [HUNTING_BUNDLES[1]]);
     }
 
     #[test]

@@ -230,7 +230,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   watchers) and opening the next, and the detail.
   Photo objects, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop), `GroupBundleReads` (069's held and finished answers), the
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `GroupBundleReads` (069's held and finished answers, and the relogin read), the
   kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
@@ -472,7 +472,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
   point `HuntingStart` names), `hunting_gallery_started`, which counts the stage's
   `questTriggerId`, and `hunting_settled` (`HuntingSettled`, official's three stage settle
-  events: the hunting watchers, `SceneGalleryVintageHuntingSettleNotify`, the stage's record).
+  events: the hunting watchers, `SceneGalleryVintageHuntingSettleNotify`, the stage's record),
+  and `unregister_held_bundles`, the login's forced drop of every still-held hunting bundle.
   The transfer and the galleries are world-play's and the game seam's.
 - `src/vintage_market.rs`: The `VINTAGE` kind's market, cut to its bargains (official
   `VintageActivity`): a finished market bargain records its price, its parent quest's finish

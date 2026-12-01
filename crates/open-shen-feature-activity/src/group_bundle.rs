@@ -20,7 +20,7 @@ impl Intent for RegisterGroupBundle {}
 pub struct UnregisterGroupBundle {
     pub uid: Uid,
     pub bundle_id: u32,
-    /// The groups unload at once; only a Vintage hunting gallery's stop asks it.
+    /// The groups unload at once; only Vintage hunting's stop and login ask it.
     pub force: bool,
 }
 
@@ -32,6 +32,8 @@ pub struct GroupBundleReads {
     pub is_registered: fn(&World, Entity, u32) -> bool,
     /// Official `isGroupBundleFinish`: the activity id, then the bundle id.
     pub is_finished: fn(&World, Entity, u32, u32) -> bool,
+    /// Official `Player::isRelogin`: a held player taken back, its bundles still current.
+    pub is_relogin: fn(&World, Entity) -> bool,
 }
 
 impl Default for GroupBundleReads {
@@ -39,6 +41,7 @@ impl Default for GroupBundleReads {
         Self {
             is_registered: |_, _, _| false,
             is_finished: |_, _, _, _| false,
+            is_relogin: |_, _| false,
         }
     }
 }

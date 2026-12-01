@@ -302,6 +302,8 @@ pub(crate) const HUNTING_STAGE: u32 = 1;
 pub(crate) const HUNTING_LATE_STAGE: u32 = 2;
 pub(crate) const HUNTING_GALLERY: u32 = 27_001;
 pub(crate) const HUNTING_POINT: PointId = PointId(75_028);
+/// The first and boss hunting stages' bundles, as the 7.2 rows list them.
+pub(crate) const HUNTING_BUNDLES: [u32; 2] = [20_160_101, 20_160_106];
 /// The first hunting stage's quest trigger.
 pub(crate) const HUNTING_TRIGGER: u32 = 101;
 /// The boss hunting stage, from day 5.
@@ -1951,6 +1953,7 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
     vec![
         VintageHuntingRow {
             watcher_ids: vec![HUNTING_SCORE_WATCHER, 12_016_007],
+            group_bundle_id_list: vec![HUNTING_BUNDLES[0]],
             ..stage(
                 HUNTING_STAGE,
                 HUNTING_GALLERY,
@@ -1962,6 +1965,7 @@ fn vintage_hunts() -> Vec<VintageHuntingRow> {
         stage(HUNTING_LATE_STAGE, 27_002, PointId(81_020), 102, 4),
         VintageHuntingRow {
             watcher_ids: vec![HUNTING_BOSS_WATCHER, HUNTING_WEAK_WATCHER],
+            group_bundle_id_list: vec![HUNTING_BUNDLES[1]],
             ..stage(HUNTING_BOSS_STAGE, 27_003, PointId(81_021), 103, 5)
         },
     ]
@@ -3252,6 +3256,7 @@ pub(crate) struct Caught {
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
+    pub relogin: bool,
     /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
     pub finished_plays: BTreeSet<u32>,
     pub finished_searches: BTreeSet<(u32, u32)>,
@@ -3264,6 +3269,7 @@ fn group_bundle_reads() -> GroupBundleReads {
             let finished = &world.resource::<Caught>().finished;
             finished.contains(&(activity_id, bundle_id))
         },
+        is_relogin: |world, _| world.resource::<Caught>().relogin,
     }
 }
 

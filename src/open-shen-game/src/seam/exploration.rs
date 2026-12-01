@@ -666,6 +666,7 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
     open_shen_feature_activity::group_bundle::GroupBundleReads {
         is_registered: group_link::is_registered,
         is_finished: group_link::is_finished,
+        is_relogin,
     }
 }
 

@@ -28,7 +28,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::VintageDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
-use crate::{vintage_booth, vintage_camp, vintage_hunting, vintage_market};
+use crate::{group_bundle, vintage_booth, vintage_camp, vintage_hunting, vintage_market};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
@@ -116,6 +116,9 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
                 register(world, player, group);
             }
         }
+    }
+    if !(group_bundle::reads(world).is_relogin)(world, player) {
+        vintage_hunting::unregister_held_bundles(world, player);
     }
     open_due_stages(world, player, activity);
     vintage_camp::open_due_camps(world, player, activity);
