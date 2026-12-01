@@ -6114,9 +6114,10 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
 ```
 
 - A row needs both a group and an avatar. Fleur fair's rows (2003) name no avatar and are drawn
-  by index in its multistage play (051), the dragonspine's (3001) a weapon; official's MP play
-  join skips a row without an avatar the same way. No intent goes out for an activity without
-  such rows.
+  by index in its multistage play (051). The dragonspine's (3001) name a weapon and feed
+  official's guid filter (`addGuidFilterAbilityGroup`, for the weapon's holders), not built;
+  official's MP play join skips a row without an avatar the same way. No intent goes out for an
+  activity without such rows.
 - `open_activity` attaches after the kind's `on_start`; each login hook pass (`on_login`, and
   `refresh_all` for a login before the first calendar) attaches before the kind's `on_login`, as
   official `onLogin` calls `initAbilityGroup` first; `settle_activity` and the drop of an open
@@ -6130,8 +6131,9 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
   or `detach_avatar_ability_groups` on the uid's player.
 - Data: the 7.2 rows of activity 2001 carry `avatarId` but not the server column `abilityGroup`
   (official 3.4: `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on rows 1 to 9); the pack's
-  `AbilityGroup_Activity_Aster.json` defines the group. Until the pack carries the column no
-  intent goes out for Aster (`079#activity-ability-group-names`).
+  `AbilityGroup_Activity_Aster.json` defines the group. The next pack seeds the official 3.4
+  names, like the other stripped 7.2 columns; until then no intent goes out for Aster. A later
+  activity's names are server data (`079#activity-ability-group-names`).
 - Tests (`ability_group.rs`): an activity's start attaches its named rows' groups, skipping
   rows without a group or an avatar; a login attaches them again for an opening record; a settle
   detaches them; a record dropped for a newer schedule detaches them; an activity without rows
@@ -8222,5 +8224,5 @@ most need an operator calendar entry, set through admin:
   activity ability groups for every kind, as "Activity ability groups" says, over 044's new avatar
   filter (CMB-167); `ActivityAbilityGroupRow` reads `avatarId`, and the game seam executes the
   intent. Each test failed on `todo!()` first. Aster's rows lack the server column until the next
-  pack (`079#activity-ability-group-names`), and Aster's content close gate at login is left to
-  `aster.rs`. In-game check under FEA-369, not run.
+  pack seeds it from official 3.4, and Aster's content close gate at login is left to `aster.rs`.
+  In-game check under FEA-369, not run.

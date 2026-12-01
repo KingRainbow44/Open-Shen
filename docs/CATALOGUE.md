@@ -11445,7 +11445,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - partial: built for every kind / Aster's login does not yet skip the add once its own content closed (official `is_content_closed_`, a gate in `aster.rs`)
   - see also: CMB-167
   - [ ] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog with the gate trace on; `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
-    - blocked: server data (079 "Activity ability group names")
+    - blocked: prerequisite (the pack's `abilityGroup` on activity 2001's `ActivityAbilityGroupExcelConfigData` rows)
 
 ### 10.20 Sign-in, bonus and operation activities
 Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 062, 018. Milestone: M8 (last).
