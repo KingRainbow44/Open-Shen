@@ -5045,15 +5045,14 @@ class cut to its stubbed request and the state that request reads; the rows leav
   `ACTIVITY_CLOSE` (the reply then echoes no id); no reward row, fewer taken shells than its
   `shellCount`, or a reward taken is `FAIL`; then `check_grant` of the row's reward
   (`ECHO_SHELL_REWARD`, limit 1602), grant, record, info. `take_shell` (official `addVoice`,
-  for the shell gadget, not built): no row is `FAIL`, a taken shell is `Ok` with nothing done,
+  for the shell gadget, part 7): no row is `FAIL`, a taken shell is `Ok` with nothing done,
   else it is recorded, counted in its summer time dungeon when the player is in one, and
   `EchoShellUpdateNotify` (403) goes out, then the info. `on_chest_opened` and
   `on_dungeon_finished` (official `onChestOpenEvent`, `onFinishDungeonEvent`): a chest in a
   summer time dungeon row, and a pass of a dungeon some shell names (`relatedDungeonID`), are
   recorded and the info sent. The detail lists every summer time dungeon row (7.2 scrambles its
   counts: `GDLGGMDMIOO` the chests, `NNDJLCLCJPD` the shells, read against official 3.4's
-  table). Not wired: the game seam does not yet call the three entry points (no shell gadget,
-  chest or dungeon hook). Not
+  table). The game seam calls the three entry points under "Stubbed kinds, part 7". Not
   built: official `initEventObserver`'s `ClimateMeterFullEvent` half (`onClimateMeterFullEvent`:
   `triggerHeroCourseTransfer`, `triggerSeaMistSurroundTransfer`).
 - Spice (`NEW_ACTIVITY_SPICE`, 2602; 5066 and 5125): `SpiceDetailBin` keeps the open stages,
@@ -5857,6 +5856,49 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
   handles nowhere (no handler, no activity logic) and no reference builds; their rows stay in
   `stubs.rs`. `SumoSwitchTeamReq` stays as part 4 says. Official `openMinigame` adding the
   minigame row's `watcherIdList` is not built (FEA-279).
+
+### Stubbed kinds, part 7 (agent, FEA-285, build-first sprint)
+
+The world hooks parts 1, 2 and 4 left out, read against official 3.4 `EchoShellComp`,
+`EchoShellActivity::onChestOpenEvent` and `onFinishDungeonEvent`.
+
+```rust
+// resources excel/echo_shell.rs
+pub enum EchoShellType { SpecialEcho = 1, NormalImage = 2, SpecialImage = 3,
+    NormalInteract = 4, NormalEcho = 0 }                  // a row without one is NormalEcho
+pub struct EchoShellRow { .., pub echo_shell_type: EchoShellType, pub reminder_list: Vec<u32> }
+// world-gadget echo_shell.rs
+#[derive(Component)] pub struct EchoShell { pub voice_id: u32 }  // the script's first argument
+pub enum ShellAct { Picked, Played { shell_type: u32, reminder: u32 } }
+// InteractKind::EchoShell (INTERACT_TYPE_ECHO_SHELL), InteractEffect::EchoShell(ShellAct)
+// feature-activity echo_shell.rs
+pub struct ShellInteract { pub shell_type: EchoShellType, pub reminder: u32 }
+pub fn check_shell_interact(world: &World, player: Entity) -> Result<(), Retcode>;
+pub fn interact_shell(world: &mut World, player: Entity, shell_id: u32,
+    dungeon: Option<DungeonId>) -> Result<ShellInteract, Retcode>;
+```
+
+- Tests: the row reads, the gadget's shell id, its owner check and both acts, and the
+  activity's interact are unit tests; the seam's routing is an in-game check.
+- Echo shell gadget: an `EchoShell` gadget (excel type 56) without an interact row carries
+  `EchoShell` with the script's first argument (official `modifyGadgetParamByArgs`, 0 without
+  one) and shows it as `SceneGadgetInfo.shell_info`. `GadgetInteractReq` on it answers
+  `INTERACT_TYPE_ECHO_SHELL`: past the interactable check (802), a guest is refused with -1
+  (official: only the scene's owner), then the seam asks the activity on both ops (no opening
+  echo shell is 860). On a Finish a gadget outside a group is -1, then `interact_shell`: no
+  shell row is -1, no opening echo shell 860, a shell of any type but `NORMAL_INTERACT` is taken
+  (`take_shell`, official `addVoice`, counted in the player's summer time dungeon). A
+  `NORMAL_ECHO` shell then dies out of its group (`ANY_GADGET_DIE`, dead, `VISION_DIE`); any
+  other type raises `EVENT_ECHO_SHELL_INTERACT` on its group with the gadget's config id, the
+  type, the row's first reminder (0 without one) and the player's uid, and stays. Official
+  raises one more group event after a `NORMAL_ECHO` death whose type the 3.4 binary does not
+  name; it is not raised until that type is recovered.
+- Chests and passes: world-gadget's `ChestOpened` reaches the world owner's `on_chest_opened`
+  with the opener's current dungeon (official `ChestOpenEvent` to the scene's own player, its
+  `dungeon_id` from the chest's dungeon scene; a chest outside a dungeon counts nothing), and a
+  won `DungeonSettled` reaches each settled player's `on_dungeon_finished` (official
+  `FinishDungeonEvent` of a win).
+- Not built: the stat logs (log output) and the climate meter half (part 1).
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 

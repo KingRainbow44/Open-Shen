@@ -12562,7 +12562,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: part 3: feature-activity (`coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`), resources, world-play (`prepare_for`), game (seam `coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`, `arena_challenge.rs`); part 4: feature-activity (`bartender.rs`, `aster.rs`, `buoyant_combat.rs`, `electrohercules.rs`), resources (`excel/bartender.rs`, `excel/aster.rs`), world-play (`gallery/buoyant_combat.rs`, `gallery/electrohercules.rs`), player-watcher, game (seam `aster.rs`, `buoyant_combat.rs`, `electrohercules.rs`); part 6: world-gadget (`reward.rs`), world-play (`gallery/buoyant_combat.rs`), game (seam `aster.rs`), feature-activity (`aster.rs`, `bartender.rs`, `cond_exec.rs`), resources (`excel/aster.rs`, `excel/bartender.rs`), player-core (`item`), player-watcher, types; part 5: feature-activity (`effigy.rs`, `effigy_v2.rs`, `fleur_fair.rs`, `lantern_rite.rs`, `group_bundle.rs`, `blessing.rs`), resources (`excel/effigy.rs`, `excel/fleur_fair.rs`), player-watcher, world-scene (`TransferReason::Gallery`), game (seam `fleur_fair.rs`, `exploration.rs`)
   - [ ] **In-game:** with a calendar entry for activity 5003, open the salesman page and take a reward; the gate trace shows `SalesmanTakeRewardReq` (23930) answered by `SalesmanTakeRewardRsp` (28712) with retcode 0.
   - [ ] **In-game:** with a calendar entry for activity 5033, take four echo shells and claim reward 10 on the event page; `EchoShellTakeRewardRsp` answers retcode 0, reward 3049001 is granted and the next `ActivityInfoNotify` lists 10 in `taken_reward_list`.
-    - blocked: client recovery (`EchoShellTakeRewardReq` has no 7.2 command id; the shell gadget half is not built)
+    - blocked: client recovery (`EchoShellTakeRewardReq` has no 7.2 command id)
+  - [ ] **In-game:** with a calendar entry for activity 5084, interact with the conch of group
+    199001075 in scene 9 (config 75001, shell 43); `GadgetInteractRsp` answers interact type
+    `INTERACT_TYPE_ECHO_SHELL` with retcode 0, `EchoShellUpdateNotify` carries shell 43, the conch
+    stays and its group plays reminder 1111279, and the next `ActivityInfoNotify` for 5084 lists
+    43 in `shell_list`. Without the calendar entry the interact answers 860.
+  - [ ] **In-game:** with a calendar entry for activity 5084, enter dungeon 1139 (scene 20134) and
+    interact with the conch of group 220134050 (shell 33); the next `ActivityInfoNotify` for 5084
+    shows dungeon 1139 with `taken_shell_count` 1. Open a chest there; its `taken_chest_count`
+    rises by one. Win the dungeon; `pass_dungeon_list` lists 1139.
   - [ ] **In-game:** with a calendar entry for activity 5125 begun after yesterday's 04:00 reset and before today's, log in and open the spice page; `ActivityInfoNotify` for 5125 carries `spice_info` with stages 1 and 2 open. Make stage 1's spice with its three materials held; the materials leave the bag and spice 141115 arrives.
     - blocked: prerequisite (PRO-181: the 7.2 client lacks `SpiceActivityFinishMakeSpiceReq`), server data (079 "Spice stage opens": 5125's stage conds)
   - [ ] **In-game:** with a calendar entry for activity 5062, cancel a bartender order in the bar; `BartenderCancelOrderRsp` answers retcode 0 with the order's quest.
