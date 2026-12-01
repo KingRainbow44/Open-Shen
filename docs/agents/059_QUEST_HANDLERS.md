@@ -3473,3 +3473,20 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   ticked, as the game seam raises it on each roguelike level entry of 062's runs (FEA-283) and
   the pack carries `Server/RoguelikeDungeonWeight.json`. QST-286's in-game check now waits
   only on the 7.2 fields of `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, client recovery).
+- [12-01-2026] (01:34:32) QST-81 on `fix/game-quest-destroy-npc-parent`: the 7.2 client sends
+  `QuestDestroyNpcReq` with no `parent_quest_id` (NPC 1645, in the Mondstadt dialogue where
+  Paimon says Timaeus isn't here today) and shows an "unknown error -1-4302" popup on each -1.
+  - The mapping is right: the maintainer-supplied 7.2 version dump's request has two fields, 3
+    and 9; 1645 arrives at 3 and is an `NpcExcelConfigData` row, so 9 is the parent and the
+    request truly names none.
+  - Official 3.4 `onQuestDestroyNpcReq` looks up `findNpcEntity(npc_id, parent_quest_id)` with
+    the parent as given, 0 included, and answers -1 on a miss; its map holds only the non-group
+    NPCs `createEntityFromClient` made. The 7.2 client destroys NPCs it never asked the server to
+    create, so official 3.4 gives no answer that avoids the popup.
+  - Agent pick, a documented guess: a miss with no parent answers `SUCC` (`miss_retcode`); a miss
+    under a parent keeps official's -1, so Paimon's 1005 requests answer as before. Unit test
+    `a_parentless_miss_succeeds_and_a_miss_under_a_parent_still_fails`, seen failing on a
+    `todo!()` stub first.
+  - Client recovery: whether the 7.2 client wants retcode 0 for every NPC it destroys, Paimon's
+    included. QST-81's Paimon check is unticked (its code changed) and the new popup check
+    carries that blocker.
