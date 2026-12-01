@@ -435,21 +435,14 @@ fn console_arg(args: &[String]) -> Result<TrainingAction, String> {
 /// Official `FungusFighterTrainingSelectFungusReq`, then `EVENT_TRAINING_FUNGUS_SELECT_DONE`.
 fn select(world: &mut World, player: Entity, fight: &[u32], backup: &[u32]) -> Result<(), Retcode> {
     let (scene, dungeon_id) = training_scene(world, player).ok_or(Retcode::FAIL)?;
+    let group = control_group(world, scene, dungeon_id).ok_or(Retcode::FAIL)?;
     let mut spawn = |world: &mut World, wanted: &FungusSpawn| spawn_fungus(world, scene, wanted);
     let picked =
         fungus_training::select_fungus(world, player, dungeon_id, fight, backup, &mut spawn)?;
-    let Some(gallery_id) = picked else {
+    if picked.is_none() {
         return Ok(());
-    };
+    }
 
-    let data = world.resource::<GameData>().0.clone();
-    let control = data
-        .dungeon()
-        .galleries
-        .get(gallery_id)
-        .map(|row| row.control_group_id);
-    let group = control.and_then(|control| find_group(world, scene, control));
-    let group = group.ok_or(Retcode::FAIL)?;
     let event = GroupEvent::new(
         EventType::TrainingFungusSelectDone,
         GroupTarget::Group(group),
@@ -457,6 +450,15 @@ fn select(world: &mut World, player: Entity, fight: &[u32], backup: &[u32]) -> R
     );
     raise(world, event);
     Ok(())
+}
+
+/// The training gallery's control group, looked up first so a missing one spawns no fungus.
+fn control_group(world: &World, scene: Entity, dungeon_id: DungeonId) -> Option<Entity> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().fungus.training_dungeons.get(dungeon_id)?;
+    let gallery = data.dungeon().galleries.get(row.gallery_id)?;
+
+    find_group(world, scene, gallery.control_group_id)
 }
 
 /// Official `FungusFighterUseBackupFungusReq`.
