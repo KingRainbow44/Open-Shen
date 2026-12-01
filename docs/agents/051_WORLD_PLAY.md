@@ -322,9 +322,12 @@ pub fn end(world: &mut World, play: Entity);
   raises `MultistageStageStart`, schedules the stage timer.
 - Stage timer or `end_stage`: `MultistagePlayStageEndNotify`, raise `MultistageStageEnd {
   success }`.
-- `MultistagePlayFinishStageReq { group_id, play_index }`: play not found
-  `MULTISTAGE_PLAY_NOT_FOUND`, player not in scene `MULTISTAGE_PLAY_PLAYER_NOT_IN_SCENE`; else
-  `end_stage(true)`, then the Rsp.
+- `MultistagePlayFinishStageReq { group_id, play_index }` (official
+  `SceneMultistagePlay::onFinishStageReq`, which no kind overrides): player not in a scene
+  `MULTISTAGE_PLAY_PLAYER_NOT_IN_SCENE` (9501), play not found `MULTISTAGE_PLAY_NOT_FOUND` (9502),
+  no group `FAIL`; else `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` on the play's group with
+  `param1` the play index, `param2` the raw stage type, `uid` the sender and `source_name` the
+  stage's name. The stage keeps running: the group's trigger ends it if it wants to.
 - `end`: `MultistagePlayEndNotify`, emit `MultistageEnded { scene, group, play_index, kind,
   players }` (050 `PassInput::MultistageEnded`, 062 rewards); the settle detail notify
   (`MultistagePlaySettleNotify`) is composed by 062 for kinds that have one, because its contents
@@ -703,9 +706,8 @@ pub fn add_uid_value(world: &mut World, play: Entity, uid: Uid, key: &str, delta
   never stored. `set_uid_value` always succeeds, `uid_value` is 0 for an unknown uid or key,
   `add_uid_value` is refused unless the uid and key were set before.
 - The scene's despawning hook takes its plays with no events, as galleries.
-- Not built: `MultistagePlayFinishStageReq` (no 7.2 group listens for
-  `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` from a char amusement play), the GM press mode
-  and every other kind. Official `onGroupRemove` is under "M8 sweep fixes".
+- Not built: the GM press mode and every other kind. `MultistagePlayFinishStageReq` is built
+  under "Packets". Official `onGroupRemove` is under "M8 sweep fixes".
 
 ```rust
 // multistage/char_amusement.rs
@@ -2320,7 +2322,8 @@ player's current scene.
 
 Handled: `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` (the running galleries of the
 player's scene that hold the player); 7.2 sends them on 29535 and 346 (009).
-`BackRebornGalleryReq` (base 1878, 7.2 2858) is handled as a notify, its reply having no command; `MultistagePlayFinishStageReq` and the kinds' own
+`BackRebornGalleryReq` (base 1878, 7.2 2858) is handled as a notify, its reply having no command. `MultistagePlayFinishStageReq` (7.2 4366, answered on 2817) raises
+the group's end stage request event, as designed under the multistage base; the kinds' own
 requests come with their tasks.
 
 Sent: `GalleryPreStartNotify`, `GalleryStartNotify`, `GalleryStopNotify`,
@@ -2890,3 +2893,10 @@ None.
   is a function only (neither has a 7.2 command id, the second none in the base schema either);
   built on the assumed answer of q368. Tests seen failing on `todo!()` first. In-game checks
   under WLD-388, not run.
+- [12-01-2026] `MultistagePlayFinishStageReq` on `feat/world-play-multistage-finish-foundation`,
+  against official 3.4 `MechanicusHandler::onMultistagePlayFinishStageReq` and
+  `SceneMultistagePlay::onFinishStageReq`: the group's `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ`
+  instead of the design's `end_stage(true)`, which official never calls here. Tests
+  `a_finish_stage_request_raises_the_end_stage_req_event_and_keeps_the_stage` and
+  `a_finish_stage_request_for_no_play_answers_not_found` seen failing on `todo!()` first. In-game
+  check under WLD-345, not run.

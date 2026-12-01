@@ -6171,7 +6171,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   `MultistagePlayStageEndNotify` and `MultistagePlayEndNotify`, and keeps play and uid values
   (`SetSceneMultiStagePlayValue`, `SetSceneMultiStagePlayValues`, `SetSceneMultiStagePlayUidValue`,
   `AddSceneMultiStagePlayUidValue`, `GetSceneMultiStagePlayUidValue`); a removed group drops its
-  plays at once.
+  plays at once. A client's `MultistagePlayFinishStageReq` (7.2 4366, answered on 2817) raises
+  `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` on the play's group (the stage's name and type, the
+  sender's uid) and leaves the stage to the group, answering 9501 off a scene and 9502 for no play.
   - unit-tested: world-play `init_refuses_no_uid_a_taken_key_and_a_type_not_built`,
     `a_stage_start_notifies_the_scene_and_raises_the_group_event`,
     `the_stage_timer_ends_the_stage_as_a_success_once`,
@@ -6183,7 +6185,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `init_scene_multistage_play_needs_uids_a_free_key_and_a_built_type`,
     `stage_calls_reach_the_frames_play_and_its_group_events`,
     `a_preview_stage_needs_its_index_in_the_table`, `play_values_are_refused_without_a_kind_setter`,
-    `uid_values_are_set_read_and_added_by_group_id`
+    `uid_values_are_set_read_and_added_by_group_id`; world-play
+    `a_finish_stage_request_raises_the_end_stage_req_event_and_keeps_the_stage`,
+    `a_finish_stage_request_for_no_play_answers_not_found`
+  - [ ] **In-game:** in a multistage play whose group listens for
+    `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ`, finish a stage from the client; the gate trace
+    shows `MultistagePlayFinishStageReq` (4366) answered by `MultistagePlayFinishStageRsp` (2817)
+    with retcode 0, and the group's trigger moves the play on.
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5099001 5099 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
     then in chat `actdungeon amusement 1`; in dungeon 5311 (scene 51008) group 251008007 inits play

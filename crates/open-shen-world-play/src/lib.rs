@@ -71,6 +71,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_get_all);
     r.on_request(handlers::on_interrupt);
     r.on_request(multistage::chess::on_pick_card_req);
+    r.on_request(multistage::on_finish_stage_req);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

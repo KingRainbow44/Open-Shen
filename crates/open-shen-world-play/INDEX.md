@@ -200,7 +200,8 @@ seek, Irodori chess and mechanicus kinds.
   `param2`, the end's raised after the kind moved on) and the despawning hook; official
   `onGroupRemove` (`PlayGroup` on the group entity: its despawn drops the group's plays at once,
   raising and sending nothing), `take_ended` (the dungeon settle takes the play a kind kept on
-  its scene at its end); custom: a dropped hide and seek one sends `HideAndSeekEnded`, where
+  its scene at its end), `MultistagePlayFinishStageReq` (the group's end stage request event,
+  9501 and 9502 refusals); custom: a dropped hide and seek one sends `HideAndSeekEnded`, where
   official only clears it.
 - `src/scene_play.rs`: Official `BaseScenePlayBattle`, reduced: `ScenePlayBattles` on the owner's
   main world scene by play id (a cleared battle stays at `None`), `BattleKind`, `BattleState`,
