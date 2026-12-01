@@ -123,6 +123,9 @@ pub fn resume_stage(
     if world.get::<InRoguelikeLevel>(player).is_some() {
         return Err(Retcode::FAIL);
     }
+    if detail.open_stages.binary_search(&stage_id).is_err() {
+        return Err(Retcode::FAIL);
+    }
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().roguelike.stages.get(stage_id);
     let stage = detail.stages.iter().find(|bin| bin.stage_id == stage_id);
@@ -989,6 +992,20 @@ mod tests {
         write_detail(&mut harness.world, player, activity, &detail);
         let closed = resume_one(&mut harness);
         assert_eq!(closed, Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED));
+    }
+
+    #[test]
+    fn a_stage_no_longer_open_cannot_resume() {
+        let (mut harness, guids) = harness();
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        settle(&mut harness, &run, LevelEnd::Left);
+        let player = harness.player;
+        let (activity, mut detail) = roguelike_detail(&harness.world, player).unwrap();
+        detail.open_stages.retain(|&stage_id| stage_id != 1);
+        write_detail(&mut harness.world, player, activity, &detail);
+
+        assert_eq!(resume_one(&mut harness), Err(Retcode::FAIL));
     }
 
     #[test]
