@@ -28,6 +28,7 @@ pub mod npc;
 pub mod persist;
 pub mod platform;
 pub mod play;
+pub mod projector;
 pub mod proto;
 pub mod reward;
 pub mod reward_point;
@@ -128,6 +129,7 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc),
         );
     });
+    r.on_request(projector::on_projector_option);
     r.on_request(worktop::select_option);
     r.on_notify(client::on_create);
     r.on_notify(client::on_destroy);
@@ -255,6 +257,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<blossom_chest::PendingBlossomChests>();
     world.init_resource::<reward_point::RewardPoints>();
     world.init_resource::<gather::GatherConfig>();
+    world.init_resource::<projector::ProjectorRules>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
     world.init_resource::<monster::death::MonsterDieHooks>();

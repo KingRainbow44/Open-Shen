@@ -321,6 +321,8 @@ monster weapons and the monster death pipeline.
   `add_progress` (`GadgetPlayStageChanged`, `GadgetPlayDataNotify`, a win at the last stage),
   `stop` and the leaving hook (`GadgetPlayStopNotify`), uid values, `notify_uid_op`, and the
   `EVENT_GADGET_PLAY_START`, `_START_CD` and `_STOP` group events.
+- `src/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's screen
+  to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/reward.rs`: `CONDENSED_ROLLS`, `MAX_CLAIM_TIMES` and `claim_times` (the 7.2 multiple
   claim: one by default, two only with original resin, else 830), shared with 050's statue.
