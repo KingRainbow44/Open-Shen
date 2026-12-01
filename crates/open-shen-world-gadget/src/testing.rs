@@ -252,6 +252,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::interact::EnvAnimalCaught>);
         r.on_event(record::<crate::reward::GeneralRewardTaken>);
+        r.on_event(record::<crate::reward::GeneralRewardDestroyed>);
         r.on_event(record::<crate::view::SceneryViewed>);
         r.on_event(record::<crate::monster::death::MonsterDied>);
         r.on_event(record::<crate::monster::death::BossKilledByHate>);

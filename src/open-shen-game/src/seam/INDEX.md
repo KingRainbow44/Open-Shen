@@ -69,7 +69,8 @@ and info hooks, and the moderation callout.
 - `aster.rs`: With world-play and feature-activity, `SelectAsterMidDifficultyReq` (official
   `onSelectAsterMidDifficultyReq`: the own world, the schedule's Aster, the open mid, the gadget
   in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with the monster level), an
-  energy charge seal's end to the world owner's Aster battle, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
+  energy charge seal's end to the world owner's Aster battle, a general reward's destroy to the
+  world owner's Aster camp finish, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
   world with each camp group's position.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
   `http_client` (no redirects), the JSON audit body, `post`, `submit`, `born_action`, `PostFailure`,

@@ -5448,3 +5448,43 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
   player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
+
+### Aster ability groups
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; feature-activity `aster.rs`),
+  `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`).
+- **Missing:** `ActivityAbilityGroupExcelConfigData`'s `abilityGroup` on activity 2001's rows,
+  indexes 1 to 9 (avatars 10000031, 10000033, 10000006, 10000036, 10000024, 10000027,
+  10000034, 10000023 and 10000041). Official 3.4 names
+  `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on each; the 7.2 rows carry only the
+  activity, index, avatar and name. Without the column the Aster kind has no group to give its
+  avatars at the start and login (official `initAbilityGroup`) nor to take back at the settle
+  (`clearAbilityGroup`), so it builds none. The group itself is defined in the pack's
+  `BinOutput/AbilityGroup/AbilityGroup_Activity_Aster.json`.
+- **Why server-side:** official `AsterActivity::initAbilityGroup` reads the rule's `ability_group`
+  from the server's config (hk4e-sources) and adds it through
+  `addAvatarFilterAbilityGroup([avatar_id], [group])`; the client hears only the abilities.
+- **Packets:** `AbilityChangeNotify` (down, 3232) for each of the nine avatars on the first login
+  with the Aster activity open, and again when its settle takes them back.
+- **Derivation:** the embryos each listed avatar gains are the group's target abilities; the
+  name is the one group the pack defines with them. One login with the activity open.
+- **Recoverable:** full, the official 3.4 value being the same name on all nine rows.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+
+### Aster mission rewards
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; feature-activity `aster.rs`).
+- **Missing:** the item lines of the first two slots of rewards 3000001 to 3000015, the Aster
+  mission watchers' rewards, empty in the 7.2 rows ahead of their Primogems and Mora. No reward
+  the Aster watchers pay carries Aster credit (109) or token (110), so the shop's currency has
+  no source but a GM grant.
+- **Why server-side:** official grants a watcher reward from the server's reward config
+  (hk4e-sources); the 7.2 client's rows keep only the lines it shows.
+- **Packets:** `ActivityTakeWatcherRewardRsp` (down) for an Aster mission watcher, with the
+  activity info's `aster_info.aster_credit` and `aster_token` (`GetActivityInfoRsp`, down)
+  before and after it.
+- **Derivation:** the credit and token rise across one take are that reward's 109 and 110
+  lines.
+- **Recoverable:** only while an Aster activity runs; a recording of one take per reward
+  settles it.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).

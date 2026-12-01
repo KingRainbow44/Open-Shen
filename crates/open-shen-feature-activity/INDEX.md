@@ -55,19 +55,21 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
-- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its little stages, credit,
-  token and special reward): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login
-  catch-up, `AsterDetailBin`, the mid NPC talk's camp refresh and its groups,
+- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its ability groups):
+  `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login catch-up, `AsterDetailBin`, the
+  little stages and their timer, the phase watchers, credit and token (`check_currency`,
+  `check_spend`, `spend`), `take_special_reward`, the mid NPC talk's camp refresh and its groups,
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
   `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its levels):
-  the material, story, level and develop module unlock execs in `BartenderDetailBin`, the story
-  tasks a parent quest finishes, the default and quest formula unlocks,
-  `FINISH_BARTENDER_LEVEL`, the detail, and the
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its room scene
+  lock): the material, story, level and develop module unlock execs in `BartenderDetailBin`, the
+  story tasks a parent quest finishes, the default and quest formula unlocks,
+  `FINISH_BARTENDER_LEVEL`, the level runtime in memory (`start_level`, `cancel_level`,
+  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each

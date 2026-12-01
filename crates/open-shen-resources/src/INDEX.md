@@ -200,9 +200,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the weapon and its upgrade exp ratio); a weapon upgrade row without both fails the load.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
-- `excel/aster.rs`: 062's `AsterTables` (mid refreshes and their camps, each camp's group and
-  battle groups, the preview's stay time, the stages as phases), `camp_of_group` and
-  `phase_open_day`.
+- `excel/aster.rs`: 062's `AsterTables` (little stages and missions, mid refreshes and their
+  camps, each camp's group and battle groups, the preview's stay time, special reward and its
+  watchers, the stages as phases), `camp_of_group`, `phase_open_day`, the little stage chain,
+  the stage and phase watchers, and `activity_watchers` (the missions of an activity's phases).
 - `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
   (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
   level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
@@ -213,7 +214,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/bartender.rs`: 062's `BartenderTables` (basic material counts, affixes, formulas,
-  orders, story tasks and their quest orders, the material ids) and official's rewritten maps,
+  orders with their scores, story tasks and their quest orders, the material ids, the challenge
+  levels) and official's rewritten maps,
   built on first use: `formula_of` a mix, `default_fail_formula`, `meet_order`.
 - `excel/bounce_conjuring.rs`: 062's `BounceConjuringTables` (chapter rows with their gallery,
   `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.

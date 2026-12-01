@@ -5266,6 +5266,17 @@ fn the_real_pack_aster_mid_tables_match_the_7_2_data() {
     assert_eq!(aster.camp_of_group(302_001_058), Some(1011));
     assert_eq!(aster.phase_open_day(2001, 2), 3);
     assert_eq!(aster.previews.get(2001).unwrap().activity_stay_time, 14);
+    let preview = aster.previews.get(2001).unwrap();
+    assert_eq!(preview.special_reward_id, 3_000_000);
+    assert_eq!(preview.watcher_list, [1_200_130, 1_200_131, 1_200_132]);
+    assert_eq!(aster.first_little_stage(), Some(1));
+    assert_eq!(aster.next_little_stage(1), 2);
+    assert!(aster.is_last_little_stage(2));
+    assert_eq!(
+        aster.little_stage_watchers(1),
+        [1_200_101, 1_200_102, 1_200_103]
+    );
+    assert_eq!(aster.phase_watchers(2).len(), 6);
 }
 
 #[test]

@@ -33,6 +33,11 @@ message AsterDetailBin
   field 6 mid_collect_count uint32 implicit
   field 7 is_large_open bool implicit
   field 8 is_content_closed bool implicit
+  field 9 little_stage_id uint32 implicit
+  field 10 little_stage_state int32 implicit
+  field 11 credit uint32 implicit
+  field 12 token uint32 implicit
+  field 13 is_special_reward_taken bool implicit
 message BartenderDetailBin
   field 1 unlocked_materials uint32 repeated
   field 2 unlocked_formulas uint32 repeated

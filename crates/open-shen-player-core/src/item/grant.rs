@@ -239,6 +239,9 @@ pub fn check_grant(
                 | AppliedVirtual::VintageCoinB
                 | AppliedVirtual::VintageCoinC,
             )) => check_vintage_coins(world, player, item, count)?,
+            Some(ItemClass::Applied(AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken)) => {
+                check_aster_currency(world, player, item, count)?;
+            }
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
                 if held.saturating_add(count) > stack_limit(&data, item) {
@@ -301,6 +304,23 @@ fn check_vintage_coins(
 ) -> Result<(), Retcode> {
     let check = world.get_resource::<VintageCoinCheck>();
     check.map_or(Ok(()), |check| (check.0)(world, player, item, count))
+}
+
+/// Official `checkAddVirtualItem`'s items 109 and 110 check; feature-activity installs it.
+#[derive(Resource, Clone, Copy)]
+pub struct AsterCurrencyCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
+
+/// Refuses while no feature installed a check, as official with no Aster opening.
+fn check_aster_currency(
+    world: &World,
+    player: Entity,
+    item: ItemId,
+    count: u32,
+) -> Result<(), Retcode> {
+    let check = world
+        .get_resource::<AsterCurrencyCheck>()
+        .ok_or(Retcode::ACTIVITY_CLOSE)?;
+    (check.0)(world, player, item, count)
 }
 
 /// Pieces asked for per equipment store; official sums them saturating into the store count.
@@ -689,6 +709,8 @@ fn apply(
         | AppliedVirtual::VintageCoinA
         | AppliedVirtual::VintageCoinB
         | AppliedVirtual::VintageCoinC
+        | AppliedVirtual::AsterCredit
+        | AppliedVirtual::AsterToken
         | AppliedVirtual::CityReputationExp(_) => {
             report.obtained.push(ObtainedItem {
                 item_id: item,
@@ -1541,6 +1563,29 @@ mod tests {
         assert_eq!(strict(&mut harness, &batch(5)), Ok(()));
         assert_eq!(reward(&mut harness, &batch(6)), GrantOrMail::Mailed);
         assert_eq!(count(&harness.world, player, MORA), 0);
+    }
+
+    #[test]
+    fn aster_credit_and_token_are_checked_by_the_installed_check_else_refused() {
+        let mut harness = Harness::spawned();
+        let credit = AppliedVirtual::AsterCredit.item_id();
+        let token = AppliedVirtual::AsterToken.item_id();
+        let closed = Err(Retcode::ACTIVITY_CLOSE);
+        assert_eq!(strict(&mut harness, &items(&[(credit, 1)])), closed);
+
+        harness
+            .world
+            .insert_resource(AsterCurrencyCheck(|_, _, item, count| {
+                if item == AppliedVirtual::AsterToken.item_id() && count > 5 {
+                    Err(Retcode::ASTER_TOKEN_EXCEED_LIMIT)
+                } else {
+                    Ok(())
+                }
+            }));
+
+        assert_eq!(strict(&mut harness, &items(&[(credit, 6)])), Ok(()));
+        let refused = Err(Retcode::ASTER_TOKEN_EXCEED_LIMIT);
+        assert_eq!(strict(&mut harness, &items(&[(token, 6)])), refused);
     }
 
     #[test]

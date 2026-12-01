@@ -4937,8 +4937,9 @@ class cut to its stubbed request and the state that request reads; the rows leav
   not built: neither request has a base command id.
 - Bartender (`NEW_ACTIVITY_BARTENDER`, 2502; 5062): only `onBartenderCancelOrderReq`, which
   undoes nothing: no opening bartender is `ACTIVITY_CLOSE`, a closed content `FAIL`, else 0,
-  the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` runs as the common close (its room
-  scene lock is not built). Not built: the formula table and order matching behind
+  the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` is the kind's own exec (part 4: the
+  content closed, a running level settled, then the info; its room scene lock is not built).
+  Not built: the formula table and order matching behind
   `BartenderGetFormulaReq` and `BartenderCompleteOrderReq` (official
   `internalGetFormulaAndAffix`, the material-to-formula map with its affix expansion,
   `chooseMeetOrderFromTask`), the material, story, level and develop unlock execs and the
@@ -5329,6 +5330,14 @@ impl BuoyantCombatLevelRow {
 impl AsterTables {
     pub fn camp_of_group(&self, group_id: u32) -> Option<u32>;  // its group or a battle group
     pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32; // the stage of that chapter
+    pub fn first_little_stage(&self) -> Option<u32>;        // the one stage no stage leads to
+    pub fn next_little_stage(&self, stage_id: u32) -> u32;  // its first next stage, else 0
+    pub fn is_last_little_stage(&self, stage_id: u32) -> bool;
+    pub fn little_stage_watchers(&self, stage_id: u32) -> Vec<u32>; // its missions' watchers
+    pub fn phase_watchers(&self, phase: u32) -> Vec<u32>;
+    pub fn phase_of_watcher(&self, watcher_id: u32) -> u32;
+    pub fn watchers(&self) -> Vec<u32>;                     // every mission's watcher
+    pub fn activity_watchers(&self, activity_id: u32) -> Vec<u32>; // its stage rows' phases'
 }
 // world-play gallery/buoyant_combat.rs, gallery/electrohercules.rs
 pub fn set_level(world: &mut World, gallery: Entity, level: u32) -> Result<(), Retcode>;
@@ -5342,6 +5351,11 @@ pub fn buoyant_combat::gallery_settled(world, player, &BuoyantCombatGallerySettl
 pub fn electrohercules::gallery_settled(world, player, stage, level, finish_time, world_check);
 pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u32)
     -> Result<u32, Retcode>;                                   // the monster level to raise
+pub fn aster::take_special_reward(world, player, schedule_id: u32) -> Result<(), Retcode>;
+pub fn bartender::start_level(world, player, level_id: u32) -> Result<(u32, Vec<u32>), Retcode>;
+pub fn bartender::cancel_level(world, player, level_id: u32) -> Result<(), Retcode>;
+pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retcode>;
+// player-core item: AsterCurrencyCheck and AsterCurrencySpend, installed by feature-activity
 ```
 
 - Tests: the tables' lookups, the kinds' execs, settles, records and refusals, the gallery kinds'
@@ -5358,14 +5372,34 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
   level runtime (no base command id starts a level), the room's scene lock and the stat logs.
+  columns are official 3.4 server values the pack carries from the next pack on, read as
+  optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
+  tasks rechecks the conds after finishing them, as official `updateAllConds`. The level runtime
+  is kept in memory as official keeps it: `start_level` takes an unlocked level with a
+  `BartenderLevelExcelConfigData` row, shuffles its orders and starts a timer of its
+  `levelDuration`; inside a level `BartenderCompleteOrderReq` matches the offered orders (each
+  once, all the level's) and an order's first delivery adds its `score`, the last one settling
+  the level. A settle by the timer, `finish_level` or `CLOSE_BARTENDER_CONTENT` marks the level
+  finished with the best score, sends `BartenderLevelProgressNotify` (base 148) and the info,
+  reports `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE` and rechecks the conds; a login drops the
+  level, and so does a settle whose record lost the level. `CLOSE_BARTENDER_CONTENT` is the
+  kind's own exec, as official: the content closed with no info, a running level settled, then
+  the info, so the client hears the progress, the info and the info again. `cancel_level` and
+  `finish_level` take the handlers' checks first, as `start_level` does: no opening bartender
+  is `ACTIVITY_CLOSE` (860), a closed content `FAIL`. `BartenderStartLevelReq`,
+  `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema,
+  so no handler calls the three functions yet. Not built: the room's scene lock (open-shen has
+  no locked room scene, nor the force quit that empties one) and the stat logs (no stat log
+  sink).
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
   the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
   the owner's activity reports the reach score watcher, then keeps the day's best and sends
   `BuoyantCombatSettleNotify` when its checks pass. A new best whose score level (the level row's
   leading `watcherScore` entries reached) rises raises `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`
   with the old and new levels. A start refused after the prepare takes the prepared gallery away
-  again. Not built: the control group's revise level (world-group cannot change it on a loaded
-  group).
+  again. The start sets the control group's revise level to the level's first param (official
+  `Group::setReviseLevel` on the loaded group); world-group's monster level reads it at each
+  creation, so the monsters created after the start take it.
 - Electrohercules battle: the seam's difficulty pick also writes the level into the prepared
   gallery; only a Lua success settles, its time rounded up to the second. The owner's activity
   reports the finish level watcher, keeps each level's fastest finish and sends
@@ -5382,10 +5416,29 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   (official `isAsterMidCampValid`), whatever the camps before it. The battle is held in memory
   until an energy charge seal of its camp ends; official raises that end on the scene's owner,
   so a guest's seal clears the owner's battle. The settle closes the content as
-  `CLOSE_ASTER_CONTENT` does. Not built: the little phase's stages and timer, the phase
-  watchers, credit, token, special reward and ability groups. `mid_reward_destroyed` (official
-  `onGeneralRewardDestroy`) finishes a camp, but world-gadget raises no event when a general
-  reward gadget is destroyed, so nothing calls it yet and the camps refresh only once.
+  `CLOSE_ASTER_CONTENT` does. The little phase takes its first stage when it opens; a stage
+  starts on its open day, else a timer waits for that day plus up to five seconds, and finishes
+  once each of its missions' watchers is taken, the next stage accepted unless it was the last.
+  Each opened phase adds its missions' watchers (finished or taken ones skipped) and lists them
+  before the row's; a login adds them again and restarts an unstarted stage, the settle deletes
+  them and the content close stops the stage timer. Credit (109) and token (110) live in the
+  detail: a grant is refused with 860 while no Aster is open and past `u32` with 874 or 875
+  (the token's check reads the credit, as official's does); a payment short of them is refused
+  with 876 or 877. No Aster mission reward in the pack pays either (079 "Aster mission
+  rewards"), so a GM grant is their only source. `take_special_reward` pays the preview row's
+  reward once all its watchers are finished, then 878. `TakeAsterSpecialRewardReq` and
+  `AsterMiscInfoNotify` have no command id in either schema: no handler calls the reward, and a
+  credit or token change reaches the client with the next activity info. Not built: the ability
+  groups (world-ability has no avatar-filter group target and the 7.2 rows lack `abilityGroup`,
+  079 "Aster ability groups") and the seal battle stat logs. `mid_reward_destroyed` (official
+  `onGeneralRewardDestroy`) finishes a camp and says so; world-gadget's `GeneralRewardDestroyed`
+  (official `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner)
+  reaches it through the seam, which then broadcasts `AsterMidCampInfoNotify` at once, so both
+  come before the gadget's `EVENT_ANY_GADGET_DIE` and `EVENT_GENERAL_REWARD_DIE` Lua, as
+  official's synchronous event does. A refresh's camps finish and the mid NPC lays out the next.
+  The activity index maps a mission's watcher only to the Aster rows with a stage row of its
+  phase (`activity_watchers`); official's `isContainsWatcher` takes every mission, which the
+  index's one activity per watcher cannot hold for two Aster rows.
 - Sumo: not built. `SumoSwitchTeamReq` switches the team of a running sumo stage dungeon, which
   is entered only through `SumoSelectTeamAndEnterDungeonReq` after `SumoSaveTeamReq`. Neither
   the 7.2 client nor the base schema carries a command for those two, so no stage can be entered
@@ -8293,3 +8346,20 @@ most need an operator calendar entry, set through admin:
   once each, and the resume refuses a stage not open, all as official. Give-up keeps the
   request's stage in its settle info, as official. Each new test failed before its fix.
   In-game checks under FEA-283, not run.
+- [12-01-2026] FEA-285 leftovers on `feat/feature-activity-aster-bartender-runtime`, as
+  "Stubbed kinds, part 4" above: world-gadget's `GeneralRewardDestroyed` reaching the Aster
+  camps, the buoyant combat control group's revise level, the Aster little stages, phase
+  watchers, credit, token and special reward, and the bartender level runtime, each its own
+  commit. Read against official 3.4 `AsterActivity`, `BartenderActivity`,
+  `BuoyantCombatGallery::onStart` and `PlayerWatcherComp`. The special reward and the three level
+  requests have no command id in either schema; their functions are built on the assumed answer
+  (q369). Each test failed on `todo!()` or a missing field first. Not built: the Aster ability
+  groups, the bartender room scene lock and the stat logs. In-game checks under FEA-285, not
+  run.
+- [12-01-2026] (02:37:06) Review fixes on `feat/feature-activity-aster-bartender-runtime`:
+  `CLOSE_BARTENDER_CONTENT` sends the progress, the info and the info in official's order;
+  `cancel_level` and `finish_level` take the handlers' 860 and -1 checks; a settle whose record
+  lost the level still ends it; the seam broadcasts the Aster camps at once on a reward destroy,
+  before the gadget's die Lua; the index maps Aster mission watchers by their activity's stage
+  phases. The login little stage catch-up stays (an agent pick, for records whose phase opened
+  before the stage existed). Each code fix has a test that failed first. Not run in-game.

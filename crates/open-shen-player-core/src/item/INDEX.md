@@ -56,10 +56,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
   the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
-  `SlabTokenCheck` about item 122. `grant` loses Genesis;
-  recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
-  the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
-  added records its expiry batch, and `grant` checks the added ids for expiry.
+  `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110. `grant`
+  loses Genesis; recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props
+  notify, no hint), the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same
+  way). A material added records its expiry batch, and `grant` checks the added ids for expiry.
   A currency grant repays its `CurrencyDebt` first; a resin grant calls 054's
   `resin::on_changed`. Adventure exp goes to 054's
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
@@ -113,7 +113,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
   filters start with, counted on a grant, not on a drop.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
-  materials and slab tokens (item 122, through feature-activity's `SlabTokenSpend`; a short
+  materials, slab tokens (item 122, through feature-activity's `SlabTokenSpend`) and Aster
+  credit and token (109 and 110, through its `AsterCurrencySpend`; a short
   material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry batches),
   `check_equipment_cost` for weapons and artifacts (owned, unlocked, not worn, named once; `pay`
   despawns them), `ItemsLost`; paying resin calls 054's `resin::on_changed`.

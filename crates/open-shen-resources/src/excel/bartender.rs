@@ -16,6 +16,7 @@ const FORMULA_EXCEL: &str = "ExcelBinOutput/BartenderFormulaExcelConfigData.json
 const ORDER_EXCEL: &str = "ExcelBinOutput/BartenderOrderExcelConfigData.json";
 const TASK_EXCEL: &str = "ExcelBinOutput/BartenderTaskExcelConfigData.json";
 const TASK_ORDER_EXCEL: &str = "ExcelBinOutput/BartenderTaskOrderExcelConfigData.json";
+const LEVEL_EXCEL: &str = "ExcelBinOutput/BartenderLevelExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/BartenderMaterialUnlockConfigData.json";
 
 /// The only affix ordering official 3.4 accepts; any other leaves the affix out.
@@ -104,6 +105,8 @@ pub struct BartenderOrderRow {
     pub affix_id: Vec<u32>,
     /// A `BartenderCupType` name; absent is `BARTENDER_CUP_NONE`, any cup.
     pub cup_type: String,
+    /// What the order adds to a level's score.
+    pub score: u32,
 }
 
 impl BartenderOrderRow {
@@ -119,6 +122,23 @@ impl BartenderOrderRow {
 }
 
 impl Row for BartenderOrderRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `BartenderLevelExcelConfigData`: a challenge level's orders and its length in seconds.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BartenderLevelRow {
+    pub id: u32,
+    pub order_list: Vec<u32>,
+    pub level_duration: u32,
+}
+
+impl Row for BartenderLevelRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -195,6 +215,7 @@ pub struct BartenderTables {
     pub tasks: Table<BartenderTaskRow>,
     pub task_orders: Table<BartenderTaskOrderRow>,
     pub materials: Table<BartenderMaterialRow>,
+    pub levels: Table<BartenderLevelRow>,
     index: OnceLock<MixIndex>,
 }
 
@@ -208,11 +229,12 @@ impl BartenderTables {
             tasks: super::activity::table(pack, TASK_EXCEL, errors),
             task_orders: super::activity::table(pack, TASK_ORDER_EXCEL, errors),
             materials: super::activity::table(pack, MATERIAL_EXCEL, errors),
+            levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             index: OnceLock::new(),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 7] {
+    pub(crate) fn row_counts(&self) -> [usize; 8] {
         [
             self.basics.len(),
             self.affixes.len(),
@@ -221,6 +243,7 @@ impl BartenderTables {
             self.tasks.len(),
             self.task_orders.len(),
             self.materials.len(),
+            self.levels.len(),
         ]
     }
 
@@ -435,6 +458,25 @@ mod tests {
 
     fn mix(pairs: &[(u32, u32)]) -> BartenderMix {
         pairs.iter().copied().collect()
+    }
+
+    #[test]
+    fn a_level_reads_its_orders_and_duration_and_an_order_its_score() {
+        let levels: Table<BartenderLevelRow> = rows(
+            r#"[{"id": 1, "levelDuration": 180, "orderCD": 20, "orderList": [20101, 20102],
+                "unlockDay": 4, "watcherIdList": [15062011]}]"#,
+        );
+        let orders: Table<BartenderOrderRow> = rows(
+            r#"[{"affixId": [107, 0], "formulaId": 1001, "id": 20101, "score": 100,
+                "time": 80}]"#,
+        );
+
+        let level = levels.get(1).unwrap();
+        assert_eq!(
+            (level.level_duration, &level.order_list[..]),
+            (180, &[20101, 20102][..])
+        );
+        assert_eq!(orders.get(20101).unwrap().score, 100);
     }
 
     #[test]

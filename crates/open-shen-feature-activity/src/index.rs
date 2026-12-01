@@ -94,6 +94,7 @@ fn kind_watchers(tables: &ActivityTables, row: &NewActivityRow) -> Vec<u32> {
                 .flat_map(|chapter| chapter.watcher_id_list.iter().copied())
                 .collect()
         }
+        TypeName::Known(NewActivityType::Aster) => tables.aster.activity_watchers(row.activity_id),
         TypeName::Known(NewActivityType::FleurFair) => {
             let sections = tables.fleur_fair_dungeons.iter();
             let own = sections.filter(|section| section.activity_id == row.activity_id);
@@ -157,7 +158,8 @@ fn blossom_activity_conds(tables: &ExplorationTables) -> Vec<(ActivityId, Activi
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        ActivityCondGroupRow, ActivityCondRow, BlossomRefreshCond, BlossomRefreshRow, Table,
+        ActivityCondGroupRow, ActivityCondRow, AsterMissionRow, AsterStageRow, AsterTables,
+        BlossomRefreshCond, BlossomRefreshRow, Table,
     };
 
     use super::*;
@@ -253,5 +255,47 @@ mod tests {
         assert_eq!(lacking.activity_conds(ActivityId(ACTIVITY)), stand_in);
         assert_eq!(resolved.activity_conds(ActivityId(ACTIVITY)), ids(&CONDS));
         assert!(resolved.cond(ActivityCondId(BLOSSOM_COND)).is_empty());
+    }
+
+    #[test]
+    fn an_aster_mission_watcher_finds_only_the_activity_holding_its_phase() {
+        let aster = |activity_id| NewActivityRow {
+            activity_id,
+            activity_type: TypeName::Known(NewActivityType::Aster),
+            ..NewActivityRow::default()
+        };
+        let stage = |id, activity_id, chapter_id| AsterStageRow {
+            id,
+            activity_id,
+            chapter_id,
+            openday: 1,
+        };
+        let mission = |mission_id, phase, watcher_id| AsterMissionRow {
+            mission_id,
+            phase,
+            watcher_id,
+        };
+        let tables = ActivityTables {
+            activities: Table::from_rows("activities", vec![aster(2001), aster(2002)]).unwrap(),
+            aster: AsterTables {
+                stages: Table::from_rows("stages", vec![stage(1, 2001, 1), stage(2, 2002, 2)])
+                    .unwrap(),
+                missions: Table::from_rows(
+                    "missions",
+                    vec![mission(1, 1, 1_200_101), mission(2, 2, 1_200_110)],
+                )
+                .unwrap(),
+                ..AsterTables::default()
+            },
+            ..ActivityTables::default()
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_activity(tables);
+        pack.set_exploration(ExplorationTables::default());
+
+        let index = ActivityIndex::build(&pack);
+
+        assert_eq!(index.watcher(1_200_101), Some(ActivityId(2001)));
+        assert_eq!(index.watcher(1_200_110), Some(ActivityId(2002)));
     }
 }

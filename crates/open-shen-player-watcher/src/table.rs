@@ -798,6 +798,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
     leaf(T::BartenderFinishStoryModule),
+    leaf(T::BartenderChallengeModuleLevelScore),
     leaf(T::BartenderUnlockFormula),
     server(
         T::CaptureEnvAnimalReachNum,
@@ -1214,8 +1215,13 @@ mod tests {
     }
 
     #[test]
-    fn the_bartender_story_and_formula_kinds_are_leaves_the_bartender_reports() {
-        for kind in [T::BartenderFinishStoryModule, T::BartenderUnlockFormula] {
+    fn the_bartender_story_formula_and_level_kinds_are_leaves_the_bartender_reports() {
+        let kinds = [
+            T::BartenderFinishStoryModule,
+            T::BartenderUnlockFormula,
+            T::BartenderChallengeModuleLevelScore,
+        ];
+        for kind in kinds {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
