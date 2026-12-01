@@ -711,7 +711,8 @@ and info hooks, and the moderation callout.
   `VintageHuntingStartGalleryReq` (scene 3, then a reason 87 jump whose `TransferFinished` starts
   the stage's gallery, or stops it after another jump); on a hunting `GalleryStarted` the
   traveller's trial (reason 12) is the team alone and the stage's bundles register, on its
-  `GallerySettled` they are undone, forced, before 062's `hunting_settled`.
+  `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends
+  the trial again on a jump inside the gallery's scene.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
   player-watcher's `on_current_avatar_changed` and `on_gcg_level_up`. Routes into player-watcher's
   `feed`, and world-gadget's `WatcherProgressAdded`

@@ -14,14 +14,14 @@ use open_shen_feature_activity::vintage_hunting::{
 };
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialGrant};
 use open_shen_player_core::avatar::{TrialId, by_guid, choose_avatar};
-use open_shen_player_core::team::specified::set_scene_team;
+use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::{
     CustomGadgetTreeInfo, VintageDecorateBoothReq, VintageHuntingFirstStageSettleInfo,
     VintageHuntingSecondStageSettleInfo, VintageHuntingThirdStageSettleInfo,
     scene_gallery_vintage_hunting_settle_notify::Info,
 };
 use open_shen_resources::{AvatarTables, GadgetTables, HomeTables};
-use open_shen_types::{AvatarId, EntityId, GadgetId, GroupId, Retcode, SceneId};
+use open_shen_types::{AvatarId, EntityId, GadgetId, GroupId, Guid, Retcode, SceneId};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::custom_gadget::{CustomGadgetTree, update_tree};
 use open_shen_world_gadget::custom_tree::{TreeNode, TreeParts, check_tree, converts};
@@ -32,6 +32,8 @@ use open_shen_world_play::{GalleryId, GallerySettled, GalleryStarted, SettleDeta
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::entity_by_id;
+use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
@@ -58,11 +60,15 @@ struct WaitingHunt(u32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct LentHunt {
     gallery: Entity,
+    scene: Entity,
     stage_id: u32,
-    trial: Option<TrialId>,
+    trial: Option<(TrialId, Guid)>,
 }
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.resource_mut::<InfoHooks>().joining.push(on_joining);
+    });
     r.on_event(on_transfer_finished);
     r.on_event(on_gallery_started);
     r.on_event(on_gallery_settled);
@@ -279,6 +285,7 @@ fn on_gallery_started(world: &mut World, event: &GalleryStarted) {
     };
     let lent = LentHunt {
         gallery: event.gallery,
+        scene: event.scene,
         stage_id,
         trial: None,
     };
@@ -300,7 +307,7 @@ fn lend_hunt(world: &mut World, player: Entity, stage_id: u32) -> Option<()> {
     let grant = TrialGrant::VintageHunting;
     let guid = trial::grant(world, player, trial_id, grant, GrantMode::Force).ok()??;
     if let Some(mut lent) = world.get_mut::<LentHunt>(player) {
-        lent.trial = Some(trial_id);
+        lent.trial = Some((trial_id, guid));
     }
     set_scene_team(world, player, &[guid]);
     for &bundle_id in &row.group_bundle_id_list {
@@ -312,6 +319,19 @@ fn lend_hunt(world: &mut World, player: Entity, stage_id: u32) -> Option<()> {
         request(world, register);
     }
     Some(())
+}
+
+/// Registered after player-core's `specified::enter_scene`, which drops the scene team.
+fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
+    let Some(lent) = world.get::<LentHunt>(player).copied() else {
+        return;
+    };
+    let Some((_, guid)) = lent.trial else {
+        return;
+    };
+    if scene_entity(world, scene_id) == Some(lent.scene) {
+        set_entry_team(world, player, &[guid]);
+    }
 }
 
 /// Official `getVintageHuntingTrialAvatarId`: the listed trial of the chosen avatar's id.
@@ -359,7 +379,7 @@ fn recycle(world: &mut World, player: Entity, lent: LentHunt) {
         request(world, unregister);
     }
     set_scene_team(world, player, &[]);
-    if let Some(trial_id) = lent.trial {
+    if let Some((trial_id, _)) = lent.trial {
         trial::remove(world, player, trial_id, DelNotify::Send);
     }
 }
@@ -416,12 +436,17 @@ fn settled(stage_id: u32, settle: &HuntingSettle) -> HuntingSettled {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_player_core::team::specified::{enter_scene, is_specified};
     use open_shen_resources::{
         CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table, TrialAvatarRow,
     };
-    use open_shen_types::ItemId;
+    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_world_scene::scene::get_or_spawn_scene;
 
     use super::*;
+    use crate::runtime::testing::{first_team, fixture_pack};
 
     const BOOTH: GadgetId = GadgetId(70_800_253);
     const SHED: u32 = 10_092;
@@ -545,6 +570,62 @@ mod tests {
         let other = hunt_trial(&avatars, &listed, AvatarId(10_000_021));
 
         assert_eq!((lumine, other), (Some(TrialId(10_003)), None));
+    }
+
+    /// The minimal pack's only trial row, lending the fixture avatar.
+    const TRIAL: TrialId = TrialId(1);
+    const OTHER_SCENE: SceneId = SceneId(1001);
+
+    /// The owner with its first team, holding a hunt in scene 3 that lent `TRIAL` alone.
+    fn hunting() -> (World, Entity, Guid) {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: Uid(1),
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(fixture_pack()),
+            now: UnixMillis(0),
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, Uid(1), &envelope, WorldRole::Owner)
+            .unwrap();
+        first_team(&mut world, player);
+
+        let scene = get_or_spawn_scene(&mut world, MAIN_SCENE).unwrap();
+        let grant = TrialGrant::VintageHunting;
+        let guid = trial::grant(&mut world, player, TRIAL, grant, GrantMode::Force);
+        let guid = guid.unwrap().unwrap();
+        let lent = LentHunt {
+            gallery: world.spawn_empty().id(),
+            scene,
+            stage_id: 1,
+            trial: Some((TRIAL, guid)),
+        };
+        world.entity_mut(player).insert(lent);
+        set_scene_team(&mut world, player, &[guid]);
+
+        (world, player, guid)
+    }
+
+    #[test]
+    fn a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not() {
+        let (mut world, player, guid) = hunting();
+        let trial = trial::by_guid(&world, player, guid);
+
+        enter_scene(&mut world, player, OTHER_SCENE);
+        on_joining(&mut world, player, OTHER_SCENE);
+        let elsewhere = is_specified(&world, player);
+        enter_scene(&mut world, player, MAIN_SCENE);
+        on_joining(&mut world, player, MAIN_SCENE);
+
+        assert!(!elsewhere);
+        let team = world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(team.avatars, Vec::from_iter(trial));
     }
 
     #[test]
