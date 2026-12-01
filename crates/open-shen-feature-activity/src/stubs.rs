@@ -5,7 +5,25 @@ use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BlessingAcceptGivePicReq, BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq, ChannelerSlabEnterLoopDungeonRsp, ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp, ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp, ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq, CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp, EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq, SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp,
+    AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BlessingAcceptGivePicReq,
+    BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq, ChannelerSlabEnterLoopDungeonRsp,
+    ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp,
+    ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
+    ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq,
+    CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
+    EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp,
+    ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
+    FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
+    FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
+    LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq,
+    RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp,
+    SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq,
+    SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp,
+    SelectEffigyChallengeConditionReq, SelectEffigyChallengeConditionRsp,
+    StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq,
+    StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp,
+    TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq,
+    TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
