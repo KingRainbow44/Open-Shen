@@ -5235,6 +5235,9 @@ pub fn electrohercules::gallery_settled(world, player, stage, level, finish_time
 pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u32)
     -> Result<u32, Retcode>;                                   // the monster level to raise
 pub fn aster::take_special_reward(world, player, schedule_id: u32) -> Result<(), Retcode>;
+pub fn bartender::start_level(world, player, level_id: u32) -> Result<(u32, Vec<u32>), Retcode>;
+pub fn bartender::cancel_level(world, player, level_id: u32) -> Result<(), Retcode>;
+pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retcode>;
 // player-core item: AsterCurrencyCheck and AsterCurrencySpend, installed by feature-activity
 ```
 
@@ -5250,8 +5253,19 @@ pub fn aster::take_special_reward(world, player, schedule_id: u32) -> Result<(),
   `unlockQuest`; each new one but the default fail formula moves the formula watcher. Both
   columns are official 3.4 server values the pack carries from the next pack on, read as
   optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
-  tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
-  level runtime (no base command id starts a level), the room's scene lock and the stat logs.
+  tasks rechecks the conds after finishing them, as official `updateAllConds`. The level runtime
+  is kept in memory as official keeps it: `start_level` takes an unlocked level with a
+  `BartenderLevelExcelConfigData` row, shuffles its orders and starts a timer of its
+  `levelDuration`; inside a level `BartenderCompleteOrderReq` matches the offered orders (each
+  once, all the level's) and an order's first delivery adds its `score`, the last one settling
+  the level. A settle by the timer, `finish_level` or `CLOSE_BARTENDER_CONTENT` (now the kind's
+  own exec, after the common close) marks the level finished with the best score, sends
+  `BartenderLevelProgressNotify` (base 148), reports `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE`
+  and rechecks the conds; a login drops the level. `BartenderStartLevelReq`,
+  `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema,
+  so no handler calls the three functions yet. Not built: the room's scene lock (open-shen has
+  no locked room scene, nor the force quit that empties one) and the stat logs (no stat log
+  sink).
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
   the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
   the owner's activity reports the reach score watcher, then keeps the day's best and sends
@@ -8188,3 +8202,13 @@ most need an operator calendar entry, set through admin:
   inside a level (q378, agent pick), no revise level without a grow row, and the 9347 fields'
   client recovery recorded. Each new test failed before its fix. In-game checks under FEA-283
   and QST-260, not run.
+- [12-01-2026] FEA-285 leftovers on `feat/feature-activity-aster-bartender-runtime`, as
+  "Stubbed kinds, part 4" above: world-gadget's `GeneralRewardDestroyed` reaching the Aster
+  camps, the buoyant combat control group's revise level, the Aster little stages, phase
+  watchers, credit, token and special reward, and the bartender level runtime, each its own
+  commit. Read against official 3.4 `AsterActivity`, `BartenderActivity`,
+  `BuoyantCombatGallery::onStart` and `PlayerWatcherComp`. The special reward and the three level
+  requests have no command id in either schema; their functions are built on the assumed answer
+  (q369). Each test failed on `todo!()` or a missing field first. Not built: the Aster ability
+  groups, the bartender room scene lock and the stat logs. In-game checks under FEA-285, not
+  run.

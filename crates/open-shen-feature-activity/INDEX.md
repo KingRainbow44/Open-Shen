@@ -64,10 +64,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its levels):
-  the material, story, level and develop module unlock execs in `BartenderDetailBin`, the story
-  tasks a parent quest finishes, the default and quest formula unlocks,
-  `FINISH_BARTENDER_LEVEL`, the detail, and the
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its room scene
+  lock): the material, story, level and develop module unlock execs in `BartenderDetailBin`, the
+  story tasks a parent quest finishes, the default and quest formula unlocks,
+  `FINISH_BARTENDER_LEVEL`, the level runtime in memory (`start_level`, `cancel_level`,
+  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each

@@ -183,6 +183,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent
+        | Action::CloseBartenderContent
         | Action::OpenIrodoriChessStage
         | Action::CloseRoguelikeDungeonContent
         | Action::CloseRogueDiaryContent => CondAction::Kind(action),
@@ -221,7 +222,6 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
         Action::CommonCloseContent
-        | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::OpenAsterPhase => CondAction::Aster(AsterExec::OpenPhase(nth(params, 0)?)),
@@ -486,7 +486,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
 }
 
 /// Official `commonCloseContent`: once per schedule, then the info.
-fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
         return;
     };
@@ -786,7 +786,7 @@ mod tests {
             ),
             (
                 exec(Action::CloseBartenderContent, &[]),
-                CondAction::CloseContent,
+                CondAction::Kind(Action::CloseBartenderContent),
             ),
             (
                 exec(Action::OpenAsterPhase, &["2"]),

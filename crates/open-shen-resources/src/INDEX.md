@@ -214,7 +214,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/bartender.rs`: 062's `BartenderTables` (basic material counts, affixes, formulas,
-  orders, story tasks and their quest orders, the material ids) and official's rewritten maps,
+  orders with their scores, story tasks and their quest orders, the material ids, the challenge
+  levels) and official's rewritten maps,
   built on first use: `formula_of` a mix, `default_fail_formula`, `meet_order`.
 - `excel/bounce_conjuring.rs`: 062's `BounceConjuringTables` (chapter rows with their gallery,
   `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.

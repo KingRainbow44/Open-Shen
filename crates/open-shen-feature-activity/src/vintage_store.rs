@@ -265,7 +265,7 @@ fn draw_aim(
     })
 }
 
-fn shuffled(mut ids: Vec<u32>, rng: &mut WorldRng) -> Vec<u32> {
+pub(crate) fn shuffled(mut ids: Vec<u32>, rng: &mut WorldRng) -> Vec<u32> {
     for end in (1..ids.len()).rev() {
         ids.swap(end, index_below(rng, end + 1));
     }

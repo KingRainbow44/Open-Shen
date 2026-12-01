@@ -3,7 +3,7 @@
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
-mod bartender;
+pub mod bartender;
 pub mod bounce_conjuring;
 pub mod buoyant_combat;
 pub mod calendar;

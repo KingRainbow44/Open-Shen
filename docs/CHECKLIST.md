@@ -578,7 +578,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (`BartenderCancelOrderReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (`BartenderGetFormulaReq`, `BartenderCompleteOrderReq`, `SelectAsterMidDifficultyReq`, `AsterMidCampInfoNotify` and `BuoyantCombatSettleNotify` have no 7.2 command id, built on the base schema; `AsterLittleInfoNotify`, `AsterMidInfoNotify` and `AsterLargeInfoNotify` have no 7.2 message): FEA-285 (test)
-- [ ] client recovery (`TakeAsterSpecialRewardReq` and `AsterMiscInfoNotify` have no command id in either schema): FEA-285 (test)
+- [ ] client recovery (`TakeAsterSpecialRewardReq`, `AsterMiscInfoNotify`, `BartenderStartLevelReq`, `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema; `BartenderLevelProgressNotify` has none in 7.2, built on the base schema): FEA-285 (test)
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267
 - [ ] client recovery (the gacha activity's create robot, reset, next stage and element requests have no 7.2 message, nor its take reward pair and percent notify a command id): FEA-346 (test)
 - [ ] client recovery (the gear plays: neither start request has a command id, and 7.2 has neither finish): FEA-286 (test)
