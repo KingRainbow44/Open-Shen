@@ -1177,3 +1177,7 @@ proves:
   escoffier_weekly_cook_cap`, 0 by default, so no cook grants a dish until the real cap is known
   (079 dated line). `pick_drop` refuses an overflowing weight total. FEA-106 is back to open with
   a `partial:` tag. Tests seen failing first.
+- [12-01-2026] On `feat/proto-v72-gcg-pve-artistry-cook` (PRO-321, 009): `PlayerCookReq` gains
+  `cooking_gadget_config_id` 5 and `cooking_gadget_group_id` 6, the pot the 7.2 client cooks at
+  (7.2 13 and 2). Map only: `cook` reads neither yet. Follow-up: produce the pot's
+  `[group, config]` for 059's `FINISH_ANY_FOOD_COOK` quest content (`FoodCooked`) from them.

@@ -46,6 +46,8 @@ use crate::{arena, pick, scene, tavern, unlock, watchers};
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
+/// Off until the 7.2 client is read for 188 and its fields; only the export gives them (009).
+const SEND_INFINITE_SETTLE: bool = false;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum StartError {
@@ -1069,8 +1071,9 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
             pve::on_settle(world, player, settle).map(SettleDetail::PveActivitySettle)
         }
         Some(BusinessType::PveInfinite) if ends_active => {
-            pve::on_infinite_settle(world, player, settle);
-            None
+            let detail = pve::on_infinite_settle(world, player, settle);
+            let detail = detail.filter(|_| SEND_INFINITE_SETTLE);
+            detail.map(SettleDetail::PveInfiniteActivitySettle)
         }
         Some(BusinessType::PvePuzzle) if ends_active => {
             pve::on_puzzle_settle(world, player, settle);
@@ -1343,7 +1346,9 @@ fn continue_level(world: &World, ctx: &HandlerCtx) -> Retcode {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use open_shen_proto::game::{ActivityInfoNotify, GCGPVEActivitySettle};
+    use open_shen_proto::game::{
+        ActivityInfo, ActivityInfoNotify, GCGPVEActivitySettle, GCGPveInfiniteActivitySettle,
+    };
     use open_shen_resources::{
         GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgQuestLevelRow, GcgSceneConstNpcRow,
         GcgWorldLevelRow, NewActivityType, Table,
@@ -2538,7 +2543,7 @@ pub(crate) mod tests {
     }
 
     /// Stands in for the seam's resend, so its place among the settle's packets shows.
-    fn send_detail(world: &mut World, _: Entity) {
+    fn send_detail(world: &mut World, _: Entity, _: NewActivityType) {
         send(world, Recipient::Player(UID), ActivityInfoNotify::default());
     }
 
@@ -2707,6 +2712,102 @@ pub(crate) mod tests {
         apply_settle(&mut harness.world, UID, &stage_settle(infinite, false, &[]));
 
         assert_eq!(infinite_best(&harness), None);
+    }
+
+    fn infinite_settle(score: u32, is_new_record: bool) -> Option<GCGPveInfiniteActivitySettle> {
+        Some(GCGPveInfiniteActivitySettle {
+            level_id: INFINITE_STAGE,
+            score,
+            is_new_record,
+            ..GCGPveInfiniteActivitySettle::default()
+        })
+    }
+
+    #[test]
+    fn an_endless_swarm_settle_carries_the_stage_s_score_and_whether_it_beat_the_best() {
+        let mut harness = Harness::new();
+        let infinite = BusinessType::PveInfinite;
+
+        let mut details = Vec::new();
+        for defeated in [&[4][..], &[3, 4, 3], &[3], &[]] {
+            running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+            let settle = stage_settle(infinite, false, defeated);
+            let player = harness.player;
+            details.push(pve::on_infinite_settle(&mut harness.world, player, &settle));
+        }
+
+        let expected = [
+            infinite_settle(300, true),
+            infinite_settle(1900, true),
+            infinite_settle(800, false),
+            infinite_settle(0, false),
+        ];
+        assert_eq!(details, expected);
+    }
+
+    #[test]
+    fn an_endless_swarm_settle_notify_carries_no_detail_until_188_is_checked() {
+        let mut harness = Harness::new();
+        running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+
+        let settle = stage_settle(BusinessType::PveInfinite, false, &[4]);
+        apply_settle(&mut harness.world, UID, &settle);
+
+        assert_eq!(settle_details(&mut harness), [None]);
+    }
+
+    /// Stands in for the seam's resend, naming the kind whose record it resends.
+    fn send_kind_detail(world: &mut World, _: Entity, activity_type: NewActivityType) {
+        let info = ActivityInfo {
+            activity_type: activity_type.code(),
+            ..ActivityInfo::default()
+        };
+        let notify = ActivityInfoNotify {
+            activity_info: Some(info),
+            ..ActivityInfoNotify::default()
+        };
+        send(world, Recipient::Player(UID), notify);
+    }
+
+    #[test]
+    fn a_new_endless_swarm_best_or_a_first_puzzle_win_resends_its_kind_s_detail() {
+        let mut harness = Harness::new();
+        let (infinite, puzzle) = (BusinessType::PveInfinite, BusinessType::PvePuzzle);
+        let runs = [
+            (LEVEL_PVE_INFINITE, stage_settle(infinite, false, &[3])),
+            (LEVEL_PVE_INFINITE, stage_settle(infinite, true, &[4])),
+            (LEVEL_PVE_PUZZLE, stage_settle(puzzle, true, &[])),
+            (LEVEL_PVE_PUZZLE, stage_settle(puzzle, true, &[])),
+        ];
+
+        let mut resent = Vec::new();
+        for (level_type, settle) in runs {
+            let stage = match level_type {
+                LEVEL_PVE_INFINITE => INFINITE_STAGE,
+                _ => PUZZLE_STAGE,
+            };
+            running_stage(&mut harness, level_type, stage);
+            let hooks = GcgPveHooks {
+                best_kept: send_kind_detail,
+                ..GcgPveHooks::default()
+            };
+            harness.world.insert_resource(hooks);
+            apply_settle(&mut harness.world, UID, &settle);
+            let notifies = harness.sent_of::<ActivityInfoNotify>();
+            let kinds = notifies
+                .iter()
+                .filter_map(|notify| notify.activity_info.as_ref());
+            resent.push(kinds.map(|info| info.activity_type).collect::<Vec<_>>());
+        }
+
+        let (infinite_code, puzzle_code) = (
+            NewActivityType::GcgPveInfinite.code(),
+            NewActivityType::GcgPvePuzzle.code(),
+        );
+        assert_eq!(
+            resent,
+            [vec![infinite_code], vec![], vec![puzzle_code], vec![]]
+        );
     }
 
     #[test]

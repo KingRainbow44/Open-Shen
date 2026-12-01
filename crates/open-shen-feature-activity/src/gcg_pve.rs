@@ -1,8 +1,12 @@
-//! `GCG_PVE`'s detail, its bests kept by feature-gcg, and the PvE kinds' reward watchers.
+//! The card game PvE kinds' details, their bests kept by feature-gcg, and their reward watchers.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;
-use open_shen_proto::game::{GCGPVEDetailInfo, GCGPVELevelDataInfo};
+use open_shen_proto::game::{
+    GCGPVEDetailInfo, GCGPVELevelDataInfo, GCGPveInfiniteDetailInfo, GCGPvePuzzleDetailInfo,
+};
 use open_shen_resources::{NewActivityType, ResourcePack};
 
 use crate::dungeon_context::opening_of_type;
@@ -16,24 +20,40 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::GcgPve)
 };
 
-/// The seam's answer; until it installs one no challenge has a best.
+pub(crate) const INFINITE_KIND: ActivityKind = ActivityKind {
+    detail: infinite_detail,
+    ..ActivityKind::base(NewActivityType::GcgPveInfinite)
+};
+
+pub(crate) const PUZZLE_KIND: ActivityKind = ActivityKind {
+    detail: puzzle_detail,
+    ..ActivityKind::base(NewActivityType::GcgPvePuzzle)
+};
+
+/// The seam's answer; until it installs one no challenge or stage has a best.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveReads {
     /// The best win of each challenge of the schedule.
     pub level_data: fn(&World, Entity, ActivityScheduleId) -> Vec<GCGPVELevelDataInfo>,
+    /// Each Endless Swarm stage of the schedule with its best score.
+    pub infinite_bests: fn(&World, Entity, ActivityScheduleId) -> BTreeMap<u32, u32>,
+    /// The won puzzle stages of the schedule.
+    pub puzzles_won: fn(&World, Entity, ActivityScheduleId) -> Vec<u32>,
 }
 
 impl Default for GcgPveReads {
     fn default() -> Self {
         Self {
             level_data: |_, _, _| Vec::new(),
+            infinite_bests: |_, _, _| BTreeMap::new(),
+            puzzles_won: |_, _, _| Vec::new(),
         }
     }
 }
 
-/// Resends the opening `GCG_PVE` record, after a win kept a new best.
-pub fn best_kept(world: &mut World, player: Entity) {
-    if let Some((activity, _)) = opening_of_type(world, player, NewActivityType::GcgPve) {
+/// Resends the opening record of that card game PvE kind, after a new best or won stage.
+pub fn best_kept(world: &mut World, player: Entity, activity_type: NewActivityType) {
+    if let Some((activity, _)) = opening_of_type(world, player, activity_type) {
         send_info(world, player, activity);
     }
 }
@@ -81,6 +101,36 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         // 7.2 derives "closed" from false; 3.4's PvE switch is open by default.
         is_gcg_pve_mode_open: true,
         ..GCGPVEDetailInfo::default()
+    }))
+}
+
+fn infinite_detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let schedule = world.get::<Activities>(player)?.get(activity)?.schedule_id;
+    let reads = world
+        .get_resource::<GcgPveReads>()
+        .copied()
+        .unwrap_or_default();
+    let level_best_score_map = (reads.infinite_bests)(world, player, schedule);
+
+    Some(Detail::GcgPveInfiniteInfo(GCGPveInfiniteDetailInfo {
+        level_best_score_map,
+        is_gcg_pve_mode_open: true,
+        ..GCGPveInfiniteDetailInfo::default()
+    }))
+}
+
+fn puzzle_detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    let schedule = world.get::<Activities>(player)?.get(activity)?.schedule_id;
+    let reads = world
+        .get_resource::<GcgPveReads>()
+        .copied()
+        .unwrap_or_default();
+    let passed_level_list = (reads.puzzles_won)(world, player, schedule);
+
+    Some(Detail::GcgPvePuzzleInfo(GCGPvePuzzleDetailInfo {
+        passed_level_list,
+        is_gcg_pve_mode_open: true,
+        ..GCGPvePuzzleDetailInfo::default()
     }))
 }
 
@@ -216,6 +266,7 @@ mod tests {
         let mut harness = Harness::open(GCG_PVE);
         let reads = GcgPveReads {
             level_data: by_schedule,
+            ..GcgPveReads::default()
         };
         harness.world.insert_resource(reads);
 
@@ -243,8 +294,8 @@ mod tests {
         let mut harness = Harness::open(GCG_PVE);
         let mut closed = Harness::new();
 
-        best_kept(&mut harness.world, harness.player);
-        best_kept(&mut closed.world, closed.player);
+        best_kept(&mut harness.world, harness.player, NewActivityType::GcgPve);
+        best_kept(&mut closed.world, closed.player, NewActivityType::GcgPve);
 
         let ids: Vec<_> = harness
             .sent_of::<ActivityInfoNotify>()
@@ -254,5 +305,99 @@ mod tests {
             .collect();
         assert_eq!(ids, [GCG_PVE]);
         assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    /// One stage per schedule, so a filter on the wrong schedule shows.
+    fn stage_bests(_: &World, _: Entity, schedule: ActivityScheduleId) -> BTreeMap<u32, u32> {
+        BTreeMap::from([(1000 + schedule.0, 1900)])
+    }
+
+    fn stages_won(_: &World, _: Entity, schedule: ActivityScheduleId) -> Vec<u32> {
+        vec![1000 + schedule.0]
+    }
+
+    fn detail_of(harness: &Harness, activity: u32) -> Option<Detail> {
+        let info = activity_info(&harness.world, harness.player, ActivityId(activity));
+        info.and_then(|info| info.detail)
+    }
+
+    #[test]
+    fn the_stage_details_list_what_the_seam_reads_for_the_record_s_schedule() {
+        let reads = GcgPveReads {
+            infinite_bests: stage_bests,
+            puzzles_won: stages_won,
+            ..GcgPveReads::default()
+        };
+        let mut infinite = Harness::open(GCG_PVE_INFINITE);
+        let mut puzzle = Harness::open(GCG_PVE_PUZZLE);
+        infinite.world.insert_resource(reads);
+        puzzle.world.insert_resource(reads);
+
+        let schedule = ActivityScheduleId(1);
+        let infinite_info = GCGPveInfiniteDetailInfo {
+            level_best_score_map: stage_bests(&infinite.world, infinite.player, schedule),
+            is_gcg_pve_mode_open: true,
+            ..GCGPveInfiniteDetailInfo::default()
+        };
+        let puzzle_info = GCGPvePuzzleDetailInfo {
+            passed_level_list: stages_won(&puzzle.world, puzzle.player, schedule),
+            is_gcg_pve_mode_open: true,
+            ..GCGPvePuzzleDetailInfo::default()
+        };
+        let infinite_detail = detail_of(&infinite, GCG_PVE_INFINITE);
+        let puzzle_detail = detail_of(&puzzle, GCG_PVE_PUZZLE);
+        assert_eq!(
+            infinite_detail,
+            Some(Detail::GcgPveInfiniteInfo(infinite_info))
+        );
+        assert_eq!(puzzle_detail, Some(Detail::GcgPvePuzzleInfo(puzzle_info)));
+    }
+
+    #[test]
+    fn without_the_seam_the_stage_details_are_sent_open_with_no_stage() {
+        let infinite = Harness::open(GCG_PVE_INFINITE);
+        let puzzle = Harness::open(GCG_PVE_PUZZLE);
+
+        let infinite_info = GCGPveInfiniteDetailInfo {
+            is_gcg_pve_mode_open: true,
+            ..GCGPveInfiniteDetailInfo::default()
+        };
+        let puzzle_info = GCGPvePuzzleDetailInfo {
+            is_gcg_pve_mode_open: true,
+            ..GCGPvePuzzleDetailInfo::default()
+        };
+        let infinite_detail = detail_of(&infinite, GCG_PVE_INFINITE);
+        let puzzle_detail = detail_of(&puzzle, GCG_PVE_PUZZLE);
+        assert_eq!(
+            infinite_detail,
+            Some(Detail::GcgPveInfiniteInfo(infinite_info))
+        );
+        assert_eq!(puzzle_detail, Some(Detail::GcgPvePuzzleInfo(puzzle_info)));
+    }
+
+    #[test]
+    fn a_kept_stage_best_resends_only_that_kind_s_opening_record() {
+        let mut harness = Harness::open(GCG_PVE_INFINITE);
+
+        best_kept(
+            &mut harness.world,
+            harness.player,
+            NewActivityType::GcgPvePuzzle,
+        );
+        let puzzle = harness.sent_of::<ActivityInfoNotify>().len();
+        best_kept(
+            &mut harness.world,
+            harness.player,
+            NewActivityType::GcgPveInfinite,
+        );
+        let infinite = harness.sent_of::<ActivityInfoNotify>();
+
+        assert_eq!(puzzle, 0);
+        let ids: Vec<_> = infinite
+            .iter()
+            .filter_map(|notify| notify.activity_info.as_ref())
+            .map(|info| info.activity_id)
+            .collect();
+        assert_eq!(ids, [GCG_PVE_INFINITE]);
     }
 }

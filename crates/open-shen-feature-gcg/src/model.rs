@@ -357,11 +357,6 @@ pub enum BusinessType {
     PvePuzzle,
 }
 
-/// The 7.2 client's `GCG_GAME_ACTIVITY_PVE_INFINITE`; the base schema stops at `ARENA`.
-const PVE_INFINITE_WIRE: GCGGameBusinessType = GCGGameBusinessType(16);
-/// The 7.2 client's `GCG_GAME_ACTIVITY_PVE_PUZZLE`.
-const PVE_PUZZLE_WIRE: GCGGameBusinessType = GCGGameBusinessType(17);
-
 impl BusinessType {
     pub fn wire(self) -> GCGGameBusinessType {
         match self {
@@ -379,8 +374,8 @@ impl BusinessType {
             Self::Arena => GCGGameBusinessType::ARENA,
             Self::PveActivity => GCGGameBusinessType::PVE_ACTIVITY,
             Self::ActivityJourney => GCGGameBusinessType::ACTIVITY_JOURNEY,
-            Self::PveInfinite => PVE_INFINITE_WIRE,
-            Self::PvePuzzle => PVE_PUZZLE_WIRE,
+            Self::PveInfinite => GCGGameBusinessType::ACTIVITY_PVE_INFINITE,
+            Self::PvePuzzle => GCGGameBusinessType::ACTIVITY_PVE_PUZZLE,
         }
     }
 
@@ -465,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_pve_stage_kinds_map_past_the_base_schema() {
+    fn the_pve_stage_kinds_are_business_types_16_and_17() {
         assert_eq!(BusinessType::PveInfinite.wire().0, 16);
         assert_eq!(BusinessType::PvePuzzle.wire().0, 17);
         assert_eq!(BusinessType::from_wire(16), Some(BusinessType::PveInfinite));

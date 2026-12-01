@@ -3398,8 +3398,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     1]`, a `ShopGoodsExcelConfigData` shop type, `ShopSoldOut`) and the `ACHIEVEMENT_*` pair
     (`AchievementStatus` with the wire `Achievement.Status`: `ISACHIEVED` reads 2 and 3 as
     achieved, `STATE_EQUAL` compares the code). Each is event only. Producers, outside this
-    crate: an avatar's own catch, the pot a 7.2 `PlayerCookReq` (no pot field) cooks at, the misc
-    rename request, the shop's buy and the achievement watcher (seam follow-ups).
+    crate: an avatar's own catch, the pot a 7.2 `PlayerCookReq` cooks at (its pot fields since
+    12-01-2026, 068), the misc rename request, the shop's buy and the achievement watcher (seam
+    follow-ups).
   - Not built: `TIME_VAR_PASS_REFRESH_POLICY` and the `*_FEATURE_TAG_VEHICLE` pair (client
     recovery, as 11-27), `EXHIBITION_ACCUMULATE_GT_EQ`, `CALL_PLAYER_TRAIN_IN_RANGE` and
     `SPECIFIC_WIDGET_ATTACHED` (outside the triage; no system on main to read).

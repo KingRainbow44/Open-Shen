@@ -1,8 +1,11 @@
 //! Card game PvE activity duels from the 7.2 client: the start's checks and the settle's score.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     GCGLevelType, GCGPVEActivitySettle, GCGPVELevelDataInfo, GCGPVEStartGameReq,
+    GCGPveInfiniteActivitySettle,
 };
 use open_shen_resources::{
     GcgChallengeRow, GcgPveChallengeRow, GcgPveStageRow, GcgTables, NewActivityType, Table,
@@ -37,16 +40,11 @@ const SKILL_HP: [(u32, u32); 11] = [
     (102_012, 30),
 ];
 
-/// The 7.2 client's `GCG_LEVEL_PVE_INFINITE`; the base schema stops at `PVE`.
-const LEVEL_PVE_INFINITE: GCGLevelType = GCGLevelType(12);
-/// The 7.2 client's `GCG_LEVEL_PVE_PUZZLE`.
-const LEVEL_PVE_PUZZLE: GCGLevelType = GCGLevelType(13);
-
 /// Filled by the game seam; until then no PvE activity is open and a new best tells nobody.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveHooks {
-    /// A win kept a new best; runs before its `GCGSettleNotify`, as official sends state first.
-    pub best_kept: fn(&mut World, Entity),
+    /// A new best or won stage of that kind; runs before its `GCGSettleNotify`, state first.
+    pub best_kept: fn(&mut World, Entity, NewActivityType),
     /// The schedule of the player's opening activity of that type.
     pub opening_schedule: fn(&World, Entity, NewActivityType) -> Option<u32>,
 }
@@ -54,7 +52,7 @@ pub struct GcgPveHooks {
 impl Default for GcgPveHooks {
     fn default() -> Self {
         Self {
-            best_kept: |_, _| {},
+            best_kept: |_, _, _| {},
             opening_schedule: |_, _, _| None,
         }
     }
@@ -71,8 +69,8 @@ pub enum PveStage {
 impl PveStage {
     pub fn of(level_type: GCGLevelType) -> Option<Self> {
         match level_type {
-            LEVEL_PVE_INFINITE => Some(Self::Infinite),
-            LEVEL_PVE_PUZZLE => Some(Self::Puzzle),
+            GCGLevelType::PVE_INFINITE => Some(Self::Infinite),
+            GCGLevelType::PVE_PUZZLE => Some(Self::Puzzle),
             _ => None,
         }
     }
@@ -96,6 +94,11 @@ impl PveStage {
             Self::Infinite => &tables.pve_infinite_stages,
             Self::Puzzle => &tables.pve_puzzle_stages,
         }
+    }
+
+    fn on_schedule(self, stage: u32, schedule: u32, tables: &GcgTables) -> bool {
+        let row = self.stages(tables).get(stage);
+        row.is_some_and(|row| row.schedule_id == schedule)
     }
 }
 
@@ -264,8 +267,7 @@ pub(crate) fn on_settle(
     let is_new_record = record(&mut pve, running.choice, settle.game_id, total);
     let best = pve.bests.get(&level_id).map_or(0, |best| best.max_score);
     if is_new_record {
-        let hooks = world.get_resource::<GcgPveHooks>().copied();
-        (hooks.unwrap_or_default().best_kept)(world, player);
+        best_kept(world, player, NewActivityType::GcgPve);
     }
     watchers::report_pve_best(world, player, level_id, best);
 
@@ -278,24 +280,36 @@ pub(crate) fn on_settle(
 }
 
 /// Agent pick: every end of an Endless Swarm duel scores, a loss or a give up included.
-pub(crate) fn on_infinite_settle(world: &mut World, player: Entity, settle: &Settle) {
+pub(crate) fn on_infinite_settle(
+    world: &mut World,
+    player: Entity,
+    settle: &Settle,
+) -> Option<GCGPveInfiniteActivitySettle> {
     let data = world.resource::<GameData>().0.clone();
-    let Some(stage) = take_running(world, player, settle) else {
-        return;
-    };
+    let stage = take_running(world, player, settle)?;
     let score = infinite_score(settle.game_id, &settle.defeated_opponent_cards, data.gcg());
 
     let mut entity = world.entity_mut(player);
     let mut pve = entity.entry::<GcgPve>().or_default().into_mut();
-    if settle.defeated_opponent_cards.is_empty() && !pve.infinite_bests.contains_key(&stage) {
-        return;
-    }
-    let best = pve.infinite_bests.entry(stage).or_default();
-    *best = (*best).max(score);
-    let best = *best;
-    debug!("Endless Swarm stage {stage} scored {score}, best {best}");
+    let previous = pve.infinite_bests.get(&stage).copied();
+    let is_new_record = score > previous.unwrap_or(0);
+    if !settle.defeated_opponent_cards.is_empty() || previous.is_some() {
+        let best = previous.unwrap_or(0).max(score);
+        pve.infinite_bests.insert(stage, best);
+        debug!("Endless Swarm stage {stage} scored {score}, best {best}");
 
-    watchers::report_pve_infinite_best(world, player, stage, best);
+        if is_new_record {
+            best_kept(world, player, NewActivityType::GcgPveInfinite);
+        }
+        watchers::report_pve_infinite_best(world, player, stage, best);
+    }
+
+    Some(GCGPveInfiniteActivitySettle {
+        level_id: stage,
+        score,
+        is_new_record,
+        ..GCGPveInfiniteActivitySettle::default()
+    })
 }
 
 /// A won puzzle stage is kept; its watchers hear every win.
@@ -309,9 +323,16 @@ pub(crate) fn on_puzzle_settle(world: &mut World, player: Entity, settle: &Settl
 
     let mut entity = world.entity_mut(player);
     let mut pve = entity.entry::<GcgPve>().or_default().into_mut();
-    pve.puzzles_won.insert(stage);
+    if pve.puzzles_won.insert(stage) {
+        best_kept(world, player, NewActivityType::GcgPvePuzzle);
+    }
 
     watchers::report_pve_puzzle_win(world, player, stage);
+}
+
+fn best_kept(world: &mut World, player: Entity, activity_type: NewActivityType) {
+    let hooks = world.get_resource::<GcgPveHooks>().copied();
+    (hooks.unwrap_or_default().best_kept)(world, player, activity_type);
 }
 
 /// The running stage's id when this settle ends its duel; it stops running either way.
@@ -406,6 +427,28 @@ pub fn level_data(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> Vec<GCGPVE
     }
 
     levels
+}
+
+/// `GCGPveInfiniteDetailInfo.level_best_score_map`: each kept Endless Swarm best of `schedule`.
+pub fn infinite_bests(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> BTreeMap<u32, u32> {
+    let on_schedule = |stage: &u32| PveStage::Infinite.on_schedule(*stage, schedule, tables);
+    let bests = pve
+        .infinite_bests
+        .iter()
+        .filter(|(stage, _)| on_schedule(stage));
+
+    bests.map(|(stage, best)| (*stage, *best)).collect()
+}
+
+/// `GCGPvePuzzleDetailInfo.passed_level_list`: each won puzzle stage of `schedule`.
+pub fn puzzles_won(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> Vec<u32> {
+    let on_schedule = |stage: &&u32| PveStage::Puzzle.on_schedule(**stage, schedule, tables);
+
+    pve.puzzles_won
+        .iter()
+        .filter(on_schedule)
+        .copied()
+        .collect()
 }
 
 #[cfg(test)]
@@ -813,7 +856,24 @@ mod tests {
     }
 
     #[test]
-    fn only_the_7_2_infinite_and_puzzle_level_types_are_pve_stages() {
+    fn the_stage_details_list_only_the_bests_and_wins_of_their_schedule() {
+        let pve = GcgPve {
+            infinite_bests: BTreeMap::from([(1001, 1900), (1011, 400)]),
+            puzzles_won: [1002, 1099].into(),
+            ..GcgPve::default()
+        };
+        let tables = stage_tables();
+
+        let bests = infinite_bests(&pve, INFINITE_SCHEDULE, &tables);
+        let won = puzzles_won(&pve, PUZZLE_SCHEDULE, &tables);
+
+        assert_eq!(bests, BTreeMap::from([(1001, 1900)]));
+        assert_eq!(won, [1002]);
+        assert!(puzzles_won(&pve, PUZZLE_SCHEDULE + 1, &tables).is_empty());
+    }
+
+    #[test]
+    fn only_the_infinite_and_puzzle_level_types_are_pve_stages() {
         assert_eq!(PveStage::of(GCGLevelType(12)), Some(PveStage::Infinite));
         assert_eq!(PveStage::of(GCGLevelType(13)), Some(PveStage::Puzzle));
         assert_eq!(PveStage::of(GCGLevelType::PVE), None);
