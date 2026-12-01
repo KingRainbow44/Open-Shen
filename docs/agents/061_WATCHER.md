@@ -2572,9 +2572,9 @@ achievements) under the feature each proves:
     sprint boat marks, but official finds the race by group through its medal watchers' p0,
     1200501 to 1200518, which the 7.2 activity watcher table lacks: FEA-342),
     `WINTER_CAMP_SNOWMAN_COMPLEIET` (snowman edits), `VINTAGE_HUNTING_FINISH_BOSS` (hunting),
-    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime), `IRODORI_FINISH_MASTER_STAGE`
-    (the master gallery settle), `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle;
-    GM `setChessScoreByGm` raises nothing) and
+    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime),
+    `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle; GM `setChessScoreByGm` raises
+    nothing) and
     `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess play's settle, WLD-388).
   - Still waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS` (the
     `FLIGHT` kind's daily records; world-group raises the flight marks), `BOUNCE_CONJURING_SCORE`
@@ -2889,3 +2889,5 @@ achievements) under the feature each proves:
   score, one step when `param[0]` is the level and `param[1]` at most the score (official
   `BartenderChallengeModuleLevelScoreWatcher`). The level requests have no command id, so it
   moves only once something starts a level. Not run.
+- [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
+  leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.

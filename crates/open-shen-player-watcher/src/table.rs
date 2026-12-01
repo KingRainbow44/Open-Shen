@@ -809,6 +809,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::SpiceMakeFormulaTimes),
     leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
+    leaf(T::IrodoriFinishMasterStage),
     leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::CrystalLinkLevelScoreReach),
     leaf(T::CrystalLinkTotalMaxScoreReach),
@@ -1064,6 +1065,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn irodori_finish_master_stage_is_a_leaf_the_master_settle_reports() {
+        let mode = handler(T::IrodoriFinishMasterStage).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]

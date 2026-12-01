@@ -1,5 +1,6 @@
 use open_shen_types::{
-    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId, RewardId, Vec3,
+    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId, RewardId,
+    SceneId, Vec3,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -1228,6 +1229,11 @@ impl Row for IrodoriFlowerGroupRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriMasterLevelRow {
     pub id: u32,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub point_id: PointId,
+    pub gallery_id: u32,
+    pub trial_avatar_list: Vec<u32>,
 }
 
 impl Row for IrodoriMasterLevelRow {
@@ -2155,7 +2161,8 @@ mod tests {
         let group = r#"{"groupId": 2, "flowerList": [{"slotIdentifier": "FrontScene",
             "configId": 10002}, {"slotIdentifier": "VitalFlower1", "configId": 10021}]}"#;
         let stripped = r#"{"groupId": 1}"#;
-        let master = r#"{"galleryId": 17001, "id": 2, "pointId": 75001}"#;
+        let master = r#"{"galleryId": 17002, "groupId": 133209085, "id": 2, "pointId": 85006,
+            "sceneId": 3, "trialAvatarList": [10000, 10001]}"#;
 
         let group: IrodoriFlowerGroupRow = serde_json::from_str(group).unwrap();
         let stripped: IrodoriFlowerGroupRow = serde_json::from_str(stripped).unwrap();
@@ -2165,6 +2172,15 @@ mod tests {
         assert_eq!(group.flower_list[1].config_id, 10021);
         assert!(stripped.flower_list.is_empty());
         assert_eq!(master.id, 2);
+        assert_eq!(
+            (master.scene_id, master.group_id),
+            (SceneId(3), GroupId(133_209_085))
+        );
+        assert_eq!(
+            (master.point_id, master.gallery_id),
+            (PointId(85006), 17002)
+        );
+        assert_eq!(master.trial_avatar_list, [10000, 10001]);
     }
 
     #[test]

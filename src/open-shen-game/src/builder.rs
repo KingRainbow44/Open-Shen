@@ -138,10 +138,15 @@ impl GameBuilder {
         #[cfg(feature = "feature-gcg")]
         let builder = builder.offline_op(OfflineOpKind::GcgSettle, crate::multi::gcg::apply_settle);
         #[cfg(feature = "feature-activity")]
-        let builder = builder.offline_op(
-            OfflineOpKind::ExpeditionAssist,
-            crate::seam::activity::on_expedition_assist,
-        );
+        let builder = builder
+            .offline_op(
+                OfflineOpKind::ExpeditionAssist,
+                crate::seam::activity::on_expedition_assist,
+            )
+            .offline_op(
+                OfflineOpKind::VintageDividend,
+                crate::seam::activity::on_vintage_dividend,
+            );
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))

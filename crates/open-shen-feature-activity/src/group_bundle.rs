@@ -11,9 +11,19 @@ pub struct RegisterGroupBundle {
     pub uid: Uid,
     pub bundle_id: u32,
     pub activity_id: u32,
+    pub told: BundleTold,
 }
 
 impl Intent for RegisterGroupBundle {}
+
+/// The notify official sends only when `registerGroupBundle` answers 0, so the seam sends it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BundleTold {
+    #[default]
+    Nobody,
+    /// `VintageCampGroupBundleRegisterNotify`.
+    VintageCamp,
+}
 
 /// Official `unregisterGroupBundle(bundle_id, force)`; the seam runs 069's `unregister`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,23 +63,42 @@ pub(crate) fn reads(world: &World) -> GroupBundleReads {
         .unwrap_or_default()
 }
 
-/// Official kinds check first: a bundle held, or finished under the activity, is skipped.
-pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32) {
+/// Official kinds check first: a bundle held, or finished under the activity, is skipped (false).
+pub(crate) fn register(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    bundle_id: u32,
+) -> bool {
+    register_telling(world, player, activity, bundle_id, BundleTold::Nobody)
+}
+
+/// `register`, with `told` sent once 069 takes the bundle.
+pub(crate) fn register_telling(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    bundle_id: u32,
+    told: BundleTold,
+) -> bool {
     let reads = reads(world);
     let held = (reads.is_registered)(world, player, bundle_id);
     if held || (reads.is_finished)(world, player, activity.0, bundle_id) {
-        return;
+        return false;
     }
 
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
-        return;
+        return false;
     };
     let register = RegisterGroupBundle {
         uid,
         bundle_id,
         activity_id: activity.0,
+        told,
     };
     request(world, register);
+
+    true
 }
 
 pub(crate) fn unregister(world: &mut World, player: Entity, bundle_id: u32) {
@@ -115,6 +144,7 @@ mod tests {
             uid: UID,
             bundle_id: BUNDLE,
             activity_id: BANNER,
+            told: BundleTold::Nobody,
         };
         assert_eq!(harness.caught().bundles, [registered]);
     }

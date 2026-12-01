@@ -17,6 +17,7 @@ message OfflineOp {
     AvatarRenameAuditResult avatar_rename_audit_result = 7;
     ResetAvatarRename reset_avatar_rename = 8;
     ExpeditionAssist expedition_assist = 9;
+    VintageDividend vintage_dividend = 10;
   }
 }
 
@@ -119,6 +120,12 @@ message ExpeditionAssist {
   uint32 target_uid = 3;
   string target_nick_name = 4;
   string online_id = 5;
+}
+
+// A friend's Vintage market settle took this player's help.
+message VintageDividend {
+  uint32 uid = 1;
+  uint32 schedule_id = 2;
 }
 
 // Multi to the game a player is online on, after it queued an op for them.

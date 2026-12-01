@@ -95,6 +95,8 @@ pub(crate) const BUOYANT_COMBAT: GalleryId = GalleryId(8003);
 pub(crate) const ELECTROHERCULES: GalleryId = GalleryId(71022);
 /// Scene 3, 180 s, a bounce conjuring row.
 pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
+/// Irodori master level 1's `GALLERY_TYPE_SWORD_WAY` row, 420 s.
+pub(crate) const MASTER: GalleryId = GalleryId(17001);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 /// `GALLERY_TYPE_VINTAGE_HUNTING` rows the hunting stages 1 to 3 name, and one none names.
 pub(crate) const HUNT_FIRST: GalleryId = GalleryId(27001);
@@ -428,6 +430,7 @@ fn galleries() -> Vec<GalleryRow> {
             "GALLERY_TYPE_ELECTROHERCULES_BATTLE",
             BIG_WORLD,
         ),
+        timed(MASTER, "GALLERY_TYPE_SWORD_WAY", 420, ["", "", "", ""]),
         timed(HUNT_FIRST, HUNTING, 300, ["", "", "", ""]),
         timed(HUNT_SECOND, HUNTING, 300, ["", "", "", ""]),
         timed(HUNT_THIRD, HUNTING, 300, ["", "", "", ""]),

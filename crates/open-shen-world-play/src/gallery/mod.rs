@@ -13,6 +13,7 @@ pub mod flower;
 pub mod handball;
 pub mod hide_and_seek;
 pub mod instable_spray;
+pub mod irodori_master;
 pub mod kinds;
 pub mod luminance;
 pub(crate) mod param;
@@ -51,6 +52,7 @@ use crate::events::{GallerySettled, GalleryStarted};
 use crate::gallery::bounce_conjuring::BounceConjuringSettle;
 use crate::gallery::coin_collect::CoinCollectResult;
 use crate::gallery::electrohercules::ElectroherculesSettle;
+use crate::gallery::irodori_master::MasterSettle;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
 use crate::gallery::vintage_hunting::HuntingSettle;
@@ -205,6 +207,7 @@ pub enum SettleDetail {
         stage_id: u32,
         settle: HuntingSettle,
     },
+    IrodoriMaster(MasterSettle),
 }
 
 impl SettleDetail {
@@ -216,7 +219,8 @@ impl SettleDetail {
             | Self::Fall(_)
             | Self::CoinCollect(_)
             | Self::Electrohercules(_)
-            | Self::VintageHunting { .. } => 0,
+            | Self::VintageHunting { .. }
+            | Self::IrodoriMaster(_) => 0,
             Self::LuminanceStone(info) => info.final_score,
             Self::BuoyantCombat(info) => info.final_score,
             Self::BounceConjuring(settle) => settle.total_score,
@@ -803,6 +807,12 @@ fn transaction_of(world: &World, gallery: Entity) -> String {
         .get::<Gallery>(gallery)
         .map(|held| held.transaction.clone())
         .unwrap_or_default()
+}
+
+pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
+    world
+        .get::<PausableClock>(scene)
+        .map_or(0, PausableClock::now_ms)
 }
 
 /// The scene clock's seconds, the times `GalleryStage` holds.

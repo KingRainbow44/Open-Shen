@@ -261,7 +261,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
-    use crate::group_bundle::RegisterGroupBundle;
+    use crate::group_bundle::{BundleTold, RegisterGroupBundle};
     use crate::info::activity_info;
     use crate::proto::LuminanceDetailBin;
     use crate::record::{CondState, read_detail};
@@ -407,6 +407,7 @@ mod tests {
             uid: UID,
             bundle_id: STAGE_BUNDLES[1],
             activity_id: LUMINANCE,
+            told: BundleTold::Nobody,
         };
         assert_eq!(harness.caught().bundles[1], registered);
     }

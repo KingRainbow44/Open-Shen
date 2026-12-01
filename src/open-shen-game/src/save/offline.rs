@@ -50,10 +50,11 @@ pub enum OfflineOpKind {
     AvatarRenameAuditResult = 7,
     ResetAvatarRename = 8,
     ExpeditionAssist = 9,
+    VintageDividend = 10,
 }
 
 impl OfflineOpKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::GrantItems,
         Self::GcgSettle,
         Self::FurnitureMakeHelp,
@@ -63,6 +64,7 @@ impl OfflineOpKind {
         Self::AvatarRenameAuditResult,
         Self::ResetAvatarRename,
         Self::ExpeditionAssist,
+        Self::VintageDividend,
     ];
 
     pub fn from_raw(raw: u32) -> Option<Self> {
@@ -85,6 +87,7 @@ impl OfflineOpKind {
             offline_op::Op::AvatarRenameAuditResult(_) => Self::AvatarRenameAuditResult,
             offline_op::Op::ResetAvatarRename(_) => Self::ResetAvatarRename,
             offline_op::Op::ExpeditionAssist(_) => Self::ExpeditionAssist,
+            offline_op::Op::VintageDividend(_) => Self::VintageDividend,
         }
     }
 
@@ -99,6 +102,7 @@ impl OfflineOpKind {
             Self::AvatarRenameAuditResult => "avatar_rename_audit_result",
             Self::ResetAvatarRename => "reset_avatar_rename",
             Self::ExpeditionAssist => "expedition_assist",
+            Self::VintageDividend => "vintage_dividend",
         }
     }
 }
@@ -979,6 +983,7 @@ pub(crate) mod tests {
             offline_op::Op::AvatarRenameAuditResult(Default::default()),
             offline_op::Op::ResetAvatarRename(Default::default()),
             offline_op::Op::ExpeditionAssist(Default::default()),
+            offline_op::Op::VintageDividend(Default::default()),
         ];
         for variant in ops {
             let kind = OfflineOpKind::of(&variant);

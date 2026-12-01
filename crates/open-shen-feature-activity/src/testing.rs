@@ -577,6 +577,15 @@ pub(crate) const IRODORI_CHESS_DAY: u32 = 3;
 /// Opens master level 1 on `IRODORI_MASTER_DAY`, official cond 2012108.
 pub(crate) const COND_IRODORI_MASTER: u32 = 2_012_108;
 pub(crate) const IRODORI_MASTER_DAY: u32 = 5;
+/// Master level 1's gallery, group, point and trials, as 7.2's row.
+pub(crate) const MASTER_GALLERY: u32 = 17_001;
+pub(crate) const MASTER_GROUP: GroupId = GroupId(133_209_075);
+pub(crate) const MASTER_POINT: PointId = PointId(75_001);
+pub(crate) const MASTER_TRIALS: [u32; 2] = [10_000, 10_001];
+/// Level 1 finished at difficulty 2 or above within 60 seconds.
+pub(crate) const MASTER_FINISH_WATCHER: u32 = 12_012_201;
+/// Level 1 settled unfinished at any difficulty, five times.
+pub(crate) const MASTER_TRY_WATCHER: u32 = 12_012_202;
 /// Flower theme 1's shelf; theme `n`'s is `n` past the one before it.
 pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
@@ -860,6 +869,23 @@ fn exhibition_watcher(
 
     ActivityWatcherRow {
         trigger_config,
+        progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
+/// `TRIGGER_IRODORI_FINISH_MASTER_STAGE`: level, least difficulty, finish, time limit.
+fn master_watcher(id: u32, params: [&str; 4], progress: u32) -> ActivityWatcherRow {
+    let mut slots: [Box<str>; 5] = Default::default();
+    for (slot, param) in slots.iter_mut().zip(params) {
+        *slot = param.into();
+    }
+
+    ActivityWatcherRow {
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::IrodoriFinishMasterStage),
+            params: slots,
+        },
         progress,
         ..watcher_row(id, "", false)
     }
@@ -1356,6 +1382,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(HUNTING_BOSS_WATCHER, hunting_boss, [0, 0], 1),
         exhibition_watcher(HUNTING_WEAK_WATCHER, hunting_weak, [3, 0], 1),
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
+        master_watcher(MASTER_FINISH_WATCHER, ["1", "2", "1", "60"], 1),
+        master_watcher(MASTER_TRY_WATCHER, ["1", "1", "0", ""], 5),
         ActivityWatcherRow {
             trigger_config: finish_delivery,
             progress: 9,
@@ -1629,7 +1657,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![DELIVERY_FINISH_WATCHER],
         ),
         NewActivityRow {
-            watchers: vec![IRODORI_THEME_WATCHER],
+            watchers: vec![
+                IRODORI_THEME_WATCHER,
+                MASTER_FINISH_WATCHER,
+                MASTER_TRY_WATCHER,
+            ],
             ..with_conds(
                 IRODORI,
                 NewActivityType::Irodori,
@@ -1814,7 +1846,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
         irodori_flower_groups: Table::from_rows("flower groups", flower_groups()).unwrap(),
         irodori_master_levels: Table::from_rows(
             "irodori master levels",
-            vec![IrodoriMasterLevelRow { id: 1 }],
+            vec![IrodoriMasterLevelRow {
+                id: 1,
+                scene_id: SceneId(3),
+                group_id: MASTER_GROUP,
+                point_id: MASTER_POINT,
+                gallery_id: MASTER_GALLERY,
+                trial_avatar_list: MASTER_TRIALS.to_vec(),
+            }],
         )
         .unwrap(),
         irodori_poetry: poetry_tables(),
