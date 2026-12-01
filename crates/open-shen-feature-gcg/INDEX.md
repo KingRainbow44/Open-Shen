@@ -193,7 +193,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   faces, proficient characters, valid decks, world challenge stars, hard character and boss
   levels (unlocked and won), the reports from items, decks, proficiency and the settle, and the
   settle's `GcgLevelSettle` quest trigger, a settled festival match or invite duel
-  (`GCG_PLAY_FESTIVAL_MODE`), a finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
+  (`GCG_PLAY_FESTIVAL_MODE`), a settled Automatic Artistry duel as a round of its run
+  (`GCG_AUTO_BATTLE_CARD_FINISH_ROUND_NUM_REACH`, and `_ROUND_WIN_NUM_REACH` when won), a
+  finished week guest (`GCG_FINISH_WEEK_CHALLENGE`)
   and each settle's challenge progress from its stats (`GCG_CHALLENGE_PROGRESS`), and a PvE win's
   kept best against its challenge's score watchers (`GCG_PVE_MODE_SCROE_REACH`). Coin watchers
   are not raised, as official.

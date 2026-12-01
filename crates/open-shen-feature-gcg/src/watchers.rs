@@ -12,6 +12,7 @@ use open_shen_resources::{GcgFestivalMode, GcgTables, WatcherTriggerType};
 
 use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
+use crate::festival::AUTOMATIC_ARTISTRY;
 use crate::items::GOLD_FACE;
 use crate::model::{BusinessType, GameId, GcgCardId, GcgChallenges, GcgDeckSystem, GcgTavern};
 
@@ -125,6 +126,10 @@ pub(crate) fn report_settle(world: &mut World, player: Entity, settle: &Settle) 
         );
     }
 
+    for kind in artistry_rounds(settle, data.gcg()) {
+        report_with(world, player, kind, &(), artistry_round);
+    }
+
     let settled = QuestTrigger::GcgLevelSettle {
         level_id: settle.game_id.0,
         won: settle.is_win,
@@ -155,6 +160,26 @@ fn festival_play(config: &WatcherConfig, mode: GcgFestivalMode) -> Option<Step> 
     let wanted = config.param(0).unwrap_or(0);
 
     (wanted == 0 || wanted == mode.number()).then_some(Step::Add(1))
+}
+
+/// Activity 5230's watchers a settle steps: each Automatic Artistry duel is a round of its run.
+fn artistry_rounds(settle: &Settle, tables: &GcgTables) -> Vec<WatcherTriggerType> {
+    let game = tables.games.get(settle.game_id.0);
+    if game.is_none_or(|game| game.game_type != AUTOMATIC_ARTISTRY) {
+        return Vec::new();
+    }
+
+    let mut rounds = vec![T::GcgAutoBattleCardFinishRoundNumReach];
+    if settle.is_win {
+        rounds.push(T::GcgAutoBattleCardRoundWinNumReach);
+    }
+
+    rounds
+}
+
+/// Every 7.2 row's param 0 is 0; what another value asks for is not known.
+fn artistry_round(config: &WatcherConfig, (): &()) -> Option<Step> {
+    (config.param(0).unwrap_or(0) == 0).then_some(Step::Add(1))
 }
 
 fn challenge_progress_now(cx: &Cx, config: &WatcherConfig, settle: &Settle) -> Option<Step> {
@@ -573,6 +598,46 @@ mod tests {
         assert_eq!(festival, Some(GcgFestivalMode::Paimon));
         assert_eq!(invite, Some(GcgFestivalMode::Paimon));
         assert_eq!((plain, world), (None, None));
+    }
+
+    #[test]
+    fn an_automatic_artistry_settle_steps_its_rounds_and_a_win_its_wins() {
+        let artistry = GcgGameRow {
+            id: 26,
+            game_type: AUTOMATIC_ARTISTRY.to_owned(),
+            ..GcgGameRow::default()
+        };
+        let games = vec![artistry, festival_game(21, GcgFestivalMode::Paimon)];
+        let tables = GcgTables {
+            games: Table::from_rows("games", games).unwrap(),
+            ..GcgTables::default()
+        };
+        let settle = |game, is_win| Settle {
+            business_type: u32::try_from(BusinessType::Match.wire().0).unwrap(),
+            game_id: GameId(game),
+            is_win,
+            ..Settle::default()
+        };
+
+        let won = artistry_rounds(&settle(26, true), &tables);
+        let lost = artistry_rounds(&settle(26, false), &tables);
+        let other = artistry_rounds(&settle(21, true), &tables);
+
+        let finished = T::GcgAutoBattleCardFinishRoundNumReach;
+        assert_eq!(won, vec![finished, T::GcgAutoBattleCardRoundWinNumReach]);
+        assert_eq!(lost, vec![finished]);
+        assert_eq!(other, Vec::new());
+    }
+
+    #[test]
+    fn only_a_param_0_of_0_takes_an_automatic_artistry_step() {
+        let any = watcher(T::GcgAutoBattleCardRoundWinNumReach, ["0", ""]);
+        let unset = watcher(T::GcgAutoBattleCardFinishRoundNumReach, ["", ""]);
+        let other = watcher(T::GcgAutoBattleCardRoundWinNumReach, ["4", ""]);
+
+        assert_eq!(artistry_round(&any, &()), Some(Step::Add(1)));
+        assert_eq!(artistry_round(&unset, &()), Some(Step::Add(1)));
+        assert_eq!(artistry_round(&other, &()), None);
     }
 
     fn festival_game(id: u32, mode_type: GcgFestivalMode) -> GcgGameRow {

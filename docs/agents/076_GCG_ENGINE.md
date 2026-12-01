@@ -732,9 +732,9 @@ Also not built:
   so it never acts.
 - `GCGAbcAccelerateExcelConfigData` (ids 1 to 14, one unnamed column) hints that a long battle
   speeds up or escalates; unread, the 500 action cap stays a guess.
-- Activity 5230's own watchers (`TRIGGER_GCG_AUTO_BATTLE_CARD_FINISH_ROUND_NUM_REACH`,
-  `_ROUND_WIN_NUM_REACH`, `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`) need the run and are not built.
-  An Automatic Artistry duel reports no `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (game 26 names no mode),
+- Activity 5230's `TRIGGER_GCG_AUTO_BATTLE_CARD_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH` watcher
+  needs the run and is not built; its round watchers count each settled duel as a round (074
+  "Heated Battle Mode", 12-01-2026). An Automatic Artistry duel reports no `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (game 26 names no mode),
   so it does not count for Heated Battle Mode's 5119 challenges (agent: the mode is its own
   activity, counted by its own triggers).
 

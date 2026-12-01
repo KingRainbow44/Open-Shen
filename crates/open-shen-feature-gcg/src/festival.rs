@@ -7,7 +7,7 @@ use open_shen_types::{ActivityScheduleId, Retcode};
 use crate::model::GameId;
 
 /// The `gameType` of Automatic Artistry's game, which names no `modeType`.
-const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
+pub(crate) const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
 
 /// Filled by the game seam; until then no Heated Battle Mode is open.
 #[derive(Resource, Clone, Copy)]
