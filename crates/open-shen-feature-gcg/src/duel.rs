@@ -2694,6 +2694,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_endless_swarm_end_with_no_defeat_keeps_no_best() {
+        let mut harness = Harness::new();
+        let infinite = BusinessType::PveInfinite;
+
+        running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+        apply_settle(&mut harness.world, UID, &stage_settle(infinite, false, &[]));
+
+        assert_eq!(infinite_best(&harness), None);
+    }
+
+    #[test]
     fn only_a_won_puzzle_duel_keeps_its_stage() {
         let mut harness = Harness::new();
         let puzzle = BusinessType::PvePuzzle;

@@ -287,6 +287,9 @@ pub(crate) fn on_infinite_settle(world: &mut World, player: Entity, settle: &Set
 
     let mut entity = world.entity_mut(player);
     let mut pve = entity.entry::<GcgPve>().or_default().into_mut();
+    if settle.defeated_opponent_cards.is_empty() && !pve.infinite_bests.contains_key(&stage) {
+        return;
+    }
     let best = pve.infinite_bests.entry(stage).or_default();
     *best = (*best).max(score);
     let best = *best;
