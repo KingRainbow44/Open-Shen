@@ -2681,6 +2681,8 @@ mod tests {
             target: Target::This,
             card: None,
             random: false,
+            tag: None,
+            except: None,
         };
 
         let own = create(&mut duel, &catalog, Controller::A, summon_id, summon);
@@ -2812,6 +2814,8 @@ mod tests {
             target: Target::This,
             card: None,
             random: false,
+            tag: None,
+            except: None,
         };
 
         run(&mut duel, &catalog, gone, destroy);

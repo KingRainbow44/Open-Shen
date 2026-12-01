@@ -289,6 +289,8 @@ impl Duel {
                 target,
                 card,
                 random,
+                tag,
+                except,
             } => {
                 let in_hand = self.cards[&ctx.this].zone == Zone::Hand;
                 if *target == Target::This && in_hand {
@@ -298,6 +300,12 @@ impl Duel {
                 let mut doomed = self.targets(catalog, ctx, *target);
                 if let Some(id) = card {
                     doomed = self.attachments_of(&doomed, *id);
+                }
+                if let Some(tag) = tag {
+                    doomed = self.tagged_cards(catalog, &doomed, tag);
+                }
+                if let Some(id) = except {
+                    doomed.retain(|guid| self.cards[guid].id != *id);
                 }
                 doomed.retain(|card| self.in_play(*card) && self.cards[card].character.is_none());
                 if *random && !doomed.is_empty() {
@@ -1299,6 +1307,31 @@ impl Duel {
 
     /// Cards of id `card`: attachments of the characters among `holders`, and the rest of them.
     fn attachments_of(&self, holders: &[CardGuid], card: CardId) -> Vec<CardGuid> {
+        self.attachments_or_loose(holders)
+            .into_iter()
+            .filter(|guid| self.cards[guid].id == card)
+            .collect()
+    }
+
+    /// As `attachments_of`, the cards whose rows carry `tag`.
+    fn tagged_cards(
+        &self,
+        catalog: &CardCatalog,
+        holders: &[CardGuid],
+        tag: &CardTag,
+    ) -> Vec<CardGuid> {
+        self.attachments_or_loose(holders)
+            .into_iter()
+            .filter(|guid| {
+                catalog
+                    .card(self.cards[guid].id)
+                    .is_some_and(|def| def.tags.contains(tag))
+            })
+            .collect()
+    }
+
+    /// The attachments of the characters among `holders`, then the other `holders`.
+    fn attachments_or_loose(&self, holders: &[CardGuid]) -> Vec<CardGuid> {
         let attached = holders
             .iter()
             .filter_map(|holder| self.character(*holder))
@@ -1308,10 +1341,7 @@ impl Duel {
             .copied()
             .filter(|holder| self.character(*holder).is_none());
 
-        attached
-            .chain(loose)
-            .filter(|guid| self.cards[guid].id == card)
-            .collect()
+        attached.chain(loose).collect()
     }
 
     /// Attachments of the characters among `holders` whose rows carry `tag`.
@@ -3042,6 +3072,8 @@ mod tests {
                 target: Target::This,
                 card: None,
                 random: false,
+                tag: None,
+                except: None,
             },
         );
 
@@ -5709,6 +5741,8 @@ mod tests {
             target: Target::Standby,
             card: Some(CardId(STATUS)),
             random: false,
+            tag: None,
+            except: None,
         };
         run(&mut duel, &catalog, own[0], effect);
 
@@ -6117,6 +6151,41 @@ mod tests {
 
         assert_eq!(token(&duel, tagged, STAT), Some(1));
         assert_eq!(token(&duel, untagged, STAT), None);
+    }
+
+    #[test]
+    fn destroy_card_with_a_tag_takes_only_the_tagged_cards_but_the_kept_id() {
+        const KEPT: u32 = STATUS + 10;
+        const OTHER: u32 = STATUS + 20;
+        const TAGGED_COMBAT: u32 = STATUS + 30;
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, "");
+        let catalog = with_card(catalog, KEPT, GcgCardType::State, "");
+        let catalog = with_card(catalog, OTHER, GcgCardType::State, "");
+        let catalog = with_card(catalog, TAGGED_COMBAT, GcgCardType::OnStage, "")
+            .tags(STATUS, &["GCG_TAG_SHEILD"])
+            .tags(KEPT, &["GCG_TAG_SHEILD"])
+            .tags(TAGGED_COMBAT, &["GCG_TAG_SHEILD"])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let tagged = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+        let kept = create(&mut duel, &catalog, Controller::A, KEPT, ON_CHARACTER);
+        let untagged = create(&mut duel, &catalog, Controller::A, OTHER, ON_CHARACTER);
+        let combat = create(&mut duel, &catalog, Controller::A, TAGGED_COMBAT, COMBAT);
+        let a = duel.active(Controller::A).unwrap();
+
+        let attached = format!(
+            r#"{{"type": "DestroyCard", "target": "AllCharacters", "tag": "GCG_TAG_SHEILD",
+            "except": {KEPT}}}"#
+        );
+        run(&mut duel, &catalog, a, effect(&attached));
+        let loose = r#"{"type": "DestroyCard", "target": "CombatStatuses",
+            "tag": "GCG_TAG_SHEILD"}"#;
+        run(&mut duel, &catalog, a, effect(loose));
+
+        let zone = |card: CardGuid| duel.cards[&card].zone;
+        assert_eq!(zone(tagged), Zone::Removed);
+        assert_eq!((zone(kept), zone(untagged)), (Zone::Modify, Zone::Modify));
+        assert_eq!(zone(combat), Zone::Removed);
     }
 
     #[test]

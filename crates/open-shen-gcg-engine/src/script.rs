@@ -287,6 +287,12 @@ pub enum Effect {
         /// Only one of the cards it would take, at random.
         #[serde(default)]
         random: bool,
+        /// Only cards whose rows carry this tag, taken as `card` takes them.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Never a card of this id.
+        #[serde(default)]
+        except: Option<CardId>,
     },
     /// One copy of `card` leaves the owner's hand.
     DiscardCard {
