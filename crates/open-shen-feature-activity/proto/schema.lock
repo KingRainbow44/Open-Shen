@@ -146,6 +146,22 @@ message FungusFighterDetailBin
   field 2 capture_order uint32 implicit
   field 3 unlocked_cultivates uint32 repeated
   field 4 training_best_scores map<uint32,uint32> repeated
+message GachaActivityDetailBin
+  field 1 robot_nums map<uint32,uint32> repeated
+  field 2 stages GachaStageBin repeated
+  field 3 created_robots uint32 repeated
+  field 4 rewarded_robot_nums map<uint32,uint32> repeated
+  field 5 got_robots uint32 repeated
+  field 6 item_stage uint32 implicit
+  field 7 sub_stage uint32 implicit
+  field 8 robot_finish_num uint32 implicit
+  field 9 hidden_robot_finish_num uint32 implicit
+  field 10 first_hidden_robot_id uint32 implicit
+  field 11 tech_robot_id uint32 implicit
+message GachaStageBin
+  field 1 stage_id uint32 implicit
+  field 2 is_open bool implicit
+  field 3 target_nums map<uint32,uint32> repeated
 message GearDetailBin
   field 1 levels GearLevelBin repeated
   field 2 finished_level uint32 implicit

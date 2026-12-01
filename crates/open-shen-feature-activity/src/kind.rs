@@ -21,6 +21,8 @@ const TYPE_FAMILY: &str = "activity_type";
 #[derive(Clone, Copy, Debug)]
 pub struct ActivityKind {
     pub activity_type: NewActivityType,
+    /// Official `onPreStart`: before the new record's conds run their execs.
+    pub on_pre_start: fn(&mut World, Entity, ActivityId),
     pub on_start: fn(&mut World, Entity, ActivityId),
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Official `onLogin` of an opening record, after the login's refresh.
@@ -54,6 +56,7 @@ impl ActivityKind {
     pub const fn base(activity_type: NewActivityType) -> Self {
         Self {
             activity_type,
+            on_pre_start: |_, _, _| {},
             on_start: |_, _, _| {},
             on_settle: |_, _, _| {},
             on_login: |_, _, _| {},
@@ -88,6 +91,7 @@ pub(crate) const KINDS: &[ActivityKind] = &[
     crate::find_hilichurl::KIND,
     crate::fleur_fair::KIND,
     crate::fungus_fighter::KIND,
+    crate::gacha_activity::KIND,
     crate::gear::KIND,
     crate::graven_innocence::KIND,
     crate::gcg_festival::KIND,

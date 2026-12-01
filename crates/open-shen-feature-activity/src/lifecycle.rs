@@ -244,15 +244,19 @@ pub(crate) fn open_activity(
     activities.records.insert(activity, record);
 
     let data = world.resource::<GameData>().0.clone();
-    add_watchers(world, player, &data, activity);
-    update_record_conds(world, player, activity, Notify::Silent);
     let activity_type = data
         .activity()
         .activities
         .get(activity.0)
         .map(|row| row.activity_type.clone());
-    if let Some(activity_type) = activity_type {
-        (kind_of(world, &activity_type).on_start)(world, player, activity);
+    let kind = activity_type.map(|activity_type| kind_of(world, &activity_type));
+    if let Some(kind) = kind {
+        (kind.on_pre_start)(world, player, activity);
+    }
+    add_watchers(world, player, &data, activity);
+    update_record_conds(world, player, activity, Notify::Silent);
+    if let Some(kind) = kind {
+        (kind.on_start)(world, player, activity);
     }
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let started = ActivityStarted {

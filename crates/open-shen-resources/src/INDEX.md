@@ -305,6 +305,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GachaRuleRow` (`GuaranteeKind`, `GuaranteeReset`, `GachaRuleWeight`), `GachaWishRow`,
   `GachaTokenDropRow`, the excel's `GachaRestrictRow` (the general limit by type code), and the
   3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
+- `excel/gacha_activity.rs`: 062's `GachaActivityTables` (the base row, 7.2's scrambled names
+  placed by value, robots, stages and the optional server-only `Server/ActivityGachaTarget.json`
+  targets) and `target_info`, official `getTargetInfo`.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`, `chainId`),
   `GatherRow` keyed by `pointType` (point location, area, `GatherSaveType`), `GadgetInteractRow`
   with `InteractAction` and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack,

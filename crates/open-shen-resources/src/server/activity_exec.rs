@@ -56,6 +56,7 @@ pub enum NewActivityActionType {
     VintageShopUnlockStrategyModule,
     VintageShopUnlockHelpModule,
     VintageShopRefreshHelpCd,
+    OpenGachaStage,
     CommonCloseContent,
     OpenCrystalLinkLevel,
     OpenIrodoriChessStage,
@@ -141,6 +142,7 @@ impl TypeNamed for NewActivityActionType {
                 Self::VintageShopUnlockHelpModule
             }
             "NEW_ACTIVITY_ACTION_VINTAGE_SHOP_REFRESH_HELP_CD" => Self::VintageShopRefreshHelpCd,
+            "NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE" => Self::OpenGachaStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
@@ -291,6 +293,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_VINTAGE_HUNTING_STAGE"),
             Some(NewActivityActionType::OpenVintageHuntingStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE"),
+            Some(NewActivityActionType::OpenGachaStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT"),

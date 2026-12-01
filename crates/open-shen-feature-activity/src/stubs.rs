@@ -17,14 +17,14 @@ use open_shen_proto::game::{
     ElectroherculesBattleSelectDifficultyRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
     FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, LanternRiteDoFireworksReformReq,
-    LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
-    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
-    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
-    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
-    SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
-    StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
+    LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq,
+    RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp,
+    SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq,
+    SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp,
+    SelectEffigyChallengeConditionReq, SelectEffigyChallengeConditionRsp,
+    StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq,
+    StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq, StartRogueDiaryPlayRsp,
+    SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
     TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
     UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq,
     UpgradeRoguelikeShikigamiRsp,
@@ -71,7 +71,6 @@ activity_stubs! {
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq => GachaActivityTakeRewardRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
@@ -105,7 +104,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last fifteen are the game seam's: dungeon starts, a play, the arena, rewards, a photo.
-    const HANDLED: [&str; 47] = [
+    const HANDLED: [&str; 48] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -125,6 +124,7 @@ mod tests {
         "ExpeditionTakeRewardReq",
         "FungusCultivateReq",
         "FungusRenameReq",
+        "GachaActivityTakeRewardReq",
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
         "GetActivityScheduleReq",

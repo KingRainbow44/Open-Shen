@@ -276,6 +276,10 @@ and info hooks, and the moderation callout.
   `GachaReload` and `reload`, the console's `gacha reload` (the gacha area read again from
   `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
   one reload at a time), and the world init that swaps in the tables last reloaded.
+- `gacha_activity.rs`: With feature-activity, feature-widget and world-gadget, world-gadget's
+  `Gathered` (the gatherer, the gather row's item) and `BossKilledByHate` (each uid on it) to
+  062's gacha activity `update_target` with the player's quick-use widget (official
+  `onGatherEvent` and `onMonsterBeKilledByHateListEvent`).
 - `gcg_festival.rs`: With feature-activity and feature-gcg, feature-gcg's `GcgFestivalReads`
   answered from 062's `open_mode_schedule`, for the festival match check.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the

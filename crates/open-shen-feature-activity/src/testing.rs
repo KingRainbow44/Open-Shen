@@ -34,31 +34,32 @@ use open_shen_resources::{
     ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow,
-    GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
-    GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
-    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
-    HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow, IrodoriChessLevelRow,
-    IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow, IrodoriFlowerSlot,
-    IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
-    IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp,
-    LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
-    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
-    LuminanceStageRow, MaterialRow, MultiTable, NewActivityActionType, NewActivityCondType,
-    NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables,
-    PlayerExhibitionRow, QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
-    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SummerTimeFloatSignalRow,
-    SummerTimePreviewRow, SummerTimeRaceRow, Table, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow,
-    TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables, TrialAvatarRow,
-    TriggerConfig, TypeName, VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand, WatcherTriggerType, WeaponRow,
-    WeaponTables, WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow,
-    WinterCampRaceRow, WinterCampTables,
+    FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables, GachaBaseRow,
+    GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow, GachaTargetType,
+    GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
+    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
+    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow, GroupLinksBundleRow,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
+    IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
+    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
+    IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
+    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
+    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QualityType,
+    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
+    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
+    SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+    TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -588,6 +589,33 @@ pub(crate) const GEAR_LEVEL_WATCHER: u32 = 15_082_001;
 pub(crate) const GEAR_PICTURE_WATCHER: u32 = 15_082_007;
 /// The jigsaw row's quest state trigger.
 pub(crate) const GEAR_PICTURE_TRIGGER: u32 = 101;
+/// A `GACHA` on 7.2's id 5080: stages 1 to 3 open on day 1, 4 to 6 on day 3.
+pub(crate) const GACHA: u32 = 5080;
+pub(crate) const GACHA_WIDGET: ItemId = ItemId(220_052);
+/// The base row's `task_content_id`, counted by the first robot.
+pub(crate) const GACHA_TASK: u32 = 508_000;
+/// Stage 1's two tech groups' task contents, then stage 2's and stage 3's.
+pub(crate) const GACHA_STAGE_TASKS: [u32; 4] = [508_011, 508_012, 508_021, 508_031];
+/// Counts in stage 1's first group and stage 4's.
+pub(crate) const GACHA_GATHER: u32 = 101_001;
+/// Counts in stage 1's second group.
+pub(crate) const GACHA_GATHER_B: u32 = 101_002;
+pub(crate) const GACHA_ELEM: u32 = 2;
+/// Counts double, in stage 3 and stage 6.
+pub(crate) const GACHA_MONSTER: u32 = 20_010_101;
+/// Shape 1, colour 1, action 1, as every target here weighs.
+pub(crate) const GACHA_NORMAL_ROBOT: u32 = 1;
+pub(crate) const GACHA_OTHER_ROBOT: u32 = 2;
+pub(crate) const GACHA_HIDDEN_ROBOTS: [u32; 2] = [10, 20];
+/// Robot `n` converts to furniture `GACHA_FURNITURE + n`.
+pub(crate) const GACHA_FURNITURE: u32 = 364_600;
+/// `TRIGGER_GACHA_FINISH_STAGE_ID` on stage 1.
+pub(crate) const GACHA_STAGE_WATCHER: u32 = 1_508_001;
+pub(crate) const GACHA_MAKE_WATCHER: u32 = 1_508_011;
+pub(crate) const GACHA_GET_WATCHER: u32 = 1_508_024;
+pub(crate) const GACHA_CONVERT_WATCHER: u32 = 1_508_034;
+const GACHA_OPEN_CONDS: [u32; 2] = [5_080_011, 5_080_012];
+pub(crate) const COND_GACHA_ROBOT: u32 = 5_080_030;
 pub(crate) const TRIAL_INDEXES: [u32; 2] = [1, 2];
 pub(crate) const TRIAL_DUNGEONS: [DungeonId; 2] = [DungeonId(6131), DungeonId(6001)];
 /// An index of schedule 2 only, on `TRIAL_OTHER_DUNGEON`.
@@ -958,6 +986,19 @@ pub(crate) fn activity_tables() -> ActivityTables {
         cond_comb: LogicType::None,
         ..ActivityCondRow::default()
     };
+    let gacha_open = |cond_id, day: u32, stages: &[&str]| ActivityCondRow {
+        meet_exec: vec![ActivityCondExec {
+            exec_type: TypeName::Known(NewActivityActionType::OpenGachaStage),
+            param: stages.iter().map(|&stage| stage.into()).collect(),
+        }],
+        ..cond(
+            cond_id,
+            vec![cond_item(
+                NewActivityCondType::DaysGreatEqual,
+                &[&day.to_string()],
+            )],
+        )
+    };
     let conds = vec![
         cond(
             COND_DAY_ONE,
@@ -1181,6 +1222,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
             COND_SLAB_DAY_TWO,
             vec![cond_item(NewActivityCondType::DaysGreatEqual, &["2"])],
         ),
+        gacha_open(GACHA_OPEN_CONDS[0], 1, &["1", "2", "3"]),
+        gacha_open(GACHA_OPEN_CONDS[1], 3, &["4", "5", "6"]),
+        cond(
+            COND_GACHA_ROBOT,
+            vec![cond_item(NewActivityCondType::GachaCanCreateRobot, &[])],
+        ),
     ];
     let disused = ActivityWatcherRow {
         is_disuse: true,
@@ -1203,6 +1250,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let decoration = WatcherTriggerType::VintageDecorationComplete;
     let gear_level = WatcherTriggerType::GearFinishLevelId;
     let gear_picture = WatcherTriggerType::GearFinishJigsawPicture;
+    let gacha_stage = WatcherTriggerType::GachaFinishStageId;
+    let gacha_make = WatcherTriggerType::GachaMakeRobotNum;
+    let gacha_get = WatcherTriggerType::GachaGetRobotNum;
+    let gacha_convert = WatcherTriggerType::GachaConvertRobotNum;
     let coin_a = WatcherTriggerType::VintageMarketCoinA;
     let hunting_score = WatcherTriggerType::VintageHuntingScore;
     let hunting_boss = WatcherTriggerType::VintageHuntingFinishBoss;
@@ -1266,6 +1317,10 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(VINTAGE_DECORATION_WATCHER, decoration, [5, 0], 1),
         exhibition_watcher(GEAR_LEVEL_WATCHER, gear_level, [1, 0], 1),
         exhibition_watcher(GEAR_PICTURE_WATCHER, gear_picture, [0, 0], 1),
+        exhibition_watcher(GACHA_STAGE_WATCHER, gacha_stage, [1, 0], 1),
+        exhibition_watcher(GACHA_MAKE_WATCHER, gacha_make, [0, 0], 2),
+        exhibition_watcher(GACHA_GET_WATCHER, gacha_get, [0, 0], 3),
+        exhibition_watcher(GACHA_CONVERT_WATCHER, gacha_convert, [0, 0], 2),
         exhibition_watcher(VINTAGE_COIN_WATCHER, coin_a, [5_000, 0], 1),
         exhibition_watcher(HUNTING_SCORE_WATCHER, hunting_score, [500, 0], 1),
         exhibition_watcher(HUNTING_BOSS_WATCHER, hunting_boss, [0, 0], 1),
@@ -1561,6 +1616,19 @@ pub(crate) fn activity_tables() -> ActivityTables {
             NewActivityType::Gear,
             vec![GEAR_LEVEL_WATCHER, GEAR_PICTURE_WATCHER],
         ),
+        NewActivityRow {
+            watchers: vec![
+                GACHA_STAGE_WATCHER,
+                GACHA_MAKE_WATCHER,
+                GACHA_GET_WATCHER,
+                GACHA_CONVERT_WATCHER,
+            ],
+            ..with_conds(
+                GACHA,
+                NewActivityType::Gacha,
+                vec![GACHA_OPEN_CONDS[0], GACHA_OPEN_CONDS[1], COND_GACHA_ROBOT],
+            )
+        },
     ];
     let level =
         |id, schedule_id, dungeon_id, open_day, trial_avatar_id_list| ActivityMistTrialLevelRow {
@@ -1686,6 +1754,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         crystal_link: crystal_link_tables(),
         chess: chess_tables(),
         fungus: fungus_tables(),
+        gacha_activity: gacha_activity_tables(),
         gear: gear_tables(),
         find_hilichurls: Table::from_rows("hilichurls", vec![hilichurl]).unwrap(),
         find_hilichurl_levels: Table::from_rows("hilichurl levels", hilichurl_levels).unwrap(),
@@ -2896,6 +2965,117 @@ fn effigy_tables() -> EffigyTables {
     }
 }
 
+/// Tech stages 1 to 3 (3 makes the first robot), then 4 to 6 in a loop, 6 making a robot.
+fn gacha_activity_tables() -> GachaActivityTables {
+    let base = GachaBaseRow {
+        activity_id: GACHA,
+        material_id: GACHA_WIDGET,
+        task_content_id: GACHA_TASK,
+        robot_limit: 4,
+        elem_time: 2,
+        max_convert: 2,
+        robot_guar_num: 2,
+        robot_hidden_first_guar_num: 2,
+        robot_hidden_guar_num: 3,
+        robot_hidden_guar_rate: 0,
+    };
+    let robot = |robot_id, kind, shape| GachaRobotRow {
+        robot_id,
+        kind,
+        shape_list: vec![shape],
+        color_list: vec![1],
+        action_list: vec![1],
+        furniture_id: ItemId(GACHA_FURNITURE + robot_id),
+    };
+    let [first_hidden, second_hidden] = GACHA_HIDDEN_ROBOTS;
+    let robots = vec![
+        robot(GACHA_NORMAL_ROBOT, GachaRobotKind::Normal, 1),
+        robot(GACHA_OTHER_ROBOT, GachaRobotKind::Normal, 2),
+        robot(first_hidden, GachaRobotKind::Hidden, 1),
+        robot(second_hidden, GachaRobotKind::Hidden, 2),
+    ];
+    let stage = |stage_id, target_type, groups: &[(u32, u32)], next_stage_id| GachaStageRow {
+        stage_id,
+        next_stage_id,
+        target_type,
+        group_id_list: groups.iter().map(|&(group, _)| group).collect(),
+        group_num_list: groups.iter().map(|&(_, need)| need).collect(),
+        ..GachaStageRow::default()
+    };
+    let [gather_a, gather_b, elem, monster] = GACHA_STAGE_TASKS;
+    let stages = vec![
+        GachaStageRow {
+            task_content_list: vec![gather_a, gather_b],
+            is_tech: true,
+            ..stage(1, GachaTargetType::Gather, &[(101, 2), (102, 1)], 2)
+        },
+        GachaStageRow {
+            task_content_list: vec![elem],
+            is_tech: true,
+            ..stage(2, GachaTargetType::Elem, &[(201, 4)], 3)
+        },
+        GachaStageRow {
+            task_content_list: vec![monster],
+            is_tech: true,
+            is_need_finish: true,
+            ..stage(3, GachaTargetType::Monster, &[(301, 2)], 4)
+        },
+        stage(4, GachaTargetType::Gather, &[(401, 1)], 5),
+        stage(5, GachaTargetType::Elem, &[(501, 2)], 6),
+        GachaStageRow {
+            is_need_finish: true,
+            ..stage(6, GachaTargetType::Monster, &[(601, 2)], 4)
+        },
+    ];
+    let target = |target_id, target_type, groups: &[u32], robot_trait, scale| GachaTargetRow {
+        target_id,
+        id: target_id,
+        target_type,
+        group_id_list: groups.to_vec(),
+        robot_trait,
+        robot_num: 1,
+        weight: 100,
+        scale,
+    };
+    let targets = vec![
+        target(
+            GACHA_GATHER,
+            GachaTargetType::Gather,
+            &[101, 401],
+            GachaRobotTrait::Shape,
+            1,
+        ),
+        target(
+            GACHA_GATHER_B,
+            GachaTargetType::Gather,
+            &[102],
+            GachaRobotTrait::Shape,
+            1,
+        ),
+        target(
+            GACHA_ELEM,
+            GachaTargetType::Elem,
+            &[201, 501],
+            GachaRobotTrait::Color,
+            1,
+        ),
+        target(
+            GACHA_MONSTER,
+            GachaTargetType::Monster,
+            &[301, 601],
+            GachaRobotTrait::Action,
+            2,
+        ),
+    ];
+
+    GachaActivityTables {
+        bases: Table::from_rows("gacha bases", vec![base]).unwrap(),
+        robots: Table::from_rows("gacha robots", robots).unwrap(),
+        stages: Table::from_rows("gacha stages", stages).unwrap(),
+        targets: Table::from_rows("gacha targets", targets).unwrap(),
+    }
+}
+
 fn gear_tables() -> GearTables {
     let level = |id, gear_ids: &[u32], open_day_index| GearLevelRow {
         id,
@@ -3272,9 +3452,19 @@ pub(crate) fn item_tables() -> ItemTables {
         ),
     ];
 
+    let robot_furniture = [GACHA_NORMAL_ROBOT, GACHA_OTHER_ROBOT]
+        .into_iter()
+        .chain(GACHA_HIDDEN_ROBOTS)
+        .map(|robot| FurnitureRow {
+            id: ItemId(GACHA_FURNITURE + robot),
+            stack_limit: 9999,
+            special_furniture_type: SpecialFurnitureType::Other,
+        });
+
     ItemTables {
         materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff, rowless_buff])
             .unwrap(),
+        furniture: Table::from_rows("furniture", robot_furniture.collect()).unwrap(),
         const_values: ConstValues::from_rows("const", consts).unwrap(),
         ..ItemTables::default()
     }

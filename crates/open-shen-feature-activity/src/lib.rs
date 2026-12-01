@@ -25,6 +25,7 @@ pub mod expedition_path;
 pub mod find_hilichurl;
 pub mod fleur_fair;
 pub mod fungus_fighter;
+pub mod gacha_activity;
 pub mod gcg_festival;
 pub mod gcg_pve;
 pub mod gear;
@@ -185,6 +186,7 @@ fn build(r: &mut Registrar) {
     r.on_request(fungus_fighter::on_rename);
     r.on_request(bartender::on_cancel_order);
     r.on_request(echo_shell::on_take_reward);
+    r.on_request(gacha_activity::on_take_reward);
     r.on_request(gear::on_finish_play_picture);
     r.on_request(salesman::on_take_reward);
     r.on_request(spice::on_finish_make_spice);

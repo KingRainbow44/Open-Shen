@@ -24,6 +24,7 @@ pub(crate) mod fish;
 pub(crate) mod fleur_fair;
 pub(crate) mod fungus_fighter;
 pub(crate) mod gacha;
+pub(crate) mod gacha_activity;
 pub(crate) mod gadget;
 pub(crate) mod gallery;
 pub(crate) mod gcg;

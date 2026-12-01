@@ -23,7 +23,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps and the booth),
   `FungusFighterDetailBin` and `FungusBin`, `VintageDetailBin` (presents, camps, market coins and
   bargains, the booth gadget, the open hunting stages, their records in `VintageHuntingRecordBin`,
-  the boss weak times, the market store) and `VintageBargainBin`, the gear's
+  the boss weak times, the market store) and `VintageBargainBin`, the gacha activity's
+  `GachaActivityDetailBin` (robots, stages, conversions, the item and sub stage, the guarantees'
+  state) and `GachaStageBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
   `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
   `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
@@ -110,7 +112,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the notify mail once per schedule with the schedule's end; a kind's own execs through its
   `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
-  score limit, the vintage booth opening, the fungus cultivate unlock, the gear stage and vintage
+  score limit, the vintage booth opening, the fungus cultivate unlock, the gacha, gear and vintage
   hunting stage opens, the Irodori master level opens, the common content close, the region search opens and closes, and the
   notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
@@ -222,6 +224,17 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `unlock_cultivate` for the cultivate exec, the least step and name kept per fungus (the GM's
   too); both requests answer 10410 once the record's content is closed. The training runtime
   and round settle are not built.
+- `src/gacha_activity.rs`: The `GACHA` kind (official `GachaActivity`): every robot and stage
+  saved at pre-start (or at login for a record opened without a detail, with its met conds'
+  stage opens), the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
+  target counted with the base row's widget slotted, its tech group's task content), the stage
+  change at 100 percent with `GACHA_FINISH_STAGE_ID`, `create_robot` (the guarantees and the
+  weighted pick, the first robot counting the base row's task content, a later one leaving the
+  stage full until it moves or the next login in the unsaved `KeptFull`), `take_reward` and
+  `GachaActivityTakeRewardReq` (robots to furniture up to the convert limit), `reset_stage`,
+  `next_stage`, the robot watchers, `GACHA_CAN_CREATE_ROBOT`, the percent notify and the
+  detail. The create, reset, next stage and element requests have no 7.2 message, so they are
+  functions only.
 - `src/gcg_festival.rs`: The `GCG_FESTIVAL` kind's detail (Heated Battle Mode,
   `GCGFestivalDetailInfo`): the mode open while the schedule names a festival row from its
   `openDay` whose mode is built and whose match has a row; `open_mode_schedule` for the game seam.
@@ -282,10 +295,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
   closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
   requests have no 7.2 command id.
-- `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
+- `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
-  hilichurl, fungus fighter, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
+  hilichurl, fungus fighter, gacha activity, GCG PvE, hide and seek, Irodori, Lantern Rite, ley line, luminance,
   mist trial, summer time, treasure seelie, treasure map, trial avatar, vintage, winter camp)
   and the type code lookup; a type with no 3.4 code runs on the base.
 - `src/lantern_rite.rs`: The `SEA_LAMP_2_4` kind (official `LanternRiteActivity`): its Lua-use

@@ -17,6 +17,7 @@ use tracing::{debug, warn};
 use crate::MAIN_WORLD_SCENE;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
+use crate::gacha_activity;
 use crate::gear;
 use crate::graven_innocence::{self, GravenExec};
 use crate::group_bundle;
@@ -70,6 +71,8 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
+    /// `ActivityGachaStageExcelConfigData` ids.
+    OpenGachaStages(Vec<u32>),
     /// `IrodoriMasterLevelExcelConfigData` ids.
     OpenIrodoriMasterStages(Vec<u32>),
     /// `ActivitySpiceStageDataExcelConfigData` ids.
@@ -171,6 +174,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::OpenGachaStage => CondAction::OpenGachaStages(listed(params)?),
         Action::OpenIrodoriMasterStage => CondAction::OpenIrodoriMasterStages(listed(params)?),
         Action::OpenSpiceStage => CondAction::OpenSpiceStages(readable(params)?),
         Action::CloseVintageContent => CondAction::Vintage(VintageExec::CloseContent),
@@ -394,6 +398,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
         CondAction::OpenVintageHuntingStages(stages) => {
             vintage_hunting::open_stages(world, player, activity, &stages)
+        }
+        CondAction::OpenGachaStages(stages) => {
+            gacha_activity::open_stages(world, player, activity, &stages)
         }
         CondAction::OpenIrodoriMasterStages(levels) => {
             irodori::open_master_levels(world, player, activity, &levels)
@@ -656,6 +663,10 @@ mod tests {
                 CondAction::OpenVintageHuntingStages(vec![2, 3]),
             ),
             (
+                exec(Action::OpenGachaStage, &["4", "5", "6"]),
+                CondAction::OpenGachaStages(vec![4, 5, 6]),
+            ),
+            (
                 exec(Action::OpenIrodoriMasterStage, &["1", "2"]),
                 CondAction::OpenIrodoriMasterStages(vec![1, 2]),
             ),
@@ -770,6 +781,11 @@ mod tests {
             ),
             (
                 exec(Action::OpenVintageHuntingStage, &[]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::OpenGachaStage, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenGachaStage, &["4", "five"]),
                 ExecError::BadParams,
             ),
             (

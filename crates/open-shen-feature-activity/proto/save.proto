@@ -247,6 +247,33 @@ message VintageBargainBin {
   bool rewarded = 2;
 }
 
+// `ActivityRecordBin.detail` of a gacha activity; official `GachaScheduleBin`.
+message GachaActivityDetailBin {
+  // Robots held by robot id; every robot row from the start.
+  map<uint32, uint32> robot_nums = 1;
+  // Ascending stage id; every stage row from the start.
+  repeated GachaStageBin stages = 2;
+  // Official `create_robot_vec_`: robots made, oldest first, cleared by a guaranteed hidden one.
+  repeated uint32 created_robots = 3;
+  // Robots converted to furniture, by robot id.
+  map<uint32, uint32> rewarded_robot_nums = 4;
+  // Ascending robot ids ever made.
+  repeated uint32 got_robots = 5;
+  uint32 item_stage = 6;
+  uint32 sub_stage = 7;
+  uint32 robot_finish_num = 8;
+  uint32 hidden_robot_finish_num = 9;
+  uint32 first_hidden_robot_id = 10;
+  uint32 tech_robot_id = 11;
+}
+
+message GachaStageBin {
+  uint32 stage_id = 1;
+  bool is_open = 2;
+  // Counts by target id.
+  map<uint32, uint32> target_nums = 3;
+}
+
 // `ActivityRecordBin.detail` of a gear; official `GearScheduleBin`.
 message GearDetailBin {
   // Ascending level id; a level never opened is absent.
