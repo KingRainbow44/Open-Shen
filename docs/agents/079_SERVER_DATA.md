@@ -922,6 +922,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `MainQuestExcelConfigData`, so every main rewards under `QUEST` (3) or, repeatable,
   `REPEATABLE_QUEST_REWARD` (38). Official 3.4's rows carry the column for 3.4 mains. The limit
   type never reaches the client, so no packet records it.
+- `[12-01-2026]` 055: a parent quest's reward now passes the reward limit type of the activity its
+  7.2 `activityId` names, standing in for the missing activity type. Still missing: the activity
+  type of an activity main whose 7.2 row names no activity, and the mains whose official activity
+  type differs from their activity's (official passes `QUEST` for a main naming an activity but no
+  type). The reward rows of those mains are left out of `Server/RewardOutputControl.json`, so their
+  rewards are neither type-checked nor counted. Not recordable: the type stays on the server.
 
 ### Gather respawn and gather point lists
 

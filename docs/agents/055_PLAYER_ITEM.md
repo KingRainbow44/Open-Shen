@@ -781,10 +781,12 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   check `UNLIMITED`, cancel `FURNITURE_MAKE_CANCEL` (1506); trust rank `HOME_LEVELUP_REWARD`
   (1507), companion events `HOME_EVENT_REWARD` (1605), wood exchange `WOOD_EXCHANGE` (3002); daily
   task rewards `DAILY_TASK` (28) and the score reward `DAILY_TASK_SCORE` (29), random task drops
-  `RAND_TASK_DROP` (30), coop rewards `COOP_TASK_REWARD` (1403), parent quest rewards `QUEST`
-  (3) or, for a repeatable main, `REPEATABLE_QUEST_REWARD` (38) (official
-  `getParentQuestItemLimitType`; agent: a main of an activity takes these too, as 7.2 mains lack
-  the activity type official reads first, 079 "Item output limits"), snow mountain routine
+  `RAND_TASK_DROP` (30), coop rewards `COOP_TASK_REWARD` (1403), parent quest rewards the reward
+  limit type of the activity the main's `activityId` names (`NONE` when its type has no
+  `NewActivityItemLimit` row), else `QUEST` (3) or, for a repeatable main, `REPEATABLE_QUEST_REWARD`
+  (38) (official `getParentQuestItemLimitType`, which reads the main's server-only activity type;
+  agent: 7.2 mains lack that column, so the `activityId` stands in, and a main of an activity
+  without one takes `QUEST`, 079 "Item output limits"), snow mountain routine
   rewards `SNOW_MOUNTAIN_TREE_TASK` (88, official `getLimitTypeFromRoutineType`; other routine
   types none), quest finish items `QUEST_ADD_ITEM` (42), a client quest item's trifle `QUEST`
   (3), giving take back `GIVING_TAKE_BACK` (2800); city reputation level, explore, quest and
@@ -2359,3 +2361,21 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one`; feature-exploration
   `only_a_snow_mountain_routine_rewards_under_a_limit_type`. In-game checks under ACC-101, not
   run.
+- [12-01-2026] b67 (`fix/player-core-reward-output-sites`): every `check_and_record_reward` site
+  audited against the official 3.4 `RewardOutputControl` rows. Only the parent quest reward
+  refused rewards official grants: official passes the main's activity type's reward limit type,
+  and the rows of activity mains carry that type, not `QUEST`. Design: `MainQuestRow` reads the
+  7.2 `activityId`; `item_limit(activity tables, row)` returns the reward limit type of that
+  activity's type (official `getRewardItemLimitType`, `NONE` without a row) when the activity has
+  a `NewActivityExcelConfigData` row, else `QUEST` or `REPEATABLE_QUEST_REWARD` as before.
+  Not official: 3.4 keeps the activity id and activity type in separate columns, and a few 3.4
+  mains name an activity but no type (official `QUEST` there); with only the id in 7.2 those take
+  the activity's type. The pack's reward rows drop the rewards this still refuses (activity mains
+  whose 7.2 row has no `activityId`, and such a main naming an activity), so those pass uncapped
+  (079 "Item output limits"). Tests seen failing on a `todo!()` stub first: player-quest
+  `a_parent_quest_of_an_activity_rewards_under_its_types_reward_limit_even_repeatable`,
+  `an_activity_type_without_a_reward_limit_type_rewards_under_none`,
+  `a_parent_quest_naming_an_activity_without_a_row_keeps_the_quest_types`, and the reworked
+  `a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one`; resources
+  `a_7_2_main_quest_row_parses_with_its_defaults` reads `activityId`. In-game check under ACC-101,
+  not run.
