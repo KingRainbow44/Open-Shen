@@ -798,11 +798,11 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `av
   - partial: both lists are sent empty / what the official server lists there is not recovered
   - see also: PRO-301
   - [x] **In-game:** log in, open the Mondstadt crafting bench (talk 61025601), switch to the Convert tab, close the page with the X, open it again and craft one item; the tabs, the X and Craft respond, the tab hints show Q and E, and the gate trace shows `AvatarPriorityListNotify` on 27330 in the login burst, never undecodable.
-- [x] **ACC-295** Marking a character as focused (`FocusAvatarReq` 618, answered on 7543): a formal avatar takes the flag, the answer echoes the guid and the flag, `AvatarInfo.is_focus` carries it and it is saved; a trial or mirror guid is `CAN_NOT_FIND_AVATAR` with nothing echoed, as official.
+- [x] **ACC-296** Marking a character as focused (`FocusAvatarReq` 618, answered on 7543): a formal avatar takes the flag, the answer echoes the guid and the flag, `AvatarInfo.is_focus` carries it and it is saved; a trial or mirror guid is `CAN_NOT_FIND_AVATAR` with nothing echoed, as official.
   - unit-tested: player-core `a_focus_change_shows_in_the_avatar_info_and_is_echoed`, `an_unknown_guid_is_can_not_find_avatar_with_nothing_echoed`, `the_focus_mark_round_trips_and_the_anim_hash_does_not`
   - [ ] **In-game:** on the 7.2 character screen, use the action that sends `FocusAvatarReq` (618) on an owned character, then relog; the gate trace shows 618 answered on 7543 with `retcode` 0 and the flag echoed, the screen shows the mark, and after the relog the `AvatarDataNotify` entry of that character carries `is_focus` and the screen still shows it.
     - blocked: client recovery (which 7.2 screen sends `FocusAvatarReq` and what it shows)
-- [x] **ACC-296** A character's animation hash (`AvatarChangeAnimHashReq` 26420, answered on 22911): any of the player's avatars, trial ones included, takes the hash, which rides in `AvatarInfo` and the scene avatar info; it is not saved, as official; an unknown guid is `CAN_NOT_FIND_AVATAR` with the guid echoed.
+- [x] **ACC-297** A character's animation hash (`AvatarChangeAnimHashReq` 26420, answered on 22911): any of the player's avatars, trial ones included, takes the hash, which rides in `AvatarInfo` and the scene avatar info; it is not saved, as official; an unknown guid is `CAN_NOT_FIND_AVATAR` with the guid echoed.
   - unit-tested: player-core `an_anim_hash_rides_in_the_avatar_info_and_the_scene_info`, `a_trial_avatar_takes_an_anim_hash_too`, `an_unknown_guid_is_can_not_find_avatar_with_the_guid_echoed`, `the_focus_mark_round_trips_and_the_anim_hash_does_not`
   - [ ] **In-game:** do what makes the 7.2 client send `AvatarChangeAnimHashReq` (26420) for the field character, then teleport to another waypoint; the gate trace shows 26420 answered on 22911 with `retcode` 0 and the hash echoed, and the character's `SceneAvatarInfo` in the next appear carries the same `anim_hash`.
     - blocked: client recovery (which 7.2 action sends `AvatarChangeAnimHashReq`)
@@ -11587,7 +11587,7 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
     `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
     `SignInInfoRsp` on 27018 listing schedule 1001001 (retcode 0), and no sign-in page hangs.
 - **FEA-244** Stellar Reunion: see FUT-13.
-- [x] **FEA-370** The Paimon menu's `ReunionBriefInfoReq` (4610) is answered on 20945 in every build: without `feature-reunion` the seam's fallback sends official's no-reunion reply (`SUCC`, `is_activate` false, no brief); with it, FUT-13's own handler answers.
+- [x] **FEA-371** The Paimon menu's `ReunionBriefInfoReq` (4610) is answered on 20945 in every build: without `feature-reunion` the seam's fallback sends official's no-reunion reply (`SUCC`, `is_activate` false, no brief); with it, FUT-13's own handler answers.
   - unit-tested: game `the_stock_build_answers_the_brief_as_not_activated`, `a_plugin_answering_the_brief_wins_over_the_fallback`
   - see also: FUT-13, PRO-21
   - [ ] **In-game:** on the stock build (no `feature-reunion`), log in and open the Paimon menu; the gate trace shows `ReunionBriefInfoReq` (4610) answered by `ReunionBriefInfoRsp` on 20945 with `retcode` 0 and `is_activate` false, and no Stellar Reunion icon shows.

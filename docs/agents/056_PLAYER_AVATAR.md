@@ -2550,7 +2550,7 @@ feature each proves:
   `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element` and
   `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, seen failing on a
   `todo!()` stub. In-game check under ACC-177, not run.
-- [12-01-2026] `feat/player-avatar-focus-anim-projector` (ACC-295, ACC-296): `FocusAvatarReq`
+- [12-01-2026] `feat/player-avatar-focus-anim-projector` (ACC-296, ACC-297): `FocusAvatarReq`
   (618) and `AvatarChangeAnimHashReq` (26420) are answered (7543, 22911) as official, as "Focus
   and anim hash" above says: the focus flag saved at `AvatarBin` 24 and sent in `AvatarInfo`, the
   anim hash runtime only in `AvatarInfo` and `SceneAvatarInfo`. Which 7.2 screens send the two
@@ -2560,8 +2560,8 @@ feature each proves:
   `an_anim_hash_rides_in_the_avatar_info_and_the_scene_info`,
   `a_trial_avatar_takes_an_anim_hash_too`,
   `an_unknown_guid_is_can_not_find_avatar_with_the_guid_echoed`,
-  `the_focus_mark_round_trips_and_the_anim_hash_does_not`. In-game checks under ACC-295 and
-  ACC-296, not run.
+  `the_focus_mark_round_trips_and_the_anim_hash_does_not`. In-game checks under ACC-296 and
+  ACC-297, not run.
 - [12-01-2026] (14:02:11) Client recovery for ACC-177 on `docs/client-recovery-sweep` (009 12-01):
   the 7.2 sets and weapons are now partly placed, with no code change yet. Recovered: the
   request's set and weapon variants (`reliquary_set_request` 802, empty;

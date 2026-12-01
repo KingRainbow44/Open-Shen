@@ -230,12 +230,12 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   (`checkDropBonus` for bonus source 1) is not built: the privilege's daily count (3) keeps a
   day's extra rolls below twice either cap. Whether the 7.2 page offers the claim at all stays
   client recovery on the in-game checks.
-- [12-01-2026] `feat/player-avatar-focus-anim-projector` (FEA-370): `ReunionBriefInfoReq` (4610)
+- [12-01-2026] `feat/player-avatar-focus-anim-projector` (FEA-371): `ReunionBriefInfoReq` (4610)
   is answered on 20945 in every build by the seam's fallback, as `reunion_brief.rs` above says,
   so builds without `feature-reunion` no longer leave the Paimon menu's request unanswered. Tests
   seen failing on a `todo!()` stub: game `the_stock_build_answers_the_brief_as_not_activated`;
   `a_plugin_answering_the_brief_wins_over_the_fallback` pins the precedence. In-game check under
-  FEA-370, not run.
+  FEA-371, not run.
 - [12-01-2026] (13:40:00) `feat/feature-reunion-v2-watchers`: the V2 schedule and watcher
   tables loaded, and `WatcherKind::ReunionV2` owned by this crate ("V2 watchers"; agent picks
   listed there). Built on the assumed answer to open question 1 for everything else. Tests seen
