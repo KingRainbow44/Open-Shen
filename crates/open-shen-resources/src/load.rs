@@ -540,11 +540,6 @@ impl ResourcePack {
             .expect("names tables requested at startup")
     }
 
-    /// `None` only in a pack loaded without them; startup always requests them.
-    pub fn try_names(&self) -> Option<&NameIndex> {
-        self.names.as_ref()
-    }
-
     /// References to rows that do not exist, by `<Table>.<field>`; the client's own data has them.
     pub fn dangling_references(&self) -> BTreeMap<&'static str, usize> {
         let mut dangling = BTreeMap::new();
