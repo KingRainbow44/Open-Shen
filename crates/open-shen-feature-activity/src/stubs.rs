@@ -103,7 +103,7 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last nineteen are the game seam's: dungeon starts, plays, the arena, rewards, a photo.
+    /// The last twenty are the game seam's: dungeon starts, plays, rewards, a photo, picks.
     const HANDLED: [&str; 56] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
