@@ -805,6 +805,7 @@ message OfflineOp
   field 7 avatar_rename_audit_result AvatarRenameAuditResult implicit oneof op
   field 8 reset_avatar_rename ResetAvatarRename implicit oneof op
   field 9 expedition_assist ExpeditionAssist implicit oneof op
+  field 10 vintage_dividend VintageDividend implicit oneof op
 message OfflineOpData
   field 1 seq uint64 implicit
   field 2 kind uint32 implicit
@@ -1238,6 +1239,9 @@ message VerifyTokenRsp
   field 2 account AccountInfo implicit
   field 3 banned_until_ms uint64 implicit
   field 4 ban_reason string implicit
+message VintageDividend
+  field 1 uid uint32 implicit
+  field 2 schedule_id uint32 implicit
 enum AccountChange
   value 0 ACCOUNT_CHANGE_NONE
   value 1 ACCOUNT_CHANGE_PERMISSIONS

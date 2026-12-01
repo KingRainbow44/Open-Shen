@@ -17,10 +17,13 @@ use open_shen_feature_activity::{
     ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
     IrodoriPoetryMinReached, set_cond_state,
 };
+use open_shen_feature_activity::{SendVintageDividend, receive_dividend};
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
 use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
-use open_shen_transport::proto::{AddOfflineOpReq, ExpeditionAssist, OfflineOp, offline_op};
+use open_shen_transport::proto::{
+    AddOfflineOpReq, ExpeditionAssist, OfflineOp, VintageDividend, offline_op,
+};
 use open_shen_types::{GadgetId, GroupId, Retcode, Uid, UnixMillis, Vec3};
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::reward::GeneralRewardTaken;
@@ -40,6 +43,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(challenge_finished);
     r.on_event(challenge_marked);
     r.on_intent(send_expedition_assist);
+    r.on_intent(send_vintage_dividend);
     if !has_social(r) {
         r.on_intent(no_friend_briefs);
     }
@@ -128,6 +132,76 @@ pub(crate) fn on_expedition_assist(
         ..ExpeditionAssistRecordBin::default()
     };
     add_assist_record(world, player, record);
+    Ok(())
+}
+
+/// Official `sendDividendByOfflineOp`: queued through the offline service, and only to a friend.
+fn send_vintage_dividend(world: &mut World, intent: SendVintageDividend) {
+    let SendVintageDividend { from, to, .. } = intent;
+    let Some(request) = dividend_request(world, &intent) else {
+        debug!("vintage dividend from {from} to {to} dropped: not a friend");
+        return;
+    };
+
+    let calls = calls(world);
+    let sender = calls.clone();
+    calls.spawn_then(
+        async move { sender.request_as(from, to, &OFFLINE_OP_ADD, &request).await },
+        move |_, added| match added {
+            Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => {}
+            Ok(rsp) => warn!("vintage dividend for {to} refused: retcode {}", rsp.retcode),
+            Err(error) => warn!("vintage dividend for {to} not queued: {error}"),
+        },
+    );
+}
+
+/// The dividend's offline op, none for a `to` who is no friend of the settling player.
+fn dividend_request(world: &World, intent: &SendVintageDividend) -> Option<AddOfflineOpReq> {
+    let player = world.resource::<PlayerIndex>().get(intent.from)?;
+    if !is_dividend_friend(world, player, intent.to) {
+        return None;
+    }
+
+    let dividend = VintageDividend {
+        uid: intent.from.0,
+        schedule_id: intent.schedule_id,
+        ..VintageDividend::default()
+    };
+    Some(AddOfflineOpReq {
+        uid: intent.to.0,
+        op: Some(OfflineOp {
+            op: Some(offline_op::Op::VintageDividend(dividend)),
+            ..OfflineOp::default()
+        }),
+        ..AddOfflineOpReq::default()
+    })
+}
+
+/// The server contact counts as a friend for chat, never for a dividend.
+#[cfg(feature = "feature-social")]
+fn is_dividend_friend(world: &World, player: Entity, to: Uid) -> bool {
+    use open_shen_feature_social::cache::is_friend;
+    use open_shen_feature_social::contact::SERVER_CONTACT_UID;
+
+    to != SERVER_CONTACT_UID && is_friend(world, player, to)
+}
+
+#[cfg(not(feature = "feature-social"))]
+fn is_dividend_friend(_: &World, _: Entity, _: Uid) -> bool {
+    false
+}
+
+/// Official `VintageActivity::onOfflineOpExec`.
+pub(crate) fn on_vintage_dividend(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::VintageDividend(dividend)) = &op.op else {
+        return Err(OfflineOpRejected("not a vintage dividend".to_owned()));
+    };
+
+    receive_dividend(world, player, Uid(dividend.uid), dividend.schedule_id);
     Ok(())
 }
 
@@ -418,6 +492,36 @@ mod tests {
         ));
         assert!(!takes_cond_state(None, &listed, ACTIVITY, NOW));
         assert!(!takes_cond_state(Some(&record), &listed, ACTIVITY, END));
+    }
+
+    #[test]
+    fn a_dividend_to_anyone_but_a_friend_of_a_player_here_is_dropped() {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.spawn(PlayerUid(Uid(1)));
+        let dividend = |from, to| SendVintageDividend {
+            from: Uid(from),
+            to: Uid(to),
+            schedule_id: 2016001,
+            max_length: 3,
+        };
+
+        assert_eq!(dividend_request(&world, &dividend(1, 2)), None);
+        assert_eq!(dividend_request(&world, &dividend(1, 1)), None);
+        assert_eq!(dividend_request(&world, &dividend(3, 2)), None);
+        assert_eq!(dividend_request(&world, &dividend(1, 99)), None);
+    }
+
+    #[test]
+    fn a_dividend_handler_refuses_any_other_op() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let op = OfflineOp {
+            op: Some(offline_op::Op::ExpeditionAssist(ExpeditionAssist::default())),
+            ..OfflineOp::default()
+        };
+
+        assert!(on_vintage_dividend(&mut world, player, &op).is_err());
     }
 
     #[test]

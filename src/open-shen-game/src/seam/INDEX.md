@@ -34,7 +34,9 @@ and info hooks, and the moderation callout.
   `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
   `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
   `ExpeditionAssist` offline op through multi, whose handler (`on_expedition_assist`) adds the
-  record. Without feature-social, `FetchFriendBriefs` fails its waiting request at once.
+  record; `SendVintageDividend` queued the same way as `VintageDividend`, only to a friend of the
+  settling player, whose handler (`on_vintage_dividend`) runs `receive_dividend`. Without
+  feature-social, `FetchFriendBriefs` fails its waiting request at once.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
