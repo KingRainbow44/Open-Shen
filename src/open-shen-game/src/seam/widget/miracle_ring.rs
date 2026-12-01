@@ -8,7 +8,7 @@ use open_shen_feature_widget::miracle_ring::{
 };
 use open_shen_player_core::basic::is_open;
 use open_shen_player_core::item::{
-    self, ActionReason, Cost, EquipLock, Weapon, check_cost, check_equipment_cost,
+    self, ActionReason, Cost, EquipLock, Reliquary, Weapon, check_cost, check_equipment_cost,
 };
 use open_shen_player_watcher::{Step, report_with};
 use open_shen_proto::game::{
@@ -16,8 +16,10 @@ use open_shen_proto::game::{
     MiracleRingDestroyNotify, MiracleRingDropResultNotify, MiracleRingTakeRewardReq,
     MiracleRingTakeRewardRsp, UseMiracleRingReq, UseMiracleRingRsp, VisionType,
 };
-use open_shen_resources::WatcherTriggerType;
-use open_shen_types::{EntityId, Guid, ItemCount, ItemId, ItemLimitType, Retcode, Uid, Vec3};
+use open_shen_resources::{ResourcePack, WatcherTriggerType};
+use open_shen_types::{
+    EntityId, Guid, ItemCount, ItemId, ItemLimitType, ItemType, Retcode, Uid, Vec3,
+};
 use open_shen_world_combat::InCombat;
 use open_shen_world_gadget::GadgetDieHooks;
 use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
@@ -25,6 +27,7 @@ use open_shen_world_gadget::state::set_state;
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, drop_origin, spawn_world_drops, split_drops,
 };
+use open_shen_world_scene::aoi::{SceneSight, ViewHooks};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::events::LeftScene;
@@ -68,6 +71,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.init_resource::<GadgetDieHooks>();
         world.resource_mut::<GadgetDieHooks>().0.push(ring_died);
+        world.init_resource::<ViewHooks>();
+        world.resource_mut::<ViewHooks>().exited.push(left_view);
     });
 }
 
@@ -250,7 +255,7 @@ fn deliver(
         .iter()
         .map(|&guid| Guid(guid))
         .collect();
-    let weapons = weapons(world, ctx.player, &guids);
+    let weapons = food_equips(world, ctx.player, &data, &guids);
     let items: Vec<ItemCount> = req
         .item_param_list
         .iter()
@@ -293,8 +298,13 @@ fn deliver(
     Ok(())
 }
 
-/// Official `internalDeliverItems`' guid checks, in request order: twice, unowned or locked.
-fn weapons(world: &World, player: Entity, guids: &[Guid]) -> Vec<Result<ItemId, Retcode>> {
+/// Official `internalDeliverItems`' guid checks, in request order, before any value.
+fn food_equips(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    guids: &[Guid],
+) -> Vec<Result<ItemId, Retcode>> {
     let mut seen = BTreeSet::new();
     let mut resolved = Vec::with_capacity(guids.len());
     for &guid in guids {
@@ -302,21 +312,30 @@ fn weapons(world: &World, player: Entity, guids: &[Guid]) -> Vec<Result<ItemId, 
             resolved.push(Err(Retcode::FAIL));
             continue;
         }
+
         let entity = world
             .get_resource::<GuidIndex>()
             .and_then(|index| index.get(guid))
             .filter(|&entity| owner_of(world, entity).map(|(owner, _)| owner) == Some(player));
-        let weapon = entity.and_then(|entity| Some((entity, world.get::<Weapon>(entity)?.item_id)));
-        resolved.push(match weapon {
+        let equip = entity.and_then(|entity| Some((entity, equip_of(world, entity)?)));
+        resolved.push(match equip {
             None => Err(Retcode::FAIL),
-            Some((entity, _)) if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) => {
-                Err(Retcode::EQUIP_IS_LOCKED)
+            Some((entity, (item, kind))) => {
+                let locked = world.get::<EquipLock>(entity) == Some(&EquipLock::Locked);
+                ring::check_food_equip(data, item, kind, locked)
             }
-            Some((_, item_id)) => Ok(item_id),
         });
     }
 
     resolved
+}
+
+fn equip_of(world: &World, entity: Entity) -> Option<(ItemId, ItemType)> {
+    if let Some(weapon) = world.get::<Weapon>(entity) {
+        return Some((weapon.item_id, ItemType::Weapon));
+    }
+    let relic = world.get::<Reliquary>(entity)?;
+    Some((relic.item_id, ItemType::Reliquary))
 }
 
 /// Official `onMiracleRingTakeRewardReq` answers success and does nothing.
@@ -337,6 +356,7 @@ fn ring_died(world: &mut World, gadget: Entity) {
         return warn!("miracle ring of {owner} died with its owner gone");
     };
 
+    let own = is_placed(world, player, gadget);
     let result = grant(world, player, owner, gadget);
     let last_take_reward_time = state(world, player).last_take_reward_s;
     let notify = MiracleRingDropResultNotify {
@@ -345,10 +365,19 @@ fn ring_died(world: &mut World, gadget: Entity) {
         ..MiracleRingDropResultNotify::default()
     };
     send_to_player(world, player, notify);
+    if !own {
+        return;
+    }
+
     if let Some(mut state) = world.get_mut::<MiracleRing>(player) {
         state.placed = None;
     }
     ring::notify_data(world, player);
+}
+
+fn is_placed(world: &World, player: Entity, gadget: Entity) -> bool {
+    let placed = state(world, player).placed.map(|placed| placed.entity_id);
+    placed.is_some() && placed == world.get::<InScene>(gadget).map(|at| at.id)
 }
 
 /// Official `grantMiracleRingDropItems` and `checkAndGetDropItemVec`.
@@ -357,11 +386,10 @@ fn grant(world: &mut World, player: Entity, owner: Uid, gadget: Entity) -> Resul
     if !is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    let state = state(world, player);
-    let own_ring = state.placed.map(|placed| placed.entity_id);
-    if own_ring.is_none() || own_ring != world.get::<InScene>(gadget).map(|at| at.id) {
+    if !is_placed(world, player, gadget) {
         return Err(Retcode::ENTITY_NOT_EXIST);
     }
+    let state = state(world, player);
     if state.delivered.is_empty() {
         return Err(Retcode::MIRACLE_RING_NOT_DELIVER);
     }
@@ -371,9 +399,9 @@ fn grant(world: &mut World, player: Entity, owner: Uid, gadget: Entity) -> Resul
     }
 
     let rolled = roll_rewards(world, player, &rules, &state)?;
-    let reward = ring::split_reward(&rolled, &rules.add_pack, |item| {
+    let reward = ring::split_reward(&data, &rolled, &rules.add_pack, |item| {
         item::room_for(world, player, item)
-    });
+    })?;
     let reason = ActionReason::limited(ActionReasonType::MIRACLE_RING_REWARD, REWARD_LIMIT);
     item::grant(world, player, &reward.bag, reason);
     drop_on_ground(world, owner, gadget, &reward.ground);
@@ -441,16 +469,41 @@ fn drop_on_ground(world: &mut World, owner: Uid, gadget: Entity, ground: &[ItemC
     spawn_world_drops(world, &origin, &drops);
 }
 
-/// Official `onExitPlayerView` of the owner: leaving the ring's scene takes it with a notify.
+/// Leaving the ring's scene takes it with a notify, even when the scene took the gadget first.
 fn left_scene(world: &mut World, event: &LeftScene) {
-    let Some(gadget) = ring_gadget(world, event.uid) else {
+    let gadget = ring_gadget(world, event.uid);
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        if let Some(gadget) = gadget {
+            despawn_entities(world, &[gadget], MISS);
+        }
         return;
     };
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return despawn_entities(world, &[gadget], MISS);
-    };
+    if gadget.is_none() && state(world, player).placed.is_none() {
+        return;
+    }
 
-    destroy(world, player, Some(gadget), Destroy::Notify);
+    destroy(world, player, gadget, Destroy::Notify);
+}
+
+/// Official `MiracleRingComp::onExitPlayerView`: its owner losing sight of it takes it.
+fn left_view(world: &mut World, uid: Uid, entities: &[Entity]) {
+    for &gadget in entities {
+        let owned = world.get::<RingGadget>(gadget) == Some(&RingGadget { owner: uid });
+        if !owned || !in_sight(world, gadget) {
+            continue;
+        }
+        if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+            destroy(world, player, Some(gadget), Destroy::Notify);
+        }
+    }
+}
+
+/// A despawn takes the gadget out of its scene's sight before the exit hooks run.
+fn in_sight(world: &World, gadget: Entity) -> bool {
+    world
+        .get::<InScene>(gadget)
+        .and_then(|at| world.get::<SceneSight>(at.scene))
+        .is_some_and(|sight| sight.placement(gadget).is_some())
 }
 
 /// Official `onEnterCombat`: the owner's avatar starting a fight takes the ring.
