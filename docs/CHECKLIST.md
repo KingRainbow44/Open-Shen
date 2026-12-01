@@ -619,7 +619,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
 
-- [ ] client recovery (activity 5230's detail is the unmapped oneof 1700, and what the `ABC` page sends to start): GCG-65 (test), PRO-319 (test), PRO-320 (test)
+- [ ] client recovery (activity 5230's detail goes out at 1700 with its fields unmapped, and what the `ABC` page sends to start): GCG-65 (test), PRO-319 (test), PRO-320 (test)
 - [ ] client recovery (the Automatic Artistry battle's guesses: its phase changes between automatic turns, the skill pick, the action cap): GCG-65 (test)
 - [ ] client recovery (when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
 - [ ] client recovery (`GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, only the single-file export gives it; the settle carries none): GCG-65 (test)

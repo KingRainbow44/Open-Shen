@@ -1,8 +1,8 @@
-//! The `GCG_FESTIVAL` kind (Heated Battle Mode), and which festival schedules can run a match.
+//! The `GCG_FESTIVAL` and `GCG_AUTO_BATTLE_CARD` kinds, and which of their schedules run a match.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::GCGFestivalDetailInfo;
 use open_shen_proto::game::activity_info::Detail;
+use open_shen_proto::game::{GCGAutoBattleCardDetailInfo, GCGFestivalDetailInfo};
 use open_shen_resources::NewActivityType;
 
 use crate::calendar::schedule_day_index;
@@ -13,6 +13,11 @@ use crate::kind::ActivityKind;
 pub(crate) const KIND: ActivityKind = ActivityKind {
     detail,
     ..ActivityKind::base(NewActivityType::GcgFestival)
+};
+
+pub(crate) const AUTO_BATTLE_CARD_KIND: ActivityKind = ActivityKind {
+    detail: auto_battle_card_detail,
+    ..ActivityKind::base(NewActivityType::GcgAutoBattleCard)
 };
 
 /// Heated Battle Mode's and Automatic Artistry's open schedules, in that order.
@@ -51,6 +56,12 @@ fn detail(world: &World, player: Entity, _: ActivityId) -> Option<Detail> {
         is_gcg_festival_mode_open: open,
         ..GCGFestivalDetailInfo::default()
     }))
+}
+
+/// The 7.2 message's fields are not mapped yet, so the block goes out empty.
+fn auto_battle_card_detail(_: &World, _: Entity, _: ActivityId) -> Option<Detail> {
+    let empty = GCGAutoBattleCardDetailInfo::default();
+    Some(Detail::GcgAutoBattleCardDetailInfo(empty))
 }
 
 #[cfg(test)]
@@ -153,6 +164,21 @@ mod tests {
 
         assert_eq!(schedules, vec![ActivityScheduleId(1)]);
         assert_eq!(mode_open(&harness), None);
+    }
+
+    #[test]
+    fn automatic_artistry_s_record_sends_its_detail_empty() {
+        let pack = festival_pack(2, GcgFestivalMode::Abc);
+        let harness = Harness::open_in(GCG_AUTO_BATTLE_CARD, pack);
+
+        let activity = ActivityId(GCG_AUTO_BATTLE_CARD);
+        let info = activity_info(&harness.world, harness.player, activity).unwrap();
+
+        let empty = GCGAutoBattleCardDetailInfo::default();
+        assert_eq!(
+            info.detail,
+            Some(Detail::GcgAutoBattleCardDetailInfo(empty))
+        );
     }
 
     #[test]

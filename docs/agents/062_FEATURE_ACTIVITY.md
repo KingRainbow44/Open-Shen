@@ -5978,6 +5978,16 @@ that schedule to the game seam (`seam/gcg_festival.rs`), which hands it to featu
 festival match check as `GcgFestivalReads`. Every 7.2 row opens on day 1, so no timer resends the
 record at the open day (agent); `closeDay` is not read.
 
+The `GCG_AUTO_BATTLE_CARD` kind (activity 5230, 7.2 client code 5201, Automatic Artistry; agent,
+GCG-65) lives beside it as `gcg_festival::AUTO_BATTLE_CARD_KIND`. Its detail selects
+`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`) with
+nothing in it: the 7.2 message's fields (a list at 6, a bool at 1, three messages at 9, 10 and
+13; the bool is likely the page's open flag) are not mapped, so they stay client recovery. The
+block goes out on every record of the kind, open day or not, as the PvE kinds' do. Its watchers
+are the row's 1523001 to 1523003, registered by the base and stepped by feature-gcg from an
+Automatic Artistry duel's settle (074 "Heated Battle Mode", `watchers::report_settle`). Test:
+`automatic_artistry_s_record_sends_its_detail_empty`.
+
 ### Card game PvE detail (`gcg_pve.rs`, agent, GCG-103)
 
 Official 3.4 has no card game PvE activity, so the block follows the 7.2 client (074 "PvE
@@ -7074,7 +7084,7 @@ Unit tests:
   Resources `excel/op_activity.rs` covers the overlay loads.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
-- `gcg_festival.rs`: the four tests under "Card game festival detail".
+- `gcg_festival.rs`: the tests under "Card game festival detail".
 - `gcg_pve.rs`: the three tests under "Card game PvE detail".
 
 In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feature each proves;
