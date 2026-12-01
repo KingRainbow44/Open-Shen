@@ -54,7 +54,7 @@ struct BartenderLevel {
     timer: TimerId,
 }
 
-/// Official `execAction`'s bartender unlocks; its content close runs as the common close.
+/// Official `execAction`'s bartender unlocks; its content close is the kind's own `on_exec`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BartenderExec {
     Materials(Vec<u32>),
