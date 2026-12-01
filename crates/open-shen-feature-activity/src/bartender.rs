@@ -485,6 +485,7 @@ pub fn start_level(
 
 /// Official `cancelLevel`: the running level ends unsettled; no handler calls it yet.
 pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
+    open_record(world, player)?;
     running(world, player, level_id)?;
     clear_level(world, player);
     Ok(())
@@ -492,6 +493,7 @@ pub fn cancel_level(world: &mut World, player: Entity, level_id: u32) -> Result<
 
 /// Official `finishLevel`: the running level settles early; no handler calls it yet.
 pub fn finish_level(world: &mut World, player: Entity, level_id: u32) -> Result<(), Retcode> {
+    open_record(world, player)?;
     running(world, player, level_id)?;
     settle_level(world, player);
     Ok(())
@@ -1456,5 +1458,33 @@ mod tests {
             MessageKind::ActivityInfoNotify,
         ];
         assert_eq!(kinds, expected);
+    }
+
+    #[test]
+    fn a_level_cancel_or_finish_answers_activity_close_then_fail_on_a_closed_content() {
+        let mut harness = start_bar_level();
+        let player = harness.player;
+        let mut other = Harness::open_in(BANNER, pack_of(tables()));
+        let stranger = other.player;
+
+        close_content(&mut harness);
+
+        assert_eq!(
+            cancel_level(&mut other.world, stranger, LEVEL),
+            Err(Retcode::ACTIVITY_CLOSE)
+        );
+        assert_eq!(
+            finish_level(&mut other.world, stranger, LEVEL),
+            Err(Retcode::ACTIVITY_CLOSE)
+        );
+        assert_eq!(
+            cancel_level(&mut harness.world, player, LEVEL),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            finish_level(&mut harness.world, player, LEVEL),
+            Err(Retcode::FAIL)
+        );
+        assert!(is_running(&harness));
     }
 }
