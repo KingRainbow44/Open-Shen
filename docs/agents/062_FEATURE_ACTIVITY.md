@@ -5204,7 +5204,7 @@ recovery.
 - Rows (`excel/rogue_diary.rs`): `RogueDiaryDungeonExcelConfigData` (each dungeon's `groupList`
   and rounds: `roomCount`, `roundRoomConfigList`); `RogueDiaryRoundRoomExcelConfigData`, its 7.2
   keys named from official 3.4's `RogueDiaryRoundData` (`MGAPGMFEDEO` the hard room count,
-  `CECKCOGFKKI` the rooms, each with `FLKNKLONLNO` its normal-only pool and `FNMJEGAOOBA` its
+  `CECKCOGFKKI` the rooms, each with `FLKNKLONLNO` its normal pool and `FNMJEGAOOBA` its
   hard-capable pool); `RogueDiaryRoomExcelConfigData` (coins by difficulty, `isBoss`);
   `RogueDiaryCardWeightExcelConfigData` (`ILKHEKIIBOB` the SR card count, `JNFMNDBBKEA` the
   reselect weight); `RogueDiaryResourceExcelConfigData` (the coin costs by type); the stage row
@@ -5213,14 +5213,17 @@ recovery.
   `Server/RogueDiaryCardPool.json` (official `RogueDiaryCardDepotExcelConfig`: `id`, `depotId`,
   `buffId`, `buffType` 1 R or 2 SR, `weight`; 079 "Rogue diary card pools"). Navigation is
   official's config manager: rounds and rooms count from 1, (0, 0) steps to (1, 1), a round's
-  last room steps to the next round's first, the dungeon's last room has no next; the round
+  last room steps to the next round's first, the dungeon's last room has no next; a dungeon's
+  rounds are its leading rounds with rooms (stage 4's trailing empty round is none); the round
   count correction is the summed round counts of the difficulty's earlier dungeons.
 - Card draw (`randNextRoundCardInfo`): the SR count is a weighted pick of the weight rows
   (reselect weights on a retry); SR then R cards are weighted picks without repeats from the
   stage's depot, minus the held cards, up to `optionalCardCount` in all.
 - Rooms (`randNextRoundRoomInfo`): one round room config picked from the round's list; of its
-  rooms with a hard pool, `hard room count` are picked to be hard-capable; each room is one pick
-  from its hard or its normal pool.
+  rooms with a hard pool, `hard room count` are picked to be hard-capable; a hard-capable room is
+  one pick from its hard pool, any other from its normal and hard pools together, sorted and
+  without repeats. After a dungeon's last room (not the stage's), the rooms are the next
+  dungeon's first round's.
 - Start: a new progress draws the cards and the first round's rooms and sends
   `RogueDiaryRepairInfoNotify` (the stage's trial avatars, the player's formal avatars, the drawn
   and held cards, the rooms); a held progress not yet in its dungeon sends it again.
@@ -5244,17 +5247,21 @@ recovery.
 - Round end (`onRoundFightFinish`): the round's coins and seconds are banked and each tired count
   drops by one.
 - Repair (`getRepairInfo`, `reserveRogueDiaryAvatar`, `finishRepair`): only after a round's last
-  room, before its repair. The first ask draws the next round's rooms and cards and tires the team
+  room, before its repair. The first ask (a saved flag; official keys on the drawn cards, which
+  stay empty without a card pool) draws the next round's rooms and cards and tires the team
   by `tiredType` (all: the whole team; random: `tiredReserveAvatarCount` of it; select: the player
   keeps that many through the reserve, the rest tire), `tiredRoundCount` rounds or for good at 0,
   with `RogueDiaryTiredAvatarNotify`. The finish needs the reserve done, at most
   `chosenCardCount` distinct cards each drawn or held, `ROGUE_DIARY_GET_BUYCARD` coins per held
-  card kept (`ACTIVITY_COIN_NOT_ENOUGH` short), and 1 to 4 known, untired avatars of distinct
-  avatar ids; it steps to the next round, which updates the unfinished record.
+  card kept (`ROGUE_DIARY_COIN_NOT_ENOUGH` short), and 1 to 4 known, untired avatars of distinct
+  avatar ids; it steps to the next round, which updates the unfinished record and resends the
+  info, as each new round does.
 - Settle (`settle`): `RogueDiaryDungeonSettleNotify`; a finish updates the stage's record (a
   higher difficulty, or the same one faster; unfinished: more rounds, or as many on a higher
-  difficulty) and raises `TRIGGER_FINISH_ROGUE_DIARY_STAGE`; leaving the dungeon after a settle
-  drops the progress.
+  difficulty) and raises `TRIGGER_FINISH_ROGUE_DIARY_STAGE`; no dungeon info follows it. Both
+  diary triggers are leaves in the player watcher's handler table. Leaving the dungeon after a
+  settle drops the progress; the settle is runtime only, so the seam must call `on_dungeon_left`
+  on logout and disconnect too, as official `onLeaveScene` runs on every exit.
 - `ResetRogueDiaryPlayReq` (`resetRogueDiaryPlay`): closed content
   `ROGUE_DIARY_CONTENT_CLOSED`; no stage row, a running run, no progress or another stage's
   progress `FAIL`; else the progress goes and the info is resent.

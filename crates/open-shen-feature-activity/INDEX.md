@@ -38,8 +38,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
-  `RogueDiaryProgressBin` (rooms, cards, team, run avatars, tiredness, coins and seconds),
-  `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
+  `RogueDiaryProgressBin` (rooms, cards, team, run avatars, tiredness, repair drawn, coins, time),
+  `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's
+  `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
   `RoguelikeRuneCountBin` rune counts, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the

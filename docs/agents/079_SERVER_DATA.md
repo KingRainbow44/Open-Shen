@@ -3145,9 +3145,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (the depot's cards and types; weights an estimate), once the notifies'
   7.2 command ids are recovered.
 - [12-01-2026] plan 062 (FEA-283): official 3.4 data holds the depot rows (depots 601 to 604,
-  every card at weight 10) and stage 1 to 4's depots 601 to 604. Resources reads them from the optional
-  server-only `Server/RogueDiaryCardPool.json` (`id`, `depotId`, `buffId`, `buffType`, `weight`)
-  and the stage rows' `cardDepotId` column, which no pack carries yet (the next pack will).
+  every card at weight 10) and stage 1 to 4's depots 601 to 604. Resources reads them from the
+  optional server-only `Server/RogueDiaryCardPool.json` (`id`, `depotId`, `buffId`, `buffType`,
+  `weight`) and the stage rows' `cardDepotId` column, which no pack carries yet (the next pack
+  will).
 
 ### Hide and seek skill gallery indexes
 
