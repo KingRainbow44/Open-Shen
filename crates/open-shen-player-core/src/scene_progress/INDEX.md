@@ -1,7 +1,7 @@
 # Index of `scene_progress/`
 
 The `player-core/scene-progress` part: the teleport points, areas, world scene locks, forces,
-map pins, gadget chain levels and tree hits a player owns.
+map pins, gadget chain levels, tree hits and seen monsters a player owns.
 
 ## Notes
 
@@ -47,8 +47,12 @@ map pins, gadget chain levels and tree hits a player owns.
   and `SceneLocked`), `set_forces` (`ForceState`, `ForceChanged` per change).
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
   areas, the world scene lock, the unlocked forces, the map pins, the gadget chains, the
-  obtained wood types and the map layers and groups; a transient dungeon's points and the held
+  obtained wood types, the map layers and groups and the seen monsters; a transient dungeon's points and the held
   entrances are never saved.
+- `seen_monsters.rs`: `SeenMonsters` (official `monster_seen_set_`), `add_seen_monster` (official
+  `addSeenMonster`: no row `FAIL`, a repeat silent, a new id kept with `AddSeenMonsterNotify` and
+  `MonsterSeen`), the `SeeMonsterReq` handler and `AllSeenMonsterNotify` in the login burst, before
+  the gadget chains.
 - `trees.rs`: Official `hitTree` past its scene and type checks: `HitTrees` (runtime, the last
   drop and the remembered trees), `HitTreeRules` (`CONST_VALUE_HIT_TREE_DROP_PARAM` and
   `_PROB`), `hit` (cooldown, spot match, least recently hit eviction, chance by drops),
