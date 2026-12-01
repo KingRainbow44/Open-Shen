@@ -35,11 +35,11 @@ use open_shen_world_scene::team::current_avatar;
 use tracing::warn;
 
 use crate::combat_end::{self, CombatEnd};
-use crate::data::data_key;
 use crate::def::DungeonDef;
 use crate::enter::{EnterPlan, ReturnPoint, enter};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms};
+use crate::level_config::add_level_config_set;
 use crate::settle::{DungeonOutcome, DungeonSettled, settle};
 
 const TICK: Duration = Duration::from_secs(1);
@@ -378,9 +378,10 @@ fn try_enter(
     }
     // Official clears them before the entry; after it here, so a refusal keeps the live ones.
     del_all_buffs(world, player);
-    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-        instance.level_config_ids = level_config_ids(&plan);
-    }
+    let monthly = DungeonDataType::DUNGEON_DATA_TOWER_MONTHLY_LEVEL_CONFIG_ID;
+    add_level_config_set(world, scene, monthly, plan.monthly_level_config_id);
+    let floor = DungeonDataType::DUNGEON_DATA_TOWER_FLOOR_LEVEL_CONFIG_ID;
+    add_level_config_set(world, scene, floor, plan.floor_level_config_id);
     // After `enter`: the level's revise level wins over the instance's; groups load on arrival.
     let revise = SceneReviseLevel(plan.monster_level);
     let fight = DungeonFightStatistic::default();
@@ -388,20 +389,6 @@ fn try_enter(
         .entity_mut(scene)
         .insert((revise, TowerRun::new(uid, plan), fight));
     Ok(scene)
-}
-
-/// Official `enterTowerLevelDungeon`'s map, both entries even when 0.
-fn level_config_ids(plan: &TowerLevelPlan) -> BTreeMap<u32, u32> {
-    BTreeMap::from([
-        (
-            data_key(DungeonDataType::DUNGEON_DATA_TOWER_MONTHLY_LEVEL_CONFIG_ID),
-            plan.monthly_level_config_id,
-        ),
-        (
-            data_key(DungeonDataType::DUNGEON_DATA_TOWER_FLOOR_LEVEL_CONFIG_ID),
-            plan.floor_level_config_id,
-        ),
-    ])
 }
 
 fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
@@ -1072,7 +1059,7 @@ mod tests {
     fn a_tower_level_s_arrival_gets_its_level_config_ids() {
         let mut harness = Harness::new();
         let level = TowerLevelPlan {
-            monthly_level_config_id: 2209,
+            monthly_level_config_id: MONTHLY_SET,
             floor_level_config_id: 1313,
             ..plan(TOWER, Vec::new())
         };
@@ -1087,7 +1074,8 @@ mod tests {
             .into_iter()
             .map(|(_, notify)| notify.dungeon_data_map)
             .collect();
-        assert_eq!(maps, [BTreeMap::from([(4, 2209), (5, 1313)])]);
+        // The floor's 1313 has no rows, so official keeps only the monthly id.
+        assert_eq!(maps, [BTreeMap::from([(4, MONTHLY_SET)])]);
     }
 
     fn teams() -> Vec<Vec<Guid>> {

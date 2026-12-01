@@ -15,10 +15,10 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow, ConstValueRow,
-    ConstValues, DropTables, DungeonChallengeRow, DungeonPassCond, DungeonPassRow, DungeonRow,
-    DungeonTables, GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack,
-    ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, ServerBuffType,
-    Table as ResourceTable, WeaponTables,
+    ConstValues, DropTables, DungeonChallengeRow, DungeonLevelEntityRow, DungeonPassCond,
+    DungeonPassRow, DungeonRow, DungeonTables, GadgetTables, ItemTables, LevelEntity, MonsterRow,
+    MonsterTables, MultiTable, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
+    SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
@@ -77,6 +77,15 @@ pub(crate) const HACHI_DUNGEON: DungeonId = DungeonId(19);
 pub(crate) const THEATER: DungeonId = DungeonId(20);
 /// As `DAILY`, open to a team, with `DUNGEON_FORBID_MP_PLOT`.
 pub(crate) const PLOT_FORBIDDEN: DungeonId = DungeonId(21);
+/// As `FIGHT`, picking level config `LEVEL_SET` at weight 100 and the unknown 404 at 0.
+pub(crate) const LEVELLED: DungeonId = DungeonId(22);
+/// Level configs `FIRE_LEVEL` then `WATER_LEVEL`.
+pub(crate) const LEVEL_SET: u32 = 1000;
+/// Level config `MONTHLY_LEVEL`.
+pub(crate) const MONTHLY_SET: u32 = 2209;
+pub(crate) const FIRE_LEVEL: &str = "LevelEntity_ElementAddHurt_Fire";
+pub(crate) const WATER_LEVEL: &str = "LevelEntity_ElementAddHurt_Water";
+pub(crate) const MONTHLY_LEVEL: &str = "LevelBuff_TowerBuff_FallingAttackUp";
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
@@ -396,6 +405,19 @@ fn dungeon_tables() -> DungeonTables {
                 "INVOLVE_SINGLE_MULTIPLE",
             )
         },
+        DungeonRow {
+            level_config_map: [(LEVEL_SET, 100), (404, 0)].into(),
+            ..dungeon(LEVELLED, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
+        },
+    ];
+    let level = |id: u32, name: &str| DungeonLevelEntityRow {
+        id,
+        level_config_name: name.to_owned(),
+    };
+    let levels = vec![
+        level(LEVEL_SET, FIRE_LEVEL),
+        level(MONTHLY_SET, MONTHLY_LEVEL),
+        level(LEVEL_SET, WATER_LEVEL),
     ];
     let timed = DungeonChallengeRow {
         id: 1,
@@ -407,6 +429,7 @@ fn dungeon_tables() -> DungeonTables {
         passes: ResourceTable::from_rows("DungeonPassExcelConfigData.json", passes).unwrap(),
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![timed])
             .unwrap(),
+        level_entities: MultiTable::from_rows("DungeonLevelEntityConfigData.json", levels),
         ..DungeonTables::default()
     }
 }
@@ -461,7 +484,11 @@ fn avatar_tables() -> AvatarTables {
 
 fn pack(dungeon_subtype: &str) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_ability(AbilityTables::default());
+    let level = |name: &str| (name.to_owned(), LevelEntity::default());
+    pack.set_ability(AbilityTables {
+        level_entities: [level(FIRE_LEVEL), level(WATER_LEVEL), level(MONTHLY_LEVEL)].into(),
+        ..AbilityTables::default()
+    });
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables::default());
     let team_buff = |id: BuffId| BuffRow {

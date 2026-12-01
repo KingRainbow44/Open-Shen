@@ -14,6 +14,7 @@ use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason, set_return_location};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
+use open_shen_world_scene::level_config::reset_level_configs;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
@@ -21,6 +22,7 @@ use crate::data::{notify_kills, notify_revise_level};
 use crate::def::{DungeonDef, PlayType};
 use crate::enter::{QuitReason, ReturnPoint, quit};
 use crate::events::DungeonStarted;
+use crate::level_config::add_rolled_level_config;
 use crate::pass::{PassInput, PassState, PassTracker};
 use crate::persistent;
 use crate::revive::{ReviveState, revive_dead_avatars};
@@ -58,7 +60,7 @@ pub struct DungeonScene {
     pub reset_ban: bool,
     pub tower_time: TowerTime,
     pub challenge_left_times: ChallengeLeftTimes,
-    /// Official `level_config_id_map_`, by base `DungeonDataType`; only a tower level fills it.
+    /// Official `level_config_id_map_`, by base `DungeonDataType`: the ids whose configs were added.
     pub level_config_ids: BTreeMap<u32, u32>,
     /// Not official: the dungeon `enter_from` left, which every quit re-enters.
     pub quit_to: Option<DungeonId>,
@@ -175,9 +177,13 @@ pub(crate) fn create(
     let revise = SceneReviseLevel(def.level_revise);
     let owner = world.resource::<WorldOwner>().uid;
     let now_s = world.resource::<WallClock>().now().0 / 1000;
+    let weights = def.level_configs.clone();
     let mut instance = DungeonScene::new(def, creator, entry_point);
     instance.transaction = transaction(instance.def.id, owner, now_s);
     world.entity_mut(scene).insert((revise, instance));
+    // A scene a tower level reuses still holds the last instance's configs.
+    reset_level_configs(world, scene);
+    add_rolled_level_config(world, scene, &weights);
     reset_instance_groups(world, scene);
     reset_instance_forces(world, scene);
     persistent::restore(world, scene);
