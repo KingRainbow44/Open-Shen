@@ -707,8 +707,8 @@ automatic switch-in is a real switch (`AfterSwitch` fires and the character coun
 in, so "after you switch" effects trigger on most turns); the battle never ends a round, so
 round-end effects (Perpetual Burn's halving, `ROUND_COUNT` durations) never run and round uses
 clear only at battle entry; EM is sent where ATK is written, so a change inside a turn shows
-after it, and a 0 is never sent first; with both a Heated Battle Mode and an Automatic Artistry schedule open
-and naming the same match (116), the Heated Battle Mode one plays.
+after it, and a 0 is never sent first; with both a Heated Battle Mode and an Automatic Artistry
+schedule open and naming the same match (116), the Heated Battle Mode one plays.
 
 Not built: playing cards in the preparation (the mode's cards have no scripts in the pack, 079
 "GCG skill configs"), the reward offers between battles, charging, extra actions, levels and
