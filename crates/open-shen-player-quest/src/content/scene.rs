@@ -136,6 +136,20 @@ fn is_vehicle(content: &QuestContent, gadget_id: GadgetId) -> bool {
     wanted == 0 || wanted == i64::from(gadget_id.0)
 }
 
+/// Assumed: `LEAVE_SCENE_RANGE`'s range, counting a train call made from inside it.
+pub(super) fn call_player_train_in_range(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    if *event != ContentEvent::World(QuestTrigger::PlayerTrainCalled) {
+        return None;
+    }
+    let range = scene_range(cx.world, content)?;
+    let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+    (!range.excludes(scene_id, pos)).then_some(Step::Add(1))
+}
+
 pub(super) fn enter_my_world(
     _: &ContentCx,
     _: &QuestContent,
@@ -884,6 +898,42 @@ mod tests {
         let now = |quest| state(&harness.world, harness.player, quest);
         assert_eq!(now(RIDE_QUEST), QuestState::Failed);
         assert_eq!(now(RIDE_AND_QUEST), QuestState::Unfinished);
+    }
+
+    fn train_stop(x: f32) -> Vec3 {
+        Vec3 {
+            x,
+            y: 211.571,
+            z: 7803.098,
+        }
+    }
+
+    #[test]
+    fn a_train_call_counts_only_from_inside_the_content_s_range() {
+        let mut harness = Harness::new();
+        let near = QuestContent {
+            kind: TypeName::Known(QuestContentType::CallPlayerTrainInRange),
+            params: vec![3, 9],
+            param_str: "[3_16407:8545.332,211.571,7803.098,0.000,83.334,0.000]".into(),
+            ..QuestContent::default()
+        };
+        let called = ContentEvent::World(QuestTrigger::PlayerTrainCalled);
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), train_stop(8550.0))),
+            ..WorldReads::default()
+        });
+        let inside = call_player_train_in_range(&cx(&harness), &near, &called);
+        let transport = ContentEvent::World(QuestTrigger::ManualTransport);
+        let other_event = call_player_train_in_range(&cx(&harness), &near, &transport);
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), train_stop(8560.0))),
+            ..WorldReads::default()
+        });
+        let outside = call_player_train_in_range(&cx(&harness), &near, &called);
+
+        assert_eq!(inside, Some(Step::Add(1)));
+        assert_eq!(other_event, None);
+        assert_eq!(outside, None);
     }
 
     #[test]
