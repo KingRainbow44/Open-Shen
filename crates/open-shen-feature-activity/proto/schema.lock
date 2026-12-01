@@ -24,7 +24,27 @@ message ActivityRecordBin
   field 20 score_limit uint32 implicit
   field 21 finished_watchers uint32 repeated
   field 22 content_closed bool implicit
+message AsterDetailBin
+  field 1 is_little_open bool implicit
+  field 2 is_mid_open bool implicit
+  field 3 mid_refresh_id uint32 implicit
+  field 4 mid_refresh_time uint32 implicit
+  field 5 mid_finished_camps uint32 repeated
+  field 6 mid_collect_count uint32 implicit
+  field 7 is_large_open bool implicit
+  field 8 is_content_closed bool implicit
+message BartenderDetailBin
+  field 1 unlocked_materials uint32 repeated
+  field 2 unlocked_formulas uint32 repeated
+  field 3 tasks map<uint32,bool> repeated
+  field 4 levels map<uint32,BartenderLevelBin> repeated
+  field 5 is_develop_module_open bool implicit
+message BartenderLevelBin
+  field 1 is_finish bool implicit
+  field 2 max_score uint32 implicit
 message BounceConjuringDetailBin
+  field 1 best_scores map<uint32,uint32> repeated
+message BuoyantCombatDetailBin
   field 1 best_scores map<uint32,uint32> repeated
 message ChannellerSlabDetailBin
   field 1 rounds SlabRoundBin repeated
@@ -93,6 +113,10 @@ message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
 message ElectroherculesDetailBin
   field 1 open_stages uint32 repeated
+  field 2 levels map<uint32,ElectroherculesLevelBin> repeated
+message ElectroherculesLevelBin
+  field 1 is_finish bool implicit
+  field 2 min_finish_time uint32 implicit
 message ExhibitionBin
   field 1 id uint32 implicit
   field 2 replaceable uint32 implicit

@@ -5,27 +5,7 @@ use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BartenderCompleteOrderReq,
-    BartenderCompleteOrderRsp, BartenderGetFormulaReq, BartenderGetFormulaRsp,
-    BlessingAcceptGivePicReq, BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq,
-    ChannelerSlabEnterLoopDungeonRsp, ChannelerSlabLoopDungeonSelectConditionReq,
-    ChannelerSlabLoopDungeonSelectConditionRsp, ChannelerSlabLoopDungeonTakeFirstPassRewardReq,
-    ChannelerSlabLoopDungeonTakeFirstPassRewardRsp, ChannelerSlabSaveAssistInfoReq,
-    ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq, CoinCollectChooseSkillRsp,
-    CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp, EffigyChallengeV2ChooseSkillReq,
-    EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
-    ElectroherculesBattleSelectDifficultyRsp, FleurFairMusicGameSettleReq,
-    FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp,
-    FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, LanternRiteDoFireworksReformReq,
-    LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
-    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
-    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
-    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
-    SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
-    SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp,
-    TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq,
-    UpdateSalvageBundleMarkRsp,
+    AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BlessingAcceptGivePicReq, BlessingAcceptGivePicRsp, ChannelerSlabEnterLoopDungeonReq, ChannelerSlabEnterLoopDungeonRsp, ChannelerSlabLoopDungeonSelectConditionReq, ChannelerSlabLoopDungeonSelectConditionRsp, ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp, ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq, CoinCollectChooseSkillRsp, CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp, EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq, SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -53,8 +33,6 @@ macro_rules! activity_stubs {
 // Every command pair of the base schema's `cmd_activity.proto` the base handlers leave over.
 activity_stubs! {
     AkaFesRhythmFinishPlayReq => AkaFesRhythmFinishPlayRsp,
-    BartenderCompleteOrderReq => BartenderCompleteOrderRsp,
-    BartenderGetFormulaReq => BartenderGetFormulaRsp,
     BlessingAcceptGivePicReq => BlessingAcceptGivePicRsp,
     ChannelerSlabEnterLoopDungeonReq => ChannelerSlabEnterLoopDungeonRsp,
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
@@ -75,6 +53,7 @@ activity_stubs! {
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
     SeaLampTakeContributionRewardReq => SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     SelectAsterMidDifficultyReq => SelectAsterMidDifficultyRsp,
     SelectEffigyChallengeConditionReq => SelectEffigyChallengeConditionRsp,
     // The game seam answers it only with world-play; this covers the builds without.
@@ -103,8 +82,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last twenty are the game seam's: dungeon starts, plays, the arena, rewards, photo, rune.
-    const HANDLED: [&str; 56] = [
+    /// The last twenty-one are the game seam's: dungeon starts, plays, the arena, rewards, picks.
+    const HANDLED: [&str; 58] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -112,6 +91,8 @@ mod tests {
         "ActivityTakeWatcherRewardBatchReq",
         "ActivityTakeWatcherRewardReq",
         "BartenderCancelOrderReq",
+        "BartenderCompleteOrderReq",
+        "BartenderGetFormulaReq",
         "ChannellerSlabLoopDungeonSelectConditionReq",
         "ChannellerSlabLoopDungeonTakeFirstPassRewardReq",
         "ChannellerSlabLoopDungeonTakeScoreRewardReq",
@@ -161,6 +142,7 @@ mod tests {
         "StartArenaChallengeLevelReq",
         "StartBuoyantCombatGalleryReq",
         "TriggerRoguelikeRuneReq",
+        "SelectAsterMidDifficultyReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

@@ -35,6 +35,10 @@ seek, Irodori chess and mechanicus kinds.
   `BounceConjuringPlayer` (score, machines, damage, hits, fevers, caught gadgets), the score keys,
   `GalleryBounceConjuringHitNotify` to the scorer, `bounce_conjuring_info` totals and the
   settle's `SettleDetail::BounceConjuring` (`BounceConjuringSettle`).
+- `src/gallery/buoyant_combat.rs`: Official `BuoyantCombatGallery`: `BuoyantCombat` (the row's
+  revise levels and score multiples, the level the start set, kills and score), `set_level`, the
+  kill score keys, `buoyant_combat_info`, the stop on an avatar death and the settle's
+  `SettleDetail::BuoyantCombat` on any stop.
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2
   `GALLERY_TYPE_CHAR_AMUSE_*` type: `CharAmusementScore` (zeroed at the start),
   `UpdatePlayerGalleryScore`'s `add_score`, `max_score` and three flags into
@@ -50,6 +54,10 @@ seek, Irodori chess and mechanicus kinds.
 - `src/gallery/counts.rs`: Official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by
   uid, `add_hit_count` and `add_fall_count`, `GalleryBulletHitNotify` and
   `GalleryBrokenFloorFallNotify` to the scorer, `bullet_info` and `broken_floor_info`.
+- `src/gallery/electrohercules.rs`: Official `ElectroherculesBattleGallery`:
+  `ElectroherculesBattle` (stage, level and difficulty from `init_detail`, the start's scene
+  time) and the settle's `SettleDetail::Electrohercules` (`ElectroherculesSettle`, the finish
+  time rounded up) on a Lua success only.
 - `src/gallery/fall.rs`: Official `FallGallery`: `FallParam` (ball scores, score per second
   left), `Fall` and `FallPlayer` (score, catches by ball, landed, time cost), catches and the
   landing, `GalleryFallCatchNotify` to the player, `GalleryFallScoreNotify` to the players, the

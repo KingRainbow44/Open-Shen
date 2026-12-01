@@ -5190,6 +5190,94 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `a_logout_inside_a_level_saves_no_copies`. The entry, team, settle,
   requests and quest trigger are in-game checks under FEA-283 and QST-260.
 
+### Stubbed kinds, part 4 (agent, FEA-285, build-first sprint)
+
+Read against official 3.4 `BartenderActivity` and `ActivityBartenderExcelConfigMgr`,
+`BuoyantCombatGallery` and `BuoyantCombatActivity`'s settle, `ElectroherculesBattleGallery` and
+`ElectroherculesBattleActivity`'s settle, `AsterActivity` with `ActivityAsterExcelConfigMgr`, and
+`SumoActivity`. Requests the 7.2 client has no command id for are built on the base schema.
+
+```rust
+// resources excel/bartender.rs, ActivityTables::bartender
+impl BartenderTables {
+    pub fn formula_of(&self, mix: &BartenderMix) -> Vec<u32>;   // official DFS over the affixes
+    pub fn meet_order(&self, orders: &[u32], affixes: &[u32], cup: u32) -> u32;
+    pub fn default_fail_formula(&self) -> Option<u32>;
+    pub fn default_unlocks(&self) -> Vec<u32>;                  // isDefaultUnlock rows
+    pub fn quest_unlocks(&self, quest_id: u32) -> Vec<u32>;     // unlockQuest rows
+}
+// resources excel/buoyant_combat.rs
+impl BuoyantCombatLevelRow {
+    pub fn score_level(&self, score: u32) -> u32;               // leading watcherScore reached
+}
+// resources excel/aster.rs, ActivityTables::aster
+impl AsterTables {
+    pub fn camp_of_group(&self, group_id: u32) -> Option<u32>;  // its group or a battle group
+    pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32; // the stage of that chapter
+}
+// world-play gallery/buoyant_combat.rs, gallery/electrohercules.rs
+pub fn set_level(world: &mut World, gallery: Entity, level: u32) -> Result<(), Retcode>;
+pub fn init_detail(world: &mut World, gallery: Entity, stage: u32, level: u32, difficulty: u32)
+    -> Result<(), Retcode>;
+// world-play gallery/mod.rs
+pub fn discard_prepared(world: &mut World, gallery: Entity);   // a gallery still in `Init` only
+// SettleDetail::BuoyantCombat(BuoyantCombatGallerySettleInfo), ::Electrohercules(ElectroherculesSettle)
+// feature-activity
+pub fn buoyant_combat::gallery_settled(world, player, &BuoyantCombatGallerySettleInfo, world_check);
+pub fn electrohercules::gallery_settled(world, player, stage, level, finish_time, world_check);
+pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u32)
+    -> Result<u32, Retcode>;                                   // the monster level to raise
+```
+
+- Tests: the tables' lookups, the kinds' execs, settles, records and refusals, the gallery kinds'
+  scores and settles, and the watcher leaves are unit tests. The requests' wiring, the group
+  events and the camp notify's positions are in-game checks.
+- Bartender (`bartender.rs`, `BARTENDER`): the material unlock, story module, level and develop
+  module execs, the formula a mix makes and the order it meets. `BartenderGetFormulaReq` answers
+  the formula without unlocking it; `BartenderCompleteOrderReq` unlocks it (the default fail
+  formula moves no watcher) and echoes the order only for a quest's order. The start and every
+  login unlock the `isDefaultUnlock` formulas (official `updateDefaultUnlockFormula`), and a sub
+  quest's start (`QUEST_STATE_UNFINISHED`, not its finish) unlocks the formulas naming it in
+  `unlockQuest`; each new one but the default fail formula moves the formula watcher. Both
+  columns are official 3.4 server values the pack carries from the next pack on, read as
+  optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
+  tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
+  level runtime (no base command id starts a level), the room's scene lock and the stat logs.
+- Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
+  the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
+  the owner's activity reports the reach score watcher, then keeps the day's best and sends
+  `BuoyantCombatSettleNotify` when its checks pass. A new best whose score level (the level row's
+  leading `watcherScore` entries reached) rises raises `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`
+  with the old and new levels. A start refused after the prepare takes the prepared gallery away
+  again. Not built: the control group's revise level (world-group cannot change it on a loaded
+  group).
+- Electrohercules battle: the seam's difficulty pick also writes the level into the prepared
+  gallery; only a Lua success settles, its time rounded up to the second. The owner's activity
+  reports the finish level watcher, keeps each level's fastest finish and sends
+  `ElectroherculesBattleSettleNotify`. A prepared gallery Lua never starts keeps refusing a new
+  pick of that gallery, as official `SceneGalleryComp::initGallery` refuses any existing gallery
+  whatever its stage.
+- Aster (`aster.rs`, `ASTER`): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT`, the detail, the
+  mid NPC's talk (`CONST_VALUE_ASTER_MIDDLE_NPC_TALK_ID`) laying out a random refresh's camps and
+  loading their groups, `ASTER_MID_CAMP_REFRESHABLE`, a camp reward taken counting toward the
+  collect count, and `SelectAsterMidDifficultyReq` (seam `aster.rs`: the own world, the schedule,
+  the open mid, the gadget in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with
+  the gadget's config id, the difficulty and its monster level; an entity that is no gadget
+  answers 504, a gadget outside a group -1). A camp is valid while its refresh lists it unfinished
+  (official `isAsterMidCampValid`), whatever the camps before it. The battle is held in memory
+  until an energy charge seal of its camp ends; official raises that end on the scene's owner,
+  so a guest's seal clears the owner's battle. The settle closes the content as
+  `CLOSE_ASTER_CONTENT` does. Not built: the little phase's stages and timer, the phase
+  watchers, credit, token, special reward and ability groups. `mid_reward_destroyed` (official
+  `onGeneralRewardDestroy`) finishes a camp, but world-gadget raises no event when a general
+  reward gadget is destroyed, so nothing calls it yet and the camps refresh only once.
+- Sumo: not built. `SumoSwitchTeamReq` switches the team of a running sumo stage dungeon, which
+  is entered only through `SumoSelectTeamAndEnterDungeonReq` after `SumoSaveTeamReq`. Neither
+  the 7.2 client nor the base schema carries a command for those two, so no stage can be entered
+  and the request stays in `stubs.rs`.
+- [11-30-2026] The requests without a 7.2 command id are built on the base schema, on q369's
+  assumed answer; the electrohercules gallery stays prepared, not started, per q375 and q376.
+
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
 Read against official 3.4 `TrialAvatarActivity` (`toClient`, `onStart`, `receiveFirstPassReward`,

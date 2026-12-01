@@ -28,7 +28,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   state) and `GachaStageBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
   `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
-  `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
+  `EchoShellDungeonBin`, the spice's `SpiceDetailBin`, the bartender's `BartenderDetailBin` and `BartenderLevelBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
@@ -54,18 +54,30 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its little stages, credit,
+  token and special reward): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login
+  catch-up, `AsterDetailBin`, the mid NPC talk's camp refresh and its groups,
+  `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
+  `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
+  `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: Official `BartenderActivity`'s order cancel (`BartenderCancelOrderReq`):
-  `ACTIVITY_CLOSE` without an opening bartender, `FAIL` once its content closed, else 0.
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its levels):
+  the material, story, level and develop module unlock execs in `BartenderDetailBin`, the story
+  tasks a parent quest finishes, the default and quest formula unlocks,
+  `FINISH_BARTENDER_LEVEL`, the detail, and the
+  `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
   `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
-- `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity` without
-  its gallery's settle): `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
-  `StartBuoyantCombatGalleryReq` and settle stop, the detail of each day's level and start.
+- `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity`):
+  `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
+  `StartBuoyantCombatGalleryReq` and settle stop, `gallery_settled` (the reach score watcher,
+  each day's best in `BuoyantCombatDetailBin`, the new score level watcher,
+  `BuoyantCombatSettleNotify`), the detail of each
+  day's level, start and best.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -166,9 +178,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
 - `src/electrohercules.rs`: The `ELECTROHERCULES_BATTLE` kind (official
-  `ElectroherculesBattleActivity` without its settle): open stages in `ElectroherculesDetailBin`,
-  the stage open exec and its login catch-up, `check_stage` and `level_gallery` for the seam's
-  difficulty pick, the detail.
+  `ElectroherculesBattleActivity`): open stages and each level's fastest finish in
+  `ElectroherculesDetailBin`, the stage open exec and its login catch-up, `check_stage` and
+  `level_of` for the seam's difficulty pick, `gallery_settled` (the finish level watcher, the
+  record, `ElectroherculesBattleSettleNotify`), the detail.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.
@@ -472,7 +485,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
   are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
-  3.4 arena start and buoyant combat start are stubbed too for builds without world-play.
+  3.4 arena start, buoyant combat start and Aster mid difficulty are stubbed too for builds
+  without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each

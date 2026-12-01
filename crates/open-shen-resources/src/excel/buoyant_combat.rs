@@ -33,6 +33,20 @@ pub struct BuoyantCombatLevelRow {
     /// From 1, the schedule day the level opens on.
     pub day_index: u32,
     pub gallery_id: u32,
+    /// Ascending; a score reaching one more of them is one score level higher.
+    pub watcher_score: Vec<u32>,
+}
+
+impl BuoyantCombatLevelRow {
+    /// Official `getScoreLevel`: how many leading watcher scores `score` reaches.
+    pub fn score_level(&self, score: u32) -> u32 {
+        let reached = self
+            .watcher_score
+            .iter()
+            .take_while(|&&needed| score >= needed);
+
+        u32::try_from(reached.count()).unwrap_or(u32::MAX)
+    }
 }
 
 impl Row for BuoyantCombatLevelRow {
@@ -124,5 +138,25 @@ mod tests {
         );
         assert!(tables.level_of_gallery(5030, 8003).is_none());
         assert!(tables.levels_of(5031).is_empty());
+    }
+
+    #[test]
+    fn a_score_level_counts_the_watcher_scores_reached_in_order() {
+        let level = BuoyantCombatLevelRow {
+            watcher_score: vec![500, 1000, 2000],
+            ..BuoyantCombatLevelRow::default()
+        };
+        let unordered = BuoyantCombatLevelRow {
+            watcher_score: vec![500, 2000, 1000],
+            ..BuoyantCombatLevelRow::default()
+        };
+
+        assert_eq!(level.score_level(0), 0);
+        assert_eq!(level.score_level(499), 0);
+        assert_eq!(level.score_level(500), 1);
+        assert_eq!(level.score_level(1999), 2);
+        assert_eq!(level.score_level(u32::MAX), 3);
+        assert_eq!(unordered.score_level(1500), 1);
+        assert_eq!(BuoyantCombatLevelRow::default().score_level(900), 0);
     }
 }

@@ -66,6 +66,11 @@ and info hooks, and the moderation callout.
   group gadget its `gadget_entity_id` names;
   the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
   opening arena's login.
+- `aster.rs`: With world-play and feature-activity, `SelectAsterMidDifficultyReq` (official
+  `onSelectAsterMidDifficultyReq`: the own world, the schedule's Aster, the open mid, the gadget
+  in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with the monster level), an
+  energy charge seal's end to the world owner's Aster battle, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
+  world with each camp group's position.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
   `http_client` (no redirects), the JSON audit body, `post`, `submit`, `born_action`, `PostFailure`,
   the `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`
@@ -96,8 +101,9 @@ and info hooks, and the moderation callout.
   `gallery_settled` with each player's settle info.
 - `buoyant_combat.rs`: With world-play and feature-activity, `StartBuoyantCombatGalleryReq`
   (official `startBuoyantCombatGallery`: 062's checks, the own big world, the level count, the
-  gallery for the player; the ids echoed whenever the activity is opening) and the activity
-  settle's stop of its level galleries.
+  gallery for the player, prepared, levelled, then started, a refusal discarding the prepare; the
+  ids echoed whenever the activity is opening), the activity settle's stop of its level galleries, and the gallery's settle handed
+  to the owner's activity with its own world check.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -191,8 +197,9 @@ and info hooks, and the moderation callout.
   calls 062's `effigy_v2::room_finished` for each gallery player in the room.
 - `electrohercules.rs`: With world-play and feature-activity,
   `ElectroherculesBattleSelectDifficultyReq` (official `selectGalleryDifficulty`): 062's stage
-  check, the own big world, the level's gallery prepared (world-play's `prepare_for`) and
-  `EVENT_SELECT_DIFFICULTY` raised on it; the control group's Lua starts it.
+  check, the own big world, the level's gallery prepared (world-play's `prepare_for`) with its
+  level (`init_detail`) and `EVENT_SELECT_DIFFICULTY` raised on it; the control group's Lua
+  starts it. The gallery's settle goes to the owner's activity with its own world check.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then

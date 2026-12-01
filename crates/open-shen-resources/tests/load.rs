@@ -5242,6 +5242,30 @@ fn the_real_pack_aster_mid_difficulties_match_the_7_2_data() {
     let first = difficulties.get(1).unwrap();
     assert_eq!(first.drop_id, DropId(210_010_000));
     assert_eq!((first.reward_id, first.resin), (RewardId(9101), 20));
+    assert_eq!(
+        (first.monster_level, first.world_level_vec.as_slice()),
+        (14, &[1][..])
+    );
+}
+
+#[test]
+fn the_real_pack_aster_mid_tables_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let aster = &resources.activity().aster;
+    assert_eq!((aster.mids.len(), aster.mid_groups.len()), (15, 60));
+    assert_eq!(
+        aster.mids.get(1).unwrap().camp_vec,
+        [1011, 1012, 1013, 1014]
+    );
+    assert_eq!(aster.camp_of_group(302_001_020), Some(1011));
+    assert_eq!(aster.camp_of_group(302_001_058), Some(1011));
+    assert_eq!(aster.phase_open_day(2001, 2), 3);
+    assert_eq!(aster.previews.get(2001).unwrap().activity_stay_time, 14);
 }
 
 #[test]

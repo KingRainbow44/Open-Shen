@@ -765,6 +765,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::MainCoopSavePointOr),
     leaf(T::MainCoopVarEqual),
     leaf(T::FinishAllArenaChallengeWatcherInSchedule),
+    leaf(T::GalleryBuoyantCombatReachScore),
+    leaf(T::BuoyantCombatReachNewScoreLevel),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -795,6 +797,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::EmptyFishPool),
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
+    leaf(T::BartenderFinishStoryModule),
+    leaf(T::BartenderUnlockFormula),
     server(
         T::CaptureEnvAnimalReachNum,
         On::EnvAnimalCaught,
@@ -856,6 +860,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::enter_scene_not_dungeon,
         Some(scene::enter_scene_not_dungeon_refresh),
     ),
+    leaf(T::ElectroherculesBattleFinishLevel),
     recovered_client(T::NatlanRelationComplete),
     recovered_client(T::MusicGameBookOpen),
     recovered_client(T::MusicGameBookBeatOpen),
@@ -1191,6 +1196,26 @@ mod tests {
             T::GachaConvertRobotNum,
         ];
         for kind in kinds {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_gallery_settle_kinds_are_leaves_their_settles_report() {
+        for kind in [
+            T::GalleryBuoyantCombatReachScore,
+            T::BuoyantCombatReachNewScoreLevel,
+            T::ElectroherculesBattleFinishLevel,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_bartender_story_and_formula_kinds_are_leaves_the_bartender_reports() {
+        for kind in [T::BartenderFinishStoryModule, T::BartenderUnlockFormula] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

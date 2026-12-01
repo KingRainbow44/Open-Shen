@@ -3,9 +3,11 @@
 pub mod ability;
 pub mod balloon;
 pub mod bounce_conjuring;
+pub mod buoyant_combat;
 pub mod char_amusement;
 pub mod coin_collect;
 pub mod counts;
+pub mod electrohercules;
 pub mod fall;
 pub mod flower;
 pub mod handball;
@@ -25,9 +27,9 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    GalleryPreStartNotify, GalleryStageType, GalleryStartNotify, GalleryStopNotify,
-    GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo, SceneGalleryInfo,
-    SceneGalleryInfoNotify, SceneGalleryProgressInfo, gallery_start_notify,
+    BuoyantCombatGallerySettleInfo, GalleryPreStartNotify, GalleryStageType, GalleryStartNotify,
+    GalleryStopNotify, GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo,
+    SceneGalleryInfo, SceneGalleryInfoNotify, SceneGalleryProgressInfo, gallery_start_notify,
 };
 use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
@@ -48,6 +50,7 @@ use crate::error::PlayError;
 use crate::events::{GallerySettled, GalleryStarted};
 use crate::gallery::bounce_conjuring::BounceConjuringSettle;
 use crate::gallery::coin_collect::CoinCollectResult;
+use crate::gallery::electrohercules::ElectroherculesSettle;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
 use crate::gallery::vintage_hunting::HuntingSettle;
@@ -196,6 +199,8 @@ pub enum SettleDetail {
     Fall(PlayerScores),
     CoinCollect(CoinCollectResult),
     BounceConjuring(BounceConjuringSettle),
+    BuoyantCombat(BuoyantCombatGallerySettleInfo),
+    Electrohercules(ElectroherculesSettle),
     VintageHunting {
         stage_id: u32,
         settle: HuntingSettle,
@@ -210,8 +215,10 @@ impl SettleDetail {
             | Self::Balloon(_)
             | Self::Fall(_)
             | Self::CoinCollect(_)
+            | Self::Electrohercules(_)
             | Self::VintageHunting { .. } => 0,
             Self::LuminanceStone(info) => info.final_score,
+            Self::BuoyantCombat(info) => info.final_score,
             Self::BounceConjuring(settle) => settle.total_score,
         }
     }
@@ -289,6 +296,14 @@ pub fn prepare_for(
 
     let owner = check_world_init(world, scene, row, &players)?;
     spawn(world, scene, row, owner, players)
+}
+
+/// Takes a gallery away while still prepared, as `launch` does with a refused start.
+pub fn discard_prepared(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery);
+    if held.is_some_and(|held| held.stage == GalleryStage::Init) {
+        remove(world, gallery);
+    }
 }
 
 /// Official `initGallery`'s checks outside a home; the scene's owner owns the gallery.
@@ -1346,6 +1361,24 @@ mod tests {
         assert!(harness.sent::<GalleryStartNotify>().is_empty());
         let lines = harness.sequence();
         assert!(lines.iter().all(|line| !line.starts_with("9 70 1001")));
+    }
+
+    #[test]
+    fn a_discarded_prepared_gallery_can_be_prepared_again_and_a_running_one_stays() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        let prepared = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+
+        discard_prepared(&mut harness.world, prepared);
+        let gone = find(&harness.world, scene, TIMED);
+        let again = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        discard_prepared(&mut harness.world, again);
+        let running = start(&mut harness.world, scene, PREPARED).unwrap();
+        discard_prepared(&mut harness.world, running);
+
+        assert!(gone.is_none());
+        assert_eq!(find(&harness.world, scene, PREPARED), Some(running));
     }
 
     #[test]

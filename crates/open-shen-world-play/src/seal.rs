@@ -623,6 +623,7 @@ fn end(world: &mut World, gadget: Entity, win: bool) {
     send(world, to, notify);
     let ended = SealBattleEnded {
         uid: battle.starter,
+        kind: battle.params.kind(),
         scene_id: battle.scene_id,
         group_id: battle.group_id,
         config_id: battle.config_id,
@@ -735,7 +736,7 @@ mod tests {
 
         assert!(battle(&harness.world, gadget).is_none());
         let ended = harness.events::<SealBattleEnded>();
-        assert!(ended[0].win);
+        assert_eq!((ended[0].win, ended[0].kind), (true, SealKind::KillMonster));
         assert_eq!(
             (ended[0].group_id, ended[0].config_id),
             (CONTROL_GROUP, SEAL_CONFIG)
@@ -993,7 +994,11 @@ mod tests {
         let last = harness.sent::<SealBattleProgressNotify>().pop().unwrap();
         assert_eq!(last.1.progress, 10);
         assert!(battle(&harness.world, gadget).is_none());
-        assert!(harness.events::<SealBattleEnded>()[0].win);
+        let ended = harness.events::<SealBattleEnded>();
+        assert_eq!(
+            (ended[0].win, ended[0].kind),
+            (true, SealKind::EnergyCharge)
+        );
     }
 
     #[test]
