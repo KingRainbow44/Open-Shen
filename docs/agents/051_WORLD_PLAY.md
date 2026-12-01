@@ -1416,7 +1416,8 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
   `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
   `the_stage_info_carries_the_rounds_points_and_mystery`,
-  `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`; 053's
+  `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
+  `a_restart_in_place_settles_without_the_last_runs_chess`; 053's
   `chess_points_start_at_the_level_row_and_answer_officials_codes`,
   `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`. In-game: WLD-388.
 
@@ -1566,13 +1567,19 @@ pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub a
 - The ability group names are a server column of `ActivityAbilityGroupExcelConfigData`
   (`abilityGroup`), which the 7.2 rows lack. A row without a name gives no group (079 "Fleur fair
   dungeon params and section execs").
+- End (official `onEnd`): per scene player, its groups come off, then
+  `FleurFairDungeonFinished` (official `FleurFairDungeonFinishEvent`: success, gallery and boss
+  cost, least energy, the drawn galleries, the play's uid values of that uid and `buff_num`).
+  `buff_num` is official `ability_group_vec`'s size: every reached grade whose index has an
+  `ActivityAbilityGroupExcelConfigData` row, named or not, so a 7.2 row without its server name
+  still counts while giving no group. The play's success reward id is kept on the scene
+  (`EndedFleurFair`) until the dungeon settle takes it, so a restart in place starts clean.
+- Dungeon settle (official `onDungeonSettle`): on a won dungeon, each settled player gets
+  `FleurFairDungeonWon` with the section's `successRewardId`, read from the running play or the
+  one kept at its end; a loss or cancel grants nothing. The game seam hands both events to 062
+  (`dungeon_finished`, `dungeon_won`, "Fleur fair kind").
 - Not built: the gallery and boss settle notifies (`FleurFairStageSettleNotify`, its energy and
-  group stats), the monster hurt stats, the GM overrides, and the end's
-  `FleurFairDungeonFinishEvent` with the dungeon settle's `successRewardId` grant. The event
-  (per scene player: success, gallery and boss cost, least energy, the galleries, the uid values,
-  the group count) is all 062's four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watchers
-  (FEA-279) wait on; both need new event, watcher and reward plumbing across world-play, the
-  game seam and 062.
+  group stats, `reward_token_num`), the monster hurt stats and the GM overrides.
 - Tests (`fleur_fair.rs`):
   `init_needs_the_owners_section_a_gallery_per_room_a_dungeon_and_every_uid_in_the_scene`,
   `energy_adds_floors_at_zero_caps_at_the_limit_and_tells_the_player`,
@@ -1583,7 +1590,12 @@ pub struct ActivityAbilityGroupRow { pub index: u32, pub activity_id: u32, pub a
   `the_info_carries_the_galleries_groups_and_stage_indexes`,
   `the_whole_team_entering_a_co_op_preview_raises_the_all_enter_event`,
   `a_player_leaving_mid_boss_drops_from_the_team_and_loses_its_groups`,
-  `the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes`; 053's
+  `the_last_player_leaving_mid_boss_loses_its_groups_before_the_scene_goes`,
+  `the_end_tells_each_scene_player_its_costs_energy_galleries_values_and_buffs`,
+  `a_player_who_missed_the_boss_stage_finishes_with_no_buffs`,
+  `a_won_dungeon_grants_each_settled_player_the_sections_reward_and_a_loss_none`,
+  `a_win_while_the_play_runs_grants_the_reward_too`,
+  `a_restart_in_place_pays_nothing_from_the_last_runs_play`; 053's
   `the_fleur_fair_calls_read_and_change_the_play`. In-game: WLD-349.
 
 ### Irodori chess play (WLD-389)
@@ -1644,12 +1656,29 @@ impl IrodoriChessTables {
   and the level's normal or hard map; the game seam puts the cards on the scene as
   `IrodoriChessContext`. Official's level open check, equipped card set and card points cap are
   not made: the level scores and card picks have no 7.2 command.
+- Kills (official `onMonsterDie`): every `MonsterDied` of the scene adds one to
+  `kill_monsters` and its `kill_score` (the script's, a pool monster keeping its pool row's) to
+  `settle_score`, both saturating.
+- Settle (official `onDungeonSettle`, every result as official checks none): each settled player
+  gets `MultistagePlaySettleNotify` with `irodori_chess_settle_info` (7.2 field 489): the kill
+  count, the settle score, the scene time, `is_perfect` (kills equal to the most monsters held)
+  and the level record. The record is the game seam's `IrodoriChessRecord` over 062's
+  `chess_dungeon_settled` (official `IrodoriTowerDefensePlay::onDungeonSettle`): with the
+  player's Irodori open, `is_new_record` when the score beats the level's map best; closed,
+  `is_activity_end`. The 7.2 message keeps only `is_new_record` and `scene_time_ms`. The play is
+  kept on its scene at its end (`EndedIrodoriChess`), as the dungeon pass its end feeds settles
+  after the play is gone; the settle takes it, as does the chess settle its `EndedChess`.
+
+```rust
+pub struct IrodoriChessRecord {
+    pub settle: fn(&mut World, Uid, &IrodoriChessContext, u32) -> Option<bool>,
+}
+```
+
 - Not built: the cards and their effects, the kill stage time, the player info and left monster
-  notifies (no 7.2 command) and the foundation towers. The settle has a 7.2 home,
-  `MultistagePlaySettleNotify`'s `irodori_chess_settle_info` (field 489), but official
-  `onDungeonSettle` fills it from the kill count and kill scores (`onMonsterDie`) and
-  `IrodoriTowerDefensePlay::onDungeonSettle`'s level record (new record, activity end), none of
-  which is built.
+  notifies (no 7.2 command), the foundation towers, and the record's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher (official
+  `triggerIrodoriChessSettleNewRecord`, a refreshable watcher over the level bests).
 - Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
   `building_points_add_subtract_and_answer_officials_codes`,
   `only_the_build_and_kill_stages_run`,
@@ -1657,7 +1686,11 @@ impl IrodoriChessTables {
   `the_stage_info_carries_the_points_cards_and_map_points`,
   `tower_values_add_up_for_a_tower_gadget_only`,
   `gadget_0_adds_to_every_tower_and_a_key_outside_the_ability_strings_is_refused`,
-  `destroying_a_gadget_outside_the_tower_gears_is_refused`. In-game: WLD-389.
+  `destroying_a_gadget_outside_the_tower_gears_is_refused`,
+  `each_kill_counts_and_adds_its_kill_score`,
+  `a_settle_after_the_end_tells_the_kills_score_record_and_perfect_run`,
+  `a_failed_settle_with_the_irodori_closed_says_the_activity_ended`,
+  `a_restart_in_place_settles_without_the_last_runs_play`. In-game: WLD-389.
 
 ### M8 sweep fixes (agent)
 
@@ -2684,3 +2717,18 @@ None.
 - [11-30-2026] (17:20:00) WLD-202 built (build-first sprint): world-gadget's `GadgetPlay` and
   the nine calls over it ("Gadget plays" above); a crucible start waits on an mp play battle no
   crate runs yet, and the configs stay on 079.
+- [11-30-2026] WLD-349 on `feat/world-play-fleur-fair-finish-irodori-settle`: the fleur fair
+  play's end raises `FleurFairDungeonFinished` per scene player and a won dungeon settle
+  `FleurFairDungeonWon` with the section's success reward, as "Fleur fair play" above; 062 feeds
+  the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds and pays the reward. Tests seen failing on
+  `todo!()` first. In-game checks under WLD-349, not run.
+- [11-30-2026] WLD-389 on `feat/world-play-fleur-fair-finish-irodori-settle`: the Irodori chess
+  kills, settle score and dungeon settle notify with 062's level record, as "Irodori chess play"
+  above. Tests seen failing on `todo!()` first. In-game check under WLD-389, not run; it is
+  entered through `actdungeon irodori` while `EnterIrodoriChessDungeonReq` has no 7.2 command
+  (built on the assumed answer: the base schema, the client check kept on client recovery).
+- [11-30-2026] Review fixes on `feat/world-play-fleur-fair-finish-irodori-settle`: the dungeon
+  settle takes the chess, fleur fair and Irodori chess play kept on the scene at its end, so a
+  restart in place never reads the last run's; `FleurFairDungeonWon` carries a `RewardId`. The
+  three `a_restart_in_place_*` tests seen failing first. Left: a fleur fair loss settles before
+  its end, so that end's kept reward id waits for the next settle.

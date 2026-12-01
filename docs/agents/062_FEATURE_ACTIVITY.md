@@ -4083,6 +4083,15 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   and its normal or hard map row (else `RET_FAIL`), then `ActivityDungeon::IrodoriChess` with the
   given cards in place of the equipped set. The level open check and card points cap are not
   made. Test `start_irodori_chess_needs_the_opening_activity_and_plays_the_levels_map`.
+- Chess settle record (official `onChessDungeonSettle`, for 051's Irodori chess settle through
+  the game seam): `chess_dungeon_settled(world, player, level_id, is_hard_map, settle_score) ->
+  Option<bool>`, `None` without an opening Irodori (the settle's `is_activity_end`); else the
+  level's normal or hard best score (`IrodoriDetailBin.chess_levels`, an
+  `IrodoriChessLevelBin` per level) takes a higher score, resends the info and answers
+  `Some(true)`; an equal or lower one `Some(false)`. Not built: official's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report and the detail's chess level data. Tests
+  `a_chess_settle_keeps_each_maps_best_and_says_when_it_is_new`,
+  `a_chess_settle_with_the_irodori_closed_records_nothing`.
 
 ### Fleur fair kind (`fleur_fair.rs`, agent, FEA-279)
 
@@ -4105,8 +4114,8 @@ cond 2003401 waits on quest 7065601.
   with a row; each resends the info. `CLOSE_FLEUR_FAIR_CONTENT` is the base's content close (its
   terrain reload is not built). A missing or unreadable param refuses the exec; an unknown
   section or minigame is logged. The section open also adds the section's `watcherIdList`
-  (official `addWatcherIdList`: a watcher with no row, finished or taken is skipped); their
-  `TRIGGER_FLEUR_FAIR_DUNGEON_*` kinds are reported by 051's type 2 play (WLD-349).
+  (official `addWatcherIdList`: a watcher with no row, finished or taken is skipped); their four
+  `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds are fed by the dungeon finish below.
 - Section watchers (FEA-281, official `isContainsWatcher`, `fillWatcherProtoList` and
   `onWatcherFinish`): `ActivityIndex` maps every section row's watchers to its fleur fair; the
   info lists each open section's watchers before the row's; login adds them back (this crate's
@@ -4134,6 +4143,29 @@ cond 2003401 waits on quest 7065601.
   new best) goes to each settled player still in the world, and the owner's info is resent. The
   settle infos carry no combo, shoot or catch counts (051's settle keeps final scores only), and
   no 7.2 command id is known for either notify, so a 7.2 client receives only the info.
+- Dungeon finish (official `FleurFairDungeonFinishEvent`, from 051's play end through the game
+  seam): `DungeonFinish` and `dungeon_finished` report the four section watcher kinds, all only
+  on a success, each one step: `IN_LIMIT_TIME` (`param[0]` 1 both stages' cost, 2 the boss
+  stage's, at most `param[1]` seconds), `KEEP_ENERGY` (least energy at least `param[0]`),
+  `WITH_BUFF_NUM` (`buff_num` at least `param[0]`) and `WITH_GROUP_VARIABLE` (`param[0]`
+  `name:gallery`, a gallery the run did not draw failing; the uid value of `name`, 0 when unset,
+  against `param[1]` by official `OrderingType` `param[2]`: 0 less, 1 equal, 2 greater, 3 less
+  or equal, 4 greater or equal). The split at the last `:` is read from the pack's rows
+  (`watcher_catch_flora_count:6004`); official's param rewrite was not found.
+- Success reward (official `onDungeonSettle` on a win): `dungeon_won` grants the section's
+  `successRewardId` under `ACTION_REASON_FLEUR_FAIR_DUNGEON_REWARD` with the activity's reward
+  item limit, only with the player's fleur fair open; a failed bag check grants nothing, as
+  official. The 7.2 reward (3011401) is 200 of item 119, the fleur fair token. The stage settle
+  notify and its token count are not built.
+- Tokens (official `addToken` and `addVirtualItem`'s item 119): player core reports item 119
+  obtained as `AppliedVirtual::FleurFairToken`, and the kind's `ItemsObtained` reader adds them
+  to the record's `token` and `obtained_token`, cut to what the latest open section's
+  `obtainCoinLimit` leaves of `obtained_token` (official `getAvailableObtainCoinNum`); none left,
+  or no fleur fair open, adds nothing. Each add resends the info. The activity coin map carries
+  the tokens (official `fillActivityCoinInfo`, item 119) and the detail `obtained_token`. Not
+  built: the credit (item 118), spending tokens, `checkAddVirtualItem`'s up-front refusal with
+  no fleur fair open (the only reward holding it is `dungeon_won`'s, which checks first) and the
+  obtain hint, which shows the uncut count.
 - Tests: `the_execs_unlock_open_sections_and_minigames_and_resend_the_info`,
   `a_section_or_minigame_without_a_row_opens_nothing`,
   `the_entry_needs_the_unlock_and_the_latest_sections_dungeon`,
@@ -4142,7 +4174,10 @@ cond 2003401 waits on quest 7065601.
   `the_packs_day_rows_open_nothing_the_cond_execs_have_not`,
   `a_settle_notify_marks_only_the_single_owners_new_best`,
   `a_co_op_settle_tells_every_player_in_the_world_and_keeps_no_best`,
-  `a_co_op_settle_still_resends_the_owners_info`; 050's
+  `a_co_op_settle_still_resends_the_owners_info`,
+  `a_won_finish_moves_each_section_watcher_whose_params_it_meets`,
+  `a_lost_finish_moves_no_section_watcher`,
+  `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit`; 050's
   `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`; 017's
   `the_fleur_fair_rows_read_their_7_2_shapes`. In-game: FEA-279.
 
@@ -6939,3 +6974,16 @@ most need an operator calendar entry, set through admin:
   - FEA-228: no 7.2 code builds `GetOpActivityInfoReq`'s counterpart in the op activity module,
     though its reply (8609) has a live handler; the display days const official reads through
     `getActivityDisplayDays` is in no 3.4 source here, so the filter stays unbuilt.
+- [11-30-2026] FEA-279 on `feat/world-play-fleur-fair-finish-irodori-settle`: the fleur fair
+  dungeon finish and success reward as "Fleur fair kind" above, 061's four
+  `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` leaves and the game seam from 051's two events. Tests
+  seen failing on `todo!()` first. In-game checks under WLD-349, not run.
+- [11-30-2026] WLD-389's settle record on `feat/world-play-fleur-fair-finish-irodori-settle`:
+  `chess_dungeon_settled` and `IrodoriChessLevelBin` (lock blessed), as "Fleur fair and Irodori"
+  above. Tests seen failing on `todo!()` first.
+- [11-30-2026] Review fix on `feat/world-play-fleur-fair-finish-irodori-settle`: the success
+  reward is 200 of item 119, which player core refused whole; it is now the fleur fair token as
+  official `addToken` ("Fleur fair kind", Tokens), with `token` and `obtained_token` in
+  `FleurFairDetailBin` (lock blessed) and `obtainCoinLimit` read by 017. Test
+  `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit` seen failing on `todo!()`
+  first. WLD-349's in-game checks reworded to the tokens, not run.

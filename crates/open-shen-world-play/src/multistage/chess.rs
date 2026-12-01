@@ -16,7 +16,7 @@ use open_shen_world_group::variable::set_variable;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
-use super::{MultistagePlay, SceneMultistagePlays};
+use super::{MultistagePlay, SceneMultistagePlays, take_ended};
 use crate::error::PlayError;
 use crate::events::ChessDungeonSettled;
 use crate::gallery::scene_s;
@@ -355,10 +355,11 @@ pub fn monster_pools(world: &World, play: Entity, round: u32) -> Vec<u32> {
 
 /// Official `onDungeonSettle` for each settled player in the play; a cancel settles nothing.
 pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
+    let ended = take_ended::<EndedChess>(world, settled.scene);
     if settled.result.outcome == DungeonOutcome::Cancel {
         return;
     }
-    let Some(chess) = settled_chess(world, settled.scene) else {
+    let Some(chess) = settled_chess(world, settled.scene, ended) else {
         return;
     };
     let success = settled.result.outcome == DungeonOutcome::Success;
@@ -395,15 +396,13 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
 }
 
 /// The scene's running chess play, else the one that ended on it.
-fn settled_chess(world: &World, scene: Entity) -> Option<ChessPlay> {
+fn settled_chess(world: &World, scene: Entity, ended: Option<EndedChess>) -> Option<ChessPlay> {
     let plays = world.get::<SceneMultistagePlays>(scene);
     let running = plays
         .into_iter()
         .flat_map(|plays| plays.0.values())
         .find_map(|play| world.get::<ChessPlay>(*play));
-    running
-        .or_else(|| world.get::<EndedChess>(scene).map(|ended| &ended.0))
-        .cloned()
+    running.cloned().or(ended.map(|ended| ended.0))
 }
 
 #[cfg(test)]
@@ -759,5 +758,21 @@ mod tests {
 
         assert!(harness.events::<ChessDungeonSettled>().is_empty());
         assert!(harness.sent::<MultistagePlaySettleNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_restart_in_place_settles_without_the_last_runs_chess() {
+        let mut harness = Harness::new();
+        let play = play(&mut harness, &[OWNER]);
+        multistage::end(&mut harness.world, play, true);
+        let scene = harness.scene();
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        make_dungeon(&mut harness, &[OWNER]);
+        settle(&mut harness.world, scene, DungeonOutcome::Success);
+        harness.settle();
+
+        assert_eq!(harness.events::<ChessDungeonSettled>().len(), 1);
     }
 }

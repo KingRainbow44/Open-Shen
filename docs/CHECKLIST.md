@@ -312,7 +312,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **WLD 6.3** Multistage plays (M8): WLD-349 (the fleur fair play's `FleurFairDungeonFinishEvent` for FEA-279's section watchers and its success reward; the play itself is built)
 - [ ] **QST 9.18** The watcher engine (M5, M8): QST-146 (QST-234 and QST-237 are built, the arena kind as QST-277; their assumed slot orders wait on the human, section 4; the kinds left wait on their owners' events or on recovery, QST-181 and QST-145)
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official; the kinds left wait on 073's custom dungeons, the miracle ring widget, QST-181 (every owner on main reports as official, the fleur fair dungeon mission count with FEA-281's section watchers; the kinds left wait on the mp play settles, an activity score source and the 062 plays of the other battle pass kinds)
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-285
@@ -686,6 +685,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a 7.2 web event listing watcher 5003020): QST-167 (test)
 - [ ] prerequisite (a Beyond handbook owner adding its watchers): QST-148 (test)
 - [ ] prerequisite (a battle pass season on schedule 1200; none runs on the 7.2 pack): FEA-367 (test)
+- [ ] prerequisite (a battle pass season on schedule 1400): QST-181 (test)
 - [ ] prerequisite (a battle pass season on schedule 1500; none runs on the 7.2 pack): FEA-368 (test)
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler for the 17 post-3.4 contents 059 leaves unbuilt, or the roguelike dungeon runtime that raises QST-260's `ENTER_ROGUE_DUNGEON`, FEA-283): QST-286 (test)
@@ -739,7 +739,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the end of the project: the human wants CI only then, in a private repository): PLT-178
 - [ ] prerequisite (the roguelike dungeon runtime, FEA-283): QST-260 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block): MP-7
-- [ ] prerequisite (WLD-349's play reporting the fleur fair section watchers' kinds, and a battle pass season on schedule 1400): QST-181 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity group loading execs"): WLD-331, FEA-256, WLD-325 (test), WLD-326 (test), WLD-329 (test), WLD-335
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,141 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127

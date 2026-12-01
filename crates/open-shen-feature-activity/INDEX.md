@@ -189,7 +189,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   settle notify to every settled player in the world, the single owner's best score, the
   owner's info), the detail (chapters, minigames, sections, open times, unlock and content
   close), each open section's watchers (added at the open exec and at login, listed in the
-  info) and the dungeon mission count a finished section watcher raises.
+  info), the dungeon mission count a finished section watcher raises, `DungeonFinish` and
+  `dungeon_finished` (the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watcher kinds on a
+  won play), `dungeon_won` (the section's success reward with the fleur fair open) and its
+  tokens (item 119 obtained, cut to the latest section's `obtainCoinLimit`, shown as the coin).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -256,8 +259,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriFlowerThemeFinished` and stepping its `TRIGGER_IRODORI_FINISH_FLOWER_THEME` watchers
   once per theme), `scan_entity` and `fill_poetry` (official `onScanEntityReq` and
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
-  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers) and the detail's
-  finished flower themes and poetry; the flower and poetry requests have no 7.2 command id.
+  `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
+  `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
+  closed) and the detail's finished flower themes and poetry; the flower and poetry requests
+  have no 7.2 command id.
 - `src/kind.rs`: `ActivityKind` (hooks, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find

@@ -259,6 +259,8 @@ pub(crate) const FLEUR_FAIR: u32 = 2003;
 pub(crate) const FLEUR_SECTION_WATCHER: u32 = 1_200_351;
 /// Section 2's, on the same kind.
 pub(crate) const FLEUR_LATE_SECTION_WATCHER: u32 = 1_200_355;
+/// The 7.2 `successRewardId`, 200 of token 119; a section caps them at 300 times its number.
+pub(crate) const FLEUR_FAIR_TOKENS: RewardId = RewardId(3_011_401);
 pub(crate) const GRAVEN: u32 = 2015;
 /// Camp levels 1, 2 (stage 1) and 3 (stage 2), each bundle on its own group.
 pub(crate) const GRAVEN_CAMP_BUNDLES: [u32; 3] = [20_150_101, 20_150_102, 20_150_103];
@@ -691,7 +693,7 @@ pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
 const WATCHER_REWARD: RewardId = RewardId(50_001);
-const FIVE_GEMS: RewardId = RewardId(50_002);
+pub(crate) const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
 const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
 
@@ -2213,6 +2215,7 @@ pub(crate) fn fleur_fair_sections() -> Table<FleurFairDungeonRow> {
         dungeon_id,
         open_day,
         watcher_id_list,
+        obtain_coin_limit: 300 * section_id,
         ..FleurFairDungeonRow::default()
     };
     let rows = vec![
@@ -3162,6 +3165,13 @@ pub(crate) fn test_pack() -> ResourcePack {
         reward(LOOP_FIRST_PASS_REWARD, 10),
         mixed,
         quest_item_and_gems,
+        RewardRow {
+            reward_id: FLEUR_FAIR_TOKENS,
+            reward_item_list: vec![ItemCount {
+                item: item::AppliedVirtual::FleurFairToken.item_id(),
+                count: 200,
+            }],
+        },
     ];
 
     let mut pack = ResourcePack::for_tests("7.2.0");
