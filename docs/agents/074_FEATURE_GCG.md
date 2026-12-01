@@ -1460,13 +1460,14 @@ scrambled key, each with a repeat count.
 - Client recovery (static, 12-01-2026), the 7.2 dump:
   - `GCGLevelType` adds `GCG_LEVEL_PVE_INFINITE` (12) and `GCG_LEVEL_PVE_PUZZLE` (13), and
     `GCGGameBusinessType` adds `GCG_GAME_ACTIVITY_PVE_INFINITE` (16), `_PUZZLE` (17) and
-    `_AUTO_BATTLE_CARD` (18); the base schema stops at `PVE` and `ARENA`.
+    `_AUTO_BATTLE_CARD` (18); base has them since 12-01-2026 (009, `GCG_LEVEL_TYPE_PVE_INFINITE`,
+    `GCG_GAME_BUSINESS_TYPE_ACTIVITY_PVE_INFINITE` and the rest).
   - The activity detail is `gcg_pve_infinite_info` (7.2 1059: a `uint32` to `uint32` map at 4 and
     `is_gcg_pve_mode_open` at 13) and `gcg_pve_puzzle_info` (7.2 1374: a `uint32` list at 12 and
     `is_gcg_pve_mode_open` at 9). That the map is stage id to best score and the list the won
     stages is an agent reading of the tables; no static reader was traced.
   - `GCGSettleNotify` carries `pve_infinite_activity_settle` (7.2 188,
-    `GCGPVEInfiniteActivitySettle`: `level_id` 7, `score` 13, `is_new_record` 12).
+    `GCGPveInfiniteActivitySettle`: `level_id` 7, `score` 13, `is_new_record` 12).
   - Neither kind starts through `GCGPVEStartGameReq`: 330's one sender (0x14ED4DF20) has one
     caller, the `GCG_PVE` start button. The level start (`EFKFMKDLOLG.PGOGLLEJNBO`, 0x1505D6480,
     which sends `GCGStartChallengeByCheckRewardReq` and, through its closure, `GCGStartChallengeReq`)
@@ -1506,6 +1507,19 @@ scrambled key, each with a repeat count.
     `TRIGGER_GCG_PVE_PUZZLE_WIN` watchers whose param 0 is the stage (agent pick); a loss keeps
     nothing.
   - Save: `GcgPveCompBin` gains `infinite_bests` (stage, best) and `puzzles_won`.
+- Details and settle (built 12-01-2026, on the base messages 009 added that day):
+  - An Endless Swarm end's `GCGSettleNotify` carries `pve_infinite_activity_settle`: the stage
+    as `level_id`, the run's score, and `is_new_record` when the score beats the stage's kept
+    best (none counts as 0, so a first run scoring 0 is no record). Every end of the running
+    stage duel carries it, as every end scores (agent pick). A puzzle settle carries no detail;
+    7.2 has none for it.
+  - The `GCG_PVE_INFINITE` record's detail is `gcg_pve_infinite_info`: each kept best of a stage
+    on the record's schedule (`level_best_score_map`, stage id to best), and the
+    `GCG_PVE_PUZZLE` record's is `gcg_pve_puzzle_info`: each won stage on its schedule
+    (`passed_level_list`). Both send `is_gcg_pve_mode_open` true, as `GCG_PVE`'s does. What the
+    map and the list hold is the agent reading above; the field names are guessed (009).
+  - A new Endless Swarm best or a puzzle stage's first win resends that kind's opening record
+    before the settle (`GcgPveHooks::best_kept` now names the kind), as a `GCG_PVE` best does.
 - Known limits:
   - A stage start while a stage duel runs gives the old duel up and creates the new one. If the
     new duel's creation lands before the old give-up's settle, `GcgPve::running` names the new
@@ -1513,10 +1527,6 @@ scrambled key, each with a repeat count.
   - A game binary from before these fields drops `GcgPveCompBin` fields 3 and 4 on its resave,
     so a downgrade loses the Endless Swarm bests and won puzzles; the save still loads.
 - Not built:
-  - The detail blocks and `pve_infinite_activity_settle`: the base schema has none of the three
-    messages, business types 16 and 17 or level types 12 and 13, so they wait on a protocol
-    change (base messages and the 7.2 numbers above). Until then the activity pages show no best,
-    and a won stage's settle page its plain layout.
   - The Endless Swarm duel itself: the reserve lineup entering as each enemy falls and the round
     limit (`MIAEMIBMCNM` is the likely count, unplaced) are engine rules; the duel runs as a plain
     PvE duel of the active lineup, so the score caps at the active lineup's cards.
@@ -3482,3 +3492,11 @@ proves:
   Endless Swarm end with no defeat keeps no best. The two Endless Swarm in-game checks now name
   the pack's schedule 5148011 and stage 1101, and the puzzle check stage 1081 of schedule 5152009.
   Tests seen failing first.
+- [12-01-2026] GCG-103 on `feat/proto-v72-gcg-pve-artistry-cook`: the protocol change the
+  Endless Swarm and puzzle stages waited on (009, PRO-319 and PRO-320). The `GCG_PVE_INFINITE`
+  and `GCG_PVE_PUZZLE` records send their details, an Endless Swarm end its settle detail, and
+  a new stage best or first puzzle win resends its record ("Details and settle"). The level and
+  business types use the base enum values. Automatic Artistry's phases, mastery message, refresh
+  count and detail (GCG-65, GCG-30) are mapped only; their sender is on
+  `feat/gcg-engine-automatic-artistry`. Tests seen failing first. In-game checks under GCG-103,
+  PRO-319 and PRO-320, not run.

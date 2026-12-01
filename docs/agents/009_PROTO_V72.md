@@ -330,6 +330,13 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   `MapLayerInfo` (layers and groups) at `SceneDataNotify` 3 and `PlayerWorldSceneInfo` 4,
   `GetGameTimeLockedQuestListReq` becomes command 1893, and `UnlockMapLayerGroupReq` (1894,
   `map_layer_group_id` 1) and `UnlockMapLayerGroupRsp` (1895, `retcode` 1) are added.
+- `feat/proto-v72-gcg-pve-artistry-cook`, owned by 074 and 068, from the 7.2 dump and its
+  single-file export: `GCGGameBusinessType` 16 to 18, `GCGLevelType` 12 and 13 and
+  `GCGPhaseType` 13 to 15; `GCGPveInfiniteActivitySettle` at `GCGSettleNotify` 11 (7.2 188);
+  `GCGPveInfiniteDetailInfo`, `GCGPvePuzzleDetailInfo` and `GCGAutoBattleCardDetailInfo` at
+  `ActivityInfo` 103 to 105 (7.2 1059, 1374, 1700); `GCGMsgElementMasteryChange` at `GCGMessage`
+  39 (7.2 1884); `GCGPlayerField.refresh_count` 18 (7.2 623); `PlayerCookReq`'s
+  `cooking_gadget_config_id` 5 and `cooking_gadget_group_id` 6 (7.2 13 and 2).
 
 ### Entity ids
 
@@ -7163,3 +7170,41 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     argument ties no base payload", "fails a message row naming a message base lacks", "fails a
     row whose class exists but whose base payload is not a message". The run over this tree is
     unchanged.
+- [12-01-2026] `feat/proto-v72-gcg-pve-artistry-cook` (protocol 3d95ef8 to 47fd2f5):
+  the base messages and enum values the card game PvE, Automatic Artistry and cooking branches
+  could not add ("Base additions decided for M1").
+  - Names: the dump names `GCGPveInfiniteDetailInfo`, `GCGPvePuzzleDetailInfo`,
+    `GCGAutoBattleCardDetailInfo` and `GCGMsgElementMasteryChange` with its fields; the settle
+    detail is obfuscated in 7.2 and takes Starlight-Protocol's 6.6 and 7.0 name
+    `GCGPveInfiniteActivitySettle`, which those versions' files already held, so v65, v66 and
+    v70 now pair it, the three details, the mastery message and v65's two cook fields by name.
+    The enum values take the dump's spelling after the base prefix
+    (`ACTIVITY_PVE_AUTO_BATTLE_CARD` for 18).
+  - Numbers the dump gives by name or through `names.toml`: `ActivityInfo` 1059, 1374 and 1700,
+    the two details' fields (map 4 and `is_gcg_pve_mode_open` 13; list 12 and 9),
+    `GCGMessage` 1884 (`controller_id` 8, `value` 5), and `PlayerCookReq` 13 and 2.
+  - Numbers only the single-file export holds, in `overrides.json` with source `dump`:
+    `GCGSettleNotify` 188 and its class's `level_id` 7, `score` 13 and `is_new_record` 12 (named
+    there), and `GCGPlayerField` 623, which carries `BOIJOOLJPFE`, the obfuscated name of
+    `refresh_count` in both discover refresh messages. The field audit run with the export
+    passes every new field and enum value; nothing new differs.
+  - Settled from the client's requests: `PlayerCookReq` 2 is the pot's scene group id and 13
+    its config id in that group (a cook at the pot of group 133001160, config 160008, gadget
+    70310006, sends both); Starlight-Protocol's 7.0 dump names them `cooking_gadget_config_id`
+    and `cooking_gadget_group_id`.
+  - Guessed (`names.toml`, `guessed = true`): `GCGPveInfiniteDetailInfo.level_best_score_map`
+    (stage to best score) and `GCGPvePuzzleDetailInfo.passed_level_list` (won stages), read from
+    the tables, no client reader traced.
+  - Not mapped: `GCGAutoBattleCardDetailInfo`'s fields (a uint32 list at 6, a bool at 1 the
+    Hide and Seek V4, Fishing Joy and cooperate challenge details share, and three obfuscated
+    messages at 9, 10 and 13 holding lineups of card ids and tokens) enter base when a client
+    reading names them; the message stands empty, which still selects the case.
+    `GCGSettleNotify`'s `auto_battle_card_activity_settle` (7.2 1843) is left for the branch
+    that sends it.
+  - Tests (proto-v72 golden, each seen failing on the pre-change tree first):
+    `v72_gcg_settle_notify_takes_the_pve_infinite_activity_settle_at_188`,
+    `v72_activity_info_takes_the_card_game_pve_details_at_1059_1374_and_1700`,
+    `v72_gcg_messages_carry_the_element_mastery_change_at_1884`,
+    `v72_gcg_player_field_takes_the_refresh_count_at_623`,
+    `v72_player_cook_req_takes_the_pot_group_at_2_and_its_config_at_13`. In-game checks under
+    PRO-319, PRO-320 and PRO-321, not run.
