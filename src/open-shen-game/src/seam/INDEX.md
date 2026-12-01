@@ -279,7 +279,8 @@ and info hooks, and the moderation callout.
 - `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
   opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init;
   `FleurFairDungeonFinished` to 062's `dungeon_finished` and `FleurFairDungeonWon` to its
-  `dungeon_won`.
+  `dungeon_won`; `FleurFairMusicGameStartReq` (refused while a gallery of the scene runs) and
+  `FleurFairReplayMiniGameReq` (the scene owner's jump to the gallery's revive point).
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official

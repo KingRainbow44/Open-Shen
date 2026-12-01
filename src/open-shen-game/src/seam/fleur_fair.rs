@@ -1,14 +1,24 @@
-//! With world-play and feature-activity, 051's `FleurFairReads` and its dungeon's end for 062.
+//! With world-play and feature-activity, 051's `FleurFairReads`, its dungeon's end and replays.
 
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldOwner;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_feature_activity::fleur_fair::{
-    DungeonFinish, dungeon_finished, dungeon_won, latest_dungeon_section,
+    DungeonFinish, dungeon_finished, dungeon_won, latest_dungeon_section, replay_point,
+};
+use open_shen_proto::game::{
+    FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
+    FleurFairReplayMiniGameRsp,
 };
 use open_shen_resources::NewActivityType;
-use open_shen_types::Uid;
+use open_shen_types::{Retcode, Uid};
+use open_shen_world_group::load::block_group_script;
 use open_shen_world_play::multistage::fleur_fair::FleurFairReads;
-use open_shen_world_play::{FleurFairDungeonFinished, FleurFairDungeonWon};
+use open_shen_world_play::{
+    FleurFairDungeonFinished, FleurFairDungeonWon, Gallery, SceneGalleries,
+};
+use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -16,6 +26,8 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_event(on_finished);
     r.on_event(on_won);
+    r.on_request(start_music_game);
+    r.on_request(replay_minigame);
 }
 
 fn section(world: &World, uid: Uid) -> Option<(u32, u32)> {
@@ -48,4 +60,82 @@ fn on_won(world: &mut World, event: &FleurFairDungeonWon) {
     };
 
     dungeon_won(world, player, event.reward_id);
+}
+
+/// Official `onFleurFairMusicGameStartReq`; the 7.2 client has no command id for it.
+fn start_music_game(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: FleurFairMusicGameStartReq,
+) -> FleurFairMusicGameStartRsp {
+    let retcode = if opening_of_type(world, ctx.player, NewActivityType::FleurFair).is_none() {
+        Retcode::ACTIVITY_CLOSE
+    } else if any_gallery_started(world, ctx.player) {
+        Retcode::ANY_GALLERY_STARTED
+    } else {
+        return FleurFairMusicGameStartRsp {
+            music_basic_id: req.music_basic_id,
+            ..FleurFairMusicGameStartRsp::default()
+        };
+    };
+    debug!("{} cannot start a music game: {retcode:?}", ctx.uid);
+
+    FleurFairMusicGameStartRsp {
+        retcode: retcode.0,
+        ..FleurFairMusicGameStartRsp::default()
+    }
+}
+
+/// Official `isAnyGalleryStarted` of the player's current scene.
+fn any_gallery_started(world: &World, player: Entity) -> bool {
+    let Some(presence) = world.get::<ScenePresence>(player) else {
+        return false;
+    };
+    let galleries = world.get::<SceneGalleries>(presence.scene);
+    let galleries = galleries.into_iter().flat_map(|held| held.0.values());
+    let mut started = galleries.filter_map(|gallery| world.get::<Gallery>(*gallery));
+
+    started.any(|gallery| gallery.stage.is_running())
+}
+
+/// Official `onFleurFairReplayMiniGameReq`; the 7.2 client has no command id for it.
+fn replay_minigame(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: FleurFairReplayMiniGameReq,
+) -> FleurFairReplayMiniGameRsp {
+    let replayed = replay(world, ctx, req.minigame_id);
+    if let Err(retcode) = replayed {
+        debug!(
+            "{} cannot replay minigame {}: {retcode:?}",
+            ctx.uid, req.minigame_id
+        );
+    }
+
+    FleurFairReplayMiniGameRsp {
+        minigame_id: req.minigame_id,
+        retcode: replayed.err().unwrap_or(Retcode::SUCC).0,
+        ..FleurFairReplayMiniGameRsp::default()
+    }
+}
+
+/// Only the scene's owner jumps back to the gallery's revive point, in the same scene.
+fn replay(world: &mut World, ctx: &HandlerCtx, minigame_id: u32) -> Result<(), Retcode> {
+    let (group, config) = replay_point(world, ctx.player, minigame_id)?;
+    let presence = world.get::<ScenePresence>(ctx.player).copied();
+    let presence = presence.ok_or(Retcode::FAIL)?;
+    if world.resource::<WorldOwner>().uid != ctx.uid {
+        return Err(Retcode::FLEUR_FAIR_ONLY_OWNER_CAN_RESTART_MINIGAM);
+    }
+
+    let script = block_group_script(world, group).ok_or(Retcode::FAIL)?;
+    let point = script.points.iter().find(|point| point.config_id == config);
+    let point = point.ok_or(Retcode::FAIL)?;
+    let dest = TransferDest::Pos {
+        scene_id: presence.scene_id,
+        pos: point.pos,
+        rot: Some(point.rot),
+    };
+    begin_transfer(world, ctx.player, dest, TransferReason::Gallery)?;
+    Ok(())
 }
