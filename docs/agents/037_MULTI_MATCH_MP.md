@@ -869,6 +869,14 @@ phase takes op 3 (the client checks only its controller permission), which overa
 the refresh count, whether a refresh costs anything, and the player field's count (623), which
 the base snapshot has no field for.
 
+Built with the mode (12-01-2026, 076 "Automatic Artistry (7.2)"): an Automatic Artistry duel
+starts each side at `discover_refreshes` (multi's `ARTISTRY_DISCOVER_REFRESHES`, 1, agent; 079
+"Automatic Artistry runs") and sends each side's `discover_refresh_count` at its start. Op 3 is
+taken in the preparation (`AUTO_BATTLE_CARD_PRE_MAIN`, 15), the one phase that allows both sides
+while the lineup can still change (agent: the client checks only its controller permission);
+every other phase still refuses it. The player field's count (623) stays unsent on the base
+schema.
+
 Subjects (lines for 011's catalogue, all `Q` except pushes; `{part}` is 036's partition token,
 rendered `p<n>` by 011's grammar: `p0` for `mp` and `match`, `of_key(duel_id)` for a duel, `of_uid`
 of the first player for a create). Every multi route is built with 011's `PartitionRpc` and

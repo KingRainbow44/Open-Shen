@@ -307,7 +307,7 @@ and info hooks, and the moderation callout.
   062's gacha activity `update_target` with the player's quick-use widget (official
   `onGatherEvent` and `onMonsterBeKilledByHateListEvent`).
 - `gcg_festival.rs`: With feature-activity and feature-gcg, feature-gcg's `GcgFestivalReads`
-  answered from 062's `open_mode_schedule`, for the festival match check.
+  answered from 062's `open_mode_schedules`, for the festival match check.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
   opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
   062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's

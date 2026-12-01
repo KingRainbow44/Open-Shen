@@ -281,7 +281,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   functions only.
 - `src/gcg_festival.rs`: The `GCG_FESTIVAL` kind's detail (Heated Battle Mode,
   `GCGFestivalDetailInfo`): the mode open while the schedule names a festival row from its
-  `openDay` whose mode is built and whose match has a row; `open_mode_schedule` for the game seam.
+  `openDay` whose mode is built and whose match has a row; `open_mode_schedules` for the game
+  seam, the open `GCG_FESTIVAL` then `GCG_AUTO_BATTLE_CARD` (Automatic Artistry) schedules.
 - `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
   the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
   `best_kept` resends the opening record after a win kept a new best; `reward_watchers`, the

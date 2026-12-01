@@ -45,6 +45,8 @@ pub enum OpError {
     Defeated,
     #[error("no Discover refresh left")]
     NoRefresh,
+    #[error("a character order must hold the side's characters, each once")]
+    BadOrder,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

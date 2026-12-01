@@ -276,6 +276,7 @@ new_activity_enum! {
         GcgPve = 3705 => "NEW_ACTIVITY_GCG_PVE",
         GcgPveInfinite = 3803 => "NEW_ACTIVITY_GCG_PVE_INFINITE",
         GcgPvePuzzle = 4003 => "NEW_ACTIVITY_GCG_PVE_PUZZLE",
+        GcgAutoBattleCard = 5201 => "NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD",
         LeyLineChallenge = 5701 => "NEW_ACTIVITY_LEY_LINE_CHALLENGE",
     }
 }

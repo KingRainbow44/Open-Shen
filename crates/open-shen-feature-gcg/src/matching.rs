@@ -268,7 +268,7 @@ mod tests {
 
         let closed = check(&harness, MATCH);
         harness.world.insert_resource(GcgFestivalReads {
-            open_schedule: |_, _| Some(GUIDE_SCHEDULE),
+            open_schedules: |_, _| vec![GUIDE_SCHEDULE],
         });
         let open = check(&harness, MATCH);
 

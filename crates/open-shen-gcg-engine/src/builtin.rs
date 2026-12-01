@@ -592,6 +592,28 @@ mod tests {
     }
 
     #[test]
+    fn rule_3_mastery_is_the_reacting_sides_sum_over_its_cards_rows_included() {
+        const ARTIFACT: u32 = 900_002;
+        let catalog = rule_3()
+            .card(ARTIFACT, GcgCardType::Modify, &[], &[])
+            .row_tokens(ARTIFACT, &[("GCG_TOKEN_ABC_ELEMENT_MASTERY_ADD", 8)])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let target = foes(&duel)[0];
+        let on_standby = Place::Status {
+            on: Target::OwnCharacter(CardId(1201)),
+        };
+        create(&mut duel, &catalog, Controller::A, ARTIFACT, on_standby);
+        let foe_tokens = &mut duel.cards.get_mut(&target).unwrap().tokens;
+        foe_tokens.insert(TokenKey::ABC_ELEMENT_MASTERY_ADD, 50);
+        put_aura(&mut duel, &catalog, target, Cryo);
+
+        hit(&mut duel, &catalog, Pyro, 2, Target::OpponentActive);
+
+        assert_eq!(hp(&duel)[0], 4);
+    }
+
+    #[test]
     fn rule_3_overloaded_adds_one_swaps_the_target_with_its_previous_character_and_pierces_both() {
         let catalog = rule_3().build();
         let mut duel = in_main(&catalog, [0, 0]);
@@ -1003,6 +1025,7 @@ mod tests {
             combat_statuses: vec![CardId(PRACTICE)],
             character_statuses: vec![CardId(PRACTICE_PER_CHARACTER)],
             skip_reroll: false,
+            ..DuelMode::default()
         }
     }
 

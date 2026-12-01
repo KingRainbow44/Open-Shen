@@ -247,7 +247,7 @@ pub use excel::gcg::{
     GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow,
     GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
     GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveRewardRow,
-    GcgPveStageRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow,
+    GcgPveStageRow, GcgQuestLevelRow, GcgReactionRow, GcgRowToken, GcgRuleRow, GcgSceneConstNpcRow,
     GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables,
     GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow,
     GcgWorldLevelRow,

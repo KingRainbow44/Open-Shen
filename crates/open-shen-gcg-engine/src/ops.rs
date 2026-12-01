@@ -131,6 +131,7 @@ impl Duel {
 
         match self.dispatch(catalog, who, op) {
             Ok(()) => {
+                self.play_automatic_turns(catalog);
                 // Official `tryHandlerOpration`: a side still waiting (another reroll) restarts.
                 if self.awaiting.waits_for(who) && self.deadlines[who.index()].is_none() {
                     self.arm(who);
@@ -179,6 +180,13 @@ impl Duel {
                 }
             }
             (Awaiting::Discover { .. }, Operation::DiscoverRefresh) => self.refresh_discover(who),
+            (Awaiting::Prep { .. }, Operation::ChangeCharacterIndex { characters }) => {
+                self.reorder(who, characters)
+            }
+            (Awaiting::Prep { .. }, Operation::Pass) => {
+                self.ready(catalog, who);
+                Ok(())
+            }
             (Awaiting::Action { .. }, op) => self.main_operation(catalog, who, op),
             _ => Err(OpError::WrongPhase(self.phase)),
         }
@@ -477,7 +485,7 @@ impl Duel {
         Ok(())
     }
 
-    fn choose_after_defeat(
+    pub(crate) fn choose_after_defeat(
         &mut self,
         catalog: &CardCatalog,
         who: Controller,
@@ -508,7 +516,7 @@ impl Duel {
         Ok(())
     }
 
-    fn attack(
+    pub(crate) fn attack(
         &mut self,
         catalog: &CardCatalog,
         who: Controller,
@@ -628,7 +636,7 @@ impl Duel {
         cost: &Cost,
         energy: u32,
     ) -> Result<Payment, OpError> {
-        if !self.is_monster(who) {
+        if !self.is_monster(who) && !self.automatic {
             return self.check_payment(who, dice, cost, energy);
         }
 
@@ -1199,7 +1207,7 @@ impl Duel {
     /// Official `GCGPhaseMgr::toNextPhase` opens a new `Main` for `current`; a defeat goes first.
     fn next_turn(&mut self, catalog: &CardCatalog) {
         // 7.2 never hands the turn over on a bare `UpdateController`.
-        if self.die_queue.is_empty() {
+        if self.die_queue.is_empty() && !self.automatic {
             self.open_pack(ActionKind::NextPhase, None);
             self.change_phase_in_pack(Phase::Main, vec![self.current]);
         }
@@ -1943,7 +1951,7 @@ mod tests {
     }
 
     #[test]
-    fn no_phase_the_engine_runs_takes_a_character_order_change() {
+    fn a_character_order_change_is_refused_outside_the_preparation() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);
         let mut characters = duel.field(Controller::A).characters.clone();

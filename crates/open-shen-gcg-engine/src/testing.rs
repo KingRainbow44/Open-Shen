@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use open_shen_resources::{
     GcgCardAiRow, GcgCardPreviewRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseRow, GcgCost,
-    GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgReactionRow, GcgRuleRow,
+    GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgReactionRow, GcgRowToken, GcgRuleRow,
     GcgSkillAiRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
 };
 
@@ -157,6 +157,7 @@ impl TestCatalog {
             max_energy,
             skill_list: skills.to_vec(),
             tag_list: vec![format!("GCG_TAG_ELEMENT_{}", tag_name(element))],
+            tokens: Vec::new(),
         });
 
         self
@@ -200,6 +201,7 @@ impl TestCatalog {
             tag_list: Vec::new(),
             choose_target_list: Vec::new(),
             is_can_obtain: true,
+            tokens: Vec::new(),
         });
 
         self
@@ -281,6 +283,25 @@ impl TestCatalog {
             if row.id == id {
                 row.choose_target_list = choose.to_vec();
             }
+        }
+
+        self
+    }
+
+    /// Replaces the starting tokens of the character or card row `id`, as `(name, value)`.
+    pub fn row_tokens(mut self, id: u32, tokens: &[(&str, i32)]) -> Self {
+        let tokens: Vec<GcgRowToken> = tokens
+            .iter()
+            .map(|(token, value)| GcgRowToken {
+                token: (*token).to_owned(),
+                value: *value,
+            })
+            .collect();
+        for row in self.characters.iter_mut().filter(|row| row.id == id) {
+            row.tokens.clone_from(&tokens);
+        }
+        for row in self.cards.iter_mut().filter(|row| row.id == id) {
+            row.tokens.clone_from(&tokens);
         }
 
         self

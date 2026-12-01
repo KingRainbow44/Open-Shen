@@ -27,6 +27,8 @@ const REINFORCEMENTS: CardId = CardId(510_301);
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 /// The `gameType` of Automatic Artistry, rule 3's only game.
 const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
+/// Discover refreshes each Automatic Artistry side starts with (agent: no column is named yet).
+const ARTISTRY_DISCOVER_REFRESHES: u32 = 1;
 
 /// What a create request turns into before a room is built around it.
 #[derive(Clone, Debug, PartialEq)]
@@ -206,11 +208,14 @@ pub(crate) fn playable_pick_groups(tables: &GcgTables, catalog: &CardCatalog) ->
         .collect()
 }
 
-/// Any game row's mode cards and reroll skip; a Heated Battle Mode with no rules refuses the game.
+/// Any game row's mode; `PVE_ABC` plays automatic, a festival mode with no rules is refused.
 fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
-    // Rule 3's reactions run, but Automatic Artistry's own turns and stats are not built.
-    if game.game_type == AUTOMATIC_ARTISTRY {
-        return Err(Retcode::GCG_GAME_ID_INVALID);
+    if game.game_type == AUTOMATIC_ARTISTRY || game.mode_type == GcgFestivalMode::Abc {
+        return Ok(DuelMode {
+            automatic: true,
+            discover_refreshes: ARTISTRY_DISCOVER_REFRESHES,
+            ..DuelMode::default()
+        });
     }
     let combat_statuses = match game.mode_type {
         GcgFestivalMode::None | GcgFestivalMode::Pick => Vec::new(),
@@ -231,6 +236,7 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
         combat_statuses,
         character_statuses,
         skip_reroll: game.is_ignore_dice_phase,
+        ..DuelMode::default()
     })
 }
 
@@ -644,6 +650,7 @@ mod tests {
             combat_statuses: vec![CardId(510_201)],
             character_statuses: vec![CardId(510_202)],
             skip_reroll: false,
+            ..DuelMode::default()
         };
         assert_eq!(practice, expected);
     }
@@ -663,28 +670,34 @@ mod tests {
 
     #[test]
     fn a_heated_battle_mode_whose_rules_are_not_built_is_refused() {
-        for mode_type in [GcgFestivalMode::Abc, GcgFestivalMode::Unknown] {
-            let game = GcgGameRow {
-                mode_type,
-                ..GcgGameRow::default()
-            };
-
-            let refused = duel_mode(&game);
-
-            assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID), "{mode_type:?}");
-        }
-    }
-
-    #[test]
-    fn an_automatic_artistry_game_is_refused_whatever_its_mode() {
         let game = GcgGameRow {
-            game_type: "PVE_ABC".to_owned(),
+            mode_type: GcgFestivalMode::Unknown,
             ..GcgGameRow::default()
         };
 
         let refused = duel_mode(&game);
 
         assert_eq!(refused, Err(Retcode::GCG_GAME_ID_INVALID));
+    }
+
+    #[test]
+    fn an_automatic_artistry_game_plays_automatic_with_its_refreshes() {
+        let by_type = GcgGameRow {
+            game_type: "PVE_ABC".to_owned(),
+            ..GcgGameRow::default()
+        };
+        let by_mode = GcgGameRow {
+            mode_type: GcgFestivalMode::Abc,
+            ..GcgGameRow::default()
+        };
+
+        let expected = DuelMode {
+            automatic: true,
+            discover_refreshes: 1,
+            ..DuelMode::default()
+        };
+        assert_eq!(duel_mode(&by_type), Ok(expected.clone()));
+        assert_eq!(duel_mode(&by_mode), Ok(expected));
     }
 
     #[test]

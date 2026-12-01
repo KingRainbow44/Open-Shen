@@ -260,6 +260,24 @@ fn nonzero<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Er
     Ok(values.into_iter().filter(|value| *value != 0).collect())
 }
 
+/// One `persistEffectConstraintSkillIdList` entry: a token the card starts with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GcgRowToken {
+    /// A `GCG_TOKEN_*` name.
+    #[serde(rename = "DJCBNABBOBN")]
+    pub token: String,
+    pub value: i32,
+}
+
+fn row_tokens<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<GcgRowToken>, D::Error> {
+    let tokens = Vec::<GcgRowToken>::deserialize(deserializer)?;
+    Ok(tokens
+        .into_iter()
+        .filter(|token| !token.token.is_empty())
+        .collect())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GcgCharRow {
@@ -269,6 +287,11 @@ pub struct GcgCharRow {
     pub skill_list: Vec<u32>,
     #[serde(deserialize_with = "tags")]
     pub tag_list: Vec<String>,
+    #[serde(
+        rename = "persistEffectConstraintSkillIdList",
+        deserialize_with = "row_tokens"
+    )]
+    pub tokens: Vec<GcgRowToken>,
 }
 
 impl Row for GcgCharRow {
@@ -292,6 +315,11 @@ pub struct GcgCardRow {
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
     pub is_can_obtain: bool,
+    #[serde(
+        rename = "persistEffectConstraintSkillIdList",
+        deserialize_with = "row_tokens"
+    )]
+    pub tokens: Vec<GcgRowToken>,
 }
 
 impl Row for GcgCardRow {
@@ -959,7 +987,12 @@ impl GcgFestivalMode {
     pub const fn is_built(self) -> bool {
         matches!(
             self,
-            Self::Paimon | Self::CostReduction | Self::Fast | Self::Pick | Self::RushPick
+            Self::Paimon
+                | Self::CostReduction
+                | Self::Fast
+                | Self::Pick
+                | Self::RushPick
+                | Self::Abc
         )
     }
 
@@ -1942,6 +1975,38 @@ mod tests {
         let value = serde_json::from_str::<GcgArenaValueRow>(renamed);
 
         assert!(value.is_err(), "{value:?}");
+    }
+
+    #[test]
+    fn character_and_card_rows_read_their_starting_tokens_without_padding() {
+        let character = r#"{"id": 7101, "persistEffectConstraintSkillIdList": [
+            {"DJCBNABBOBN": "GCG_TOKEN_ABC_ATK_BASE", "value": 4},
+            {"DJCBNABBOBN": "GCG_TOKEN_ATK_ELEMENT", "value": 2}]}"#;
+        let card = r#"{"id": 150, "persistEffectConstraintSkillIdList": [
+            {"DJCBNABBOBN": "GCG_TOKEN_ABC_ATK_DOWN", "value": 1},
+            {"DJCBNABBOBN": "GCG_TOKEN_ABC_ATK_BASE"}, {}, {}]}"#;
+
+        let character: GcgCharRow = serde_json::from_str(character).unwrap();
+        let card: GcgCardRow = serde_json::from_str(card).unwrap();
+
+        let token = |token: &str, value| GcgRowToken {
+            token: token.to_owned(),
+            value,
+        };
+        assert_eq!(
+            character.tokens,
+            [
+                token("GCG_TOKEN_ABC_ATK_BASE", 4),
+                token("GCG_TOKEN_ATK_ELEMENT", 2)
+            ]
+        );
+        assert_eq!(
+            card.tokens,
+            [
+                token("GCG_TOKEN_ABC_ATK_DOWN", 1),
+                token("GCG_TOKEN_ABC_ATK_BASE", 0)
+            ]
+        );
     }
 
     #[test]

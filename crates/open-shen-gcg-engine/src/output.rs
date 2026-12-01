@@ -86,6 +86,8 @@ pub enum Reason {
     DieOnStage,
     SelectOnStage,
     CharacterDie,
+    /// Automatic Artistry's ATK written again (7.2 `GCG_REASON_ABC_RECALCULATE`).
+    AbcRecalculate,
 }
 
 impl Reason {
@@ -107,6 +109,7 @@ impl Reason {
             Self::DieOnStage => 14,
             Self::SelectOnStage => 15,
             Self::CharacterDie => 16,
+            Self::AbcRecalculate => 23,
         }
     }
 }

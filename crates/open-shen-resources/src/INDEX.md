@@ -164,7 +164,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.
-- `excel/activity.rs`: `NewActivityType` (3.4 codes, then `GcgPve`, `GcgPveInfinite`, `GcgPvePuzzle` and `LeyLineChallenge` at their 7.2 codes) and
+- `excel/activity.rs`: `NewActivityType` (3.4 codes, then `GcgPve`, `GcgPveInfinite`,
+  `GcgPvePuzzle`, `GcgAutoBattleCard` and `LeyLineChallenge` at their 7.2 codes) and
   `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias, the
   server columns written on from `server/activity_cond_server.rs`),

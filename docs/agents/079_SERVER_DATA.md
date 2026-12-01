@@ -2302,6 +2302,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Crystallization).
 - [12-01-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 5;
   every deck-buildable card's skills are in it.
+- `[12-01-2026]` 076 "Automatic Artistry (7.2)", `feat/gcg-engine-automatic-artistry` (GCG-65):
+  the `GCG_TAG_ABC` characters' Bursts and passives, the mode's `_Global_ABC_*` skills and its
+  event, equipment and support cards name no script in the pack; only `Effect_ABC_Damage*` runs
+  (the user's ATK, built in). The packets above apply, from Automatic Artistry duels.
 
 ### GCG AI trees and timing
 
@@ -5573,3 +5577,29 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: a post-3.4 activity's rows only as far as a recording fields the
   listed avatars.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).
+
+### Automatic Artistry runs
+
+- **Plans:** `076_GCG_ENGINE.md` "Automatic Artistry (7.2)", `074_FEATURE_GCG.md` "Heated Battle
+  Mode" (`open-shen-gcg-engine`, `open-shen-multi`).
+- **Missing:** the run around Automatic Artistry's battles: how many battles a run holds and when
+  it ends (wins and remaining defeats), the reward offers before each battle (which characters,
+  supports, equipment and events, from which pools, at which battle), the other players' lineups
+  each battle is fought against, the battle's action cap and the discover refresh count. Today one
+  duel is one battle between the two seated decks, with one refresh a side and a 500 action cap.
+- **Why server-side:** the 7.2 client holds `ActivityGCGPVPABCOverallExcelConfigData` and
+  `ActivityGCGPVPABCResultConfigData` with unnamed columns; the pools, the lineup records
+  (`RETCODE_GCG_AUTO_BATTLE_CARD_PLATFORM_RECORD_NOT_FIND`) and the run state live on the server.
+- **Packets:** `GCGMessagePackNotify` (down, 24089) through an Automatic Artistry run: its
+  `Discover` phase changes (the offer's guids, kind and effect), `discover_refresh_count` (1137),
+  `change_character_index` (248), each phase change between `AUTO_BATTLE_CARD_START` (13),
+  `_PRE_MAIN` (15) and `_MAIN` (14), and the `game_over`; the duel snapshot (`GCGDuel`, the
+  player fields' 7.2 field 623) a client gets at each battle's start; the activity's detail
+  (`GCGAutoBattleCardDetailInfo`, activity info oneof 1700) before and after a run.
+- **Derivation:** the offers per battle index give the pools and their sizes; the opposing
+  lineups per battle index give the record selection; the count on the player field gives the
+  refresh count; the battle number at the run's end against wins and losses gives the run's
+  length and its defeats; a battle's action count at a draw gives the cap.
+- **Recoverable:** partial: pools and counts from enough runs; the lineup selection rule stays a
+  guess.
+- **Recorded:** `[12-01-2026]` 076, `feat/gcg-engine-automatic-artistry` (GCG-65, GCG-30).

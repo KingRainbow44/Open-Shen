@@ -1,4 +1,4 @@
-//! The `GCG_FESTIVAL` kind (Heated Battle Mode): whether its match can run yet.
+//! The `GCG_FESTIVAL` kind (Heated Battle Mode), and which festival schedules can run a match.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::GCGFestivalDetailInfo;
@@ -15,9 +15,26 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     ..ActivityKind::base(NewActivityType::GcgFestival)
 };
 
+/// Heated Battle Mode's and Automatic Artistry's open schedules, in that order.
+pub fn open_mode_schedules(world: &World, player: Entity) -> Vec<ActivityScheduleId> {
+    let types = [
+        NewActivityType::GcgFestival,
+        NewActivityType::GcgAutoBattleCard,
+    ];
+
+    types
+        .into_iter()
+        .filter_map(|activity_type| open_mode_schedule(world, player, activity_type))
+        .collect()
+}
+
 /// The opening record's schedule once its festival row reaches `openDay`, if its match can run.
-pub fn open_mode_schedule(world: &World, player: Entity) -> Option<ActivityScheduleId> {
-    let (_, schedule) = opening_of_type(world, player, NewActivityType::GcgFestival)?;
+fn open_mode_schedule(
+    world: &World,
+    player: Entity,
+    activity_type: NewActivityType,
+) -> Option<ActivityScheduleId> {
+    let (_, schedule) = opening_of_type(world, player, activity_type)?;
     let gcg = world.resource::<GameData>().0.gcg();
     let row = gcg.festivals.get(schedule.0)?;
     let day = schedule_day_index(world, schedule)?;
@@ -28,7 +45,7 @@ pub fn open_mode_schedule(world: &World, player: Entity) -> Option<ActivitySched
 }
 
 fn detail(world: &World, player: Entity, _: ActivityId) -> Option<Detail> {
-    let open = open_mode_schedule(world, player).is_some();
+    let open = open_mode_schedule(world, player, NewActivityType::GcgFestival).is_some();
 
     Some(Detail::GcgFestivalInfo(GCGFestivalDetailInfo {
         is_gcg_festival_mode_open: open,
@@ -48,14 +65,14 @@ mod tests {
     use crate::testing::*;
 
     fn festival_pack(open_day: u32, mode_type: GcgFestivalMode) -> ResourcePack {
-        festival_pack_with_matches(
-            open_day,
-            mode_type,
-            vec![GcgMatchRow {
-                id: 101,
-                ..GcgMatchRow::default()
-            }],
-        )
+        festival_pack_with_matches(open_day, mode_type, vec![festival_match()])
+    }
+
+    fn festival_match() -> GcgMatchRow {
+        GcgMatchRow {
+            id: 101,
+            ..GcgMatchRow::default()
+        }
     }
 
     fn festival_pack_with_matches(
@@ -92,9 +109,9 @@ mod tests {
     fn a_schedule_naming_a_festival_row_opens_its_mode_from_the_first_day() {
         let harness = Harness::open_in(GCG_FESTIVAL, festival_pack(1, GcgFestivalMode::Paimon));
 
-        let schedule = open_mode_schedule(&harness.world, harness.player);
+        let schedule = open_mode_schedules(&harness.world, harness.player);
 
-        assert_eq!(schedule, Some(ActivityScheduleId(1)));
+        assert_eq!(schedule, vec![ActivityScheduleId(1)]);
         assert_eq!(mode_open(&harness), Some(true));
     }
 
@@ -128,13 +145,55 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_whose_rules_are_not_built_stays_closed() {
+    fn automatic_artistry_s_own_activity_opens_its_mode_and_leaves_the_festival_flag_alone() {
         let pack = festival_pack(1, GcgFestivalMode::Abc);
+        let harness = Harness::open_in(GCG_AUTO_BATTLE_CARD, pack);
+
+        let schedules = open_mode_schedules(&harness.world, harness.player);
+
+        assert_eq!(schedules, vec![ActivityScheduleId(1)]);
+        assert_eq!(mode_open(&harness), None);
+    }
+
+    #[test]
+    fn both_open_activities_list_their_schedules_the_festival_first() {
+        let row = |id, mode_type| GcgFestivalRow {
+            id,
+            match_id: 101,
+            mode_type,
+            open_day: 1,
+            close_day: 10,
+        };
+        let festivals = vec![
+            row(1, GcgFestivalMode::Paimon),
+            row(2, GcgFestivalMode::Abc),
+        ];
+        let mut pack = test_pack();
+        pack.set_gcg(GcgTables {
+            festivals: Table::from_rows("festivals", festivals).unwrap(),
+            matches: Table::from_rows("matches", vec![festival_match()]).unwrap(),
+            ..GcgTables::default()
+        });
+        let mut harness = Harness::open_in(GCG_FESTIVAL, pack);
+        harness.apply_next(vec![month(1, GCG_FESTIVAL), month(2, GCG_AUTO_BATTLE_CARD)]);
+
+        let schedules = open_mode_schedules(&harness.world, harness.player);
+
+        assert_eq!(
+            schedules,
+            vec![ActivityScheduleId(1), ActivityScheduleId(2)]
+        );
+        assert_eq!(mode_open(&harness), Some(true));
+    }
+
+    #[test]
+    fn a_mode_whose_rules_are_not_built_stays_closed() {
+        let pack = festival_pack(1, GcgFestivalMode::Unknown);
         let harness = Harness::open_in(GCG_FESTIVAL, pack);
 
-        let schedule = open_mode_schedule(&harness.world, harness.player);
+        let schedule = open_mode_schedules(&harness.world, harness.player);
 
-        assert_eq!(schedule, None);
+        assert_eq!(schedule, Vec::new());
         assert_eq!(mode_open(&harness), Some(false));
     }
 
@@ -143,9 +202,9 @@ mod tests {
         let pack = festival_pack_with_matches(1, GcgFestivalMode::Fast, Vec::new());
         let harness = Harness::open_in(GCG_FESTIVAL, pack);
 
-        let schedule = open_mode_schedule(&harness.world, harness.player);
+        let schedule = open_mode_schedules(&harness.world, harness.player);
 
-        assert_eq!(schedule, None);
+        assert_eq!(schedule, Vec::new());
         assert_eq!(mode_open(&harness), Some(false));
     }
 
@@ -155,9 +214,9 @@ mod tests {
         pack.set_gcg(GcgTables::default());
         let harness = Harness::open_in(GCG_FESTIVAL, pack);
 
-        let schedule = open_mode_schedule(&harness.world, harness.player);
+        let schedule = open_mode_schedules(&harness.world, harness.player);
 
-        assert_eq!(schedule, None);
+        assert_eq!(schedule, Vec::new());
         assert_eq!(mode_open(&harness), Some(false));
     }
 }

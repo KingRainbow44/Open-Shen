@@ -67,6 +67,10 @@ pub struct DuelMode {
     pub character_statuses: Vec<CardId>,
     /// The game row's `isIgnoreDicePhase`: the round goes from the roll straight to its actions.
     pub skip_reroll: bool,
+    /// Automatic Artistry (`PVE_ABC`): a preparation, then a battle whose turns play themselves.
+    pub automatic: bool,
+    /// Discover offers each side may redraw, from the start.
+    pub discover_refreshes: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

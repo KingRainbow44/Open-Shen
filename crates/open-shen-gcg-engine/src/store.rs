@@ -28,6 +28,8 @@ impl DuelSetup {
             mode_combat_statuses: self.mode.combat_statuses.iter().map(|id| id.0).collect(),
             mode_skip_reroll: self.mode.skip_reroll,
             mode_character_statuses: self.mode.character_statuses.iter().map(|id| id.0).collect(),
+            mode_automatic: self.mode.automatic,
+            mode_discover_refreshes: self.mode.discover_refreshes,
             ..Default::default()
         }
     }
@@ -66,6 +68,8 @@ impl DuelSetup {
                     .map(CardId)
                     .collect(),
                 skip_reroll: bin.mode_skip_reroll,
+                automatic: bin.mode_automatic,
+                discover_refreshes: bin.mode_discover_refreshes,
             },
         })
     }
@@ -339,6 +343,22 @@ mod tests {
             combat_statuses: vec![CardId(510_101)],
             character_statuses: vec![CardId(510_202)],
             skip_reroll: true,
+            ..DuelMode::default()
+        };
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn an_automatic_artistry_mode_round_trips_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.mode = DuelMode {
+            automatic: true,
+            discover_refreshes: 2,
+            ..DuelMode::default()
         };
 
         let bytes = setup.to_bin().encode_to_vec();
