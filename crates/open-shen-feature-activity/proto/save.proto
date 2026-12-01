@@ -637,6 +637,42 @@ message RogueDiaryProgressBin {
   uint32 cur_round = 4;
   bool is_have_enter_dungeon = 5;
   repeated uint32 optional_cards = 6;
+  // Official `round_room_config_vec_`: the next or current round's rooms in order.
+  repeated RogueDiaryRoomPairBin rooms = 7;
+  repeated uint32 chosen_cards = 8;
+  // Official `onstage_guid_vec_`, as avatars, in the team's order.
+  repeated RogueDiaryAvatarKeyBin onstage = 9;
+  // Official `guid_avatar_data_map_`: every stage trial and formal avatar of the run.
+  repeated RogueDiaryAvatarBin avatars = 10;
+  // Official `optional_tired_guid_vec_`: the team a select tiredness waits on.
+  repeated RogueDiaryAvatarKeyBin optional_tired = 11;
+  bool is_round_fight_finished = 12;
+  bool is_round_repair_finished = 13;
+  // Banked coins and seconds of finished rounds.
+  uint32 coin = 14;
+  uint32 time = 15;
+  // Official `resume_*_card_vec_`, kept from `saveLastRoundCardInfo`.
+  repeated uint32 resume_optional_cards = 16;
+  repeated uint32 resume_chosen_cards = 17;
+}
+
+message RogueDiaryRoomPairBin {
+  uint32 room_config_id = 1;
+  bool is_can_hard = 2;
+}
+
+// A trial avatar by its `TrialAvatarExcelConfigData` id, a formal one by its avatar id.
+message RogueDiaryAvatarKeyBin {
+  uint32 avatar_id = 1;
+  bool is_trial = 2;
+}
+
+message RogueDiaryAvatarBin {
+  RogueDiaryAvatarKeyBin key = 1;
+  // Rounds still tired.
+  uint32 tired_round = 2;
+  // Tired for the rest of the run.
+  bool is_ban = 3;
 }
 
 message RoguelikeRuneCountBin {

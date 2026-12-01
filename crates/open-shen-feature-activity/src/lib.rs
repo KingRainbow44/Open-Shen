@@ -56,6 +56,7 @@ pub mod record;
 pub mod region_search;
 mod retired_page;
 pub mod rogue_diary;
+pub mod rogue_diary_run;
 pub mod roguelike;
 pub mod roguelike_run;
 mod sale;
