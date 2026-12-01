@@ -87,6 +87,15 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
     }
+    if let Some(max) = config.database.max_connections
+        && config.lanes > max as usize
+    {
+        let detail = format!(
+            "{} is above [dbgate.database] max_connections {max}",
+            config.lanes
+        );
+        return Err(("lanes", detail));
+    }
     if config.lane_queue > Semaphore::MAX_PERMITS {
         let detail = format!("must be at most {}", Semaphore::MAX_PERMITS);
         return Err(("lane_queue", detail));
@@ -178,6 +187,30 @@ mod tests {
     fn zero_lanes_queue_uid_and_grace_fail_to_load() {
         for key in ["lanes", "lane_queue", "first_uid", "delete_grace_secs"] {
             assert_eq!(rejected_key(load(&format!("{key} = 0"))), key);
+        }
+    }
+
+    #[test]
+    fn lanes_above_the_pool_max_connections_fail_to_load_naming_both() {
+        let text = |lanes: usize| {
+            format!(
+                "[dbgate]\nlanes = {lanes}\n[dbgate.database]\nurl = \"sqlite::memory:\"\n\
+                 max_connections = 4\n[broker]\nkind = \"in_process\"\n"
+            )
+        };
+        let load_lanes =
+            |lanes| load_config(&ConfigDoc::from_parts(&text(lanes), Vec::new()).unwrap());
+
+        assert_eq!(load_lanes(4).unwrap().lanes, 4);
+        match load_lanes(5) {
+            Err(ConfigError::Invalid { key, detail, .. }) => {
+                assert_eq!(key, "lanes");
+                assert!(
+                    detail.contains('5') && detail.contains("max_connections 4"),
+                    "{detail}"
+                );
+            }
+            other => panic!("expected lanes refused, got {other:?}"),
         }
     }
 
