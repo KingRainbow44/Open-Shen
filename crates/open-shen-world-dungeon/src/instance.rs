@@ -60,7 +60,7 @@ pub struct DungeonScene {
     pub reset_ban: bool,
     pub tower_time: TowerTime,
     pub challenge_left_times: ChallengeLeftTimes,
-    /// Official `level_config_id_map_`, by base `DungeonDataType`: the ids whose configs were added.
+    /// Official `level_config_id_map_` by base `DungeonDataType`: the ids whose configs were added.
     pub level_config_ids: BTreeMap<u32, u32>,
     /// Not official: the dungeon `enter_from` left, which every quit re-enters.
     pub quit_to: Option<DungeonId>,
@@ -181,7 +181,7 @@ pub(crate) fn create(
     let mut instance = DungeonScene::new(def, creator, entry_point);
     instance.transaction = transaction(instance.def.id, owner, now_s);
     world.entity_mut(scene).insert((revise, instance));
-    // A scene a tower level reuses still holds the last instance's configs.
+    // drop_unused can leave the scene entity, so the last instance's configs go first.
     reset_level_configs(world, scene);
     add_rolled_level_config(world, scene, &weights);
     reset_instance_groups(world, scene);
