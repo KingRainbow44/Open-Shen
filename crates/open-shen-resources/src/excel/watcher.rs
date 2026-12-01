@@ -76,6 +76,32 @@ impl Row for GlobalWatcherRow {
     }
 }
 
+/// `WorldWatcherConfigData`, a 7.2 open-world goal; 3.4 has no such table.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct WorldWatcherRow {
+    pub id: u32,
+    /// Not read: no 7.2 table holds these ids (061 open question 3).
+    pub cond_id: u32,
+    pub trigger_config: TriggerConfig,
+    pub progress: u32,
+    #[serde(rename = "rewardID")]
+    pub reward_id: u32,
+    pub title_text_map_hash: u32,
+    pub is_disuse: bool,
+    /// 7.2-only and unnamed, set on the holiday memory book's row; what it gates is unrecovered.
+    #[serde(rename = "AHGCLKBLKAB")]
+    pub unnamed_flag: bool,
+}
+
+impl Row for WorldWatcherRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PushTipsRow {
@@ -196,6 +222,36 @@ mod tests {
             config.params.each_ref().map(|param| &**param),
             ["104003", "1", "", "", ""]
         );
+    }
+
+    #[test]
+    fn a_world_watcher_row_reads_its_trigger_target_and_reward() {
+        let json = r#"{"condId": 1003, "id": 100001001, "progress": 1, "rewardID": 221001,
+            "titleTextMapHash": 2643951166, "triggerConfig": {"paramList": ["7600341", "", "",
+            ""], "triggerType": "TRIGGER_FINISH_QUEST_AND"}}"#;
+        let disused = r#"{"id": 100302003, "isDisuse": true, "AHGCLKBLKAB": true}"#;
+
+        let row: WorldWatcherRow = serde_json::from_str(json).unwrap();
+        let disused: WorldWatcherRow = serde_json::from_str(disused).unwrap();
+
+        assert_eq!(
+            row.trigger_config.trigger,
+            TypeName::Known(WatcherTriggerType::FinishQuestAnd)
+        );
+        assert_eq!(&*row.trigger_config.params[0], "7600341");
+        assert_eq!(
+            (row.id, row.cond_id, row.progress, row.reward_id),
+            (100_001_001, 1003, 1, 221_001)
+        );
+        assert!(!row.is_disuse);
+        assert!(disused.is_disuse && disused.unnamed_flag);
+    }
+
+    #[test]
+    fn a_world_watcher_row_refuses_an_unknown_field() {
+        let json = r#"{"id": 100001001, "watcherType": 1}"#;
+
+        assert!(serde_json::from_str::<WorldWatcherRow>(json).is_err());
     }
 
     #[test]

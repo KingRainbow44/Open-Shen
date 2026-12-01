@@ -405,7 +405,7 @@ pub use excel::vintage_market::{
 };
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,
-    WatcherPredicate, WatcherPredicateType,
+    WatcherPredicate, WatcherPredicateType, WorldWatcherRow,
 };
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};

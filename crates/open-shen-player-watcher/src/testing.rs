@@ -228,6 +228,7 @@ fn watcher_tables() -> WatcherTables {
         globals: Table::from_rows("GlobalWatcherConfigData.json", globals).unwrap(),
         push_tips: Table::from_rows("PushTipsConfigData.json", tips).unwrap(),
         catalogs: Table::from_rows("CatalogExcelConfigData.json", catalogs).unwrap(),
+        ..WatcherTables::default()
     }
 }
 
