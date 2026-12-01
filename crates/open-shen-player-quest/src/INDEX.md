@@ -392,11 +392,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, and the `sub_row` and
   `main_row` lookups the lifecycle and contents read a random step through.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
-  reputation request, Aranara state, activity cond, activity schedule, activity quest content,
-  exhibition accumulable value,
-  learned recipe, achievement status, shop sell-out, widget slot, current vehicle, Invokation exp overflow,
-  group region and talked-to gadget reads the seam installs.
+  group position, current avatar on scene, current avatar dead, group reach, current dungeon,
+  dummy point, own world, city level, reputation request, Aranara state, activity cond, activity
+  schedule, activity quest content, exhibition accumulable value, learned recipe, achievement
+  status, shop sell-out, widget slot, current vehicle, Invokation exp overflow, group region and
+  talked-to gadget reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
