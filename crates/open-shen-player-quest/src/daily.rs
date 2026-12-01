@@ -18,8 +18,8 @@ use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
-    DailyTaskTables, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
-    ResourcePack, Table, TalkExec, drop,
+    DailyTaskTables, DailyTaskType, Lang, MainQuestType, NameKind, QuestCond, QuestCondType,
+    QuestExec, ResourcePack, Table, TalkExec, drop,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemLimitType, MonsterId, PointId, QuestId,
@@ -43,8 +43,8 @@ use crate::trigger::accept_by_cond;
 use crate::vars::quest_global_var;
 
 pub(crate) use attendance::Attendance;
-pub use attendance::PointSource;
-use attendance::{Rules, chest_points};
+use attendance::Rules;
+pub use attendance::{ChestTier, PointSource};
 use refresh::{
     CommonPool, GenerateInput, RELATED_TAG_PROB_SCALE, conds_hold, cycle_spent, generate,
     open_cities,
@@ -1032,11 +1032,18 @@ fn source_points(data: &ResourcePack, source: PointSource) -> u32 {
     let config = &data.quest().daily.attendance;
     match source {
         PointSource::Quest => config.quest_point,
-        PointSource::Chest(gadget) => {
-            let row = data.gadget().gadgets.get(gadget);
-            chest_points(config, row.map_or("", |row| row.json_name.as_str()))
-        }
+        PointSource::Chest(gadget) => chest_tier(data, gadget).points(config),
     }
+}
+
+/// The client's label is the gadget's English name; the pack falls back to the config name there.
+pub fn chest_tier(data: &ResourcePack, gadget: GadgetId) -> ChestTier {
+    let names = data.try_names();
+    let label = names.and_then(|names| names.name(NameKind::Gadget, Lang::En, gadget.0));
+    let row = data.gadget().gadgets.get(gadget);
+    let json_name = row.map_or("", |row| row.json_name.as_str());
+
+    ChestTier::of(label.unwrap_or(""), json_name)
 }
 
 /// Resin the player spent draws stored encounter points onto today's bar.
