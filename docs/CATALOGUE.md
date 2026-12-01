@@ -6838,8 +6838,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with Kamisato Ayaka's normal attacks (anim events `ATK01` on); the HP bar moves by the numbers the client shows and the log has no "keeps the client damage" line for them.
   - [x] **In-game:** with the same switch and log level, cast Sucrose's skill near a hilichurl; the hilichurl loses the HP the client shows and no "target map" keep line is logged.
   - [ ] **In-game:** with the same switch and log level, fire Amber's charged shot at a hilichurl from close range; the HP bar moves by the client's number and the log has no "bulletWane" keep line. From long range, on a pack with the named wane keys, the HP bar again moves by the client's (waned) number with no "bulletWane" keep line.
-- [ ] **CMB-31** Golden recompute test: captured 7.2 hits (`server_damage_matches_captured_hits`) prove the server formula matches the client's numbers.
-  - blocked: client recovery (a captured 7.2 session of hits with their client numbers)
+- [ ] **CMB-31** Golden recompute test (not written): recorded 7.2 hits, each with both creatures' fight props and levels and the client's number, prove the server formula matches the client's numbers.
+  - blocked: client recovery (a recorded 7.2 session of hits with their client numbers)
 - [x] **CMB-32** The S4 damage side left, under recompute: an avatar's `GlobalSubShieldMixin` hands its hit to the team entity's `GlobalMainShieldMixin` whose `childShieldModifierName` names the sub shield's modifier; elite and global main shields heal the hit creature by `amountByGetDamage` of what they absorb (capped by the caster's and, for a main shield, the hit creature's max HP ratio, times the heal bonuses; an avatar's heal goes to `SwitchHealToHPDebtsMixin` first, as `HealHP`'s); every absorb emits `ShieldAbsorbed` (DUN-79). The heal and the event land only when the hit's mixins all resolve it. The resistance actions have no reader (official reads them only on a modifier the server adds itself, which this server never does), and a damage mixin 7.2 still hides a field of keeps the client's number (CMB-131; the `elementTypeModifier` ones are read, CMB-128).
   - unit-tested: resources `the_s1_mixins_read_their_params`; world-ability `a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier`, `a_shield_heals_its_holder_by_the_absorbed_damage`, `the_absorb_heal_is_capped_by_the_caster_and_the_hit_creature_max_hp`, `a_team_main_shield_heals_the_hit_avatar_capped_by_the_caster_and_the_avatar_max_hp`, `the_absorb_heal_adds_the_caster_heal_bonus_and_the_healed_bonus`, `a_dead_or_heal_locked_defender_takes_no_absorb_heal`, `an_absorb_heal_on_an_avatar_in_debt_pays_the_debt_first`, `an_absorb_heal_on_an_avatar_holding_a_heal_switch_turns_into_debt`, `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`, `shield_absorbed_names_the_top_owner_of_a_gadget_attacker`, `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits`, `a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, cast Zhongli's Jade Shield, let a hilichurl hit the active avatar, then swap and let it hit another; one shared shield bar drops on each hit, no HP is lost until it breaks, and the log has no "keeps the client damage" line for those hits.
@@ -11468,7 +11468,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 
 - [x] **FEA-245** Effigy challenge (`StartEffigyChallengeReq`, the console's `actdungeon effigy`): a challenge its day has reached with its conditions and difficulty enters its dungeon; the reads (`GetEffigyChallengeLimitTime`, `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`) and `CreateEffigyChallengeMonster` (a pool monster on a free point of its tag with its affixes) drive the fight.
   - unit-tested: feature-activity `opening_of_type_finds_the_opening_record_of_a_type`, `start_effigy_takes_a_challenge_its_day_has_reached_with_its_conditions_and_difficulty`, `start_effigy_refuses_a_closed_activity_an_unknown_challenge_or_a_bad_pick`, `limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id`, `effigy_affixes_map_each_monster_condition_onto_its_pools`; script-feature-activity `pool_monsters_take_free_points_of_their_tag_once`, `effigy_reads_are_minus_one_outside_a_dungeon_and_read_the_context_inside`, `is_effigy_condition_selected_is_true_in_a_dungeon_without_a_context`, `create_effigy_challenge_monster_spawns_one_pool_monster_per_pool_on_a_point_of_its_tag`, `create_effigy_challenge_monster_is_minus_one_for_a_bad_pool_list_or_no_activity`
-  - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq`; only the console enters)
+  - blocked: client recovery (the 7.2 command id of `StartEffigyChallengeReq`, answered on the base schema, q369 assumed; the console enters)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`; dungeon
@@ -11502,7 +11502,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - unit-tested: feature-activity `start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty`, `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`, `a_finished_room_moves_its_watchers_up_to_its_difficulty`, `a_room_off_a_v2_level_dungeon_moves_nothing`, `the_detail_lists_every_level_open_from_its_day`; script-feature-activity `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`
   - partial: the room's 7.2 gallery info is unmapped; the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`; room skill team ability groups apply only where the pack defines them (most `ActivityAbility_EffigyChallenge_V5_*` groups are undefined and skipped)
   - blocked: server data (079 "Gallery and activity ability groups")
-  - blocked: prerequisite (the 7.2 client lacks `EffigyChallengeV2EnterDungeonReq`; only the console enters)
+  - blocked: client recovery (the 7.2 command id of `EffigyChallengeV2EnterDungeonReq`, answered on the base schema, q369 assumed; the console enters)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy2 3 2 3`; challenge
@@ -11678,7 +11678,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 - [x] **FEA-255** The crystal link kind: the entry (`CrystalLinkEnterDungeonReq`) with its team and buff checks, the two teams' dungeon-only copies, the team switch (`CrystalLinkDungeonTeamSetUp`), the team ability groups, the gallery's scoring and the settle.
   - unit-tested: feature-activity `two_teams_of_lent_trials_formal_avatars_and_offered_buffs_pass`, `a_team_count_size_or_unknown_avatar_is_refused`, `an_avatar_in_both_teams_or_a_repeated_or_unoffered_buff_is_refused`, `a_team_adds_each_cond_group_and_each_effect_group_once`, `a_group_the_pack_lacks_adds_its_rows_ability_instead`, `only_a_made_living_copy_counts_as_alive`, `a_team_set_up_refuses_an_all_dead_team`, `the_login_recalls_only_the_crystal_link_copies`, `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`, `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`, `a_level_opens_by_its_exec_day_or_else_its_open_day`, `the_start_lists_the_schedules_levels_open_from_their_day`, `an_entry_needs_an_open_level_and_the_schedules_difficulty`, `the_settle_keeps_the_best_moves_the_watchers_and_lists_the_kills`; resources `the_rows_read_their_7_2_shapes`, `a_schedule_lists_its_own_levels_and_difficulties`, `the_real_pack_crystal_link_rows_match_the_7_2_data`; script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_a_live_team`; player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports`; world-dungeon `a_special_replay_dungeon_refuses_a_replay_and_a_reenter`; game `an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events`, `a_buff_update_needs_its_flag_as_a_boolean_or_a_number`
   - partial: the entry (the opening activity checked first), both teams' copies, the switch (-1 for an all-dead team, only live copies fielded), the team groups (a group the pack lacks adds its row's ability, the equal fallback), the scoring and the settle are built / the restart (`CrystalLinkRestartDungeonReq` is not built; a die replay or a reenter of the dungeon is refused), full energy on the copies, official `delAllBuffs` at entry and the half-level combat end (`COMBAT_END_CRYSTAL_LINK_HALF_LEVEL_END`)
-  - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`)
+  - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, answered on the base schema, q369 assumed)
   - blocked: server data (079 "Crystal link level opens and difficulties")
   - plan: 062 ("Crystal link kind"), 053
   - crates: feature-activity (`crystal_link.rs`, `dungeon_context.rs`, `stubs.rs`), resources, player-core (`TrialGrant::CrystalLink`, `SnapshotKind::CRYSTAL_LINK`, `life_state`), player-watcher (the two score kinds as leaves), ecs (`AbilitySource::ActivityBuff`), world-dungeon (the refused reenter), script-feature-activity, game (`seam/crystal_link.rs`, `seam/activity_dungeon.rs`)
@@ -11689,16 +11689,16 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     difficulty 1, two teams of owned avatars or the level's trials and offered buffs; the reply is
     0, the client loads dungeon 8606 with the first team's copies and gets
     `CrystalLinkDungeonInfoNotify` (upper part).
-    - blocked: prerequisite (the 7.2 client lacks the request)
+    - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, q369 assumed)
   - [ ] **In-game:** in that dungeon, start the gallery and kill a monster of its normal map; the
     first team's buffs are on the avatars (each V3 buff, whose group the pack lacks, as its one
     ability in `AbilityChangeNotify`), `GalleryCrystalLinkKillMonsterNotify` carries the score, and
     the level's script switching to team 2 fields the second team's live copies at the born point.
-    - blocked: prerequisite (the 7.2 client lacks the request)
+    - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, q369 assumed)
   - [ ] **In-game:** finish or leave that dungeon; `DungeonSettleNotify` carries
     `crystal_link_settle_info` with the summed score and kills, the player's own team is back, and
     the level's best shows in the info.
-    - blocked: prerequisite (the 7.2 client lacks the request)
+    - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, q369 assumed)
 
 ### 10.22 Open-world activities
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
