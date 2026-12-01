@@ -114,20 +114,33 @@ fn whole_numbers(table: &Table) -> (BTreeMap<String, u32>, bool) {
     (numbers, all)
 }
 
-/// Official `initByParamTable` reads the table for mechanicus and ignores it for char amusement.
+/// The string keys whose values are lists of whole numbers; other entries of a list are skipped.
+fn number_lists(table: &Table) -> BTreeMap<String, Vec<u32>> {
+    let mut lists = BTreeMap::new();
+    for (key, value) in table.pairs::<Value, Value>().flatten() {
+        let (Value::String(key), Value::Table(list)) = (key, value) else {
+            continue;
+        };
+        let numbers = list.sequence_values::<u32>().flatten().collect();
+        lists.insert(key.to_string_lossy(), numbers);
+    }
+    lists
+}
+
+/// Official `initByParamTable` reads the table for mechanicus and chess, not char amusement.
 fn init_play(
     cx: &mut ScriptCx,
     (play_index, play_type, params, uids): (u32, u32, Value, Vec<u32>),
 ) -> Result<i64, ScriptError> {
     cx.group()?;
     let players = uids.into_iter().map(Uid).collect();
-    let params = match params {
-        Value::Table(table) => whole_numbers(&table).0,
-        _ => BTreeMap::new(),
+    let (params, lists) = match params {
+        Value::Table(table) => (whole_numbers(&table).0, number_lists(&table)),
+        _ => (BTreeMap::new(), BTreeMap::new()),
     };
     let (scene, group_id) = (cx.frame.scene, cx.frame.group_id);
-    multistage::init(
-        cx.world, scene, group_id, play_index, play_type, players, &params,
+    multistage::init_with_lists(
+        cx.world, scene, group_id, play_index, play_type, players, &params, &lists,
     )
     .map_err(refused)?;
     Ok(0)
