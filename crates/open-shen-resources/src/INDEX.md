@@ -422,7 +422,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   building points, entrance and exit points, card pool and card point cap, level rows with the
   normal and hard map, the hard map's unlock score and `open_day` (the level id where 7.2 strips
   `openDays`, as official 3.4), the maps' gear limits and gear rows with their level and rotation
-  (7.2 strips `allGearLimits` and the gears' costs, left unset), card rows with their cost),
+  (7.2 strips `allGearLimits` and the gears' costs, left unset), card rows with their cost and
+  the effects on the towers),
   `map_of_dungeon`,
   `map_of_level` and `is_tower_gadget`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),

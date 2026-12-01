@@ -288,7 +288,8 @@ pub use excel::irodori::{
     IrodoriPoetryTables,
 };
 pub use excel::irodori_chess::{
-    IrodoriChessCardRow, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
+    IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
+    IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
     IrodoriChessTables,
 };
 pub use excel::item::{

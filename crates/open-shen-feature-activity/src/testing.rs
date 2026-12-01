@@ -1993,6 +1993,7 @@ fn irodori_chess_tables() -> IrodoriChessTables {
     let card = |card_id, cost_points| IrodoriChessCardRow {
         card_id,
         cost_points,
+        ..IrodoriChessCardRow::default()
     };
     let maps = vec![
         map(1, IRODORI_DUNGEON),

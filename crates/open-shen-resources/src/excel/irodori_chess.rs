@@ -30,7 +30,7 @@ pub struct IrodoriChessMapRow {
     pub total_card_points: u32,
     /// By gear id, the most of that tower the map's foundations hold; a gear missing holds none.
     pub single_gear_limits: BTreeMap<u32, u32>,
-    /// The most towers in all; 7.2 strips it (079 "Irodori chess gear costs and limits").
+    /// The most towers in all; 7.2 strips it, official 3.4's value comes with the next pack.
     pub all_gear_limits: Option<u32>,
 }
 
@@ -91,7 +91,7 @@ pub struct IrodoriChessGearRow {
     pub gadget_id: u32,
     pub init_level: u32,
     pub is_enable_rotate: bool,
-    /// 7.2 strips both (079 "Irodori chess gear costs and limits").
+    /// 7.2 strips both; official 3.4's values come with the next pack.
     pub build_cost: Option<u32>,
     pub demolition_refund: Option<u32>,
 }
@@ -104,13 +104,51 @@ impl Row for IrodoriChessGearRow {
     }
 }
 
-/// `IrodoriChessCardExcelConfigData`, read for its cost.
+/// `IrodoriChessCardEffectType`; only the kinds the towers read are named.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum IrodoriChessCardEffectType {
+    #[default]
+    #[serde(rename = "IRODORI_CHESS_CARD_EFFECT_DEFAULT")]
+    None,
+    #[serde(rename = "IRODORI_CHESS_CARD_EFFECT_ADD_TARGET_GEAR_NUM")]
+    AddTargetGearNum,
+    #[serde(rename = "IRODORI_CHESS_CARD_EFFECT_MOD_REFUND_BY_COST")]
+    ModRefundByCost,
+    #[serde(other)]
+    Other,
+}
+
+/// `IrodoriChessCardTargetType`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum IrodoriChessCardTarget {
+    #[default]
+    #[serde(rename = "IRODORI_CHESS_CARD_TARGET_DEFAULT")]
+    Default,
+    #[serde(rename = "IRODORI_CHESS_CARD_TARGET_ALL")]
+    All,
+    #[serde(rename = "IRODORI_CHESS_CARD_TARGET_GADGETS")]
+    Gadgets,
+}
+
+/// One `IrodoriChessCardEffect`; `{}` is no effect.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IrodoriChessCardEffectRow {
+    pub effect_type: IrodoriChessCardEffectType,
+    pub effect_param1: i32,
+    pub target_type: IrodoriChessCardTarget,
+    pub target_param_list: Vec<u32>,
+}
+
+/// `IrodoriChessCardExcelConfigData`, read for its cost and the effects on the towers.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriChessCardRow {
     #[serde(rename = "id")]
     pub card_id: u32,
     pub cost_points: u32,
+    pub effect: IrodoriChessCardEffectRow,
+    pub extra_effect_list: Vec<IrodoriChessCardEffectRow>,
 }
 
 impl Row for IrodoriChessCardRow {
@@ -200,6 +238,39 @@ mod tests {
         assert_eq!((level.unlock_hard_score, level.open_day()), (1500, 1));
         assert_eq!((card.card_id, card.cost_points), (7, 10));
         assert_eq!((gear.gear_id, gear.gadget_id), (1, 70350413));
+    }
+
+    #[test]
+    fn an_irodori_card_reads_its_effect_and_extra_effects() {
+        let card = r#"{"costPoints": 10, "id": 46, "effect": {"effectParam1": 2,
+            "effectStrParam": "", "effectType": "IRODORI_CHESS_CARD_EFFECT_ADD_TARGET_GEAR_NUM",
+            "targetParamList": [70350413], "targetType": "IRODORI_CHESS_CARD_TARGET_GADGETS"},
+            "extraEffectList": [{"effectStrParam": "", "targetParamList": []},
+            {"effectType": "IRODORI_CHESS_CARD_EFFECT_LUA_CUSTOM"}]}"#;
+
+        let card: IrodoriChessCardRow = serde_json::from_str(card).unwrap();
+
+        let effect = &card.effect;
+        assert_eq!(
+            (effect.effect_type, effect.effect_param1),
+            (IrodoriChessCardEffectType::AddTargetGearNum, 2)
+        );
+        assert_eq!(
+            (effect.target_type, effect.target_param_list.clone()),
+            (IrodoriChessCardTarget::Gadgets, vec![70350413])
+        );
+        let extra: Vec<_> = card
+            .extra_effect_list
+            .iter()
+            .map(|effect| effect.effect_type)
+            .collect();
+        assert_eq!(
+            extra,
+            [
+                IrodoriChessCardEffectType::None,
+                IrodoriChessCardEffectType::Other
+            ]
+        );
     }
 
     #[test]
