@@ -177,12 +177,14 @@ pub(super) fn new(
         };
         players.insert(*uid, player);
     }
-    let valid_level = players.values().map(|player| player.level).max();
-    let cards = chess_card::init_pools(tables, valid_level.unwrap_or(0), ban_card_tags)?;
+    let Some(valid_level) = players.values().map(|player| player.level).max() else {
+        return refused("no chess team player has a level row");
+    };
+    let cards = chess_card::init_pools(tables, valid_level, ban_card_tags)?;
     if uids.iter().any(|uid| !dungeon.team.contains(uid)) {
         return refused("find chess player failed");
     }
-    let Some(level_row) = valid_level.and_then(|level| tables.levels.get(level)) else {
+    let Some(level_row) = tables.levels.get(valid_level) else {
         return refused("no chess team player has a level row");
     };
 
@@ -794,7 +796,9 @@ mod tests {
         let no_rounds = init(&mut harness, &rounds(0));
         let made = init(&mut harness, &rounds(3)).unwrap();
 
-        assert!(open_world.is_err() && no_level.is_err() && no_rounds.is_err());
+        assert!(open_world.is_err() && no_rounds.is_err());
+        let unlevelled = "no chess team player has a level row";
+        assert!(matches!(no_level, Err(PlayError::MultistageRefused(why)) if why == unlevelled));
         let held = chess(&harness, made);
         assert_eq!(
             (held.map_id, held.is_teach, held.total_round),
