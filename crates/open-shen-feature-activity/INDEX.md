@@ -46,6 +46,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
   `OpActivityRecordBin`; pinned by `proto/schema.lock`.
+- `src/ability_group.rs`: Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup` for
+  every kind: an activity's `ActivityAbilityGroupExcelConfigData` rows naming both an avatar and a
+  group go out as `ChangeActivityAbilityGroups` (`AbilityGroupChange::Attach` on start and on
+  each login of an opening record, `Detach` on settle and on the drop of an open record), for
+  the seam's avatar filter call.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -374,7 +379,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal, or settled by
   a begin moved past now, reopens afresh;
-  each opening record's kind gets its login and daily refresh hook after the refresh; a login
+  each opening record's kind gets its login and daily refresh hook after the refresh, its
+  ability groups attached ahead of the login hook (`ability_group.rs`, also on open; detached on
+  settle and on an open record's drop); a login
   before the world's first calendar runs its login hooks when that calendar lands; both replay
   each opening record's cond dynamic groups first; an opened Stygian Onslaught's 5027 follows
   its `ActivityInfoNotify`;

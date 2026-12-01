@@ -5413,3 +5413,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
   player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
+
+### Activity ability group names
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Activity ability groups"; resources `excel/activity.rs`,
+  feature-activity `ability_group.rs`), `044_WORLD_ABILITY_RUNTIME.md` (the avatar filter).
+- **Missing:** the server column `abilityGroup` of `ActivityAbilityGroupExcelConfigData` rows 1
+  to 9 (activity 2001, Aster, one per `avatarId`) and 10 to 12 (activity 3001, dragonspine, by
+  `weaponId`). Official 3.4 names `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on rows 1 to 9
+  and `ActivityAbility_DragonSpine_WeaponLv01` to `Lv03` on rows 10 to 12; the pack's
+  `AbilityGroup_Activity_Aster.json` and `AbilityGroup_Activity_DragonSpine.json` define them.
+  Without the column the activity's start and login attach nothing, so the listed avatars miss
+  the Aster damage bonus (neutral fallback). Rows 13 to 26 (2003) carry it.
+- **Why server-side:** official reads the column from its own copy of the table
+  (`ActivityAbilityGroupExcelConfigMgr` in hk4e-sources); the 7.2 client's rows keep only the
+  index, activity, avatar or weapon and the name text.
+- **Packets:** `AbilityChangeNotify` (down, 3232) for each of the player's avatars right after an
+  Aster schedule's first login or start: `ability_embryo_list` gains the group's ability on the
+  listed avatars only.
+- **Derivation:** the added embryo's `ability_name_hash` against the hashes of every ability name
+  in the 7.2 client's ability configs gives the ability, and the pack's group files the group
+  naming it; one recording per activity, with each listed avatar in the team at least once.
+- **Recoverable:** full for 3.4 activities (official 3.4 data names them); a post-3.4 activity's
+  rows only as far as a recording fields the listed avatars.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).

@@ -11440,6 +11440,12 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - [ ] **In-game:** with 5099 scheduled, `actdungeon amusement 1`, then remove the 5099001 entry (`open-shen-cli activity calendar remove activity 5099001`) while the trial avatars are lent; they leave the party and the character list.
 - [x] **FEA-241** Activity records are saved in the `feature-activity/activities` save part; a record of an activity missing from the pack is kept as written.
   - unit-tested: feature-activity `activities_round_trip_through_the_save_part`, `activities_part_matches_the_golden_bytes`, `a_record_for_an_activity_missing_from_the_pack_is_written_back_unchanged`, `schema_matches_the_lock_file`
+- [x] **FEA-369** Activity ability groups: an activity's `ActivityAbilityGroupExcelConfigData` rows naming an avatar and a group give that group to the player's avatars of that id from the activity's start and each login while it is open, kept across team changes and scene entries, and taken away at its settle or the drop of its record (official 3.4 `AsterActivity::initAbilityGroup` and `clearAbilityGroup`, run for every kind through CMB-167's avatar filter).
+  - unit-tested: feature-activity `a_start_attaches_the_rows_naming_a_group_and_an_avatar`, `an_activity_without_named_rows_sends_nothing`, `a_login_attaches_the_groups_of_an_opening_record_again`, `a_settle_detaches_the_groups`, `a_record_dropped_for_a_newer_schedule_detaches_then_attaches_again`; resources `an_aster_ability_group_row_reads_its_avatar`
+  - partial: built for every kind / Aster's login does not yet skip the add once its own content closed (official `is_content_closed_`, a gate in `aster.rs`)
+  - see also: CMB-167
+  - [ ] **In-game:** with a party of Fischl (10000031) and Bennett, run `open-shen-cli activity calendar set activity 2001001 2001 <two days ago> <a week on>` and relog with the gate trace on; `AbilityChangeNotify` gives Fischl `ActivityAbility_Aster_SpecialAvatarDamageUp_60` and Bennett nothing. Swap Fischl out and back, then teleport to another scene; Fischl's `ability_control_block` in `SceneTeamUpdateNotify` still lists it. Run `open-shen-cli activity calendar remove activity 2001001`; an `AbilityChangeNotify` takes it off Fischl.
+    - blocked: server data (079 "Activity ability group names")
 
 ### 10.20 Sign-in, bonus and operation activities
 Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 062, 018. Milestone: M8 (last).

@@ -16,27 +16,27 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
-    ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
-    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
-    BlossomRefreshRow, BonusTreasureSolutionRow, BounceConjuringChapterRow,
-    BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
-    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
-    ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow,
-    ConstValueRow, ConstValues, CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow,
-    CrystalLinkTables, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
-    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
-    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
-    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionBonusRow,
-    ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow,
-    ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
-    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
-    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables, GachaBaseRow,
-    GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow, GachaTargetType,
-    GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
+    ActivityAbilityGroupRow, ActivityCondExec, ActivityCondGroupRow, ActivityCondItem,
+    ActivityCondRow, ActivityDayExec, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
+    ActivityPushTipsRow, ActivitySaleRow, ActivityScheduleRow, ActivityTables, ActivityWatcherRow,
+    ArenaChallengeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
+    BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
+    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
+    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
+    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
+    ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues, CrystalLinkBuffRow,
+    CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables, DeliveryDayRow,
+    DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
+    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
+    ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
+    ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
+    FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
+    FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables,
+    GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow,
+    GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
     GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
     GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow, GroupLinksBundleRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
@@ -67,6 +67,7 @@ use open_shen_types::{
     SkillId, Uid, UnixMillis,
 };
 
+use crate::ability_group::ChangeActivityAbilityGroups;
 use crate::assist::FetchFriendBriefs;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
@@ -96,6 +97,11 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
+/// `BANNER`'s ability group rows naming both an avatar and a group, by index.
+pub(crate) const BANNER_AVATAR: AvatarId = AvatarId(10_000_031);
+pub(crate) const BANNER_AVATAR_GROUP: &str = "ActivityAbility_Test_Avatar";
+pub(crate) const BANNER_SECOND_AVATAR: AvatarId = AvatarId(10_000_006);
+pub(crate) const BANNER_SECOND_GROUP: &str = "ActivityAbility_Test_Second";
 /// Real 5177 is a `NEW_ACTIVITY_FURNITURE_BROADCAST` holding only 1517701, which lacks `progress`.
 pub(crate) const ZERO_BANNER: u32 = 5177;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
@@ -1823,8 +1829,26 @@ pub(crate) fn activity_tables() -> ActivityTables {
         trial_avatar: trial_avatar_tables(),
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
             .unwrap(),
+        ability_groups: Table::from_rows("ability groups", ability_groups()).unwrap(),
         ..ActivityTables::default()
     }
+}
+
+/// `BANNER`'s two named rows among its 7.2-shaped and avatarless ones, out of index order.
+fn ability_groups() -> Vec<ActivityAbilityGroupRow> {
+    let row = |index, activity_id, avatar_id, ability_group: &str| ActivityAbilityGroupRow {
+        index,
+        activity_id,
+        avatar_id: AvatarId(avatar_id),
+        ability_group: ability_group.to_owned(),
+    };
+    vec![
+        row(4, BANNER, BANNER_SECOND_AVATAR.0, BANNER_SECOND_GROUP),
+        row(1, BANNER, BANNER_AVATAR.0, BANNER_AVATAR_GROUP),
+        row(2, BANNER, 10_000_033, ""),
+        row(3, BANNER, 0, "ActivityAbility_Test_NoAvatar"),
+        row(5, OTHER + 1, 10_000_031, "ActivityAbility_Test_Elsewhere"),
+    ]
 }
 
 /// Hard map 5 opens at score 100, level 2 a day late; maps pool cards 7-9 (2, 3, 1) up to 5.
@@ -3598,6 +3622,7 @@ pub(crate) struct Caught {
     pub vintage_dividends: Vec<SendVintageDividend>,
     pub region_opens: Vec<OpenRegionSearch>,
     pub region_closes: Vec<CloseRegionSearch>,
+    pub ability_groups: Vec<ChangeActivityAbilityGroups>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
@@ -3699,6 +3724,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: CloseRegionSearch| {
             world.resource_mut::<Caught>().region_closes.push(intent)
+        });
+        r.on_intent(|world, intent: ChangeActivityAbilityGroups| {
+            world.resource_mut::<Caught>().ability_groups.push(intent)
         });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();
