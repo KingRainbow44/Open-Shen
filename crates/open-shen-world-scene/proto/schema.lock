@@ -28,6 +28,7 @@ message ScenePresenceCompBin
   field 3 prev_pos open_shen.common.VecBin implicit
   field 4 prev_rot open_shen.common.VecBin implicit
   field 5 resume_at_prev bool implicit
+  field 6 pending_room_locks map<uint32,bool> repeated
 message SceneTagOpBin
   field 1 tag uint32 implicit
   field 2 remove bool implicit

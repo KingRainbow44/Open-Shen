@@ -11,9 +11,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
-- `proto/save.proto`: Save parts `ScenePresenceCompBin` and `OwnedWorldCompBin` (a scene's
-  weather and climate areas and its forecasts in `SceneWeatherAreasBin`); pinned by
-  `proto/schema.lock`.
+- `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks) and
+  `OwnedWorldCompBin` (a scene's weather and climate areas and its forecasts in
+  `SceneWeatherAreasBin`); pinned by `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
   motions after a meet (`appear_extras`), `ViewHooks`.
@@ -194,9 +194,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries;
   `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
-- `src/room_lock.rs`: Official `PlayerRoomScene`'s lock: `set_room_locked` (the owner's entered
-  room in its own big world, never the main scene) and the 1 s timer sending a locked room's
-  owner to the main scene's saved place (`ForceQuitScene`).
+- `src/room_lock.rs`: Official `PlayerRoomScene`'s lock: `set_room_locked` (an entered room of
+  the player's own world from anywhere, never the main scene; a guest's waits in
+  `PendingRoomLocks`) and the 1 s timer landing those, then sending a locked room's owner to the
+  main scene's last valid place, else its born point (`ForceQuitScene`).
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)` (`contains`: the rectangle, edges in, and above `die_y`), `SceneDummyPoints` and `dummy_point`, `SceneBornPoints`, `get_or_spawn_scene` (kind from the
   scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),

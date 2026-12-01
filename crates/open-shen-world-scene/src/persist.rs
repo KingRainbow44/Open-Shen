@@ -12,6 +12,7 @@ use crate::proto::{
     ClimateAreaBin, LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin,
     SceneTagOpBin, SceneWeatherAreasBin, WeatherForecastBin,
 };
+use crate::room_lock::PendingRoomLocks;
 use crate::tags::{SceneTagOp, TagOp, is_transient_dungeon};
 use crate::time::TimeLock;
 use crate::weather::{ClimateType, WeatherAreas, WeatherLock};
@@ -22,7 +23,7 @@ pub const PRESENCE: PersistEntry = PersistEntry {
     scope: PersistScope::Player,
     schema: SchemaVersion(1),
     steps: &[],
-    changed: changed_on_root::<SavedPresence>,
+    changed: presence_changed,
     save: save_presence,
     load: load_presence,
 };
@@ -42,18 +43,25 @@ fn owned_world_changed(cx: &DirtyCx) -> bool {
     changed_on_root::<OwnedWorld>(cx) || changed_on_root::<PlayerLocation>(cx)
 }
 
+fn presence_changed(cx: &DirtyCx) -> bool {
+    changed_on_root::<SavedPresence>(cx) || changed_on_root::<PendingRoomLocks>(cx)
+}
+
 fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
-    let presence = cx
-        .root()
-        .get::<SavedPresence>()
-        .copied()
-        .unwrap_or_default();
+    let root = cx.root();
+    let presence = root.get::<SavedPresence>().copied().unwrap_or_default();
+    let pending = root.get::<PendingRoomLocks>();
+    let pending_room_locks = pending.map(|pending| {
+        let locks = pending.0.iter();
+        locks.map(|(scene, locked)| (scene.0, *locked)).collect()
+    });
     let bin = ScenePresenceCompBin {
         cur_scene_id: presence.cur_scene.map_or(0, |scene| scene.0),
         prev_scene_id: presence.prev_scene.map_or(0, |scene| scene.0),
         prev_pos: Some(presence.prev_pos.into()),
         prev_rot: Some(presence.prev_rot.into()),
         resume_at_prev: presence.resume_at_prev,
+        pending_room_locks: pending_room_locks.unwrap_or_default(),
         ..ScenePresenceCompBin::default()
     };
     bin.encode(out);
@@ -69,8 +77,18 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         prev_rot: vec3(bin.prev_rot),
         resume_at_prev: bin.resume_at_prev,
     };
+    let locks = bin.pending_room_locks.into_iter();
+    let pending: BTreeMap<_, _> = locks
+        .map(|(scene, locked)| (SceneId(scene), locked))
+        .collect();
     let root = cx.root();
-    cx.world().entity_mut(root).insert(presence);
+
+    let mut entity = cx.world().entity_mut(root);
+    entity.insert(presence);
+    if !pending.is_empty() {
+        entity.insert(PendingRoomLocks(pending));
+    }
+
     Ok(())
 }
 
@@ -408,5 +426,20 @@ mod tests {
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
         assert_eq!(restored.get::<SavedPresence>(), Some(&presence));
+    }
+
+    #[test]
+    fn presence_round_trips_a_guests_pending_room_locks() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        let pending = PendingRoomLocks(BTreeMap::from([
+            (SceneId(2001), true),
+            (SceneId(2002), false),
+        ]));
+        harness.world.entity_mut(owner).insert(pending.clone());
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        assert_eq!(restored.get::<PendingRoomLocks>(), Some(&pending));
     }
 }
