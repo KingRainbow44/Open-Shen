@@ -585,9 +585,9 @@ Built (GCG-65, 11-30-2026) as built-ins like rule 2's, from that text and the cr
 descriptions (client recovery, the text map). Elemental Mastery (keyword 62: "every 1 Elemental
 Mastery increases the effects of Elemental Reactions that the opponent receives by a factor of
 1") scales each number the text colours, so a colored `n` is `n × (1 + EM)`, written
-`Value::Mastery { mastery: n }`; Melt's is `Mastery { mastery: 1, every: 8 }` extra hits. A
-character's EM is its card's `GCG_TOKEN_ABC_ELEMENT_MASTERY_ADD` (1001) less `_DOWN` (1002), the
-7.1 client's token numbers, floored at 0; nothing sets them until Automatic Artistry is built.
+`Value::Mastery { mastery: n }`; Melt's is `Mastery { mastery: 1, every: 8 }` extra hits. EM is
+the reacting side's sum of `GCG_TOKEN_ABC_ELEMENT_MASTERY_ADD` (1001) less `_DOWN` (1002) over its
+cards, the 7.1 client's token numbers, floored at 0 ("Automatic Artistry (7.2)").
 
 | Skill | Reaction | On the hit | Then |
 |---|---|---|---|
@@ -630,7 +630,8 @@ any action. The official configs would settle each (079 "GCG skill configs").
 ### Automatic Artistry (7.2)
 
 Heated Battle Mode's `ABC` mode (074 "Heated Battle Mode"), game 26 (`gameType` `PVE_ABC`,
-rule 3), opened by the `ABC` festival schedules 5230001 to 5230009. Official 3.4 has none, so
+rule 3), opened by the `ABC` festival schedules 5230001 to 5230009 of activity 5230
+(`NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD`, 7.2 code 5201), not of Heated Battle Mode's 5119. Official 3.4 has none, so
 this follows the 7.2 client and tables (static) and the rule text.
 
 What is known (client recovery, static, 12-01-2026):
@@ -653,7 +654,7 @@ What is known (client recovery, static, 12-01-2026):
   `GCG_COST_ABC_CHARGE_UP` is cost type 18; `GCGReason` `ABC_RECALCULATE` is 23 and
   `ABC_CHARGE_UP` 24 (7.2 dump).
 - The 7.2 character rows carry their starting tokens in `persistEffectConstraintSkillIdList`
-  (`GCG_TOKEN_ABC_ATK_BASE` 2 to 4 on the 62 `GCG_TAG_ABC` characters), and so do the mode's
+  (`GCG_TOKEN_ABC_ATK_BASE` on the Automatic Artistry characters), and so do the mode's
   equipment rows (weapons `ABC_ATK_BASE`, artifacts `ABC_ELEMENT_MASTERY_ADD`) and Frostbite (150:
   `ABC_ATK_DOWN` 1 beside `LIFE`, `persistEffectType` `ATTACK_DOWN`).
 - `Effect_ABC_Damage_<Element>` and `Effect_ABC_DamageAll_<Element>` name no script; their
@@ -686,7 +687,8 @@ Design (agent, from the above; built 12-01-2026):
 - ATK: a character's is the sum over its card and its attachments of `ABC_ATK_BASE` plus
   `ABC_ATK_ADD` less `ABC_ATK_DOWN`, `ABC_ATK_DOWN` counted once per stack on a card holding
   `LIFE` (Frostbite), floored at 0. A card's value is its live token, else its row's. The battle
-  start writes each character's into `ABC_ATK` (reason `ABC_RECALCULATE`) for the client.
+  start and every automatic turn after it write each changed one into `ABC_ATK` (reason
+  `ABC_RECALCULATE`) for the client.
 - `Effect_ABC_Damage_<Element>` deals the user's ATK of the element to the opposing active
   character, `Effect_ABC_DamageAll_<Element>` to every opposing character (`SkillRun::Attack`).
 - Elemental Mastery is the side's: the sum over its cards in play of `ABC_ELEMENT_MASTERY_ADD`
@@ -696,12 +698,39 @@ Design (agent, from the above; built 12-01-2026):
 
 Agent picks, each kept on its in-game check as client recovery: one battle per duel; the first
 usable non-Burst skill in row order; a skill with a charge-up cost (no `Cost`) is never chosen;
-the 500 action cap and its draw; Frostbite's ATK down per stack; one refresh per duel.
+the 500 action cap and its draw; Frostbite's ATK down per stack; one refresh per duel; each
+automatic switch-in is a real switch (`AfterSwitch` fires and the character counts as switched
+in, so "after you switch" effects trigger on most turns); the battle never ends a round, so
+round-end effects (Perpetual Burn's halving, `ROUND_COUNT` durations) never run and round uses
+clear only at battle entry; with both a Heated Battle Mode and an Automatic Artistry schedule open
+and naming the same match (116), the Heated Battle Mode one plays.
 
 Not built: playing cards in the preparation (the mode's cards have no scripts in the pack, 079
 "GCG skill configs"), the reward offers between battles, charging, extra actions, levels and
 ranks, the run of consecutive battles and the other players' lineups it is fought against (079
-"Automatic Artistry runs").
+"Automatic Artistry runs"). The 7.2 client data holds no lineup (`ActivityGCGPVPABCOverall` is the
+mode's rules, `ActivityGCGPVPABCResult` its medals), so a matched or invited duel seats the
+players' own decks and no seated character carries the ABC rows' ATK.
+
+Also not built:
+
+- `GCGMsgElementMasteryChange` (7.2 `GCGMessage` case 1884): the base schema has no such message,
+  so the side's EM is never sent; adding it is a protocol schema change.
+- Statuses that keep their bonus in `GCG_TOKEN_ABC_ATK` itself (136 "ATK Increase", 502201,
+  503107) add nothing, and 152 "ATK Bonus" (`ABC_ATK_BASE`, no `LIFE`) counts once whatever its
+  stacks: `attack_of` reads only `ABC_ATK_BASE`, `_ADD` and `_DOWN`. No script creates them yet;
+  how a status's stacks scale its ATK is a guess until its config is known (079 "GCG skill
+  configs").
+- Many `GCG_TAG_ABC` characters' non-Burst skills have no script (079 "GCG skill configs"), and
+  one whose non-Burst skill costs `GCG_COST_ABC_CHARGE_UP` never gains the energy its Burst needs,
+  so it never acts.
+- `GCGAbcAccelerateExcelConfigData` (ids 1 to 14, one unnamed column) hints that a long battle
+  speeds up or escalates; unread, the 500 action cap stays a guess.
+- Activity 5230's own watchers (`TRIGGER_GCG_AUTO_BATTLE_CARD_FINISH_ROUND_NUM_REACH`,
+  `_ROUND_WIN_NUM_REACH`, `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`) need the run and are not built.
+  An Automatic Artistry duel reports no `TRIGGER_GCG_PLAY_FESTIVAL_MODE` (game 26 names no mode),
+  so it does not count for Heated Battle Mode's 5119 challenges (agent: the mode is its own
+  activity, counted by its own triggers).
 
 Tests: the preparation's reorder and its refusals, both passes starting the battle, the left to
 right turns and the Burst choice, the switch-in, the defeat replacement, the action cap, ATK
@@ -2984,8 +3013,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
   297 and NPC guests 101 to 120 done.
 - [x] Reaction skills 101 to 117 and the cards they create as engine built-ins (`builtin.rs`),
   with the vocabulary under "Reaction skills (built in)"; tests per reaction first.
-- [x] Rule 3's reaction skills 121 to 137: built-ins (Rule 3 reactions (7.2)); multi still
-  refuses rule 3's only game until Automatic Artistry is built (GCG-65).
+- [x] Rule 3's reaction skills 121 to 137: built-ins (Rule 3 reactions (7.2)); multi starts
+  rule 3's only game as an Automatic Artistry duel (GCG-65).
 - [x] Stage 3: build the text map extraction for the card game tables (see the reminder under
   Data). Built in Open Shen as `tools/gcg-text/` (018, Design, "Card game text"; PLT-179).
 - [ ] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
@@ -3978,4 +4007,11 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Elemental Mastery is the reacting side's sum; `DuelMode.automatic` runs a preparation (op 3,
   ready) and a battle of automatic turns; the setup bin carries the two new mode fields. Agent
   picks listed there; the run around the battles is server data (079 "Automatic Artistry runs").
+  Tests seen failing first. In-game checks under GCG-65 and GCG-30, not run.
+- [12-01-2026] GCG-65 and GCG-30 review fixes on `feat/gcg-engine-automatic-artistry`: `Elc`
+  reads as Electro (skills 74051, 84051); the mode opens from activity 5230
+  (`NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD`, 5201) as well as 5119; ATK is written again after each
+  automatic turn; a side that cannot be replaced still hands the turn on; `RULES_REVISION` is 26.
+  The client data holds no lineup, so the ATK and Frostbite checks wait on 079 "Automatic
+  Artistry runs"; the EM message, the ATK statuses and 5230's watchers are listed as not built.
   Tests seen failing first. In-game checks under GCG-65 and GCG-30, not run.

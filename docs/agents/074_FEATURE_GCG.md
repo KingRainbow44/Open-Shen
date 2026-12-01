@@ -1886,9 +1886,12 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   `GcgFestivalMode::is_built`: their match rows read as id-only rows (above), 510401 runs on its
   built-ins, and two matched players draft in multi ("Pick duels", two players).
 - Built (12-01-2026): Automatic Artistry (GCG-65, 076 "Automatic Artistry (7.2)") is in
-  `GcgFestivalMode::is_built`. Its festival row names no game by `modeType`, so match 116 and an
-  `ABC` invite play the game whose `gameType` is `PVE_ABC` (26); multi starts it as an automatic
-  duel. Client recovery: activity 5230's detail is the unmapped oneof 1700
+  `GcgFestivalMode::is_built`. Its schedules belong to activity 5230
+  (`NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD`), whose open schedule opens the mode as 5119's does; the
+  `GCG_FESTIVAL` detail's open flag still reads 5119's alone. Its game row names no `modeType`, so
+  match 116 and an `ABC` invite play the game whose `gameType` is `PVE_ABC` (26); multi starts it
+  as an automatic duel. With both activities open, a match plays the first open schedule naming
+  it, 5119's before 5230's (agent). Client recovery: activity 5230's detail is the unmapped oneof 1700
   (`GCGAutoBattleCardDetailInfo`), so the open flag the `GCG_FESTIVAL` detail carries may not be
   the one its page reads, and what the `ABC` page sends to start is not recovered.
 - Not built:
