@@ -219,6 +219,7 @@ fn build(r: &mut Registrar) {
         hide_and_seek::register(r);
         luminance::register(r);
         mist_trial::register(r);
+        vintage::register(r);
     }
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {
