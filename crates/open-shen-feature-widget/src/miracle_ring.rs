@@ -9,7 +9,7 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{MiracleRingDataNotify, WidgetCoolDownData, WidgetCoolDownNotify};
 use open_shen_resources::{ConstValues, MiracleRingRow, MiracleTag, ResourcePack};
-use open_shen_types::{DropId, EntityId, GadgetId, ItemCount, ItemId, Retcode, Vec3};
+use open_shen_types::{DropId, EntityId, GadgetId, ItemCount, ItemId, ItemType, Retcode, Vec3};
 
 use crate::kind;
 use crate::send_to;
@@ -176,9 +176,10 @@ pub fn check_place(
 
 /// Official `retractMiracleRing` before the gadget lookup.
 pub fn check_retract(ring: &MiracleRing) -> Result<(), Retcode> {
-    ring.placed
-        .map(drop)
-        .ok_or(Retcode::MIRACLE_RING_HAS_NOT_CREATED)
+    match ring.placed {
+        Some(_) => Ok(()),
+        None => Err(Retcode::MIRACLE_RING_HAS_NOT_CREATED),
+    }
 }
 
 /// Official `checkBeforeDeliverItems`; a placed ring whose gadget is gone is the seam's 504.
@@ -205,6 +206,26 @@ pub fn check_deliver<'a>(
         return Err(Retcode::MIRACLE_RING_REWARD_NOT_TAKEN);
     }
     Ok(rules)
+}
+
+/// Official `internalDeliverItems`' check of an owned guid; a reliquary waits for its value lookup.
+pub fn check_food_equip(
+    pack: &ResourcePack,
+    item: ItemId,
+    kind: ItemType,
+    locked: bool,
+) -> Result<ItemId, Retcode> {
+    if locked {
+        return Err(Retcode::EQUIP_IS_LOCKED);
+    }
+    let can_food = |item| {
+        let row = pack.weapon().weapons.get(item);
+        row.is_some_and(|row| row.enhance_rule == 0)
+    };
+    if kind == ItemType::Weapon && !can_food(item) {
+        return Err(Retcode::FAIL);
+    }
+    Ok(item)
 }
 
 /// Official `internalDeliverItems` up to the stock check; each weapon is its guid's lookup.
@@ -279,10 +300,11 @@ pub fn roll_drop(
 
 /// Official `chooseDropItemsFromReward`: what fits the bag goes in, the rest on the ground.
 pub fn split_reward(
+    pack: &ResourcePack,
     items: &[ItemCount],
     add_pack: &[ItemId],
     room: impl Fn(ItemId) -> u32,
-) -> Reward {
+) -> Result<Reward, Retcode> {
     let mut merged: BTreeMap<ItemId, u32> = BTreeMap::new();
     for line in items {
         let count = merged.entry(line.item).or_default();
@@ -291,7 +313,8 @@ pub fn split_reward(
 
     let mut reward = Reward::default();
     for (item, count) in merged {
-        let fits = if add_pack.contains(&item) {
+        let kind = reward_type(pack, item).ok_or(Retcode::FAIL)?;
+        let fits = if kind == ItemType::Material && add_pack.contains(&item) {
             count
         } else {
             count.min(room(item))
@@ -308,7 +331,7 @@ pub fn split_reward(
         }
     }
 
-    reward
+    Ok(reward)
 }
 
 pub fn data_notify(ring: &MiracleRing, rules: Option<&RingRules>) -> MiracleRingDataNotify {
@@ -401,6 +424,18 @@ fn tag_counts(
     tags
 }
 
+/// The item types official's reward split knows; any other fails it.
+fn reward_type(pack: &ResourcePack, item: ItemId) -> Option<ItemType> {
+    if pack.weapon().weapons.contains(item) {
+        return Some(ItemType::Weapon);
+    }
+    if pack.item().reliquaries.contains(item) {
+        return Some(ItemType::Reliquary);
+    }
+    let kind = pack.item().materials.get(item)?.item_type;
+    matches!(kind, ItemType::Virtual | ItemType::Material).then_some(kind)
+}
+
 fn first_f32(consts: &ConstValues, name: &str) -> f32 {
     let slot = consts.get(name).and_then(|slots| slots.first());
     slot.and_then(|value| value.parse().ok()).unwrap_or(0.0)
@@ -415,7 +450,8 @@ fn item_list(list: &str) -> Vec<ItemId> {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        CdGroupRow, ConstValueRow, ItemTables, MiracleRingDropRow, Table, WidgetRow, WidgetTables,
+        CdGroupRow, ConstValueRow, ItemTables, MaterialRow, MiracleRingDropRow, Table, WeaponRow,
+        WeaponTables, WidgetRow, WidgetTables,
     };
 
     use super::*;
@@ -427,6 +463,9 @@ mod tests {
     const BOOK: ItemId = ItemId(104301);
     const MORA_DROP: DropId = DropId(21200100);
     const BOOK_DROP: DropId = DropId(21200600);
+    const MORA: ItemId = ItemId(202);
+    const SWORD: ItemId = ItemId(11101);
+    const FEEDLESS_SWORD: ItemId = ItemId(11413);
 
     fn const_row(name: &str, value: &str) -> ConstValueRow {
         ConstValueRow {
@@ -473,6 +512,7 @@ mod tests {
             const_values: ConstValues::from_rows("consts", consts).unwrap(),
             miracle_rings: Table::from_rows("rings", rings).unwrap(),
             miracle_ring_drops: Table::from_rows("drops", drops).unwrap(),
+            materials: Table::from_rows("materials", materials()).unwrap(),
             ..ItemTables::default()
         };
         let ring = WidgetRow {
@@ -494,7 +534,36 @@ mod tests {
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(item);
         pack.set_widget(widget);
+        pack.set_weapon(WeaponTables {
+            weapons: Table::from_rows("weapons", weapons()).unwrap(),
+            ..WeaponTables::default()
+        });
         pack
+    }
+
+    fn materials() -> Vec<MaterialRow> {
+        let material = |id, item_type| MaterialRow {
+            id,
+            item_type,
+            ..MaterialRow::default()
+        };
+
+        vec![
+            material(ORE, ItemType::Material),
+            material(BOOK, ItemType::Material),
+            material(ItemId(104001), ItemType::Material),
+            material(MORA, ItemType::Virtual),
+        ]
+    }
+
+    fn weapons() -> Vec<WeaponRow> {
+        let weapon = |id, enhance_rule| WeaponRow {
+            id,
+            enhance_rule,
+            ..WeaponRow::default()
+        };
+
+        vec![weapon(SWORD, 0), weapon(FEEDLESS_SWORD, 1)]
     }
 
     fn rules() -> RingRules {
@@ -777,6 +846,7 @@ mod tests {
         let room = |item: ItemId| if item == ORE { 5 } else { 0 };
 
         let reward = split_reward(
+            &pack(),
             &[
                 line(ORE, 3),
                 line(ItemId(104001), 9),
@@ -789,10 +859,52 @@ mod tests {
 
         assert_eq!(
             reward,
-            Reward {
+            Ok(Reward {
                 bag: vec![line(ItemId(104001), 9), line(ORE, 5)],
                 ground: vec![line(ORE, 2), line(BOOK, 2)],
-            }
+            })
+        );
+    }
+
+    #[test]
+    fn a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room() {
+        let pack = pack();
+        let full = |_: ItemId| 0;
+
+        assert_eq!(
+            split_reward(&pack, &[line(ORE, 1), line(ItemId(999), 1)], &[], full),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            split_reward(&pack, &[line(MORA, 7)], &[MORA], full),
+            Ok(Reward {
+                bag: Vec::new(),
+                ground: vec![line(MORA, 7)],
+            })
+        );
+    }
+
+    #[test]
+    fn a_food_equip_is_refused_when_locked_then_when_a_weapon_cannot_feed() {
+        let pack = pack();
+        let check = |item, kind, locked| check_food_equip(&pack, item, kind, locked);
+
+        assert_eq!(
+            check(FEEDLESS_SWORD, ItemType::Weapon, true),
+            Err(Retcode::EQUIP_IS_LOCKED)
+        );
+        assert_eq!(
+            check(FEEDLESS_SWORD, ItemType::Weapon, false),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            check(ItemId(999), ItemType::Weapon, false),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(check(SWORD, ItemType::Weapon, false), Ok(SWORD));
+        assert_eq!(
+            check(ItemId(76544), ItemType::Reliquary, false),
+            Ok(ItemId(76544))
         );
     }
 

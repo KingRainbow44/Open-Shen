@@ -63,11 +63,11 @@ and fireworks.
   `check_armed` (the hit tree row in quick use, its reach and tree limit, the quick use's flag),
   `disarm`, `pick_trees` (known tree types within reach, by type, farthest first),
   `HitTreeReach`.
-- `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `kind_of_type` (the 25 recovered 7.2 `$type`s in
-  `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names; legacy
-  `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
-  `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name;
-  a disagreement has no kind), `bonfire` (the bonfire row, official
+- `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `kind_of_type` (the 25 recovered
+  7.2 `$type`s in `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names;
+  legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
+  `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a
+  disagreement has no kind), `bonfire` (the bonfire row, official
   `findWidgetConfig<ConfigWidgetToyBonfire>`), `hit_tree` (the quick hit tree row), `unresolved`.
 - `src/light_stone.rs`: The light stone (official `WidgetLightStone`): `level` (its gadget
   chain's), `cd_group` and `energy_limit` by level, `slotted_energy_limit` (the cap while on the
@@ -76,11 +76,11 @@ and fireworks.
   (the hint kept, dropped or stored, the Rsp's `SkyCrystalDetectorQuickUseResult`).
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
-- `src/miracle_ring.rs`: The miracle ring (official `PlayerMiracleRingComp`): `MiracleRing`
-  (saved reward time and delivered tags, the unsaved placed ring and last use), `RingRules`,
-  `check_use`, `check_place`, `check_retract`, `check_deliver`, `value_delivery`, `roll_drop`,
-  `split_reward`, `MiracleRingDataNotify` and the material's cooldown notify, its login and
-  open state 1407 notifies.
+- `src/miracle_ring.rs`: The miracle ring (official `PlayerMiracleRingComp`): `MiracleRing` (saved
+  reward time and delivered tags, the unsaved placed ring and last use), `RingRules`, `check_use`,
+  `check_place`, `check_retract`, `check_deliver`, `check_food_equip`, `value_delivery`,
+  `roll_drop`, `split_reward`, `MiracleRingDataNotify` and the material's cooldown notify, its login
+  and open state 1407 notifies.
 - `src/persist.rs`: The `feature-widget/widget`, `feature-widget/fireworks` and
   `feature-widget/miracle-ring` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
