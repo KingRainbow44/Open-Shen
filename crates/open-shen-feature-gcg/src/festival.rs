@@ -12,14 +12,14 @@ const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
 /// Filled by the game seam; until then no Heated Battle Mode is open.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgFestivalReads {
-    /// The schedule of the player's `GCG_FESTIVAL` activity while its mode is open.
-    pub open_schedule: fn(&World, Entity) -> Option<ActivityScheduleId>,
+    /// The player's `GCG_FESTIVAL` and `GCG_AUTO_BATTLE_CARD` schedules whose modes are open.
+    pub open_schedules: fn(&World, Entity) -> Vec<ActivityScheduleId>,
 }
 
 impl Default for GcgFestivalReads {
     fn default() -> Self {
         Self {
-            open_schedule: |_, _| None,
+            open_schedules: |_, _| Vec::new(),
         }
     }
 }
@@ -30,16 +30,16 @@ pub fn match_game(world: &World, player: Entity, match_id: u32) -> Result<GameId
         .get_resource::<GcgFestivalReads>()
         .copied()
         .unwrap_or_default();
-    let open = (reads.open_schedule)(world, player);
+    let open = (reads.open_schedules)(world, player);
     let data = &world.resource::<GameData>().0;
 
-    festival_game(data.gcg(), open, match_id)
+    festival_game(data.gcg(), &open, match_id)
 }
 
-/// The 7.2 festival page sends the open schedule's `matchId`, so another one is not open.
+/// The 7.2 festival page sends an open schedule's `matchId`; a shared one plays the first.
 fn festival_game(
     tables: &GcgTables,
-    open: Option<ActivityScheduleId>,
+    open: &[ActivityScheduleId],
     match_id: u32,
 ) -> Result<GameId, Retcode> {
     let named = tables.festivals.iter().any(|row| row.match_id == match_id);
@@ -47,9 +47,11 @@ fn festival_game(
         return Ok(GameId(0));
     }
 
-    let open_row = open.and_then(|schedule| tables.festivals.get(schedule.0));
-    let mode = open_row
-        .filter(|row| row.match_id == match_id && row.mode_type.is_built())
+    let mut open_rows = open
+        .iter()
+        .filter_map(|schedule| tables.festivals.get(schedule.0));
+    let mode = open_rows
+        .find(|row| row.match_id == match_id && row.mode_type.is_built())
         .map(|row| row.mode_type);
     let game = mode.and_then(|mode| mode_game_row(tables, mode));
 
@@ -72,26 +74,27 @@ pub fn invite_game(world: &World, player: Entity, mode: u32) -> Result<GameId, R
         .get_resource::<GcgFestivalReads>()
         .copied()
         .unwrap_or_default();
-    let open = (reads.open_schedule)(world, player);
+    let open = (reads.open_schedules)(world, player);
     let data = &world.resource::<GameData>().0;
 
-    mode_game(data.gcg(), open, mode)
+    mode_game(data.gcg(), &open, mode)
 }
 
-/// Agent: only the host's open schedule's mode, and never a pick mode, which needs a draft.
+/// Agent: only a mode the host has open, and never a pick mode, which needs a draft.
 fn mode_game(
     tables: &GcgTables,
-    open: Option<ActivityScheduleId>,
+    open: &[ActivityScheduleId],
     mode: u32,
 ) -> Result<GameId, Retcode> {
     if mode == 0 {
         return Ok(GameId(0));
     }
 
-    let open_row = open.and_then(|schedule| tables.festivals.get(schedule.0));
-    let mode = open_row
-        .map(|row| row.mode_type)
-        .filter(|open| open.number() == mode && open.is_built() && !open.is_pick());
+    let mut open_modes = open
+        .iter()
+        .filter_map(|schedule| tables.festivals.get(schedule.0))
+        .map(|row| row.mode_type);
+    let mode = open_modes.find(|open| open.number() == mode && open.is_built() && !open.is_pick());
     let game = mode.and_then(|mode| mode_game_row(tables, mode));
 
     game.map(|game| GameId(game.id))
@@ -156,59 +159,56 @@ mod tests {
 
     #[test]
     fn a_match_no_festival_names_plays_the_default_game() {
-        assert_eq!(festival_game(&tables(), None, 1), Ok(GameId(0)));
-        assert_eq!(festival_game(&tables(), Some(GUIDE), 1), Ok(GameId(0)));
+        assert_eq!(festival_game(&tables(), &[], 1), Ok(GameId(0)));
+        assert_eq!(festival_game(&tables(), &[GUIDE], 1), Ok(GameId(0)));
     }
 
     #[test]
     fn the_open_omnipotent_guide_schedule_plays_its_mode_s_game() {
-        assert_eq!(festival_game(&tables(), Some(GUIDE), 101), Ok(GUIDE_GAME));
+        assert_eq!(festival_game(&tables(), &[GUIDE], 101), Ok(GUIDE_GAME));
     }
 
     #[test]
     fn a_festival_match_of_a_schedule_that_is_not_open_is_refused() {
         let closed = Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN);
 
-        assert_eq!(festival_game(&tables(), None, 101), closed);
-        assert_eq!(festival_game(&tables(), Some(PRACTICE), 101), closed);
+        assert_eq!(festival_game(&tables(), &[], 101), closed);
+        assert_eq!(festival_game(&tables(), &[PRACTICE], 101), closed);
     }
 
     #[test]
     fn the_open_practice_and_reinforcements_schedules_play_their_modes_games() {
+        assert_eq!(festival_game(&tables(), &[PRACTICE], 102), Ok(GameId(22)));
         assert_eq!(
-            festival_game(&tables(), Some(PRACTICE), 102),
-            Ok(GameId(22))
-        );
-        assert_eq!(
-            festival_game(&tables(), Some(REINFORCEMENTS), 103),
+            festival_game(&tables(), &[REINFORCEMENTS], 103),
             Ok(GameId(23))
         );
     }
 
     #[test]
     fn the_open_pick_schedules_play_their_modes_games() {
-        assert_eq!(
-            festival_game(&tables(), Some(TACTICAL), 104),
-            Ok(GameId(24))
-        );
-        assert_eq!(
-            festival_game(&tables(), Some(SPRINTING), 109),
-            Ok(GameId(25))
-        );
+        assert_eq!(festival_game(&tables(), &[TACTICAL], 104), Ok(GameId(24)));
+        assert_eq!(festival_game(&tables(), &[SPRINTING], 109), Ok(GameId(25)));
     }
 
     #[test]
     fn the_open_automatic_artistry_schedule_plays_the_pve_abc_game() {
         let artistry = GcgFestivalMode::Abc.number();
 
-        assert_eq!(
-            festival_game(&tables(), Some(ARTISTRY), 116),
-            Ok(GameId(26))
-        );
-        assert_eq!(
-            mode_game(&tables(), Some(ARTISTRY), artistry),
-            Ok(GameId(26))
-        );
+        assert_eq!(festival_game(&tables(), &[ARTISTRY], 116), Ok(GameId(26)));
+        assert_eq!(mode_game(&tables(), &[ARTISTRY], artistry), Ok(GameId(26)));
+    }
+
+    #[test]
+    fn with_both_activities_open_each_match_and_mode_plays_its_own_schedule_s_game() {
+        let open = [GUIDE, ARTISTRY];
+        let artistry = GcgFestivalMode::Abc.number();
+        let guide = GcgFestivalMode::Paimon.number();
+
+        assert_eq!(festival_game(&tables(), &open, 101), Ok(GUIDE_GAME));
+        assert_eq!(festival_game(&tables(), &open, 116), Ok(GameId(26)));
+        assert_eq!(mode_game(&tables(), &open, guide), Ok(GUIDE_GAME));
+        assert_eq!(mode_game(&tables(), &open, artistry), Ok(GameId(26)));
     }
 
     #[test]
@@ -217,11 +217,11 @@ mod tests {
         let guide = GcgFestivalMode::Paimon.number();
         let sprinting = GcgFestivalMode::RushPick.number();
 
-        assert_eq!(mode_game(&tables(), None, 0), Ok(GameId(0)));
-        assert_eq!(mode_game(&tables(), Some(GUIDE), guide), Ok(GUIDE_GAME));
-        assert_eq!(mode_game(&tables(), Some(PRACTICE), guide), closed);
-        assert_eq!(mode_game(&tables(), None, guide), closed);
-        assert_eq!(mode_game(&tables(), Some(SPRINTING), sprinting), closed);
+        assert_eq!(mode_game(&tables(), &[], 0), Ok(GameId(0)));
+        assert_eq!(mode_game(&tables(), &[GUIDE], guide), Ok(GUIDE_GAME));
+        assert_eq!(mode_game(&tables(), &[PRACTICE], guide), closed);
+        assert_eq!(mode_game(&tables(), &[], guide), closed);
+        assert_eq!(mode_game(&tables(), &[SPRINTING], sprinting), closed);
     }
 
     #[test]
@@ -229,7 +229,7 @@ mod tests {
         let mut tables = tables();
         tables.games = Table::from_rows("games", Vec::new()).unwrap();
 
-        let refused = festival_game(&tables, Some(GUIDE), 101);
+        let refused = festival_game(&tables, &[GUIDE], 101);
 
         assert_eq!(refused, Err(Retcode::GCG_FESTIVAL_MODE_NOT_OPEN));
     }
