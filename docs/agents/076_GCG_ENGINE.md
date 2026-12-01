@@ -3805,8 +3805,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   - Maximal Ferocity, Supreme Symphony and Flamelord's Blessing read the card's row cost, as no
     condition reads a card's current cost.
   - Embrace of Winds: Skyward Sonnet with the talent swaps Stormzone for 115032, as official 4.0's
-    `Char_Skill_15032` does; it leaves Winds of Harmony after each own switch and as its last usage
-    goes. Trails Amidst the Forest Fog adds its Piercing to the opposing standby characters.
+    `Char_Skill_15032` does; it leaves Winds of Harmony after a switch whose cost it cut and as its
+    last usage goes. Trails Amidst the Forest Fog deals its own 1 Piercing to the opposing standby
+    characters (see the review fixes below).
   - Goldflame State burns and spends a usage only while its holder is active; Gluttonous Rex's
     "cannot be satiated" removes Satiated after each Food; Well Fed and Strong spends up to two
     stacks a hit.
@@ -3821,3 +3822,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
     Narwhal, Emperor of Fire and Iron, Lord of Eroded Primal Fire, Azhdaha, Experimental Field
     Generator and Eremite Floral Ring-Dancer with their talents, left for a later slice.
   In-game checks under GCG-81, not run.
+- [11-30-2026] GCG-81 slice 3 review fixes on `feat/gcg-engine-card-authoring-3`: `BeforeAction`
+  fires once per turn opening, so a Discover or defeat it caused no longer fires it again once
+  settled (Burst Scan discarded twice before). Winds of Harmony comes only from a switch whose cost
+  Stormzone cut: `DecreasedByThis` also reads the modifiers a player's switch used, which an effect
+  switch has none of. Turnfire counts a shield status on any own character, through the new
+  `Previous` target beside `Active` and `Next`. The Half-Tulpa heal and Heart of Oasis find their
+  character with the new `OwnCharacterWithSkill` target (Branching Flow 22064, Invokation of
+  Propagation 27024), so the NPC Hydro Tulpa (4210) and Guardians (4705, 4706) work too. Tests
+  added, each seen failing first. Left open: Trails Amidst the Forest Fog should raise the
+  Electro-Charged reaction's own Piercing by 1, but Piercing takes no revise, so it stays a separate
+  1 Piercing to the opposing standby characters: one more hit per character, and the wrong ones
+  when the reaction lands on a standby character. In-game: three new GCG-81 checks, not run.
