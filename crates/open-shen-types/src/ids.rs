@@ -96,6 +96,7 @@ impl ItemLimitType {
     pub const BIG_BOSS_MONSTER_DIE: Self = Self(35);
     pub const SMALL_ENV_ANIMAL_DIE: Self = Self(36);
     pub const MONSTER_EXCEL_DROP: Self = Self(37);
+    pub const REPEATABLE_QUEST_REWARD: Self = Self(38);
     pub const ENV_ANIMAL: Self = Self(39);
     pub const GATHER: Self = Self(40);
     pub const QUEST_ADD_ITEM: Self = Self(42);

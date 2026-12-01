@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
-use open_shen_resources::reward;
-use open_shen_types::MainQuestId;
+use open_shen_resources::{MainQuestRow, reward};
+use open_shen_types::{ItemLimitType, MainQuestId};
 use tracing::warn;
 
 use crate::state::QuestBook;
@@ -41,7 +41,7 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
         Ok(items) => {
             let reason = ActionReason {
                 quest_id: main.0,
-                ..ActionReason::new(ActionReasonType::QUEST_REWARD)
+                ..ActionReason::limited(ActionReasonType::QUEST_REWARD, item_limit(row))
             };
             if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
                 item::grant(world, player, &items, reason);
@@ -51,13 +51,24 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
     }
 }
 
+/// Official `getParentQuestItemLimitType` without its activity type, a column 7.2 mains lack.
+fn item_limit(row: &MainQuestRow) -> ItemLimitType {
+    if row.repeatable {
+        ItemLimitType::REPEATABLE_QUEST_REWARD
+    } else {
+        ItemLimitType::QUEST
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{ActionReasonType, ItemAddHintNotify};
-    use open_shen_types::ItemId;
+    use open_shen_resources::MainQuestRow;
+    use open_shen_types::{ItemId, ItemLimitType};
 
+    use super::item_limit;
     use crate::ops::QuestOp;
     use crate::testing::{Harness, MAIN, NEXT, QUEST, REWARD_MORA, kinds};
 
@@ -127,5 +138,20 @@ mod tests {
         harness.push(QuestOp::Finish { quest: NEXT });
 
         assert_eq!(mora(&harness), 0);
+    }
+
+    #[test]
+    fn a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one() {
+        let once = MainQuestRow::default();
+        let repeatable = MainQuestRow {
+            repeatable: true,
+            ..MainQuestRow::default()
+        };
+
+        assert_eq!(item_limit(&once), ItemLimitType::QUEST);
+        assert_eq!(
+            item_limit(&repeatable),
+            ItemLimitType::REPEATABLE_QUEST_REWARD
+        );
     }
 }
