@@ -532,7 +532,7 @@ message RoguelikeDetailBin {
   repeated uint32 equipped_runes = 3;
   // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
   bool is_content_closed = 4;
-  // Official `stage_map_`'s runtime and records, a stage without a run or a pass left out.
+  // Official `stage_map_`'s runtime and records: each stage ever entered, by ascending id.
   repeated RoguelikeStageBin stages = 5;
   // Official `shikigami_map_`: group id to its level.
   map<uint32, uint32> shikigami = 6;

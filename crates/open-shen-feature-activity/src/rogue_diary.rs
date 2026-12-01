@@ -1,4 +1,4 @@
-//! Official `RogueDiaryActivity` up to a play's progress: stages, records, the start and the detail.
+//! Official `RogueDiaryActivity` up to a play's progress: stages, records, the start, the detail.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::activity_info::Detail;

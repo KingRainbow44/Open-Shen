@@ -103,8 +103,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last nineteen are the game seam's: dungeon starts, plays, the arena, rewards, a photo.
-    const HANDLED: [&str; 55] = [
+    /// The last twenty are the game seam's: dungeon starts, plays, the arena, rewards, photo, rune.
+    const HANDLED: [&str; 56] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -160,6 +160,7 @@ mod tests {
         "ElectroherculesBattleSelectDifficultyReq",
         "StartArenaChallengeLevelReq",
         "StartBuoyantCombatGalleryReq",
+        "TriggerRoguelikeRuneReq",
     ];
 
     /// Names of the schema's messages that carry a command id.
