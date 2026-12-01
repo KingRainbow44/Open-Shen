@@ -135,6 +135,7 @@ pub use excel::bargain::BargainRow;
 pub use excel::bounce_conjuring::{
     BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
 };
+pub use excel::buoyant_combat::{BuoyantCombatLevelRow, BuoyantCombatRow, BuoyantCombatTables};
 pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
@@ -177,6 +178,9 @@ pub use excel::effigy::{
     EffigyV2SkillRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow,
     SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
     SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+};
+pub use excel::electrohercules::{
+    ElectroherculesLevelRow, ElectroherculesStageRow, ElectroherculesTables,
 };
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
@@ -324,6 +328,7 @@ pub use excel::reunion::{
     ReunionSignInRow, ReunionTables, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
+pub use excel::roguelike::{ActivityEntryRow, RogueStageRow, RoguelikeRuneRow, RoguelikeTables};
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
     RoleCombatScheduleRow,

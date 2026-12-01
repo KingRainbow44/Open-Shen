@@ -49,6 +49,12 @@ message ChessDetailBin
   field 6 daily_obtained_exp map<uint32,uint32> repeated
   field 7 coin uint32 implicit
   field 8 punish_over_time uint32 implicit
+message CoinCollectDetailBin
+  field 1 levels CoinCollectLevelBin repeated
+message CoinCollectLevelBin
+  field 1 level_id uint32 implicit
+  field 2 is_level_open bool implicit
+  field 3 last_choose_skill_no uint32 implicit
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit
@@ -85,6 +91,8 @@ message EchoShellDungeonBin
   field 2 taken_shells uint32 implicit
 message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
+message ElectroherculesDetailBin
+  field 1 open_stages uint32 repeated
 message ExhibitionBin
   field 1 id uint32 implicit
   field 2 replaceable uint32 implicit
@@ -261,6 +269,11 @@ message OpActivityRecordBin
   field 2 use_bonus_count uint32 implicit
   field 3 last_refresh_ms uint64 implicit
   field 4 bonus_drops uint32 implicit
+message RoguelikeDetailBin
+  field 1 open_stages uint32 repeated
+  field 2 runes uint32 repeated
+  field 3 equipped_runes uint32 repeated
+  field 4 is_content_closed bool implicit
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

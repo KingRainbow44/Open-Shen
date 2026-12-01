@@ -12,6 +12,8 @@ pub mod audit;
 mod avatar;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod bounce_conjuring;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod buoyant_combat;
 #[cfg(feature = "world-play")]
 mod char_amusement;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -28,6 +30,8 @@ mod dungeon;
 mod dungeon_entry;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod effigy_v2;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod electrohercules;
 mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
@@ -227,11 +231,13 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_play::PLUGIN.name) && r.has(open_shen_feature_activity::PLUGIN.name) {
         arena_challenge::register(r);
         bounce_conjuring::register(r);
+        buoyant_combat::register(r);
         char_amusement::register_activity(r);
         chess::register(r);
         coin_collect::register(r);
         crystal_link::register(r);
         effigy_v2::register(r);
+        electrohercules::register(r);
         fleur_fair::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);

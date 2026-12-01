@@ -6,12 +6,14 @@ use serde::{Deserialize, Deserializer};
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::bounce_conjuring::BounceConjuringTables;
+use crate::excel::buoyant_combat::BuoyantCombatTables;
 use crate::excel::char_amusement::CharAmusementTables;
 use crate::excel::chess::ChessTables;
 use crate::excel::crystal_link::CrystalLinkTables;
 use crate::excel::delivery::DeliveryTables;
 use crate::excel::echo_shell::EchoShellTables;
 use crate::excel::effigy::{EffigyTables, SlabTables};
+use crate::excel::electrohercules::ElectroherculesTables;
 use crate::excel::fleur_fair::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
     check_fleur_fair_dungeons,
@@ -31,6 +33,7 @@ use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::reunion::ReunionTables;
+use crate::excel::roguelike::RoguelikeTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::spice::SpiceTables;
 use crate::excel::treasure_map::TreasureMapTables;
@@ -1393,6 +1396,9 @@ pub struct ActivityTables {
     pub fungus: FungusTables,
     pub gacha_activity: GachaActivityTables,
     pub gear: GearTables,
+    pub buoyant_combat: BuoyantCombatTables,
+    pub electrohercules: ElectroherculesTables,
+    pub roguelike: RoguelikeTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
@@ -1508,6 +1514,9 @@ impl ActivityTables {
             fungus: FungusTables::load(pack, &mut errors),
             gacha_activity: GachaActivityTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
+            buoyant_combat: BuoyantCombatTables::load(pack, &mut errors),
+            electrohercules: ElectroherculesTables::load(pack, &mut errors),
+            roguelike: RoguelikeTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
@@ -1599,6 +1608,9 @@ impl ActivityTables {
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gacha_activity.row_counts());
         counts.extend(self.gear.row_counts());
+        counts.extend(self.buoyant_combat.row_counts());
+        counts.extend(self.electrohercules.row_counts());
+        counts.extend(self.roguelike.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());

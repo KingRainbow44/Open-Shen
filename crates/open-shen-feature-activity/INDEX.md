@@ -61,6 +61,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
   `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
+- `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity` without
+  its gallery's settle): `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
+  `StartBuoyantCombatGalleryReq` and settle stop, the detail of each day's level and start.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,
   bad payloads or bad conditions are dropped with a warning, overlaps keep the later entry, an
@@ -97,8 +100,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers;
   chess coins (item 130) kept as the activity coin, `deal_punish` (the preview's `punishTime`)
   and `check_match_dungeon` (9187 inside the punish window).
-- `src/coin_collect.rs`: `chosen_skill`, official `CoinCollectActivity`'s skill choice for a
-  level of the player's opening coin collect: the level's first skill (no 7.2 request changes it).
+- `src/coin_collect.rs`: The `COIN_COLLECT` kind (official `CoinCollectActivity`): each level's
+  open flag and skill choice in `CoinCollectDetailBin`, the level open exec and its login catch-up,
+  `check_choose` and `choose_skill` for the seam's `CoinCollectChooseSkillReq`, `chosen_skill` and
+  the detail.
 - `src/cond.rs`: `CondCtx`, `eval_item` (official base cond types, `GROUP_BUNDLE_FINISHED` over
   069's finished set, `FINISH_REGION_SEARCH` and its `_LOGIC` twin over 069's plays, and the
   post-3.4 ones matched by
@@ -116,6 +121,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   hunting stage opens, the Irodori master level opens, the common content close, the region search opens and closes, and the
   notify mail once per schedule with the schedule's end); the
   login replays the met conds' dynamic groups. Other types are logged once and not run.
+  `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
   schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
   execs or else the row's `openDay` (079) at start, login and daily refresh, the login's recall of
@@ -157,6 +163,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
+- `src/electrohercules.rs`: The `ELECTROHERCULES_BATTLE` kind (official
+  `ElectroherculesBattleActivity` without its settle): open stages in `ElectroherculesDetailBin`,
+  the stage open exec and its login catch-up, `check_stage` and `level_gallery` for the seam's
+  difficulty pick, the detail.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.
@@ -405,6 +415,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
   pages and their plot talks are a static list.
+- `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity` without
+  its dungeon runtime): open stages, unlocked and equipped runes and its own content close flag
+  in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content close
+  execs and their login catch-up, `EquipRoguelikeRuneReq`, the detail.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
@@ -441,7 +455,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
-  are the game seam's, the crystal link entry stubbed too for builds without world-play.
+  are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
+  3.4 arena start and buoyant combat start are stubbed too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each

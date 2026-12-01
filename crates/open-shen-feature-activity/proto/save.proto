@@ -504,6 +504,36 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
+// `ActivityRecordBin.detail` of a coin collect: official `CoinCollectScheduleBin` but its bests.
+message CoinCollectDetailBin {
+  // Ascending level id; a level neither opened nor chosen for is absent.
+  repeated CoinCollectLevelBin levels = 1;
+}
+
+message CoinCollectLevelBin {
+  uint32 level_id = 1;
+  bool is_level_open = 2;
+  uint32 last_choose_skill_no = 3;
+}
+
+// `ActivityRecordBin.detail` of an electrohercules battle: its open stages.
+message ElectroherculesDetailBin {
+  // Ascending stage id, each once.
+  repeated uint32 open_stages = 1;
+}
+
+// `ActivityRecordBin.detail` of a roguelike dungeon: official `RoguelikeDungeonScheduleBin`'s part.
+message RoguelikeDetailBin {
+  // Ascending stage id, each once.
+  repeated uint32 open_stages = 1;
+  // Ascending unlocked rune id, each once.
+  repeated uint32 runes = 2;
+  // In the request's order.
+  repeated uint32 equipped_runes = 3;
+  // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
+  bool is_content_closed = 4;
+}
+
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
 message MistTrialDetailBin {
   // Level row id to its record.

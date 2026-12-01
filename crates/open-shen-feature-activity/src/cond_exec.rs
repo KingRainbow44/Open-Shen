@@ -15,6 +15,8 @@ use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, Sce
 use tracing::{debug, warn};
 
 use crate::MAIN_WORLD_SCENE;
+use crate::coin_collect;
+use crate::electrohercules;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gacha_activity;
@@ -27,6 +29,7 @@ use crate::irodori;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::region_search;
+use crate::roguelike;
 use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::spice;
@@ -77,6 +80,12 @@ pub(crate) enum CondAction {
     OpenIrodoriMasterStages(Vec<u32>),
     /// `ActivitySpiceStageDataExcelConfigData` ids.
     OpenSpiceStages(Vec<u32>),
+    /// A `CoinCollectExcelConfigData` id.
+    OpenCoinCollectLevel(u32),
+    /// An `ElectroherculesBattleStageExcelConfigData` id.
+    OpenElectroherculesStage(u32),
+    /// A `RogueStageExcelConfigData` id.
+    OpenRoguelikeStage(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -167,7 +176,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent
-        | Action::OpenIrodoriChessStage => CondAction::Kind(action),
+        | Action::OpenIrodoriChessStage
+        | Action::CloseRoguelikeDungeonContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
@@ -196,6 +206,11 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::VintageShopUnlockHelpModule => CondAction::Vintage(VintageExec::UnlockHelpModule),
         Action::VintageShopRefreshHelpCd => CondAction::Vintage(VintageExec::RefreshHelpCd),
+        Action::OpenCoinCollectLevel => CondAction::OpenCoinCollectLevel(nth(params, 0)?),
+        Action::ElectroherculesBattleOpenLevel => {
+            CondAction::OpenElectroherculesStage(nth(params, 0)?)
+        }
+        Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::CommonCloseContent
         | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
@@ -205,6 +220,22 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
     };
 
     Ok(parsed)
+}
+
+/// The readable execs of `activity`'s met conds, for a kind catching up on execs it once skipped.
+pub(crate) fn met_actions(world: &World, player: Entity, activity: ActivityId) -> Vec<CondAction> {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return Vec::new();
+    };
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let rows = record.conds_in(CondState::Met).into_iter();
+    let rows = rows.filter_map(|cond| conds.get(cond));
+
+    let execs = rows.flat_map(|row| &row.meet_exec);
+    execs.filter_map(|exec| parse(exec).ok()).collect()
 }
 
 impl CondAction {
@@ -406,6 +437,15 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             irodori::open_master_levels(world, player, activity, &levels)
         }
         CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
+        CondAction::OpenCoinCollectLevel(level) => {
+            coin_collect::open_level(world, player, activity, level)
+        }
+        CondAction::OpenElectroherculesStage(stage) => {
+            electrohercules::open_stage(world, player, activity, stage)
+        }
+        CondAction::OpenRoguelikeStage(stage) => {
+            roguelike::open_stage(world, player, activity, stage)
+        }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
@@ -689,6 +729,22 @@ mod tests {
             (
                 exec(Action::CloseVintageContent, &[]),
                 CondAction::Vintage(VintageExec::CloseContent),
+            ),
+            (
+                exec(Action::OpenCoinCollectLevel, &["2"]),
+                CondAction::OpenCoinCollectLevel(2),
+            ),
+            (
+                exec(Action::ElectroherculesBattleOpenLevel, &["3"]),
+                CondAction::OpenElectroherculesStage(3),
+            ),
+            (
+                exec(Action::OpenRoguelikeDungeonStage, &["2"]),
+                CondAction::OpenRoguelikeStage(2),
+            ),
+            (
+                exec(Action::CloseRoguelikeDungeonContent, &[]),
+                CondAction::Kind(Action::CloseRoguelikeDungeonContent),
             ),
             (
                 exec(Action::CommonCloseContent, &[]),

@@ -59,6 +59,10 @@ pub enum NewActivityActionType {
     OpenGachaStage,
     CommonCloseContent,
     OpenCrystalLinkLevel,
+    OpenCoinCollectLevel,
+    ElectroherculesBattleOpenLevel,
+    OpenRoguelikeDungeonStage,
+    CloseRoguelikeDungeonContent,
     OpenIrodoriChessStage,
     OpenIrodoriMasterStage,
     OpenRegionSearch,
@@ -145,6 +149,14 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE" => Self::OpenGachaStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
+            "NEW_ACTIVITY_ACTION_OPEN_COIN_COLLECT_LEVEL" => Self::OpenCoinCollectLevel,
+            "NEW_ACTIVITY_ACTION_ELECTROHERCULES_BATTLE_OPEN_LEVEL" => {
+                Self::ElectroherculesBattleOpenLevel
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_ROGUELIKE_DUNGEON_STAGE" => Self::OpenRoguelikeDungeonStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT" => {
+                Self::CloseRoguelikeDungeonContent
+            }
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
             "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
@@ -345,6 +357,22 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL"),
             Some(NewActivityActionType::OpenCrystalLinkLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_COIN_COLLECT_LEVEL"),
+            Some(NewActivityActionType::OpenCoinCollectLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_ELECTROHERCULES_BATTLE_OPEN_LEVEL"),
+            Some(NewActivityActionType::ElectroherculesBattleOpenLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_ROGUELIKE_DUNGEON_STAGE"),
+            Some(NewActivityActionType::OpenRoguelikeDungeonStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_ROGUELIKE_DUNGEON_CONTENT"),
+            Some(NewActivityActionType::CloseRoguelikeDungeonContent)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE"),

@@ -210,6 +210,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/bounce_conjuring.rs`: 062's `BounceConjuringTables` (chapter rows with their gallery,
   `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.
+- `excel/buoyant_combat.rs`: 062's `BuoyantCombatTables` (activity rows with their level list,
+  level rows with day and gallery), `levels_of` by day and `level_of_gallery`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
 - `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext`, schedule with
@@ -264,6 +266,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `buff_cost`),
   with official's difficulty, level and camp lookups; `ChallengeDifficulty` (3.4 codes from either prefix),
   `EffigyConditionType`, `SlabConditionType`.
+- `excel/electrohercules.rs`: 062's `ElectroherculesTables` (stage rows with their levels, level
+  rows with gallery and difficulty) and `level_of` a stage and difficulty.
 - `excel/exploration.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code and table name,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
@@ -485,6 +489,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
+- `excel/roguelike.rs`: 062's `RoguelikeTables` (rogue stage, roguelike rune and activity entry
+  rows), `default_runes` and `content_days`.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
   difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
   `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and

@@ -192,9 +192,10 @@ triggers = {
     { config_id = 17, name = "play_stage", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_STAGE_CHANGE, source = "", action = "action_play", trigger_count = 0 },
     { config_id = 18, name = "play_result", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_RESULT, source = "", action = "action_play", trigger_count = 0 },
     { config_id = 19, name = "play_interrupt", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_INTERRUPT, source = "", action = "action_play", trigger_count = 0 },
+    { config_id = 20, name = "difficulty", event = EventType.EVENT_SELECT_DIFFICULTY, source = "", action = "action_record", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "play_state", "play_stage", "play_result", "play_interrupt" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "difficulty", "play_state", "play_stage", "play_result", "play_interrupt" }, rand_weight = 100 } }
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
 end

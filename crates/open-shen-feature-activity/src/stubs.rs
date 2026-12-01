@@ -14,17 +14,7 @@ use open_shen_proto::game::{
     ChannelerSlabSaveAssistInfoRsp, CoinCollectChooseSkillReq, CoinCollectChooseSkillRsp,
     CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp, EffigyChallengeV2ChooseSkillReq,
     EffigyChallengeV2ChooseSkillRsp, ElectroherculesBattleSelectDifficultyReq,
-    ElectroherculesBattleSelectDifficultyRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
-    FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
-    FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
-    LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq,
-    RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp,
-    SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq,
-    SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp,
-    SelectEffigyChallengeConditionReq, SelectEffigyChallengeConditionRsp,
-    StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq,
-    StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq, StartRogueDiaryPlayRsp,
-    SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
+    ElectroherculesBattleSelectDifficultyRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp, LanternRiteDoFireworksReformReq, LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq, SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq, StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
     TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
     UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq,
     UpgradeRoguelikeShikigamiRsp,
@@ -62,12 +52,13 @@ activity_stubs! {
     ChannelerSlabLoopDungeonSelectConditionReq => ChannelerSlabLoopDungeonSelectConditionRsp,
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq => ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannelerSlabSaveAssistInfoReq => ChannelerSlabSaveAssistInfoRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     CoinCollectChooseSkillReq => CoinCollectChooseSkillRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
-    EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
@@ -78,7 +69,9 @@ activity_stubs! {
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
     SelectAsterMidDifficultyReq => SelectAsterMidDifficultyRsp,
     SelectEffigyChallengeConditionReq => SelectEffigyChallengeConditionRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     StartArenaChallengeLevelReq => StartArenaChallengeLevelRsp,
+    // The game seam answers it only with world-play; this covers the builds without.
     StartBuoyantCombatGalleryReq => StartBuoyantCombatGalleryRsp,
     StartRogueDiaryPlayReq => StartRogueDiaryPlayRsp,
     SumoSwitchTeamReq => SumoSwitchTeamRsp,
@@ -103,8 +96,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last fifteen are the game seam's: dungeon starts, a play, the arena, rewards, a photo.
-    const HANDLED: [&str; 48] = [
+    /// The last nineteen are the game seam's: dungeon starts, plays, the arena, rewards, a photo.
+    const HANDLED: [&str; 53] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -119,6 +112,7 @@ mod tests {
         "ChannellerSlabTakeoffBuffReq",
         "ChannellerSlabWearBuffReq",
         "EchoShellTakeRewardReq",
+        "EquipRoguelikeRuneReq",
         "ExpeditionRecallReq",
         "ExpeditionStartReq",
         "ExpeditionTakeRewardReq",
@@ -153,6 +147,10 @@ mod tests {
         "LeyLineChallengeTakeReliquaryRewardReq",
         "CrystalLinkEnterDungeonReq",
         "GravenInnocencePhotoFinishReq",
+        "CoinCollectChooseSkillReq",
+        "ElectroherculesBattleSelectDifficultyReq",
+        "StartArenaChallengeLevelReq",
+        "StartBuoyantCombatGalleryReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

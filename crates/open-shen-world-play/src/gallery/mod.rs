@@ -264,6 +264,41 @@ pub fn start_for(
         .galleries
         .get(id.0)
         .ok_or(PlayError::UnknownGallery(id))?;
+    if let Some(gallery) = prepared(world, scene, id) {
+        start_prepared(world, gallery, row)?;
+        return Ok(gallery);
+    }
+
+    let owner = check_world_init(world, scene, row, &players)?;
+    launch(world, scene, row, owner, players)
+}
+
+/// Official `initGallery` alone: the gallery waits for a `start_for` and holds no player.
+pub fn prepare_for(
+    world: &mut World,
+    scene: Entity,
+    id: GalleryId,
+    players: Vec<Uid>,
+) -> Result<Entity, PlayError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .dungeon()
+        .galleries
+        .get(id.0)
+        .ok_or(PlayError::UnknownGallery(id))?;
+
+    let owner = check_world_init(world, scene, row, &players)?;
+    spawn(world, scene, row, owner, players)
+}
+
+/// Official `initGallery`'s checks outside a home; the scene's owner owns the gallery.
+fn check_world_init(
+    world: &World,
+    scene: Entity,
+    row: &GalleryRow,
+    players: &[Uid],
+) -> Result<Uid, PlayError> {
+    let id = GalleryId(row.id);
     let refused = PlayError::GalleryRefused {
         id,
         code: Retcode::FAIL,
@@ -284,7 +319,33 @@ pub fn start_for(
         return Err(refused);
     }
 
-    launch(world, scene, row, root.owner, players)
+    Ok(root.owner)
+}
+
+fn prepared(world: &World, scene: Entity, id: GalleryId) -> Option<Entity> {
+    let gallery = find(world, scene, id)?;
+    let held = world.get::<Gallery>(gallery)?;
+
+    (held.stage == GalleryStage::Init).then_some(gallery)
+}
+
+/// A refused start leaves the gallery prepared, as official `startGallery`.
+fn start_prepared(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), PlayError> {
+    let held = world
+        .get::<Gallery>(gallery)
+        .expect("prepared looked it up");
+    let (scene, players) = (held.scene, held.players.clone());
+    if players
+        .iter()
+        .any(|uid| in_running_gallery(world, scene, *uid))
+    {
+        return Err(PlayError::GalleryRefused {
+            id: GalleryId(row.id),
+            code: Retcode::FAIL,
+        });
+    }
+
+    begin(world, gallery, row)
 }
 
 /// Official `StartHomeGallery`: refused while any gallery of the home scene runs.
@@ -336,8 +397,25 @@ const fn is_home(kind: SceneKind) -> bool {
     matches!(kind, SceneKind::HomeWorld | SceneKind::HomeRoom)
 }
 
-/// Spawns the gallery, runs the kind's `init` and `can_start`, then prepares or starts it.
+/// `spawn`, then `begin`; a refused start takes the gallery away again.
 fn launch(
+    world: &mut World,
+    scene: Entity,
+    row: &GalleryRow,
+    owner: Uid,
+    players: Vec<Uid>,
+) -> Result<Entity, PlayError> {
+    let gallery = spawn(world, scene, row, owner, players)?;
+    if let Err(error) = begin(world, gallery, row) {
+        remove(world, gallery);
+        return Err(error);
+    }
+
+    Ok(gallery)
+}
+
+/// Official `BaseGallery::init`: spawns the gallery, registers its groups, runs the kind's `init`.
+fn spawn(
     world: &mut World,
     scene: Entity,
     row: &GalleryRow,
@@ -384,11 +462,22 @@ fn launch(
         remove(world, gallery);
         return Err(refused(code));
     }
-    if let Some(can_start) = def.and_then(|def| def.can_start)
+
+    Ok(gallery)
+}
+
+/// Official `BaseGallery::start`: the kind's `can_start`, then the prepare or the start.
+fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), PlayError> {
+    let refused = PlayError::GalleryRefused {
+        id: GalleryId(row.id),
+        code: Retcode::FAIL,
+    };
+    let kind = GalleryKind::from_name(&row.gallery_type);
+    let can_start = kinds::def_of(world, kind).and_then(|def| def.can_start);
+    if let Some(can_start) = can_start
         && !can_start(world, gallery)
     {
-        remove(world, gallery);
-        return Err(refused(Retcode::FAIL));
+        return Err(refused);
     }
 
     let alone = world.resource::<WorldState>().mode == WorldMode::Single;
@@ -396,13 +485,12 @@ fn launch(
         do_start(world, gallery);
     } else if row.single_prepare_secs == 0 {
         // Official `preStart` refuses a zero prepare time, so the start fails.
-        remove(world, gallery);
-        return Err(refused(Retcode::FAIL));
+        return Err(refused);
     } else {
         pre_start(world, gallery, row.single_prepare_secs);
     }
 
-    Ok(gallery)
+    Ok(())
 }
 
 /// Idempotent; `interrupt` is `EVENT_GALLERY_STOP`'s `param2`, picked per caller as official.
@@ -1237,6 +1325,72 @@ mod tests {
         let other = start(&mut harness.world, scene, PREPARED).unwrap_err();
 
         assert_eq!(other.retcode(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_prepared_gallery_tells_no_one_and_holds_no_player() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.sequence();
+        let scene = harness.scene();
+
+        let gallery = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        let again = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap_err();
+        let other = start(&mut harness.world, scene, PREPARED);
+        harness.settle();
+
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert_eq!(held.stage, GalleryStage::Init);
+        assert_eq!(again.retcode(), Retcode::FAIL);
+        assert!(other.is_ok());
+        assert!(harness.sent::<GalleryStartNotify>().is_empty());
+        let lines = harness.sequence();
+        assert!(lines.iter().all(|line| !line.starts_with("9 70 1001")));
+    }
+
+    #[test]
+    fn a_start_runs_the_prepared_gallery_after_the_events_raised_on_it() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.sequence();
+        let scene = harness.scene();
+        let gallery = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        let evt = ScriptEvent {
+            param1: 1001,
+            param2: 2,
+            ..ScriptEvent::default()
+        };
+        raise_on_control_group(
+            &mut harness.world,
+            gallery,
+            EventType::SelectDifficulty,
+            evt,
+        );
+        harness.settle();
+
+        let started = start(&mut harness.world, scene, TIMED).unwrap();
+        harness.settle();
+
+        assert_eq!(started, gallery);
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert!(matches!(held.stage, GalleryStage::Started { .. }));
+        assert_eq!(held.players, [OWNER]);
+        assert_eq!(harness.sent::<GalleryStartNotify>().len(), 1);
+        assert_eq!(harness.sequence(), ["9 48 1001 2", "9 70 1001 0"]);
+    }
+
+    #[test]
+    fn a_prepared_gallery_whose_player_plays_another_stays_prepared() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+        let gallery = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
+        start(&mut harness.world, scene, PREPARED).unwrap();
+
+        let refused = start(&mut harness.world, scene, TIMED).unwrap_err();
+
+        assert_eq!(refused.retcode(), Retcode::FAIL);
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert_eq!(held.stage, GalleryStage::Init);
     }
 
     #[test]

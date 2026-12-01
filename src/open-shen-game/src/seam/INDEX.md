@@ -62,7 +62,8 @@ and info hooks, and the moderation callout.
   and `FAIL` for a gallery with no row)
   and `EnterArenaChallengeLevelReq` (the same, then the group gadget at the schedule's preview
   centre, world-play's `start_for` and `EVENT_SELECT_DIFFICULTY` on the gallery's control group,
-  else on the gadget's own group);
+  else on the gadget's own group); the 3.4 `StartArenaChallengeLevelReq`, the same start on the
+  group gadget its `gadget_entity_id` names;
   the player's arena gallery stopped on its level's `ChallengeFinished`, the arena's settle and an
   opening arena's login.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
@@ -93,6 +94,10 @@ and info hooks, and the moderation callout.
 - `bounce_conjuring.rs`: With world-play and feature-activity, a bounce conjuring
   `GallerySettled` for a player still in the gallery's scene: 062's `report_score`, then
   `gallery_settled` with each player's settle info.
+- `buoyant_combat.rs`: With world-play and feature-activity, `StartBuoyantCombatGalleryReq`
+  (official `startBuoyantCombatGallery`: 062's checks, the own big world, the level count, the
+  gallery for the player; the ids echoed whenever the activity is opening) and the activity
+  settle's stop of its level galleries.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -114,7 +119,8 @@ and info hooks, and the moderation callout.
   `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
   re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
 - `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
-  `coin_collect::chosen_skill` for the player.
+  `coin_collect::chosen_skill` for the player; `CoinCollectChooseSkillReq` with the player's place
+  (no scene, in a running coin collect gallery, free).
 - `craft.rs`: With feature-craft and player-quest, `RecipeUnlocked` as a quest trigger and the
   learned recipe `WorldReads`. world-ability's `AbilityCookRequested` is not routed: the cook
   request answers Escoffier's dish alone, with `FAIL` until its 7.2 rule is recovered.
@@ -183,6 +189,10 @@ and info hooks, and the moderation callout.
   `despawning` hook, since the room is gone before `LeftScene` runs) or the room stops; the four
   score keys and the info oneof (start time on the highest difficulty only); a `LuaSuccess` stop
   calls 062's `effigy_v2::room_finished` for each gallery player in the room.
+- `electrohercules.rs`: With world-play and feature-activity,
+  `ElectroherculesBattleSelectDifficultyReq` (official `selectGalleryDifficulty`): 062's stage
+  check, the own big world, the level's gallery prepared (world-play's `prepare_for`) and
+  `EVENT_SELECT_DIFFICULTY` raised on it; the control group's Lua starts it.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
