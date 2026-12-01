@@ -302,7 +302,9 @@ and info hooks, and the moderation callout.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
   opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
   062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's
-  `GcgPveHooks` filled to resend the opening record's info before the settle.
+  `GcgPveHooks` filled to resend the opening record's info before the settle and, as
+  `opening_schedule`, to name the opening Endless Swarm or puzzle record's schedule for a stage
+  start.
 - `graven_innocence.rs`: With feature-activity, `GravenInnocencePhotoFinishReq` (no 7.2 command
   id): the player's current scene handed to 062's `finish_photo`.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
