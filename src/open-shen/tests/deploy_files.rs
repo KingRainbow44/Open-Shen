@@ -22,6 +22,9 @@ const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerign
 const NATS_CONF: &str = include_str!("../../../resources/nats.conf");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
 const DISPATCH_ROUTER: &str = include_str!("../../open-shen-dispatch/src/http.rs");
+const DEV_KEYS: &str = include_str!("../../../resources/dev-keys-override.yml");
+const DEPLOY_KEYS: &str = include_str!("../../../resources/deploy-keys-override.yml");
+const REGION_KEYS: &str = include_str!("../../../resources/region-keys-override.yml");
 
 /// Each compose file with the config its servers mount.
 const COMPOSE_FILES: [(&str, &str, &str); 4] = [
@@ -46,6 +49,22 @@ const GLOBAL_FILES: [(&str, &str); 2] = [
     ("resources/dev-compose.yml", DEV_COMPOSE),
     ("resources/deploy-compose.yml", DEPLOY_COMPOSE),
 ];
+/// Each keys override with the compose file it is added to.
+const KEYS_OVERRIDES: [(&str, &str, &str); 3] = [
+    ("resources/dev-keys-override.yml", DEV_KEYS, DEV_COMPOSE),
+    (
+        "resources/deploy-keys-override.yml",
+        DEPLOY_KEYS,
+        DEPLOY_COMPOSE,
+    ),
+    (
+        "resources/region-keys-override.yml",
+        REGION_KEYS,
+        REGION_COMPOSE,
+    ),
+];
+/// The binaries that load the key set from `[crypto] keys_dir`.
+const KEY_READERS: [&str; 3] = ["open-shen-sdk", "open-shen-dispatch", "open-shen-gate"];
 const CLI_ENTRYPOINT: &str = "entrypoint: [\"open-shen-cli\"]";
 const REGIONAL_BINARIES: [&str; 5] = [
     "open-shen-node",
@@ -93,7 +112,15 @@ fn admin_tls_dir<'a>(name: &str, admin: &'a str) -> &'a str {
 
 /// Each service under `services:` as the lines below its name, read without a YAML parser.
 fn services(compose: &str) -> Vec<String> {
-    let mut blocks = Vec::new();
+    named_services(compose)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
+}
+
+/// Each service under `services:` as its name and the lines below it.
+fn named_services(compose: &str) -> Vec<(&str, String)> {
+    let mut blocks: Vec<(&str, String)> = Vec::new();
     let (mut in_services, mut service_indent) = (false, None);
     for line in compose.lines() {
         let indent = line.len() - line.trim_start().len();
@@ -103,8 +130,9 @@ fn services(compose: &str) -> Vec<String> {
         if indent == 0 {
             in_services = line == "services:";
         } else if in_services && *service_indent.get_or_insert(indent) == indent {
-            blocks.push(String::new());
-        } else if in_services && let Some(block) = blocks.last_mut() {
+            let name = line.trim().split(':').next().unwrap_or_default();
+            blocks.push((name, String::new()));
+        } else if in_services && let Some((_, block)) = blocks.last_mut() {
             block.push_str(line);
             block.push('\n');
         }
@@ -274,6 +302,35 @@ fn admin_and_cli_share_the_admin_tls_volume() {
             Some(ca.as_str()),
             "{name}"
         );
+    }
+}
+
+#[test]
+fn each_keys_override_mounts_the_keys_in_every_key_reader_of_its_stack() {
+    for (name, overrides, compose) in KEYS_OVERRIDES {
+        let runs_a_reader = |block: &String| {
+            let command = |binary| format!("command: [\"{binary}\"]");
+            KEY_READERS
+                .iter()
+                .any(|binary| block.lines().any(|line| line.trim() == command(binary)))
+        };
+        let readers: Vec<&str> = named_services(compose)
+            .into_iter()
+            .filter(|(_, block)| runs_a_reader(block))
+            .map(|(service, _)| service)
+            .collect();
+        let mounted: Vec<&str> = named_services(overrides)
+            .into_iter()
+            .map(|(service, _)| service)
+            .collect();
+
+        assert_eq!(mounted, readers, "{name}");
+        assert!(
+            overrides.contains(":/keys:ro\n"),
+            "{name}: no read-only /keys mount"
+        );
+        let keys_dir = setting(overrides, "OPEN_SHEN__CRYPTO__KEYS_DIR");
+        assert_eq!(keys_dir, Some("/keys"), "{name}");
     }
 }
 

@@ -58,10 +58,15 @@ fn detail(world: &World, player: Entity, _: ActivityId) -> Option<Detail> {
     }))
 }
 
-/// The 7.2 message's fields are not mapped yet, so the block goes out empty.
-fn auto_battle_card_detail(_: &World, _: Entity, _: ActivityId) -> Option<Detail> {
-    let empty = GCGAutoBattleCardDetailInfo::default();
-    Some(Detail::GcgAutoBattleCardDetailInfo(empty))
+fn auto_battle_card_detail(world: &World, player: Entity, _: ActivityId) -> Option<Detail> {
+    let open = open_mode_schedule(world, player, NewActivityType::GcgAutoBattleCard).is_some();
+
+    Some(Detail::GcgAutoBattleCardDetailInfo(
+        GCGAutoBattleCardDetailInfo {
+            is_mode_open: open,
+            ..GCGAutoBattleCardDetailInfo::default()
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -112,6 +117,15 @@ mod tests {
         let info = activity_info(&harness.world, harness.player, ActivityId(GCG_FESTIVAL))?;
         match info.detail? {
             Detail::GcgFestivalInfo(festival) => Some(festival.is_gcg_festival_mode_open),
+            _ => None,
+        }
+    }
+
+    fn artistry_open(harness: &Harness) -> Option<bool> {
+        let activity = ActivityId(GCG_AUTO_BATTLE_CARD);
+        let info = activity_info(&harness.world, harness.player, activity)?;
+        match info.detail? {
+            Detail::GcgAutoBattleCardDetailInfo(artistry) => Some(artistry.is_mode_open),
             _ => None,
         }
     }
@@ -167,18 +181,15 @@ mod tests {
     }
 
     #[test]
-    fn automatic_artistry_s_record_sends_its_detail_empty() {
+    fn automatic_artistry_s_mode_stays_closed_until_its_open_day() {
         let pack = festival_pack(2, GcgFestivalMode::Abc);
-        let harness = Harness::open_in(GCG_AUTO_BATTLE_CARD, pack);
+        let mut harness = Harness::open_in(GCG_AUTO_BATTLE_CARD, pack);
 
-        let activity = ActivityId(GCG_AUTO_BATTLE_CARD);
-        let info = activity_info(&harness.world, harness.player, activity).unwrap();
+        let before = artistry_open(&harness);
+        harness.advance_to(UnixMillis(BEGIN.0 + DAY_MS));
 
-        let empty = GCGAutoBattleCardDetailInfo::default();
-        assert_eq!(
-            info.detail,
-            Some(Detail::GcgAutoBattleCardDetailInfo(empty))
-        );
+        assert_eq!(before, Some(false));
+        assert_eq!(artistry_open(&harness), Some(true));
     }
 
     #[test]

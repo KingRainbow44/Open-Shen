@@ -439,6 +439,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     pack.set_scene(crate::scene_progress::tests::scene_tables());
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
     pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
+    pack.set_monster(crate::scene_progress::tests::monster_tables());
     pack.set_quest(QuestTables::default());
     let forge = ForgeRow {
         id: KNOWN_FORGE,

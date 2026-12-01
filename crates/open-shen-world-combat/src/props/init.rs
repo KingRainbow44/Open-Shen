@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    CombatProperty, MonsterMultiPlayerRow, MonsterRow, ResourcePack, monster_base_props,
+    CombatProperty, EntityMultiPlayerRow, MonsterRow, ResourcePack, monster_base_props,
 };
 use open_shen_types::{FightProp, LifeState};
 use tracing::warn;
@@ -28,7 +28,7 @@ pub struct MpScale {
     pub players: u8,
 }
 
-/// On a monster whose row names a `MonsterMultiPlayerExcelConfigData` row.
+/// On a monster whose row names an `EntityMultiPlayerExcelConfigData` row.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonsterMpProp(pub u32);
 
@@ -204,8 +204,8 @@ pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale) {
     send_diff(world, monster, PropDiff(changed));
 }
 
-/// `PropValue[players - 2]` per prop; none alone, and none past a row too short, as official.
-fn mp_percents(row: &MonsterMultiPlayerRow, players: u8) -> Vec<(FightProp, f32)> {
+/// `propValueVec[players - 2]` per prop; none alone, and none past a row too short, as official.
+fn mp_percents(row: &EntityMultiPlayerRow, players: u8) -> Vec<(FightProp, f32)> {
     let players = usize::from(players);
     if players <= 1 {
         return Vec::new();
@@ -291,11 +291,22 @@ mod tests {
     const ROWLESS: MonsterId = MonsterId(21010102);
     const LOCKED: MonsterId = MonsterId(21010103);
     const LOCKED_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Locked.json";
+    const CENTAUR: MonsterId = MonsterId(26140105);
+    const CENTAUR_MP: u32 = 106;
 
     fn locked() -> MonsterRow {
         MonsterRow {
             id: LOCKED,
             combat_config_hash: PathHash(9),
+            ..hili()
+        }
+    }
+
+    /// Hilichurl's stats under an mp row in 101-109, only in `EntityMultiPlayerExcelConfigData`.
+    fn centaur() -> MonsterRow {
+        MonsterRow {
+            id: CENTAUR,
+            mp_prop_id: CENTAUR_MP,
             ..hili()
         }
     }
@@ -347,7 +358,21 @@ mod tests {
         ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap()
     }
 
-    /// Hilichurl's 7.2 row and curves at 1 and 90, the 7.2 mp row 1, world levels 1 and 8.
+    fn mp_row(id: u32, hp: [f32; 3], attack: [f32; 3]) -> EntityMultiPlayerRow {
+        let percent = |prop_type, values: [f32; 3]| MultiPlayerProp {
+            prop_type,
+            prop_value: values.to_vec(),
+        };
+        EntityMultiPlayerRow {
+            id,
+            prop_per: vec![
+                percent(FightProp::HpMpPercent, hp),
+                percent(FightProp::AttackMpPercent, attack),
+            ],
+        }
+    }
+
+    /// Hilichurl's 7.2 row and curves at 1 and 90, mp rows 1 (3.4) and 106, world levels 1 and 8.
     fn pack(formula: [&str; 3]) -> ResourcePack {
         let mut pack = ResourcePack::for_tests("7.2.0");
         let rowless = MonsterRow {
@@ -355,27 +380,19 @@ mod tests {
             mp_prop_id: 0,
             ..hili()
         };
-        let mp = MonsterMultiPlayerRow {
-            id: 1,
-            prop_per: vec![
-                MultiPlayerProp {
-                    prop_type: FightProp::HpMpPercent,
-                    prop_value: vec![0.5, 1.0, 1.5],
-                },
-                MultiPlayerProp {
-                    prop_type: FightProp::AttackMpPercent,
-                    prop_value: vec![0.1, 0.25, 0.4],
-                },
-            ],
-        };
+        let mp_rows = vec![
+            mp_row(1, [0.5, 1.0, 1.5], [0.1, 0.25, 0.4]),
+            mp_row(CENTAUR_MP, [0.7, 1.35, 1.95], [0.15, 0.3, 0.45]),
+        ];
         pack.set_monster(MonsterTables {
-            monsters: Table::from_rows("monsters", vec![hili(), rowless, locked()]).unwrap(),
+            monsters: Table::from_rows("monsters", vec![hili(), rowless, locked(), centaur()])
+                .unwrap(),
             curves: Table::from_rows(
                 "curves",
                 vec![curve(1, 5.367859, 2.02052), curve(90, 1792.851, 151.52367)],
             )
             .unwrap(),
-            multi_players: Table::from_rows("multi", vec![mp]).unwrap(),
+            multi_players: Table::from_rows("multi", mp_rows).unwrap(),
             ..MonsterTables::default()
         });
         let level = |level, monster_level| WorldLevelRow {
@@ -528,6 +545,33 @@ mod tests {
             props.get(FightProp::CurAttack, Layer::Base),
             22.608 * 151.52367 * 1.1,
         );
+    }
+
+    #[test]
+    fn a_monster_naming_a_10x_mp_row_scales_by_the_player_count() {
+        let mut scene = scene_with_pack();
+        let scaled = [(2, 1.7, 1.15), (3, 2.35, 1.3), (4, 2.95, 1.45)];
+
+        for (players, hp_factor, attack_factor) in scaled {
+            let monster = scene.world.spawn_empty().id();
+            init_monster_props(
+                &mut scene.world,
+                monster,
+                &centaur(),
+                90,
+                MpScale { players },
+            )
+            .unwrap();
+
+            let props = scene.world.get::<FightProps>(monster).unwrap();
+            let attack = props.get(FightProp::CurAttack, Layer::Base);
+            close(props.max_hp() / (13.584 * 1792.851), hp_factor);
+            close(attack / (22.608 * 151.52367), attack_factor);
+            assert_eq!(
+                scene.world.get::<MonsterMpProp>(monster),
+                Some(&MonsterMpProp(CENTAUR_MP))
+            );
+        }
     }
 
     #[test]

@@ -16,13 +16,14 @@ pub mod stats;
 pub mod table;
 #[cfg(test)]
 mod testing;
+mod world_watcher;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
 
 pub use api::{
-    Step, add, add_all, add_raw, delete, finish, progress, remove, report, report_with,
-    report_with_cx, saved_progress, set_leaf_refresh,
+    Step, add, add_all, add_raw, delete, delete_kind, finish, progress, remove, report,
+    report_with, report_with_cx, saved_progress, set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
 pub use global::{on_current_avatar_changed, on_gcg_level_up};
@@ -42,6 +43,7 @@ const BURST_RANK: LoginRank = LoginRank(2400);
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.persist(WATCHERS);
+    registrar.on_player(PlayerPhase::Spawned, world_watcher::on_spawned);
     registrar.on_player(PlayerPhase::Login, stats::start_interval);
     registrar.login_notify(BURST_RANK, login_burst);
     registrar.on_event::<PlayerEvent>(input::on_player_event);

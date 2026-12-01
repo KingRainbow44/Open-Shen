@@ -17,8 +17,8 @@ use open_shen_resources::{
     CompoundType, ConstValueRow, ConstValues, CookBonusRow, CookBonusType, CookFoodType,
     CookMethodType, CookRecipeRow, CountRange, CraftTables, DropEntry, DropRow, DropTables,
     ForgeRow, ForgeUnlockMethod, ForgeUpdateRow, ItemTables, ItemUse, ItemUseOp, MaterialRow,
-    OpenStateRow, ProudSkillRow, RecipeType, ResourcePack, Table, TypeName, WatcherTriggerType,
-    WeaponRow, WeaponTables,
+    OpenStateRow, ProudSkillRow, RecipeType, ResourcePack, Table, TypeName, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
@@ -420,6 +420,7 @@ fn test_pack() -> ResourcePack {
     });
     pack.set_item(item_tables());
     pack.set_craft(craft_tables());
+    pack.set_watcher(WatcherTables::default());
     pack.set_drops(drop_tables());
     pack
 }

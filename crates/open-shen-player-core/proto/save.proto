@@ -306,6 +306,8 @@ message SceneProgressCompBin {
   repeated uint32 unlocked_map_layers = 6;
   // Map layer groups the client asked to unlock.
   repeated uint32 unlocked_map_layer_groups = 7;
+  // Official `monster_seen_list`: monster ids a `SeeMonsterReq` recorded.
+  repeated uint32 seen_monsters = 8;
 }
 
 message ScenePointsBin {

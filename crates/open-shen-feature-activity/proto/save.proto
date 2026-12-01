@@ -129,6 +129,28 @@ message FungusFighterDetailBin {
   repeated uint32 unlocked_cultivates = 3;
   // Official `fungus_training_dungeon_map_`'s best scores by dungeon.
   map<uint32, uint32> training_best_scores = 4;
+  // Official `dungeon_snapshot_map_`: an attack dungeon's run between rounds, by dungeon.
+  map<uint32, FungusTrainingSnapshotBin> training_snapshots = 5;
+}
+
+// Official `FungusTrainingShapshotDataBin`; also the running round's `cur_runtime_data_`.
+message FungusTrainingSnapshotBin {
+  uint32 dungeon_id = 1;
+  uint32 skill_count = 2;
+  uint32 cur_round = 3;
+  // Ascending fungus id.
+  repeated FungusFighterMonsterBin monsters = 4;
+  repeated uint32 chosen = 5;
+  repeated uint32 backup = 6;
+  uint32 total_used_time = 7;
+  uint32 rand_index = 8;
+  repeated uint32 monster_pool = 9;
+}
+
+message FungusFighterMonsterBin {
+  uint32 fungus_id = 1;
+  float cur_hp_percentage = 2;
+  bool is_alive = 3;
 }
 
 message FungusBin {
@@ -370,6 +392,13 @@ message WinterCampDetailBin {
   bool is_race_started = 5;
   // Ascending race id.
   repeated WinterCampRaceBin races = 6;
+  // Official `used_item_data_map_`: snowman gadget id to its parts.
+  map<uint32, WinterCampSnowmanBin> snowmen = 7;
+}
+
+message WinterCampSnowmanBin {
+  // Item id to the count the snowman's parts use.
+  map<uint32, uint32> used_items = 1;
 }
 
 message WinterCampExploreBin {
