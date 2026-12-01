@@ -2860,3 +2860,6 @@ achievements) under the feature each proves:
     `GCG_PVE_*` kinds and the two mp play kinds are other branches'.
   - Tests seen failing first on `todo!()` stubs and missing entries. In-game checks under QST-145
     and FEA-281, not run.
+- [11-30-2026] `VINTAGE_MARKET_CONTENT_FINISH` (FEA-341) on
+  `feat/feature-activity-vintage-market-store`: a leaf, reported once by 062's market store when
+  its store content finishes ("Vintage market store"). Not run.
