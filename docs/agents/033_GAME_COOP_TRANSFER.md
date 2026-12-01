@@ -1229,7 +1229,7 @@ Unit tests:
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
   `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_after_the_window_asks_the_host_again`,
-  `an_unanswered_apply_expires_with_system_judge`, `an_agreed_result_starts_the_guests_transfer`,
+  `an_unanswered_apply_expires_with_system_judge`, `an_agreed_guests_join_request_is_answered_then_moves_it`,
   `a_result_after_the_applying_window_still_reaches_the_guest`,
   `the_applying_window_blocks_a_second_apply_for_ten_seconds`,
   `a_pending_host_is_refused_like_an_absent_one`,

@@ -173,6 +173,24 @@ pub fn delete(world: &mut World, player: Entity, id: WatcherId) {
     }
 }
 
+/// `delete` for every watcher of `kind` the player holds, live or dormant.
+pub fn delete_kind(world: &mut World, player: Entity, kind: WatcherKind) {
+    let Some(watchers) = world.get::<Watchers>(player) else {
+        return;
+    };
+    let held: Vec<WatcherId> = watchers
+        .active
+        .keys()
+        .chain(watchers.dormant.keys())
+        .filter(|id| id.kind == kind)
+        .copied()
+        .collect();
+
+    for id in held {
+        delete(world, player, id);
+    }
+}
+
 /// Unindexes a live watcher and returns its progress.
 pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<Saved> {
     let mut entity = world.get_entity_mut(player).ok()?;
@@ -476,6 +494,25 @@ mod tests {
             saved_progress(&harness.world, harness.player, dormant),
             None
         );
+    }
+
+    #[test]
+    fn delete_kind_drops_every_live_and_dormant_watcher_of_that_kind_only() {
+        let mut harness = Harness::new();
+        let live = WatcherId::new(WatcherKind::ReunionV2, 53047);
+        let dormant = WatcherId::new(WatcherKind::ReunionV2, 53002);
+        harness.add(ACHIEVEMENT, &obtain(10));
+        harness.add(live, &obtain(10));
+        harness.set_dormant(dormant, 4);
+
+        harness.run(|world, player| delete_kind(world, player, WatcherKind::ReunionV2));
+
+        assert!(harness.progress(live).is_none());
+        assert_eq!(
+            saved_progress(&harness.world, harness.player, dormant),
+            None
+        );
+        assert!(harness.progress(ACHIEVEMENT).is_some());
     }
 
     #[test]

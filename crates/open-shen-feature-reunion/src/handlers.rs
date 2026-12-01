@@ -27,7 +27,7 @@ use open_shen_types::{ItemCount, ItemLimitType, Retcode, RewardId, UnixMillis};
 use tracing::{debug, error, warn};
 
 use crate::ReunionReads;
-use crate::config::{Rules, current_schedule, watcher_set};
+use crate::config::{Rules, current_schedule, v2_watcher_set, watcher_set};
 use crate::record::{Absence, Active, Reunion, eligible, open_day_start};
 
 /// Runtime only: the timer that settles the reunion at its finish time.
@@ -70,6 +70,10 @@ fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
 
 fn watcher_id(id: u32) -> WatcherId {
     WatcherId::new(WatcherKind::Reunion, id)
+}
+
+fn v2_watcher_id(id: u32) -> WatcherId {
+    WatcherId::new(WatcherKind::ReunionV2, id)
 }
 
 /// The activated reunion that has not run out, as official `isActivated && !isFinished`.
@@ -259,17 +263,25 @@ pub(crate) fn notify_login(world: &mut World, player: Entity) {
     }
 }
 
+/// The mission's 3.4 watchers, then the V2 schedule's, which have no level range to filter.
 fn add_watchers(world: &mut World, player: Entity, active: &Active) {
     let pack = pack(world);
-    let watchers = &tables(&pack).watchers;
-    let configs = active.mission.watchers.iter().filter_map(|id| {
-        let row = watchers.get(*id)?;
+    let tables = tables(&pack);
+    let mission = active.mission.watchers.iter().filter_map(|id| {
+        let row = tables.watchers.get(*id)?;
         Some((
             watcher_id(*id),
             WatcherConfig::new(&row.trigger_config, row.progress),
         ))
     });
-    watcher::add_all(world, player, configs.collect::<Vec<_>>());
+    let v2 = v2_watcher_set(tables).into_iter().filter_map(|id| {
+        let row = tables.v2_watchers.get(id)?;
+        Some((
+            v2_watcher_id(id),
+            WatcherConfig::new(&row.trigger_config, row.progress),
+        ))
+    });
+    watcher::add_all(world, player, mission.chain(v2).collect::<Vec<_>>());
 }
 
 /// Official `internalDeactivateReunion` for a reunion past its finish time; true if it settled.
@@ -283,6 +295,7 @@ fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     for id in &active.mission.watchers {
         watcher::delete(world, player, watcher_id(*id));
     }
+    watcher::delete_kind(world, player, WatcherKind::ReunionV2);
     world.entity_mut(player).insert(record);
     send_to(world, player, ReunionSettleNotify::default());
 
@@ -320,7 +333,7 @@ fn on_settle_timer(world: &mut World, fired: Fired) {
     start_settle_timer(world, fired.owner);
 }
 
-/// Official `onWatcherProgressUpdate`.
+/// Official `onWatcherProgressUpdate`; a V2 finish sends nothing, as no 7.2 notify is recovered.
 pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Reunion || event.status != WatcherStatus::Finished {
         return;

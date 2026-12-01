@@ -106,7 +106,7 @@ use crate::excel::tribal::{
     NatlanBountyRegionRow, TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow,
     TribeRow,
 };
-use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow};
+use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow, WorldWatcherRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
@@ -372,6 +372,7 @@ const RELIQUARY_DECOMPOSE_EXCEL: &str = "ExcelBinOutput/ReliquaryDecomposeExcelC
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
+const WORLD_WATCHER_EXCEL: &str = "ExcelBinOutput/WorldWatcherConfigData.json";
 const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
 const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
 const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
@@ -654,6 +655,7 @@ pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
     pub catalogs: Table<CatalogRow>,
+    pub worlds: Table<WorldWatcherRow>,
 }
 
 /// Achievements, their goals and the codex tables the Archive unlocks from.
@@ -1497,6 +1499,7 @@ impl WatcherTables {
             globals: load.read_table(GLOBAL_WATCHER_EXCEL),
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
             catalogs: load.read_table(CATALOG_EXCEL),
+            worlds: load.read_table(WORLD_WATCHER_EXCEL),
         };
         load.finish(tables)
     }
@@ -1506,6 +1509,7 @@ impl WatcherTables {
             self.globals.len(),
             self.push_tips.len(),
             self.catalogs.len(),
+            self.worlds.len(),
         ]
     }
 }

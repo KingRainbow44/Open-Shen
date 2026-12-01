@@ -242,6 +242,8 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(watcher.globals.get(901).unwrap().progress, 3);
     assert!(watcher.globals.get(902).unwrap().is_disuse);
     assert_eq!(watcher.push_tips.get(91).unwrap().watcher_id, 901);
+    assert_eq!(watcher.worlds.get(100001001).unwrap().reward_id, 221001);
+    assert!(watcher.worlds.get(100302003).unwrap().is_disuse);
     assert_fixture_achievement_rows(resources);
     assert_fixture_gcg_rows(resources);
     assert_fixture_tower_rows(resources);
@@ -4153,6 +4155,31 @@ fn the_real_pack_watcher_rows_match_the_7_2_data() {
     assert_eq!((tip.watcher_id, tip.reward_id), (1001, 300001));
     let unknown = watcher
         .globals
+        .iter()
+        .filter(|row| row.trigger_config.trigger.known().is_none())
+        .count();
+    assert_eq!(unknown, 0);
+}
+
+#[test]
+fn the_real_pack_world_watcher_rows_load() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Watcher]).unwrap();
+
+    let worlds = &resources.watcher().worlds;
+    assert_eq!(worlds.len(), 147);
+    assert_eq!(worlds.iter().filter(|row| row.is_disuse).count(), 3);
+    let offering = worlds.get(100001001).unwrap();
+    assert_eq!(
+        offering.trigger_config.trigger,
+        TypeName::Known(WatcherTriggerType::FinishQuestAnd)
+    );
+    assert_eq!(&*offering.trigger_config.params[0], "7600341");
+    assert_eq!((offering.progress, offering.reward_id), (1, 221001));
+    let unknown = worlds
         .iter()
         .filter(|row| row.trigger_config.trigger.known().is_none())
         .count();

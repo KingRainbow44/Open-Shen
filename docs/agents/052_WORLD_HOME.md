@@ -874,7 +874,7 @@ Tests (pure, no client): resources `the_fishpond_file_reads_born_points_under_ei
 `an_applied_scene_point_update_is_stored_and_notified`,
 `the_pond_check_counts_the_scene_point_fish`; persist's `every_home_tag_round_trips` carries a
 scene point; handlers
-`after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`.
+`after_init_sends_plants_pond_and_scene_point_fish_marks_custom_furniture_then_frames`.
 Spawning, despawning and the requests through the seam are in-game checks.
 
 ### Picture frames and custom furniture (`frames.rs`)
@@ -1678,7 +1678,7 @@ Unit tests:
   `a_repair_keeps_the_parts_the_owner_still_has_and_renumbers_their_parents`,
   `a_restored_tree_the_data_no_longer_allows_is_emptied`.
 - `handlers.rs`:
-  `after_init_sends_the_plant_pond_and_scene_point_fish_custom_furniture_then_frame_notify`,
+  `after_init_sends_plants_pond_and_scene_point_fish_marks_custom_furniture_then_frames`,
   `a_kick_outside_a_home_world_is_refused`.
 - `summon.rs`: `a_companion_placed_with_its_suite_finds_its_summon_row_not_the_reward_row`,
   `a_summon_of_a_companion_not_placed_in_the_realm_is_refused`,

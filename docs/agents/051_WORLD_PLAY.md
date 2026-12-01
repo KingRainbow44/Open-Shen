@@ -1502,7 +1502,8 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
 - Manual refresh (official `manualRefreshCards`): a free refresh while any remain, else the
   level's `cardCost` (effects modify it) must be held (9254); then a new offer and the player
   info. `ChessManualRefreshCardsReq` has no command id in the base schema either, so only the
-  function is built; `ChessPickCardReq` answers on its base shape (no 7.2 command id).
+  function is built; `ChessPickCardReq` answers on its base shape (no 7.2 command id: the 7.2
+  client holds the chess play notifies as classes without one, 009 12-01).
 - Effects (official `CardInfo::addEffect`, `CardEffectBase`): each non-default effect but
   `SET_HOME_HP` of the card and its extra list, rounds from the pick round (`beginRound`,
   `activeRounds`, 0 for ever), starts at once when due, else on its round; a round rise

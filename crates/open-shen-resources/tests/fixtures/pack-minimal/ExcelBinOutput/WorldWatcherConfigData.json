@@ -1,0 +1,24 @@
+[
+  {
+    "condId": 1003,
+    "id": 100001001,
+    "progress": 1,
+    "rewardID": 221001,
+    "titleTextMapHash": 2643951166,
+    "triggerConfig": {
+      "paramList": ["9001", "", "", ""],
+      "triggerType": "TRIGGER_FINISH_QUEST_AND"
+    }
+  },
+  {
+    "id": 100302003,
+    "isDisuse": true,
+    "progress": 1,
+    "rewardID": 990001,
+    "titleTextMapHash": 603275054,
+    "triggerConfig": {
+      "paramList": ["7011", "", "", ""],
+      "triggerType": "TRIGGER_FINISH_PARENT_QUEST_AND"
+    }
+  }
+]
