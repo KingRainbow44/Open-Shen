@@ -330,6 +330,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts and crystal link difficulties reworded to what the pack carries; dated lines under the
   chest drop fields, quest accept, strengthen point, Imaginarium Theater and GCG skill config
   entries (`docs/wave69-unblocks`).
+- [12-01-2026] Dated lines under the group link bundle server fields and bartender formula
+  unlocks entries: official 3.4's photo variable name and the bar's room scene, for the next pack
+  (062 "Stubbed kinds, part 7", `feat/feature-activity-stub-hooks`).
 
 ## Entries
 
@@ -3013,6 +3016,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `photoGroupVarName` is still missing, and the 7.2 client has no command id for
   `GravenInnocencePhotoFinishReq`, which is client recovery, not server data
   (`feat/activity-kinds-d`).
+- [12-01-2026] Official 3.4 data sets row 2015's `photoGroupVarName` to
+  `Act_GI_Photo_MonsterClear`. The server reads it as an optional column and builds the photo
+  tracking marks on it (062 "Stubbed kinds, part 7"); until a pack carries it, no photo bundle
+  counts as cleared until its script invalidates it.
 
 ### Expedition content duration
 
@@ -5550,6 +5557,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
   player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
+- [12-01-2026] `BartenderBasicExcelConfigData`'s `sceneId`, the bar's room that the content close
+  locks, is absent from 7.2 as well. Official 3.4 data names scene 1068 for activity 5062; the
+  server reads it as an optional column and, without it, locks no room (062 "Stubbed kinds,
+  part 7").
 
 ### Aster ability groups
 
