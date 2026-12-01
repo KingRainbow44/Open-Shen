@@ -91,7 +91,7 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `IsRogueBossCellPrevCellFinish` whether a passed path from the start borders the boss room;
   `DoRoguelikeCardGachaByLua` draws the frame group's won room's cards and finishes a store
   room it replaces (-1 when no room can draw); `TriggerRoguelikeCurseByLua` triggers a curse of
-  the dungeon's pool and sets its values on the team and copies (-1 without a pool);
+  the dungeon's pool and sets its values on the team and copies (0 whatever the activity says);
   `DisableRoguelikeTrapBySgv` 0, logging the key's card (no command for the trap notify); the
   three -1 outside a dungeon or without the scene owner's opening roguelike activity;
   the diary's round and room and room finish through `rogue_diary_run` (`{}` and -1 while no

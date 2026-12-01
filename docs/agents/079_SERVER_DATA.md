@@ -3155,8 +3155,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   stage level's dungeon by `weight` from it, `constructDungeon` refuses without it, and
   `getCellCardDepotId` and `getRoguelikeDungeonCurseDataPair` read it. Without it no roguelike
   dungeon is entered: `EnterRogueCell`, `SetRogueCellState`, `EnterRogueDungeonNextLevel` and
-  `DoRoguelikeCardGachaByLua` and `TriggerRoguelikeCurseByLua` answer -1, and
-  `GetRogueCellState` 0.
+  `DoRoguelikeCardGachaByLua` answer -1, `GetRogueCellState` 0, and
+  `TriggerRoguelikeCurseByLua` 0 with no curse triggered.
 - **Why server-side:** no 7.2 client excel carries it: of the `Rogue*` and `Roguelike*` tables
   in the pack and in AstaPS-Resource, none maps a stage level to its dungeon or a dungeon to its
   card and curse pools, and no reference server loads it.

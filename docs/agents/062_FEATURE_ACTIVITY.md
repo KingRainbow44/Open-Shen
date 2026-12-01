@@ -5497,8 +5497,9 @@ pub fn entered_level(world: &mut World, player: Entity) -> RoguelikeValues;
   Both close the offer and finish the room (`CardRoomDone`: elite and normal rooms only once won,
   store and boss always): the caller raises `EVENT_ROGUE_CELL_STATE_CHANGE`, applies `FINISH`, then
   raises `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id.
-- Curses (`TriggerRoguelikeCurseByLua`): -1 without the dungeon's curse pool, else a weighted
-  curse below its `level` stack limit (none left: 0 and nothing). Official reads
+- Curses (`TriggerRoguelikeCurseByLua`): a weighted curse of the dungeon's pool below its
+  `level` stack limit; official discards the activity's answer, so past the scene and activity
+  lookups the call is 0, without a pool, a running level or a curse left too. Official reads
   `trapCurseProb` nowhere, so a trap curse always triggers. `TriggerRoguelikeCurseNotify` has no
   command id in either schema, so it only logs.
 - Effects: combat cards and curses add their float to a team value (the binding and the seam set
