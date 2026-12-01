@@ -866,6 +866,7 @@ proves:
    last `SUCC` list until it is 15 s old (node's default `server_ttl_ms`) instead of clearing it
    at once, so one blip does not fail every login of the region for a poll. The cost: a gate that
    died just before the last list can be offered for up to 15 s more. Keep it, or clear at once?
+   Answered (human, 11-26-2026): keep 15 s, as built.
 
 ## Progress
 

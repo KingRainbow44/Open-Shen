@@ -7202,6 +7202,7 @@ most need an operator calendar entry, set through admin:
   keep the fungus id and report some fixed step? Awaiting human confirmation; the coordinator
   took the official reading meanwhile, and it is built: `fungus cultivate <cultivate_id> <step>`
   and the leaf (under "Fungus fighter" above; 061 Progress 11-26 17:00).
+  Answered (human, 11-28-2026): keep the official form, as built.
 
 ## Progress
 

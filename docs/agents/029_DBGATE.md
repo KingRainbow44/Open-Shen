@@ -930,6 +930,7 @@ each proves:
 3. `load_config` refuses `lanes = 0` but sets no ceiling, and each lane is a worker task that may
    hold a database connection. Cap `lanes` (at what), tie it to `max_connections`, or leave it
    unbounded? Built unbounded.
+   Answered (human, 11-26-2026): tie `lanes` to `max_connections`. Not built yet (PLT-114).
 
 ## Progress
 

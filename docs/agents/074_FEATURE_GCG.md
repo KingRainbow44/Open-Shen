@@ -2414,6 +2414,8 @@ proves:
    sits on point 8 or 9 (see "Tavern characters", client recovery 11-27-2026), while the build
    seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
+   Answered (human, 11-28-2026): 8 and 9 for the 7.2 client, 1 and 4 kept for older clients,
+   set up as a per-protocol option. Not built yet (GCG-41).
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
    official 3.4 has no arena to show the check. Keep the refusal? Queueing for the arena's match
