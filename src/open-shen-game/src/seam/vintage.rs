@@ -29,7 +29,7 @@ use open_shen_world_gadget::custom_gadget::{CustomGadgetTree, update_tree};
 use open_shen_world_gadget::custom_tree::{TreeNode, TreeParts, check_tree, converts};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_play::gallery::vintage_hunting::{HuntingSettle, VintageHunting};
-use open_shen_world_play::gallery::{find, start_for, stop};
+use open_shen_world_play::gallery::{find, in_running_gallery, start_for, stop};
 use open_shen_world_play::{GalleryId, GallerySettled, GalleryStarted, SettleDetail, StopReason};
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
@@ -39,6 +39,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
+use super::irodori_master::check_can_start;
 use crate::console::args::ArgReader;
 
 const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
@@ -214,20 +215,7 @@ fn check_booth_tree(
 /// Official `onVintageHuntingStartGalleryReq`: the checks, then the jump with reason 87.
 fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let start = start_hunting(world, player, stage_id)?;
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    if uid != Some(world.resource::<WorldState>().owner) {
-        return Err(Retcode::FAIL);
-    }
-    let presence = world
-        .get::<ScenePresence>(player)
-        .copied()
-        .ok_or(Retcode::FAIL)?;
-    if presence.scene_id != MAIN_SCENE {
-        return Err(Retcode::FAIL);
-    }
-    if find(world, presence.scene, GalleryId(start.gallery_id)).is_some() {
-        return Err(Retcode::FAIL);
-    }
+    check_scene(world, player)?;
 
     let dest = TransferDest::Point {
         scene_id: MAIN_SCENE,
@@ -237,6 +225,21 @@ fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Re
         .map_err(|_| Retcode::FAIL)?;
     world.entity_mut(player).insert(WaitingHunt(stage_id));
     Ok(())
+}
+
+/// The owner's own world, scene 3, then official `checkCanStartGallery` for its gallery type.
+fn check_scene(world: &World, player: Entity) -> Result<(), Retcode> {
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
+        return Err(Retcode::FAIL);
+    }
+    let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    if presence.scene_id != MAIN_SCENE || in_running_gallery(world, presence.scene, owner) {
+        return Err(Retcode::FAIL);
+    }
+
+    // Official answers `FAIL` here, not `checkCanStartGallery`'s own retcode.
+    check_can_start(world, player).map_err(|_| Retcode::FAIL)
 }
 
 /// Official `onPostEnterSceneEvent`: the hunting jump starts its gallery, another stops it.
@@ -267,6 +270,9 @@ fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
             stop(world, gallery, StopReason::OwnerLeaveScene, true);
         }
         return;
+    }
+    if let Err(retcode) = check_can_start(world, player) {
+        return debug!("hunting stage {stage_id} did not start: {retcode:?}");
     }
     match start_for(world, presence.scene, gallery_id, vec![event.uid]) {
         Ok(_) => hunting_gallery_started(world, player, stage_id),
@@ -449,8 +455,10 @@ mod tests {
     use open_shen_resources::{
         CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table, TrialAvatarRow,
     };
-    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_types::{ItemId, MainQuestId, QuestId, Uid, UnixMillis};
+    use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::get_or_spawn_scene;
+    use open_shen_world_scene::world::WorldMode;
 
     use super::*;
     use crate::runtime::testing::{first_team, fixture_pack};
@@ -582,27 +590,35 @@ mod tests {
     /// The minimal pack's only trial row, lending the fixture avatar.
     const TRIAL: TrialId = TrialId(1);
     const OTHER_SCENE: SceneId = SceneId(1001);
+    const OWNER: Uid = Uid(1);
 
-    /// The owner with its first team, holding a hunt in scene 3 that lent `TRIAL` alone.
-    fn hunting() -> (World, Entity, Guid) {
+    /// The owner alone in its big world, with its first team.
+    fn owner() -> (World, Entity) {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(crate::seam::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
-            owner: Uid(1),
+            owner: OWNER,
             kind: WorldKind::Big,
             seed: 1,
             data: Arc::new(fixture_pack()),
             now: UnixMillis(0),
         };
         let mut world = registry.new_world(&init, &|_| {}).world;
+
         let envelope = SaveEnvelope::default();
         let player = registry
-            .restore_player(&mut world, Uid(1), &envelope, WorldRole::Owner)
+            .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
             .unwrap();
         first_team(&mut world, player);
 
+        (world, player)
+    }
+
+    /// The owner with its first team, holding a hunt in scene 3 that lent `TRIAL` alone.
+    fn hunting() -> (World, Entity, Guid) {
+        let (mut world, player) = owner();
         let scene = get_or_spawn_scene(&mut world, MAIN_SCENE).unwrap();
         let grant = TrialGrant::VintageHunting;
         let guid = trial::grant(&mut world, player, TRIAL, grant, GrantMode::Force);
@@ -617,6 +633,47 @@ mod tests {
         set_scene_team(&mut world, player, &[guid]);
 
         (world, player, guid)
+    }
+
+    fn stand_in(world: &mut World, player: Entity, scene_id: SceneId) {
+        let presence = ScenePresence {
+            scene: get_or_spawn_scene(world, scene_id).unwrap(),
+            scene_id,
+            kind: SceneKind::BigWorld,
+        };
+        world.entity_mut(player).insert(presence);
+    }
+
+    #[test]
+    fn a_hunting_start_outside_scene_3_or_the_owners_solo_world_or_with_a_team_held_fails() {
+        let (mut world, player) = owner();
+        stand_in(&mut world, player, MAIN_SCENE);
+        let lead = world.get::<ActiveTeam>(player).unwrap().avatars[0];
+        let formal = world.get::<ObjectGuid>(lead).unwrap().0;
+        let set_mode = |world: &mut World, mode: WorldMode| {
+            world.resource_mut::<WorldState>().mode = mode;
+        };
+
+        let alone = check_scene(&world, player);
+        set_mode(&mut world, WorldMode::Multi);
+        let in_co_op = check_scene(&world, player);
+        set_mode(&mut world, WorldMode::Single);
+        let quest = TrialGrant::Quest {
+            main: MainQuestId(1),
+            quest: QuestId(101),
+        };
+        trial::grant(&mut world, player, TRIAL, quest, GrantMode::Force).unwrap();
+        let quest_trial = check_scene(&world, player);
+        trial::remove(&mut world, player, TRIAL, DelNotify::Skip);
+        set_scene_team(&mut world, player, &[formal]);
+        let team_held = check_scene(&world, player);
+        set_scene_team(&mut world, player, &[]);
+        stand_in(&mut world, player, OTHER_SCENE);
+        let elsewhere = check_scene(&world, player);
+
+        assert_eq!(alone, Ok(()));
+        let refused = [in_co_op, quest_trial, team_held, elsewhere];
+        assert_eq!(refused, [Err(Retcode::FAIL); 4]);
     }
 
     #[test]

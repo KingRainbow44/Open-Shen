@@ -760,8 +760,9 @@ and info hooks, and the moderation callout.
 - `vintage.rs`: With world-play and feature-activity, the Vintage requests no client sends, run
   by the console's `vintage`: `VintageDecorateBoothReq` (official's scene, entity and tree checks
   in order around 062's booth checks, then world-gadget's `update_tree`) and
-  `VintageHuntingStartGalleryReq` (scene 3, then a reason 87 jump whose `TransferFinished` starts
-  the stage's gallery, or stops it after another jump); on a hunting `GalleryStarted` the
+  `VintageHuntingStartGalleryReq` (scene 3 and official `checkCanStartGallery`, every refusal
+  `FAIL`, then a reason 87 jump whose `TransferFinished` checks again and starts the stage's
+  gallery, or stops it after another jump); on a hunting `GalleryStarted` the
   traveller's trial (reason 12) is the team alone and the stage's bundles register, on its
   `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends
   the trial again on a jump inside the gallery's scene.
