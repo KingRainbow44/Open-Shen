@@ -48,6 +48,7 @@ pub enum NewActivityActionType {
     CommonCloseContent,
     OpenCrystalLinkLevel,
     OpenCoinCollectLevel,
+    ElectroherculesBattleOpenLevel,
     OpenRegionSearch,
     CloseRegionSearch,
 }
@@ -109,6 +110,9 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
             "NEW_ACTIVITY_ACTION_OPEN_COIN_COLLECT_LEVEL" => Self::OpenCoinCollectLevel,
+            "NEW_ACTIVITY_ACTION_ELECTROHERCULES_BATTLE_OPEN_LEVEL" => {
+                Self::ElectroherculesBattleOpenLevel
+            }
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             _ => return None,
@@ -281,6 +285,10 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_COIN_COLLECT_LEVEL"),
             Some(NewActivityActionType::OpenCoinCollectLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_ELECTROHERCULES_BATTLE_OPEN_LEVEL"),
+            Some(NewActivityActionType::ElectroherculesBattleOpenLevel)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

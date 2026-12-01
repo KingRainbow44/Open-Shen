@@ -16,6 +16,7 @@ pub(crate) mod daily_task;
 pub(crate) mod delivery;
 pub(crate) mod dungeon;
 pub(crate) mod effigy;
+pub(crate) mod electrohercules;
 pub(crate) mod exploration;
 pub(crate) mod feature_tag;
 pub(crate) mod fireworks;

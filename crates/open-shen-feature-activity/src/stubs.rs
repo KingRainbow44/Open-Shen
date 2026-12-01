@@ -13,13 +13,12 @@ use open_shen_proto::game::{
     ChannelerSlabLoopDungeonTakeFirstPassRewardReq, ChannelerSlabLoopDungeonTakeFirstPassRewardRsp,
     ChannelerSlabSaveAssistInfoReq, ChannelerSlabSaveAssistInfoRsp, CrystalLinkEnterDungeonReq,
     CrystalLinkEnterDungeonRsp, EchoShellTakeRewardReq, EchoShellTakeRewardRsp,
-    EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp,
-    ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
-    EnterIrodoriChessDungeonReq, EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq,
-    EquipRoguelikeRuneRsp, FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp,
-    FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
-    FleurFairReplayMiniGameRsp, GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp,
-    GravenInnocencePhotoFinishReq, GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    EffigyChallengeV2ChooseSkillReq, EffigyChallengeV2ChooseSkillRsp, EnterIrodoriChessDungeonReq,
+    EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
+    FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
+    FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
+    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
+    GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
@@ -76,7 +75,6 @@ activity_stubs! {
     CrystalLinkEnterDungeonReq => CrystalLinkEnterDungeonRsp,
     EchoShellTakeRewardReq => EchoShellTakeRewardRsp,
     EffigyChallengeV2ChooseSkillReq => EffigyChallengeV2ChooseSkillRsp,
-    ElectroherculesBattleSelectDifficultyReq => ElectroherculesBattleSelectDifficultyRsp,
     EnterIrodoriChessDungeonReq => EnterIrodoriChessDungeonRsp,
     EquipRoguelikeRuneReq => EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq => FleurFairMusicGameSettleRsp,
@@ -124,8 +122,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last fourteen are the game seam's: dungeon starts, a play, the arena, rewards, a skill.
-    const HANDLED: [&str; 36] = [
+    /// The last fifteen are the game seam's: dungeon starts, plays, the arena, rewards, a skill.
+    const HANDLED: [&str; 37] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -162,6 +160,7 @@ mod tests {
         "LeyLineChallengeTakeReliquaryRewardReq",
         "CrystalLinkEnterDungeonReq",
         "CoinCollectChooseSkillReq",
+        "ElectroherculesBattleSelectDifficultyReq",
     ];
 
     /// Names of the schema's messages that carry a command id.

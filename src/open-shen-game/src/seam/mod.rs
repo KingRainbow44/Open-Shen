@@ -28,6 +28,8 @@ mod dungeon;
 mod dungeon_entry;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod effigy_v2;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod electrohercules;
 mod equip;
 #[cfg(feature = "feature-exploration")]
 mod exploration;
@@ -225,6 +227,7 @@ fn build(r: &mut Registrar) {
         coin_collect::register(r);
         crystal_link::register(r);
         effigy_v2::register(r);
+        electrohercules::register(r);
         fleur_fair::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);

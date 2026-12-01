@@ -172,6 +172,9 @@ pub use excel::effigy::{
     SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
     SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
 };
+pub use excel::electrohercules::{
+    ElectroherculesLevelRow, ElectroherculesStageRow, ElectroherculesTables,
+};
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomRewardType,

@@ -408,6 +408,12 @@ message CoinCollectLevelBin {
   uint32 last_choose_skill_no = 3;
 }
 
+// `ActivityRecordBin.detail` of an electrohercules battle: its open stages.
+message ElectroherculesDetailBin {
+  // Ascending stage id, each once.
+  repeated uint32 open_stages = 1;
+}
+
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
 message MistTrialDetailBin {
   // Level row id to its record.

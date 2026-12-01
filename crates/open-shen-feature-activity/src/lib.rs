@@ -16,6 +16,7 @@ pub mod dig;
 pub mod dungeon_context;
 mod effigy;
 pub mod effigy_v2;
+pub mod electrohercules;
 pub mod event;
 pub mod exhibition;
 pub mod expedition;
