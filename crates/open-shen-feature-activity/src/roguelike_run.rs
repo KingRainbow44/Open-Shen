@@ -269,7 +269,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
     let coin_a = std::mem::take(&mut detail.coin_a);
     let stage = stage_bin(&mut detail, run.stage_id);
     let is_fresh = !stage.is_in_combat;
-    let is_new_level = is_fresh || stage.is_entering_next_level;
+    let builds_rooms = is_fresh || stage.is_entering_next_level || stage.cells.is_empty();
     if is_fresh {
         stage.is_in_combat = true;
         stage.is_explored = true;
@@ -282,7 +282,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
     stage.has_temp_leaved = false;
     stage.weight_id = run.weight_id;
     stage.dungeon_id = run.dungeon_id.0;
-    if is_new_level {
+    if builds_rooms {
         let mut rng = world.resource_mut::<WorldRng>();
         construct(&mut rng, &data.activity().roguelike, stage);
     }

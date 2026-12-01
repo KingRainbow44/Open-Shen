@@ -369,6 +369,9 @@ pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool {
         .iter()
         .map(|cell| (cell.cell_id, cell))
         .collect();
+    if cells.is_empty() && !rows.is_empty() {
+        return false;
+    }
     let Some(init) = rows.values().find(|row| row.is_init_cell) else {
         return true;
     };
@@ -1135,6 +1138,40 @@ mod tests {
         let activity = ActivityId(ROGUELIKE);
         let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
         assert_eq!(detail.unwrap().coin_a, 0);
+    }
+
+    fn clear_cells(harness: &mut Harness) {
+        let activity = ActivityId(ROGUELIKE);
+        let player = harness.player;
+        let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let mut detail = detail.unwrap();
+        detail.stages[0].cells.clear();
+        write_detail(&mut harness.world, player, activity, &detail);
+    }
+
+    #[test]
+    fn a_resumed_level_saved_without_rooms_builds_them() {
+        let (mut harness, run) = in_level();
+        let player = harness.player;
+        settle_level(&mut harness.world, player, &run, LevelEnd::Left).unwrap();
+        clear_cells(&mut harness);
+        harness
+            .world
+            .entity_mut(player)
+            .remove::<InRoguelikeLevel>();
+
+        let resumed = resume_stage(&mut harness.world, player, 1).unwrap();
+        enter(&mut harness, &resumed.context);
+
+        assert_eq!(stage(&harness).cells.len(), 7);
+    }
+
+    #[test]
+    fn the_boss_stays_shut_on_a_level_with_no_rooms_built() {
+        let (mut harness, _) = in_level();
+        clear_cells(&mut harness);
+
+        assert!(!boss_prev_cells_finished(&harness.world, harness.player));
     }
 
     #[test]
