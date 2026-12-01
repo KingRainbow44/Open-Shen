@@ -1805,6 +1805,13 @@ message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
   under the activity; no opening vintage, no trial or a refused grant stops the gallery
   `INIT_FAILED`, interrupted. On the settle the bundles unregister forced, the team comes back
   and the trial goes, then the settle reaches 062.
+- Official's team lock survives a scene entry, so a jump inside the gallery's scene while the
+  trial is lent (a same-scene teleport or script jump) lends it again as the scene team, as the
+  other lending features' joining hooks do.
+- Login (official `VintageActivity::onLogin`'s `tryUnregisterHuntingGroupBundle`, skipped on a
+  relogin): every hunting row's bundle still registered unregisters forced, so a gallery left by
+  a logout, disconnect or crash keeps no stage group loaded. `GroupBundleReads` gains
+  `is_relogin`, which the seam answers from the login kind.
 - One departure: a hunting gallery whose id no stage row names is refused at `init`; official
   starts it and stops it `INIT_FAILED` at once, with no settle either way.
 - Settle (any stop reason, the owner only, an opening unsettled vintage with an open stage):
@@ -1830,13 +1837,16 @@ message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
   `a_third_stage_settle_adds_weak_times_and_counts_a_success`,
   `a_second_stage_settle_records_its_captures`,
   `a_settle_of_an_unopened_stage_or_closed_vintage_does_nothing`,
-  `the_detail_shows_each_stage_record`; player-watcher
+  `the_detail_shows_each_stage_record`,
+  `a_login_forces_out_every_held_hunting_bundle_and_a_relogin_keeps_them`,
+  `a_login_leaves_a_hunting_bundle_nobody_holds`; player-watcher
   `the_vintage_hunting_triggers_are_leaves_the_activity_reports`; player-core
   `a_vintage_hunting_grant_claims_reason_12_and_is_never_saved`; world-scene
   `reason_codes_match_the_enter_reason_values`; game seam
   `the_lent_trial_is_the_listed_one_of_the_chosen_avatar`,
   `each_stage_settle_reaches_the_activity_in_its_notify_shape`,
-  `the_console_line_reads_the_booth_entity_and_its_nodes`. The request's scene checks, the
+  `the_console_line_reads_the_booth_entity_and_its_nodes`,
+  `a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not`. The request's scene checks, the
   transfer and the start and stop on it need a loaded scene 3 and stay with the in-game check.
 - In-game, unticked under FEA-340 with `blocked: client recovery`: nothing in the 7.2 client
   sends the request.
