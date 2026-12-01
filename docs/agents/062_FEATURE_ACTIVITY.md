@@ -4397,6 +4397,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   the seam's `ChessDungeonSettled`): a dungeon with no map row logs and changes nothing; a won one
   joins its map to the finished set and a teach map sets the flag; any settle resends the info.
   `opening_level` answers the opening chess's level for 051's `ChessReads`.
+- Card picks: 051 "Chess cards" (WLD-388's card half), on `ChessPickCardReq`'s base schema
+  shape (q368, built on the assumed answer).
 - Not built: the settle's exp, which official sums from the exhibition settle scores
   (079#exhibition-keys-series-and-displays). `addExp`, the coin and `dealPunish` are built
   (below).
@@ -4445,7 +4447,8 @@ pub fn check_match_dungeon(world: &World, player: Entity, dungeon_id: DungeonId)
   save snapshot; an event would land after both are gone. `deal_punish` sets `punish_over_time`
   to now plus the activity's preview `punishTime` (600 s on 7.2) and resends the info. No opening
   chess or no preview row does nothing. A solo quit settles the run first, so neither punishes.
-  Official's `tryUpdateStandbyPool` (the cards) is not built.
+  The leaver's offer goes back to the standby pools there too (official `tryUpdateStandbyPool`,
+  051 "Chess cards").
 - `check_match_dungeon` (official `PlayerMatchComp`'s chess case, then `checkMatchDungeon`): no
   opening chess `ACTIVITY_CLOSE`; before `punish_over_time` `CHESS_IN_PUNISH_TIME` (9187, types
   gains it); else `check_enter_dungeon`. 071's `check_dungeon` asks `ChessMatchCheck` for a
@@ -8754,3 +8757,8 @@ most need an operator calendar entry, set through admin:
   guest, a running gallery and a refused arrival; the row test failed before the lookup. Left as
   is, older than this branch: `start_hunting` runs before the own-world check, so a guest without
   the activity gets `ACTIVITY_CLOSE` before `FAIL`. In-game checks under FEA-340, not run.
+- [12-01-2026] (03:01:17) FEA-345 on `feat/world-play-chess-cards`: the chess dungeons' card
+  picks, refreshes and effects, built in 051's chess play ("Chess cards"); a leaver's offer goes
+  back to the standby pools. Built on the assumed answer of q368 (`ChessPickCardReq` on its base
+  schema shape). The settle's exp stays blocked on 079 "Exhibition keys, series and displays".
+  In-game checks under WLD-388 and FEA-345, not run.

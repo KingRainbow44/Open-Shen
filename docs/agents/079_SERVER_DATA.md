@@ -2827,6 +2827,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Still missing: a key a post-3.4 script writes with no 3.4 row (`Activity_BD_*`,
   `GeneralBattle_*` and the like) is -1 and writes nothing, and a post-3.4 series has no kind, so
   its ids take no write.
+- [12-01-2026] The chess settle (official `ChessMultistagePlay::onDungeonSettle`, 051 "Chess
+  kind", FEA-345) writes its `EXHIBITION_SERVER_TRIGGER_CHESS_*` keys and grants chess exp (item
+  129) as its series' settle scores; it waits on the same score rows' `displayId` and
+  `displayParamOrder`. The cards it counts are built (051 "Chess cards").
 
 ### Instable spray buff gacha
 

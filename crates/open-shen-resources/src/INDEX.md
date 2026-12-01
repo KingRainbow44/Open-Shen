@@ -224,9 +224,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level rows with day and gallery), `levels_of` by day and `level_of_gallery`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext`, schedule with
-  `expUpLimit` and preview with `punishTime` rows), `map_of_dungeon`,
-  `max_level` and `max_day`.
+- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and the card columns,
+  schedule with `expUpLimit`, preview with `punishTime` and 051's card rows with their effects),
+  `map_of_dungeon`, `max_level`, `max_day` and each level's `card_pools`, `curse_weights` and
+  `quality_weights`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group) and
   `ElementCoeffs` (`ElementCoeffExcelConfigData` by level, `ElementCoeffRow::system_value`).

@@ -14,13 +14,13 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityTables, AvatarTables,
-    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow, ChessMapRow,
-    ChessTables, CoinCollectSkillRow, DropTables, DungeonRow, DungeonTables, EntityAbility,
-    FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekMapRow, HideAndSeekTables,
-    InstableSprayBuffRow, InstableSprayGachaRow, InstableSprayLevelRow, IrodoriChessGearRow,
-    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MonsterTables, MpPlayGroupRow,
-    MpPlayReward, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
-    WeaponTables,
+    CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessCardRow, ChessCardType,
+    ChessLevelRow, ChessMapRow, ChessTables, CoinCollectSkillRow, DropTables, DungeonRow,
+    DungeonTables, EntityAbility, FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow,
+    HideAndSeekMapRow, HideAndSeekTables, InstableSprayBuffRow, InstableSprayGachaRow,
+    InstableSprayLevelRow, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables,
+    MonsterTables, MpPlayGroupRow, MpPlayReward, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType,
@@ -355,11 +355,28 @@ fn chess() -> ChessTables {
         level: 1,
         initial_build: CHESS_POINTS,
         home_hp: 20,
+        card_count: 1,
+        fortune_list: vec![100, 0, 0],
         ..ChessLevelRow::default()
+    };
+    let card = ChessCardRow {
+        id: 1,
+        card_type: ChessCardType::Strengthen,
+        need_chess_level: 1,
+        card_count: 1,
+        ..ChessCardRow::default()
+    };
+    let curse = ChessCardRow {
+        id: 2,
+        curse_weight: 100,
+        need_chess_level: 1,
+        ..ChessCardRow::default()
     };
     ChessTables {
         maps: ResourceTable::from_rows("ActivityChessMapExcelConfigData.json", vec![map]).unwrap(),
         levels: ResourceTable::from_rows("ActivityChessLevelExcelConfigData.json", vec![level])
+            .unwrap(),
+        cards: ResourceTable::from_rows("ActivityChessCardExcelConfigData.json", vec![card, curse])
             .unwrap(),
         ..ChessTables::default()
     }

@@ -133,14 +133,23 @@ seek, Irodori chess and mechanicus kinds.
   `CharAmusementEnded` per scene player (summed cost times on a success, 0 on a failure), the
   all-player-enter event on `TransferFinished` and the `LeftScene` drop.
 - `src/multistage/chess.rs`: Official `ChessMultistagePlay` and its `TowerDefensePlay` points,
-  no cards or towers: `ChessReads` (the seam's team chess levels), `ChessPlay` from the dungeon's
+  no towers: `ChessReads` (the seam's team chess levels), `ChessPlay` from the dungeon's
   map row and the team's level rows (a play uid outside the team refused, the escape limit also
   into the group's variable), building
   points (out-of-scene no-op, 9254 for too few, the co-op factor from `CONST_VALUE_CHESS_PARAMS`),
   the six value setters, the mystery and round pools, kill stage seconds, `chess_info`, the play
   kept on its scene at the end, the dungeon settle's `MultistagePlaySettleNotify` and
   `ChessDungeonSettled` per play player with an opening chess, and `leaves_running_play` (a
-  leave hook's check that the player leaves a running play before its dungeon settles).
+  leave hook's check that the player leaves a running play before its dungeon settles); the
+  card entry points (`pick_card`, `ChessPickCardReq`, `manual_refresh_cards`, kill points, a
+  late player's offer, a leaver's offer returned), their notifies and
+  `EVENT_MECHANICUS_PICKED_CARD`.
+- `src/multistage/chess_card.rs`: Official `ChessMultistagePlay`'s card half: const 425's
+  `CardConfig`, the pools less the banned tags, offers (teach offers first), picks with their
+  curse, manual refreshes and the player info.
+- `src/multistage/chess_effect.rs`: Official `TowerDefensePlay`'s picked cards and
+  `tower_defense_effect.cpp`'s effects: rounds, starts and expiries, the stack server global
+  values (gadget 0 for every tower), and the cost, offer, quality and kill point modifiers.
 - `src/multistage/fleur_fair.rs`: Official `FleurFairMultistagePlay` with the activity's
   `initDungeonParam`: `FleurFairReads` (the seam's opening fleur fair section), `FleurFairPlay`
   (a gallery per room and an ability group per grade drawn from the section row, energy per uid
@@ -222,7 +231,8 @@ seek, Irodori chess and mechanicus kinds.
   play 2's entry on group 9 around the born point with its match and dragon spine score rows,
   five test ability groups, char amusement
   stages 1, 3 and 5 with three trial avatars, char amusement dungeon 5311 on scene 3 (also chess
-  map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable), hide and
+  map 9999, levels 1 and 2, the chess co-op const and group 9's escape variable, three chess
+  cards and the card const), hide and
   seek map 1001039 on group 9 with born points 902 to 905 and gallery 7055, activity 5111's
   default skills, Irodori chess map 1 on dungeon 5311 with two tower gears, fleur fair activity
   2003's section 1 (section 2 with a weightless room) and two of its named ability groups,

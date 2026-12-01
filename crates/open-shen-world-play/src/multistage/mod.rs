@@ -2,6 +2,8 @@
 
 pub mod char_amusement;
 pub mod chess;
+pub mod chess_card;
+pub mod chess_effect;
 pub mod fleur_fair;
 pub mod hide_and_seek;
 pub mod irodori_chess;
@@ -104,6 +106,25 @@ pub fn init(
     players: BTreeSet<Uid>,
     params: &BTreeMap<String, u32>,
 ) -> Result<Entity, PlayError> {
+    let lists = BTreeMap::new();
+    init_with_lists(
+        world, scene, group, play_index, kind_code, players, params, &lists,
+    )
+}
+
+/// `init` with the param table's number lists by key, which only chess reads.
+// The Lua param table, split into numbers and number lists.
+#[allow(clippy::too_many_arguments)]
+pub fn init_with_lists(
+    world: &mut World,
+    scene: Entity,
+    group: GroupId,
+    play_index: u32,
+    kind_code: u32,
+    players: BTreeSet<Uid>,
+    params: &BTreeMap<String, u32>,
+    lists: &BTreeMap<String, Vec<u32>>,
+) -> Result<Entity, PlayError> {
     claim_key(world, scene, group, play_index, &players)?;
     let kind = MultistageKind::from_lua_code(kind_code);
     let kind = kind.ok_or(PlayError::MultistageKind(kind_code))?;
@@ -112,7 +133,13 @@ pub fn init(
         _ => None,
     };
     let chess = match kind {
-        MultistageKind::Chess => Some(chess::new(world, scene, &players, params)?),
+        MultistageKind::Chess => {
+            let ban_card_tags = lists
+                .get(chess::BAN_CARD_TAGS)
+                .map(|tags| tags.iter().copied().collect())
+                .unwrap_or_default();
+            Some(chess::new(world, scene, &players, params, &ban_card_tags)?)
+        }
         _ => None,
     };
     let irodori = match kind {
