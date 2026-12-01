@@ -908,3 +908,9 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `widget/miracle_ring.rs`: The miracle ring's world side (official `PlayerMiracleRingComp`,
+  FEA-370): `UseMiracleRingReq` (place the ring gadget, or retract it silently, then the
+  material's cooldown notify), `MiracleRingDeliverItemReq` (feature-widget's checks and value,
+  the stock, the pay, state 201), `MiracleRingTakeRewardReq` (plain success), the ring's death
+  hook (the tag-picked drops, the bag and ground split, `MiracleRingDropResultNotify`), and its
+  destroy on the owner's combat, scene leave or 100 m leash; the three miracle ring watchers.
