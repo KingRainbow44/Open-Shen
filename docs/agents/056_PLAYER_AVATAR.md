@@ -1373,7 +1373,7 @@ Unit tests, in the file they cover:
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
   `worn_artifacts_round_trip_in_their_slots_with_their_props`,
-  `owned_and_worn_weapon_skins_round_trip`,
+  `owned_and_worn_weapon_skins_and_owned_poses_round_trip`,
   `an_avatar_or_depot_id_of_zero_refuses_the_load`,
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.

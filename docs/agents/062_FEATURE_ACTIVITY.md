@@ -4513,9 +4513,9 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   execs set it, and the exec table is server-only
   (079#fleur-fair-dungeon-params-and-section-execs). Built without a kind as `fleur_fair.rs`'s
   `latest_dungeon_section`: the highest section with a `FleurFairDungeonExcelConfigData` row
-  that 017's optional `Server/NewActivityExec.json` opens by the schedule's day (its day index,
-  from 1), 0 without one; the GM override is not built. The unlock exec, the dungeon entry gate
-  and the `fleur_fair_info` detail are the `FLEUR_FAIR` kind's, designed under "Fleur fair kind"
+  that the activity's cond execs opened (FEA-279; the day exec rows open nothing), 0 without
+  one; the GM override is not built. The unlock exec, the dungeon entry gate and the
+  `fleur_fair_info` detail are the `FLEUR_FAIR` kind's, designed under "Fleur fair kind"
   (FEA-279). Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns,
   which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
@@ -7252,8 +7252,8 @@ most need an operator calendar entry, set through admin:
     requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
 - [x] The crystal link entry (`CrystalLinkEnterDungeonReq`, base 304) and its dungeon context,
   as designed under "Crystal link kind"; the 7.2 client has no command id for it.
-- [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
-  described under "Fleur fair and Irodori"; tests first.
+- [x] `fleur_fair.rs`: `latest_dungeon_section` over the cond execs' open sections and the
+  section rows, as described under "Fleur fair and Irodori"; tests first.
 - [x] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
   `fleur_fair_info` detail, as designed under "Fleur fair kind" (FEA-279); tests first.
 - [x] The `GRAVEN_INNOCENCE` kind: the stage open execs, the camp challenges and the detail, as
