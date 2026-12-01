@@ -2883,3 +2883,9 @@ achievements) under the feature each proves:
 - [11-30-2026] `VINTAGE_MARKET_CONTENT_FINISH` (FEA-341) on
   `feat/feature-activity-vintage-market-store`: a leaf, reported once by 062's market store when
   its store content finishes ("Vintage market store"). Not run.
+- [12-01-2026] (02:29:46) `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE` (FEA-285) on
+  `feat/feature-activity-aster-bartender-runtime`: no longer waiting on its owner. A leaf,
+  reported by 062's bartender level settle ("Stubbed kinds, part 4") with the level and its run's
+  score, one step when `param[0]` is the level and `param[1]` at most the score (official
+  `BartenderChallengeModuleLevelScoreWatcher`). The level requests have no command id, so it
+  moves only once something starts a level. Not run.
