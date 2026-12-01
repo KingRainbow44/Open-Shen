@@ -804,6 +804,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::LuminanceStoneChallengeScoreReach),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
+    leaf(T::GravenInnocencePhotoCompleteNum),
     leaf(T::GravenInnocenceCampFinishLevel),
     leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageDecorationComplete),
@@ -1258,6 +1259,13 @@ mod tests {
     #[test]
     fn the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report() {
         let mode = handler(T::GravenInnocenceCampFinishLevel).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report() {
+        let mode = handler(T::GravenInnocencePhotoCompleteNum).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
