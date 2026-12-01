@@ -5355,16 +5355,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; resources `excel/bartender.rs`,
   feature-activity `bartender.rs`).
 - **Missing:** `BartenderFormulaExcelConfigData`'s `isDefaultUnlock` and `unlockQuest`: the
-  formulas a bartender record starts with and the formulas a finished quest unlocks. Without
-  them a record unlocks a formula only by completing an order with it.
+  formulas a bartender record holds from its start and at every login, and the formulas a sub
+  quest's start unlocks. The pack carries the official 3.4 values from the next pack on; the
+  server reads both as optional columns and, without them, unlocks a formula only by completing
+  an order with it. Formulas 1023 and 1024, newer than 3.4, have neither (equal fallback: locked
+  until a later source).
 - **Why server-side:** official `BartenderActivity` reads both columns from the server's config
   (hk4e-sources); the 7.2 client's formula rows carry only the materials, affixes and texts.
 - **Packets:** `ActivityInfoNotify` and `GetActivityInfoRsp` (down) for the bartender activity:
   `bartender_info.unlocked_formula_list` on the first login with the activity open, and again
-  after each quest finished while it is open.
-- **Derivation:** the first login's list, before any order, gives the default unlocks; a formula
-  first listed right after a quest finish, with no order completed between, gives that formula's
-  `unlockQuest`.
+  after each quest accepted while it is open.
+- **Derivation:** for 1023 and 1024 only: listed on the first login, before any order, is a
+  default unlock; first listed right after a sub quest's start, with no order completed between,
+  gives that formula's `unlockQuest`.
 - **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
-  player finishes.
+  player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).

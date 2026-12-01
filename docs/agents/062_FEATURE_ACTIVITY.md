@@ -5099,6 +5099,12 @@ impl BartenderTables {
     pub fn formula_of(&self, mix: &BartenderMix) -> Vec<u32>;   // official DFS over the affixes
     pub fn meet_order(&self, orders: &[u32], affixes: &[u32], cup: u32) -> u32;
     pub fn default_fail_formula(&self) -> Option<u32>;
+    pub fn default_unlocks(&self) -> Vec<u32>;                  // isDefaultUnlock rows
+    pub fn quest_unlocks(&self, quest_id: u32) -> Vec<u32>;     // unlockQuest rows
+}
+// resources excel/buoyant_combat.rs
+impl BuoyantCombatLevelRow {
+    pub fn score_level(&self, score: u32) -> u32;               // leading watcherScore reached
 }
 // resources excel/aster.rs, ActivityTables::aster
 impl AsterTables {
@@ -5109,6 +5115,8 @@ impl AsterTables {
 pub fn set_level(world: &mut World, gallery: Entity, level: u32) -> Result<(), Retcode>;
 pub fn init_detail(world: &mut World, gallery: Entity, stage: u32, level: u32, difficulty: u32)
     -> Result<(), Retcode>;
+// world-play gallery/mod.rs
+pub fn discard_prepared(world: &mut World, gallery: Entity);   // a gallery still in `Init` only
 // SettleDetail::BuoyantCombat(BuoyantCombatGallerySettleInfo), ::Electrohercules(ElectroherculesSettle)
 // feature-activity
 pub fn buoyant_combat::gallery_settled(world, player, &BuoyantCombatGallerySettleInfo, world_check);
@@ -5123,26 +5131,39 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
 - Bartender (`bartender.rs`, `BARTENDER`): the material unlock, story module, level and develop
   module execs, the formula a mix makes and the order it meets. `BartenderGetFormulaReq` answers
   the formula without unlocking it; `BartenderCompleteOrderReq` unlocks it (the default fail
-  formula moves no watcher) and echoes the order only for a quest's order. Not built: the level
-  runtime (no base command id starts a level), the room's scene lock and the stat logs. Formulas
-  unlocked by default or by a quest need two server-only columns (079 "Bartender formula
-  unlocks").
+  formula moves no watcher) and echoes the order only for a quest's order. The start and every
+  login unlock the `isDefaultUnlock` formulas (official `updateDefaultUnlockFormula`), and a sub
+  quest's start (`QUEST_STATE_UNFINISHED`, not its finish) unlocks the formulas naming it in
+  `unlockQuest`; each new one but the default fail formula moves the formula watcher. Both
+  columns are official 3.4 server values the pack carries from the next pack on, read as
+  optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
+  tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
+  level runtime (no base command id starts a level), the room's scene lock and the stat logs.
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
   the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
   the owner's activity reports the reach score watcher, then keeps the day's best and sends
-  `BuoyantCombatSettleNotify` when its checks pass. Not built: the control group's revise level
-  (world-group cannot change it on a loaded group).
+  `BuoyantCombatSettleNotify` when its checks pass. A new best whose score level (the level row's
+  leading `watcherScore` entries reached) rises raises `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`
+  with the old and new levels. A start refused after the prepare takes the prepared gallery away
+  again. Not built: the control group's revise level (world-group cannot change it on a loaded
+  group).
 - Electrohercules battle: the seam's difficulty pick also writes the level into the prepared
   gallery; only a Lua success settles, its time rounded up to the second. The owner's activity
   reports the finish level watcher, keeps each level's fastest finish and sends
-  `ElectroherculesBattleSettleNotify`.
+  `ElectroherculesBattleSettleNotify`. A prepared gallery Lua never starts keeps refusing a new
+  pick of that gallery, as official `SceneGalleryComp::initGallery` refuses any existing gallery
+  whatever its stage.
 - Aster (`aster.rs`, `ASTER`): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT`, the detail, the
   mid NPC's talk (`CONST_VALUE_ASTER_MIDDLE_NPC_TALK_ID`) laying out a random refresh's camps and
   loading their groups, `ASTER_MID_CAMP_REFRESHABLE`, a camp reward taken counting toward the
   collect count, and `SelectAsterMidDifficultyReq` (seam `aster.rs`: the own world, the schedule,
   the open mid, the gadget in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with
-  the gadget's config id, the difficulty and its monster level). The battle is held in memory
-  until a seal of its camp ends. Not built: the little phase's stages and timer, the phase
+  the gadget's config id, the difficulty and its monster level; an entity that is no gadget
+  answers 504, a gadget outside a group -1). A camp is valid while its refresh lists it unfinished
+  (official `isAsterMidCampValid`), whatever the camps before it. The battle is held in memory
+  until an energy charge seal of its camp ends; official raises that end on the scene's owner,
+  so a guest's seal clears the owner's battle. The settle closes the content as
+  `CLOSE_ASTER_CONTENT` does. Not built: the little phase's stages and timer, the phase
   watchers, credit, token, special reward and ability groups. `mid_reward_destroyed` (official
   `onGeneralRewardDestroy`) finishes a camp, but world-gadget raises no event when a general
   reward gadget is destroyed, so nothing calls it yet and the camps refresh only once.

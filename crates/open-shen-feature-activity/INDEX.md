@@ -57,13 +57,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   catch-up, `AsterDetailBin`, the mid NPC talk's camp refresh and its groups,
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
-  `AsterMidCampsChanged` for the game seam, the detail.
+  `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
 - `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its levels):
   the material, story, level and develop module unlock execs in `BartenderDetailBin`, the story
-  tasks a parent quest finishes, `FINISH_BARTENDER_LEVEL`, the detail, and the
+  tasks a parent quest finishes, the default and quest formula unlocks,
+  `FINISH_BARTENDER_LEVEL`, the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
@@ -72,7 +73,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity`):
   `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
   `StartBuoyantCombatGalleryReq` and settle stop, `gallery_settled` (the reach score watcher,
-  each day's best in `BuoyantCombatDetailBin`, `BuoyantCombatSettleNotify`), the detail of each
+  each day's best in `BuoyantCombatDetailBin`, the new score level watcher,
+  `BuoyantCombatSettleNotify`), the detail of each
   day's level, start and best.
 - `src/calendar.rs`: `RawActivityEntry`, `ActivityEntry`, `ActivityCalendar` and
   `apply_calendar`: entries for unknown activities, types with no client code, empty windows,

@@ -68,8 +68,8 @@ and info hooks, and the moderation callout.
   opening arena's login.
 - `aster.rs`: With world-play and feature-activity, `SelectAsterMidDifficultyReq` (official
   `onSelectAsterMidDifficultyReq`: the own world, the schedule's Aster, the open mid, the gadget
-  in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with the monster level), a seal
-  battle's end to the Aster battle, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
+  in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with the monster level), an
+  energy charge seal's end to the world owner's Aster battle, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
   world with each camp group's position.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
   `http_client` (no redirects), the JSON audit body, `post`, `submit`, `born_action`, `PostFailure`,
@@ -101,8 +101,8 @@ and info hooks, and the moderation callout.
   `gallery_settled` with each player's settle info.
 - `buoyant_combat.rs`: With world-play and feature-activity, `StartBuoyantCombatGalleryReq`
   (official `startBuoyantCombatGallery`: 062's checks, the own big world, the level count, the
-  gallery for the player, prepared, levelled, then started; the ids echoed whenever the activity
-  is opening), the activity settle's stop of its level galleries, and the gallery's settle handed
+  gallery for the player, prepared, levelled, then started, a refusal discarding the prepare; the
+  ids echoed whenever the activity is opening), the activity settle's stop of its level galleries, and the gallery's settle handed
   to the owner's activity with its own world check.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
