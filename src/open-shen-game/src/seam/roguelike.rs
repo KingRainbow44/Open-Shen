@@ -1,6 +1,7 @@
 //! The roguelike dungeon's runs: the entry, its mirrored team, level settles and the next level.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::roguelike_card::{RoguelikeValues, entered_level};
 use open_shen_feature_activity::roguelike_cell::{
     constructed_cells, enter_notify, settle_challenge, switch_avatar,
 };
@@ -19,6 +20,7 @@ use open_shen_proto::game::{
     TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
 };
 use open_shen_types::{GroupId, Guid, PointId, Retcode, SceneId, Uid};
+use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_dungeon::enter::{QuitReason, quit};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, enter_from};
 use open_shen_world_gadget::SceneReviseLevel;
@@ -29,8 +31,10 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::Group;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::events::{EnteredScene, LeftScene};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::team::entities::TeamEntity;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, warn};
 
@@ -213,6 +217,30 @@ fn on_entered_level(world: &mut World, event: &EnteredScene) {
     if let Some(notify) = enter_notify(world, player, revise_level) {
         send(world, Recipient::Player(event.uid), notify);
     }
+    let values = entered_level(world, player);
+    set_run_values(world, scene, event.uid, &values);
+}
+
+/// Official `setTeamSGV` and `setAvatarSGV` of the run's cards and curses on the level's entry.
+fn set_run_values(world: &mut World, scene: Entity, uid: Uid, values: &RoguelikeValues) {
+    if let Some(team) = team_entity(world, scene, uid) {
+        for (key, value) in &values.team {
+            set_server_global_value(world, team, key, *value);
+        }
+    }
+    for (guid, key, value) in &values.avatars {
+        let Some(avatar) = world.resource::<GuidIndex>().get(*guid) else {
+            continue;
+        };
+        set_server_global_value(world, avatar, key, *value);
+    }
+}
+
+fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Entity> {
+    let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
+    let mut teams = teams.iter(world);
+    let team = teams.find(|(_, team, held)| team.owner == uid && held.scene == scene);
+    team.map(|(team, _, _)| team)
 }
 
 /// Official `onChallengeSettle`: a room's won challenge pays the run's coins.
