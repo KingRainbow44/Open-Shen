@@ -5429,3 +5429,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   name is the one group the pack defines with them. One login with the activity open.
 - **Recoverable:** full, the official 3.4 value being the same name on all nine rows.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+
+### Aster mission rewards
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; feature-activity `aster.rs`).
+- **Missing:** the item lines of the first two slots of rewards 3000001 to 3000015, the Aster
+  mission watchers' rewards, empty in the 7.2 rows ahead of their Primogems and Mora. No reward
+  the Aster watchers pay carries Aster credit (109) or token (110), so the shop's currency has
+  no source but a GM grant.
+- **Why server-side:** official grants a watcher reward from the server's reward config
+  (hk4e-sources); the 7.2 client's rows keep only the lines it shows.
+- **Packets:** `ActivityTakeWatcherRewardRsp` (down) for an Aster mission watcher, with the
+  activity info's `aster_info.aster_credit` and `aster_token` (`GetActivityInfoRsp`, down)
+  before and after it.
+- **Derivation:** the credit and token rise across one take are that reward's 109 and 110
+  lines.
+- **Recoverable:** only while an Aster activity runs; a recording of one take per reward
+  settles it.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).

@@ -12364,11 +12364,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     watcher list carries stage 1's watchers 1200101 to 1200103. Finish and take all three; the
     next `AsterLittleInfoNotify` shows stage 2 unstarted, started from day 2's reset on.
     - blocked: client recovery (`AsterLittleInfoNotify` has no 7.2 message)
-  - [ ] **In-game:** with Aster 2001 open, take a watcher reward paying Aster credit (109); the
-    next `aster_info` shows `aster_credit` raised by it. Buy shop goods 1002001 with it; the
-    credit falls by the goods' cost, and a buy the credit cannot cover answers 876.
+  - [ ] **In-game:** with Aster 2001 open, send the server contact `give 109 100`; the next
+    `aster_info` shows `aster_credit` raised by 100 and the bag holds no item 109. Buy shop goods
+    1002001 with it; the credit falls by the goods' cost, and a buy the credit cannot cover
+    answers 876. With no Aster open, `give 109 1` is refused with 860.
     - blocked: client recovery (`AsterMiscInfoNotify` has no command id, so the credit shows
       only with the next activity info)
+  - [ ] **In-game:** with Aster 2001 open, finish and take an Aster mission watcher's reward;
+    `aster_credit` or `aster_token` rises by the reward's 109 or 110 line.
+    - blocked: server data (079 "Aster mission rewards")
   - [ ] **In-game:** with Aster 2001 open and its preview row's watchers finished, send
     `TakeAsterSpecialRewardReq` with its schedule; the reply answers 0 and the reward arrives,
     and a second request answers 878.

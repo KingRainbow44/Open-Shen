@@ -5305,12 +5305,13 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   them and the content close stops the stage timer. Credit (109) and token (110) live in the
   detail: a grant is refused with 860 while no Aster is open and past `u32` with 874 or 875
   (the token's check reads the credit, as official's does); a payment short of them is refused
-  with 876 or 877. `take_special_reward` pays the preview row's reward once all its watchers
-  are finished, then 878. `TakeAsterSpecialRewardReq` and `AsterMiscInfoNotify` have no command
-  id in either schema: no handler calls the reward, and a credit or token change reaches the
-  client with the next activity info. Not built: the ability groups (world-ability has no
-  avatar-filter group target and the 7.2 rows lack `abilityGroup`, 079 "Aster ability
-  groups") and the seal battle stat logs. `mid_reward_destroyed` (official
+  with 876 or 877. No Aster mission reward in the pack pays either (079 "Aster mission
+  rewards"), so a GM grant is their only source. `take_special_reward` pays the preview row's
+  reward once all its watchers are finished, then 878. `TakeAsterSpecialRewardReq` and
+  `AsterMiscInfoNotify` have no command id in either schema: no handler calls the reward, and a
+  credit or token change reaches the client with the next activity info. Not built: the ability
+  groups (world-ability has no avatar-filter group target and the 7.2 rows lack `abilityGroup`,
+  079 "Aster ability groups") and the seal battle stat logs. `mid_reward_destroyed` (official
   `onGeneralRewardDestroy`) finishes a camp and says so; world-gadget's `GeneralRewardDestroyed`
   (official `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner)
   reaches it through the seam, which then broadcasts `AsterMidCampInfoNotify` at once, so both
