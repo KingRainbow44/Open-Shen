@@ -2090,8 +2090,8 @@ fn first_live(world: &World, player: Entity, steps: &[QuestId]) -> Option<QuestI
 }
 
 #[test]
-fn the_7_2_client_labels_the_lv4_chest_70211121_precious() {
-    let Some(data) = real_pack_with(&[Area::Gadget, Area::Names]) else {
+fn the_lv4_chest_70211121_reads_precious() {
+    let Some(data) = real_pack_with(&[Area::Gadget]) else {
         return;
     };
     let tier = |id| chest_tier(&data, GadgetId(id));

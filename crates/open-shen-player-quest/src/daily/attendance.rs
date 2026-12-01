@@ -34,7 +34,7 @@ pub(crate) struct Rules {
     pub resin_per_stage: u32,
 }
 
-/// An opened chest's tier, as the 7.2 client labels it.
+/// An opened chest's tier, by official 3.4's chest names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChestTier {
     Common,
@@ -44,20 +44,15 @@ pub enum ChestTier {
 }
 
 impl ChestTier {
-    /// By the client's label, else the `_Lv` digit as official 3.4 labels it: 2 and 3 exquisite,
-    /// 4 precious, 5 luxurious, anything else common.
-    pub(crate) fn of(label: &str, json_name: &str) -> Self {
+    /// The `_Lv` digit by official 3.4 names: 2-3 exquisite, 4 precious, 5 luxurious, else common.
+    pub(crate) fn of(json_name: &str) -> Self {
         let level = json_name
             .rsplit_once("_Lv")
             .and_then(|(_, level)| level.chars().next());
-        match (label, level) {
-            ("Common Chest", _) => Self::Common,
-            ("Exquisite Chest", _) => Self::Exquisite,
-            ("Precious Chest", _) => Self::Precious,
-            ("Luxurious Chest", _) => Self::Luxurious,
-            (_, Some('2' | '3')) => Self::Exquisite,
-            (_, Some('4')) => Self::Precious,
-            (_, Some('5')) => Self::Luxurious,
+        match level {
+            Some('2' | '3') => Self::Exquisite,
+            Some('4') => Self::Precious,
+            Some('5') => Self::Luxurious,
             _ => Self::Common,
         }
     }
@@ -231,8 +226,8 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_takes_its_label_else_its_level_and_one_with_neither_counts_as_common() {
-        let tier = |name| ChestTier::of("", name);
+    fn a_chest_takes_its_level_and_one_without_a_known_level_counts_as_common() {
+        let tier = ChestTier::of;
 
         assert_eq!(tier("SceneObj_Chest_Default_Lv1"), ChestTier::Common);
         assert_eq!(tier("SceneObj_Chest_Locked_Lv2"), ChestTier::Exquisite);
@@ -245,12 +240,6 @@ mod tests {
             ChestTier::Luxurious
         );
         assert_eq!(tier("SceneObj_Chest_Relic"), ChestTier::Common);
-
-        let common = ChestTier::of("Common Chest", "SceneObj_Chest_Default_Lv2");
-        let precious = ChestTier::of("Precious Chest", "SceneObj_Chest_NormalChest");
-        let no_label = ChestTier::of("SceneObj_Chest_Default_Lv5", "SceneObj_Chest_Default_Lv5");
-        assert_eq!((common, precious), (ChestTier::Common, ChestTier::Precious));
-        assert_eq!(no_label, ChestTier::Luxurious);
     }
 
     #[test]

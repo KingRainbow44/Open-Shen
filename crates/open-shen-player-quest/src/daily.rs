@@ -18,8 +18,8 @@ use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{
     DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType,
     DailyTaskConditionType, DailyTaskPoolRow, DailyTaskRow, DailyTaskSatisfiedCond,
-    DailyTaskTables, DailyTaskType, Lang, MainQuestType, NameKind, QuestCond, QuestCondType,
-    QuestExec, ResourcePack, Table, TalkExec, drop,
+    DailyTaskTables, DailyTaskType, MainQuestType, QuestCond, QuestCondType, QuestExec,
+    ResourcePack, Table, TalkExec, drop,
 };
 use open_shen_types::{
     ConfigId, DropId, GadgetId, GroupId, ItemCount, ItemLimitType, MonsterId, PointId, QuestId,
@@ -1036,14 +1036,10 @@ fn source_points(data: &ResourcePack, source: PointSource) -> u32 {
     }
 }
 
-/// The client's label is the gadget's English name; the pack falls back to the config name there.
 pub fn chest_tier(data: &ResourcePack, gadget: GadgetId) -> ChestTier {
-    let names = data.try_names();
-    let label = names.and_then(|names| names.name(NameKind::Gadget, Lang::En, gadget.0));
     let row = data.gadget().gadgets.get(gadget);
-    let json_name = row.map_or("", |row| row.json_name.as_str());
 
-    ChestTier::of(label.unwrap_or(""), json_name)
+    ChestTier::of(row.map_or("", |row| row.json_name.as_str()))
 }
 
 /// Resin the player spent draws stored encounter points onto today's bar.

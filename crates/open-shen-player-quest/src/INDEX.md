@@ -181,7 +181,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   cycle counts, the score reward, vars with their conds and
   quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`,
   `set_by_gm` (the console's `dailytask set`, `SetTasksError`), the burst, and `world_notify` (the task list, sent by the game seam at the world enter). Encounter points: `earn_attendance` (own world, open state 4104 or 4105, its own day,
-  the amounts of `DailyTaskTables::attendance`, a chest by `chest_tier`: its label, else its level),
+  the amounts of `DailyTaskTables::attendance`, a chest by its level, `chest_tier`),
   `on_parent_quest_changed` (a finished non-commission parent), `on_items_lost` (spent resin
   releases the long-term store), `take_attendance_reward` (1334, 1335, a row 2 commission drop
   per stage, action reason 116), claimed stages counted in the commission reward cap and the
@@ -189,7 +189,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   change, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
 - `daily/attendance.rs`: Encounter points, pure, after the 7.2 client's commission page:
   `Attendance` (today's points and claims, the long-term store past the daily max, the resin
-  carry), `PointSource`, `ChestTier` (the client's chest label, else the digit after `_Lv`: 2
+  carry), `PointSource`, `ChestTier` (the digit after `_Lv` by official 3.4's chest names: 2
   and 3 exquisite, 4 precious, 5 luxurious; any other common), `Rules`, the reached and
   claimable stages (shared with finished commissions), `take`, `spend_resin` and `new_day`.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
