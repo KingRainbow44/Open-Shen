@@ -1624,6 +1624,22 @@ mod tests {
     }
 
     #[test]
+    fn a_detail_main_saved_reads_its_themes_and_chess_bests() {
+        let mut harness = Harness::open(IRODORI);
+        let player = harness.player;
+        // Theme 1 satisfied and level 1's normal best 300, main's fields 1 and 3 only.
+        let main_saved = [0x0a, 0x01, 0x01, 0x1a, 0x07, 0x08, 0x01, 0x12, 0x03, 0x08, 0xac, 0x02];
+
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(IRODORI)).unwrap();
+        record.detail = main_saved.to_vec();
+
+        assert_eq!(satisfied(&harness), [1]);
+        let level = chess(&harness).level_data_list.swap_remove(0);
+        assert_eq!(level.normal_map_data.unwrap().best_score, 300);
+    }
+
+    #[test]
     fn a_chess_settle_with_the_irodori_closed_records_nothing() {
         let mut harness = Harness::new();
         let player = harness.player;
