@@ -69,6 +69,10 @@ pub enum NewActivityActionType {
     CloseRegionSearch,
     OpenSpiceStage,
     CloseBartenderContent,
+    UnlockBartenderMaterial,
+    UnlockBartenderStoryModule,
+    UnlockBartenderLevel,
+    UnlockBartenderDevelopModule,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -163,6 +167,12 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
             "NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE" => Self::OpenSpiceStage,
             "NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT" => Self::CloseBartenderContent,
+            "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_MATERIAL" => Self::UnlockBartenderMaterial,
+            "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_STORY_MODULE" => Self::UnlockBartenderStoryModule,
+            "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_LEVEL" => Self::UnlockBartenderLevel,
+            "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_DEVELOP_MODULE" => {
+                Self::UnlockBartenderDevelopModule
+            }
             _ => return None,
         };
 
@@ -313,6 +323,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT"),
             Some(NewActivityActionType::CloseBartenderContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_STORY_MODULE"),
+            Some(NewActivityActionType::UnlockBartenderStoryModule)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_DEVELOP_MODULE"),
+            Some(NewActivityActionType::UnlockBartenderDevelopModule)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE"),

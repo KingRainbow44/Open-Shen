@@ -132,6 +132,11 @@ pub use excel::avatar::{
     TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::bartender::{
+    BartenderAffixRow, BartenderBasicRow, BartenderFormulaRow, BartenderMaterial,
+    BartenderMaterialRow, BartenderMix, BartenderOrderRow, BartenderTables, BartenderTaskOrderRow,
+    BartenderTaskRow,
+};
 pub use excel::bounce_conjuring::{
     BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
 };

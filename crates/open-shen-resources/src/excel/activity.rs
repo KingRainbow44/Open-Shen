@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
+use crate::excel::bartender::BartenderTables;
 use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::buoyant_combat::BuoyantCombatTables;
 use crate::excel::char_amusement::CharAmusementTables;
@@ -1396,6 +1397,7 @@ pub struct ActivityTables {
     pub fungus: FungusTables,
     pub gacha_activity: GachaActivityTables,
     pub gear: GearTables,
+    pub bartender: BartenderTables,
     pub buoyant_combat: BuoyantCombatTables,
     pub electrohercules: ElectroherculesTables,
     pub roguelike: RoguelikeTables,
@@ -1514,6 +1516,7 @@ impl ActivityTables {
             fungus: FungusTables::load(pack, &mut errors),
             gacha_activity: GachaActivityTables::load(pack, &mut errors),
             gear: GearTables::load(pack, &mut errors),
+            bartender: BartenderTables::load(pack, &mut errors),
             buoyant_combat: BuoyantCombatTables::load(pack, &mut errors),
             electrohercules: ElectroherculesTables::load(pack, &mut errors),
             roguelike: RoguelikeTables::load(pack, &mut errors),
@@ -1608,6 +1611,7 @@ impl ActivityTables {
         counts.extend(self.fungus.row_counts());
         counts.extend(self.gacha_activity.row_counts());
         counts.extend(self.gear.row_counts());
+        counts.extend(self.bartender.row_counts());
         counts.extend(self.buoyant_combat.row_counts());
         counts.extend(self.electrohercules.row_counts());
         counts.extend(self.roguelike.row_counts());

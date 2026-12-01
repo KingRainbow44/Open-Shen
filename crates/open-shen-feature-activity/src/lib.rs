@@ -173,6 +173,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<TalkFinished>(vintage_market::on_talk_finished);
     r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
     r.on_event::<BargainFinished>(vintage_market::on_bargain_finished);
+    r.on_event::<ParentQuestStateChanged>(bartender::on_parent_quest);
     r.on_event::<ParentQuestStateChanged>(vintage_market::on_parent_quest);
     r.on_event::<ParentQuestStateChanged>(delivery::on_parent_quest);
     r.on_event::<WallClockShifted>(ley_line::on_clock_shifted);
@@ -189,6 +190,8 @@ fn build(r: &mut Registrar) {
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
     r.on_request(bartender::on_cancel_order);
+    r.on_request(bartender::on_complete_order);
+    r.on_request(bartender::on_get_formula);
     r.on_request(echo_shell::on_take_reward);
     r.on_request(gacha_activity::on_take_reward);
     r.on_request(gear::on_finish_play_picture);

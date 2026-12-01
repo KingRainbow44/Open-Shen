@@ -504,6 +504,24 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
+// `ActivityRecordBin.detail` of a bartender: official `BartenderActivity`'s unlocks.
+message BartenderDetailBin {
+  // Ascending item ids, each once.
+  repeated uint32 unlocked_materials = 1;
+  // Ascending formula ids, each once.
+  repeated uint32 unlocked_formulas = 2;
+  // Unlocked story task id to whether its parent quest finished.
+  map<uint32, bool> tasks = 3;
+  // Unlocked level id to its record.
+  map<uint32, BartenderLevelBin> levels = 4;
+  bool is_develop_module_open = 5;
+}
+
+message BartenderLevelBin {
+  bool is_finish = 1;
+  uint32 max_score = 2;
+}
+
 // `ActivityRecordBin.detail` of a coin collect: official `CoinCollectScheduleBin` but its bests.
 message CoinCollectDetailBin {
   // Ascending level id; a level neither opened nor chosen for is absent.

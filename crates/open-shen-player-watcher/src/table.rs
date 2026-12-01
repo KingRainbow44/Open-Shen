@@ -801,6 +801,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::capture_env_animal_reach_num,
         None,
     ),
+    leaf(T::BartenderFinishStoryModule),
+    leaf(T::BartenderUnlockFormula),
     leaf(T::SpiceMakeFormulaTimes),
     leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
@@ -1191,6 +1193,14 @@ mod tests {
             T::GachaConvertRobotNum,
         ];
         for kind in kinds {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_bartender_story_and_formula_kinds_are_leaves_the_bartender_reports() {
+        for kind in [T::BartenderFinishStoryModule, T::BartenderUnlockFormula] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

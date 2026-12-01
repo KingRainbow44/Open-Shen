@@ -15,6 +15,7 @@ use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, Sce
 use tracing::{debug, warn};
 
 use crate::MAIN_WORLD_SCENE;
+use crate::bartender::{self, BartenderExec};
 use crate::coin_collect;
 use crate::electrohercules;
 use crate::fleur_fair::{self, FleurFairExec};
@@ -88,6 +89,7 @@ pub(crate) enum CondAction {
     OpenRoguelikeStage(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
+    Bartender(BartenderExec),
     FleurFair(FleurFairExec),
     Graven(GravenExec),
     Vintage(VintageExec),
@@ -215,6 +217,18 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
+        Action::UnlockBartenderMaterial => {
+            CondAction::Bartender(BartenderExec::UnlockMaterials(listed(params)?))
+        }
+        Action::UnlockBartenderStoryModule => {
+            CondAction::Bartender(BartenderExec::UnlockTasks(listed(params)?))
+        }
+        Action::UnlockBartenderLevel => {
+            CondAction::Bartender(BartenderExec::UnlockLevels(listed(params)?))
+        }
+        Action::UnlockBartenderDevelopModule => {
+            CondAction::Bartender(BartenderExec::UnlockDevelopModule)
+        }
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
         Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
     };
@@ -447,6 +461,7 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             roguelike::open_stage(world, player, activity, stage)
         }
         CondAction::CloseContent => close_content(world, player, activity),
+        CondAction::Bartender(exec) => bartender::run_exec(world, player, activity, exec),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
         CondAction::Vintage(exec) => vintage_store::run_exec(world, player, activity, exec),
@@ -753,6 +768,22 @@ mod tests {
             (
                 exec(Action::CloseBartenderContent, &[]),
                 CondAction::CloseContent,
+            ),
+            (
+                exec(Action::UnlockBartenderMaterial, &["410001", "410004"]),
+                CondAction::Bartender(BartenderExec::UnlockMaterials(vec![410_001, 410_004])),
+            ),
+            (
+                exec(Action::UnlockBartenderStoryModule, &["1", "2"]),
+                CondAction::Bartender(BartenderExec::UnlockTasks(vec![1, 2])),
+            ),
+            (
+                exec(Action::UnlockBartenderLevel, &["3"]),
+                CondAction::Bartender(BartenderExec::UnlockLevels(vec![3])),
+            ),
+            (
+                exec(Action::UnlockBartenderDevelopModule, &[]),
+                CondAction::Bartender(BartenderExec::UnlockDevelopModule),
             ),
             (
                 exec(Action::OpenSpiceStage, &["2", "x", "3"]),

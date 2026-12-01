@@ -28,7 +28,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   state) and `GachaStageBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
   `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
-  `EchoShellDungeonBin`, the spice's `SpiceDetailBin`,
+  `EchoShellDungeonBin`, the spice's `SpiceDetailBin`, the bartender's `BartenderDetailBin` and `BartenderLevelBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
@@ -55,8 +55,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: Official `BartenderActivity`'s order cancel (`BartenderCancelOrderReq`):
-  `ACTIVITY_CLOSE` without an opening bartender, `FAIL` once its content closed, else 0.
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its levels):
+  the material, story, level and develop module unlock execs in `BartenderDetailBin`, the story
+  tasks a parent quest finishes, `FINISH_BARTENDER_LEVEL`, the detail, and the
+  `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
