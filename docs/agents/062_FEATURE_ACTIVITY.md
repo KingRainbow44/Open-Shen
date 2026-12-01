@@ -5415,7 +5415,8 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   coin B to the cached coins, coin C to them up to the stage's `maxCoin`, and the difficulty's
   count and uncapped coins to the settle info's `finished_challenge_cell_num_map`. Coin A is
   emptied when a run starts, passes or fails (official `clearCoinA`).
-- `RogueSwitchAvatarReq` (1246, base schema; the v72 schema has no id): a spring room of the
+- `RogueSwitchAvatarReq` (1246, base schema; 7.2 1365 carries only the onstage list and the
+  current avatar, no dungeon or room, so this check refuses it, 009 12-01): a spring room of the
   running level, one to four copies onstage, the current one among them
   (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
@@ -5997,13 +5998,14 @@ record at the open day (agent); `closeDay` is not read.
 
 The `GCG_AUTO_BATTLE_CARD` kind (activity 5230, 7.2 client code 5201, Automatic Artistry; agent,
 GCG-65) lives beside it as `gcg_festival::AUTO_BATTLE_CARD_KIND`. Its detail selects
-`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`) with
-nothing in it: the 7.2 message's fields (a list at 6, a bool at 1, three messages at 9, 10 and
-13; the bool is likely the page's open flag) are not mapped, so they stay client recovery. The
-block goes out on every record of the kind, open day or not, as the PvE kinds' do. Its watchers
+`ActivityInfo.gcg_auto_battle_card_detail_info` (7.2 1700, `GCGAutoBattleCardDetailInfo`):
+`is_mode_open` (7.2 1) is true while the record's schedule opens its mode, by the same rule as
+`is_gcg_festival_mode_open` (the 7.2 page's open check reads both flags alike). The message's
+other 7.2 fields (a list at 6, three messages at 9, 10 and 13) are not mapped and stay client
+recovery. The block goes out on every record of the kind, open day or not, as the PvE kinds' do. Its watchers
 are the row's 1523001 to 1523003, registered by the base and stepped by feature-gcg from an
 Automatic Artistry duel's settle (074 "Heated Battle Mode", `watchers::report_settle`). Test:
-`automatic_artistry_s_record_sends_its_detail_empty`.
+`automatic_artistry_s_mode_stays_closed_until_its_open_day`.
 
 ### Card game PvE detail (`gcg_pve.rs`, agent, GCG-103)
 
@@ -8902,3 +8904,9 @@ most need an operator calendar entry, set through admin:
   kind (activity 5230) sends its detail at 1700 empty, as "Card game festival detail" says; its
   watchers are stepped by feature-gcg (074). The test failed on `todo!()` first. In-game checks
   under GCG-65 and PRO-320, not run.
+- [12-01-2026] GCG-65 on `fix/proto-v72-roguelike-detail-artistry-open`: the
+  `GCG_AUTO_BATTLE_CARD` kind sets the detail's `is_mode_open` (7.2 1) while its schedule's mode is
+  open, by the festival flag's rule ("Card game festival detail"). The test failed first. The
+  roguelike detail now goes out on 7.2 at `ActivityInfo` 1468, and `RogueSwitchAvatarReq` decodes
+  on 1365 without the dungeon and room the spring check reads (FEA-283, PRO-178). In-game checks
+  under GCG-65, PRO-178 and PRO-320, not run.

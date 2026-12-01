@@ -3177,21 +3177,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) for level 1, or after a level's
     `EnterRogueDungeonNextLevel` for the next. Its `scene_id`, 47001 to 47010, maps one to one to
     `dungeon_id` 3017 to 3026 through `DungeonExcelConfigData.sceneId`.
-  - `EnterRoguelikeDungeonNotify` (down, unmapped in 7.2), usable only once its 7.2 command id is
-    recovered: sent on the same entries, with `stage_id`, `cur_level`, `dungeon_id`,
-    `dungeon_weight_config_id`, `revise_monster_level`, `refresh_cost_item_id`,
-    `refresh_cost_item_count` and `cell_info_map` (each cell's `cell_type`).
-  - `RoguelikeCardGachaNotify` (down, unmapped): `card_list` after a cell's card draw, for the
-    card pool of that cell type.
-  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down): the curse records after
-    a trap or shop curse.
+  - `DoRoguelikeDungeonCardGachaRsp` (down, 29382, mapped): `card_list` after a cell's card
+    draw, for the card pool of that cell type; the only card draw message the 7.2 client reads.
+  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down, `ActivityInfo` 1468): the
+    stage records after each level.
+  - Not recordable: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level, refresh
+    cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
+    12-01).
 - **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` from the mapped
   `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
-  id and `revise_level_id` wait on `EnterRoguelikeDungeonNotify`'s 7.2 command id. `weight`
+  id and `revise_level_id` have no 7.2 message to come from. `weight`
   needs enough entries per stage level to estimate the split. The card pool ids stay a guess
   (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
-- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; revise levels once
-  the notify is mapped; pools and counts estimates).
+- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; pools and counts
+  estimates; revise levels not, as the 7.2 client has no message carrying them).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
 - [11-30-2026] plan 062 (FEA-283): official 3.4 data holds the run's columns, one dungeon per
   stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). The pack
@@ -3228,6 +3227,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `weight` per row (rows 1 to 10: 10, 5, 10, 20, 10, 10, 10, 10, 25, 15).
   - `ExcelBinOutput/RogueStageExcelConfigData.json`: official `ssrMaxRandCount` (14 on every
     stage).
+- [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the packets list drops
+  `EnterRoguelikeDungeonNotify` and `RoguelikeCardGachaNotify`, which the 7.2 client lacks; a
+  draw is recordable from `DoRoguelikeDungeonCardGachaRsp` (29382) and the stage records from the
+  detail, now mapped at `ActivityInfo` 1468.
 
 ### Rogue diary card pools
 
@@ -3257,6 +3260,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   will).
 - [12-01-2026] Filled: the pack carries `Server/RogueDiaryCardPool.json` (88 rows, official 3.4's
   depots 601 to 604) and stages 1 to 4's `cardDepotId`.
+- [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the 7.2 client has no such
+  message as `RogueDiaryRepairInfoNotify`, nor any other message holding `RogueDiaryAvatar`, so
+  the depots stay the official 3.4 rows the pack carries.
 
 ### Hide and seek skill gallery indexes
 

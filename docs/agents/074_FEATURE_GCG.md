@@ -1996,9 +1996,9 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   `GCG_FESTIVAL` detail's open flag still reads 5119's alone. Its game row names no `modeType`, so
   match 116 and an `ABC` invite play the game whose `gameType` is `PVE_ABC` (26); multi starts it
   as an automatic duel. With both activities open, a match plays the first open schedule naming
-  it, 5119's before 5230's (agent). Client recovery: activity 5230's detail is the unmapped oneof 1700
-  (`GCGAutoBattleCardDetailInfo`), so the open flag the `GCG_FESTIVAL` detail carries may not be
-  the one its page reads, and what the `ABC` page sends to start is not recovered.
+  it, 5119's before 5230's (agent). Activity 5230's detail (`GCGAutoBattleCardDetailInfo`, oneof
+  1700) carries the page's open flag at 1 (`is_mode_open`); what the `ABC` page sends to start is
+  not recovered.
 - Design and built (12-01-2026, agent, from activity 5230's watcher rows and the client's
   challenge text: "Play 10 matches", "Win 7 times", "Win at least 4 times in a single match",
   whose Chinese counts fights for the first and one run for the third): the trigger names count
@@ -2015,8 +2015,9 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
   - Not built: `TRIGGER_GCG_AUTO_BATTLE_CARD_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH` (1523003,
     param 0 `4`): it counts a whole run's wins at the run's end, and the run is server data (079
     "Automatic Artistry runs").
-  - The kind (062 "Card game festival detail") sends activity 5230's detail at 1700 empty; its
-    fields stay client recovery.
+  - The kind (062 "Card game festival detail") sends activity 5230's detail at 1700 with its mode
+    open flag (`is_mode_open`, 7.2 1) by the festival flag's rule; its other fields stay client
+    recovery.
   - Tests: feature-gcg `an_automatic_artistry_settle_steps_its_rounds_and_a_win_its_wins`,
     `only_a_param_0_of_0_takes_an_automatic_artistry_step`,
     `a_settled_artistry_or_festival_duel_steps_its_activity_watchers`; player-watcher
@@ -3578,3 +3579,7 @@ proves:
   leaves, so their reports, dropped before, step activities 5119's and 5230's watchers (GCG-106,
   GCG-65); Automatic Artistry rounds count only `MATCH` and `PVP` settles, as the festival mode
   does. Tests seen failing first.
+- [12-01-2026] GCG-65 on `fix/proto-v72-roguelike-detail-artistry-open`: activity 5230's detail
+  now carries its mode open flag (`GCGAutoBattleCardDetailInfo.is_mode_open`, 7.2 1, the bool
+  the page's open check reads at 0x38), true while its schedule opens the mode, as Heated Battle
+  Mode's flag (062). In-game check under GCG-65, not run.
