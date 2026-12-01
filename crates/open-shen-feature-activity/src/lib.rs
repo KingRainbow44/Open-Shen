@@ -55,6 +55,7 @@ pub mod record;
 pub mod region_search;
 mod retired_page;
 pub mod roguelike;
+pub mod roguelike_run;
 mod sale;
 mod salesman;
 mod save;
@@ -186,6 +187,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_select_avatar_card);
     r.on_request(ley_line::on_set_reliquary);
     r.on_request(roguelike::on_equip_rune);
+    r.on_request(roguelike::on_upgrade_shikigami);
     r.on_request(fungus_fighter::on_cultivate);
     r.on_request(fungus_fighter::on_rename);
     r.on_request(bartender::on_cancel_order);

@@ -274,6 +274,31 @@ message RoguelikeDetailBin
   field 2 runes uint32 repeated
   field 3 equipped_runes uint32 repeated
   field 4 is_content_closed bool implicit
+  field 5 stages RoguelikeStageBin repeated
+  field 6 shikigami map<uint32,uint32> repeated
+  field 7 coin_b uint32 implicit
+  field 8 coin_c uint32 implicit
+message RoguelikeRuneCountBin
+  field 1 rune_id uint32 implicit
+  field 2 left_count uint32 implicit
+  field 3 max_count uint32 implicit
+message RoguelikeStageBin
+  field 1 stage_id uint32 implicit
+  field 2 is_passed bool implicit
+  field 3 max_passed_level uint32 implicit
+  field 4 coin_c_num uint32 implicit
+  field 5 is_explored bool implicit
+  field 6 is_in_combat bool implicit
+  field 7 cur_level uint32 implicit
+  field 8 cached_coin_b_num uint32 implicit
+  field 9 cached_coin_c_num uint32 implicit
+  field 10 is_entering_next_level bool implicit
+  field 11 has_temp_leaved bool implicit
+  field 12 onstage_guids uint64 repeated
+  field 13 backstage_guids uint64 repeated
+  field 14 runes RoguelikeRuneCountBin repeated
+  field 15 weight_id uint32 implicit
+  field 16 dungeon_id uint32 implicit
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

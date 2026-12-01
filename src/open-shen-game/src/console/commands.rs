@@ -932,7 +932,8 @@ fn start_of(
         | ActivityDungeon::MistTrial { .. }
         | ActivityDungeon::TrialAvatar { .. }
         | ActivityDungeon::LeyLine(_)
-        | ActivityDungeon::CrystalLink(_) => {
+        | ActivityDungeon::CrystalLink(_)
+        | ActivityDungeon::Roguelike(_) => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };

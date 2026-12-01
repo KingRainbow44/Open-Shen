@@ -25,8 +25,7 @@ use open_shen_proto::game::{
     StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
     StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
     TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
-    UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp, UpgradeRoguelikeShikigamiReq,
-    UpgradeRoguelikeShikigamiRsp,
+    UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -85,9 +84,9 @@ activity_stubs! {
     StartRogueDiaryPlayReq => StartRogueDiaryPlayRsp,
     SumoSwitchTeamReq => SumoSwitchTeamRsp,
     TakeEffigyFirstPassRewardReq => TakeEffigyFirstPassRewardRsp,
+    // The game seam answers it only with world-dungeon; this covers the builds without.
     TriggerRoguelikeRuneReq => TriggerRoguelikeRuneRsp,
     UpdateSalvageBundleMarkReq => UpdateSalvageBundleMarkRsp,
-    UpgradeRoguelikeShikigamiReq => UpgradeRoguelikeShikigamiRsp,
 }
 
 /// One `debug!` per request name per process.
@@ -106,7 +105,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last nineteen are the game seam's: dungeon starts, plays, the arena, rewards, a photo.
-    const HANDLED: [&str; 53] = [
+    const HANDLED: [&str; 54] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -135,6 +134,7 @@ mod tests {
         "LeyLineChallengeSetReliquaryReq",
         "SalesmanTakeRewardReq",
         "SpiceActivityFinishMakeSpiceReq",
+        "UpgradeRoguelikeShikigamiReq",
         "VintageMarketDeliverItemReq",
         "VintageMarketFinishStorePlayReq",
         "VintageMarketStartStorePlayReq",

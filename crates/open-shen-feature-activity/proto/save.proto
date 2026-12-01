@@ -532,6 +532,42 @@ message RoguelikeDetailBin {
   repeated uint32 equipped_runes = 3;
   // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
   bool is_content_closed = 4;
+  // Official `stage_map_`'s runtime and records, a stage without a run or a pass left out.
+  repeated RoguelikeStageBin stages = 5;
+  // Official `shikigami_map_`: group id to its level.
+  map<uint32, uint32> shikigami = 6;
+  // Official `activity_coin_map_`'s coin B (virtual item 133) and coin C (134).
+  uint32 coin_b = 7;
+  uint32 coin_c = 8;
+}
+
+// Official `RogueStageData` with the runtime team and rune counts of its run.
+message RoguelikeStageBin {
+  uint32 stage_id = 1;
+  bool is_passed = 2;
+  uint32 max_passed_level = 3;
+  uint32 coin_c_num = 4;
+  bool is_explored = 5;
+  bool is_in_combat = 6;
+  uint32 cur_level = 7;
+  uint32 cached_coin_b_num = 8;
+  uint32 cached_coin_c_num = 9;
+  bool is_entering_next_level = 10;
+  bool has_temp_leaved = 11;
+  // The formal avatars the run mirrors, in the request's order.
+  repeated uint64 onstage_guids = 12;
+  repeated uint64 backstage_guids = 13;
+  // Official `chosen_rune_tuple_vec_`, in the equipped order.
+  repeated RoguelikeRuneCountBin runes = 14;
+  // The run's `RoguelikeDungeonWeightData` row and its dungeon.
+  uint32 weight_id = 15;
+  uint32 dungeon_id = 16;
+}
+
+message RoguelikeRuneCountBin {
+  uint32 rune_id = 1;
+  uint32 left_count = 2;
+  uint32 max_count = 3;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.

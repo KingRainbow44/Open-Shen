@@ -37,7 +37,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
-  finished quests), the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  finished quests), the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
+  `RoguelikeRuneCountBin` rune counts, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
@@ -415,10 +416,18 @@ activity records, open and per-activity conds, activity watchers and score rewar
   talk that opens a page the 7.2 client's UI dispatcher lacks gets the `FINISH_PLOT` the client
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
   pages and their plot talks are a static list.
-- `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity` without
-  its dungeon runtime): open stages, unlocked and equipped runes and its own content close flag
-  in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content close
-  execs and their login catch-up, `EquipRoguelikeRuneReq`, the detail.
+- `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
+  stages, unlocked and equipped runes, shikigami levels, coins B and C and its own content close
+  flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content
+  close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused in combat),
+  `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
+  the coins and the detail (each stage's records, revise level and, in combat, team, level and
+  rune counts).
+- `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
+  `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon),
+  `RoguelikeRun` (the `ActivityDungeon` context), `remember_entry`, `settle_level` (`LevelEnd`:
+  official's success, failure and temporary leave), `next_level_start` with the
+  `EnterRoguelikeNextLevel` intent, `trigger_rune`, `rune_left` and the run's mirror `SNAPSHOT`.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
