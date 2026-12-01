@@ -569,7 +569,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a live grant tells them apart; 12 and 2 guessed): PRO-60, ACC-129 (test)
 
-- [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389 (test)
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (the 7.2 command ids of the coin collect skill, electrohercules difficulty, buoyant combat gallery, 3.4 arena level start and roguelike rune equip requests, built on the base schema, q369 assumed): FEA-283 (test), FEA-285 (test)
 - [ ] client recovery (the base and 7.2 command ids of the rogue diary dungeon requests and notifies, no handler until then): FEA-283 (test)
@@ -594,7 +593,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
 
-- [ ] client recovery (`IrodoriChessEquipCardReq`, `EnterIrodoriChessDungeonReq`, the Irodori flower edit request and the Irodori master cutscene and settle notifies have no 7.2 command id): FEA-358 (test)
+- [ ] client recovery (the Irodori flower edit request and the Irodori master cutscene and settle notifies have no 7.2 command id): FEA-358 (test)
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
 
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331 (test)
@@ -728,6 +727,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
 - [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
 - [ ] prerequisite (the 7.2 client lacks `EnterChessDungeonReq` and the chess play requests and notifies as commands, 009 12-01): FEA-345 (test), WLD-388 (test)
+- [ ] prerequisite (the 7.2 client lacks `EnterIrodoriChessDungeonReq` and `IrodoriChessEquipCardReq` as commands, 009 12-01): WLD-389 (test), FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterRoguelikeDungeonNotify`, `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify` and `StartRogueDiaryPlayReq`, 009 12-01): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test)

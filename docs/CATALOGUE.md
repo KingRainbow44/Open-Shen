@@ -6552,7 +6552,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     carries `irodori_chess_settle_info` with `is_new_record` set on the level's first win and
     unset on a second win with a lower score.
   - [ ] **In-game:** the same play entered through the 7.2 client's own chess entry page.
-    - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
+    - blocked: prerequisite (the 7.2 client has no such command: `EnterIrodoriChessDungeonReq`; of the command pairs holding the level and a bool, 22129 and 2275 are the puzzle fighter's, 24485 and 24677 have no reply, and three command-less pairs hold the shape, 009 12-01)
 - [x] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
@@ -12753,7 +12753,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
   - [ ] **In-game:** with the 2012 entry begun at least five days ago, `quest accept 7268501 --force`, `quest finish 7268501` and the same for 7269801 (conds 2012104 and 2012108 need them), then relog; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.chess_data` with `is_open` and levels 1 to 4 (maps 1 to 4 and 5 to 8), their `open_time`s a day apart from the start of the entry's third day, and `master_level_list` with level 1 at difficulties 1, 2 and 3.
   - [ ] **In-game:** with the same entry, equip card 7 on level 1's normal map from the chess event page, then start level 1; `IrodoriChessEquipCardRsp` answers retcode 0, `EnterIrodoriChessDungeonRsp` answers retcode 0 and dungeon 7500 loads with card 7 in the play's selected cards.
-    - blocked: client recovery (`IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq` have no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: `EnterIrodoriChessDungeonReq`,
+      and no request of `IrodoriChessEquipCardReq`'s level, bool and card has a reply of the
+      same fields, 009 12-01)
   - [ ] **In-game:** with the same entry and theme 1's flowers held, arrange theme 1's shelf (gadget 70290313) as official 3.4's group 1 answer; `IrodoriEditFlowerCombinationRsp` answers retcode 0 with `is_can_take_reward`, step 7268702 of main 72687 finishes, and the next `ActivityInfoNotify` lists theme 1 as finished with the flowers used.
     - blocked: client recovery (`IrodoriEditFlowerCombinationReq` has no 7.2 command id)
     - blocked: server data (079 "Irodori flower answers and chess level days": the group's slot answers)

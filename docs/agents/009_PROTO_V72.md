@@ -7269,3 +7269,10 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     that shape, 118 and 7165, is not the pick: 7165's handler (0x14ED698C0) toasts a non-zero
     retcode, else raises client event 2774 without reading a card. `InBattleChessInfo` and
     `InBattleChessSettleInfo` still ride `MultistagePlayInfo` (555) and the settle (1470).
+  - Irodori chess (WLD-389, FEA-358): no 7.2 command is `EnterIrodoriChessDungeonReq` or
+    `IrodoriChessEquipCardReq`. The request and reply pairs holding `level_id`'s 7.2 name and
+    one bool are 22129 and 2275 (the puzzle fighter's, 11-27) and three command-less pairs, one
+    per bool name. 24485 and 24677 hold the level and a bool no reply holds, and their only
+    immediates in the client code are metadata indexes and a decoder constant, not sends. No
+    request of the level, a bool and a uint32 has a reply of the same names, so the equip pair
+    (and the unequip pair) has no 7.2 class at all.

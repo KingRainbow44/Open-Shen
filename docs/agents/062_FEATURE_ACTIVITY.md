@@ -4521,8 +4521,9 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
-  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
-  the 7.2 client never inits 051's Irodori chess play. Its flowers, poetry and master galleries
+  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass; no
+  other 7.2 command pair has either one's fields, 009 12-01), so the 7.2 client never inits 051's
+  Irodori chess play. Its flowers, poetry and master galleries
   are out of this batch; the flowers are designed under "Irodori flower themes".
 - Since WLD-389, `irodori.rs`'s `start_irodori_chess(world, player, level_id, is_hard_map,
   card_ids)` stands in for `enterChessDungeon` behind 034's `actdungeon irodori <level_id>
