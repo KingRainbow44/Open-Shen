@@ -141,6 +141,8 @@ pub enum QuestTrigger {
         config_id: ConfigId,
         win: bool,
     },
+    /// Feature-widget's slot change after a `SetWidgetSlotReq`; the content reads the slots.
+    WidgetSlotsChanged,
     /// Official `UseWidgetEvent`, after a bag or quick use went through.
     UseWidget {
         material_id: ItemId,

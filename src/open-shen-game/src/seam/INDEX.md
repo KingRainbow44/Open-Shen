@@ -846,7 +846,8 @@ and info hooks, and the moderation callout.
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
-  `AllWidgetDataNotify`.
+  `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
+  trigger and the `widget_attached` `WorldReads` over the player's slots.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance

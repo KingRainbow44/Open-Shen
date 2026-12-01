@@ -26,6 +26,8 @@ pub(crate) const GCG: &str = "feature-gcg";
 pub(crate) const SHOP: &str = "feature-shop";
 /// The plugin that raises `FinishTowerLevel`.
 pub(crate) const TOWER: &str = "feature-tower";
+/// The plugin whose slots `SPECIFIC_WIDGET_ATTACHED` reads.
+pub(crate) const WIDGET: &str = "feature-widget";
 
 // No plugin has these names: each is a producer not built yet, so its mains stay refused.
 pub(crate) const UNBUILT_ABYSS_WAR_CLEAR: &str = "unbuilt-abyss-war-clear";

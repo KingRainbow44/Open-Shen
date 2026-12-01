@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{
-    ConfigId, DungeonId, EntityId, GadgetId, GroupId, QuestId, SceneId, Uid, Vec3,
+    ConfigId, DungeonId, EntityId, GadgetId, GroupId, ItemId, QuestId, SceneId, Uid, Vec3,
 };
 
 /// Reads answer "unknown" (the checks yes) until the seam installs the world's.
@@ -51,6 +51,8 @@ pub struct WorldReads {
     pub achievement_status: fn(&World, Entity, u32) -> Option<u32>,
     /// Every goods of the shop type is at its buy limit; `None` for a type with no goods.
     pub shop_sold_out: fn(&World, Entity, u32) -> Option<bool>,
+    /// The widget material sits in a widget slot; `None` until feature-widget's seam installs it.
+    pub widget_attached: fn(&World, Entity, ItemId) -> Option<bool>,
     /// Official `getCurVehicle`: the gadget id of the vehicle the player rides.
     pub cur_vehicle: fn(&World, Entity) -> Option<GadgetId>,
     /// Official `GCGBasic::isExpOverflow` of an Invokation level.
@@ -88,6 +90,7 @@ impl Default for WorldReads {
             recipe_unlocked: |_, _, _| None,
             achievement_status: |_, _, _| None,
             shop_sold_out: |_, _, _| None,
+            widget_attached: |_, _, _| None,
             cur_vehicle: |_, _| None,
             gcg_exp_overflow: |_, _, _| false,
             activity_quest_content: |_, _, _, _| None,

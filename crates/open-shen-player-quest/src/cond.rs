@@ -383,7 +383,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 27] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 28] = [
         QuestContentType::GcgGuideProgress,
         QuestContentType::AchievementIsachieved,
         QuestContentType::EventsItemStatus,
@@ -409,6 +409,7 @@ mod tests {
         QuestContentType::SceneryStateEqual,
         QuestContentType::ActivityEnd,
         QuestContentType::AvatarCaptureAnimal,
+        QuestContentType::SpecificWidgetAttached,
         QuestContentType::PlaceOccupied,
         QuestContentType::PlaceNotOccupied,
     ];

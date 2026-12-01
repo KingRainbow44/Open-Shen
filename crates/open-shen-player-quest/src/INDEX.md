@@ -110,7 +110,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   refuses furniture or other fish, no params never counts), and the recovered `ITEM_NUM_EQUAL`,
   `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the held count `==`, `>` or `<` `params[1]`,
   rewritten on every change of the item), and the assumed `AVATAR_CAPTURE_ANIMAL` (the
-  `"avatar;monster"` pair of a catch; its trigger is unbuilt, so its mains stay refused).
+  `"avatar;monster"` pair of a catch; its trigger is unbuilt, so its mains stay refused) and
+  `SPECIFIC_WIDGET_ATTACHED` (the widget material sits in a widget slot, needing feature-widget).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
   through `WorldReads`; 1 once the level is reached, or on the step that crosses it), and
@@ -305,7 +306,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `GadgetGivingChanged`), `TakeBackGivingItemReq`, `gadget_items` (`GetGivingItemList`), the
   `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
-- `handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER` (the
+- `handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP`, `TOWER` and `WIDGET` (the
   plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet, which
   keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
@@ -387,7 +388,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   group position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point, own world, city level,
   reputation request, Aranara state, activity cond, activity schedule, activity quest content,
-  learned recipe, achievement status, shop sell-out, current vehicle, Invokation exp overflow,
+  learned recipe, achievement status, shop sell-out, widget slot, current vehicle, Invokation exp overflow,
   group region and talked-to gadget reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
@@ -452,7 +453,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   any other is left out.
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal
   battle ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters and activity trigger counts too), `Entered` (the own home world as well), `trigger`
-  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, the assumed sold out shops and achievement moves from the seam, and the assumed avatar animal catches, quest pot dishes and misc renames nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
+  battle ends, widget uses, vehicle boardings, captures, caught fish, card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too, the assumed sold out shops, achievement moves and widget slot changes from the seam, and the assumed avatar animal catches, quest pot dishes and misc renames nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or another
   scene clears it; any scene entry registers the scene and room ranges again and re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level
   re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
