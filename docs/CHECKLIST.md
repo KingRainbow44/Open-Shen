@@ -554,7 +554,7 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
-- [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345
+- [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345 (test), WLD-388 (test)
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
@@ -771,6 +771,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
+- [ ] server data (079 "Exhibition keys, series and displays"): FEA-345 (test)
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "Fish catch drops"): FEA-318

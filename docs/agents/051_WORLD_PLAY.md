@@ -1392,14 +1392,14 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `KILL` stage's end records its seconds under the current round.
 - `multistage::set_value` now takes the value; `set_values` looks every key up first and sets
   none when one has no setter (-1), as official `setPlayValues`. Chess registers official's six setters: `round` (only a higher value, as
-  `TowerDefensePlay::setCurrentRound`; its card effects are not built), `rounds`,
+  `TowerDefensePlay::setCurrentRound`, which runs the card effects' round, "Chess cards"), `rounds`,
   `left_monsters`, `escaped_monsters` (a rise also adds to the current round's escapes),
   `max_escapable_monsters` (official only logs it) and `stage_bonus_building_points`. Every other
   kind keeps refusing every key. The left and escaped monster notifies have no 7.2 command id.
 - The info's `chess_info`: what reaches 7.2 is the round, each player's uid and the mystery's
   entrance and exit points. The total round, the monster counts and the points are filled too,
-  but the 7.2 schema has no field for them. The entrance
-  details, candidate cards, selected cards and banned tags belong to the card half.
+  but the 7.2 schema has no field for them, nor for the entrance details; the card half
+  (below) fills the candidate cards, selected cards and banned tags.
 - `end` feeds the dungeon's `END_MULTISTAGE_PLAY` as mechanicus does, after keeping the play on
   its scene so the settle that follows still reads it.
 - `DungeonSettled` (not a cancel) on a scene with a running or ended chess play: each settled uid
@@ -1415,10 +1415,8 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   and `SetChessMystery` bind these on official's `findPlay<ChessMultistagePlay>`; the mystery
   table needs `entrance_point_map`, `exit_point_id_list` and `entrance_detail_list` (each detail's
   `round` and `pool_info_list` of `pool_id` and `entrance_point_id`), else -1.
-- Not built (the card half; its requests `ChessPickCardReq` and `ChessManualRefreshCardsReq`
-  have no 7.2 command id): card pools, candidates, picks, refresh costs and card effects, banned
-  tags, foundations and towers (048's unbuilt `FoundationComp`), the kill points, a late
-  player's `onPlayerEnter` and the leave-scene punish.
+- The card half is under "Chess cards" below. Not built: foundations and towers (048's unbuilt
+  `FoundationComp`).
 - Tests (`chess.rs`): `init_needs_a_dungeon_with_a_map_rounds_and_a_levelled_team_player`,
   `the_highest_team_level_sets_the_escape_limit_and_each_player_starts_at_their_own`,
   `building_points_add_subtract_and_answer_officials_codes`,
@@ -1431,6 +1429,122 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `a_restart_in_place_settles_without_the_last_runs_chess`; 053's
   `chess_points_start_at_the_level_row_and_answer_officials_codes`,
   `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`. In-game: WLD-388.
+
+### Chess cards (agent, WLD-388 card half, build-first sprint)
+
+Official 3.4 `ChessMultistagePlay` (`pickCard`, `manualRefreshCards`, `refreshPlayerCandidateCards`,
+`refreshSpecifiedPlayerCandidateCards`, `tryFetchCardFromCardPool`, `tryUpdateStandbyPool`,
+`getRefreshCost`, `fillChessPlayerInfo`, `onPlayerEnter`, `onMonsterDie`, the card half of
+`initByParamTable`, `initChessPlayer`, `onLeaveScene` and `toClient`), `TowerDefensePlay`'s card
+half (`takeCardEffect`, `onSelectCard`, `removeCard`, `onNewRound`, `getCardCost`,
+`procRefreshCost`, `modifyCandidateCardsNumByEffect`, `modifyQualityWeightMapByEffect`,
+`isTriggerFreeCardOnRefresh`, `isAllCardsCursed`, `modifyKillPointsByCards`,
+`fillActiveCardInfoList`, `countUniqueActiveCardsById`, `addAllBuildingPoints`,
+`notifyLuaCardEvent`), `CardInfo` and `tower_defense_effect.cpp`'s effects, with
+`ActivityChessExcelConfigMgr::rewriteChessCardConfig` and `rewriteChessLevelConfig`'s pools and
+`ConstValueExcelConfigMgr::rewriteChessCardParam` (const 425).
+
+```rust
+// resources excel/chess.rs: ChessTables gains `cards` (ActivityChessCardExcelConfigData)
+pub enum ChessCardType { Curse, Mechanism, Challenge, Strengthen }   // client enum numbers
+pub enum ChessCardQuality { Normal, Good, Perfect }
+pub struct ChessCardRow { id, card_type, card_quality_type, cost_points, curse_weight,
+    need_chess_level, card_count, is_can_attach_curse, is_remove_on_pick, is_show_on_pick, tag,
+    effect: ChessCardEffectRow, extra_effect_list: Vec<ChessCardEffectRow> }
+impl ChessTables {
+    pub fn card_pools(&self, level: u32) -> BTreeMap<ChessCardQuality, Vec<u32>>;
+    pub fn curse_weights(&self, level: u32) -> BTreeMap<u32, u32>;
+    pub fn quality_weights(&self, level: u32) -> Option<BTreeMap<ChessCardQuality, u32>>;
+}
+// ChessLevelRow gains card_count, card_cost, fortune_list, free_card_count
+
+// world-play multistage/chess_card.rs: offers, picks and refreshes on a taken-out ChessPlay
+pub struct CardConfig { pub curse_discount: f32, pub curse_chance: f32,
+    pub teach_offers: Vec<Vec<(u32, u32)>> }                        // const 425
+pub struct CandidateCard { pub card_id, pub is_attach_curse, pub is_picked,
+    pub curse_card_id, pub is_free }
+pub struct SelectedCard { pub card_id, pub round, pub pick_index, pub uid }
+pub fn pick_card(world, play, uid, card_id, card_index) -> Result<(), Retcode>;
+pub fn manual_refresh_cards(world, play, uid) -> Result<(), Retcode>;
+// world-play multistage/chess_effect.rs: TowerDefensePlay's card_info_map_ and effects
+pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_round, stack,
+    effects: BTreeMap<u32, CardEffect> }
+```
+
+- Pools (official `rewrite*`): a level's pool holds `cardCount` copies of every non-curse card
+  whose `needChessLevel` is at most it, by quality; curse cards weigh `curseWeight`; the level's
+  `fortuneList` weighs normal, good and perfect (three entries, else none). Init (the play's
+  highest team level) copies the pools less the Lua `ban_card_tag_list` tags (client tag numbers)
+  into the active pools and is refused when the level has no pool, no curse or no fortunes, as
+  official. Each joined player gets its level's `freeCardCount` free refreshes, and each uid of
+  the play's list its first offer once the play is keyed.
+- Offer (official `refreshPlayerCandidateCards`): the offer count rises, the old offer goes back
+  to the standby pools (a picked `isRemoveOnPick` card stays out). On a teach map the offers of
+  const 425's third value (`card:curse` pairs, `,` between cards, `;` between offers) come first,
+  each card taken out of its active pool. Otherwise the level's `cardCount` (card effects add,
+  at least 1) cards are drawn: a quality by the effect-modified fortunes, then a random card of
+  it (a good or perfect quality with no card left anywhere draws normal; an empty active pool
+  takes the standby one). A card attaches a curse when an effect curses all cards, else when it
+  `isCanAttachCurse`, the play has curses and the const's second value (0.2) hits. A manual
+  refresh with a free-refresh effect frees one costed card of the offer.
+- Pick (official `pickCard`, `FAIL` for no chess player, an index past the offer or another
+  card): a free card costs nothing, else its cost (effects modify it), halved by the const's
+  first value (0.5) when a curse is attached, must be held (9254). The card joins the selected
+  list with the next pick index, takes effect, then a curse (the candidate's own, else drawn by
+  weight) follows with its own index. `ChessPickCardNotify` goes to the picker, a new offer is
+  drawn, then `ChessPlayerInfoNotify` and the scene's `ChessSelectedCardsNotify`. Each card taken
+  raises `EVENT_MECHANICUS_PICKED_CARD` (param1 the pick index, param2 the card, the uid) on the
+  play's group.
+- Manual refresh (official `manualRefreshCards`): a free refresh while any remain, else the
+  level's `cardCost` (effects modify it) must be held (9254); then a new offer and the player
+  info. `ChessManualRefreshCardsReq` has no command id in the base schema either, so only the
+  function is built; `ChessPickCardReq` answers on its base shape (no 7.2 command id).
+- Effects (official `CardInfo::addEffect`, `CardEffectBase`): each non-default effect but
+  `SET_HOME_HP` of the card and its extra list, rounds from the pick round (`beginRound`,
+  `activeRounds`, 0 for ever), starts at once when due, else on its round; a round rise
+  (`round` setter, official `setCurrentRound`) grants `round_end_points` to every player,
+  expires and starts effects and refreshes the pick-count stacks. Built: `SET_SGV`,
+  `MOD_KILL_POINTS` (kill points of `onMonsterDie`, also built), `GRANT_POINTS` (every player,
+  co-op factor), `RANDOM_REMOVE` (not perfect cards of the type, not itself), `POINTS_ON_ROUND_END`,
+  `SGV_PICK_CARD_LTE`, `MOD_CARD_COST`, `CARDS_TYPE_COUNT_NO_COST`, `MOD_CANDIDATE_CARDS`,
+  `MOD_QUALITY_PROB`, `FREE_CARD_REFRESH`, `MOD_REFRESH_COST`, the three `*_STACK_SGV` and
+  `CARD_TYPE_FORCE_CURSE`. Removing a card stops every effect of it, started or not, as official.
+  Server global values are kept per tower gadget id (0 every tower), as Irodori's; applying them
+  to the towers is 048's unbuilt foundation part, and `KILL_GEARS` (official `randomKillGears`)
+  waits on the towers too.
+- Info: `chess_info` gains each player's offer, free refreshes and refresh cost, the selected
+  cards (official `fillActiveCardInfoList`: active shown cards, a challenge card only in its pick
+  round, with its stack) and the banned tags. A player entering the scene with no offer yet
+  draws one and hears the stage (official `onPlayerEnter`); one leaving an unsettled play puts
+  its offer back to standby (official `onLeaveScene`).
+- Not built: official GM's play subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`),
+  and the effects on towers (048).
+- Tests: resources `a_chess_card_reads_its_7_2_shape`,
+  `a_level_pools_its_cards_by_quality_and_weighs_its_curses_and_fortunes`; `chess_card.rs`
+  `the_card_config_reads_the_discount_curse_chance_and_teach_offers`,
+  `a_quality_out_of_cards_draws_normal_and_an_empty_pool_takes_the_standby_one`; `chess.rs`
+  `init_deals_each_play_uid_the_teach_offer_out_of_the_pools`,
+  `a_banned_tag_keeps_its_cards_out_of_the_pools_and_the_info_lists_it`,
+  `a_pick_pays_the_card_takes_effect_and_deals_a_new_offer`,
+  `a_cursed_pick_costs_the_discount_and_takes_its_curse_after_it`,
+  `a_pick_of_another_card_past_the_offer_or_beyond_the_points_is_refused`,
+  `a_refresh_is_free_until_the_level_allows_no_more_then_costs_its_card_cost`,
+  `a_refresh_cost_card_cuts_the_refresh_the_player_info_shows`,
+  `each_kill_grants_its_score_to_every_chess_player_in_the_scene`,
+  `a_round_rise_reaches_the_cards_and_a_fall_does_not`,
+  `a_player_entering_with_no_offer_is_dealt_one`,
+  `a_guest_leaving_a_running_play_puts_its_offer_back`,
+  `the_pick_request_answers_its_card_and_officials_code`; `chess_effect.rs`
+  `a_set_sgv_card_adds_to_its_towers_and_a_removal_takes_it_back`,
+  `the_pick_count_stacks_count_unique_shown_cards_but_curses_and_challenges`,
+  `the_points_stack_follows_every_players_points`,
+  `the_type_stack_counts_each_pick_of_its_type_after_it`,
+  `a_challenge_starts_next_round_shows_in_its_pick_round_and_expires_after_one`,
+  `the_offer_and_cost_modifiers_read_the_started_effects`,
+  `grant_points_reach_every_player_and_random_remove_spares_itself_and_perfect_cards`,
+  `a_param_official_refuses_makes_no_effect`; 053's
+  `the_chess_ban_card_tag_list_reaches_the_play_pools`. In-game: WLD-388 (blocked on client
+  recovery).
 
 ### Mechanicus stages and values (agent, WLD-387, build-first sprint)
 
@@ -2752,3 +2866,11 @@ None.
   `a_start_runs_the_prepared_gallery_after_the_events_raised_on_it` and
   `a_prepared_gallery_whose_player_plays_another_stays_prepared`; the test control group records
   `EVENT_SELECT_DIFFICULTY`.
+- [12-01-2026] (03:01:17) WLD-388's card half and FEA-345's card picks on
+  `feat/world-play-chess-cards`, as designed under "Chess cards", against official 3.4
+  `ChessMultistagePlay`, `TowerDefensePlay` and `tower_defense_effect.cpp`: pools, offers, picks,
+  manual refreshes, the card effects, kill points, a late player's offer and a leaver's offer
+  returned. `ChessPickCardReq` answers on its base schema shape and `ChessManualRefreshCardsReq`
+  is a function only (neither has a 7.2 command id, the second none in the base schema either);
+  built on the assumed answer of q368. Tests seen failing on `todo!()` first. In-game checks
+  under WLD-388, not run.
