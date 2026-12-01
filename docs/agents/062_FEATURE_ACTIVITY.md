@@ -5239,8 +5239,8 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   login unlock the `isDefaultUnlock` formulas (official `updateDefaultUnlockFormula`), and a sub
   quest's start (`QUEST_STATE_UNFINISHED`, not its finish) unlocks the formulas naming it in
   `unlockQuest`; each new one but the default fail formula moves the formula watcher. Both
-  columns are official 3.4 server values the pack carries from the next pack on, read as
-  optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
+  columns are official 3.4 server values the pack carries, read as optional; 1023 and 1024 have
+  none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
   level runtime (no base command id starts a level), the room's scene lock and the stat logs.
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
