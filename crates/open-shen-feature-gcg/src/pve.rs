@@ -873,7 +873,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_7_2_infinite_and_puzzle_level_types_are_pve_stages() {
+    fn only_the_infinite_and_puzzle_level_types_are_pve_stages() {
         assert_eq!(PveStage::of(GCGLevelType(12)), Some(PveStage::Infinite));
         assert_eq!(PveStage::of(GCGLevelType(13)), Some(PveStage::Puzzle));
         assert_eq!(PveStage::of(GCGLevelType::PVE), None);

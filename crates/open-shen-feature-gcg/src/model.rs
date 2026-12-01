@@ -460,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_pve_stage_kinds_map_past_the_base_schema() {
+    fn the_pve_stage_kinds_are_business_types_16_and_17() {
         assert_eq!(BusinessType::PveInfinite.wire().0, 16);
         assert_eq!(BusinessType::PvePuzzle.wire().0, 17);
         assert_eq!(BusinessType::from_wire(16), Some(BusinessType::PveInfinite));
