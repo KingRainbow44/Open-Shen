@@ -1706,9 +1706,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     }
 }
 
-/// Level 1 plays map 1 on `IRODORI_DUNGEON` and hard map 5 on `IRODORI_HARD_DUNGEON`, the hard
-/// one from score 100, and level 2 opens a day later. Every map pools cards 7 to 9 (2, 3 and 1
-/// points) up to 5 points; card 10 is in no pool.
+/// Hard map 5 opens at score 100, level 2 a day late; maps pool cards 7-9 (2, 3, 1) up to 5.
 fn irodori_chess_tables() -> IrodoriChessTables {
     let map = |map_id, dungeon_id: DungeonId| IrodoriChessMapRow {
         map_id,
