@@ -2,6 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_feature_activity::rogue_diary::progress_stage;
+use open_shen_feature_activity::rogue_diary_run::{finish_room, round_and_room};
 use open_shen_feature_activity::roguelike_run::EnterRoguelikeNextLevel;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
@@ -99,21 +100,31 @@ fn disable_trap(cx: &mut ScriptCx, (sgv_key, _uid): (String, Value)) -> Result<i
 
 fn diary_round_and_room(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
     opening_diary(cx)?;
-    Err(diary_not_running())
+    let owner = diary_owner(cx)?;
+    let (round, room) = round_and_room(cx.world, owner).ok_or_else(diary_not_running)?;
+    Ok(vec![round, room])
 }
 
 /// Official reads the stage without a running check: the progress's, else 0.
 fn diary_stage(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     opening_diary(cx)?;
-    let uid = cx.frame.owner_uid;
-    let owner = cx.world.resource::<PlayerIndex>().get(uid);
-    let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
+    let owner = diary_owner(cx)?;
     Ok(OrZero(i64::from(progress_stage(cx.world, owner))))
 }
 
-fn finish_diary_room(cx: &mut ScriptCx, _is_fail: bool) -> Result<i64, ScriptError> {
+/// Official `finishSingleRoom` on the frame's group; any refusal is -1.
+fn finish_diary_room(cx: &mut ScriptCx, is_fail: bool) -> Result<i64, ScriptError> {
     opening_diary(cx)?;
-    Err(diary_not_running())
+    let owner = diary_owner(cx)?;
+    let group_id = cx.frame.group_id.0;
+    finish_room(cx.world, owner, group_id, is_fail).map_err(|_| diary_not_running())?;
+    Ok(0)
+}
+
+fn diary_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+    let uid = cx.frame.owner_uid;
+    let owner = cx.world.resource::<PlayerIndex>().get(uid);
+    owner.ok_or(ScriptError::NoPlayer(uid))
 }
 
 /// No run here holds the cells official's runtime builds, so every cell lookup fails.
@@ -168,7 +179,7 @@ fn no_rogue_runtime() -> ScriptError {
 }
 
 fn diary_not_running() -> ScriptError {
-    refused("no rogue diary play runs: its dungeon entry is not built")
+    refused("the rogue diary runtime is not running this room")
 }
 
 fn refused(message: &str) -> ScriptError {
