@@ -14,6 +14,7 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::coin_collect;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gear;
@@ -69,6 +70,8 @@ pub(crate) enum CondAction {
     OpenGearStages(Vec<u32>),
     /// `ActivityVintageHuntingExcelConfigData` ids.
     OpenVintageHuntingStages(Vec<u32>),
+    /// A `CoinCollectExcelConfigData` id.
+    OpenCoinCollectLevel(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -164,6 +167,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
+        Action::OpenCoinCollectLevel => CondAction::OpenCoinCollectLevel(nth(params, 0)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -365,6 +369,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenGearStages(levels) => gear::open_stages(world, player, activity, &levels),
         CondAction::OpenVintageHuntingStages(stages) => {
             vintage_hunting::open_stages(world, player, activity, &stages)
+        }
+        CondAction::OpenCoinCollectLevel(level) => {
+            coin_collect::open_level(world, player, activity, level)
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
@@ -620,6 +627,10 @@ mod tests {
             (
                 exec(Action::OpenVintageHuntingStage, &["2", "two", "3"]),
                 CondAction::OpenVintageHuntingStages(vec![2, 3]),
+            ),
+            (
+                exec(Action::OpenCoinCollectLevel, &["2"]),
+                CondAction::OpenCoinCollectLevel(2),
             ),
             (
                 exec(Action::CommonCloseContent, &[]),

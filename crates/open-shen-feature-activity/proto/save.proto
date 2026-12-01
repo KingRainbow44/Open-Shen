@@ -396,6 +396,18 @@ message ChessDetailBin {
   map<uint32, uint32> daily_obtained_exp = 6;
 }
 
+// `ActivityRecordBin.detail` of a coin collect; official `CoinCollectScheduleBin` without its bests.
+message CoinCollectDetailBin {
+  // Ascending level id; a level neither opened nor chosen for is absent.
+  repeated CoinCollectLevelBin levels = 1;
+}
+
+message CoinCollectLevelBin {
+  uint32 level_id = 1;
+  bool is_level_open = 2;
+  uint32 last_choose_skill_no = 3;
+}
+
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
 message MistTrialDetailBin {
   // Level row id to its record.
