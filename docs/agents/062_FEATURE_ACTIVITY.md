@@ -5235,6 +5235,8 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
 `RogueStageData`, `RogueDiaryActivity` and their `ActivityHandler` requests. The requests with no
 7.2 command id (`UpgradeRoguelikeShikigamiReq`, `TriggerRoguelikeRuneReq`,
 `StartRogueDiaryPlayReq`) are built on the base schema (q368, built on the assumed answer).
+The 7.2 client has no `StartRogueDiaryPlayReq` or reply at all (client recovery, 009 12-01), so
+the diary start is reachable only on the base schema.
 
 - Rows (017, `excel/roguelike.rs`): `RogueStageExcelConfigData` gains `maxLevel`, `maxCoin`,
   `reviseLevelId`, `preQuestId` and `unlockRuneList`; `RoguelikeRuneExcelConfigData`
@@ -5388,6 +5390,8 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   `EnterRoguelikeDungeonNotify` goes out with the copies' guids, rooms, explored rooms, the
   player's room, level, stage, weight row, dungeon, revise level and rune records. Official
   raises the construct events once per level instance; here every arrival in a level raises them.
+  The 7.2 client has no such notify (client recovery, 009 12-01: no 7.2 class holds its guid
+  lists and room map, and it has no room state enum), so the notify reaches no 7.2 client.
 - States: `SetRogueCellState` refuses the init room, raises `EVENT_ROGUE_CELL_STATE_CHANGE` on the
   room's group (param1 the state, param2 a normal room's pool) unless the state is the same, then
   applies official `afterChangeCellState`: `BATTLE` only on an elite, normal or boss room,
@@ -5496,7 +5500,9 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   plus each picked card's related weight. Type odds are the pool's plus the type weight effects
   (and the room-first ones on a store's first draw); official adds the R odds to themselves, kept.
   The stage's `ssrMaxRandCount` forces an SSR once that many draws went without one.
-  `RoguelikeCardGachaNotify` carries the cards.
+  `RoguelikeCardGachaNotify` carries the cards. The 7.2 client has no such message; it reads a
+  draw only from `DoRoguelikeDungeonCardGachaRsp` (29382: `card_list` 3, `is_can_refresh` 6), and
+  has no request for it (client recovery, 009 12-01).
 - Refresh (`refresh_cards`, no 7.2 command id): only a store offer; the cost is
   `refreshCardCost` less the reduction effects, rounded up, coin A only
   (`ROGUELIKE_COIN_A_NOT_ENOUGH`); a free refresh rolls the free percent up to the effect's
@@ -5516,7 +5522,7 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   lookups the call is 0, without a pool, a running level or a curse left too. Each curse caught,
   by trap or store pick, moves `TRIGGER_ROGUE_CURSE_NUM` by one. Official reads
   `trapCurseProb` nowhere, so a trap curse always triggers. `TriggerRoguelikeCurseNotify` has no
-  command id in either schema, so it only logs.
+  command id in either schema, and no 7.2 command has its fields (009 12-01), so it only logs.
 - Effects: combat cards and curses add their float to the team entity's value (`TeamValue::Add`,
   official `addOrCreateServerGlobalValue`), a dynamic one also to the saved live value. A clear
   sets the value to what is left, floored at 0 (`TeamValue::Set`). An add to a held team key
@@ -5534,11 +5540,15 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   are set, then `RoguelikeEffectDataNotify` (a dynamic card's extra param the live value plus its
   display offset) and the open offer (with `is_can_refresh`) follow, official's order. A record
   is new until `view_effects` (official `onRoguelikeEffectViewReq`, no base or 7.2 command id)
-  lists it; a pick or curse makes it new again.
+  lists it; a pick or curse makes it new again. The 7.2 client has no
+  `RoguelikeEffectDataNotify` (no 7.2 class lists two records of its effect record's shape, 009
+  12-01).
   The next level drops the offer, the drawn rooms, the free refreshes and the cards and curses
   marked `isClearAtNextLevel`.
 - `DisableRoguelikeTrapBySgv`: official sends `DisableRoguelikeTrapNotify` with the key's combat
-  card, which has no command id in either schema, so it only logs the card.
+  card, which has no command id in either schema, so it only logs the card. Its one-uint32
+  shape, like the pick's and `RoguelikeRefreshCardCostUpdateNotify`'s two uint32s, is too common
+  to place in 7.2 (009 12-01).
 - Tests: feature-activity `roguelike_card.rs` (20); resources `roguelike.rs` card table tests;
   player-watcher `the_rogue_curse_and_card_pick_kinds_are_leaves_the_roguelike_reports`;
   world-ability `only_an_add_to_a_teams_held_key_raises_the_team_change`. The draws, picks,
@@ -5546,6 +5556,13 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
 - [12-01-2026] built on official 3.4 logic; the card pools, curse pool weights, pool and cost
   columns and the SSR guarantee are server-only (079 "Roguelike dungeon weights"). Built on the
   assumed answer to q368 for the requests without a 7.2 command id.
+- [12-01-2026] client recovery (009 12-01, `docs/roguelike-v72-message-recovery`): the 7.2 client
+  has no `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify`, `EnterRoguelikeDungeonNotify`
+  or `StartRogueDiaryPlayReq`, and no command of `TriggerRoguelikeCurseNotify`'s fields; the
+  pick, view, trap and refresh cost messages stay unplaced. The FEA-283 checks that wait on the
+  four are now blocked as a prerequisite. A builder could send a draw as an unrequested
+  `DoRoguelikeDungeonCardGachaRsp` (29382), the one roguelike reply the 7.2 client reads (agent
+  pick, not built; whether its page is the card pick needs an in-game check).
 
 ### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
 

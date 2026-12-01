@@ -12384,15 +12384,17 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `GetActivityInfoRsp` for 2013 lists rogue diary stage 1. Send `StartRogueDiaryPlayReq` for
     stage 1 difficulty 1; the next `ActivityInfoNotify` holds a progress on stage 1, difficulty
     1, with `is_enter_dungeon` false, and the same request for stage 2 answers -1.
-    - blocked: client recovery (`StartRogueDiaryPlayReq` has no 7.2 command id; built on the base
-      schema, q368 assumed)
+    - blocked: prerequisite (the 7.2 client has no such message: no 7.2 class holds
+      `StartRogueDiaryPlayReq`'s stage and difficulty alone, and its reply's diary avatar has no
+      7.2 class, 009 12-01; built on the base schema, q368 assumed)
   - [ ] **In-game:** start stage 1 as above; the gate trace shows `EnterRoguelikeDungeonNotify`
     with dungeon 3017, its rooms' types (one init, chests and boss where the rows put them, a
     spring, stores and elites where the sequences picked them, the rest normal) and the copies'
     guids, and each room group's `EVENT_ROGUE_CELL_CONSTRUCT` sets its room type (no
     `RG_LOG` error in the script log).
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (`EnterRoguelikeDungeonNotify` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
+      009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, walk into a normal room; `RogueDungeonPlayerCellChangeNotify`
     names it, its challenge starts with the room's monster pool, and winning it sends
@@ -12430,62 +12432,65 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `DoRoguelikeCardGachaByLua` answers 0 and the gate trace shows `RoguelikeCardGachaNotify` with
     three distinct cards of pool 1, the room staying at `SUCCESS`.
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (`RoguelikeCardGachaNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 23615)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
+      reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** pick one card of that offer; `RogueCellUpdateNotify` shows the room at
     `FINISH`, its group hears `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id,
     `RoguelikeEffectDataNotify` lists the card, and a combat card's value shows on the team (its
     buff active in combat).
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (`SelectRoguelikeDungeonCardReq`'s 7.2 command id: 7.0 maps only
-      its reply, 7652)
-    - blocked: client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 26589)
+    - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
+      placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
+      009 12-01)
   - [ ] **In-game:** with 150 coin A, draw in a store room and refresh its offer; three new cards
     come and coin A drops by 120. Pick one; one time in five on stage 1 a curse of pool 1 joins
     `RoguelikeEffectDataNotify`'s curse list.
     - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (a handler: `RefreshRoguelikeDungeonCardReq` has no 7.2 command id
       and no base one)
-    - blocked: client recovery (`SelectRoguelikeDungeonCardReq`'s 7.2 command id: 7.0 maps only
-      its reply, 7652)
-    - blocked: client recovery (`RoguelikeCardGachaNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 23615)
-    - blocked: client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 26589)
+    - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
+      placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
+      reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
+      009 12-01)
   - [ ] **In-game:** in a stage 1 level, step on a trap whose group calls
     `TriggerRoguelikeCurseByLua`; it answers 0, the curse list gains a curse of pool 1 and its
     team value applies; a curse at its level limit no longer comes.
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 26589)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
+      009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** pass level 1 with a resource card and a level-bound card picked; level 2's
     `EnterRoguelikeDungeonNotify` carries refresh cost 132 x 120 and the bonus, its
     `RoguelikeEffectDataNotify` drops the level-bound card, and a won room pays coin A raised by
     the bonus.
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (`EnterRoguelikeDungeonNotify` has no 7.2 command id)
-    - blocked: client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 26589)
-    - blocked: client recovery (`SelectRoguelikeDungeonCardReq`'s 7.2 command id: 7.0 maps only
-      its reply, 7652)
+    - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
+      009 12-01)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
+      009 12-01)
+    - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
+      placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
   - [ ] **In-game:** pick a trap block card, then step on a trap (`RogueDungeon_Gadget`'s
     `AddTeamServerGlobalValue` takes one `SGV_ROGUE_TRAPBLOCK` charge);
     `RoguelikeEffectDataNotify` shows one charge less. Pick another card and pass to the next
     level; the team's `SGV_ROGUE_TRAPBLOCK` and the notify still show the used charge.
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (`SelectRoguelikeDungeonCardReq`'s 7.2 command id: 7.0 maps only
-      its reply, 7652)
-    - blocked: client recovery (`RoguelikeEffectDataNotify`'s 7.2 command id: the 7.2 dump maps
-      none, 7.0's is 26589)
+    - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
+      placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
+      009 12-01)
   - [ ] **In-game:** on a pack with `Server/RogueDiaryCardPool.json` and the stages'
     `cardDepotId`, with the 2013 schedule open and stage 1 listed, send `StartRogueDiaryPlayReq`
     for stage 1 difficulty 1; `RogueDiaryRepairInfoNotify` lists five cards of depot 601 (one to
     three SR), stage 1's eight trial avatars and the player's avatars, and three rooms.
-    - blocked: client recovery (`StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify` have no
-      7.2 command id; built on the base schema, q368 assumed)
+    - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
+      12-01)
+    - blocked: client recovery (`RogueDiaryRepairInfoNotify` has no 7.2 command id; built on the
+      base schema, q368 assumed)
   - [ ] **In-game:** after that start, send `EnterRogueDiaryDungeonReq` with three of the offered
     cards and four avatars; the client loads dungeon 7601 with the team and
     `RogueDiaryDungeonInfoNotify` reads round 1 room 1 with the cards. Four cards, an avatar twice
@@ -16481,7 +16486,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: the rune equip, rune trigger (the game seam with world-dungeon), shikigami upgrade and rogue diary start requests are answered by their handlers (FEA-283) / `RogueSwitchAvatarReq` has none
   - blocked: prerequisite (no handler on main answers `RogueSwitchAvatarReq` on the base schema: the closed-activity stub answers it with `ACTIVITY_CLOSE` until FEA-283's cell runtime and its spring)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command id of `StartRogueDiaryPlayReq`)
+    - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
+      12-01)
 - [x] **PRO-179** The Fleur Fair requests `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - partial: every request has its handler (the settle in feature-activity `fleur_fair.rs`, the start and replay in the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`; FEA-279) / none reaches the server from the 7.2 client
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
