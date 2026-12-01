@@ -215,7 +215,7 @@ fn check_booth_tree(
 /// Official `onVintageHuntingStartGalleryReq`: the checks, then the jump with reason 87.
 fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let start = start_hunting(world, player, stage_id)?;
-    check_scene(world, player)?;
+    check_scene(world, player, GalleryId(start.gallery_id))?;
 
     let dest = TransferDest::Point {
         scene_id: MAIN_SCENE,
@@ -228,13 +228,19 @@ fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Re
 }
 
 /// The owner's own world, scene 3, then official `checkCanStartGallery`'s vintage hunting branch.
-fn check_scene(world: &World, player: Entity) -> Result<(), Retcode> {
+fn check_scene(world: &World, player: Entity, gallery_id: GalleryId) -> Result<(), Retcode> {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
         return Err(Retcode::FAIL);
     }
     let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
-    if presence.scene_id != MAIN_SCENE || in_running_gallery(world, presence.scene, owner) {
+    if presence.scene_id != MAIN_SCENE {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let row = data.dungeon().galleries.get(gallery_id.0);
+    if row.is_none() || in_running_gallery(world, presence.scene, owner) {
         return Err(Retcode::FAIL);
     }
 
@@ -591,11 +597,14 @@ mod tests {
     const TRIAL: TrialId = TrialId(1);
     const OTHER_SCENE: SceneId = SceneId(1001);
     const OWNER: Uid = Uid(1);
+    /// The minimal pack's only gallery row, in scene 3.
+    const HUNT_GALLERY: GalleryId = GalleryId(9001);
 
     /// The owner alone in its big world, with its first team.
     fn owner() -> (World, Entity) {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_play::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
@@ -654,26 +663,42 @@ mod tests {
             world.resource_mut::<WorldState>().mode = mode;
         };
 
-        let alone = check_scene(&world, player);
+        let alone = check_scene(&world, player, HUNT_GALLERY);
         set_mode(&mut world, WorldMode::Multi);
-        let in_co_op = check_scene(&world, player);
+        let in_co_op = check_scene(&world, player, HUNT_GALLERY);
         set_mode(&mut world, WorldMode::Single);
         let quest = TrialGrant::Quest {
             main: MainQuestId(1),
             quest: QuestId(101),
         };
         trial::grant(&mut world, player, TRIAL, quest, GrantMode::Force).unwrap();
-        let quest_trial = check_scene(&world, player);
+        let quest_trial = check_scene(&world, player, HUNT_GALLERY);
         trial::remove(&mut world, player, TRIAL, DelNotify::Skip);
         set_scene_team(&mut world, player, &[formal]);
-        let team_held = check_scene(&world, player);
+        let team_held = check_scene(&world, player, HUNT_GALLERY);
         set_scene_team(&mut world, player, &[]);
         stand_in(&mut world, player, OTHER_SCENE);
-        let elsewhere = check_scene(&world, player);
+        let elsewhere = check_scene(&world, player, HUNT_GALLERY);
 
         assert_eq!(alone, Ok(()));
         let refused = [in_co_op, quest_trial, team_held, elsewhere];
         assert_eq!(refused, [Err(Retcode::FAIL); 4]);
+    }
+
+    #[test]
+    fn a_hunting_start_by_a_guest_in_a_running_gallery_or_without_its_gallery_row_fails() {
+        let (mut world, player) = owner();
+        stand_in(&mut world, player, MAIN_SCENE);
+        let scene = world.get::<ScenePresence>(player).unwrap().scene;
+
+        let no_row = check_scene(&world, player, GalleryId(1));
+        world.resource_mut::<WorldState>().owner = Uid(2);
+        let guest = check_scene(&world, player, HUNT_GALLERY);
+        world.resource_mut::<WorldState>().owner = OWNER;
+        start_for(&mut world, scene, HUNT_GALLERY, vec![OWNER]).unwrap();
+        let running = check_scene(&world, player, HUNT_GALLERY);
+
+        assert_eq!([no_row, guest, running], [Err(Retcode::FAIL); 3]);
     }
 
     #[test]
