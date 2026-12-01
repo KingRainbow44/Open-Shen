@@ -1,4 +1,4 @@
-//! The winter camp tables: its explore, battle and race stages.
+//! The winter camp tables: its explore, battle and race stages and its snowmen.
 
 use open_shen_types::GroupId;
 use serde::Deserialize;
@@ -10,6 +10,7 @@ use crate::table::{Row, Table};
 const EXPLORE_EXCEL: &str = "ExcelBinOutput/WinterCampExploreExcelConfigData.json";
 const BATTLE_EXCEL: &str = "ExcelBinOutput/WinterCampBattleExcelConfigData.json";
 const RACE_EXCEL: &str = "ExcelBinOutput/WinterCampRaceExcelConfigData.json";
+const SNOWMAN_EXCEL: &str = "ExcelBinOutput/WinterCampSnowmanExcelConfigData.json";
 
 /// `WinterCampExploreExcelConfigData`, one explore stage: its snow drift group and drops.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -79,11 +80,29 @@ impl Row for WinterCampRaceRow {
     }
 }
 
+/// `WinterCampSnowmanExcelConfigData`, keyed by schedule: the snowmen's groups and part items.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WinterCampSnowmanRow {
+    pub id: u32,
+    pub group_id_list: Vec<GroupId>,
+    pub item_id_list: Vec<u32>,
+}
+
+impl Row for WinterCampSnowmanRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct WinterCampTables {
     pub explores: Table<WinterCampExploreRow>,
     pub battles: Table<WinterCampBattleRow>,
     pub races: Table<WinterCampRaceRow>,
+    pub snowmen: Table<WinterCampSnowmanRow>,
 }
 
 impl WinterCampTables {
@@ -92,11 +111,17 @@ impl WinterCampTables {
             explores: super::activity::table(pack, EXPLORE_EXCEL, errors),
             battles: super::activity::table(pack, BATTLE_EXCEL, errors),
             races: super::activity::table(pack, RACE_EXCEL, errors),
+            snowmen: super::activity::table(pack, SNOWMAN_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 3] {
-        [self.explores.len(), self.battles.len(), self.races.len()]
+    pub(crate) fn row_counts(&self) -> [usize; 4] {
+        [
+            self.explores.len(),
+            self.battles.len(),
+            self.races.len(),
+            self.snowmen.len(),
+        ]
     }
 }
 
@@ -142,5 +167,17 @@ mod tests {
 
         assert_eq!((row.id, row.gallery_id), (1, 13002));
         assert_eq!((row.group_link_id, row.open_day), (20090301, 1));
+    }
+
+    #[test]
+    fn a_snowman_row_reads_its_schedule_groups_and_items() {
+        let json = r#"{"groupBundleID": 20090401, "groupIdList": [133001059, 133001066],
+            "id": 2009001, "itemIdList": [374009, 374010]}"#;
+
+        let row: WinterCampSnowmanRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.id, 2009001);
+        assert_eq!(row.group_id_list, [GroupId(133001059), GroupId(133001066)]);
+        assert_eq!(row.item_id_list, [374009, 374010]);
     }
 }

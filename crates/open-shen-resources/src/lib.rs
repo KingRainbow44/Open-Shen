@@ -220,7 +220,7 @@ pub use excel::fleur_fair::{
 };
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow,
+    FungusTables, FungusTrainingDungeonRow, FungusTrainingType,
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
@@ -367,7 +367,8 @@ pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, RefreshType,
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
-    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};
@@ -412,7 +413,7 @@ pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use excel::winter_camp::{
     WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow,
-    WinterCampTables,
+    WinterCampSnowmanRow, WinterCampTables,
 };
 pub use formula::{
     BaseProps, avatar_base_props, drop, gcg_pick, monster_base_props, reward, weapon_base_props,

@@ -2085,6 +2085,22 @@ fn the_real_pack_carries_official_3_4_strengthen_points() {
 }
 
 #[test]
+fn the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let rewards = &resources.scene().trans_point_rewards;
+    assert!(!rewards.is_empty());
+    let waypoint = rewards.get((SceneId(3), PointId(6))).unwrap();
+    assert_eq!(waypoint.reward_id, RewardId(220310));
+    let entrance = resources.dungeon().entries.get(1).unwrap();
+    assert_eq!(entrance.reward_data_id, RewardId(220404));
+}
+
+#[test]
 fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
     let Some(config) = real_pack() else {
         return;
@@ -4800,6 +4816,9 @@ fn the_real_pack_treasure_map_winter_camp_and_find_hilichurl_rows_match_the_7_2_
     );
     assert_eq!(explore.drop_groups.len(), 5);
     assert_eq!(camp.battles.get(1).unwrap().group_link_id, 20090201);
+    let snowman = camp.snowmen.get(2009001).unwrap();
+    assert_eq!(snowman.group_id_list.len(), 4);
+    assert_eq!(snowman.item_id_list.len(), 20);
 
     let hilichurl = tables.find_hilichurls.get(5024).unwrap();
     assert_eq!(hilichurl.level_ids.len(), 7);

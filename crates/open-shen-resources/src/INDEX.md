@@ -261,7 +261,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `forbid_mp_type`, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
-  explore conditions, `DungeonEntryCond`, with their `condComb`),
+  explore conditions, `DungeonEntryCond`, with their `condComb`, and the unlock `rewardDataId`),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`), `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
@@ -538,7 +538,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
-  `WorldAreaType`, `CityRow` (`CityConfigData`),
+  `WorldAreaType`, `CityRow` (`CityConfigData`), `TransPointRewardRow`
+  (`TransPointRewardConfigData`, keyed by scene and point),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
@@ -604,8 +605,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
 - `excel/winter_camp.rs`: 062's `WinterCampTables`: `WinterCampExploreRow` (group, bundle,
-  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index)
-  and `WinterCampRaceRow` (gallery, bundle, open day); every file optional.
+  open day, priority, `WinterCampDropGroup`s), `WinterCampBattleRow` (with its challenge index),
+  `WinterCampRaceRow` (gallery, bundle, open day) and `WinterCampSnowmanRow` (by schedule, the
+  snowman groups and part items); every file optional.
 - `formula/accept_cycle.rs`: `accept_cycle::cycles` and `StepEvent`, the step accepts and
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the

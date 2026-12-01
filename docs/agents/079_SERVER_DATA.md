@@ -5710,3 +5710,4 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row's ATK percent for that player count; one recording per count from 2 to 4.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).
+

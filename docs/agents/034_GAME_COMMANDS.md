@@ -252,11 +252,13 @@ pub enum CommandError {
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon chess <map_id> \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
+| `fungustrain` | | `fungustrain select <fungus_id,...> [<backup_id,...>] \| fungustrain backup <fungus_id> \| fungustrain clear <dungeon_id>` | `command.fungustrain` | Online | custom | 062, 051 (with `world-play`) |
 | `expedition` | | `expedition start <path_id> <avatar_id...> \| recall <path_id> \| reward <path_id>` | `command.expedition` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
 | `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
+| `wintercamp` | | `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]` | `command.wintercamp` | Online | custom | 062 (with `world-play`) |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
@@ -1599,3 +1601,16 @@ None.
   requests would, replying `decorated booth <id>` or `transferring to hunting stage <id>`, else
   `<what> refused: <retcode>`. `the_console_line_reads_the_booth_entity_and_its_nodes` covers
   the parser. In-game checks under FEA-263 and FEA-340, not run.
+- [12-01-2026] `fungustrain select|backup|clear` (node `command.fungustrain`, Online, custom, with
+  `world-play` and `feature-activity`): the fungus training select, backup and clear snapshot
+  requests have no 7.2 command id, so this runs 062's training runtime as they would (the select
+  also raises the training gallery's select done event), replying `picked ...`, `sent in backup
+  <id>` or `cleared dungeon <id>'s snapshot`, else `refused: <retcode>`.
+  `the_console_parses_each_request_and_refuses_a_bad_line` covers the parser. In-game checks
+  under FEA-267, not run.
+- [12-01-2026] `wintercamp snowman` (node `command.wintercamp`, Online, custom, with `world-play`
+  and `feature-activity`): `WinterCampEditSnowmanCombinationReq` has no command id, so this runs
+  the game seam's handler as the request would (062 "Winter camp snowmen"), replying `edited
+  snowman <id>`, else `snowman <id> refused: <retcode>`. The node words are `vintage booth`'s.
+  `the_console_line_reads_the_snowman_entity_and_its_nodes` covers the parser. In-game check
+  under FEA-343, not run.
