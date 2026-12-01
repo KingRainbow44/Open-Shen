@@ -19,11 +19,11 @@ use open_shen_resources::{
     MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
     OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow, PlayerLevelRow,
     ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType,
-    QuestTables, RecommendedMainProps, RecommendedSkills, ReliquaryAffixRow, ReliquaryDecomposeRow,
-    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    QuestTables, RecommendedMainProps, RecommendedSkills, RecommendedWeapon, ReliquaryAffixRow,
+    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin,
+    TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -1101,7 +1101,7 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
     ]
 }
 
-/// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands plain and for element 7.
+/// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands and weapons plain and for 7.
 fn recommendation() -> GameplayRecommendationRow {
     let share = |main_prop_id, permillage| MainPropShare {
         main_prop_id,
@@ -1112,6 +1112,11 @@ fn recommendation() -> GameplayRecommendationRow {
         equip_type: 4,
         main_props,
     };
+    let weapon = |element_type, use_weapon_id, weapon_tier| RecommendedWeapon {
+        element_type,
+        use_weapon_id,
+        weapon_tier,
+    };
     GameplayRecommendationRow {
         avatar_id: OTHER_AVATAR,
         skills: vec![RecommendedSkills {
@@ -1120,6 +1125,11 @@ fn recommendation() -> GameplayRecommendationRow {
         }],
         reliquaries: vec![sands(0, vec![share(10004, 700), share(10007, 300)])],
         element_reliquaries: vec![sands(7, vec![share(10007, 1000)])],
+        weapons: vec![
+            weapon(0, 11509, 3),
+            weapon(7, 11401, 2),
+            weapon(0, 11301, 1),
+        ],
     }
 }
 

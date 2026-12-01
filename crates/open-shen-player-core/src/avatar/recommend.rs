@@ -5,10 +5,13 @@ use open_shen_proto::game::get_gameplay_recommendation_req::Detail as Request;
 use open_shen_proto::game::get_gameplay_recommendation_rsp::Detail as Response;
 use open_shen_proto::game::{
     BatchGetGameplayRecommendationReq, BatchGetGameplayRecommendationRsp,
-    GameplayRecommendationElementReliquaryResponse, GameplayRecommendationReliquaryMainPropData,
-    GameplayRecommendationReliquaryResponse, GameplayRecommendationSkillResponse,
-    GetAvatarRecommendationReq, GetAvatarRecommendationRsp, GetGameplayRecommendationReq,
-    GetGameplayRecommendationRsp, GetReliquaryRecommendationReq, GetReliquaryRecommendationRsp,
+    GameplayRecommendationElementReliquaryResponse,
+    GameplayRecommendationElementReliquarySetResponse, GameplayRecommendationElementWeaponResponse,
+    GameplayRecommendationReliquaryMainPropData, GameplayRecommendationReliquaryResponse,
+    GameplayRecommendationSkillResponse, GameplayRecommendationWeaponData,
+    GameplayRecommendationWeaponResponse, GetAvatarRecommendationReq, GetAvatarRecommendationRsp,
+    GetGameplayRecommendationReq, GetGameplayRecommendationRsp, GetReliquaryRecommendationReq,
+    GetReliquaryRecommendationRsp, WeaponTier,
 };
 use open_shen_resources::{GameplayRecommendationRow, RecommendedMainProps, ResourcePack};
 use open_shen_types::Retcode;
@@ -146,6 +149,33 @@ fn recommendation(
             };
             rsp.detail = Some(Response::ElementReliquaryResponse(response));
         }
+        // 7.2 only. Its set entry maps nothing past `permillage`, so there is no set to name.
+        Some(Request::ReliquarySetRequest(_)) => {
+            rsp.detail = Some(Response::ReliquarySetResponse(Default::default()));
+        }
+        Some(Request::ElementReliquarySetRequest(sets)) => {
+            let response = GameplayRecommendationElementReliquarySetResponse {
+                element_type: sets.element_type,
+                ..Default::default()
+            };
+            rsp.detail = Some(Response::ElementReliquarySetResponse(response));
+        }
+        Some(Request::WeaponRequest(_)) => {
+            let response = GameplayRecommendationWeaponResponse {
+                weapon_list: weapons(row, 0),
+                ..Default::default()
+            };
+            rsp.detail = Some(Response::WeaponResponse(response));
+        }
+        Some(Request::ElementWeaponRequest(asked)) => {
+            let element = asked.element_type;
+            let response = GameplayRecommendationElementWeaponResponse {
+                weapon_list: weapons(row, element),
+                element_type: element,
+                ..Default::default()
+            };
+            rsp.detail = Some(Response::ElementWeaponResponse(response));
+        }
         None => rsp.retcode = -1,
     }
     rsp
@@ -163,6 +193,19 @@ fn skills(row: &GameplayRecommendationRow, depot: u32) -> GameplayRecommendation
         skill_depot_id: depot,
         ..Default::default()
     }
+}
+
+/// Availability stays `NONE`: what makes a weapon in-bag or forgeable for 7.2 is unread.
+fn weapons(row: &GameplayRecommendationRow, element: u32) -> Vec<GameplayRecommendationWeaponData> {
+    row.weapons
+        .iter()
+        .filter(|weapon| weapon.element_type == element)
+        .map(|weapon| GameplayRecommendationWeaponData {
+            weapon_tier: WeaponTier(weapon.weapon_tier as i32),
+            use_weapon_id: weapon.use_weapon_id,
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// Official `composeGameplayRecommendationReliquaryMainPropDataList`, in config order.
@@ -192,7 +235,9 @@ fn shares(slot: &RecommendedMainProps) -> Vec<GameplayRecommendationReliquaryMai
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        GameplayRecommendationElementReliquaryRequest, GameplayRecommendationReliquaryRequest,
+        GameplayRecommendationElementReliquaryRequest,
+        GameplayRecommendationElementReliquarySetRequest,
+        GameplayRecommendationElementWeaponRequest, GameplayRecommendationReliquaryRequest,
         GameplayRecommendationSkillRequest,
     };
 
@@ -208,6 +253,32 @@ mod tests {
             avatar_id,
             r#type: 3,
             detail: Some(Request::SkillRequest(skill)),
+            ..Default::default()
+        }
+    }
+
+    fn req(detail: Request) -> GetGameplayRecommendationReq {
+        GetGameplayRecommendationReq {
+            avatar_id: OTHER_AVATAR.0,
+            r#type: 2,
+            detail: Some(detail),
+            ..Default::default()
+        }
+    }
+
+    fn rsp(detail: Response) -> GetGameplayRecommendationRsp {
+        GetGameplayRecommendationRsp {
+            avatar_id: OTHER_AVATAR.0,
+            r#type: 2,
+            detail: Some(detail),
+            ..Default::default()
+        }
+    }
+
+    fn weapon(use_weapon_id: u32, weapon_tier: WeaponTier) -> GameplayRecommendationWeaponData {
+        GameplayRecommendationWeaponData {
+            weapon_tier,
+            use_weapon_id,
             ..Default::default()
         }
     }
@@ -367,6 +438,60 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(reliquary_answer(&test_pack(), &req), expected);
+    }
+
+    #[test]
+    fn the_set_variants_answer_succ_with_no_sets_and_echo_the_element() {
+        let data = test_pack();
+        let element = GameplayRecommendationElementReliquarySetRequest {
+            element_type: 7,
+            ..Default::default()
+        };
+
+        let plain = recommendation(
+            &data,
+            &req(Request::ReliquarySetRequest(Default::default())),
+        );
+        let element = recommendation(&data, &req(Request::ElementReliquarySetRequest(element)));
+
+        let plain_sets = Response::ReliquarySetResponse(Default::default());
+        assert_eq!(plain, rsp(plain_sets));
+        let element_sets = GameplayRecommendationElementReliquarySetResponse {
+            element_type: 7,
+            ..Default::default()
+        };
+        let element_sets = Response::ElementReliquarySetResponse(element_sets);
+        assert_eq!(element, rsp(element_sets));
+    }
+
+    #[test]
+    fn the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element() {
+        let data = test_pack();
+        let element = GameplayRecommendationElementWeaponRequest {
+            element_type: 7,
+            ..Default::default()
+        };
+
+        let plain = recommendation(&data, &req(Request::WeaponRequest(Default::default())));
+        let element = recommendation(&data, &req(Request::ElementWeaponRequest(element)));
+
+        let weapons = GameplayRecommendationWeaponResponse {
+            weapon_list: vec![
+                weapon(11509, WeaponTier::WeaponTier_HIGH),
+                weapon(11301, WeaponTier::WeaponTier_LOW),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(plain, rsp(Response::WeaponResponse(weapons)));
+        let element_weapons = GameplayRecommendationElementWeaponResponse {
+            weapon_list: vec![weapon(11401, WeaponTier::WeaponTier_MID)],
+            element_type: 7,
+            ..Default::default()
+        };
+        assert_eq!(
+            element,
+            rsp(Response::ElementWeaponResponse(element_weapons))
+        );
     }
 
     #[test]
