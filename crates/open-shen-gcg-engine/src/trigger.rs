@@ -1103,17 +1103,9 @@ impl Duel {
                 held / per.max(1)
             }
             Value::Mastery { mastery, every } => {
-                let tokens = self
-                    .cur_character(ctx.this)
-                    .map(|character| &self.cards[&character].tokens);
-                let held = |key| {
-                    tokens
-                        .and_then(|tokens| tokens.get(&key).copied())
-                        .unwrap_or(0)
-                };
-                let added = held(TokenKey::ABC_ELEMENT_MASTERY_ADD);
-                let lost = held(TokenKey::ABC_ELEMENT_MASTERY_DOWN);
-                let raised = added.saturating_sub(lost).max(0) / every.max(1);
+                let reacting = self.cur_character(ctx.this).unwrap_or(ctx.this);
+                let held = self.mastery_of(catalog, self.owner(reacting));
+                let raised = held / every.max(1);
 
                 mastery.saturating_mul(raised.saturating_add(1))
             }

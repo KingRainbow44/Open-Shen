@@ -28,6 +28,22 @@ impl Duel {
         u32::try_from(total).unwrap_or(0)
     }
 
+    /// A side's Elemental Mastery: its cards' raises less their cuts, floored at 0.
+    pub(crate) fn mastery_of(&self, catalog: &CardCatalog, side: Controller) -> i32 {
+        let mut total = 0_i32;
+        for card in self.board(side) {
+            if self.owner(card) != side {
+                continue;
+            }
+            let held = |key| self.abc_token(catalog, card, key);
+            let net = held(TokenKey::ABC_ELEMENT_MASTERY_ADD)
+                .saturating_sub(held(TokenKey::ABC_ELEMENT_MASTERY_DOWN));
+            total = total.saturating_add(net);
+        }
+
+        total.max(0)
+    }
+
     /// An `Effect_ABC_Damage*` skill's hits: the user's ATK to the active foe or to every foe.
     pub(crate) fn attack_hits(
         &self,
