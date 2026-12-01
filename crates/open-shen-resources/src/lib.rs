@@ -366,7 +366,8 @@ pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, RefreshType,
     SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
-    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};

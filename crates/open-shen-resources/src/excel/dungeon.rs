@@ -126,6 +126,8 @@ pub struct DungeonEntryRow {
     pub cond_comb: LogicType,
     /// `[{}, {}]` padding on the default open rows.
     pub satisfied_cond: Vec<DungeonEntryCond>,
+    /// Official `reward_data_id`: granted when the entrance's point unlocks; 0 on most rows.
+    pub reward_data_id: RewardId,
 }
 
 impl DungeonEntryRow {

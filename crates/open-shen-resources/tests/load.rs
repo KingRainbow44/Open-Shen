@@ -2085,6 +2085,22 @@ fn the_real_pack_carries_official_3_4_strengthen_points() {
 }
 
 #[test]
+fn the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let rewards = &resources.scene().trans_point_rewards;
+    assert_eq!(rewards.len(), 323);
+    let waypoint = rewards.get((SceneId(3), PointId(6))).unwrap();
+    assert_eq!(waypoint.reward_id, RewardId(220310));
+    let entrance = resources.dungeon().entries.get(1).unwrap();
+    assert_eq!(entrance.reward_data_id, RewardId(220404));
+}
+
+#[test]
 fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
     let Some(config) = real_pack() else {
         return;

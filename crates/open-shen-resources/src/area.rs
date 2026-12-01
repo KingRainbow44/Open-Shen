@@ -95,7 +95,8 @@ use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapLayerFloorRow,
     MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow, TeamResonanceRow,
-    TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
 use crate::excel::tower::{
@@ -318,6 +319,7 @@ const EQUIP_AFFIX_EXCEL: &str = "ExcelBinOutput/EquipAffixExcelConfigData.json";
 const RELIQUARY_POWERUP_EXCEL: &str = "ExcelBinOutput/ReliquaryPowerupExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
+const TRANS_POINT_REWARD_EXCEL: &str = "ExcelBinOutput/TransPointRewardConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigData.json";
@@ -793,6 +795,8 @@ pub struct SceneTables {
     /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
     pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
+    /// Optional, as no other table needs it.
+    pub trans_point_rewards: Table<TransPointRewardRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
     /// Keyed by series id.
@@ -1922,6 +1926,7 @@ impl SceneTables {
         let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
         warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
+        let trans_point_rewards = load.optional_table(TRANS_POINT_REWARD_EXCEL);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let level_tag_groups = load.read_table(LEVEL_TAG_GROUPS_EXCEL);
@@ -2007,6 +2012,7 @@ impl SceneTables {
             points,
             fishpond_points,
             world_areas,
+            trans_point_rewards,
             scene_tags,
             level_tags,
             level_tag_groups,
@@ -2068,6 +2074,7 @@ impl SceneTables {
             self.scenes.len(),
             points,
             self.world_areas.len(),
+            self.trans_point_rewards.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
             self.level_tag_groups.len(),

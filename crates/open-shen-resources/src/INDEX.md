@@ -261,7 +261,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `forbid_mp_type`, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
-  explore conditions, `DungeonEntryCond`, with their `condComb`),
+  explore conditions, `DungeonEntryCond`, with their `condComb`, and the unlock `rewardDataId`),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`) and `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
@@ -538,7 +538,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `levelEntityConfig`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
-  `WorldAreaType`, `CityRow` (`CityConfigData`),
+  `WorldAreaType`, `CityRow` (`CityConfigData`), `TransPointRewardRow`
+  (`TransPointRewardConfigData`, keyed by scene and point),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
