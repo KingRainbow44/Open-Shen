@@ -75,11 +75,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its room scene
-  lock): the material, story, level and develop module unlock execs in `BartenderDetailBin`, the
-  story tasks a parent quest finishes, the default and quest formula unlocks,
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity`): the material, story,
+  level and develop module unlock execs in `BartenderDetailBin`, the story tasks a parent quest
+  finishes, the default and quest formula unlocks,
   `FINISH_BARTENDER_LEVEL`, the level runtime in memory (`start_level`, `cancel_level`,
-  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, the detail, and the
+  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, `LockRoomScene` (the
+  bar's room unlocked at the start and locked at the content close), the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
   gives a picture, so the accept finds none and answers -1, echoing the sender and index.

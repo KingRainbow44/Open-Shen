@@ -70,6 +70,7 @@ use open_shen_types::{
 
 use crate::ability_group::ChangeActivityAbilityGroups;
 use crate::assist::FetchFriendBriefs;
+use crate::bartender::LockRoomScene;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
@@ -3753,6 +3754,7 @@ pub(crate) struct Caught {
     pub bundle_marks: Vec<ShowGroupBundleMark>,
     pub bundle_activations: Vec<ActivateGroupBundle>,
     pub photo_refreshes: Vec<RefreshPhotoGroups>,
+    pub room_locks: Vec<LockRoomScene>,
     pub mails: Vec<SendMail>,
     pub friend_briefs: Vec<FetchFriendBriefs>,
     pub expedition_assists: Vec<SendExpeditionAssist>,
@@ -3902,6 +3904,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: RefreshPhotoGroups| {
             world.resource_mut::<Caught>().photo_refreshes.push(intent)
+        });
+        r.on_intent(|world, intent: LockRoomScene| {
+            world.resource_mut::<Caught>().room_locks.push(intent)
         });
     },
 };
