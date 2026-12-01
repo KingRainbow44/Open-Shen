@@ -7,7 +7,7 @@ use open_shen_types::{ConfigId, EntityId, GroupId, Uid};
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::{member, spawn_by_config};
 use open_shen_world_play::multistage::chess::{self, ChessMystery, ChessPlay};
-use open_shen_world_play::multistage::foundation::{self, Foundation};
+use open_shen_world_play::multistage::foundation;
 use open_shen_world_play::multistage::irodori_chess::{self, IrodoriChessPlay};
 use open_shen_world_play::multistage::{self, mechanicus};
 use tracing::warn;
@@ -325,6 +325,8 @@ fn add_irodori_tower_values(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_play::multistage::foundation::Foundation;
+
     use super::*;
     use crate::testing::*;
 
