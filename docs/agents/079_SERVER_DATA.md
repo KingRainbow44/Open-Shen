@@ -905,6 +905,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts in, a monster kill must roll as many drops as official: each `roll_drop` call counts once
   under its limit type. `ItemLimitWhiteListData` stays unread: it only mutes
   alerts and log levels.
+- `[12-01-2026]` 055: the reward side is built (official `checkAndRecordBeforeReward`, ACC-101).
+  Each reward's limit type (`sourceType`) and its `everydayLimit`, `historyLimit` and
+  `activityLimit` are server-only `RewardExcelConfig` columns; official 3.4's rows carry them and
+  the server reads them from `Server/RewardOutputControl.json`, which the 7.2.0 pack lacks, so
+  every reward passes with only its limit type counted until a pack carries it. Rewards newer than
+  3.4 have no official row and stay uncounted. To record: a reward whose claim succeeds while no
+  `ItemAddHintNotify` (down, 5662) follows, on a second claim or a claim under another source,
+  gives its row's count or its source type.
 
 ### Gather respawn and gather point lists
 

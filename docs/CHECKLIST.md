@@ -319,7 +319,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.13** Item output caps (M2, M4): ACC-101 (the reward side's count, official `checkAndRecordBeforeReward`, and the mail claim's `checkAndRecordItemLimitOutputCount`; the pack's subfield rows lack `sourceType`, 079 "Subfield drops")
 
 
 ## 3. Test batches

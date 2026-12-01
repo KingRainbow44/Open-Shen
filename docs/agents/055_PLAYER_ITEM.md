@@ -692,10 +692,10 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   past 400), a monster kill rolls as many drops as official `dropDie`: one script roll and one
   kill drop roll per drop owner, one roll per HP threshold crossed (049, audited 12-01-2026).
 - Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
-  pack lacks it); the reward side, official `checkAndRecordBeforeReward`, which counts each
-  reward under its limit type and its reward row; the mail claim's count (official
-  `takeMailAttachment` calls `checkAndRecordItemLimitOutputCount`); the rebate mail count (limit
-  type 41), as no rebate mail exists here. The pack's `OutputControlLimit` rows carry the count
+  pack lacks it); the mail claim's count, which official `takeMailAttachment` runs only for a
+  rebate mail (limit type 41), as no rebate mail exists here; the reward check of a template
+  mail's attached reward (official `addExcelMailAndTryAttachRewardWhenAvailable`), as game's
+  mail sender builds the mail without the receiver's counts at hand. The pack's `OutputControlLimit` rows carry the count
   columns of the official 3.4 rows that set them (079 "Item output limits" lists them), and no
   official 3.4 `ItemLimit` row sets `isForbidAlert`.
 - Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
@@ -706,6 +706,29 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   every drop, and a source type with no `OutputControlLimit` row is not refused (official
   refuses; 3.4 has a row for every type its drop rows carry), so a pack without the overlay
   keeps dropping.
+- Reward counts (official `checkAndRecordBeforeReward`, the first step of `grantRewards`,
+  `grantRewardsOrSendMail` and `grantRewardsWithStackLimit`): `check_and_record_reward(world,
+  player, reward, limit)` refuses a reward without a `RewardExcelConfigData` row; past that a
+  `GM` reward passes, any other is checked as a drop roll is, against its limit type's output
+  count, the source type match with the reward's `sourceType`, and the reward's own
+  `everydayLimit`, `historyLimit` and `activityLimit` (`RewardCounts`, official
+  `OUTPUT_CONTROL_REWARD` record, saved as `reward_counts`). A refused reward grants nothing and
+  counts nothing, and its caller carries on as if granted: official filters it out of the list
+  and answers success. A kept one adds one to its limit type's count and, when its row caps
+  anything, to its own counts, `GM` included. The columns are official 3.4 `RewardExcelConfig`'s
+  server-only ones, read from the optional `Server/RewardOutputControl.json` overlay
+  (`rewardId`, `sourceType`, `everydayLimit`, `historyLimit`, `activityLimit`, 0 as none); a
+  reward without a row passes with only its limit type counted (079 "Item output limits").
+  Called right before the grant, after the bag check, by every grant official sends through
+  `grantReward(s)`: achievement and goal rewards, player level, avatar promote and fetter
+  rewards, dungeon first pass, quest finish rewards, push tips, the general reward gadget, the
+  exploration rewards through 069's `reward::pay` (city levels, reputation, investigations,
+  offerings, hunting, bounties), activity score, watcher, echo shell, fleur fair, expedition,
+  slab loop, trial avatar and vintage rewards, card game level and challenge rewards, trust rank
+  and companion events, reunion, battle pass level and paid rewards, tower floor star chests and
+  first pass rewards (whose settle notify still lists the reward). A multi-reward grant checks
+  each reward in turn and grants the items of those kept. Not called where official grants a
+  reward's items without it: fishing (`tryGrantFishReward`) and the birthday mail.
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
   `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
@@ -2297,3 +2320,18 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   passing roll, seen failing on a stub that never records. ACC-101 is unticked again: the reward
   side and the mail claim's count are not built, and its pack-edit check is no longer marked
   blocked, as the missing counts are 3.4 data the pack overlay omits.
+- [12-01-2026] ACC-101 reward side (`feat/world-drop-output-limits`): official
+  `checkAndRecordBeforeReward` built (the "Reward counts" bullet), with `RewardCounts` saved and
+  the reward rows' limit type and counts read from the optional `Server/RewardOutputControl.json`
+  (official 3.4 `RewardData`'s source type and three count columns; the 7.2.0 pack lacks the
+  file, so until it carries it a reward passes with only its limit type counted). Wired before
+  the grant of every reward official grants through `grantReward(s)`. The mail claim's count is
+  official's only for rebate mails (limit type 41), none of which exist here, so nothing was
+  left to build there. Tests seen failing on a `todo!()` stub first: resources
+  `a_reward_control_row_reads_its_source_type_and_counts_and_0_as_none`; player-core
+  `a_reward_s_history_limit_refuses_its_second_grant_and_counts_nothing`,
+  `a_reward_under_another_limit_type_than_its_source_type_is_refused`,
+  `a_reward_counts_once_under_its_limit_type_and_is_refused_past_twice_the_daily_cap`,
+  `a_gm_reward_skips_the_check_but_counts_and_an_unknown_one_is_refused`,
+  `the_reward_counts_survive_a_save`; the grant sites carry no test of their own. In-game checks
+  under ACC-101, not run.
