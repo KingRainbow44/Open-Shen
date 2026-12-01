@@ -11,12 +11,12 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    AreaPolygon, CityRow, ClimateAreaShape, ClimateAreaTypes, ClimateConfig, ConstValueRow,
-    ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, PlatformPoint,
-    PointArray, ResourcePack, ScenePoint, ScenePointArrays, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape,
-    WeatherAreaShapes, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaShapes,
-    WorldAreaType,
+    AbilityTables, AreaPolygon, CityRow, ClimateAreaShape, ClimateAreaTypes, ClimateConfig,
+    ConstValueRow, ConstValues, ItemTables, LevelEntity, LevelTagGroup, LevelTagGroupsRow,
+    LevelTagRow, PlatformPoint, PointArray, ResourcePack, ScenePoint, ScenePointArrays,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
+    TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow, WeatherTemplateRow,
+    WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -54,6 +54,9 @@ use crate::weather::{MeshCell, WeatherCells};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+/// `DUNGEON`'s level entity config.
+pub(crate) const DUNGEON_LEVEL: &str = "Level_Dungeon";
+pub(crate) const EXTRA_LEVEL: &str = "LevelEntity_ElementAddHurt_Fire";
 pub(crate) const ROUTE_ARRAY: u32 = 7;
 pub(crate) const PERSISTENT_DUNGEON: SceneId = SceneId(1002);
 pub(crate) const ROOM: SceneId = SceneId(2001);
@@ -198,6 +201,11 @@ fn pack() -> ResourcePack {
     .map(|(id, scene_type)| SceneRow {
         id,
         scene_type,
+        level_entity_config: if id == DUNGEON {
+            DUNGEON_LEVEL.to_owned()
+        } else {
+            String::new()
+        },
         ..SceneRow::default()
     })
     .into_iter()
@@ -436,6 +444,11 @@ fn pack() -> ResourcePack {
         name: "CONST_VALUE_WEATHER_INTERVAL".to_owned(),
         value: ["8", "", "", "", "", ""].map(str::to_owned).to_vec(),
     };
+    let level = |name: &str| (name.to_owned(), LevelEntity::default());
+    pack.set_ability(AbilityTables {
+        level_entities: [level(DUNGEON_LEVEL), level(EXTRA_LEVEL)].into(),
+        ..AbilityTables::default()
+    });
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows(
             "ConstValueExcelConfigData.json",

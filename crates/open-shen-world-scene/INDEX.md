@@ -167,6 +167,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/kind.rs`: `SceneKind` with its `sight` mode and `is_player_scene`, `SceneLifetime`, the scene
   kind markers.
 - `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
+- `src/level_config.rs`: `LevelConfigs` on a scene (official `level_config_name_vec_`: the scene
+  row's level entity config, then each one added), `add_level_config`, `reset_level_configs` and
+  the names `SceneDataNotify` lists.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move (a 7.2 `LAND_SPEED` landing, which has no position, and the
