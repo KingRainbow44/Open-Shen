@@ -3935,14 +3935,14 @@ proves; 037 (duel play) and 074 (player side) have their own:
     its table text says original). The Max HP to come sits in its `SHIELD` token, which its table
     text shows, and goes to the Narwhal and its Anomalous Anatomy stacks in the End Phase. The
     highest devoured cost and its count sit on the Narwhal's `COUNTER_4` and `COUNTER_5`, the
-    tokens its row names; Dark Shadow takes them as it enters and nothing resets them, and with
-    nothing devoured it enters with no usage and leaves.
+    tokens its row names; Dark Shadow takes them as it enters or is summoned again and nothing
+    resets them, and with nothing devoured it enters with no usage and leaves.
   - Lightless Feeding hears a discard by Starfall Shower's own script.
   - Columbina's three conversions and the match's Lunar reaction count sit on her passive 12174;
     12175 deals its 1 Electro, Dendro or Geo once a round in all; Moondew Cascade's part (12176)
     answers the Lunar reaction that brings the count to 3 or more, once a round, not her Normal
-    Attack. Lunar Domain adds its 2 to the hit that sets off Lunar-Charged and 1 to Thundercloud's
-    hits while it is out, and each Lunar reaction takes one usage. The talent's twice a round is
+    Attack. Lunar Domain adds its 2 to the hit that sets off Lunar-Charged and sets that side's
+    Thundercloud to deal 3, and each Lunar reaction takes one usage. The talent's twice a round is
     its Lunar-Crystallize part's alone. Moondrift's third effect deals its 3 Geo from the Harmony
     played.
   - Hidden or effect-less scripts are written empty: `Char_Skill_11166`, `Char_Skill_12177`,
@@ -3950,3 +3950,31 @@ proves; 037 (duel play) and 074 (player side) have their own:
     creates (Devourer's Instinct 122044, Devourer's Impulse 122045, Stone Facets: Elemental
     Summoning 126023, card 126024).
   In-game: seven new GCG-81 checks, not run.
+- [12-01-2026] GCG-81 slice 5 review fixes on `feat/gcg-engine-card-authoring-5`, each pinned by a
+  test seen failing first:
+  - A second Moondrift Harmony summons Moondrift again, so its usages go back to 2, then adds its
+    effect.
+  - The new `FromHand` condition holds for a `Discard` whose card left the hand, by an effect or a
+    tune (the event carries the zone the card left). Deep Devourer's Domain uses it, so a deck-top
+    discard is not devoured.
+  - `keep_omni` on `ConvertDice` leaves Omni dice alone: Havoc: Extinction converts only non-Omni
+    dice.
+  - Lunar Domain's Lunar-Charged sets its side's Thundercloud to deal 3: the cloud's `COUNTER`,
+    which `Reaction_1731` (replaced in the next pack's scripts) deals when set, else its 2. The
+    cloud keeps it once the Domain leaves, and a cloud made without the Domain deals 2.
+    Lunar-Bloom's three Cost Reductions are three separate random picks, so one card can take
+    more than one.
+  Agent picks:
+  - Ravaging Devourer with a Dark Shadow already out sets that one's power and usages from the
+    devoured cards, as a first summon does ("When played" read as each summon); with nothing
+    devoured it leaves.
+  - "Set the DMG dealt by your Thundercloud to 3" sets the cloud's own damage; other cards' DMG
+    bonuses still add to it.
+  - Aura of Majesty crystallizing the element Azhdaha already holds performs an absorption that
+    changes nothing, so it attaches no Elemental Crystallization (079).
+  - `HandToDeckTop` goes out as the same hand-to-deck `GCGMsgMoveCard` as `HandToDeckBottom`: the
+    7.2 message has no top or bottom field, so the client is not told which end.
+  - Deploy order: the pack holding the slice 5 scripts needs this binary first; an older binary
+    fails their new fields at script load, and no duel can start.
+  `RULES_REVISION` stays: each new field and condition defaults to the old behaviour. In-game:
+  four GCG-81 checks reworded, not run.

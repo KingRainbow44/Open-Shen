@@ -2247,8 +2247,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   written skills. Readings a recording of each would settle: whether Deep Devourer's Domain reads a
   card's current or original cost, what Dark Shadow does with nothing devoured, whether Moondew
   Cascade's part answers a Lunar reaction or Columbina's Normal Attack, where Lunar Domain's +2
-  lands, and whether a talent's choose row still takes a character whose card changed (Azhdaha's
-  forms, Skirk's Seven-Phase Flash).
+  lands, whether a talent's choose row still takes a character whose card changed (Azhdaha's
+  forms, Skirk's Seven-Phase Flash), and whether Aura of Majesty crystallizing the element Azhdaha
+  already holds counts as an absorption (built: it does, so it attaches no Elemental
+  Crystallization).
 
 ### GCG AI trees and timing
 
