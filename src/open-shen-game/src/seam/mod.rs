@@ -40,6 +40,8 @@ mod fleur_fair;
 mod fungus_fighter;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
+#[cfg(all(feature = "feature-activity", feature = "feature-widget"))]
+mod gacha_activity;
 mod game_time_lock;
 #[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
 mod gcg_festival;
@@ -264,6 +266,13 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
+    }
+    #[cfg(all(feature = "feature-activity", feature = "feature-widget"))]
+    if r.has(open_shen_feature_activity::PLUGIN.name)
+        && r.has(open_shen_feature_widget::PLUGIN.name)
+        && r.has(open_shen_world_gadget::PLUGIN.name)
+    {
+        gacha_activity::register(r);
     }
     #[cfg(feature = "feature-gcg")]
     if r.has(open_shen_feature_gcg::PLUGIN.name) {
