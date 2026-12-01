@@ -3717,7 +3717,20 @@ proves; 037 (duel play) and 074 (player side) have their own:
     status on an opposing character or a shield combat status; a damage-reduction combat status
     without shield points is missed, as no condition reads combat statuses by tag. "After your
     character uses a Skill" is any of the owner's characters.
-  - Lightning Rod keeps its usage on the hit it raises and leaves on that hit's `TakeDamage`, so
-    Grieving Echo still sees it there.
+  - Lightning Rod keeps its usage on the hit it raises and leaves on that hit's `TakeDamage`;
+    Grieving Echo checks the rod on the same hit's `DealDamage`, which runs first.
   - Windcutter's Vanguard Momentum draws when any opposing combat status, or an opposing status
     tagged as a shield or damage reduction, leaves play.
+- [11-30-2026] GCG-81 slices 1 and 2 review fixes on `feat/gcg-engine-card-authoring-2`: Surging
+  Undercurrent curses on the Herald's defeat as its talent leaves play (the `CharacterDefeated`
+  trigger was never heard once the talent was stripped); Grieving Echo draws on a hit's
+  `DealDamage`, so the rod leaving on `TakeDamage` no longer depends on which side is current; Gales
+  of Reverie marks a Windfavored Charged Attack in `BeforeSkill`, so the last usage still gives
+  Descent; Swirling School of Fish's Pearl usage is a `per_round` trigger, so a round's first use
+  without a Pearl no longer spends it; Vanguard Momentum also names rule 3's Swirl reactions (127 to
+  130). Treacherous Torrent keeps the literal "lowest HP", an unhurt monster included. Pain for Pain
+  is unchanged: every dealt hit fires `TakeDamage`, a fully shielded one included, so its token
+  never stays half-armed. Defeat-path, shield, Crimson Witch, round-limit and tie tests added; the
+  ones pinning a fix seen failing first. Left open: a replaced Surging Undercurrent or Chain
+  Lightning Cascade still fires its leaving-play effect, as no condition tells a defeat from a
+  replacement. In-game: five new GCG-81 checks, not run.
