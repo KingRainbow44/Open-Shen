@@ -459,7 +459,8 @@ mod tests {
 
     use open_shen_player_core::team::specified::{enter_scene, is_specified};
     use open_shen_resources::{
-        CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table, TrialAvatarRow,
+        ActivityTables, CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table,
+        TrialAvatarRow, VintageHuntingRow,
     };
     use open_shen_types::{ItemId, MainQuestId, QuestId, Uid, UnixMillis};
     use open_shen_world_scene::kind::SceneKind;
@@ -699,6 +700,42 @@ mod tests {
         let running = check_scene(&world, player, HUNT_GALLERY);
 
         assert_eq!([no_row, guest, running], [Err(Retcode::FAIL); 3]);
+    }
+
+    #[test]
+    fn a_hunting_arrival_the_checks_refuse_starts_nothing_and_one_they_pass_starts_it() {
+        let (mut world, player) = owner();
+        let mut pack = fixture_pack();
+        let stage = VintageHuntingRow {
+            id: 1,
+            gallery_id: HUNT_GALLERY.0,
+            ..VintageHuntingRow::default()
+        };
+        pack.set_activity(ActivityTables {
+            vintage_hunts: Table::from_rows("hunts", vec![stage]).unwrap(),
+            ..ActivityTables::default()
+        });
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+        stand_in(&mut world, player, MAIN_SCENE);
+        let scene = world.get::<ScenePresence>(player).unwrap().scene;
+        let arrived = TransferFinished {
+            uid: OWNER,
+            scene_id: MAIN_SCENE,
+            reason: TransferReason::VintageHunting,
+        };
+
+        world.resource_mut::<WorldState>().mode = WorldMode::Multi;
+        world.entity_mut(player).insert(WaitingHunt(1));
+        on_transfer_finished(&mut world, &arrived);
+        let refused = find(&world, scene, HUNT_GALLERY);
+        let waiting = world.get::<WaitingHunt>(player).copied();
+        let lent = world.get::<LentHunt>(player).copied();
+        world.resource_mut::<WorldState>().mode = WorldMode::Single;
+        world.entity_mut(player).insert(WaitingHunt(1));
+        on_transfer_finished(&mut world, &arrived);
+
+        assert_eq!((refused, waiting, lent), (None, None, None));
+        assert!(find(&world, scene, HUNT_GALLERY).is_some());
     }
 
     #[test]
