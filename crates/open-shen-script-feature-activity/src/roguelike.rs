@@ -162,16 +162,17 @@ fn finish_card_room(world: &mut World, scene: Entity, uid: Uid, owner: Entity, d
     raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
-/// Official answers -1 only for a dungeon without a curse pool, 0 when the pool is spent.
+/// Official discards the activity's answer: past the scene and activity lookups it is 0.
 fn trigger_curse(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
     if !owner_found(opening_roguelike(cx))? {
         return Ok(0);
     }
     let owner = scene_owner(cx)?;
 
-    let values = roguelike_card::trigger_curse(cx.world, owner);
-    let values = values.map_err(|_| refused("the roguelike dungeon has no curse pool"))?;
-    set_run_values(cx.world, cx.frame.scene, cx.frame.owner_uid, &values);
+    match roguelike_card::trigger_curse(cx.world, owner) {
+        Ok(values) => set_run_values(cx.world, cx.frame.scene, cx.frame.owner_uid, &values),
+        Err(retcode) => debug!("roguelike curse not triggered: {retcode:?}"),
+    }
     Ok(0)
 }
 
@@ -386,10 +387,10 @@ mod tests {
          Record(context, ScriptLib.DisableRoguelikeTrapBySgv(context, \"SGV_ROGUE_TRAPBLOCK\", 1))";
 
     #[test]
-    fn a_curse_without_the_dungeons_pool_is_minus_one_where_the_trap_answers_0() {
+    fn the_curse_answers_0_whatever_the_activity_answers_as_the_trap_does() {
         let mut harness = in_dungeon(ROGUELIKE, CURSE_AND_TRAP);
 
-        assert_eq!(harness.call(), ["-1", "0"]);
+        assert_eq!(harness.call(), ["0", "0"]);
     }
 
     #[test]
