@@ -5,15 +5,12 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
-use open_shen_proto::game::{
-    VintageCampChallengeLevelData, VintageCampChallengeStageData,
-    VintageCampGroupBundleRegisterNotify,
-};
+use open_shen_proto::game::{VintageCampChallengeLevelData, VintageCampChallengeStageData};
 use open_shen_resources::{ResourcePack, VintageCampRow, WatcherTriggerType};
 use open_shen_types::UnixMillis;
 use tracing::debug;
 
-use crate::group_bundle;
+use crate::group_bundle::{self, BundleTold};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::proto::VintageDetailBin;
@@ -92,15 +89,10 @@ pub(crate) fn on_bundle_finished(
     let kind = WatcherTriggerType::VintageFinishCamp;
     watcher::report_with(world, player, kind, &camp.id, finish_camp_step);
 
-    // Official's stage finish notify, for a camp with no next, has no base command id.
-    if let Some(next) = next
-        && group_bundle::register(world, player, activity, next.group_bundle_id)
-    {
-        let told = VintageCampGroupBundleRegisterNotify {
-            group_bundle_id: next.group_bundle_id,
-            ..VintageCampGroupBundleRegisterNotify::default()
-        };
-        crate::send_to(world, player, told);
+    // A last camp's stage finish notify has no base command id, so only a next camp is told.
+    if let Some(next) = next {
+        let told = BundleTold::VintageCamp;
+        group_bundle::register_telling(world, player, activity, next.group_bundle_id, told);
     }
 
     send_info(world, player, activity);
@@ -224,23 +216,23 @@ mod tests {
     }
 
     #[test]
-    fn a_registered_next_camp_is_told_to_the_client_once() {
+    fn only_the_next_camps_register_asks_the_seam_to_tell_the_client() {
         let mut harness = Harness::open(VINTAGE);
         let [first, second, _] = VINTAGE_CAMP_BUNDLES;
-        let told = |harness: &mut Harness| {
-            let sent = harness.sent_of::<VintageCampGroupBundleRegisterNotify>();
-            sent.iter()
-                .map(|notify| notify.group_bundle_id)
-                .collect::<Vec<_>>()
+        let told = |harness: &Harness| {
+            let bundles = harness.caught().bundles.iter();
+            let told = bundles.filter(|intent| intent.told == BundleTold::VintageCamp);
+            told.map(|intent| intent.bundle_id).collect::<Vec<_>>()
         };
 
         harness.finish_bundle(VINTAGE, first);
-        assert_eq!(told(&mut harness), [second]);
         harness.finish_bundle(VINTAGE, first);
-        assert!(told(&mut harness).is_empty());
         harness.finish_bundle(VINTAGE, second);
+        let sent = harness.sent_of::<VintageCampGroupBundleRegisterNotify>();
 
-        assert!(told(&mut harness).is_empty());
+        assert_eq!(harness.registered_bundles(), [first, second]);
+        assert_eq!(told(&harness), [second]);
+        assert!(sent.is_empty());
     }
 
     #[test]

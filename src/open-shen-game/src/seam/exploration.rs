@@ -670,7 +670,7 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
     }
 }
 
-/// Official kinds log a refused `registerGroupBundle` and carry on.
+/// Official kinds log a refused `registerGroupBundle` and carry on; only a taken one is told.
 #[cfg(feature = "feature-activity")]
 fn register_group_bundle(
     world: &mut World,
@@ -680,7 +680,29 @@ fn register_group_bundle(
         return;
     };
     if !group_link::register(world, player, intent.bundle_id, intent.activity_id) {
-        debug!("{intent:?} refused");
+        return debug!("{intent:?} refused");
+    }
+
+    tell_registered(world, &intent);
+}
+
+#[cfg(feature = "feature-activity")]
+fn tell_registered(
+    world: &mut World,
+    intent: &open_shen_feature_activity::group_bundle::RegisterGroupBundle,
+) {
+    use open_shen_feature_activity::group_bundle::BundleTold;
+    use open_shen_proto::game::VintageCampGroupBundleRegisterNotify;
+
+    match intent.told {
+        BundleTold::Nobody => {}
+        BundleTold::VintageCamp => {
+            let told = VintageCampGroupBundleRegisterNotify {
+                group_bundle_id: intent.bundle_id,
+                ..VintageCampGroupBundleRegisterNotify::default()
+            };
+            send(world, Recipient::Player(intent.uid), told);
+        }
     }
 }
 
@@ -2091,6 +2113,43 @@ suites = {
             (bundle.bundle_id, bundle.scene_id),
             (CAMP_BUNDLE, BIG_WORLD.0)
         );
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn a_vintage_camp_bundle_is_told_only_once_it_registers() {
+        use open_shen_feature_activity::group_bundle::{BundleTold, RegisterGroupBundle};
+        use open_shen_proto::game::VintageCampGroupBundleRegisterNotify;
+
+        let mut harness = Harness::new();
+        let reads = GroupLinkReads {
+            open_schedule: |_, _, _| Some(1),
+            ..group_link_reads()
+        };
+        harness.world.insert_resource(reads);
+        harness.world.resource_mut::<Outbox>().take();
+        let intent = |bundle_id| RegisterGroupBundle {
+            uid: OWNER,
+            bundle_id,
+            activity_id: 1,
+            told: BundleTold::VintageCamp,
+        };
+        let told = |sent: Vec<Outbound>| {
+            let notifies = sent.into_iter().filter_map(|sent| {
+                VintageCampGroupBundleRegisterNotify::try_from(sent.packet).ok()
+            });
+            notifies
+                .map(|notify| notify.group_bundle_id)
+                .collect::<Vec<_>>()
+        };
+
+        register_group_bundle(&mut harness.world, intent(CAMP_BUNDLE + 1));
+        let refused = harness.world.resource_mut::<Outbox>().take();
+        register_group_bundle(&mut harness.world, intent(CAMP_BUNDLE));
+        let taken = harness.world.resource_mut::<Outbox>().take();
+
+        assert!(told(refused).is_empty());
+        assert_eq!(told(taken), [CAMP_BUNDLE]);
     }
 
     #[test]

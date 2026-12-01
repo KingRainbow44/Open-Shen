@@ -4,7 +4,9 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::ids::PlayerUid;
 use open_shen_ecs::prelude::*;
-use open_shen_feature_activity::group_bundle::{RegisterGroupBundle, UnregisterGroupBundle};
+use open_shen_feature_activity::group_bundle::{
+    BundleTold, RegisterGroupBundle, UnregisterGroupBundle,
+};
 use open_shen_feature_activity::vintage::opening_vintage;
 use open_shen_feature_activity::vintage_booth::{
     BoothDecoration, check_content_open, check_edit_group, decorate_booth,
@@ -315,6 +317,7 @@ fn lend_hunt(world: &mut World, player: Entity, stage_id: u32) -> Option<()> {
             uid,
             bundle_id,
             activity_id: activity.0,
+            told: BundleTold::Nobody,
         };
         request(world, register);
     }

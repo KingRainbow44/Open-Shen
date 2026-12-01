@@ -280,8 +280,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
   Photo tracking marks, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `GroupBundleReads` (069's held and finished answers, and the relogin read), the
-  kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `BundleTold`
+  (the notify the seam sends once a register succeeds), `GroupBundleReads` (069's held and
+  finished answers, and the relogin read), the kinds' `register` and `register_telling`, which
+  skip a bundle held or finished under the activity, and `unregister`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
@@ -551,7 +553,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
-  `camp_stage_map`; a newly registered next camp is told by `VintageCampGroupBundleRegisterNotify`.
+  `camp_stage_map`; the next camp's register asks the seam for
+  `VintageCampGroupBundleRegisterNotify` once it succeeds.
   The stage finish notify has no base command id.
 - `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
   `VintageActivity`): `open_stages` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
