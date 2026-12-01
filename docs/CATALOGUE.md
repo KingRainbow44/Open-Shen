@@ -12194,7 +12194,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a calendar entry for activity 5003, open the salesman page and take a reward; the gate trace shows `SalesmanTakeRewardReq` (23930) answered by `SalesmanTakeRewardRsp` (28712) with retcode 0.
   - [ ] **In-game:** with a calendar entry for activity 5033, take four echo shells and claim reward 10 on the event page; `EchoShellTakeRewardRsp` answers retcode 0, reward 3049001 is granted and the next `ActivityInfoNotify` lists 10 in `taken_reward_list`.
     - blocked: client recovery (`EchoShellTakeRewardReq` has no 7.2 command id; the shell gadget half is not built)
-  - [ ] **In-game:** with a calendar entry for activity 5125 begun before yesterday's 04:00 reset, log in and open the spice page; `ActivityInfoNotify` for 5125 carries `spice_info` with stages 1 and 2 open. Make stage 1's spice with its three materials held; the materials leave the bag and spice 141115 arrives.
+  - [ ] **In-game:** with a calendar entry for activity 5125 begun after yesterday's 04:00 reset and before today's, log in and open the spice page; `ActivityInfoNotify` for 5125 carries `spice_info` with stages 1 and 2 open. Make stage 1's spice with its three materials held; the materials leave the bag and spice 141115 arrives.
     - blocked: client recovery (`SpiceActivityFinishMakeSpiceReq` has no 7.2 command id), server data (079 "Spice stage opens": 5125's stage conds)
   - [ ] **In-game:** with a calendar entry for activity 5062, cancel a bartender order in the bar; `BartenderCancelOrderRsp` answers retcode 0 with the order's quest.
     - blocked: client recovery (`BartenderCancelOrderReq` has no 7.2 command id)

@@ -4383,12 +4383,15 @@ class cut to its stubbed request and the state that request reads; the rows leav
   (`ECHO_SHELL_REWARD`, limit 1602), grant, record, info. `take_shell` (official `addVoice`,
   for the shell gadget, not built): no row is `FAIL`, a taken shell is `Ok` with nothing done,
   else it is recorded, counted in its summer time dungeon when the player is in one, and
-  `EchoShellUpdateNotify` (403) goes out. `on_chest_opened` and `on_dungeon_finished` (official
-  `onChestOpenEvent`, `onFinishDungeonEvent`): a chest in a summer time dungeon row, and a pass
-  of a dungeon some shell names (`relatedDungeonID`), are recorded and the info sent. The
-  detail lists every summer time dungeon row (7.2 scrambles its counts: `GDLGGMDMIOO` the
-  chests, `NNDJLCLCJPD` the shells, read against official 3.4's table). Not wired: the game
-  seam does not yet call the three entry points (no shell gadget, chest or dungeon hook).
+  `EchoShellUpdateNotify` (403) goes out. `on_chest_opened` and
+  `on_dungeon_finished` (official `onChestOpenEvent`, `onFinishDungeonEvent`): a chest in a
+  summer time dungeon row, and a pass of a dungeon some shell names (`relatedDungeonID`), are
+  recorded and the info sent. The detail lists every summer time dungeon row (7.2 scrambles its
+  counts: `GDLGGMDMIOO` the chests, `NNDJLCLCJPD` the shells, read against official 3.4's
+  table). Not wired: the game seam does not yet call the three entry points (no shell gadget,
+  chest or dungeon hook). Not
+  built: official `initEventObserver`'s `ClimateMeterFullEvent` half (`onClimateMeterFullEvent`:
+  `triggerHeroCourseTransfer`, `triggerSeaMistSurroundTransfer`).
 - Spice (`NEW_ACTIVITY_SPICE`, 2602; 5066 and 5125): `SpiceDetailBin` keeps the open stages,
   each stage's successful makes and the fetter limit. A stage opens through the server-only
   `OPEN_SPICE_STAGE` cond exec (official `openStage`: each id in turn, a rowless one stopping
