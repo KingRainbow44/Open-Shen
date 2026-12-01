@@ -1124,6 +1124,7 @@ mod tests {
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
+    use crate::phase::Awaiting;
     use crate::script::{CardTag, Cmp, DiceGen, Effect, Place, Side, Target, Value};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
@@ -2522,6 +2523,36 @@ mod tests {
 
         assert_eq!(after_one, (0, 1));
         assert_eq!((count(&duel, own), count(&duel, theirs)), (1, 1));
+    }
+
+    #[test]
+    fn a_discover_offered_as_a_turn_opens_waits_before_that_turns_action() {
+        let event = TestCatalog::EVENT.0;
+        let body = format!(
+            r#""triggers": [{{"point": "BeforeAction", "then": [
+                {{"type": "Discover", "cards": [{event}, {}], "offer": 2,
+                    "place": {{"type": "Hand"}}}},
+                {{"type": "DestroyCard", "target": "This"}}]}}]"#,
+            event + 1
+        );
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        assert!(matches!(
+            duel.awaiting(),
+            Awaiting::Discover {
+                who: Controller::B,
+                ..
+            }
+        ));
     }
 
     #[test]

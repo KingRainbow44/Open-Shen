@@ -443,8 +443,9 @@ impl Duel {
             if self.outcome.is_some() {
                 return;
             }
-            // A defeat it dealt is replaced first, and the turn then opens anew.
-            if !self.die_queue.is_empty() {
+            // A defeat it dealt is replaced, or a Discover it offered picked, before the turn
+            // opens anew.
+            if !self.die_queue.is_empty() || !self.discovers.is_empty() {
                 self.hand_turn(catalog);
                 return;
             }
