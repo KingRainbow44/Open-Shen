@@ -128,10 +128,12 @@ authorities read.
   type 7.2 obfuscates), the embryo diff
   `reconcile` (a dropped embryo's id keeps a client instance of another name) and its once-per-hash warning for an ability the pack lacks.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
-  a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none and team
-  filters as sets), `GroupTarget`, `attach_ability_groups` and `detach_ability_groups`, which
-  change a list of names, then reconcile the player's synced avatars or its team entities once
-  (`Origin::Group`, last in the list) and send `AbilityChangeNotify` for a changed, initialised
+  a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none, team and
+  avatar filters as sets), `GroupTarget`, `attach_ability_groups` and `detach_ability_groups`,
+  which change a list of names, `attach_avatar_ability_groups` and
+  `detach_avatar_ability_groups`, which change (avatar id, name) pairs an avatar of that id
+  alone holds, its own ahead of the none filter's, then reconcile the player's synced avatars
+  or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify` for a changed, initialised
   entity in a scene; a name the pack lacks warns once per world.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and

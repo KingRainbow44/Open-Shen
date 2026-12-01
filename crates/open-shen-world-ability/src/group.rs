@@ -1,7 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::CanUseSkillNotify;
+use open_shen_types::AvatarId;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::ServerEntity;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -29,6 +30,8 @@ struct MissingGroups(BTreeSet<String>);
 pub struct AbilityGroups {
     avatars: BTreeSet<String>,
     team: BTreeSet<String>,
+    /// Official `filter_avatar_group_map_`: kept across team changes and scene entries.
+    by_avatar: BTreeMap<AvatarId, BTreeSet<String>>,
 }
 
 impl AbilityGroups {
@@ -37,6 +40,10 @@ impl AbilityGroups {
             GroupTarget::Avatars => &self.avatars,
             GroupTarget::Team => &self.team,
         }
+    }
+
+    pub fn held_for(&self, avatar_id: AvatarId) -> Option<&BTreeSet<String>> {
+        self.by_avatar.get(&avatar_id)
     }
 
     fn held_mut(&mut self, target: GroupTarget) -> &mut BTreeSet<String> {
@@ -55,17 +62,9 @@ pub fn attach_ability_groups<'a>(
     target: GroupTarget,
     names: impl IntoIterator<Item = &'a str>,
 ) -> bool {
-    let data = world.resource::<GameData>().0.clone();
     let mut added = false;
     for name in names {
-        if data.avatar().ability_groups.get(name).is_none() {
-            if world
-                .get_resource_or_init::<MissingGroups>()
-                .0
-                .insert(name.to_owned())
-            {
-                warn!("ability group {name:?} is not in the pack, not attached");
-            }
+        if !in_pack(world, name) {
             continue;
         }
         let mut entity = world.entity_mut(player);
@@ -105,14 +104,106 @@ pub fn detach_ability_groups<'a>(
     removed
 }
 
+/// Official `addAvatarFilterAbilityGroup` (never duplicating) over each pair, then one refresh;
+/// false when none was added.
+pub fn attach_avatar_ability_groups<'a>(
+    world: &mut World,
+    player: Entity,
+    groups: impl IntoIterator<Item = (AvatarId, &'a str)>,
+) -> bool {
+    let mut added = false;
+    for (avatar_id, name) in groups {
+        if !in_pack(world, name) {
+            continue;
+        }
+        let mut entity = world.entity_mut(player);
+        let mut groups = entity.entry::<AbilityGroups>().or_default().into_mut();
+        let held = groups.by_avatar.entry(avatar_id).or_default();
+        if held.insert(name.to_owned()) {
+            added = true;
+        } else {
+            debug!("ability group {name} is already held for {avatar_id:?}, not attached again");
+        }
+    }
+
+    if added {
+        refresh(world, player, GroupTarget::Avatars);
+    }
+
+    added
+}
+
+/// Official `delAvatarFilterAbilityGroup` over each pair, then one refresh; false when none was held.
+pub fn detach_avatar_ability_groups<'a>(
+    world: &mut World,
+    player: Entity,
+    groups: impl IntoIterator<Item = (AvatarId, &'a str)>,
+) -> bool {
+    let Some(mut held) = world.get_mut::<AbilityGroups>(player) else {
+        return false;
+    };
+    let mut removed = false;
+    for (avatar_id, name) in groups {
+        let Some(names) = held.by_avatar.get_mut(&avatar_id) else {
+            continue;
+        };
+        removed |= names.remove(name);
+        if names.is_empty() {
+            held.by_avatar.remove(&avatar_id);
+        }
+    }
+
+    if removed {
+        refresh(world, player, GroupTarget::Avatars);
+    }
+
+    removed
+}
+
+/// False for a name the pack lacks, warned about once per world.
+fn in_pack(world: &mut World, name: &str) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    if data.avatar().ability_groups.get(name).is_some() {
+        return true;
+    }
+
+    let missing = &mut world.get_resource_or_init::<MissingGroups>().0;
+    if missing.insert(name.to_owned()) {
+        warn!("ability group {name:?} is not in the pack, not attached");
+    }
+
+    false
+}
+
 /// The held groups' target abilities in group name order; a group the pack lacks gives none.
 pub(crate) fn group_wanted(world: &World, player: Entity, target: GroupTarget) -> Vec<Wanted> {
     let Some(groups) = world.get::<AbilityGroups>(player) else {
         return Vec::new();
     };
+    names_wanted(world, groups.held(target))
+}
+
+/// Official `fillTargetAbilityAndTalentVecFromMap`: the id's own groups, then the none filter's.
+pub(crate) fn avatar_group_wanted(
+    world: &World,
+    player: Entity,
+    avatar_id: AvatarId,
+) -> Vec<Wanted> {
+    let Some(groups) = world.get::<AbilityGroups>(player) else {
+        return Vec::new();
+    };
+    let own = groups.held_for(avatar_id);
+    let shared = groups.avatars.iter();
+    let shared = shared.filter(|name| own.is_none_or(|own| !own.contains(*name)));
+
+    names_wanted(world, own.into_iter().flatten().chain(shared))
+}
+
+/// A group the pack lacks gives none.
+fn names_wanted<'a>(world: &World, names: impl IntoIterator<Item = &'a String>) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
     let mut wanted = Vec::new();
-    for name in groups.held(target) {
+    for name in names {
         if let Some(group) = data.avatar().ability_groups.get(name) {
             wanted.extend(entries_wanted(&group.target_abilities, Origin::Group));
         }
@@ -210,8 +301,8 @@ mod tests {
     use crate::instance::{Abilities, InitState, Origin};
     use crate::team::init_server_entity_abilities;
     use crate::testing::{
-        AVATAR_GROUP, AVATAR_GROUP_ABILITY, GUEST, Harness, OWNER, TEAM_ABILITY, TEAM_GROUP,
-        TEAM_GROUP_ABILITY,
+        AVATAR, AVATAR_GROUP, AVATAR_GROUP_ABILITY, GUEST, Harness, OWNER, TEAM_ABILITY,
+        TEAM_GROUP, TEAM_GROUP_ABILITY,
     };
 
     fn held(harness: &Harness, entity: Entity) -> Vec<(AbilityHash, Origin)> {
@@ -470,6 +561,135 @@ mod tests {
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
 
         assert!(holds(&harness, team, TEAM_GROUP_ABILITY));
+    }
+
+    const OTHER_AVATAR: AvatarId = AvatarId(10000033);
+
+    fn count(harness: &Harness, entity: Entity, ability: AbilityHash) -> usize {
+        let held = held(harness, entity);
+        held.iter().filter(|(hash, _)| *hash == ability).count()
+    }
+
+    /// Owner's field avatar of `AVATAR`, a benched one of `OTHER_AVATAR`, and a guest's.
+    fn mixed_team(harness: &mut Harness) -> (Entity, Entity, Entity) {
+        let scene = harness.big_world();
+        let current = harness.enter(OWNER, scene, Vec3::ZERO);
+        let benched = harness.off_field_avatar(OWNER, scene);
+        let other = Avatar {
+            avatar_id: OTHER_AVATAR,
+        };
+        harness.world.entity_mut(benched).insert(other);
+        let guest = harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.settle();
+
+        (current, benched, guest)
+    }
+
+    #[test]
+    fn an_avatar_group_reaches_only_the_avatars_of_its_id() {
+        let mut harness = Harness::new();
+        let (current, benched, guest) = mixed_team(&mut harness);
+        let player = harness.player(OWNER);
+
+        assert!(attach_avatar_ability_groups(
+            &mut harness.world,
+            player,
+            [(AVATAR, AVATAR_GROUP)]
+        ));
+        let later = harness.avatar(OWNER);
+
+        assert!(holds(&harness, current, AVATAR_GROUP_ABILITY));
+        assert!(holds(&harness, later, AVATAR_GROUP_ABILITY));
+        assert!(!holds(&harness, benched, AVATAR_GROUP_ABILITY));
+        assert!(!holds(&harness, guest, AVATAR_GROUP_ABILITY));
+        let groups = harness.world.get::<AbilityGroups>(player).unwrap();
+        assert!(groups.held(GroupTarget::Avatars).is_empty());
+    }
+
+    #[test]
+    fn an_avatar_group_survives_the_avatars_scene_entry() {
+        let mut harness = Harness::new();
+        let (current, _, _) = mixed_team(&mut harness);
+        let player = harness.player(OWNER);
+        attach_avatar_ability_groups(&mut harness.world, player, [(AVATAR, AVATAR_GROUP)]);
+
+        crate::init::rebuild_abilities(&mut harness.world, current);
+
+        assert!(holds(&harness, current, AVATAR_GROUP_ABILITY));
+    }
+
+    #[test]
+    fn a_held_or_unknown_avatar_group_is_refused() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        let world = &mut harness.world;
+
+        assert!(!attach_avatar_ability_groups(
+            world,
+            player,
+            [(AVATAR, "Nope")]
+        ));
+        assert!(attach_avatar_ability_groups(
+            world,
+            player,
+            [(AVATAR, AVATAR_GROUP)]
+        ));
+        assert!(!attach_avatar_ability_groups(
+            world,
+            player,
+            [(AVATAR, AVATAR_GROUP)]
+        ));
+        assert!(!detach_avatar_ability_groups(
+            world,
+            player,
+            [(OTHER_AVATAR, AVATAR_GROUP)]
+        ));
+        assert!(detach_avatar_ability_groups(
+            world,
+            player,
+            [(AVATAR, AVATAR_GROUP)]
+        ));
+        assert!(!detach_avatar_ability_groups(
+            world,
+            player,
+            [(AVATAR, AVATAR_GROUP)]
+        ));
+        let groups = world.get::<AbilityGroups>(player).unwrap();
+        assert_eq!(groups.held_for(AVATAR), None);
+    }
+
+    #[test]
+    fn detaching_an_avatar_group_removes_only_that_ids_abilities() {
+        let mut harness = Harness::new();
+        let (current, benched, _) = mixed_team(&mut harness);
+        let player = harness.player(OWNER);
+        let both = [(AVATAR, AVATAR_GROUP), (OTHER_AVATAR, AVATAR_GROUP)];
+        attach_avatar_ability_groups(&mut harness.world, player, both);
+        assert!(holds(&harness, benched, AVATAR_GROUP_ABILITY));
+
+        assert!(detach_avatar_ability_groups(
+            &mut harness.world,
+            player,
+            [(AVATAR, AVATAR_GROUP)]
+        ));
+
+        assert!(!holds(&harness, current, AVATAR_GROUP_ABILITY));
+        assert!(holds(&harness, benched, AVATAR_GROUP_ABILITY));
+    }
+
+    #[test]
+    fn a_group_held_by_both_filters_gives_its_abilities_once() {
+        let mut harness = Harness::new();
+        let (current, _, _) = mixed_team(&mut harness);
+        let player = harness.player(OWNER);
+        let groups = GroupTarget::Avatars;
+        attach_ability_groups(&mut harness.world, player, groups, [AVATAR_GROUP]);
+
+        attach_avatar_ability_groups(&mut harness.world, player, [(AVATAR, AVATAR_GROUP)]);
+        assert_eq!(count(&harness, current, AVATAR_GROUP_ABILITY), 1);
+
+        detach_ability_groups(&mut harness.world, player, groups, [AVATAR_GROUP]);
+        assert_eq!(count(&harness, current, AVATAR_GROUP_ABILITY), 1);
     }
 
     #[test]
