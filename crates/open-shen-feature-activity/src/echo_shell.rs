@@ -105,6 +105,7 @@ pub fn take_shell(
         ..EchoShellUpdateNotify::default()
     };
     crate::send_to(world, player, notify);
+    send_info(world, player, activity);
 
     Ok(())
 }
@@ -323,6 +324,7 @@ mod tests {
         let stored = stored(&harness);
         assert_eq!(stored.taken_shells, [SHELLS[1]]);
         assert_eq!(stored.dungeons[&SHELL_DUNGEON.0].taken_shells, 1);
+        assert_eq!(last_detail(&mut harness).shell_list, [SHELLS[1]]);
     }
 
     #[test]
