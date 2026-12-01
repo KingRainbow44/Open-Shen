@@ -181,7 +181,10 @@ pub(super) fn new(
         return refused("no chess team player has a level row");
     };
     let cards = chess_card::init_pools(tables, valid_level, ban_card_tags)?;
-    if uids.iter().any(|uid| !dungeon.team.contains(uid)) {
+    // Official keeps a chess player for every online team uid, with or without a level.
+    let index = world.resource::<PlayerIndex>();
+    let found = |uid: &Uid| dungeon.team.contains(uid) && index.get(*uid).is_some();
+    if !uids.iter().all(found) {
         return refused("find chess player failed");
     }
     let Some(level_row) = tables.levels.get(valid_level) else {
@@ -1131,6 +1134,30 @@ mod tests {
         );
 
         assert!(matches!(refused, Err(PlayError::MultistageRefused(_))));
+        assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
+    }
+
+    #[test]
+    fn init_refuses_a_play_uid_of_the_team_who_is_offline() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(ChessReads { level: levels });
+        harness.load_control_group();
+        make_dungeon(&mut harness, &[OWNER, GUEST]);
+        let scene = harness.scene();
+        let players = BTreeSet::from([OWNER, GUEST]);
+
+        let refused = multistage::init(
+            &mut harness.world,
+            scene,
+            CONTROL_GROUP,
+            1,
+            CHESS,
+            players,
+            &rounds(3),
+        );
+
+        let unfound = "find chess player failed";
+        assert!(matches!(refused, Err(PlayError::MultistageRefused(why)) if why == unfound));
         assert_eq!(find(&harness.world, scene, CONTROL_GROUP, 1), None);
     }
 
