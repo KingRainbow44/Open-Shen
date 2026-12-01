@@ -346,7 +346,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (50 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14, QST-129, PRO-60
 - [ ] **Batch 17** Card game duels (222 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, GCG-91, GCG-92, GCG-59, PRO-142, PRO-150, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-97, GCG-100, GCG-101, GCG-49, GCG-54, GCG-48, GCG-112, GCG-66, GCG-67, GCG-26, GCG-81
 - [ ] **Batch 18** Server config and restarts (87 tests): ACC-10, ACC-16, ACC-28, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-165, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152, PLT-76, PLT-114, PLT-124, CMB-109, CMB-131, CMB-32, DUN-79, PLT-68, PLT-142, PLT-59, WLD-76
-- [ ] **Batch 19** Packet checks (read the gate trace) (109 tests): ACC-263, WLD-50, WLD-393, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-35, PRO-40, PRO-193, PRO-194, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-307, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-260, PRO-117, PRO-118, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, DUN-65, WLD-65, PRO-163, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-311, PRO-312, PRO-313, PRO-314, PRO-26, PRO-316, PRO-34, CMB-52, CMB-71, PRO-321
+- [ ] **Batch 19** Packet checks (read the gate trace) (110 tests): ACC-263, WLD-50, WLD-393, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-35, PRO-40, PRO-193, PRO-194, PRO-196, PRO-43, PRO-199, PRO-200, PRO-47, PRO-48, PRO-307, PRO-203, PRO-56, PRO-57, PRO-59, PRO-210, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-154, PRO-229, PRO-231, PRO-232, PRO-233, PRO-234, PRO-235, PRO-237, PRO-99, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-246, PRO-247, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-260, PRO-117, PRO-118, PRO-120, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, GCG-44, HOM-77, PRO-51, PRO-105, DUN-65, WLD-65, PRO-163, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-311, PRO-312, PRO-313, PRO-314, PRO-26, PRO-316, PRO-34, CMB-52, CMB-71, PRO-321, QST-291
 - [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (4 tests): ACC-33, ACC-37, ACC-39, ACC-40
@@ -556,14 +556,11 @@ Setup batches first, then the rest by sub-area.
 Bugs are in section 1. By blocker: client recovery, human decisions, prerequisites, then server data (079 entry titles).
 
 - [ ] client recovery (009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
-- [ ] client recovery (059 open question "UNREGISTER_DYNAMIC_GROUP third param": what the third param names): QST-71
-- [ ] client recovery (`EnterChessDungeonReq` and the chess play requests and notifies have no 7.2 command id): FEA-345 (test), WLD-388 (test)
 - [ ] client recovery (the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
-- [ ] client recovery (the 7.2 numbers only the single-file export gives: `GCGSettleNotify` 188 and its fields, not sent until checked, and `GCGPlayerField` 623): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
 - [ ] client recovery (7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
-- [ ] client recovery (the 7.2 artifact set entry and weapon recommendation fields, and the reliquary responses' two-uint32 list): ACC-177 (test)
+- [ ] client recovery (the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; the weapon entry, the set entry's `permillage` and the request variants are recovered, 009 12-01): ACC-177 (test)
 - [ ] client recovery (Imaginarium Theater reaction targets: whether the 7.2 Moon and Star reactions count toward the Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets; the 3.4 reactions are counted from the client's reaction meta, 082 open question 33): QST-240
 - [ ] client recovery (Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, the select-avatar and card requests that move a run from `READY_SELECT_AVATAR` and `READY_SELECT_CARD` on (unpaired, so 29804 is taken from every ready state and 312 sends both as `READY_ENTER_FIGHT`), what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the rewards claim, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
@@ -571,7 +568,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a live grant tells them apart; 12 and 2 guessed): PRO-60, ACC-129 (test)
 
-- [ ] client recovery (`EnterIrodoriChessDungeonReq` cmd id): WLD-389 (test)
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (the 7.2 command ids of the coin collect skill, electrohercules difficulty, buoyant combat gallery, 3.4 arena level start and roguelike rune equip requests, built on the base schema, q369 assumed): FEA-283 (test), FEA-285 (test)
 - [ ] client recovery (the base and 7.2 command ids of the rogue diary dungeon requests and notifies, no handler until then): FEA-283 (test)
@@ -585,6 +581,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 command ids of the effigy, effigy V2 and crystal link entries and of the effigy condition pick, first pass reward, V2 skill choice, fleur fair music and replay, fireworks reform, salvage mark and blessing accept requests, built on the base schema, q369 assumed): FEA-245, FEA-246, FEA-255, FEA-367 (test), FEA-279 (test), FEA-285 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
+- [ ] client recovery (the world watcher messages, `WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify` and `TakeWorldWatcherRewardReq` with its batch form, are named in the v65, v66 and v70 `name_translation.toml` but their 7.2 command ids are not recovered): QST-292, QST-291 (test)
 - [ ] client recovery (the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (`BartenderCancelOrderReq` has no 7.2 command id): FEA-285 (test)
@@ -596,7 +593,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
 
-- [ ] client recovery (`IrodoriChessEquipCardReq`, `EnterIrodoriChessDungeonReq`, the Irodori flower edit request and the Irodori master cutscene and settle notifies have no 7.2 command id): FEA-358 (test)
+- [ ] client recovery (the Irodori flower edit request and the Irodori master cutscene and settle notifies have no 7.2 command id): FEA-358 (test)
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
 
 - [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331 (test)
@@ -619,13 +616,15 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (activity 5230's detail goes out at 1700 with its fields unmapped, and what the `ABC` page sends to start): GCG-65 (test), PRO-319 (test), PRO-320 (test)
 - [ ] client recovery (the Automatic Artistry battle's guesses: its phase changes between automatic turns, the skill pick, the action cap): GCG-65 (test)
 - [ ] client recovery (when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
-- [ ] client recovery (`GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, only the single-file export gives it; the settle carries none): GCG-65 (test)
+- [ ] client recovery (what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s, at 1 and 3 as the export gives them and not re-checked against its own reader; the settle carries none): GCG-65 (test)
 - [ ] client recovery (Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
 - [ ] client recovery (which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
 - [ ] client recovery (which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
+- [ ] client recovery (that the duel load copies `GCGPlayerField` 623 into the refresh count; only its read and the refresh step are checked): PRO-319 (test)
 - [ ] client recovery (which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
 - [ ] client recovery (which table set the 7.2 Stellar Reunion page reads, the V2 messages and request ids, 084): FUT-13
 - [ ] client recovery (which table set the 7.2 Reunion page reads, 084 open question 1): DUN-96 (test), WLD-397 (test)
+- [ ] client recovery (whether the 7.2 page shows the V2 watchers' progress, 084 open question 2): QST-145 (test)
 - [ ] client recovery (the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (the 7.2 widget type registry, filled at run time; 072's live trace 11-29): FEA-182
@@ -662,6 +661,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] human decision (051 "Hide and seek skill pick, end team and client info": assumptions q207, the v4 skill table, and q208, the 3.4 info to other clients, to confirm): WLD-347, WLD-386 (test)
 - [ ] human decision (053 open question: bind `StopReminder` and `SetLimitOptimization` with nothing sent, no 7.2 command reaching either): WLD-160 (test), WLD-365 (test)
+- [ ] human decision (061 open question 3, assumed: world watcher `condId` gates nothing server-side): QST-291 (test)
 - [ ] human decision (066 open question 1: retire FEA-92): FEA-92
 - [ ] human decision (068 Q3): FEA-106
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
@@ -709,6 +709,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (a play that reports its level finishes; none on main): QST-145 (test)
 - [ ] prerequisite (a reachable Pitch Pot or toy brick gadget): CMB-83 (test)
 - [ ] prerequisite (a reachable world gallery, 051's Stage A task): WLD-326 (test)
+- [ ] prerequisite (a start for a `PVE` game: GCG-103): GCG-68 (test)
 - [ ] prerequisite (a third 7.2 client): WLD-404 (test)
 - [ ] prerequisite (a three-game setup; the local run starts one game server): HOM-15 (test)
 - [ ] prerequisite (a two-game setup with a node restart race; the local run starts one game server): HOM-14 (test)
@@ -728,10 +729,11 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`): PRO-32 (test)
 - [ ] prerequisite (no seen 7.2 path query uses option 3): PRO-32 (test)
 - [ ] prerequisite (region 14 of activity 5011 reachable while a battle pass season on schedule 1200 runs): QST-271 (test)
-- [ ] prerequisite (schedule 1005 with official 3.4's sign-in 3 and mission 5 in the pack, 084's pack row fix): FUT-13 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
 - [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
+- [ ] prerequisite (the 7.2 client lacks `EnterChessDungeonReq` and the chess play requests and notifies as commands, 009 12-01): FEA-345 (test), WLD-388 (test)
+- [ ] prerequisite (the 7.2 client lacks `EnterIrodoriChessDungeonReq` and `IrodoriChessEquipCardReq` as commands, 009 12-01): WLD-389 (test), FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterRoguelikeDungeonNotify`, `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify` and `StartRogueDiaryPlayReq`, 009 12-01): FEA-283 (test), PRO-178 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test)
@@ -764,10 +766,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Card game card count limits"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,007 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,032 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 78 of the 114 points newer than 3.4): QST-232, QST-134 (test)
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 75 of the 114 points newer than 3.4): QST-232, QST-134 (test)
 - [ ] server data (079 "Crystal link level opens and difficulties"): FEA-255
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
@@ -776,7 +778,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 172, 3665, 3689, 3692, 3693, 3694, 4662, 4667, 4668, 4686, 4690, 4697, 4698, 4702, 5021 and 5025): DUN-41
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 168, 172, 3665, 3689, 3692, 3693, 3694, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698, 4702, 5021 and 5025): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
@@ -791,7 +793,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-107 (test), GCG-108 (test), GCG-111 (test)
 - [ ] server data (079 "GCG pick draft rules"): GCG-104 (test)
 - [ ] server data (079 "GCG PvE affix skills"): GCG-103 (test)
-- [ ] server data (079 "GCG PvE intentions"): GCG-68 (test)
 - [ ] server data (079 "GCG skill configs"): GCG-65 (test)
 - [ ] server data (079 "GCG tavern character quests"): GCG-41 (test)
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)
@@ -828,13 +829,12 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Parent quest video keys", the six mains' `aesKey`): QST-28 (test), PLT-266
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364
-- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test)
+- [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
 - [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption): QST-276 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
-- [ ] server data (079 "Roguelike dungeon weights"): FEA-283 (test)
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105

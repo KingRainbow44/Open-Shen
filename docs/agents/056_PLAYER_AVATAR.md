@@ -1373,7 +1373,7 @@ Unit tests, in the file they cover:
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
   `worn_artifacts_round_trip_in_their_slots_with_their_props`,
-  `owned_and_worn_weapon_skins_round_trip`,
+  `owned_and_worn_weapon_skins_and_owned_poses_round_trip`,
   `an_avatar_or_depot_id_of_zero_refuses_the_load`,
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
@@ -2535,3 +2535,15 @@ feature each proves:
   `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element` and
   `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, seen failing on a
   `todo!()` stub. In-game check under ACC-177, not run.
+- [12-01-2026] (14:02:11) Client recovery for ACC-177 on `docs/client-recovery-sweep` (009 12-01):
+  the 7.2 sets and weapons are now partly placed, with no code change yet. Recovered: the
+  request's set and weapon variants (`reliquary_set_request` 802, empty;
+  `element_reliquary_set_request` 1929 and `element_weapon_request` 989, each `element_type` 6;
+  `weapon_request` 1901, empty), the weapon entry (tier 13, status 11, base `unknown_1` 15) and
+  the set entry's `permillage` (2). Still unread: the set entry's two uint32 lists (14, 6) and two
+  maps (4, 5) and the reliquary responses' pairs (7 and 9 of two uint32s). The 9326 handler
+  caches the sets and both per-slot lists, so the 7.2 pages do read them. Needed once the rest is
+  read: base gains the four request variants and a set entry type for both set responses (base's
+  element set response holds main prop shares instead), v72 maps them, and the handlers answer
+  the variants instead of -1. Data stays 079 "Gameplay recommendation config".
+

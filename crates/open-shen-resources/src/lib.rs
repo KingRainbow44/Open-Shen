@@ -338,7 +338,7 @@ pub use excel::region_search::{
 pub use excel::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
 pub use excel::reunion::{
     ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionScheduleRow,
-    ReunionSignInRow, ReunionTables, ReunionWatcherRow,
+    ReunionSignInRow, ReunionTables, ReunionV2ScheduleRow, ReunionV2WatcherRow, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
 pub use excel::rogue_diary::{
@@ -405,7 +405,7 @@ pub use excel::vintage_market::{
 };
 pub use excel::watcher::{
     CatalogRow, CatalogType, GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig,
-    WatcherPredicate, WatcherPredicateType,
+    WatcherPredicate, WatcherPredicateType, WorldWatcherRow,
 };
 pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};

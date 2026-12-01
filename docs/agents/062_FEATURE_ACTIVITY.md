@@ -4297,8 +4297,9 @@ body (`079#tower-defense-controller-scripts`), and every chess dungeon passes on
 `DUNGEON_COND_END_MULTISTAGE_PLAY` of its main group's play 999, so none can settle. The 7.2
 client also lacks `EnterChessDungeonReq`'s command id (009, PRO-159) and every chess play request
 and notify (`ChessPickCardReq`, `ChessManualRefreshCardsReq`, `ChessPlayerInfoNotify`,
-`ChessSelectedCardsNotify`, the left and escaped monster notifies). The kind is built down to
-what official's activity half does without the play (agent):
+`ChessSelectedCardsNotify`, the left and escaped monster notifies). The client holds the entry
+and the notifies as classes without a command id, so none can reach it (client recovery, 009
+12-01). The kind is built down to what official's activity half does without the play (agent):
 
 ```rust
 // resources excel/chess.rs, as `ActivityTables::chess`; all three optional
@@ -4513,15 +4514,16 @@ since FEA-279 ("Fleur fair kind" below); `IRODORI` (2012) has one since QST-58 (
   execs set it, and the exec table is server-only
   (079#fleur-fair-dungeon-params-and-section-execs). Built without a kind as `fleur_fair.rs`'s
   `latest_dungeon_section`: the highest section with a `FleurFairDungeonExcelConfigData` row
-  that 017's optional `Server/NewActivityExec.json` opens by the schedule's day (its day index,
-  from 1), 0 without one; the GM override is not built. The unlock exec, the dungeon entry gate
-  and the `fleur_fair_info` detail are the `FLEUR_FAIR` kind's, designed under "Fleur fair kind"
+  that the activity's cond execs opened (FEA-279; the day exec rows open nothing), 0 without
+  one; the GM override is not built. The unlock exec, the dungeon entry gate and the
+  `fleur_fair_info` detail are the `FLEUR_FAIR` kind's, designed under "Fleur fair kind"
   (FEA-279). Its `initDungeonParam` for 051's fleur fair play needs the same entry's columns,
   which 017 now loads.
 - Irodori's chess state (equipped cards, map scores, `IrodoriChessDungeonContext`) is set
   through `IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq`; neither has a 7.2 command
-  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass), so
-  the 7.2 client never inits 051's Irodori chess play. Its flowers, poetry and master galleries
+  id (22129, once taken for the second, is a puzzle fighter request, 009 11-27 third pass; no
+  other 7.2 command pair has either one's fields, 009 12-01), so the 7.2 client never inits 051's
+  Irodori chess play. Its flowers, poetry and master galleries
   are out of this batch; the flowers are designed under "Irodori flower themes".
 - Since WLD-389, `irodori.rs`'s `start_irodori_chess(world, player, level_id, is_hard_map,
   card_ids)` stands in for `enterChessDungeon` behind 034's `actdungeon irodori <level_id>
@@ -5556,6 +5558,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
 - [12-01-2026] built on official 3.4 logic; the card pools, curse pool weights, pool and cost
   columns and the SSR guarantee are server-only (079 "Roguelike dungeon weights"). Built on the
   assumed answer to q368 for the requests without a 7.2 command id.
+- [12-01-2026] the pack carries those columns and `Server/RoguelikeCardPool.json`, all official
+  3.4, so the FEA-283 checks no longer wait on server data.
 - [12-01-2026] client recovery (009 12-01, `docs/roguelike-v72-message-recovery`): the 7.2 client
   has no `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify`, `EnterRoguelikeDungeonNotify`
   or `StartRogueDiaryPlayReq`, and no command of `TriggerRoguelikeCurseNotify`'s fields; the
@@ -7252,8 +7256,8 @@ most need an operator calendar entry, set through admin:
     requests' 7.2 command ids (009). The race score waits on 051's triathlon gallery settle.
 - [x] The crystal link entry (`CrystalLinkEnterDungeonReq`, base 304) and its dungeon context,
   as designed under "Crystal link kind"; the 7.2 client has no command id for it.
-- [x] `fleur_fair.rs`: `latest_dungeon_section` over 017's day execs and section rows, as
-  described under "Fleur fair and Irodori"; tests first.
+- [x] `fleur_fair.rs`: `latest_dungeon_section` over the cond execs' open sections and the
+  section rows, as described under "Fleur fair and Irodori"; tests first.
 - [x] The `FLEUR_FAIR` kind: the dungeon unlock exec, the dungeon entry gate and the
   `fleur_fair_info` detail, as designed under "Fleur fair kind" (FEA-279); tests first.
 - [x] The `GRAVEN_INNOCENCE` kind: the stage open execs, the camp challenges and the detail, as
