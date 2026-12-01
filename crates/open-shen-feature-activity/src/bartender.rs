@@ -23,6 +23,7 @@ use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
+use crate::lifecycle::QuestRecheck;
 use crate::proto::BartenderDetailBin;
 use crate::record::{Activities, read_detail, write_detail};
 
@@ -227,7 +228,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     }))
 }
 
-/// Official `onParentQuestFinish`: each unlocked task of the quest finishes once.
+/// Official `onParentQuestFinish`: each unlocked task of the quest finishes once, then the conds.
 pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged) {
     if event.state != ParentQuestState::Finished {
         return;
@@ -260,13 +261,16 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
             None => debug!("bartender task {task} is locked"),
         }
     }
-    write_detail(world, player, activity, &detail);
+    if !finished.is_empty() {
+        write_detail(world, player, activity, &detail);
+    }
 
     for task in finished {
         let kind = WatcherTriggerType::BartenderFinishStoryModule;
         watcher::report_with(world, player, kind, &task, task_step);
     }
     send_info(world, player, activity);
+    world.entity_mut(player).insert(QuestRecheck);
 }
 
 /// Official `BartenderFinishStoryModuleWatcher`: `param[0]` lists the tasks.
@@ -450,12 +454,12 @@ mod tests {
     use open_shen_player_quest::state::ParentQuestState;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ActivityCondExec, ActivityTables, ActivityWatcherRow, BartenderAffixRow, BartenderBasicRow,
-        BartenderFormulaRow, BartenderMaterial, BartenderMaterialRow, BartenderOrderRow,
-        BartenderTaskOrderRow, BartenderTaskRow, NewActivityActionType, NewActivityRow,
-        ResourcePack, Table, TriggerConfig,
+        ActivityCondExec, ActivityCondRow, ActivityTables, ActivityWatcherRow, BartenderAffixRow,
+        BartenderBasicRow, BartenderFormulaRow, BartenderMaterial, BartenderMaterialRow,
+        BartenderOrderRow, BartenderTaskOrderRow, BartenderTaskRow, NewActivityActionType,
+        NewActivityRow, ResourcePack, Table, TriggerConfig,
     };
-    use open_shen_types::{MainQuestId, QuestId};
+    use open_shen_types::{MainQuestId, QuestId, UnixMillis};
 
     use super::*;
     use crate::proto::BartenderLevelBin;
@@ -478,6 +482,7 @@ mod tests {
     /// Three sugars, unlocked by `UNLOCK_QUEST`'s start.
     const QUEST_FORMULA: u32 = 1006;
     const UNLOCK_QUEST: u32 = 7_050_301;
+    const DAY_TWO_COND: u32 = 5_062_012;
     const PLAIN_ORDER: u32 = 10_101;
     const HEAVY_ORDER: u32 = 10_102;
     const STORY_WATCHER: u32 = 15_062_001;
@@ -958,6 +963,33 @@ mod tests {
         assert_eq!(unlocked, [QUEST_FORMULA, DEFAULT_FORMULA, FAIL_FORMULA]);
         assert_eq!(sent, 1);
         assert_eq!(harness.watcher_cur(FORMULA_WATCHER), 2);
+    }
+
+    #[test]
+    fn a_parent_quest_with_tasks_rechecks_the_conds_once_finished() {
+        let mut tables = tables();
+        let unlock = ActivityCondExec {
+            exec_type: TypeName::Known(NewActivityActionType::UnlockBartenderMaterial),
+            param: vec![LOCKED.to_string()],
+        };
+        add_day_one_cond(&mut tables, BARTENDER, DAY_TWO_COND, vec![unlock]);
+        let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
+        let day_two = conds.iter_mut().find(|row| row.cond_id == DAY_TWO_COND);
+        day_two.unwrap().items[0].params = vec!["2".into()];
+        tables.conds = Table::from_rows("conds", conds).unwrap();
+        let mut harness = Harness::open_in(BARTENDER, pack_of(tables));
+        let next_day = UnixMillis(NOW.0 + DAY_MS);
+        harness.world.resource_mut::<WallClock>().set(next_day);
+
+        let event = ParentQuestStateChanged {
+            uid: UID,
+            main_id: MainQuestId(PARENT),
+            state: ParentQuestState::Finished,
+        };
+        emit(&mut harness.world, event);
+        harness.settle();
+
+        assert_eq!(current(&harness).unlock_item_list, [LOCKED]);
     }
 
     #[test]
