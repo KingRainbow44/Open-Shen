@@ -662,6 +662,7 @@ fn apply(
         | AppliedVirtual::TreasureMapToken
         | AppliedVirtual::ChessExp
         | AppliedVirtual::SlabToken
+        | AppliedVirtual::FleurFairToken
         | AppliedVirtual::VintageCoinA
         | AppliedVirtual::VintageCoinB
         | AppliedVirtual::VintageCoinC

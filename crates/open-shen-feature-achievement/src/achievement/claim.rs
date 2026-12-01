@@ -13,7 +13,7 @@ use open_shen_types::{ItemCount, ItemLimitType, RewardId};
 use tracing::{debug, warn};
 
 use super::state::{AchievementId, Achievements, GoalId, Status};
-use super::watch::send_update;
+use super::watch::{report_moved, send_update};
 
 /// A refused bag check stops the loop: its retcode answers, the ids before it stay claimed.
 pub(crate) fn on_take_reward(
@@ -57,6 +57,7 @@ pub(crate) fn on_take_reward(
             entry.status = Status::RewardTaken;
         }
         item::grant(world, player, &items, reason);
+        report_moved(world, player, id, Status::RewardTaken);
         claimed.push(id);
         granted.extend(items);
     }

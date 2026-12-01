@@ -55,6 +55,8 @@ pub(crate) mod home_world;
 mod hunting;
 mod intents;
 mod interact;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod irodori_chess;
 mod item;
 #[cfg(feature = "feature-activity")]
 mod ley_line;
@@ -195,6 +197,12 @@ fn build(r: &mut Registrar) {
     {
         achievement::register(r);
     }
+    #[cfg(feature = "feature-achievement")]
+    if r.has(open_shen_feature_achievement::PLUGIN.name)
+        && r.has(open_shen_player_quest::PLUGIN.name)
+    {
+        achievement::register_quest(r);
+    }
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
@@ -220,6 +228,7 @@ fn build(r: &mut Registrar) {
         fleur_fair::register(r);
         fungus_fighter::register(r);
         hide_and_seek::register(r);
+        irodori_chess::register(r);
         luminance::register(r);
         mist_trial::register(r);
     }
@@ -292,6 +301,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-shop")]
     if r.has(open_shen_feature_shop::PLUGIN.name) {
         shop::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            shop::register_quest(r);
+        }
     }
     #[cfg(feature = "feature-tower")]
     if r.has(open_shen_feature_tower::PLUGIN.name) && r.has(open_shen_world_dungeon::PLUGIN.name) {

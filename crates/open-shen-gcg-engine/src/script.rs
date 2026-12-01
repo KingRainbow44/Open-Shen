@@ -231,6 +231,12 @@ pub enum Effect {
     Heal {
         amount: Value,
         target: Target,
+        /// Only the targets whose rows carry this tag.
+        #[serde(default)]
+        tag: Option<CardTag>,
+        /// Only the one of them with the least HP, the first of a tie.
+        #[serde(default)]
+        lowest: bool,
     },
     Revive {
         hp: Value,
@@ -1187,6 +1193,12 @@ pub enum Condition {
         cmp: Cmp,
         value: Value,
     },
+    /// Energy of the first living character `target` names; never holds when none lives.
+    CharacterEnergy {
+        target: Target,
+        cmp: Cmp,
+        value: Value,
+    },
     /// The first character `target` names is its side's living active one.
     Active {
         target: Target,
@@ -1294,6 +1306,7 @@ impl Condition {
             | Self::CurCardCost { value, .. }
             | Self::CharactersHolding { value, .. }
             | Self::CharacterHp { value, .. }
+            | Self::CharacterEnergy { value, .. }
             | Self::CostDice { value, .. }
             | Self::HandCards { value, .. }
             | Self::AnyCharacterHp { value, .. }

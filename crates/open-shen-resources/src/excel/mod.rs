@@ -47,6 +47,7 @@ pub(crate) mod op_activity;
 pub(crate) mod personal_line;
 pub(crate) mod player;
 pub(crate) mod quest;
+pub(crate) mod quest_place;
 pub(crate) mod quest_type;
 pub(crate) mod rand_task;
 pub(crate) mod random_quest;

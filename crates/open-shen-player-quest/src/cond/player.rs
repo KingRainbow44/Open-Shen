@@ -1,10 +1,11 @@
 //! Accept conds on the player: level, open states, avatars, climate area, level tags, regions.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::{self, AvatarDepots};
+use open_shen_player_core::avatar::trial::trial_avatars;
+use open_shen_player_core::avatar::{self, AvatarDepots, TrialAvatar};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{self, PlayerProp};
-use open_shen_resources::QuestCond;
+use open_shen_resources::{QuestCond, ResourcePack};
 use open_shen_types::{AvatarId, ConfigId, ElementType, GroupId};
 
 use crate::cond::CondCx;
@@ -159,16 +160,160 @@ pub(super) fn present_at_specific_scene(cx: &CondCx, cond: &QuestCond) -> bool {
     there != negated
 }
 
+/// The avatar a `PLAYER_*_AVATAR` cond names: `params[0]`, else a feature tag in `params[1]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WantedAvatar {
+    Id(AvatarId),
+    Tag(u32),
+}
+
+/// Guessed: `params[2]` 1 lets a trial avatar count, as the 7.2 client's trial flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AvatarCond {
+    wanted: WantedAvatar,
+    trials: bool,
+}
+
+impl AvatarCond {
+    /// None when both the avatar id and the feature tag are 0 or missing.
+    fn read(cond: &QuestCond) -> Option<Self> {
+        let param = |index: usize| cond.params.get(index).copied().unwrap_or(0);
+        let wanted = match (param(0), param(1)) {
+            (id, _) if id > 0 => WantedAvatar::Id(AvatarId(u32::try_from(id).ok()?)),
+            (_, tag) if tag > 0 => WantedAvatar::Tag(u32::try_from(tag).ok()?),
+            _ => return None,
+        };
+
+        Some(Self {
+            wanted,
+            trials: param(2) == 1,
+        })
+    }
+
+    /// A tag reads the avatar row's `featureTagGroupID` group, as `ByHasFeatureTag` does.
+    fn matches(&self, data: &ResourcePack, member: TeamMember) -> bool {
+        if member.trial && !self.trials {
+            return false;
+        }
+
+        match self.wanted {
+            WantedAvatar::Id(id) => member.avatar_id == id,
+            WantedAvatar::Tag(tag) => {
+                let Some(row) = data.avatar().avatars.get(member.avatar_id) else {
+                    return false;
+                };
+                data.try_ability().is_some_and(|ability| {
+                    ability
+                        .feature_tags
+                        .tags(row.feature_tag_group_id)
+                        .contains(&tag)
+                })
+            }
+        }
+    }
+}
+
+/// An avatar of the player's, and whether it is a trial one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TeamMember {
+    avatar_id: AvatarId,
+    trial: bool,
+}
+
+fn member(world: &World, avatar: Entity) -> Option<TeamMember> {
+    let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
+    let trial = world.get::<TrialAvatar>(avatar).is_some();
+    Some(TeamMember { avatar_id, trial })
+}
+
+/// The cond and the team on the field; None for a cond naming nothing or no team.
+fn on_field(cx: &CondCx, cond: &QuestCond) -> Option<(AvatarCond, Vec<TeamMember>)> {
+    let wanted = AvatarCond::read(cond)?;
+    let team = cx.world.get::<ActiveTeam>(cx.player)?;
+    let members = team
+        .avatars
+        .iter()
+        .filter_map(|&avatar| member(cx.world, avatar))
+        .collect();
+    Some((wanted, members))
+}
+
+/// The cond and the current avatar; None for a cond naming nothing or no current avatar.
+fn current(cx: &CondCx, cond: &QuestCond) -> Option<(AvatarCond, TeamMember)> {
+    let wanted = AvatarCond::read(cond)?;
+    let team = cx.world.get::<ActiveTeam>(cx.player)?;
+    Some((wanted, member(cx.world, team.current)?))
+}
+
+/// Recovered kind: the formal avatars, and the trial ones when the cond admits them.
+pub(super) fn player_have_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(wanted) = AvatarCond::read(cond) else {
+        return false;
+    };
+    let data = tables(cx.world);
+    let formal = avatar::ids(cx.world, cx.player)
+        .into_iter()
+        .map(|avatar_id| TeamMember {
+            avatar_id,
+            trial: false,
+        });
+    let lent = trial_avatars(cx.world, cx.player)
+        .into_iter()
+        .filter_map(|(_, avatar)| member(cx.world, avatar));
+
+    formal.chain(lent).any(|held| wanted.matches(&data, held))
+}
+
+/// Recovered kind; no current avatar is false.
+pub(super) fn player_current_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
+    current(cx, cond).is_some_and(|(wanted, current)| wanted.matches(&tables(cx.world), current))
+}
+
+/// Recovered kind; no current avatar is false.
+pub(super) fn player_current_not_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
+    current(cx, cond).is_some_and(|(wanted, current)| !wanted.matches(&tables(cx.world), current))
+}
+
+/// Recovered kind: any avatar of the team on the field.
+pub(super) fn player_team_contains_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some((wanted, members)) = on_field(cx, cond) else {
+        return false;
+    };
+    let data = tables(cx.world);
+    members
+        .into_iter()
+        .any(|member| wanted.matches(&data, member))
+}
+
+/// Recovered kind: no avatar of the team on the field; no team is false.
+pub(super) fn player_team_not_contains_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some((wanted, members)) = on_field(cx, cond) else {
+        return false;
+    };
+    let data = tables(cx.world);
+    !members
+        .into_iter()
+        .any(|member| wanted.matches(&data, member))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_player_core::avatar::AddNotify;
+    use open_shen_player_core::avatar::trial::{self, GrantMode, TrialGrant};
     use open_shen_player_core::basic::props::set_prop;
-    use open_shen_resources::{QuestCondType, TypeName};
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_resources::{
+        AbilityTables, AvatarRow, AvatarTables, FeatureTagGroupRow, FeatureTagGroups,
+        QuestCondType, Table, TypeName,
+    };
     use open_shen_types::{SceneId, SkillDepotId, Vec3};
 
     use super::*;
-    use crate::testing::{COMMON_DEPOT, Harness, MAIN, QUEST, TRAVELER, WIND_DEPOT};
+    use crate::testing::{
+        COMMON_DEPOT, Harness, MAIN, OTHER_TRIAL, QUEST, TRAVELER, TRIAL, WIND_DEPOT,
+    };
 
     fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
         QuestCond {
@@ -488,6 +633,263 @@ mod tests {
         assert!(!player_choose_male(
             &cx,
             &cond(QuestCondType::PlayerChooseMale, &[0])
+        ));
+    }
+
+    const LYNEY: AvatarId = AvatarId(10000119);
+    const AMBER: AvatarId = AvatarId(10000021);
+
+    fn tagged_pack() -> ResourcePack {
+        let avatar = |id: AvatarId, group| AvatarRow {
+            id,
+            feature_tag_group_id: group,
+            ..AvatarRow::default()
+        };
+        let group = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
+        let groups = vec![group(LYNEY.0, vec![0, 2201]), group(AMBER.0, vec![1011])];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables {
+            avatars: Table::from_rows("avatars", vec![avatar(LYNEY, LYNEY.0), avatar(AMBER, 0)])
+                .unwrap(),
+            ..AvatarTables::default()
+        });
+        pack.set_ability(AbilityTables {
+            feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
+            ..AbilityTables::default()
+        });
+        pack
+    }
+
+    fn avatar_cond(params: &[i64]) -> AvatarCond {
+        AvatarCond::read(&cond(QuestCondType::PlayerCurrentAvatar, params)).unwrap()
+    }
+
+    fn formal(avatar_id: AvatarId) -> TeamMember {
+        TeamMember {
+            avatar_id,
+            trial: false,
+        }
+    }
+
+    fn spawn_team(harness: &mut Harness, members: &[TeamMember]) {
+        let mut avatars = Vec::new();
+        for member in members {
+            let mut avatar = harness.world.spawn(Avatar {
+                avatar_id: member.avatar_id,
+            });
+            if member.trial {
+                avatar.insert(TrialAvatar {
+                    trial_id: TRIAL,
+                    grant: TrialGrant::Activity,
+                });
+            }
+            avatars.push(avatar.id());
+        }
+        let team = ActiveTeam {
+            current: avatars[0],
+            avatars,
+        };
+        harness.world.entity_mut(harness.player).insert(team);
+    }
+
+    #[test]
+    fn an_avatar_cond_names_an_avatar_id_else_a_feature_tag_and_a_trial_flag() {
+        let read =
+            |params: &[i64]| AvatarCond::read(&cond(QuestCondType::PlayerHaveAvatar, params));
+
+        let by_id = AvatarCond {
+            wanted: WantedAvatar::Id(LYNEY),
+            trials: false,
+        };
+        assert_eq!(read(&[10000119, 0, 0, 0]), Some(by_id));
+        assert_eq!(read(&[10000119, 2201]), Some(by_id));
+        let by_tag = AvatarCond {
+            wanted: WantedAvatar::Tag(2201),
+            trials: true,
+        };
+        assert_eq!(read(&[0, 2201, 1]), Some(by_tag));
+        assert_eq!(read(&[0, 0, 1]), None);
+        assert_eq!(read(&[]), None);
+    }
+
+    #[test]
+    fn a_feature_tag_matches_the_avatars_whose_tag_group_holds_it() {
+        let pack = tagged_pack();
+
+        assert!(avatar_cond(&[0, 2201]).matches(&pack, formal(LYNEY)));
+        assert!(!avatar_cond(&[0, 2201]).matches(&pack, formal(AMBER)));
+        assert!(!avatar_cond(&[0, 1011]).matches(&pack, formal(AMBER)));
+        assert!(!avatar_cond(&[0, 2201]).matches(&pack, formal(AvatarId(10000125))));
+        assert!(avatar_cond(&[10000021]).matches(&pack, formal(AMBER)));
+        assert!(!avatar_cond(&[10000021]).matches(&pack, formal(LYNEY)));
+    }
+
+    #[test]
+    fn a_trial_avatar_counts_only_when_the_third_param_is_one() {
+        let pack = tagged_pack();
+        let trial = TeamMember {
+            avatar_id: LYNEY,
+            trial: true,
+        };
+
+        assert!(!avatar_cond(&[10000119, 0, 0]).matches(&pack, trial));
+        assert!(!avatar_cond(&[0, 2201]).matches(&pack, trial));
+        assert!(avatar_cond(&[10000119, 0, 1]).matches(&pack, trial));
+        assert!(avatar_cond(&[0, 2201, 1]).matches(&pack, trial));
+    }
+
+    #[test]
+    fn the_current_avatar_conds_read_the_current_avatar_and_hold_nothing_without_one() {
+        let mut harness = Harness::new();
+        let current = |params: &[i64]| cond(QuestCondType::PlayerCurrentAvatar, params);
+        let not_current = |params: &[i64]| cond(QuestCondType::PlayerCurrentNotAvatar, params);
+        let traveler = i64::from(TRAVELER.0);
+        assert!(!holds(
+            &harness,
+            player_current_avatar,
+            &current(&[traveler])
+        ));
+        assert!(!holds(
+            &harness,
+            player_current_not_avatar,
+            &not_current(&[10000021])
+        ));
+
+        spawn_team(&mut harness, &[formal(TRAVELER), formal(AMBER)]);
+        assert!(holds(
+            &harness,
+            player_current_avatar,
+            &current(&[traveler])
+        ));
+        assert!(!holds(
+            &harness,
+            player_current_avatar,
+            &current(&[10000021])
+        ));
+        assert!(holds(
+            &harness,
+            player_current_not_avatar,
+            &not_current(&[10000021])
+        ));
+        assert!(!holds(
+            &harness,
+            player_current_not_avatar,
+            &not_current(&[traveler])
+        ));
+        assert!(!holds(&harness, player_current_avatar, &current(&[0, 0])));
+    }
+
+    #[test]
+    fn a_trial_current_avatar_is_the_named_one_only_when_trials_count() {
+        let mut harness = Harness::new();
+        let lent = TeamMember {
+            avatar_id: AMBER,
+            trial: true,
+        };
+        spawn_team(&mut harness, &[lent]);
+        let current = |params: &[i64]| cond(QuestCondType::PlayerCurrentAvatar, params);
+        let not_current = |params: &[i64]| cond(QuestCondType::PlayerCurrentNotAvatar, params);
+
+        assert!(!holds(
+            &harness,
+            player_current_avatar,
+            &current(&[10000021, 0, 0])
+        ));
+        assert!(holds(
+            &harness,
+            player_current_avatar,
+            &current(&[10000021, 0, 1])
+        ));
+        assert!(holds(
+            &harness,
+            player_current_not_avatar,
+            &not_current(&[10000021, 0, 0])
+        ));
+        assert!(!holds(
+            &harness,
+            player_current_not_avatar,
+            &not_current(&[10000021, 0, 1])
+        ));
+    }
+
+    #[test]
+    fn the_team_conds_read_every_avatar_on_the_field() {
+        let mut harness = Harness::new();
+        let contains = |params: &[i64]| cond(QuestCondType::PlayerTeamContainsAvatar, params);
+        let lacks = |params: &[i64]| cond(QuestCondType::PlayerTeamNotContainsAvatar, params);
+        assert!(!holds(
+            &harness,
+            player_team_contains_avatar,
+            &contains(&[10000021])
+        ));
+        assert!(!holds(
+            &harness,
+            player_team_not_contains_avatar,
+            &lacks(&[10000021])
+        ));
+
+        spawn_team(&mut harness, &[formal(TRAVELER), formal(AMBER)]);
+        assert!(holds(
+            &harness,
+            player_team_contains_avatar,
+            &contains(&[10000021])
+        ));
+        assert!(!holds(
+            &harness,
+            player_team_contains_avatar,
+            &contains(&[10000015])
+        ));
+        assert!(holds(
+            &harness,
+            player_team_not_contains_avatar,
+            &lacks(&[10000015])
+        ));
+        assert!(!holds(
+            &harness,
+            player_team_not_contains_avatar,
+            &lacks(&[10000021])
+        ));
+        assert!(!holds(
+            &harness,
+            player_team_not_contains_avatar,
+            &lacks(&[])
+        ));
+    }
+
+    #[test]
+    fn have_avatar_reads_the_formal_avatars_and_a_granted_trial_only_when_trials_count() {
+        let mut harness = Harness::new();
+        let have = |params: &[i64]| cond(QuestCondType::PlayerHaveAvatar, params);
+        assert!(!holds(&harness, player_have_avatar, &have(&[10000021])));
+
+        let (world, player) = (&mut harness.world, harness.player);
+        let reason = ActionReasonType::NONE;
+        avatar::obtain(world, player, AMBER, reason, AddNotify::Skip);
+        let lent = trial::grant(
+            world,
+            player,
+            OTHER_TRIAL,
+            TrialGrant::Activity,
+            GrantMode::Force,
+        );
+        assert!(lent.unwrap().is_some());
+        harness.settle();
+
+        assert!(holds(&harness, player_have_avatar, &have(&[10000021])));
+        assert!(!holds(
+            &harness,
+            player_have_avatar,
+            &have(&[10000015, 0, 0])
+        ));
+        assert!(holds(
+            &harness,
+            player_have_avatar,
+            &have(&[10000015, 0, 1])
+        ));
+        assert!(!holds(
+            &harness,
+            player_have_avatar,
+            &have(&[10000005, 0, 1])
         ));
     }
 }

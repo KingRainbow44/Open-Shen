@@ -55,6 +55,103 @@ pub(super) fn team_dead(
     (team_dead && first_is(content, 0)).then_some(Step::Add(1))
 }
 
+/// Assumed: `[2, 0]`, the rename kind.
+pub(super) fn misc_rename_complete(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::MiscRenamed { kind }) = *event else {
+        return None;
+    };
+    first_is(content, kind).then_some(Step::Set(1))
+}
+
+/// Assumed: `[1103, 1]`, a `ShopGoodsExcelConfigData` shop type sold out.
+pub(super) fn shop_sell_out(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::ShopSoldOut { shop_type }) = *event else {
+        return None;
+    };
+    let [shop, sold_out, ..] = content.params[..] else {
+        return None;
+    };
+    (shop == i64::from(shop_type) && sold_out == 1).then_some(Step::Set(1))
+}
+
+/// Assumed: `[81230, 1]`, the achievement finished (1) or not (0).
+pub(super) fn achievement_isachieved(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (id, want, status) = achievement_moved(content, event)?;
+    let achieved = matches!(status, FINISHED | REWARD_TAKEN);
+    (id && achieved == (want == 1)).then_some(Step::Set(1))
+}
+
+/// Assumed: `[81233, 1]`, the achievement at that wire `Achievement.Status` code.
+pub(super) fn achievement_state_equal(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (id, want, status) = achievement_moved(content, event)?;
+    (id && want == i64::from(status)).then_some(Step::Set(1))
+}
+
+pub(super) fn shop_sell_out_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let [shop, sold_out, ..] = content.params[..] else {
+        return None;
+    };
+    let shop_type = u32::try_from(shop).ok()?;
+    let sold = (WorldReads::of(cx.world).shop_sold_out)(cx.world, cx.player, shop_type)?;
+    Some(u32::from(sold && sold_out == 1))
+}
+
+pub(super) fn achievement_isachieved_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (want, status) = achievement_now(cx, content)?;
+    let achieved = matches!(status, FINISHED | REWARD_TAKEN);
+    Some(u32::from(achieved == (want == 1)))
+}
+
+pub(super) fn achievement_state_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (want, status) = achievement_now(cx, content)?;
+    Some(u32::from(want == i64::from(status)))
+}
+
+/// `params[1]`, then the status `params[0]`'s achievement holds now.
+fn achievement_now(cx: &ContentCx, content: &QuestContent) -> Option<(i64, u32)> {
+    let [id, want, ..] = content.params[..] else {
+        return None;
+    };
+    let id = u32::try_from(id).ok()?;
+    let status = (WorldReads::of(cx.world).achievement_status)(cx.world, cx.player, id)?;
+    Some((want, status))
+}
+
+/// Wire `Achievement.Status` codes.
+const FINISHED: u32 = 2;
+const REWARD_TAKEN: u32 = 3;
+
+/// Whether the moved achievement is `params[0]`, then `params[1]` and the status it moved to.
+fn achievement_moved(content: &QuestContent, event: &ContentEvent) -> Option<(bool, i64, u32)> {
+    let ContentEvent::World(QuestTrigger::AchievementStatus {
+        achievement_id,
+        status,
+    }) = *event
+    else {
+        return None;
+    };
+    let [id, want, ..] = content.params[..] else {
+        return None;
+    };
+    Some((id == i64::from(achievement_id), want, status))
+}
+
 /// `params[0]` a scene, `params[1]` a point or area of it.
 fn scene_and(content: &QuestContent) -> Option<(SceneId, u32)> {
     let [scene, id, ..] = content.params[..] else {
@@ -77,6 +174,44 @@ pub(super) fn unlock_trans_point(
 pub(super) fn unlock_trans_point_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (scene, point) = scene_and(content)?;
     is_point_unlocked(cx.world, cx.player, scene, PointId(point)).then_some(1)
+}
+
+/// Assumed: `[3, 0]` and `"2021,2022"`, set to how many listed points of the scene are unlocked.
+pub(super) fn unlock_any_trans_point(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::PointUnlocked { scene_id, point_id } = *event else {
+        return None;
+    };
+    let (scene, points) = listed_points(content)?;
+    let listed = scene == scene_id && points.contains(&point_id);
+    listed.then(|| Step::Set(unlocked_of(cx, scene, &points)))
+}
+
+pub(super) fn unlock_any_trans_point_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (scene, points) = listed_points(content)?;
+    Some(unlocked_of(cx, scene, &points))
+}
+
+/// `params[0]` a scene, `param_str` a `,` list of its points.
+fn listed_points(content: &QuestContent) -> Option<(SceneId, Vec<PointId>)> {
+    let scene = SceneId(u32::try_from(*content.params.first()?).ok()?);
+    let mut points = Vec::new();
+    for point in content.param_str.split(',') {
+        points.push(PointId(point.trim().parse().ok()?));
+    }
+
+    Some((scene, points))
+}
+
+fn unlocked_of(cx: &ContentCx, scene: SceneId, points: &[PointId]) -> u32 {
+    let unlocked = points
+        .iter()
+        .filter(|&&point| is_point_unlocked(cx.world, cx.player, scene, point))
+        .count();
+    u32::try_from(unlocked).unwrap_or(u32::MAX)
 }
 
 /// Official `isParamMatch`: scene 3, `params[0]` the point type code, `params[1]` a city (0 any).
@@ -396,5 +531,131 @@ mod tests {
         assert_eq!(now(&typed(2, CITY)), Some(0));
         assert_eq!(now(&typed(TOWER, CITY + 1)), None);
         assert_eq!(now(&three_params), None);
+    }
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        }
+    }
+
+    #[test]
+    fn unlock_any_trans_point_counts_the_listed_points_of_its_scene_unlocked() {
+        let mut harness = Harness::new();
+        let listed = |list: &str| QuestContent {
+            param_str: list.into(),
+            ..content(QuestContentType::UnlockAnyTransPoint, &[3, 0])
+        };
+        let any = listed("20,21,22");
+        let unlocked = |scene_id, point| ContentEvent::PointUnlocked {
+            scene_id: SceneId(scene_id),
+            point_id: PointId(point),
+        };
+        let before = unlock_any_trans_point_now(&cx(&harness), &any);
+
+        for point in [CITY_STATUE, CITY_VIRTUAL_STATUE] {
+            unlock_point(&mut harness.world, harness.player, SceneId(3), point);
+        }
+
+        let cx = cx(&harness);
+        let step = |event| unlock_any_trans_point(&cx, &any, &event);
+        assert_eq!(before, Some(0));
+        assert_eq!(unlock_any_trans_point_now(&cx, &any), Some(2));
+        assert_eq!(step(unlocked(3, 22)), Some(Step::Set(2)));
+        assert_eq!(step(unlocked(4, 21)), None);
+        assert_eq!(step(unlocked(3, 23)), None);
+        assert_eq!(unlock_any_trans_point_now(&cx, &listed("20,x")), None);
+    }
+
+    #[test]
+    fn misc_rename_complete_moves_on_a_rename_of_its_kind() {
+        let harness = Harness::new();
+        let rename = content(QuestContentType::MiscRenameComplete, &[2, 0]);
+        let renamed = |kind| ContentEvent::World(QuestTrigger::MiscRenamed { kind });
+
+        let step = |event| misc_rename_complete(&cx(&harness), &rename, &event);
+        assert_eq!(step(renamed(2)), Some(Step::Set(1)));
+        assert_eq!(step(renamed(1)), None);
+        assert_eq!(step(ContentEvent::Nickname), None);
+    }
+
+    #[test]
+    fn shop_sell_out_moves_once_its_shop_type_sells_out() {
+        let harness = Harness::new();
+        let sold_out = content(QuestContentType::ShopSellOut, &[1103, 1]);
+        let flag_0 = content(QuestContentType::ShopSellOut, &[1103, 0]);
+        let sold = |shop_type| ContentEvent::World(QuestTrigger::ShopSoldOut { shop_type });
+
+        let step = |content, event| shop_sell_out(&cx(&harness), content, &event);
+        assert_eq!(step(&sold_out, sold(1103)), Some(Step::Set(1)));
+        assert_eq!(step(&sold_out, sold(1108)), None);
+        assert_eq!(step(&flag_0, sold(1103)), None);
+    }
+
+    #[test]
+    fn the_achievement_contents_read_the_status_an_achievement_moved_to() {
+        let harness = Harness::new();
+        let achieved = content(QuestContentType::AchievementIsachieved, &[81230, 1]);
+        let not_achieved = content(QuestContentType::AchievementIsachieved, &[81230, 0]);
+        let unfinished = content(QuestContentType::AchievementStateEqual, &[81233, 1]);
+        let moved = |achievement_id, status| {
+            ContentEvent::World(QuestTrigger::AchievementStatus {
+                achievement_id,
+                status,
+            })
+        };
+
+        let is = |content, event| achievement_isachieved(&cx(&harness), content, &event);
+        let state = |content, event| achievement_state_equal(&cx(&harness), content, &event);
+        assert_eq!(is(&achieved, moved(81230, 2)), Some(Step::Set(1)));
+        assert_eq!(is(&achieved, moved(81230, 3)), Some(Step::Set(1)));
+        assert_eq!(is(&achieved, moved(81230, 1)), None);
+        assert_eq!(is(&achieved, moved(81231, 2)), None);
+        assert_eq!(is(&not_achieved, moved(81230, 1)), Some(Step::Set(1)));
+        assert_eq!(state(&unfinished, moved(81233, 1)), Some(Step::Set(1)));
+        assert_eq!(state(&unfinished, moved(81233, 2)), None);
+    }
+
+    #[test]
+    fn the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now() {
+        let mut harness = Harness::new();
+        let sold_out = |shop| content(QuestContentType::ShopSellOut, &[shop, 1]);
+        let achieved = |id, want| content(QuestContentType::AchievementIsachieved, &[id, want]);
+        let state = |id, want| content(QuestContentType::AchievementStateEqual, &[id, want]);
+        let unread = shop_sell_out_now(&cx(&harness), &sold_out(1103));
+        harness.world.insert_resource(WorldReads {
+            achievement_status: |_, _, id| match id {
+                81230 => Some(2),
+                81233 => Some(1),
+                _ => None,
+            },
+            shop_sold_out: |_, _, shop_type| (shop_type != 0).then_some(shop_type == 1103),
+            ..WorldReads::default()
+        });
+
+        let cx = cx(&harness);
+        assert_eq!(unread, None);
+        assert_eq!(shop_sell_out_now(&cx, &sold_out(1103)), Some(1));
+        assert_eq!(shop_sell_out_now(&cx, &sold_out(1108)), Some(0));
+        assert_eq!(shop_sell_out_now(&cx, &sold_out(0)), None);
+        assert_eq!(
+            achievement_isachieved_now(&cx, &achieved(81230, 1)),
+            Some(1)
+        );
+        assert_eq!(
+            achievement_isachieved_now(&cx, &achieved(81230, 0)),
+            Some(0)
+        );
+        assert_eq!(
+            achievement_isachieved_now(&cx, &achieved(81233, 0)),
+            Some(1)
+        );
+        assert_eq!(achievement_isachieved_now(&cx, &achieved(9, 1)), None);
+        assert_eq!(achievement_state_equal_now(&cx, &state(81233, 1)), Some(1));
+        assert_eq!(achievement_state_equal_now(&cx, &state(81230, 1)), Some(0));
     }
 }

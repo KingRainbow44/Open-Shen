@@ -323,7 +323,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
   `is_ignore_dice_phase` and `GcgInitHand`, the first turn, unknown values random), the
-  optional pick groups (`GcgPickGroupRow`,
+  optional tutorial level groups (`GcgGameGroupRow`, `GCGGameGroupExcelConfigData`, levels in
+  play order), the optional pick groups (`GcgPickGroupRow`,
   `GCGPickGroupExcelConfigData`: character, action cards and weight through their scrambled 7.2
   keys), the optional deck cards (`GcgDeckCardRow`, `GCGDeckCardExcelConfigData`: a talent's
   character) and journey pick stages (`GcgPickStageRow`,
@@ -447,6 +448,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
+- `excel/quest_place.rs`: `QuestPlaceRow` (`QuestPlaceConfigData`): a place and the steps it
+  lists, through their scrambled 7.2 keys; a row without the list lists none.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code, plus official 3.4's `OPEN_BORED`; `TypeName`, a known variant or the raw
   string.
@@ -592,7 +595,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  `group_var_writers`, and the sub scenery and holy soil region tables.
+  `group_var_writers`, and the sub scenery, holy soil region and quest place tables (the last
+  optional, absent reads empty).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

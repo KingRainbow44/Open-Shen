@@ -2860,6 +2860,12 @@ achievements) under the feature each proves:
     `GCG_PVE_*` kinds and the two mp play kinds are other branches'.
   - Tests seen failing first on `todo!()` stubs and missing entries. In-game checks under QST-145
     and FEA-281, not run.
+- [11-30-2026] The four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` kinds (WLD-349) on
+  `feat/world-play-fleur-fair-finish-irodori-settle`: leaves, reported by 062's fleur fair
+  `dungeon_finished` from 051's play end (official `FleurFairDungeonFinishEvent` and its four
+  watchers, "Fleur fair kind"). Test
+  `the_fleur_fair_dungeon_finish_kinds_are_leaves_the_play_end_reports`, written with the
+  entries; 062's watcher tests were seen failing on `todo!()` first. Not run.
 - [11-30-2026] `VINTAGE_MARKET_CONTENT_FINISH` (FEA-341) on
   `feat/feature-activity-vintage-market-store`: a leaf, reported once by 062's market store when
   its store content finishes ("Vintage market store"). Not run.

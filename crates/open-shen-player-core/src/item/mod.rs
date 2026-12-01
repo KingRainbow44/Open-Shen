@@ -156,6 +156,8 @@ pub enum AppliedVirtual {
     ChessExp,
     /// Official `ChannellerSlabActivity::addToken`; the slab kind adds them.
     SlabToken,
+    /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
+    FleurFairToken,
     /// Official `VintageActivity::addVirtualCoin`'s coins A, B and C; the vintage kind adds them.
     VintageCoinA,
     VintageCoinB,
@@ -166,7 +168,7 @@ pub enum AppliedVirtual {
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -175,6 +177,7 @@ impl AppliedVirtual {
         Self::TreasureMapToken,
         Self::ChessExp,
         Self::SlabToken,
+        Self::FleurFairToken,
         Self::VintageCoinA,
         Self::VintageCoinB,
         Self::VintageCoinC,
@@ -191,6 +194,7 @@ impl AppliedVirtual {
             Self::TreasureMapToken => 114,
             Self::ChessExp => 129,
             Self::SlabToken => 122,
+            Self::FleurFairToken => 119,
             Self::VintageCoinA => 148,
             Self::VintageCoinB => 149,
             Self::VintageCoinC => 150,
@@ -395,6 +399,10 @@ mod tests {
         assert_eq!(
             class(122),
             Some(ItemClass::Applied(AppliedVirtual::SlabToken))
+        );
+        assert_eq!(
+            class(119),
+            Some(ItemClass::Applied(AppliedVirtual::FleurFairToken))
         );
         let coins = [148, 149, 150].map(class);
         let applied = [

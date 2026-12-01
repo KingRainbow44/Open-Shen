@@ -795,7 +795,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
    (8549) were already mapped, and 071's feature-match already answers them (FEA-215).
    `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` are not recovered (11-28-2026
    progress entry): client recovery, PRO-81. Live trace wanted: whether 25607 or 26588 (each a
-   lone string under `target_psn_id`'s key) is the PlayStation apply.
+   lone string under `target_psn_id`'s key) is the PlayStation apply. No 7.2 code builds either class
+   (11-30-2026 progress entry), so the pair is built on base commands 1991 to 1993 alone (033).
 6. Is 4838 `StopReminderNotify`? It is mapped on the maintainer's 2026-11-21 ruling, but its 7.2
    handler fires the same show reminder event as 5471's (4838 only skips id 0) and no stop
    handler was found. Keep the mapping, or treat 4838 as a second show reminder notify and leave
@@ -7064,3 +7065,35 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     counts `is_can_take_reward` among its five, so a wrong pick would flip another trial state.
     PRO-308 stays partial on its client recovery blocker. Base `HuntingV2SelectDifficultyReq`/`Rsp`
     take the dump's plain name `difficulty_level` for their difficulty.
+- [11-30-2026] (16:29:49) `feat/client-recovery-protocol-readers`, static reading of the 7.2 client
+  for the protocol readers (ACC-177, PRO-81, PRO-308; looked at PRO-45, FEA-223, FEA-228, FEA-315,
+  PLT-287):
+  - `GetReliquaryRecommendationRsp` (9326): the handler caches, per equip type, each entry of the
+    reliquary response list at 5 (an avatar outside its two statics, the travelers) or of the
+    element reliquary response list at 14 (the two travelers), and the bag's artifact recommendation
+    filter reads that cache. The entries are `GameplayRecommendationReliquaryResponse` (its main
+    props at 12) and `GameplayRecommendationElementReliquaryResponse` (at 13); a main prop share is
+    `permillage` at 2 (sorted on, and kept while its value over 1000.0 passes a threshold) and
+    `main_prop_id` at 9 (looked up in a prop table). The dump names that share `ACMHNELKAAA` and
+    gives its own `GameplayRecommendationReliquaryMainPropData` name to the set entry, so the
+    override pairs base with `ACMHNELKAAA` and the element set response loses its wrong
+    `main_prop_data_list` at 10. Base `GetReliquaryRecommendationRsp` gains both lists (4 and 5).
+    Not mapped: the reliquary responses' second list (7 and 9, entries of two uint32s), the set
+    entry's maps and lists, and the weapon entry, whose two enums match `WeaponTier` (13) and
+    `WeaponAvailabilityStatus` (11) by their value names beside a uint32 at 15; no data fills
+    sets or weapons.
+  - `TrialAvatarActivityRewardDetailInfo`: the trial helper that answers whether a reward is
+    claimable is true when the bool at 0x30 (field 8) is set and the one at 0x32 (field 6) is
+    clear; the 7.0 client's same helper reads `is_can_take_reward` and `received_reward` at the
+    same two places. 6 is `received_reward` and 8 `is_can_take_reward` (base gains it at 5); the
+    trial page classes read no other bool of the five, so `passed_dungeon` stays unmapped.
+  - `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` (open question 5): no 7.2 code
+    builds 25607 or 26588 (each class is reached only by its own clone and the message registry),
+    so the 7.2 client sends neither and no sender tells them apart. Base gives the pair commands
+    1991 and 1992, and `PlayerSetOnlyMPWithPSPlayerRsp` 1993; 033 answers them (PRO-81).
+  - Nothing new for `StopReminderNotify` (open question 6): 4838's handler still fires the show
+    reminder event. `GetOpActivityInfoRsp` (8609) has a live handler (it fills the op activity
+    list and shows a refusal text), but no 7.2 code builds an empty request in the op activity
+    module, so its request is not reached statically.
+  - Nothing recovered for FEA-223 (the UGC and custom dungeon requests' 7.2 ids) or PLT-287
+    (018's name map rows the 7.2 values cannot place).

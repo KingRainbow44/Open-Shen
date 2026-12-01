@@ -90,7 +90,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (a `Material` when its buff has no row) and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
-  treasure map token, the slab token and the chess exp, obtained for their feature to apply),
+  treasure map token, the slab token, the fleur fair token and the chess exp, obtained for their
+  feature to apply),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag,
   message type and item limit type, `limited` official's two-argument constructor) and the
   `BagLimits` (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world

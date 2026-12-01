@@ -66,7 +66,8 @@ free behind `[game.shop] free_recharge` or granted by admin.
   save parts; unknown track and status codes are dropped on load.
 - `src/shop/buy.rs`: `check_shop_open` (official `isShopOpen`, its activity clause first),
   `check_buy` (official `checkBuyGoods` order; goods of an activity sheet not open are `FAIL`) and
-  `apply_buy` (pay, grant, record, the purchase to the shop watchers and the save request).
+  `apply_buy` (pay, grant, record, the purchase to the shop watchers, `ShopSoldOut` once the buy
+  leaves every goods of the type at its limit, and the save request); `is_sold_out`.
 - `src/shop/goods.rs`: `goods_view`: visibility, level range, quest preconditions and the
   activity sheet's display, the bought count of the current cycle and what is left.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
@@ -88,9 +89,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
 - `src/shop/watchers.rs`: `ShopBuy` (official `PlayerBuyShopEvent`) and `report_buy` to the
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
   counts a material whose 3.4 type code it lists.
-- `src/testing.rs`: Test-only shop, activity shop (sheets and their goods), battle pass and
-  product tables over made-up items, and a `Harness` with one level 30 player that catches its
-  mails and can install schedule windows.
+- `src/testing.rs`: Test-only shop, a two-goods shop to sell out, activity shop (sheets and their
+  goods), battle pass and product tables over made-up items, and a `Harness` with one level 30
+  player that catches its mails and can install schedule windows.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
   battle pass reward lists and schedule fields, the Welkin card's product id and the recommend
   tab's row.
