@@ -779,7 +779,9 @@ fn op_retcode(error: &OpError) -> Retcode {
         OpError::Finished => Retcode::GCG_GAME_NOT_RUNNING,
         OpError::NotYourTurn => Retcode::GCG_OP_NOT_ALLOW,
         OpError::WrongPhase(_) => Retcode::GCG_OP_NOT_MATCH_PHASE,
-        OpError::BadCard(_) | OpError::BadTarget => Retcode::GCG_OPERATION_PARAM_ERROR,
+        OpError::BadCard(_) | OpError::BadTarget | OpError::BadOrder => {
+            Retcode::GCG_OPERATION_PARAM_ERROR
+        }
         OpError::CannotPay => Retcode::GCG_SELECT_DICE_NOT_MATCH,
         OpError::BadDie(_) => Retcode::GCG_DICE_INDEX_INVALID,
         OpError::SkillUnavailable(_) => Retcode::GCG_SKILL_CAN_NOT_ACTIVE_USE,
