@@ -461,7 +461,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `controller` (the trimmed
   `serverScript`), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `EntityMultiPlayerRow` (`EntityMultiPlayerExcelConfigData`, every `mpPropID`) with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
   `EnvAnimalWeight`; the monster and gather rows keep `exclude_weathers` raw; `CaptureRow` with
   `CaptureTag` (the obfuscated 7.2 spelling read as aliases; each tag's `dropID` and trifle

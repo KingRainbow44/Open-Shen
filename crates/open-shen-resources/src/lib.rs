@@ -306,10 +306,10 @@ pub use excel::matching::{
     MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
 };
 pub use excel::monster::{
-    AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EnvAnimalGatherRow,
-    EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow, MonsterCurveRow,
-    MonsterDescribeRow, MonsterDropTagLimits, MonsterMultiPlayerRow, MonsterRelationshipRow,
-    MonsterRow, MonsterSpecialNameRow, MultiPlayerProp,
+    AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EntityMultiPlayerRow,
+    EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow,
+    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
+    MonsterSpecialNameRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::op_activity::{

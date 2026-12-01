@@ -1871,3 +1871,9 @@ character's stats at level 1 and after a level and ascension).
   optional `ActivitySummerTimeExcelConfigData` loads as `summer_time_previews`,
   `SummerTimePreviewRow` reading `Id` and `contentDuration`. Test
   `a_summer_time_preview_reads_its_content_duration`.
+- [12-01-2026] For 042's co-op scaling fix on `fix/world-ability-entity-multiplayer-scaling`:
+  `MonsterTables::multi_players` reads `EntityMultiPlayerExcelConfigData` (`EntityMultiPlayerRow`:
+  `id`, `propPerVec` of `propType` and `propValueVec`), the only table official resolves
+  `mpPropID` against; `MonsterMultiPlayerExcelConfigData` is no longer read. Tests
+  `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`,
+  `describe_affix_and_multi_player_rows_read_their_renamed_keys`.

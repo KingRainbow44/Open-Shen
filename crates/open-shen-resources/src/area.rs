@@ -75,9 +75,9 @@ use crate::excel::matching::{
     MpPlayScoreRow,
 };
 use crate::excel::monster::{
-    AnimalDescribeRow, CaptureRow, CaptureTagsRow, EnvAnimalGatherRow, EnvAnimalWeightRow,
-    MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
-    MonsterMultiPlayerRow, MonsterRow, MonsterSpecialNameRow,
+    AnimalDescribeRow, CaptureRow, CaptureTagsRow, EntityMultiPlayerRow, EnvAnimalGatherRow,
+    EnvAnimalWeightRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
+    MonsterRow, MonsterSpecialNameRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -340,7 +340,7 @@ const MONSTER_RELATIONSHIP_EXCEL: &str = "ExcelBinOutput/MonsterRelationshipExce
 const MONSTER_SPECIAL_NAME_EXCEL: &str = "ExcelBinOutput/MonsterSpecialNameExcelConfigData.json";
 const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
-const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
+const ENTITY_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/EntityMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfigData.json";
 const CAPTURE_EXCEL: &str = "ExcelBinOutput/CaptureExcelConfigData.json";
@@ -584,7 +584,7 @@ pub struct MonsterTables {
     pub special_names: MultiTable<MonsterSpecialNameRow>,
     pub animal_describes: Table<AnimalDescribeRow>,
     pub affixes: Table<MonsterAffixRow>,
-    pub multi_players: Table<MonsterMultiPlayerRow>,
+    pub multi_players: Table<EntityMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
     /// File order; official keeps the first row of an `envType`.
     pub env_animal_weights: Vec<EnvAnimalWeightRow>,
@@ -1381,7 +1381,7 @@ impl MonsterTables {
             ),
             animal_describes: load.read_table(ANIMAL_DESCRIBE_EXCEL),
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
-            multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
+            multi_players: load.read_table(ENTITY_MULTI_PLAYER_EXCEL),
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
             env_animal_weights: load.rows(ENV_ANIMAL_WEIGHT_EXCEL),
             captures: load.read_table(CAPTURE_EXCEL),
