@@ -1376,8 +1376,10 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   refused; its `homeHP` is `max_escapable_monsters`, written to the play group's variable of that
   name (an undeclared variable logs and is skipped, as `setVariableValue` fails). A team uid
   without an opening chess or a level row is left out (official keeps an empty `ChessPlayer`
-  that only its card refresh reads). A uid of the play's own list outside the team refuses the
-  init (official's "find chess player failed", -1), before the level row check.
+  that only its card refresh reads). With no team uid joined the init is refused before the
+  pools are read. A uid of the play's own list outside the team or offline refuses the init
+  (official's "find chess player failed", -1, as official keeps a `ChessPlayer` for every online
+  team uid), after the pools and before the level row check.
 - 017's `ChessLevelRow` gains `initial_build` (`initialBuild`) and `home_hp` (`homeHP`), and
   `ChessMapRow` gains `entry_point_id` (`entryPointId`), all named in 7.2.
 - Points: a uid not standing in the scene changes nothing and answers 0, as official. A uid in
@@ -1422,6 +1424,7 @@ pub struct ChessDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId, pub su
   `building_points_add_subtract_and_answer_officials_codes`,
   `a_coop_play_scales_gains_by_the_chess_factor_and_not_costs`,
   `a_scene_player_outside_the_play_is_refused`,
+  `init_refuses_a_play_uid_of_the_team_who_is_offline`,
   `value_setters_keep_rounds_and_escapes_and_refuse_other_keys`,
   `the_mystery_names_each_rounds_pools_in_order`, `a_kill_stage_keeps_its_seconds_by_round`,
   `the_stage_info_carries_the_rounds_points_and_mystery`,
@@ -1474,7 +1477,8 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
 - Pools (official `rewrite*`): a level's pool holds `cardCount` copies of every non-curse card
   whose `needChessLevel` is at most it, by quality; curse cards weigh `curseWeight`; the level's
   `fortuneList` weighs normal, good and perfect (three entries, else none). Init (the play's
-  highest team level) copies the pools less the Lua `ban_card_tag_list` tags (client tag numbers)
+  highest team level) copies the pools less the Lua `ban_card_tag_list` tags (client tag numbers,
+  every entry of the list, gaps included, as official `getTableValueAsSet`)
   into the active pools and is refused when the level has no pool, no curse or no fortunes, as
   official. Each joined player gets its level's `freeCardCount` free refreshes, and each uid of
   the play's list its first offer once the play is keyed.
@@ -1519,6 +1523,17 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
   its offer back to standby (official `onLeaveScene`).
 - Not built: official GM's play subcommands (`POINTS`, `FORCE_CARD_EFFECT`, `GET_CARD_NUM`),
   and the effects on towers (048).
+- Kept apart from official, since the play is taken out of the world for a card step:
+  - `EVENT_MECHANICUS_PICKED_CARD`: official raises it inside `takeCardEffect`, before the curse
+    is taken; ours raises each taken card's event after the whole pick, with the same params.
+  - Notifies: official sends `ChessPlayerInfoNotify` from each points change and
+    `ChessSelectedCardsNotify` from each stack refresh; ours sends the pick notify, then one
+    player info per changed player and one selected list. The client ends in the same state.
+  - Official adds a picked card to `card_info_map_` after its effects init; ours before, so the
+    start of its own pick-count effects (or a `RANDOM_REMOVE`'s refresh) counts it a step early.
+    The `onSelectCard` refresh that follows counts it in both, so the values and stacks end equal.
+  - A manual refresh's free card: official frees by its draw loop index, which is not the offer
+    position once a draw finds no card row; ours frees by offer position.
 - Tests: resources `a_chess_card_reads_its_7_2_shape`,
   `a_level_pools_its_cards_by_quality_and_weighs_its_curses_and_fortunes`; `chess_card.rs`
   `the_card_config_reads_the_discount_curse_chance_and_teach_offers`,
@@ -1543,7 +1558,8 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
   `the_offer_and_cost_modifiers_read_the_started_effects`,
   `grant_points_reach_every_player_and_random_remove_spares_itself_and_perfect_cards`,
   `a_param_official_refuses_makes_no_effect`; 053's
-  `the_chess_ban_card_tag_list_reaches_the_play_pools`. In-game: WLD-388 (blocked on client
+  `the_chess_ban_card_tag_list_reaches_the_play_pools`,
+  `a_sparse_chess_ban_card_tag_list_keeps_every_tag`. In-game: WLD-388 (blocked on client
   recovery).
 
 ### Mechanicus stages and values (agent, WLD-387, build-first sprint)

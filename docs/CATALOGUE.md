@@ -6441,6 +6441,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_settle_after_the_end_tells_each_chess_player_and_a_cancel_tells_nobody`,
     `set_values_with_a_key_no_setter_knows_sets_none`,
     `init_refuses_a_play_uid_outside_the_dungeon_team`,
+    `init_refuses_a_play_uid_of_the_team_who_is_offline`,
     `a_settle_after_the_chess_closed_tells_nobody`,
     `a_restart_in_place_settles_without_the_last_runs_chess`,
     `init_deals_each_play_uid_the_teach_offer_out_of_the_pools`,
@@ -6468,7 +6469,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `chess_points_start_at_the_level_row_and_answer_officials_codes`,
     `the_chess_mystery_gives_each_rounds_pools_and_needs_every_key`,
     `the_chess_and_foundation_calls_answer_officials_failure`,
-    `the_chess_ban_card_tag_list_reaches_the_play_pools`; resources
+    `the_chess_ban_card_tag_list_reaches_the_play_pools`,
+    `a_sparse_chess_ban_card_tag_list_keeps_every_tag`; resources
     `the_chess_rows_read_their_7_2_shapes`, `a_chess_card_reads_its_7_2_shape`,
     `a_level_pools_its_cards_by_quality_and_weighs_its_curses_and_fortunes`
   - plan: 051 ("Chess kind")
