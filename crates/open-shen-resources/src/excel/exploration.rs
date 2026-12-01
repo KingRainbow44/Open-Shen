@@ -165,19 +165,37 @@ fn blossom_conds<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// The 3.4 codes of the names 7.2 rows carry; any other name fails the row.
+/// The 3.4 codes of the names 7.2 rows carry.
+fn item_limit_code(name: &str) -> Option<ItemLimitType> {
+    let code = match name {
+        "ITEM_LIMIT_NONE" => ItemLimitType::NONE,
+        "ITEM_LIMIT_SNOW_MOUNTAIN_TREE_LEVEL" => ItemLimitType::SNOW_MOUNTAIN_TREE_LEVEL,
+        "ITEM_LIMIT_BLOSSOM_CHEST_DROP" => ItemLimitType::BLOSSOM_CHEST_DROP,
+        "ITEM_LIMIT_ACTIVITY_DRAGON_SPINE_DROP" => ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP,
+        "ITEM_LIMIT_ACTIVITY_SUMMER_TIME_REWARD" => ItemLimitType::ACTIVITY_SUMMER_TIME_REWARD,
+        "ITEM_LIMIT_EXPLORATION_LINE_LEVEL_REWARD" => ItemLimitType::EXPLORATION_LINE_LEVEL_REWARD,
+        "ITEM_LIMIT_ACTIVITY_MICHIAE_MATSURI" => ItemLimitType::ACTIVITY_MICHIAE_MATSURI,
+        "ITEM_LIMIT_LUMEN_STONE_LEVEL" => ItemLimitType::LUMEN_STONE_LEVEL,
+        _ => return None,
+    };
+
+    Some(code)
+}
+
+/// Any name without a known 3.4 code fails the row.
 fn item_limit_type<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ItemLimitType, D::Error> {
     let name = String::deserialize(deserializer)?;
-    match name.as_str() {
-        "ITEM_LIMIT_NONE" => Ok(ItemLimitType::NONE),
-        "ITEM_LIMIT_BLOSSOM_CHEST_DROP" => Ok(ItemLimitType::BLOSSOM_CHEST_DROP),
-        "ITEM_LIMIT_ACTIVITY_DRAGON_SPINE_DROP" => Ok(ItemLimitType::ACTIVITY_DRAGON_SPINE_DROP),
-        "ITEM_LIMIT_ACTIVITY_SUMMER_TIME_REWARD" => Ok(ItemLimitType::ACTIVITY_SUMMER_TIME_REWARD),
-        _ => {
-            let message = format!("item limit type {name:?} has no known 3.4 code");
-            Err(serde::de::Error::custom(message))
-        }
-    }
+    item_limit_code(&name).ok_or_else(|| {
+        let message = format!("item limit type {name:?} has no known 3.4 code");
+        serde::de::Error::custom(message)
+    })
+}
+
+fn offering_item_limit<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<ItemLimitType, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    Ok(item_limit_code(&name).unwrap_or(ItemLimitType::NONE))
 }
 
 /// Official `getTimeByTimeStr`: `"HH:MM:SS"` as seconds.
@@ -530,6 +548,9 @@ pub struct OfferingOpenStateRow {
     pub is_allow_host_in_mp_mode: bool,
     pub activity_id: u32,
     pub max_level_limit_type: OfferingMaxLevelLimit,
+    /// The level rewards' limit type; a name newer than 3.4 reads as none, its code unknown.
+    #[serde(deserialize_with = "offering_item_limit")]
+    pub item_limit: ItemLimitType,
     /// Where the offering stands; an `UNLOCK_POINT` without a scene means this one.
     #[serde(rename = "sceneID")]
     pub scene_id: SceneId,
@@ -1086,6 +1107,31 @@ mod tests {
         );
         assert_eq!(row.action_vec[1].param, "220123");
         assert_eq!(row.action_vec[2].action_type, OfferingActionType::Unknown);
+    }
+
+    #[test]
+    fn an_offering_open_state_row_reads_its_item_limit_name_as_the_3_4_code() {
+        let read = |json: &str| serde_json::from_str::<OfferingOpenStateRow>(json).unwrap();
+        let limit = |name: &str| read(&format!(r#"{{"itemLimit": "{name}"}}"#)).item_limit;
+
+        assert_eq!(
+            limit("ITEM_LIMIT_SNOW_MOUNTAIN_TREE_LEVEL"),
+            ItemLimitType::SNOW_MOUNTAIN_TREE_LEVEL
+        );
+        assert_eq!(
+            limit("ITEM_LIMIT_EXPLORATION_LINE_LEVEL_REWARD"),
+            ItemLimitType::EXPLORATION_LINE_LEVEL_REWARD
+        );
+        assert_eq!(
+            limit("ITEM_LIMIT_ACTIVITY_MICHIAE_MATSURI"),
+            ItemLimitType::ACTIVITY_MICHIAE_MATSURI
+        );
+        assert_eq!(
+            limit("ITEM_LIMIT_LUMEN_STONE_LEVEL"),
+            ItemLimitType::LUMEN_STONE_LEVEL
+        );
+        assert_eq!(limit("ITEM_LIMIT_SILONG"), ItemLimitType::NONE);
+        assert_eq!(read("{}").item_limit, ItemLimitType::NONE);
     }
 
     #[test]
