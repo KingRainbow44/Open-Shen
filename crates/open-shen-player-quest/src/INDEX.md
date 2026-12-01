@@ -53,8 +53,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   born avatar), `AVATAR_ELEMENT_EQUAL` and `_NOT_EQUAL` (the current depot's energy skill
   element), `AVATAR_CAN_CHANGE_ELEMENT` (the current avatar's candidate depots), `CUR_CLIMATE` (the climate area props: type, then the area id unless 0),
   `SCENE_LEVEL_TAG_EQ` through `WorldReads`, `PLAYER_ENTER_REGION` (group and region through
-  `WorldReads::in_group_region`), and the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
-  scene is `params[0]`, or is not when `params[1]` is 1).
+  `WorldReads::in_group_region`), the recovered `PRESENT_AT_SPECIFIC_SCENE` (the player's
+  scene is `params[0]`, or is not when `params[1]` is 1) and the five recovered `PLAYER_*_AVATAR`
+  kinds (an avatar id, else a feature tag of the avatar row's tag group; a trial avatar counts
+  only when `params[2]` is 1).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`; the
   recovered `QUEST_STATE_NOT_EQUAL` runs it too) and the recovered `STATE_INTERVAL` (`params[0]`
   started or finished, `params[1]` not finished or failed).

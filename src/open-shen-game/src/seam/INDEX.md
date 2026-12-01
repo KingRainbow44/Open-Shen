@@ -254,7 +254,9 @@ and info hooks, and the moderation callout.
   Archive entry with feature-achievement, the `FishingSucc` quest trigger and the watcher
   reports) and `ExitFishingReq`.
 - `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
-  opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init.
+  opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init;
+  `FleurFairDungeonFinished` to 062's `dungeon_finished` and `FleurFairDungeonWon` to its
+  `dungeon_won`.
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
@@ -409,6 +411,8 @@ and info hooks, and the moderation callout.
   then under `TAKE_GENERAL_REWARD` the reward id's items through `check_grant` and `grant`, or the
   `drop_id` rolls to the bag when auto-picked and they fit, else dropped at the gadget like a
   chest's, and each `drop_map` drop dropped there; then `pay` and `reward::apply`.
+- `irodori_chess.rs`: With world-play and feature-activity, 051's `IrodoriChessRecord` over
+  062's `chess_dungeon_settled`, the Irodori chess settle's level record.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or

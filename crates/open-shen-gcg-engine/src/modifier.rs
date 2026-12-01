@@ -1822,6 +1822,8 @@ mod tests {
         Effect::Heal {
             amount: Value::Const(amount),
             target: Target::Active,
+            tag: None,
+            lowest: false,
         }
     }
 

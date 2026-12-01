@@ -18,7 +18,9 @@ seek, Irodori chess and mechanicus kinds.
   index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it),
   `ScenePlayBattleSettled` with its `SettledPlayer`s (every world player and its battle uid
   values; the game seam routes it to the watchers), `ScenePlayBattleToggled` (a battle enabled or
-  cleared; the game seam refreshes the match facts).
+  cleared; the game seam refreshes the match facts), `FleurFairDungeonFinished` (one per scene
+  player at the fleur fair play's end, for 062's section watchers) and `FleurFairDungeonWon` (per
+  settled player of a won fleur fair dungeon, for 062's success reward).
 - `src/gallery/ability.rs`: Official `BaseGallery`'s ability groups over world-ability's
   `attach_ability_groups`, one refresh per list: `GroupChange`, `change_selectable_group` (`FAIL` off a running gallery
   or past the row's selectable list; the listed uids, or all, among the gallery's players in its
@@ -127,8 +129,10 @@ seek, Irodori chess and mechanicus kinds.
   from its initial value), the preview, gallery and boss stages (params, cost seconds, a boss
   timeout failing), the boss stage's grade ability groups on every avatar until the end or a
   leave (the `player_leaving` hook), energy add, set and read with `FleurFairBuffEnergyNotify`,
-  the gallery stage finish, the temp values, `fleur_fair_info`, and the co-op preview's all-enter
-  event.
+  the gallery stage finish, the temp values, `fleur_fair_info`, the co-op preview's all-enter
+  event, `FleurFairDungeonFinished` per scene player at the end (costs, least energy, galleries,
+  uid values, buff count), and on a won dungeon settle `FleurFairDungeonWon` per settled player
+  with the section's success reward (the play kept on its scene at the end).
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,
@@ -149,7 +153,10 @@ seek, Irodori chess and mechanicus kinds.
   (a one-player team and the context required), the build and kill stages only, `left_monsters`
   keeping the most held, building points (out-of-scene no-op, 9254 for too few, -1 past the
   maximum), the selected cards, `destroy_tower` (a gear gadget only), tower values kept per
-  gadget id (0 for every gear's gadget), and `irodori_chess_info`.
+  gadget id (0 for every gear's gadget), `irodori_chess_info`, every scene kill counted with its
+  `kill_score`, the play kept on its scene at the end, and the dungeon settle's
+  `MultistagePlaySettleNotify` (`irodori_chess_settle_info`) to each settled player with the
+  seam's `IrodoriChessRecord` level record.
 - `src/multistage/mechanicus.rs`: Official `MechanicusMultistagePlay`'s init, points and end:
   `MechanicusPlay` (`rounds`, `init_building_points`, points by uid, the monster pool), its init
   (a dungeon scene, both params, every uid in the scene), `add_building_points` (official's
@@ -165,8 +172,9 @@ seek, Irodori chess and mechanicus kinds.
   stage end and end notifies, the stage start and end group events (a kind's own stage as
   `param2`, the end's raised after the kind moved on) and the despawning hook; official
   `onGroupRemove` (`PlayGroup` on the group entity: its despawn drops the group's plays at once,
-  raising and sending nothing); custom: a dropped hide and seek one sends `HideAndSeekEnded`,
-  where official only clears it.
+  raising and sending nothing), `take_ended` (the dungeon settle takes the play a kind kept on
+  its scene at its end); custom: a dropped hide and seek one sends `HideAndSeekEnded`, where
+  official only clears it.
 - `src/scene_play.rs`: Official `BaseScenePlayBattle`, reduced: `ScenePlayBattles` on the owner's
   main world scene by play id (a cleared battle stays at `None`), `BattleKind`, `BattleState`,
   `BattleEnd`, `BattleParam` (stages and their begins), `enable` (the 5 s player count: a direct

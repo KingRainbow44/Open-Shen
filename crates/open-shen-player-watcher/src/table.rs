@@ -642,6 +642,10 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         challenge::finish_challenge,
         None,
     ),
+    leaf(T::FleurFairDungeonFinishInLimitTime),
+    leaf(T::FleurFairDungeonFinishKeepEnergy),
+    leaf(T::FleurFairDungeonFinishWithGroupVariable),
+    leaf(T::FleurFairDungeonFinishWithBuffNum),
     leaf(T::FleurFairDungeonMissionFinish),
     leaf(T::FinishDungeonAndChallengeRemainTimeGreaterThan),
     leaf(T::FinishDungeonWithMistTrialStat),
@@ -1131,6 +1135,19 @@ mod tests {
     #[test]
     fn chess_reach_level_and_treasure_seelie_done_region_are_leaves_their_activities_report() {
         for kind in [T::ChessReachLevel, T::TreasureSeelieDoneRegion] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_fleur_fair_dungeon_finish_kinds_are_leaves_the_play_end_reports() {
+        for kind in [
+            T::FleurFairDungeonFinishInLimitTime,
+            T::FleurFairDungeonFinishKeepEnergy,
+            T::FleurFairDungeonFinishWithGroupVariable,
+            T::FleurFairDungeonFinishWithBuffNum,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

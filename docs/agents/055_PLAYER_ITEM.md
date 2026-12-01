@@ -688,15 +688,15 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   `OutputControlLimit` row passes uncounted, where official `internalCheckItemLimitOutputCount`
   refuses it, as the sources ported without a type would lose every drop.
 - Each `roll_drop` call counts once under its limit type, as official `checkAndRecordBeforeDrop`
-  counts each call; before the 3.4 counts land in the pack (type 32 refuses past 2000 calls a
-  day, 33 past 400), check that a monster kill rolls as many drops as official `dropItems` does.
+  counts each call; with the 3.4 counts in the pack (type 32 refuses past 2000 calls a day, 33
+  past 400), a monster kill must roll as many drops as official `dropItems` does.
 - Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
   pack lacks it); the reward side, official `checkAndRecordBeforeReward`, which counts each
   reward under its limit type and its reward row; the mail claim's count (official
   `takeMailAttachment` calls `checkAndRecordItemLimitOutputCount`); the rebate mail count (limit
-  type 41), as no rebate mail exists here. The 7.2.0 pack's `OutputControlLimit` rows lack the
-  count columns the official 3.4 rows carry (the overlay omits them; 079 "Item output limits"
-  names the columns), and no official 3.4 `ItemLimit` row sets `isForbidAlert`.
+  type 41), as no rebate mail exists here. The pack's `OutputControlLimit` rows carry the count
+  columns of the official 3.4 rows that set them (079 "Item output limits" lists them), and no
+  official 3.4 `ItemLimit` row sets `isForbidAlert`.
 - Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
   `DropRow.source_type` carries the row's `sourceType`, and a roll under another limit type is
   refused before the count caps, counting nothing, for every row with a type, capped or not.

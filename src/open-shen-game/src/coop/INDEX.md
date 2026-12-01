@@ -113,6 +113,9 @@ and the world chat channel.
   `host_answers` and `HostRefusal` (official `onPlayerApplyEnterMpAfterMatchAgreedNotify`: a pass
   allows the guest and turns the world multiplayer, a refusal is
   `REASON_TARGET_SCENE_CANNOT_ENTER`), and the guest's `answered`, which moves it on a success.
+- `playstation.rs`: `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`, refused with
+  `RET_MP_NOT_PS_PLAYER` and the target id or flag echoed, as official answers a non-PlayStation
+  player; base commands only, the 7.2 client sends neither.
 - `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode, with `quit_mp_valid_time`), and
   `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, answered from multi's co-op directory
   (`mp.status.get`, `mp.status.list`): the target's retcode in official order and the

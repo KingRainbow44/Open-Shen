@@ -325,6 +325,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] (12:18:44) Dated lines under the vision level, chest drop fields, quest accept,
   first pass reward, strengthen point, material delete, fleur fair dungeon params and Irodori
   poetry inspiration entries: what the live pack now holds (`docs/wave68-unblocks`).
+- [11-30-2026] (17:35:22) The world area ability groups entry narrowed to areas 60 and 61's
+  `DynamicAbility_IceCreature_V7_2_Team`; the fleur fair ability group names, item output limit
+  counts and crystal link difficulties reworded to what the pack carries; dated lines under the
+  chest drop fields, quest accept, strengthen point, Imaginarium Theater and GCG skill config
+  entries (`docs/wave69-unblocks`).
 
 ## Entries
 
@@ -716,6 +721,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,831 entries in 1,531 groups
   (1,449 in scene 3): 898 give a chest whose script has no drop its tag, and 933 name a chest its
   group script lacks. No entry overrides a script drop.
+- [11-30-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 1,957 entries in 1,639 groups
+  (1,555 in scene 3): 929 give a chest whose script has no drop its tag, and 1,028 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -878,13 +886,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   To record: in the same farming session, the roll at which a newer source stops dropping
   anything at all (no `DropHintNotify`, no `ItemAddHintNotify`) gives its row's count.
 - `[11-30-2026]` 055: the limit types' own output counts (`OutputControlLimitData`'s count
-  columns) and the caps' `isForbidAlert` are read (ACC-101). Not server data: the official 3.4
-  `OutputControlLimit` rows carry the counts and the daily no-alert flag, which the pack overlay
-  omits; add them from 3.4. The server reads `everydayLimit`, `historyLimit`, `activityLimit` and
+  columns) and the caps' `isForbidAlert` are read (ACC-101). Not server data: the pack's
+  `OutputControlLimit` rows carry official 3.4's counts and daily no-alert flag, `everydayLimit`
+  on 9 rows (28, 29, 30, 32, 33, 1509, 1510, 2007, 2300), `activityLimit` on 9 (94, 99, 101,
+  1511, 2403, 2604, 2802, 3001, 3202) and `isForbidAlertOnDailyLimit` on 32 and 33; no 3.4 row
+  sets `historyLimit`. The server reads `everydayLimit`, `historyLimit`, `activityLimit` and
   `isForbidAlertOnDailyLimit` on `Server/OutputControlLimit` and `isForbidAlert` on
-  `Server/ItemLimit` (no 3.4 row sets it); any other spelling fails the item limit load. Before
-  adding the counts, check the drop rolls per monster kill against official: each `roll_drop`
-  call counts once under its limit type. `ItemLimitWhiteListData` stays unread: it only mutes
+  `Server/ItemLimit` (no 3.4 row sets it); any other spelling fails the item limit load. With the
+  counts in, a monster kill must roll as many drops as official: each `roll_drop` call counts once
+  under its limit type. `ItemLimitWhiteListData` stays unread: it only mutes
   alerts and log levels.
 
 ### Gather respawn and gather point lists
@@ -1392,6 +1402,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   still have none, so those mains stay `NoAcceptData`.
 - [11-30-2026] QST-87: the pack holds accept data for 33,019 of the 34,249 sub quests, on every
   step of 3,440 of the 4,507 mains. 1,230 sub quests in 1,067 mains still have none.
+- [11-30-2026] QST-87: the pack holds accept data for 33,044 of the 34,249 sub quests, on every
+  step of 3,461 of the 4,507 mains. 1,205 sub quests in 1,046 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1751,6 +1763,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
   the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
   stub.
+- [11-30-2026] WLD-159: `EnterCurve` is bound to a neutral fallback (-1 for a uid not in the
+  scene, else 0, nothing sent); what official's native call does on top stays missing. A recording
+  of an ocean current entrance, with what follows its `SLC_EnterOceanCurrent` call, would settle
+  it.
 - [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
   in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
   small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
@@ -2175,6 +2191,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   listed under 076 "Rule 3 reactions (7.2)" (which numbers Elemental Mastery scales, when
   Frostbite leaves, how Catalyzing Field and Dendro Core spend their stacks). The packets above
   apply, from Automatic Artistry duels.
+- [11-30-2026] GCG-81: the pack's `Server/Gcg/Skill/` carries the scripts of slices 1 and 2
+  (`feat/gcg-engine-card-authoring` and `-2`) but `Char_Skill_22081_Talent_1` and
+  `Char_Skill_24063`, whose `Heal` target and `CharacterEnergy` condition only slice 2's engine
+  reads; a pack that goes live with slice 2 needs them.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring` (GCG-81): slice 1 is authored from the 7.2
+  card text (Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro Cicin
+  Mage, Dvalin, Golden Wolflord and five of their talents; 51 scripts); 71 of the 637
+  deck-buildable cards still name unwritten skills. Two readings a recording of each would settle:
+  `Char_Skill_22037` ("Broken Ward") carries no text and is written empty, and which of Hydro
+  Hypostasis' two "Hydro Crystal Core" passives (`Char_Skill_22084`, `Char_Skill_22086`) attaches
+  the core and which reattaches it is a guess.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-2` (GCG-81): slice 2 is authored from the
+  7.2 card text (12 characters, 12 of their talents and Treacherous Torrent; 96 scripts); 46 of
+  the 637 deck-buildable cards still name unwritten skills. Readings a recording of each would
+  settle: which of a kit's two same-named passives holds the rule (Rockbreaker Ax, Consecrated
+  Fanged Beast, Millennial Pearl Seahorse), how the Energy Block cooldown counts Consecrated
+  Fanged Beast's extra play, and which shields and damage reductions Rockbreaker Ax and
+  Windcutter count.
 
 ### GCG AI trees and timing
 
@@ -3206,10 +3240,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   section execs and `Common/WindFlora_Main`, so nothing here is missing; 051's type 2 play, which
   reads them, is not built.
 - `[11-30-2026]` 051's fleur fair play (type 2, WLD-349) runs the pack's `Common/WindFlora_Main`
-  and draws from the two dungeon columns. Still missing: `ActivityAbilityGroupExcelConfigData`'s
-  server column `abilityGroup`, the ability group name of each index, which official 3.4 data
-  carries (activity 2003's indexes 13 to 26, a pack change). Without it the boss stage gives no
-  group.
+  and draws from the two dungeon columns. The pack's `ActivityAbilityGroupExcelConfigData` rows
+  13 to 26 (activity 2003) carry official 3.4's server column `abilityGroup`, each naming a group
+  of the pack's `AbilityGroup_Activity_FleurFair.json`, so the boss stage gives its groups.
 ### Death zone and regional play configs
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script-feature-exploration` `regional_play.rs`),
@@ -3579,6 +3612,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Abyss chambers 3665, 3692 and 3693 their base scores (379 dungeons).
 - [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives dungeons 172 and
   4702 their base scores (381 dungeons).
+- [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives daily domains 4668
+  and 4698 their base scores (383 dungeons).
 
 ### Encounter point amounts
 
@@ -3636,6 +3671,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `equipType`, `mainProps` of `mainPropId` and `permillage`). Neither official 3.4 data nor the
   recorded rows hold it, so the next pack ships none and every avatar stays refused until
   recordings fill it as Derivation says.
+- `[11-30-2026]` `feat/client-recovery-protocol-readers`: the main stats now also reach the 7.2
+  character screen's `GetReliquaryRecommendationRsp` (9326), an entry per slot (per slot of the
+  asked element for the travelers), from the same rows. Still missing: the artifact sets and
+  weapons (7.2 recommends both; official 3.4 holds neither), and the reliquary responses'
+  7.2-only list of two uint32s per entry; a recording of 9326 per avatar would settle all three.
 
 ### GCG tavern character quests
 
@@ -4777,6 +4817,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` 082 q362 (`feat/endgame-runs-and-picks`): the cast pick now sends 7853 `INIT`
   as official does, carrying the run's opening coin, still 0: the amount per difficulty is server
   data (the `INIT` sequence above gives it), so the run's coin starts at 0 until it lands.
+- [11-30-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds five act rows, each with its
+  dungeon, waves and entries: acts 1 and 2 of season 31's difficulty 129, act 1 of the shared
+  (season 0) difficulty 3, act 2 of the shared difficulty 9 and act 2 of season 4's difficulty 6.
+  Still missing: every other act's place (`actIndex`) and level (`levelId`).
 
 ### Stygian Onslaught bosses and rewards
 
@@ -5192,9 +5236,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   abilities its buff added.
 - **Fallback:** a level no exec names opens from its row's `openDay`, which the 7.2 level table
   carries. A buff whose group the pack lacks adds its row's `abilityName` (the same name) as one
-  ability on the copies, the equal fallback. A pack seed of 5067001's rows from the 3.4 table and
-  5123001's equal to 5189001's is listed for the next pack; the live pack has neither, so their
-  levels refuse every entry.
+  ability on the copies, the equal fallback. The pack carries 5067001's rows from the 3.4 table
+  and gives 5123001 rows equal to 5189001's.
 - **Recoverable:** partial (the execs and 5123001's ratios need a recording).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).
 
@@ -5202,18 +5245,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `045_WORLD_ABILITY_ACTIONS.md` ("World area ability groups"; `open-shen-world-ability`
   `area.rs`), `044_WORLD_ABILITY_RUNTIME.md` (`group.rs`, the resources `AbilityGroupTable`).
-- **Missing:** the `abilityGroupTargetType` and `targetAbilities` of the `DynamicAbility_*`,
-  `AbilityGroup_*`, `V6_3_Pohjola_*`, `TeamAbility_*` and `AvatarAbility_*` groups the 7.2
-  `WorldAreaConfigData` level 1 rows name in `teamAbilityGroupList` and the avatar group list
-  (Fontaine, the Chenyu Vale, Natlan, Snezhnaya, Nod-Krai, scenes 11 and 101). The pack's
-  `BinOutput/AbilityGroup` defines none of them, so the area hold warns once per world for each
-  and attaches nothing: no region's area abilities, and no Snezhnaya frigid, reach the team.
+- **Missing:** the `abilityGroupTargetType` and `targetAbilities` of
+  `DynamicAbility_IceCreature_V7_2_Team`, which the 7.2 `WorldAreaConfigData` level 1 rows of
+  Snezhnaya's areas 60 and 61 name in `teamAbilityGroupList`. The pack's `BinOutput/AbilityGroup`
+  defines every other group the level 1 rows name, so the area hold warns once per world for this
+  one and attaches the rest.
 - **Why server-side:** official resolves each name through the server's ability group configs
   (`JsonConfigMgr::findAbilityGroupConfig` in hk4e-sources) and sends only the resulting
-  abilities. AstaPS-Resource's `BinOutput/AbilityGroup` carries all of them but
-  `DynamicAbility_IceCreature_V7_2_Team` (areas 60 and 61) under hashed file names the pack was
-  built without; the next pack imports them. `DynamicAbility_IceCreature_V7_2_Team` has no
-  source yet.
+  abilities. AstaPS-Resource's `BinOutput/AbilityGroup` carries the other groups, which the pack
+  imports; `DynamicAbility_IceCreature_V7_2_Team` has no source yet.
 - **Packets:** `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`
   (`ability_embryo_list` of `ability_name_hash`, `ability_override_name_hash`) on the team
   entity and each avatar, right after walking from area 59 into area 60 or 61 (the only change
@@ -5223,6 +5263,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `ability_name_hash` by hashing the 7.2 client's ability names. One crossing each way.
 - **Recoverable:** full for the abilities; `targetTalents` leaves no trace, a guess (none).
 - **Recorded:** `[11-30-2026]` plan 045, `feat/world-ability-frigid` (WLD-409, CMB-116).
+- [11-30-2026] WLD-409, CMB-116: the pack's `BinOutput/AbilityGroup/AbilityGroup_WorldArea.json`
+  defines the other 44 groups the area rows name, `DynamicAbility_IceCreature_V7_0_Team` among
+  them, so the Snezhnaya frigid attaches in areas 55 to 61.
 
 ### Spice stage opens
 

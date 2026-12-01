@@ -58,10 +58,30 @@ impl Duel {
             Effect::Heal {
                 amount: value,
                 target,
+                tag,
+                lowest,
             } => {
                 let amount = amount(self, *value).unsigned_abs();
+                let mut targets = self.living(catalog, ctx, *target);
+                if let Some(tag) = tag {
+                    targets.retain(|guid| {
+                        catalog
+                            .character(self.cards[guid].id)
+                            .is_some_and(|def| def.tags.contains(tag))
+                    });
+                }
+                if *lowest {
+                    let hp = |guid: &CardGuid| self.character(*guid).map_or(0, |state| state.hp);
+                    targets = targets
+                        .iter()
+                        .min_by_key(|guid| hp(guid))
+                        .into_iter()
+                        .copied()
+                        .collect();
+                }
+
                 let mut actions = Vec::new();
-                for target in self.living(catalog, ctx, *target) {
+                for target in targets {
                     if amount > 0
                         && let Some(card) = self.heal_conversion(catalog, ctx, target, amount)
                     {
@@ -2679,11 +2699,48 @@ mod tests {
         let effect = Effect::Heal {
             amount: Value::Const(3),
             target: Target::AllCharacters,
+            tag: None,
+            lowest: false,
         };
         run(&mut duel, &catalog, own[0], effect);
 
         assert_eq!(hp(&duel, &own), [10, 8, 10]);
         assert_eq!(duel.stats[0].healing_received, 4);
+    }
+
+    #[test]
+    fn a_lowest_heal_takes_the_tagged_living_character_with_the_least_hp() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[0], 3);
+        set_hp(&mut duel, own[1], 6);
+        set_hp(&mut duel, own[2], 5);
+
+        let hydro = r#"{"type": "Heal", "amount": 1, "target": "AllCharacters",
+            "tag": "GCG_TAG_ELEMENT_HYDRO", "lowest": true}"#;
+        run(&mut duel, &catalog, own[0], effect(hydro));
+        let tagged = hp(&duel, &own);
+        let any = r#"{"type": "Heal", "amount": 1, "target": "AllCharacters", "lowest": true}"#;
+        run(&mut duel, &catalog, own[0], effect(any));
+
+        assert_eq!(tagged, [3, 7, 5]);
+        assert_eq!(hp(&duel, &own), [4, 7, 5]);
+    }
+
+    #[test]
+    fn a_lowest_heal_takes_the_first_in_field_order_of_a_tie() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[0], 5);
+        set_hp(&mut duel, own[1], 3);
+        set_hp(&mut duel, own[2], 3);
+
+        let any = r#"{"type": "Heal", "amount": 1, "target": "AllCharacters", "lowest": true}"#;
+        run(&mut duel, &catalog, own[0], effect(any));
+
+        assert_eq!(hp(&duel, &own), [5, 4, 3]);
     }
 
     #[test]
@@ -5323,6 +5380,8 @@ mod tests {
         let heal = Effect::Heal {
             amount: Value::Const(5),
             target: Target::Active,
+            tag: None,
+            lowest: false,
         };
         run(&mut duel, &catalog, a, heal);
 
@@ -5537,6 +5596,8 @@ mod tests {
         let heal = Effect::Heal {
             amount: Value::Const(1),
             target: Target::Active,
+            tag: None,
+            lowest: false,
         };
 
         run(&mut duel, &catalog, own[0], heal.clone());
