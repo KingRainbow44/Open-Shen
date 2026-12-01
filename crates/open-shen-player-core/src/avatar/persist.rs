@@ -7,6 +7,7 @@ use open_shen_types::{AvatarId, Guid, ItemId, QuestId, SkillDepotId, SkillId, Un
 use tracing::warn;
 
 use super::expedition::{AvatarExpedition, ExpeditionState};
+use super::focus::AvatarFocus;
 use super::mirror::{MirrorAvatar, PendingGear, Removing, SnapshotKind};
 use super::rename::{AvatarRename, AvatarRenames, RenameAudit};
 use super::rename_audit::RenameCooldown;
@@ -40,6 +41,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_objects::<AvatarDepots>(cx)
         || changed_on_objects::<Equipment>(cx)
         || changed_on_objects::<AvatarFashion>(cx)
+        || changed_on_objects::<AvatarFocus>(cx)
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_root::<AvatarRenames>(cx)
@@ -211,6 +213,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         if !avatar.equip_affix_cds.is_empty() {
             let cooldowns = affix_cds_from_bin(avatar.equip_affix_cds);
             cx.world().entity_mut(entity).insert(cooldowns);
+        }
+        if avatar.is_focus {
+            cx.world().entity_mut(entity).insert(AvatarFocus(true));
         }
         if !avatar.taken_promote_rewards.is_empty() {
             let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
@@ -466,6 +471,7 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .get::<AffixCooldowns>()
             .map(|cooldowns| affix_cds_to_bin(cx, cooldowns))
             .unwrap_or_default(),
+        is_focus: object.get::<AvatarFocus>().is_some_and(|focus| focus.0),
         ..Default::default()
     })
 }
@@ -632,6 +638,7 @@ mod tests {
     use open_shen_types::{ElementType, SkillId};
 
     use super::*;
+    use crate::avatar::anim::AnimHash;
     use crate::avatar::mirror::{SnapshotKind, mirror_of, remove_kind, snapshot};
     use crate::avatar::{AddNotify, by_id, change_element, check_change_element_to, obtain};
     use crate::basic::born::set_born_data;
@@ -1009,6 +1016,35 @@ mod tests {
         assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
         let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.weapon_skin_id, SWORD_SKIN.0);
+    }
+
+    #[test]
+    fn the_focus_mark_round_trips_and_the_anim_hash_does_not() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        for avatar_id in [AETHER, OTHER_AVATAR] {
+            obtain(
+                &mut harness.world,
+                player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+        }
+        let focused = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        harness.world.entity_mut(focused).insert(AvatarFocus(true));
+        harness.world.entity_mut(focused).insert(AnimHash(7));
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        let focused = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        let other = by_id(world, restored.player, AETHER).unwrap();
+        assert_eq!(world.get::<AvatarFocus>(focused), Some(&AvatarFocus(true)));
+        assert_eq!(world.get::<AvatarFocus>(other), None);
+        assert_eq!(world.get::<AnimHash>(focused), None);
     }
 
     #[test]

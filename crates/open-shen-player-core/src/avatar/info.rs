@@ -135,6 +135,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         costume_id: super::worn_costume(world, avatar),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
         weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
+        is_focus: super::focus::is_focus(world, avatar),
+        anim_hash: super::anim::anim_hash(world, avatar),
         team_resonance_list: world
             .get::<team::resonance::TeamResonances>(avatar)
             .map(|ids| ids.0.clone())
@@ -328,6 +330,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         costume_id: info.costume_id,
         trace_effect_id: info.trace_effect_id,
         weapon_skin_id: info.weapon_skin_id,
+        anim_hash: info.anim_hash,
         wearing_flycloak_id: info.wearing_flycloak_id,
         born_time: info.born_time,
         ..Default::default()

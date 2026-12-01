@@ -615,6 +615,8 @@ and info hooks, and the moderation callout.
 - `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
   (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify; and
   world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
+- `reunion_brief.rs`: The always-built `ReunionBriefInfoReq` fallback (official's no-reunion
+  reply, `is_activate` false); feature-reunion's own handler replaces it when registered.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
