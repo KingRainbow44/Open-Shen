@@ -137,9 +137,9 @@ the avatar save part and the avatar login notifies.
   `GetReliquaryRecommendationReq`, answered `SUCC` with no recommendation, the reliquary answer
   echoing the avatar id and element type; official `GetGameplayRecommendationReq` and the
   Training Guide's `BatchGetGameplayRecommendationReq` (the request echoed, one entry per
-  request), each entry from the avatar's server recommendation row: the depot's skill order or a
-  slot's main stats, plain or by element, `AVATAR_ID_ERROR` without a row. Only the skill order
-  reaches the 7.2 client, whose reliquary responses map no main stat list.
+  request), each entry from the avatar's server recommendation row: the depot's skill order, a
+  slot's main stats or the 7.2 weapon list, plain or by element, and no sets for the 7.2 set
+  requests, `AVATAR_ID_ERROR` without a row.
 - `rename.rs`: `AvatarRenames` (official `AvatarRenameData` by avatar, owned or not, with its
   pending `RenameAudit`), `renamed_by_quest`, `rename_by_quest` (the trimmed name),
   `notify_renames` (`AvatarRenameInfoNotify` of every rename), `rename_list`, and the
