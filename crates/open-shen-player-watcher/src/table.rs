@@ -797,6 +797,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::capture_env_animal_reach_num,
         None,
     ),
+    leaf(T::SpiceMakeFormulaTimes),
+    leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::CrystalLinkLevelScoreReach),
@@ -1137,6 +1139,14 @@ mod tests {
     #[test]
     fn the_gear_kinds_are_leaves_the_gear_reports() {
         for kind in [T::GearFinishLevelId, T::GearFinishJigsawPicture] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_spice_make_kinds_are_leaves_the_spice_reports() {
+        for kind in [T::SpiceMakeFormulaTimes, T::SpiceMakeFormulaSuccessfulTimes] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
