@@ -2980,3 +2980,8 @@ achievements) under the feature each proves:
     messages, so its check keeps a prerequisite and client recovery.
   - Tests seen failing first on `todo!()` stubs and, for the leaf, on the missing entry. In-game
     checks under QST-145, not run.
+- [12-01-2026] `VINTAGE_HUNTING_FINISH_BOSS` (FEA-340) and `FUNGUS_FIGHTER_TRAINING_REACH_SCORE`
+  (FEA-267) on `feat/feature-activity-vintage-fungus-runtime`: both QST-181 kinds now have their
+  play. The boss kind was already reported by 062's hunting settle on the third stage's success;
+  the training score kind is reported by 062's new training runtime from the last round's settle,
+  its end-to-end test failing on `todo!()` first. Not run.

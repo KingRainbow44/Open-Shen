@@ -293,6 +293,12 @@ and info hooks, and the moderation callout.
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
   `FungusFighterCaptureGallery::updatePlayerScore`).
+- `fungus_training.rs`: With world-play and feature-activity, 051's
+  `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (its score update to
+  `FungusFighterTrainingInfoNotify`) and 062's training runtime on the world: the entry's skill
+  count as a team server global value, the leave, the fungus deaths, each round's gallery settle
+  (the dungeon settle, the transfer with enter reason 88, the fungus removed) and the spawner;
+  the console's `fungustrain select`, `backup` and `clear`.
 - `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
   `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
   player-core's `ClientTimeLockChanged` to `set_client_lock`.

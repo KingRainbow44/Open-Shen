@@ -34,27 +34,27 @@ use open_shen_resources::{
     ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
     FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
     FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables,
-    GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow,
-    GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
-    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
-    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow, GroupLinksBundleRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
-    IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
-    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
-    IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
-    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
-    QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
-    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
-    SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow,
-    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabLoopRewardRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
-    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, FungusTrainingType, FurnitureRow,
+    GachaActivityTables, GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait,
+    GachaStageRow, GachaTargetRow, GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow,
+    GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
+    GravenInnocenceCarveStageRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow,
+    HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow, IrodoriChessLevelRow,
+    IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow, IrodoriFlowerSlot,
+    IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType, IrodoriPoetryLineRow,
+    IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp,
+    LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow,
+    LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType, LuminanceOverallRow,
+    LuminanceStageRow, MaterialRow, MultiTable, MusicGameBasicRow, MusicInfoRow,
+    NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
+    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QualityType,
+    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
+    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
+    SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -723,7 +723,13 @@ pub(crate) const FUNGUS_FIVE_MONSTER: MonsterId = MonsterId(26_090_591);
 pub(crate) const FUNGUS_NO_CAMP_MONSTER: MonsterId = MonsterId(26_091_091);
 /// Open on day 1 for fungus 1, 5, 9 and 10.
 pub(crate) const TRAINING_DUNGEON: DungeonId = DungeonId(8101);
+/// A one-round defend dungeon, open on day 2 for fungus 1 and 2.
 pub(crate) const LATE_TRAINING_DUNGEON: DungeonId = DungeonId(8102);
+pub(crate) const FUNGUS_TRAINING_GALLERY: u32 = 28_021;
+pub(crate) const FUNGUS_TRAINING_GROUP: GroupId = GroupId(247_101_002);
+pub(crate) const FUNGUS_TRAINING_POINTS: [u32; 4] = [2001, 2002, 2003, 2004];
+pub(crate) const FUNGUS_TRANSFER_POINT: u32 = 2006;
+pub(crate) const FUNGUS_SKILL_NAME: &str = "SGV_Fungus_Burst_Count";
 /// `TRIGGER_FUNGUS_FIGHTER_TRAINING_REACH_SCORE` on `TRAINING_DUNGEON` at 3000, once.
 pub(crate) const FUNGUS_TRAINING_SCORE_WATCHER: u32 = 1_201_731;
 /// Open on day 1 for fungus 1, 2, 5, 9, 10, 11 and 12 (no row), locking 1.
@@ -3292,7 +3298,20 @@ fn fungus_tables() -> FungusTables {
         base_time_score: 3_300.0,
         time_param: 5.0,
         die_param: 100.0,
+        training_type: FungusTrainingType::Attack,
+        round_count: 3,
+        gallery_id: FUNGUS_TRAINING_GALLERY,
+        fungus_group_id: FUNGUS_TRAINING_GROUP,
+        point_config_id_list: FUNGUS_TRAINING_POINTS.to_vec(),
+        transfer_point_config_id: FUNGUS_TRANSFER_POINT,
+        backup_fungus_num: 1,
         ..FungusTrainingDungeonRow::default()
+    };
+    let defend = |row: FungusTrainingDungeonRow| FungusTrainingDungeonRow {
+        training_type: FungusTrainingType::Defend,
+        round_count: 1,
+        transfer_point_config_id: 0,
+        ..row
     };
     let plot = |dungeon_id, plot_stage_id, unlock_day, valid: &[u32]| FungusPlotDungeonRow {
         dungeon_id,
@@ -3310,6 +3329,8 @@ fn fungus_tables() -> FungusTables {
     let base = FungusBaseRow {
         activity_id: FUNGUS,
         fungus_fighter_team_num: 4,
+        skill_name: FUNGUS_SKILL_NAME.into(),
+        initial_skill_count: 3,
     };
 
     FungusTables {
@@ -3338,7 +3359,7 @@ fn fungus_tables() -> FungusTables {
             "training dungeons",
             vec![
                 training(TRAINING_DUNGEON, 1, &[1, 5, 9, 10]),
-                training(LATE_TRAINING_DUNGEON, 2, &[1, 2]),
+                defend(training(LATE_TRAINING_DUNGEON, 2, &[1, 2])),
             ],
         )
         .unwrap(),

@@ -220,7 +220,7 @@ pub use excel::fleur_fair::{
 };
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow,
+    FungusTables, FungusTrainingDungeonRow, FungusTrainingType,
 };
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
