@@ -81,7 +81,7 @@ seek, Irodori chess and mechanicus kinds.
   `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles; the coin
   collect one is `CoinCollectResult`),
   `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
-  scene owner's, official refusal order), `start_for` (a given uid set), `start_home` (052's home galleries), `any_running`,
+  scene owner's, official refusal order), `start_for` (a given uid set, or a prepared gallery), `prepare_for` (official `initGallery` alone), `start_home` (052's home galleries), `any_running`,
   the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score` (`scoring_player` for the
