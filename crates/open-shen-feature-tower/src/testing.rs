@@ -11,7 +11,7 @@ use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarTables, DropTables, ItemTables, LocalTime, MaterialRow, OpenStateRow,
     ResourcePack, RewardRow, Table, TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow,
-    TowerScheduleDetail, TowerScheduleRow, TowerTables, WeaponRow, WeaponTables,
+    TowerScheduleDetail, TowerScheduleRow, TowerTables, WatcherTables, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, DungeonId, Guid, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -226,6 +226,7 @@ fn test_pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack.set_tower(tower_tables());
+    pack.set_watcher(WatcherTables::default());
     pack
 }
 

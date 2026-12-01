@@ -31,7 +31,7 @@ use open_shen_resources::{
     QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
     SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponRow, WeaponTables,
+    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WatcherTables, WeaponRow, WeaponTables,
     WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
@@ -847,6 +847,7 @@ fn pack() -> ResourcePack {
         ..MonsterTables::default()
     });
     pack.set_npc(NpcTables::default());
+    pack.set_watcher(WatcherTables::default());
     let scene = SceneRow {
         id: SCENE,
         scene_type: SceneType::World,
