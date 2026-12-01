@@ -190,19 +190,18 @@ mod tests {
         }
     }
 
+    fn load_with_pool(lanes: usize, max_connections: u32) -> Result<DbgateConfig, ConfigError> {
+        let text = format!(
+            "[dbgate]\nlanes = {lanes}\n[dbgate.database]\nurl = \"sqlite://never-opened.db\"\n\
+             max_connections = {max_connections}\n[broker]\nkind = \"in_process\"\n"
+        );
+        load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
+    }
+
     #[test]
     fn lanes_above_the_pool_max_connections_fail_to_load_naming_both() {
-        let text = |lanes: usize| {
-            format!(
-                "[dbgate]\nlanes = {lanes}\n[dbgate.database]\nurl = \"sqlite::memory:\"\n\
-                 max_connections = 4\n[broker]\nkind = \"in_process\"\n"
-            )
-        };
-        let load_lanes =
-            |lanes| load_config(&ConfigDoc::from_parts(&text(lanes), Vec::new()).unwrap());
-
-        assert_eq!(load_lanes(4).unwrap().lanes, 4);
-        match load_lanes(5) {
+        assert_eq!(load_with_pool(4, 4).unwrap().lanes, 4);
+        match load_with_pool(5, 4) {
             Err(ConfigError::Invalid { key, detail, .. }) => {
                 assert_eq!(key, "lanes");
                 assert!(
