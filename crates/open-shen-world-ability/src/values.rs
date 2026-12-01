@@ -7,9 +7,10 @@ use open_shen_proto::game::{
     ServerUpdateGlobalValueNotify, ability_scalar_value_entry, ability_string,
 };
 use open_shen_resources::{AbilityKey, REACTION_DAMAGE_SUFFIX, key_hash};
-use open_shen_types::AbilityHash;
+use open_shen_types::{AbilityHash, Uid};
 use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::debug;
 
 use crate::error::AbilityError;
@@ -133,6 +134,16 @@ pub(crate) fn read_dynamic_float(world: &World, entity: Entity, key: &str) -> f3
     }
 }
 
+/// Official `TeamServerGlobalValueChangeEvent`: an add to a team's held `SGV_` key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TeamServerGlobalValueChanged {
+    pub uid: Uid,
+    pub key: String,
+    pub value: f32,
+}
+
+impl Event for TeamServerGlobalValueChanged {}
+
 /// Official `addOrCreateServerGlobalValue`: a new key takes `delta`, a held one floors at 0.
 pub fn add_server_global_value(
     world: &mut World,
@@ -142,7 +153,17 @@ pub fn add_server_global_value(
 ) -> Option<f32> {
     let held = dynamic_value(world, entity, key_hash(key));
     let value = held.map_or(delta, |held| (held + delta).clamp(0.0, f32::MAX));
-    set_server_global_value(world, entity, key, value).then_some(value)
+    if !set_server_global_value(world, entity, key, value) {
+        return None;
+    }
+
+    // Official raises it from `addDynamicFloatWithRange`, which a new key never reaches.
+    let team = world.get::<TeamEntity>(entity).map(|team| team.owner);
+    if let Some(uid) = team.filter(|_| held.is_some()) {
+        let key = key.to_owned();
+        emit(world, TeamServerGlobalValueChanged { uid, key, value });
+    }
+    Some(value)
 }
 
 /// What a `ServerUpdateGlobalValueNotify` asks the client to do with its value.
@@ -459,6 +480,29 @@ mod tests {
             Some(5.0)
         );
         assert_eq!(dynamic_value(world, avatar, key), Some(5.0));
+    }
+
+    #[test]
+    fn only_an_add_to_a_teams_held_key_raises_the_team_change() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+
+        let world = &mut harness.world;
+        add_server_global_value(world, team, "SGV_Block", 2.0);
+        add_server_global_value(world, team, "SGV_Block", -1.0);
+        add_server_global_value(world, avatar, "SGV_Block", 3.0);
+        add_server_global_value(world, avatar, "SGV_Block", -1.0);
+        harness.settle();
+
+        let changed = harness.events::<TeamServerGlobalValueChanged>();
+        let expected = TeamServerGlobalValueChanged {
+            uid: OWNER,
+            key: "SGV_Block".into(),
+            value: 1.0,
+        };
+        assert_eq!(changed, [expected]);
     }
 
     #[test]
