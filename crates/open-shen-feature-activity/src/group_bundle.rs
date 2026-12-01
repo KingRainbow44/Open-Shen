@@ -46,6 +46,16 @@ pub struct ShowGroupBundleMark {
 
 impl Intent for ShowGroupBundleMark {}
 
+/// Official `activateGroupBundle` or `deactivateGroupBundle`; the seam runs 069's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActivateGroupBundle {
+    pub uid: Uid,
+    pub bundle_id: u32,
+    pub activated: bool,
+}
+
+impl Intent for ActivateGroupBundle {}
+
 /// 069's answers; until the seam installs them no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
@@ -58,6 +68,9 @@ pub struct GroupBundleReads {
     pub hint_pos: fn(&World, u32) -> Option<Vec3>,
     /// Official `getPlayerLocation` in the player's scene; None without a world.
     pub player_pos: fn(&World, Entity) -> Option<Vec3>,
+    /// The bundle's hint group variable in the player's main world scene, 0 when the group lacks
+    /// it; None without a hint group or with the group not loaded there.
+    pub hint_group_var: fn(&World, Entity, u32, &str) -> Option<i64>,
 }
 
 impl Default for GroupBundleReads {
@@ -68,6 +81,7 @@ impl Default for GroupBundleReads {
             is_relogin: |_, _| false,
             hint_pos: |_, _| None,
             player_pos: |_, _| None,
+            hint_group_var: |_, _, _, _| None,
         }
     }
 }
@@ -141,6 +155,19 @@ pub(crate) fn show_mark(world: &mut World, player: Entity, bundle_id: u32, shown
         shown,
     };
     request(world, show);
+}
+
+pub(crate) fn activate(world: &mut World, player: Entity, bundle_id: u32, activated: bool) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    let activate = ActivateGroupBundle {
+        uid,
+        bundle_id,
+        activated,
+    };
+    request(world, activate);
 }
 
 #[cfg(test)]

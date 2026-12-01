@@ -218,6 +218,7 @@ fn build(r: &mut Registrar) {
     r.on_request(gear::on_finish_play_picture);
     r.on_request(lantern_rite::on_do_fireworks_reform);
     r.on_request(lantern_rite::on_update_bundle_mark);
+    r.on_intent(graven_innocence::mark_photo_stage);
     r.on_intent(lantern_rite::mark_opened_stage);
     r.on_request(salesman::on_take_reward);
     r.on_request(spice::on_finish_make_spice);

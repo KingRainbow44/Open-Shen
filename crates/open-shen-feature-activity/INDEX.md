@@ -301,17 +301,18 @@ activity records, open and per-activity conds, activity watchers and score rewar
   reduced): the four stage open execs (a camp stage or race level registers its bundle), the
   world owner's won camp challenges finishing a level (its `GRAVEN_INNOCENCE_CAMP_FINISH_LEVEL`
   watchers) and opening the next, `finish_photo` (`GravenInnocencePhotoFinishReq`: kept photo
-  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
-  Photo tracking marks, race scores, carve edits and coins are not built.
+  objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), the photo tracking marks
+  (`MarkPhotoStage` after a stage opens, after each photo and from `invalid_photo_bundle`;
+  `RefreshPhotoGroups` when no bundle is left to mark), and the detail. Race scores, carve edits
+  and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
   and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `BundleTold`
-  (the notify the seam sends once a register succeeds), `GroupBundleReads` (069's held and
-  finished answers, and the relogin read), the kinds' `register` and `register_telling`, which
-  skip a bundle held or finished under the activity, and `unregister`.
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login),
-  `ShowGroupBundleMark` (069's `set_mark_shown`), `GroupBundleReads` (069's held and finished
-  answers, the relogin read, the hint group and player positions), the kinds' `register`, which
-  skips a bundle held or finished under the activity, `unregister` and `show_mark`.
+  (the notify the seam sends once a register succeeds), `ShowGroupBundleMark` (069's
+  `set_mark_shown`), `ActivateGroupBundle` (069's `activate` and `deactivate`),
+  `GroupBundleReads` (069's held and finished answers, the relogin read, the hint group and
+  player positions, the hint group's variable), the kinds' `register` and `register_telling`,
+  which skip a bundle held or finished under the activity, `unregister`, `show_mark` and
+  `activate`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),

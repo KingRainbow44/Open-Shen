@@ -38,23 +38,23 @@ use open_shen_resources::{
     GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow,
     GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
     GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
-    GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow, GroupLinksBundleRow,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
-    IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
-    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
-    IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
-    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
-    QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
-    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
-    SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow,
-    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabLoopRewardRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
-    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GravenInnocenceRow, GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow,
+    IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow,
+    IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType,
+    IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
+    ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow,
+    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, MusicGameBasicRow,
+    MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
+    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QualityType,
+    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
+    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
+    SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -77,8 +77,10 @@ use crate::event::{
     IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
 use crate::expedition_path::SendExpeditionAssist;
+use crate::graven_innocence::RefreshPhotoGroups;
 use crate::group_bundle::{
-    GroupBundleReads, RegisterGroupBundle, ShowGroupBundleMark, UnregisterGroupBundle,
+    ActivateGroupBundle, GroupBundleReads, RegisterGroupBundle, ShowGroupBundleMark,
+    UnregisterGroupBundle,
 };
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
@@ -291,6 +293,8 @@ pub(crate) const GRAVEN_RACE_BUNDLE: u32 = 20_150_121;
 pub(crate) const GRAVEN_CAMP_WATCHERS: [u32; 2] = [12_015_101, 12_015_102];
 /// `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` over objects 22 and 23, to 2.
 pub(crate) const GRAVEN_PHOTO_WATCHER: u32 = 12_015_401;
+/// Photo stage 1's bundles: object 22 in the first, 23 and 24 in the second.
+pub(crate) const GRAVEN_PHOTO_BUNDLES: [u32; 2] = [20_150_128, 20_150_139];
 pub(crate) const FLEUR_FAIR_DUNGEON: DungeonId = DungeonId(5310);
 /// Section 3's, a made-up `DUNGEON_FLEUR_FAIR` dungeon.
 pub(crate) const FLEUR_FAIR_LATE_DUNGEON: DungeonId = DungeonId(5320);
@@ -1877,6 +1881,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
         graven_race_levels: Table::from_rows("races", vec![graven_race()]).unwrap(),
         graven_photo_stages: Table::from_rows("photos", vec![graven_photo()]).unwrap(),
         graven_carve_stages: Table::from_rows("carves", vec![graven_carve()]).unwrap(),
+        graven_overalls: Table::from_rows("graven", vec![graven_overall()]).unwrap(),
+        graven_photo_objects: graven_photo_objects(),
         treasure_map: treasure_map_tables(),
         winter_camp: winter_camp_tables(),
         hide_and_seek: hide_and_seek_tables(),
@@ -2623,6 +2629,26 @@ fn graven_photo() -> GravenInnocencePhotoStageRow {
         object_limit_num: 2,
         open_day: 1,
     }
+}
+
+fn graven_overall() -> GravenInnocenceRow {
+    GravenInnocenceRow {
+        activity_id: GRAVEN,
+        photo_succ_reminder_id: 600_140,
+        photo_fail_reminder_id: 600_141,
+        photo_group_var_name: "Act_GI_Photo_MonsterClear".into(),
+    }
+}
+
+fn graven_photo_objects() -> Table<GravenInnocencePhotoObjectRow> {
+    let [first, second] = GRAVEN_PHOTO_BUNDLES;
+    let object = |id, group_bundle_id| GravenInnocencePhotoObjectRow {
+        id,
+        group_bundle_id,
+    };
+    let rows = vec![object(22, first), object(23, second), object(24, second)];
+
+    Table::from_rows("photo objects", rows).unwrap()
 }
 
 fn graven_photo_watcher() -> ActivityWatcherRow {
@@ -3725,6 +3751,8 @@ pub(crate) struct Caught {
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
     pub bundle_marks: Vec<ShowGroupBundleMark>,
+    pub bundle_activations: Vec<ActivateGroupBundle>,
+    pub photo_refreshes: Vec<RefreshPhotoGroups>,
     pub mails: Vec<SendMail>,
     pub friend_briefs: Vec<FetchFriendBriefs>,
     pub expedition_assists: Vec<SendExpeditionAssist>,
@@ -3738,6 +3766,8 @@ pub(crate) struct Caught {
     pub relogin: bool,
     pub hint_places: BTreeMap<u32, Vec3>,
     pub player_pos: Option<Vec3>,
+    /// Each bundle's hint group variable; a bundle missing here has its group unloaded.
+    pub hint_vars: BTreeMap<u32, i64>,
     /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
     pub finished_plays: BTreeSet<u32>,
     pub finished_searches: BTreeSet<(u32, u32)>,
@@ -3756,6 +3786,10 @@ fn group_bundle_reads() -> GroupBundleReads {
             places.get(&bundle_id).copied()
         },
         player_pos: |world, _| world.resource::<Caught>().player_pos,
+        hint_group_var: |world, _, bundle_id, _| {
+            let vars = &world.resource::<Caught>().hint_vars;
+            vars.get(&bundle_id).copied()
+        },
     }
 }
 
@@ -3859,6 +3893,15 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: ShowGroupBundleMark| {
             world.resource_mut::<Caught>().bundle_marks.push(intent)
+        });
+        r.on_intent(|world, intent: ActivateGroupBundle| {
+            world
+                .resource_mut::<Caught>()
+                .bundle_activations
+                .push(intent)
+        });
+        r.on_intent(|world, intent: RefreshPhotoGroups| {
+            world.resource_mut::<Caught>().photo_refreshes.push(intent)
         });
     },
 };
