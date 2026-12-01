@@ -88,6 +88,7 @@ mod rand_task;
 pub(crate) mod rename_audit;
 #[cfg(feature = "feature-reunion")]
 mod reunion;
+mod reunion_brief;
 mod revive;
 #[cfg(feature = "feature-activity")]
 mod roguelike;
@@ -153,6 +154,7 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    reunion_brief::register(r);
     weather_lock::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
         climate::register(r);
