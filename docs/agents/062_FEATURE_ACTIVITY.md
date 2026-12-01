@@ -6100,12 +6100,12 @@ them without code of its own; Aster's rows are the 3.4 ones.
 // ability_group.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbilityGroupChange { Attach, Detach }
-/// Official `initAbilityGroup` or `clearAbilityGroup`: the seam calls 044's avatar filter.
+/// The seam runs it through world-ability's avatar filter (official `addAvatarFilterAbilityGroup`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeActivityAbilityGroups {
     pub uid: Uid,
     pub change: AbilityGroupChange,
-    /// The rows' avatar and group, in `index` order.
+    /// The activity's rows naming both, in `index` order.
     pub groups: Vec<(AvatarId, String)>,
 }
 impl Intent for ChangeActivityAbilityGroups {}
