@@ -477,7 +477,7 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
-// `ActivityRecordBin.detail` of a coin collect; official `CoinCollectScheduleBin` without its bests.
+// `ActivityRecordBin.detail` of a coin collect: official `CoinCollectScheduleBin` but its bests.
 message CoinCollectDetailBin {
   // Ascending level id; a level neither opened nor chosen for is absent.
   repeated CoinCollectLevelBin levels = 1;
