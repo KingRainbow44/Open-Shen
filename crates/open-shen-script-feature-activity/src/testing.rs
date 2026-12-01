@@ -23,16 +23,17 @@ use open_shen_resources::{
     EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
     EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
     ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionChallengeRow,
-    ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusRow,
-    FungusTables, GadgetRow, GadgetTables, GalleryRow, GroupLinksBundleRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    ItemTables, LuminanceStageRow, MaterialRow, MonsterRow, MonsterTables, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivityType, NpcTables, PlayerExhibitionRow,
-    QuestTables, ResourcePack, RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow,
-    SlabConditionType, SlabOneoffDungeonRow, SlabTables, Table as ResourceTable,
-    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
-    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WeaponRow, WeaponTables,
-    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    ExplorationTables, FindHilichurlLevelRow, FindHilichurlRow, FleurFairDungeonRow, FungusBaseRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, GadgetRow, GadgetTables, GalleryRow,
+    GroupLinksBundleRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
+    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, ItemTables, LuminanceStageRow,
+    MaterialRow, MonsterRow, MonsterTables, NewActivityActionType, NewActivityCondType,
+    NewActivityRow, NewActivityType, NpcTables, PlayerExhibitionRow, QuestTables, ResourcePack,
+    RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
+    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow,
+    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName,
+    VintagePresentRow, WeaponRow, WeaponTables, WinterCampBattleRow, WinterCampDropGroup,
+    WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -371,6 +372,17 @@ fn activities() -> ActivityTables {
         config_id: 10_001_026,
         ..FungusRow::default()
     };
+    let fungus_base = FungusBaseRow {
+        activity_id: FUNGUS,
+        fungus_fighter_team_num: 4,
+        ..FungusBaseRow::default()
+    };
+    let training = FungusTrainingDungeonRow {
+        dungeon_id: FUNGUS_TRAINING_DUNGEON,
+        point_config_id_list: vec![2001, 2002],
+        backup_fungus_num: 1,
+        ..FungusTrainingDungeonRow::default()
+    };
     let hilichurl = FindHilichurlRow {
         activity_id: HILICHURL,
         level_ids: vec![1, 2],
@@ -405,6 +417,8 @@ fn activities() -> ActivityTables {
         crystal_link: crystal_link_tables(),
         fungus: FungusTables {
             fungus: ResourceTable::from_rows("fungus", vec![fungus]).unwrap(),
+            bases: ResourceTable::from_rows("bases", vec![fungus_base]).unwrap(),
+            training_dungeons: ResourceTable::from_rows("trainings", vec![training]).unwrap(),
             ..FungusTables::default()
         },
         conds: ResourceTable::from_rows("conds", conds).unwrap(),
