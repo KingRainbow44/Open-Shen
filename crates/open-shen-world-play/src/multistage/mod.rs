@@ -113,7 +113,7 @@ pub fn init(
 }
 
 /// `init` with the param table's number lists by key, which only chess reads.
-// Official's own argument list, the param table split in two.
+// The Lua param table, split into numbers and number lists.
 #[allow(clippy::too_many_arguments)]
 pub fn init_with_lists(
     world: &mut World,
