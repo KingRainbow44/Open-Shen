@@ -19,6 +19,7 @@ use tracing::debug;
 use crate::info::{send_coin_info, send_info};
 use crate::proto::{RoguelikeCellBin, RoguelikeChallengeCountBin, RoguelikeStageBin};
 use crate::record::write_detail;
+use crate::roguelike_card::{is_mist_clear, refresh_cost, resource_bonus};
 use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, roguelike_detail};
 
 const NONE: u32 = RogueCellState::NONE.0 as u32;
@@ -247,7 +248,7 @@ pub fn challenge_event(
 }
 
 /// Official `internalChangeCellState`'s event; the elite overload's pool is the started one.
-fn state_event(
+pub(crate) fn state_event(
     cell: &RoguelikeCellBin,
     group_id: u32,
     state: u32,
@@ -459,6 +460,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
     let Some(stage_row) = tables.stages.get(stage.stage_id) else {
         return;
     };
+    let bonus = resource_bonus(tables, stage);
     let token = tables.token(stage.stage_id, stage.cur_level, difficulty);
     let (coin_a, coin_b, coin_c) = token.map_or((0, 0, 0), |token| {
         let mut rng = world.resource_mut::<WorldRng>();
@@ -467,7 +469,7 @@ pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32) {
             [low, high] => rng.range(low..=high.max(low)),
             _ => 0,
         };
-        let coin_a = roll(&token.coin_a_num);
+        let coin_a = (roll(&token.coin_a_num) as f32 * (bonus + 1.0)) as u32;
         (coin_a, roll(&token.coin_b_num), roll(&token.coin_c_num))
     });
 
@@ -521,6 +523,8 @@ pub fn enter_notify(
         let row = tables.cell(stage.dungeon_id, cell.cell_id)?;
         Some((cell.cell_id, cell_info(stage.dungeon_id, row.id, cell)))
     };
+    let (refresh_cost_item_id, refresh_cost_item_count) =
+        refresh_cost(tables, stage).unwrap_or_default();
     let rune = |rune: &crate::proto::RoguelikeRuneCountBin| RoguelikeRuneRecord {
         rune_id: rune.rune_id,
         left_count: rune.left_count,
@@ -540,6 +544,10 @@ pub fn enter_notify(
         stage_id: stage.stage_id,
         revise_monster_level,
         rune_record_list: stage.runes.iter().map(rune).collect(),
+        is_mist_clear: is_mist_clear(tables, stage),
+        refresh_cost_item_id,
+        refresh_cost_item_count,
+        bonus_resource_prop: resource_bonus(tables, stage),
         ..EnterRoguelikeDungeonNotify::default()
     })
 }
@@ -628,7 +636,7 @@ fn cell_info(dungeon_id: u32, cell_config_id: u32, cell: &RoguelikeCellBin) -> R
 }
 
 /// Official `findCellConfigByGroupId`, kept to the running level's dungeon.
-fn room_of_group<'a>(
+pub(crate) fn room_of_group<'a>(
     tables: &'a RoguelikeTables,
     stage: &RoguelikeStageBin,
     group_id: u32,
@@ -638,12 +646,14 @@ fn room_of_group<'a>(
 }
 
 /// Official `is_valid_`: a stage in combat that is not between two levels.
-fn running_level(stages: &[RoguelikeStageBin]) -> Option<&RoguelikeStageBin> {
+pub(crate) fn running_level(stages: &[RoguelikeStageBin]) -> Option<&RoguelikeStageBin> {
     let mut running = stages.iter();
     running.find(|bin| bin.is_in_combat && !bin.is_entering_next_level)
 }
 
-fn running_level_mut(stages: &mut [RoguelikeStageBin]) -> Option<&mut RoguelikeStageBin> {
+pub(crate) fn running_level_mut(
+    stages: &mut [RoguelikeStageBin],
+) -> Option<&mut RoguelikeStageBin> {
     let mut running = stages.iter_mut();
     running.find(|bin| bin.is_in_combat && !bin.is_entering_next_level)
 }
@@ -702,6 +712,7 @@ mod tests {
             level,
             dungeon_id,
             weight: 100,
+            ..RoguelikeDungeonWeightRow::default()
         };
         let cell = |cell_id, adjacency: &[u32], special_type, weight_id| RogueDungeonCellRow {
             id: cell_id + 100,

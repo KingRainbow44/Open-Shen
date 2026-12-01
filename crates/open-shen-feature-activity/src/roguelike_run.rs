@@ -18,6 +18,7 @@ use crate::proto::{
     RoguelikeChallengeCountBin, RoguelikeDetailBin, RoguelikeRuneCountBin, RoguelikeStageBin,
 };
 use crate::record::{Activities, read_detail, write_detail};
+use crate::roguelike_card::{clear_level, rune_free_percent};
 use crate::roguelike_cell::{clear_when_temp_leave, construct};
 
 /// Official `RogueDungeonContext` with the run's picks, kept on the level's dungeon scene.
@@ -280,6 +281,9 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
         stage.backstage_guids = run.backstage.iter().map(|guid| guid.0).collect();
         stage.runes = runes;
     }
+    if stage.is_entering_next_level {
+        clear_level(&data.activity().roguelike, stage);
+    }
     stage.cur_level = run.level;
     stage.is_entering_next_level = false;
     stage.has_temp_leaved = false;
@@ -431,6 +435,17 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.explored_cells.clear();
     stage.cur_cell_id = 0;
     stage.finished_challenges.clear();
+    stage.selected_cards.clear();
+    stage.curses.clear();
+    stage.offered_cards.clear();
+    stage.offered_depot_id = 0;
+    stage.is_offer_refreshable = false;
+    stage.card_cell_id = 0;
+    stage.refresh_count = 0;
+    stage.drawn_cells.clear();
+    stage.draws_without_ssr = 0;
+    stage.free_refreshes = 0;
+    stage.noheal_guids.clear();
 }
 
 /// Official `updateUnlockRuneVec`: ascending, each once.
@@ -503,12 +518,16 @@ pub fn trigger_rune(world: &mut World, player: Entity, rune_id: u32) -> Result<u
     let (activity, mut detail) = roguelike_detail(world, player).ok_or(Retcode::FAIL)?;
     let stage = detail.stages.iter_mut().find(|bin| bin.is_in_combat);
     let stage = stage.ok_or(Retcode::FAIL)?;
+    let data = world.resource::<GameData>().0.clone();
+    let free_percent = rune_free_percent(&data.activity().roguelike, stage);
     let rune = stage.runes.iter_mut().find(|rune| rune.rune_id == rune_id);
     let rune = rune.ok_or(Retcode::FAIL)?;
     if rune.left_count == 0 {
         return Err(Retcode::ROGUELIKE_RUNE_COUNT_NOT_ENOUGH);
     }
-    rune.left_count -= 1;
+    if !world.resource_mut::<WorldRng>().chance(free_percent, 100) {
+        rune.left_count -= 1;
+    }
 
     let left = rune.left_count;
     write_detail(world, player, activity, &detail);
@@ -600,6 +619,7 @@ mod tests {
             level,
             dungeon_id,
             weight: 100,
+            ..RoguelikeDungeonWeightRow::default()
         };
         let weights = vec![
             weight(1, 1, 1, 3017),

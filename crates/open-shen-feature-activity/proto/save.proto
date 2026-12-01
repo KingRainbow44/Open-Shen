@@ -636,6 +636,23 @@ message RoguelikeStageBin {
   uint32 cur_cell_id = 20;
   // Official `finish_challenge_num_map`, by ascending difficulty.
   repeated RoguelikeChallengeCountBin finished_challenges = 21;
+  // Official `RoguelikeMiscMgr`'s run state: each picked card and caught curse with its count.
+  map<uint32, uint32> selected_cards = 22;
+  map<uint32, uint32> curses = 23;
+  // Official `optional_card_vec_`: the cards on offer, their depot and the room that drew them.
+  repeated uint32 offered_cards = 24;
+  uint32 offered_depot_id = 25;
+  bool is_offer_refreshable = 26;
+  uint32 card_cell_id = 27;
+  uint32 refresh_count = 28;
+  // Official `gacha_cell_set_`: the level's rooms that drew cards.
+  repeated uint32 drawn_cells = 29;
+  // Official `cur_rand_count_`: cards drawn since the last SSR one.
+  uint32 draws_without_ssr = 30;
+  // Official `use_refresh_free_count_` of the level.
+  uint32 free_refreshes = 31;
+  // Official `noheal_guid_set_`, as the source avatars' guids.
+  repeated uint64 noheal_guids = 32;
 }
 
 // Official `RogueCell`: one room of the running level.

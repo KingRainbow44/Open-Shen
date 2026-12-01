@@ -40,8 +40,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin` and
   `RogueDiaryProgressBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs,
-  `RoguelikeRuneCountBin` rune counts, `RoguelikeCellBin` rooms and `RoguelikeChallengeCountBin`
-  won challenges, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  `RoguelikeRuneCountBin` rune counts, `RoguelikeCellBin` rooms, `RoguelikeChallengeCountBin`
+  won challenges and the run's picked cards, curses, open card offer and no-heal marks, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
@@ -464,11 +464,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
   rune counts), and `take_first_pass_reward`.
+- `src/roguelike_card.rs`: Official `RoguelikeMiscMgr`'s cards and curses: `draw_cards`
+  (`doRoguelikeDungeonCardByLua`, the room's depot, the SSR guarantee), `refresh_cards` (coin A
+  cost, free refreshes), `select_card` and `give_up_cards` (`CardRoomDone`: the room's `FINISH`),
+  `trigger_curse`, `entered_level`, the effect sums (`RoguelikeValues` for the caller's server
+  global values) and the level clear.
 - `src/roguelike_cell.rs`: Official `RogueLikeDungeonRuntimeMgr`'s rooms: `construct` (each
   level's room kinds and monster pools), the construct and state change events
   (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
-  `boss_prev_cells_finished`, the coins of a won room challenge, `switch_avatar` in a spring room
-  and `enter_notify`.
+  `boss_prev_cells_finished`, the coins of a won room challenge (raised by the run's resource
+  bonus), `switch_avatar` in a spring room and `enter_notify`.
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
   `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
   the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`

@@ -44,7 +44,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
 const MAX_EQUIPPED_RUNES: usize = 3;
 
 /// Official `ITEM_VIRTUAL_ROGUELIKE_COIN_A` to `_C`; B pays the shikigami, C is capped per stage.
-const COIN_A: u32 = 132;
+pub(crate) const COIN_A: u32 = 132;
 const COIN_B: u32 = 133;
 const COIN_C: u32 = 134;
 
