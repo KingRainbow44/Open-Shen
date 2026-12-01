@@ -443,7 +443,9 @@ type KindHook = fn(&mut World, Entity, ActivityId);
 /// Official `onLogin` of each opening record but `except`'s: its ability groups, then the kind's.
 fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
     for (activity, kind) in opening_kinds(world, player, except) {
-        ability_group::attach(world, player, activity);
+        if !(kind.content_closed)(world, player, activity) {
+            ability_group::attach(world, player, activity);
+        }
         (kind.on_login)(world, player, activity);
     }
 }

@@ -34,6 +34,7 @@ use crate::{send_to, vintage};
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_settle,
     on_login,
+    content_closed,
     on_general_reward_taken,
     on_watcher_reward_taken,
     cond,
@@ -378,6 +379,11 @@ fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
             add_phase_watchers(world, player, activity, phase);
         }
     }
+}
+
+fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
+    let detail = read_detail::<AsterDetailBin>(world, player, activity);
+    detail.is_some_and(|detail| detail.is_content_closed)
 }
 
 /// An unstarted stage starts or waits again; a little phase a catch-up opened takes its first.
@@ -959,13 +965,14 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 mod tests {
     use open_shen_player_core::item::{Cost, ObtainedItem};
     use open_shen_resources::{
-        AsterLittleRow, AsterMidDifficultyRow, AsterMidGroupsRow, AsterMidRow, AsterMissionRow,
-        AsterPreviewRow, AsterStageRow, AsterTables, ConstValueRow, ConstValues, NewActivityRow,
-        ResourcePack, Table,
+        ActivityAbilityGroupRow, AsterLittleRow, AsterMidDifficultyRow, AsterMidGroupsRow,
+        AsterMidRow, AsterMissionRow, AsterPreviewRow, AsterStageRow, AsterTables, ConstValueRow,
+        ConstValues, NewActivityRow, ResourcePack, Table,
     };
-    use open_shen_types::{ItemCount, TalkId, UnixMillis};
+    use open_shen_types::{AvatarId, ItemCount, TalkId, UnixMillis};
 
     use super::*;
+    use crate::ability_group::AbilityGroupChange;
     use crate::info::activity_info;
     use crate::testing::*;
 
@@ -1027,6 +1034,14 @@ mod tests {
             watchers.push(watcher_row(id, "", false));
         }
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
+        let mut ability_groups: Vec<_> = tables.ability_groups.iter().cloned().collect();
+        ability_groups.push(ActivityAbilityGroupRow {
+            index: 10,
+            activity_id: ASTER,
+            avatar_id: AvatarId(10_000_031),
+            ability_group: "ActivityAbility_Aster_SpecialAvatarDamageUp_60".to_owned(),
+        });
+        tables.ability_groups = Table::from_rows("ability groups", ability_groups).unwrap();
         tables.aster = AsterTables {
             littles: Table::from_rows(
                 "littles",
@@ -1337,6 +1352,18 @@ mod tests {
         assert!(detail.is_content_closed);
         assert!(!detail.aster_large.unwrap().is_open);
         assert!(!is_mid_open(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_login_after_the_content_closed_adds_no_ability_groups() {
+        let mut harness = Harness::open_in(ASTER, pack());
+
+        exec(&mut harness, AsterExec::CloseContent);
+        harness.relog();
+
+        let caught = harness.caught().ability_groups.iter();
+        let changes: Vec<_> = caught.map(|intent| intent.change).collect();
+        assert_eq!(changes, [AbilityGroupChange::Attach]);
     }
 
     #[test]

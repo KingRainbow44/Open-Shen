@@ -27,6 +27,8 @@ pub struct ActivityKind {
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Official `onLogin` of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `is_content_closed_` of the kind's detail; a login then adds no ability groups.
+    pub content_closed: fn(&World, Entity, ActivityId) -> bool,
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     /// Official `updateAllConds` after a quest, quest var, bundle or reward change, conds first.
@@ -62,6 +64,7 @@ impl ActivityKind {
             on_start: |_, _, _| {},
             on_settle: |_, _, _| {},
             on_login: |_, _, _| {},
+            content_closed: |_, _, _| false,
             on_daily_refresh: |_, _, _| {},
             on_conds_rechecked: |_, _, _| {},
             on_group_bundle_finished: |_, _, _, _| {},
