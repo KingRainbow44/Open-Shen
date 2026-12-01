@@ -37,6 +37,7 @@ seek, Irodori chess and mechanicus kinds.
   settle's `SettleDetail::BounceConjuring` (`BounceConjuringSettle`).
 - `src/gallery/buoyant_combat.rs`: Official `BuoyantCombatGallery`: `BuoyantCombat` (the row's
   revise levels and score multiples, the level the start set, kills and score), `set_level`, the
+  start setting the control group's revise level to the level's (official `setReviseLevel`), the
   kill score keys, `buoyant_combat_info`, the stop on an avatar death and the settle's
   `SettleDetail::BuoyantCombat` on any stop.
 - `src/gallery/char_amusement.rs`: Official `CharAmusementCommonGallery` on every 7.2

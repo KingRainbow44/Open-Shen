@@ -8,6 +8,8 @@ use open_shen_proto::game::{
     scene_gallery_info,
 };
 use open_shen_types::{MonsterId, Retcode, Uid};
+use open_shen_world_group::find_or_load_group;
+use open_shen_world_group::records::GroupRecords;
 
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
 use crate::gallery::{Gallery, SettleDetail, StopReason, mark_info, recipients, stop};
@@ -157,10 +159,25 @@ fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// Official also sets the control group's revise level, which world-group cannot change live.
+/// Official also sets the control group's revise level; its monsters created after take it.
 fn on_start(world: &mut World, gallery: Entity) {
-    if let Some(mut combat) = world.get_mut::<BuoyantCombat>(gallery) {
-        combat.clear();
+    let Some(mut combat) = world.get_mut::<BuoyantCombat>(gallery) else {
+        return;
+    };
+    combat.clear();
+    let revise_level = combat.level_param().revise_level;
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return;
+    };
+    let (scene, control_group) = (held.scene, held.control_group);
+    if control_group.0 == 0 {
+        return;
+    }
+
+    let group = find_or_load_group(world, scene, control_group);
+    let records = group.and_then(|group| world.get_mut::<GroupRecords>(group));
+    if let Some(mut records) = records {
+        records.revise_level = revise_level;
     }
 }
 
@@ -320,6 +337,20 @@ mod tests {
             (detail.kill_target_count, detail.gallery_id),
             (1, BUOYANT_COMBAT.0)
         );
+    }
+
+    #[test]
+    fn a_start_sets_the_control_groups_revise_level_to_its_levels() {
+        let mut harness = Harness::new();
+        let group = harness.load_control_group();
+        let scene = harness.scene();
+        let gallery = prepare_for(&mut harness.world, scene, BUOYANT_COMBAT, vec![OWNER]);
+        set_level(&mut harness.world, gallery.unwrap(), 1).unwrap();
+
+        start_for(&mut harness.world, scene, BUOYANT_COMBAT, vec![OWNER]).unwrap();
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.revise_level, 64);
     }
 
     #[test]

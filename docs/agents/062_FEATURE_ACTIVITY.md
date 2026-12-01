@@ -5249,8 +5249,9 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   `BuoyantCombatSettleNotify` when its checks pass. A new best whose score level (the level row's
   leading `watcherScore` entries reached) rises raises `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`
   with the old and new levels. A start refused after the prepare takes the prepared gallery away
-  again. Not built: the control group's revise level (world-group cannot change it on a loaded
-  group).
+  again. The start sets the control group's revise level to the level's first param (official
+  `Group::setReviseLevel` on the loaded group); world-group's monster level reads it at each
+  creation, so the monsters created after the start take it.
 - Electrohercules battle: the seam's difficulty pick also writes the level into the prepared
   gallery; only a Lua success settles, its time rounded up to the second. The owner's activity
   reports the finish level watcher, keeps each level's fastest finish and sends
