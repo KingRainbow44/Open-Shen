@@ -11,8 +11,8 @@ use open_shen_proto::game::{
     RogueDiaryRepairInfoNotify, RogueDiaryRoomInfo, RogueDiaryTiredAvatarNotify,
 };
 use open_shen_resources::{
-    NewActivityType, ResourcePack, RogueDiaryBuffType, RogueDiaryResourceType, RogueDiaryStageRow,
-    RogueDiaryTiredType, WatcherTriggerType,
+    NewActivityType, ResourcePack, RogueDiaryBuffType, RogueDiaryResourceType, RogueDiaryRoomPools,
+    RogueDiaryStageRow, RogueDiaryTiredType, WatcherTriggerType,
 };
 use open_shen_types::{AvatarId, Retcode};
 use tracing::debug;
@@ -161,13 +161,17 @@ pub fn on_dungeon_loaded(world: &mut World, player: Entity) -> Result<(), Retcod
         group_vec: dungeon.group_list.clone(),
         ..RogueDiaryRuntime::default()
     };
-    if progress.cur_round == 0 {
-        step(&data, &mut diary.detail, &mut runtime);
+    let is_new_record = if progress.cur_round == 0 {
+        step(&data, &mut diary.detail, &mut runtime)
     } else {
         resume_room(&data, progress, &mut runtime);
-    }
+        false
+    };
     diary.save(world, player);
     world.entity_mut(player).insert(runtime);
+    if is_new_record {
+        send_info(world, player, diary.activity);
+    }
     send_dungeon_info(world, player);
 
     Ok(())
@@ -268,6 +272,7 @@ pub fn finish_room(
         let reached = (place.stage_id, place.difficulty, round);
         let kind = WatcherTriggerType::FinishRogueDiaryStageRound;
         diary.save(world, player);
+        world.entity_mut(player).insert(runtime.clone());
         watcher::report_with(world, player, kind, &reached, round_step);
         diary = Diary::open(world, player)?;
     }
@@ -277,7 +282,9 @@ pub fn finish_room(
 
     diary.save(world, player);
     world.entity_mut(player).insert(runtime);
-    send_dungeon_info(world, player);
+    if !is_stage_end {
+        send_dungeon_info(world, player);
+    }
     Ok(())
 }
 
@@ -298,10 +305,12 @@ pub fn repair_info(world: &mut World, player: Entity) -> Result<(), Retcode> {
         .get(progress.stage_id);
     let stage = stage.ok_or(Retcode::FAIL)?;
 
-    if progress.optional_cards.is_empty() {
-        progress.rooms = draw_rooms(world, &data, progress.dungeon_id, progress.cur_round);
+    if !progress.is_repair_drawn {
+        let (dungeon_id, round_index) = Place::of(&data, progress, &runtime).next_round();
+        progress.rooms = draw_rooms(world, &data, dungeon_id, round_index);
         let tired = tire_team(world, stage, progress);
         progress.optional_cards = draw_cards(world, &data, stage, &progress.chosen_cards);
+        progress.is_repair_drawn = true;
         crate::send_to(world, player, tired);
     } else {
         let tired = tired_info(stage, progress);
@@ -410,12 +419,14 @@ pub fn finish_repair(
     progress.onstage = onstage;
     progress.optional_tired.clear();
     let place = Place::of(&data, progress, &runtime);
-    if !place.is_dungeon_final_room() && place.is_round_final_room() {
-        step(&data, &mut diary.detail, &mut runtime);
-    }
+    let steps = !place.is_dungeon_final_room() && place.is_round_final_room();
+    let is_new_record = steps && step(&data, &mut diary.detail, &mut runtime);
 
     diary.save(world, player);
     world.entity_mut(player).insert(runtime);
+    if is_new_record {
+        send_info(world, player, diary.activity);
+    }
     send_dungeon_info(world, player);
     Ok(())
 }
@@ -529,6 +540,20 @@ impl<'a> Place<'a> {
         dungeons.last() == Some(&self.dungeon_id) && self.is_dungeon_final_room()
     }
 
+    /// Official `randNextRoundRoomInfo`'s dungeon and 0-based round: the next dungeon's first.
+    fn next_round(&self) -> (u32, u32) {
+        if !self.is_dungeon_final_room() || self.is_stage_final_room() {
+            return (self.dungeon_id, self.round);
+        }
+        let dungeons = self
+            .stage()
+            .map_or(&[][..], |stage| stage.dungeons(self.difficulty));
+        let at = dungeons.iter().position(|&id| id == self.dungeon_id);
+        let next = at.and_then(|at| dungeons.get(at + 1));
+
+        (next.copied().unwrap_or(0), 0)
+    }
+
     /// Official `cur_round_ + getCurRoundCountCorrection`.
     fn corrected_round(&self) -> u32 {
         let tables = &self.data.activity().rogue_diary;
@@ -540,23 +565,28 @@ impl<'a> Place<'a> {
     }
 }
 
-/// Official `updateRoundRoomByStep`; a new round reopens its fight and updates the record.
-fn step(data: &ResourcePack, detail: &mut RogueDiaryDetailBin, runtime: &mut RogueDiaryRuntime) {
+/// Official `updateRoundRoomByStep`; a new round reopens its fight, true when its record changed.
+fn step(
+    data: &ResourcePack,
+    detail: &mut RogueDiaryDetailBin,
+    runtime: &mut RogueDiaryRuntime,
+) -> bool {
     let Some(progress) = detail.progress.as_mut() else {
-        return;
+        return false;
     };
     let place = Place::of(data, progress, runtime);
     if place.is_dungeon_final_room() || runtime.group_vec.is_empty() {
-        return;
+        return false;
     }
     let tables = &data.activity().rogue_diary;
     let next =
         tables.next_round_and_room(progress.dungeon_id, progress.cur_round, runtime.cur_room);
     let Some((round, room)) = next else {
-        return debug!(
+        debug!(
             "rogue diary dungeon {}: no room past this one",
             progress.dungeon_id
         );
+        return false;
     };
     let is_first_room = (progress.cur_round, runtime.cur_room) == (0, 0);
     let is_new_round = round == progress.cur_round + 1;
@@ -568,14 +598,15 @@ fn step(data: &ResourcePack, detail: &mut RogueDiaryDetailBin, runtime: &mut Rog
         runtime.group_index = (runtime.group_index + 1) % runtime.group_vec.len();
     }
     if !is_new_round {
-        return;
+        return false;
     }
     progress.is_round_fight_finished = false;
     progress.is_round_repair_finished = false;
+    progress.is_repair_drawn = false;
     let place = Place::of(data, progress, runtime);
     let (stage_id, difficulty) = (progress.stage_id, progress.difficulty);
     let (round, time) = (place.corrected_round(), progress.time);
-    update_record(detail, stage_id, difficulty, round, false, time);
+    update_record(detail, stage_id, difficulty, round, false, time)
 }
 
 /// Official `resumeCurRoomAndGroupIndex`: an unfinished round restarts at its first room.
@@ -1040,10 +1071,10 @@ fn draw_rooms(
     for (index, pools) in config.rooms.iter().enumerate() {
         let is_can_hard = hard.contains(&index);
         let pool = match is_can_hard {
-            true => &pools.hard_room_config_list,
-            false => &pools.normal_room_config_list,
+            true => pools.hard_room_config_list.clone(),
+            false => any_room_pool(pools),
         };
-        let Some(&room_config_id) = pick_one(world, pool) else {
+        let Some(&room_config_id) = pick_one(world, &pool) else {
             return Vec::new();
         };
         rooms.push(RogueDiaryRoomPairBin {
@@ -1053,6 +1084,13 @@ fn draw_rooms(
         });
     }
     rooms
+}
+
+/// Official's pool for a room not picked hard: its normal and hard rooms, sorted, each once.
+fn any_room_pool(pools: &RogueDiaryRoomPools) -> Vec<u32> {
+    let rooms = pools.normal_room_config_list.iter();
+    let rooms: BTreeSet<u32> = rooms.chain(&pools.hard_room_config_list).copied().collect();
+    rooms.into_iter().collect()
 }
 
 fn pick_one<'a>(world: &mut World, items: &'a [u32]) -> Option<&'a u32> {
@@ -1190,9 +1228,9 @@ fn count(value: u32) -> usize {
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        NewActivityRow, RogueDiaryCardPoolRow, RogueDiaryCardWeightRow, RogueDiaryDungeonRow,
-        RogueDiaryResourceRow, RogueDiaryRoomPools, RogueDiaryRoomRow, RogueDiaryRoundConfig,
-        RogueDiaryRoundRoomRow, Table, TypeName,
+        ActivityWatcherRow, NewActivityRow, RogueDiaryCardPoolRow, RogueDiaryCardWeightRow,
+        RogueDiaryDungeonRow, RogueDiaryResourceRow, RogueDiaryRoomRow, RogueDiaryRoundConfig,
+        RogueDiaryRoundRoomRow, Table, TriggerConfig, TypeName,
     };
 
     use super::*;
@@ -1201,10 +1239,16 @@ mod tests {
 
     const DIARY: u32 = 2013;
     const DUNGEON: u32 = 7601;
+    /// One round of round room 1003, whose rooms are never hard.
+    const NEXT_DUNGEON: u32 = 7602;
     const GROUPS: [u32; 2] = [246201001, 246201002];
     const TRIAL: u32 = 1003;
     const FORMAL: [u32; 2] = [10000002, 10000003];
     const SPARE: u32 = 10000004;
+    /// Finishing stage 1 on normal.
+    const STAGE_WATCHER: u32 = 1_201_301;
+    /// Reaching stage 1's round 1 on normal.
+    const ROUND_WATCHER: u32 = 1_201_302;
 
     fn card_pool(depot_id: u32) -> Vec<RogueDiaryCardPoolRow> {
         let card = |id, buff_id, buff_type| RogueDiaryCardPoolRow {
@@ -1246,13 +1290,36 @@ mod tests {
         activities.push(NewActivityRow {
             activity_id: DIARY,
             activity_type: TypeName::Known(NewActivityType::RogueDiary),
+            watchers: vec![STAGE_WATCHER, ROUND_WATCHER],
             ..NewActivityRow::default()
         });
         tables.activities = Table::from_rows("activities", activities).unwrap();
+        let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
+        watchers.push(diary_watcher(
+            STAGE_WATCHER,
+            WatcherTriggerType::FinishRogueDiaryStage,
+            &[1, 1],
+        ));
+        watchers.push(diary_watcher(
+            ROUND_WATCHER,
+            WatcherTriggerType::FinishRogueDiaryStageRound,
+            &[1, 1, 1],
+        ));
+        tables.watchers = Table::from_rows("watchers", watchers).unwrap();
+        let two_dungeons = RogueDiaryStageRow {
+            normal_dungeon_id_list: vec![DUNGEON, NEXT_DUNGEON],
+            ..stage(4, RogueDiaryTiredType::All)
+        };
+        let no_cards = RogueDiaryStageRow {
+            card_depot_id: 999,
+            ..stage(5, RogueDiaryTiredType::All)
+        };
         let stages = vec![
             stage(1, RogueDiaryTiredType::All),
             stage(2, RogueDiaryTiredType::Select),
             stage(3, RogueDiaryTiredType::Random),
+            two_dungeons,
+            no_cards,
         ];
         tables.roguelike.diary_stages = Table::from_rows("stages", stages).unwrap();
 
@@ -1264,6 +1331,11 @@ mod tests {
             dungeon_id: DUNGEON,
             group_list: GROUPS.to_vec(),
             round_list: vec![round(1001), round(1002)],
+        };
+        let next_dungeon = RogueDiaryDungeonRow {
+            dungeon_id: NEXT_DUNGEON,
+            group_list: GROUPS.to_vec(),
+            round_list: vec![round(1003)],
         };
         let pools = |normal: Vec<u32>, hard: Vec<u32>| RogueDiaryRoomPools {
             normal_room_config_list: normal,
@@ -1292,10 +1364,16 @@ mod tests {
             value: 200,
         };
         let diary = &mut tables.rogue_diary;
-        diary.dungeons = Table::from_rows("dungeons", vec![dungeon]).unwrap();
+        diary.dungeons = Table::from_rows("dungeons", vec![dungeon, next_dungeon]).unwrap();
+        let never_hard = RogueDiaryRoundRoomRow {
+            id: 1003,
+            hard_room_count: 0,
+            rooms: vec![pools(vec![], vec![33001]), pools(vec![33003], vec![33002])],
+        };
         let round_rooms = vec![
             round_room(1001, 33001, 33002),
             round_room(1002, 33003, 33004),
+            never_hard,
         ];
         diary.round_rooms = Table::from_rows("round rooms", round_rooms).unwrap();
         let rooms = vec![room(33001, false), room(33002, false), room(33003, false)];
@@ -1308,6 +1386,22 @@ mod tests {
         let mut pack = test_pack();
         pack.set_activity(tables);
         pack
+    }
+
+    fn diary_watcher(id: u32, trigger: WatcherTriggerType, values: &[u32]) -> ActivityWatcherRow {
+        let mut params: [Box<str>; 5] = Default::default();
+        for (slot, value) in params.iter_mut().zip(values) {
+            *slot = value.to_string().into();
+        }
+        ActivityWatcherRow {
+            id,
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(trigger),
+                params,
+            },
+            progress: 1,
+            ..ActivityWatcherRow::default()
+        }
     }
 
     fn started(stage_id: u32) -> Harness {
@@ -1363,6 +1457,23 @@ mod tests {
         start_room(&mut harness.world, player, is_hard)?;
         let group = current_group(harness);
         finish_room(&mut harness.world, player, group, false)
+    }
+
+    /// Through round 1 and its repair to round 2's last room, not yet fought.
+    fn to_the_last_room(harness: &mut Harness) {
+        let player = harness.player;
+        clear_room(harness, false).unwrap();
+        clear_room(harness, false).unwrap();
+        repair_info(&mut harness.world, player).unwrap();
+        let drawn = progress(harness).optional_cards;
+        let fresh = [member(SPARE, false)];
+        finish_repair(&mut harness.world, player, &drawn[..1], &fresh).unwrap();
+        clear_room(harness, true).unwrap();
+    }
+
+    fn room_ids(rooms: &[RogueDiaryRoomPairBin]) -> Vec<(u32, bool)> {
+        let room = |room: &RogueDiaryRoomPairBin| (room.room_config_id, room.is_can_hard);
+        rooms.iter().map(room).collect()
     }
 
     fn current_group(harness: &Harness) -> u32 {
@@ -1679,13 +1790,7 @@ mod tests {
     fn the_last_room_settles_the_stage_and_leaving_drops_the_progress() {
         let mut harness = running(1);
         let player = harness.player;
-        clear_room(&mut harness, false).unwrap();
-        clear_room(&mut harness, false).unwrap();
-        repair_info(&mut harness.world, player).unwrap();
-        let drawn = progress(&harness).optional_cards;
-        let fresh = [member(SPARE, false)];
-        finish_repair(&mut harness.world, player, &drawn[..1], &fresh).unwrap();
-        clear_room(&mut harness, true).unwrap();
+        to_the_last_room(&mut harness);
 
         clear_room(&mut harness, false).unwrap();
 
@@ -1752,6 +1857,110 @@ mod tests {
             reset_play(&mut harness.world, player, 1),
             Err(Retcode::FAIL)
         );
+    }
+
+    #[test]
+    fn a_room_left_normal_draws_from_its_normal_and_its_hard_pool() {
+        let mut harness = started(1);
+        let data = harness.world.resource::<GameData>().0.clone();
+
+        for _ in 0..8 {
+            let rooms = room_ids(&draw_rooms(&mut harness.world, &data, NEXT_DUNGEON, 0));
+            assert_eq!(rooms.len(), 2, "{rooms:?}");
+            assert_eq!(rooms[0], (33001, false));
+            assert!([(33002, false), (33003, false)].contains(&rooms[1]));
+        }
+    }
+
+    #[test]
+    fn a_repair_after_a_dungeons_last_room_draws_the_next_dungeons_first_round() {
+        let mut harness = running(4);
+        to_the_last_room(&mut harness);
+        let player = harness.player;
+        clear_room(&mut harness, false).unwrap();
+        assert!(
+            harness
+                .sent_of::<RogueDiaryDungeonSettleNotify>()
+                .is_empty()
+        );
+
+        repair_info(&mut harness.world, player).unwrap();
+
+        let rooms = room_ids(&progress(&harness).rooms);
+        assert_eq!(rooms.len(), 2, "{rooms:?}");
+        assert_eq!(rooms[0], (33001, false));
+    }
+
+    #[test]
+    fn asking_for_the_repair_again_without_a_card_pool_tires_no_one_twice() {
+        let mut harness = started(5);
+        let player = harness.player;
+        assert!(progress(&harness).optional_cards.is_empty());
+        enter_dungeon(&mut harness.world, player, &[], &team()).unwrap();
+        on_dungeon_loaded(&mut harness.world, player).unwrap();
+        clear_room(&mut harness, false).unwrap();
+        clear_room(&mut harness, false).unwrap();
+        repair_info(&mut harness.world, player).unwrap();
+        let tired = keys(&progress(&harness));
+        assert!(tired.contains(&(FORMAL[0], 1, false)));
+
+        repair_info(&mut harness.world, player).unwrap();
+
+        assert_eq!(keys(&progress(&harness)), tired);
+    }
+
+    #[test]
+    fn a_rounds_end_and_the_stages_settle_move_their_watchers() {
+        let mut harness = running(1);
+        clear_room(&mut harness, false).unwrap();
+        clear_room(&mut harness, false).unwrap();
+        harness.settle();
+        assert_eq!(harness.watcher_cur(ROUND_WATCHER), 1);
+        assert_eq!(harness.watcher_cur(STAGE_WATCHER), 0);
+        let mut harness = running(1);
+        to_the_last_room(&mut harness);
+
+        clear_room(&mut harness, false).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.watcher_cur(STAGE_WATCHER), 1);
+    }
+
+    #[test]
+    fn the_settle_sends_no_dungeon_info_after_it() {
+        let mut harness = running(1);
+        to_the_last_room(&mut harness);
+        harness.sent();
+
+        clear_room(&mut harness, false).unwrap();
+
+        assert!(harness.sent_of::<RogueDiaryDungeonInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn each_new_round_sends_its_unfinished_record() {
+        let mut harness = started(1);
+        let player = harness.player;
+        let cards = progress(&harness).optional_cards[..2].to_vec();
+        enter_dungeon(&mut harness.world, player, &cards, &team()).unwrap();
+        harness.sent();
+        on_dungeon_loaded(&mut harness.world, player).unwrap();
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+        clear_room(&mut harness, false).unwrap();
+        clear_room(&mut harness, false).unwrap();
+        repair_info(&mut harness.world, player).unwrap();
+        let drawn = progress(&harness).optional_cards;
+        harness.sent();
+
+        finish_repair(
+            &mut harness.world,
+            player,
+            &drawn[..1],
+            &[member(SPARE, false)],
+        )
+        .unwrap();
+
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
     }
 
     #[test]

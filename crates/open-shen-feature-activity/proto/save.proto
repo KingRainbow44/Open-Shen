@@ -654,6 +654,8 @@ message RogueDiaryProgressBin {
   // Official `resume_*_card_vec_`, kept from `saveLastRoundCardInfo`.
   repeated uint32 resume_optional_cards = 16;
   repeated uint32 resume_chosen_cards = 17;
+  // The round's repair drew its rooms, cards and tiredness; cleared by the next round.
+  bool is_repair_drawn = 18;
 }
 
 message RogueDiaryRoomPairBin {

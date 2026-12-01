@@ -322,6 +322,7 @@ message RogueDiaryProgressBin
   field 15 time uint32 implicit
   field 16 resume_optional_cards uint32 repeated
   field 17 resume_chosen_cards uint32 repeated
+  field 18 is_repair_drawn bool implicit
 message RogueDiaryRoomPairBin
   field 1 room_config_id uint32 implicit
   field 2 is_can_hard bool implicit
