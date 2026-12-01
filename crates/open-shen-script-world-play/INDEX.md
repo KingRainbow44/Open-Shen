@@ -62,9 +62,10 @@ defense, scene play battle and fleur fair `ScriptLib` functions, bound into the 
   gadget 93 at two world level columns).
 - `src/tower_defense.rs`: The mechanicus calls over world-play's `multistage::mechanicus` by
   the key alone: building points, the monster pool, `SetMechanicusChallengeState` (always -1, no
-  card is picked) and `CreateFoundation` (spawns into the frame's group); the four chess calls
-  over `multistage::chess` (the points' own codes, the mystery table read whole) and
-  `CreateFoundations` under a chess or Irodori chess play; the Irodori chess calls over
+  card is picked) and `CreateFoundation` (spawns into the frame's group, its foundation under no
+  play); the four chess calls over `multistage::chess` (the points' own codes, the mystery table
+  read whole) and `CreateFoundations` under a chess or Irodori chess play (each foundation under
+  that play); the Irodori chess calls over
   `multistage::irodori_chess` (the points' own codes, the selected cards, tower kills and kept
   tower values, gadget 0 for every tower; `ForceSetIrodoriFoundationTowers` always -1). The
   pack's `Common/TowerDefense_Challenge`, `V2_0/TowerDefense_Challenge_V2.0` and

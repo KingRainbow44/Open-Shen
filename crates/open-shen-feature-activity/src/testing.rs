@@ -2000,6 +2000,7 @@ fn irodori_chess_tables() -> IrodoriChessTables {
     let card = |card_id, cost_points| IrodoriChessCardRow {
         card_id,
         cost_points,
+        ..IrodoriChessCardRow::default()
     };
     let maps = vec![
         map(1, IRODORI_DUNGEON),
@@ -3065,7 +3066,7 @@ fn chess_tables() -> ChessTables {
         levels: Table::from_rows("chess levels", levels.collect()).unwrap(),
         schedules: Table::from_rows("chess schedules", schedules.to_vec()).unwrap(),
         previews: Table::from_rows("chess previews", vec![preview]).unwrap(),
-        cards: Table::default(),
+        ..ChessTables::default()
     }
 }
 

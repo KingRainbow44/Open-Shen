@@ -150,8 +150,8 @@ pub use excel::char_amusement::{
 };
 pub use excel::chess::{
     ChessCardEffectRow, ChessCardEffectType, ChessCardQuality, ChessCardRow, ChessCardTag,
-    ChessCardTarget, ChessCardType, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
-    ChessTables,
+    ChessCardTarget, ChessCardType, ChessGearRow, ChessLevelRow, ChessMapRow, ChessPreviewRow,
+    ChessScheduleRow, ChessTables,
 };
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
@@ -289,7 +289,8 @@ pub use excel::irodori::{
     IrodoriPoetryTables,
 };
 pub use excel::irodori_chess::{
-    IrodoriChessCardRow, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
+    IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
+    IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessLevelRow, IrodoriChessMapRow,
     IrodoriChessTables,
 };
 pub use excel::item::{

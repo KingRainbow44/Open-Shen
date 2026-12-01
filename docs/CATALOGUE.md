@@ -6189,7 +6189,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   `MultistagePlayStageEndNotify` and `MultistagePlayEndNotify`, and keeps play and uid values
   (`SetSceneMultiStagePlayValue`, `SetSceneMultiStagePlayValues`, `SetSceneMultiStagePlayUidValue`,
   `AddSceneMultiStagePlayUidValue`, `GetSceneMultiStagePlayUidValue`); a removed group drops its
-  plays at once.
+  plays at once. A client's `MultistagePlayFinishStageReq` (7.2 4366, answered on 2817) raises
+  `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` on the play's group (the stage's name and type, the
+  sender's uid) and leaves the stage to the group, answering 9501 off a scene and 9502 for no play.
   - unit-tested: world-play `init_refuses_no_uid_a_taken_key_and_a_type_not_built`,
     `a_stage_start_notifies_the_scene_and_raises_the_group_event`,
     `the_stage_timer_ends_the_stage_as_a_success_once`,
@@ -6201,7 +6203,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `init_scene_multistage_play_needs_uids_a_free_key_and_a_built_type`,
     `stage_calls_reach_the_frames_play_and_its_group_events`,
     `a_preview_stage_needs_its_index_in_the_table`, `play_values_are_refused_without_a_kind_setter`,
-    `uid_values_are_set_read_and_added_by_group_id`
+    `uid_values_are_set_read_and_added_by_group_id`; world-play
+    `a_finish_stage_request_raises_the_end_stage_req_event_and_keeps_the_stage`,
+    `a_finish_stage_request_for_no_play_answers_not_found`
+  - [ ] **In-game:** in a multistage play whose group listens for
+    `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ`, finish a stage from the client; the gate trace
+    shows `MultistagePlayFinishStageReq` (4366) answered by `MultistagePlayFinishStageRsp` (2817)
+    with retcode 0, and the group's trigger moves the play on.
   - [x] **In-game:** run
     `open-shen-cli activity calendar set activity 5099001 5099 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`,
     then in chat `actdungeon amusement 1`; in dungeon 5311 (scene 51008) group 251008007 inits play
@@ -6426,16 +6434,26 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `Common/TowerDefense_Challenge` inits the play; building points show and spend on placing a
     tower, and the waves come from its monster pool.
 - [x] **WLD-387** The mechanicus stages, value setters and foundations (`SetMechanicusChallengeState`,
-  `CreateFoundation`, `CreateFoundations`).
+  `CreateFoundation`, `CreateFoundations`, `FoundationReq`).
   - partial: the build and kill stages (a kill stage's end grants every player the stage bonus),
     the card stage with no cards dealt (its timer ends it, so the next round builds), official's
     twelve value setters (rounds, monsters, seconds, map points, `can_use_skill` with
     `CanUseSkillNotify` on a change), `mechanicus_info`, `CreateFoundation` under a mechanicus play
     and `CreateFoundations` under a chess play (each gadget and point of the frame's group) / the
     stage cards, card picks and effects (`InBattleMechanicusPickCardReq` has no 7.2 command id), so
-    `SetMechanicusChallengeState` finds no card, gears and their foundation part, the info's
-    monster list, a late player's points and the escape and left monster notifies (no 7.2 command
-    id)
+    `SetMechanicusChallengeState` finds no card, the mechanicus gears, the info's monster list, a
+    late player's points and the escape and left monster notifies (no 7.2 command id)
+  - partial: `FoundationReq` (7.2 21412, answered on 20266) on a `CreateFoundations` foundation of
+    a chess or Irodori chess play, with official's checks and codes: lock and unlock (a locker
+    gone from the scene holds no lock), build (the gear spawned on the foundation's point with the
+    play's tower values, then the points spent), demolish (the gear killed, the refund back
+    without the co-op factor) and rebuild, a gear dying another way freeing its foundation (seen
+    at the foundation's next request or appear), the chess `KILL_GEARS` card, Irodori's cards
+    that add towers of a gear and refund by cost, `FoundationNotify` (27524) to the viewers and
+    `foundation_info` while the play runs; a mechanicus foundation answers 860 / the rotate's turn
+    (its checks answer, then `FAIL`), the `FoundationNotify` at a gear's death, the chess cards
+    that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2 card
+    carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
   - unit-tested: world-play `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
     `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
     `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
@@ -6445,21 +6463,58 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `create_foundation_spawns_into_the_frames_group_under_the_play`,
     `create_foundations_spawns_each_named_gadget_with_a_point_under_a_chess_play`,
     `create_foundations_skips_a_gadget_without_its_point`,
-    `set_mechanicus_challenge_state_finds_no_card`
+    `set_mechanicus_challenge_state_finds_no_card`; world-play
+    `a_locked_build_spends_the_points_and_spawns_the_gear_on_the_point`,
+    `every_op_but_a_lock_needs_the_requesters_own_lock`,
+    `a_build_is_refused_by_status_gear_ban_limits_and_points`,
+    `a_build_past_the_players_points_is_refused_and_spends_nothing`,
+    `demolish_kills_the_gear_refunds_its_points_and_frees_the_foundation`,
+    `rebuild_swaps_the_gear_for_its_cost_less_the_refund`,
+    `rotate_needs_a_rotating_gear_and_its_turn_is_not_built`,
+    `a_foundation_without_a_tower_play_builds_nothing`,
+    `a_far_avatar_or_an_unknown_gadget_is_refused`,
+    `the_gadget_info_carries_the_foundation_under_a_play`,
+    `an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits`,
+    `irodori_cards_raise_a_gears_limit_and_refund_by_its_cost`,
+    `a_gear_dying_another_way_frees_its_foundation_without_a_refund`,
+    `a_lock_held_by_a_player_who_left_the_scene_is_no_lock`,
+    `a_gear_that_fails_to_spawn_spends_nothing`, `a_foundation_whose_play_ended_tells_nothing`,
+    `killing_random_gears_kills_that_many_towers_and_frees_their_foundations`,
+    `a_kill_gears_card_asks_for_its_count_of_towers_on_its_pick`; resources
+    `a_chess_gear_and_the_map_limit_read_their_7_2_shapes`,
+    `the_irodori_gear_costs_and_limits_read_and_7_2_leaves_them_unset`,
+    `an_irodori_card_reads_its_effect_and_extra_effects`
   - see also: FEA-345
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
     the round and each player's uid, and the kill stage's with stage 3.
   - [ ] **In-game:** in the same dungeon, clear the first wave; the card stage's info carries
     stage 2, and about 30 seconds later the second round's build stage starts.
+  - [ ] **In-game:** with the 5037 entry of FEA-345, enter chess dungeon 7401 and, in the build
+    stage, place a tower on a foundation; the gate trace shows `FoundationReq` (21412) lock and
+    build each answered by `FoundationRsp` (20266) retcode 0 and a `FoundationNotify` (27524) with
+    status 3, the tower appears on the foundation and the building points drop by its cost.
+  - [ ] **In-game:** in the same dungeon, demolish the tower, then build and rebuild another one;
+    each answers retcode 0, the demolish gives back its refund and the rebuild swaps the tower.
+  - [ ] **In-game:** in an Irodori chess dungeon (`actdungeon irodori`), place a tower; the build
+    answers retcode 0 and the building points drop by official 3.4's cost.
+    - the live pack lacks the gears' costs and refunds and the maps' totals (official 3.4 values,
+      listed for the next pack), so run this on that pack.
+  - [ ] **In-game:** in an Irodori chess dungeon, place a tower and let the monsters destroy it;
+    placing a tower on that foundation again answers retcode 0.
+  - [ ] **In-game:** enter an Irodori chess dungeon with card 46 (two more of gear 1's tower) and
+    place gear 1's tower on foundations until refused; two more builds answer retcode 0 than the
+    map's own limit allows, then the next answers 9265.
+  - [ ] **In-game:** in chess dungeon 7401 with a tower built, take the pick whose curse is card
+    95; one tower dies and its foundation takes a tower again.
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the
     mystery and round pools, the six value setters, kill stage times, `chess_info`, the end and
     the settle notify feeding FEA-345, the card half (pools less the banned tags, offers, picks
     on `ChessPickCardReq`'s base schema shape, manual refreshes as a function, card effects, kill
-    points, a late player's offer, a leaver's offer returned; 051 "Chess cards") / towers and the
-    effects on them, the GM play subcommands, the settle's exhibition scores (051 "Chess kind")
+    points, a late player's offer, a leaver's offer returned; 051 "Chess cards"), towers on its
+    foundations (WLD-387) / the card effects on towers, the GM play subcommands, the settle's exhibition scores (051 "Chess kind")
   - unit-tested: world-play `init_needs_a_dungeon_with_a_map_rounds_and_a_levelled_team_player`,
     `the_highest_team_level_sets_the_escape_limit_and_each_player_starts_at_their_own`,
     `building_points_add_subtract_and_answer_officials_codes`,
@@ -6534,9 +6589,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     kill stages, `left_monsters`, building points, the selected cards, tower kills, kept tower
     server global values (gadget 0 for every tower), `irodori_chess_info` and the
     `actdungeon irodori` console entry / the cards and their effects, the kill stage time, the
-    player info and left monster notifies (no 7.2 command id), `ForceSetIrodoriFoundationTowers`
-    and applying the tower values (048's foundation part), the entry's level open check and card
-    points cap
+    player info and left monster notifies (no 7.2 command id), `ForceSetIrodoriFoundationTowers`,
+    the tower values on towers built before they were added (towers: WLD-387), the entry's level
+    open check and card points cap
   - partial: the settle (`MultistagePlaySettleNotify`'s `irodori_chess_settle_info`, field 489)
     with the kill count, kill scores, perfect run and 062's level record (new record, activity
     end) / the record's `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher and the detail's chess

@@ -337,7 +337,7 @@ fn on_add(chess: &mut ChessPlay, at: EffectAt, env: &mut CardEnv) {
             add_all_points(chess, gain, env);
         }
         EffectKind::KillGears(count) => {
-            warn!("chess card kills {count} gears, but no tower is built yet");
+            env.out.kill_gears = env.out.kill_gears.saturating_add(count);
         }
         EffectKind::RandomRemove { card_type, count } => {
             random_remove(chess, at.0, card_type, count, env);
@@ -818,6 +818,7 @@ mod tests {
     const CHEAP_STRENGTHEN: u32 = 46;
     const ROUND_END: u32 = 47;
     const GUARDED: u32 = 48;
+    const KILL_GEARS: u32 = 49;
 
     fn effect(effect_type: ChessCardEffectType, params: [i32; 3]) -> ChessCardEffectRow {
         ChessCardEffectRow {
@@ -929,6 +930,10 @@ mod tests {
                 effect(E::PointsOnRoundEnd, [500, 0, 0]),
             ),
             guarded,
+            with(
+                card(KILL_GEARS, Mechanism, Normal),
+                effect(E::KillGears, [2, 0, 0]),
+            ),
         ]
     }
 
@@ -1009,6 +1014,18 @@ mod tests {
         fn row(&self, card_id: u32) -> ChessCardRow {
             self.tables.cards.get(card_id).unwrap().clone()
         }
+    }
+
+    #[test]
+    fn a_kill_gears_card_asks_for_its_count_of_towers_on_its_pick() {
+        let mut bench = Bench::new();
+
+        let kills = bench.run(|chess, env| {
+            assert!(take_card(chess, PICKER, KILL_GEARS, 1, env));
+            env.out.kill_gears
+        });
+
+        assert_eq!(kills, 2);
     }
 
     #[test]
