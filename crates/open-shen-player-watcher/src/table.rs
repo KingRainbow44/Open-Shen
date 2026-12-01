@@ -761,6 +761,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::HuntingFinishNum),
     leaf(T::HuntingFailNum),
     leaf(T::OfferingLevel),
+    leaf(T::MiracleRingDeliverItem),
+    leaf(T::MiracleRingTakeReward),
     leaf(T::GalleryBalloonReachScore),
     leaf(T::GalleryFallReachScore),
     leaf(T::FleurFairMusicGameReachScore),
@@ -770,6 +772,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FinishAllArenaChallengeWatcherInSchedule),
     leaf(T::GalleryBuoyantCombatReachScore),
     leaf(T::BuoyantCombatReachNewScoreLevel),
+    leaf(T::PlaceMiracleRing),
     leaf(T::ObtainWoodType),
     leaf(T::ObtainWoodCount),
     leaf(T::UnlockFurnitureCount),
@@ -1063,6 +1066,18 @@ mod tests {
     fn sit_down_in_point_is_a_leaf_the_seam_reports() {
         let mode = handler(T::SitDownInPoint).map(|entry| &entry.mode);
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_miracle_ring_kinds_are_leaves_the_ring_reports() {
+        for kind in [
+            T::PlaceMiracleRing,
+            T::MiracleRingDeliverItem,
+            T::MiracleRingTakeReward,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]
