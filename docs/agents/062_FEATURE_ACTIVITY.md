@@ -5283,10 +5283,10 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
 ### Stubbed requests, part 5 (agent, FEA-285, build-first sprint)
 
 Read against official 3.4 `EffigyChallengeActivity`, `EffigyChallengeV2Activity`,
-`FleurFairActivity` with its `ActivityHandler` requests, `LanternRiteActivity`,
-`BlessingActivity` and `ActivityHandler::onAkaFesRhythmFinishPlayReq`. None of these requests has
-a 7.2 command id; each is built on the base schema (q369, assumed) and its check stays blocked on
-client recovery.
+`FleurFairActivity` with its `ActivityHandler` requests, `LanternRiteActivity` and
+`BlessingActivity`, with the 3.4 handler list searched for `AkaFesRhythmFinishPlayReq`. None of
+these requests has a 7.2 command id; each is built on the base schema (q369, assumed) and its
+check stays blocked on client recovery.
 
 ```rust
 // resources excel/fleur_fair.rs, ActivityTables::{music_game_basics, music_infos}
@@ -5315,7 +5315,9 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
 - Fleur fair: `FleurFairMusicGameSettleReq` keeps the level's best score and best combo (official
   takes the larger of the best score and the combo), unlocks the next level once the first score
   level is reached, reports `FLEUR_FAIR_MUSIC_GAME_REACH_SCORE` and resends the info; opening a
-  music minigame unlocks its first level (`FleurFairDetailBin.musics`). The game seam answers
+  music minigame unlocks its first level (`FleurFairDetailBin.musics`), and a login gives an open
+  music minigame without records the ones its open would (saves from before this part). The
+  game seam answers
   `FleurFairMusicGameStartReq` (`ANY_GALLERY_STARTED` while a gallery of the scene runs) and
   `FleurFairReplayMiniGameReq` (an open balloon or fall minigame; only the scene's owner jumps to
   its gallery's revive point, reason `GALLERY`); both keep their stubs for builds without
@@ -5329,6 +5331,14 @@ pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bo
   finished stage hides them all (`clearSalvageBundleMark`), and `UpdateSalvageBundleMarkReq`
   moves a land or sea mark (any other type answers -1). The marks are saved as
   `LanternRiteDetailBin.tracking_bundles`; 069's `set_mark_shown` shows them through the seam.
+  As official `getMainWorldScene` and `getPlayerLocation`, they measure from the player in a big
+  world scene, else from the owner's saved place in the main world scene (a login before any
+  scene, a dungeon), else from the origin. The `CLOSE_LANTERN_RITE_CONTENT` exec closes the
+  content once (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage
+  bundle is unregistered by force and the info resent. After it the reform answers
+  `LANTERN_RITE_FIREWORKS_CONTENT_CLOSED` (10101) with no echo, the mark request answers
+  `ACTIVITY_CLOSE` with its echo and moves nothing, and a finished bundle is ignored. Official's
+  vehicle recycle at the close is not built.
 - Blessing (`blessing.rs`): official fills received pictures only through
   `BlessingGiveFriendPicReq`, which has no base command id, so `BlessingAcceptGivePicReq` finds
   none and answers -1, echoing the sender and index.
@@ -8232,3 +8242,8 @@ most need an operator calendar entry, set through admin:
   `todo!()` first; the effigy and V2 ones were written with their code. Sea Lamp and
   `AkaFesRhythmFinishPlayReq` are not built: official 3.4 has no logic for them. In-game checks
   under FEA-246, FEA-264, FEA-279, FEA-285 and FEA-367, not run.
+- [12-01-2026] Review fixes on `feat/feature-activity-base-schema-requests`: the salvage marks
+  measure from the main world place without a big world scene, the Lantern Rite content close
+  exec and its refusals, and the login records of an old save's open music minigame. Each new
+  test failed before its fix. The effigy V2 info resend stays: official `chooseEffigyChallengeSkill`
+  calls `notifyClientData`. In-game checks under FEA-264 and FEA-279, not run.
