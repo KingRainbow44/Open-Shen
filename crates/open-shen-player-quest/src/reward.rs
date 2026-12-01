@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::ActionReasonType;
-use open_shen_resources::{MainQuestRow, reward};
+use open_shen_resources::{ActivityTables, MainQuestRow, reward};
 use open_shen_types::{ItemLimitType, MainQuestId};
 use tracing::warn;
 
@@ -41,7 +41,10 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
         Ok(items) => {
             let reason = ActionReason {
                 quest_id: main.0,
-                ..ActionReason::limited(ActionReasonType::QUEST_REWARD, item_limit(row))
+                ..ActionReason::limited(
+                    ActionReasonType::QUEST_REWARD,
+                    item_limit(data.try_activity(), row),
+                )
             };
             if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
                 item::grant(world, player, &items, reason);
@@ -51,8 +54,13 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
     }
 }
 
-/// Official `getParentQuestItemLimitType` without its activity type, a column 7.2 mains lack.
-fn item_limit(row: &MainQuestRow) -> ItemLimitType {
+/// Official `getParentQuestItemLimitType`, the activity type read from the main's `activityId`.
+fn item_limit(activity: Option<&ActivityTables>, row: &MainQuestRow) -> ItemLimitType {
+    let named = activity.and_then(|tables| Some((tables, tables.activities.get(row.activity_id)?)));
+    if let Some((tables, activity)) = named {
+        return tables.item_limits.reward(&activity.activity_type);
+    }
+
     if row.repeatable {
         ItemLimitType::REPEATABLE_QUEST_REWARD
     } else {
@@ -65,7 +73,10 @@ mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{ActionReasonType, ItemAddHintNotify};
-    use open_shen_resources::MainQuestRow;
+    use open_shen_resources::{
+        ActivityItemLimits, ActivityTables, MainQuestRow, NewActivityRow, NewActivityType, Table,
+        TypeName,
+    };
     use open_shen_types::{ItemId, ItemLimitType};
 
     use super::item_limit;
@@ -148,10 +159,72 @@ mod tests {
             ..MainQuestRow::default()
         };
 
-        assert_eq!(item_limit(&once), ItemLimitType::QUEST);
+        assert_eq!(item_limit(None, &once), ItemLimitType::QUEST);
         assert_eq!(
-            item_limit(&repeatable),
+            item_limit(None, &repeatable),
             ItemLimitType::REPEATABLE_QUEST_REWARD
         );
+    }
+
+    const HACHI: TypeName<NewActivityType> = TypeName::Known(NewActivityType::Hachi);
+    const ECHO_SHELL: TypeName<NewActivityType> = TypeName::Known(NewActivityType::EchoShell);
+    const HACHI_REWARD: ItemLimitType = ItemLimitType(2304);
+
+    /// Activity 5051 a Hachi, 1602 an Echo Shell; only the Hachi type has a reward limit type.
+    fn activities() -> ActivityTables {
+        let activity = |activity_id, activity_type| NewActivityRow {
+            activity_id,
+            activity_type,
+            ..NewActivityRow::default()
+        };
+        let rows = vec![activity(5051, HACHI), activity(1602, ECHO_SHELL)];
+
+        ActivityTables {
+            activities: Table::from_rows("activities", rows).unwrap(),
+            item_limits: ActivityItemLimits {
+                rewards: [(HACHI, HACHI_REWARD)].into(),
+                ..ActivityItemLimits::default()
+            },
+            ..ActivityTables::default()
+        }
+    }
+
+    fn of_activity(activity_id: u32, repeatable: bool) -> MainQuestRow {
+        MainQuestRow {
+            activity_id,
+            repeatable,
+            ..MainQuestRow::default()
+        }
+    }
+
+    #[test]
+    fn a_parent_quest_of_an_activity_rewards_under_its_types_reward_limit_even_repeatable() {
+        let tables = activities();
+
+        let once = item_limit(Some(&tables), &of_activity(5051, false));
+        let repeatable = item_limit(Some(&tables), &of_activity(5051, true));
+
+        assert_eq!(once, HACHI_REWARD);
+        assert_eq!(repeatable, HACHI_REWARD);
+    }
+
+    #[test]
+    fn an_activity_type_without_a_reward_limit_type_rewards_under_none() {
+        let tables = activities();
+
+        let limit = item_limit(Some(&tables), &of_activity(1602, false));
+
+        assert_eq!(limit, ItemLimitType::NONE);
+    }
+
+    #[test]
+    fn a_parent_quest_naming_an_activity_without_a_row_keeps_the_quest_types() {
+        let tables = activities();
+
+        let once = item_limit(Some(&tables), &of_activity(9999, false));
+        let repeatable = item_limit(Some(&tables), &of_activity(9999, true));
+
+        assert_eq!(once, ItemLimitType::QUEST);
+        assert_eq!(repeatable, ItemLimitType::REPEATABLE_QUEST_REWARD);
     }
 }
