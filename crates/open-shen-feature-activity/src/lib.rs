@@ -40,6 +40,7 @@ pub mod ids;
 pub mod index;
 mod info;
 pub mod irodori;
+pub mod irodori_master;
 pub mod kind;
 pub mod lantern_rite;
 pub mod ley_line;

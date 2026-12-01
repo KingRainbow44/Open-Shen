@@ -734,6 +734,8 @@ message IrodoriDetailBin {
   repeated IrodoriFlowerShelfBin flower_shelves = 6;
   // Official `master_level_map_`, one per open level and difficulty.
   repeated IrodoriMasterDetailBin master_details = 7;
+  // The levels whose official `is_cg_viewed` is set, ascending.
+  repeated uint32 cg_viewed_levels = 8;
 }
 
 // Official `ChessLevelData`'s two `ChessMapData` best scores.

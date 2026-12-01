@@ -238,6 +238,7 @@ message IrodoriDetailBin
   field 5 chess_maps IrodoriChessMapBin repeated
   field 6 flower_shelves IrodoriFlowerShelfBin repeated
   field 7 master_details IrodoriMasterDetailBin repeated
+  field 8 cg_viewed_levels uint32 repeated
 message IrodoriFlowerShelfBin
   field 1 gadget_id uint32 implicit
   field 2 used_flowers map<uint32,uint32> repeated

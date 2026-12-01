@@ -320,6 +320,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
   closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
   requests have no 7.2 command id.
+- `src/irodori_master.rs`: The Irodori master galleries' activity half (official
+  `IrodoriActivity`): `start_master` (the level, difficulty and running gallery checks,
+  `MasterStart`), `master_gallery_started` (`CurrentMasterGallery`, the tried flag),
+  `is_current_master`, `mark_master_cg_viewed` and `master_settled` (`MasterSettled`: the least
+  finish time and the `TRIGGER_IRODORI_FINISH_MASTER_STAGE` watchers).
 - `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
