@@ -1524,9 +1524,8 @@ scrambled key, each with a repeat count.
   - An Endless Swarm end builds `pve_infinite_activity_settle`: the stage as `level_id`, the
     run's score, and `is_new_record` when the score beats the stage's kept best (none counts as
     0, so a first run scoring 0 is no record). Every end of the running stage duel builds it, as
-    every end scores (agent pick). `GCGSettleNotify` leaves it out while `SEND_INFINITE_SETTLE`
-    is off, until 188 and its fields are checked against the client (009 Tasks, PRO-319). A
-    puzzle settle carries no detail; 7.2 has none for it.
+    every end scores (agent pick). `GCGSettleNotify` carries it at 7.2 188, whose numbers were
+    checked against the client (009, 12-01-2026). A puzzle settle carries no detail; 7.2 has none for it.
   - The `GCG_PVE_INFINITE` record's detail is `gcg_pve_infinite_info`: each kept best of a stage
     on the record's schedule (`level_best_score_map`, stage id to best), and the
     `GCG_PVE_PUZZLE` record's is `gcg_pve_puzzle_info`: each won stage on its schedule
@@ -3543,3 +3542,7 @@ proves:
   values. Automatic Artistry's phases, mastery message, refresh count and detail (GCG-65,
   GCG-30) are mapped only; their sender is on `feat/gcg-engine-automatic-artistry`. Tests seen
   failing first. In-game checks under GCG-103, PRO-319 and PRO-320, not run.
+- [12-01-2026] GCG-103 on `fix/proto-v72-gcg-export-checks`: `GCGSettleNotify` 188 and its
+  fields are checked against the 7.2 client (009), so an Endless Swarm end's settle carries
+  `pve_infinite_activity_settle`; the `SEND_INFINITE_SETTLE` switch is gone. Test seen failing
+  first. In-game checks under GCG-103 and PRO-319, not run.

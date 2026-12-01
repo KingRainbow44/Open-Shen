@@ -763,14 +763,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   by position reaches the 7.2 client with no target.
 - [x] Write `audit.ts` (algorithm step 13, PRO-148) and its tests; run it with `--export` and
   fix each mismatch it shows from the client, listing the rest under Progress.
-- [ ] Check against the 7.2 client the numbers only the single-file export gives (input 1):
+- [x] Check against the 7.2 client the numbers only the single-file export gives (input 1):
   `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
-  `GCGPlayerField` 623 (12-01-2026 entry). Until then feature-gcg sends no 188 (074). Blocked
-  (client recovery): GCG-103, PRO-319.
+  `GCGPlayerField` 623 (12-01-2026 entries). feature-gcg sends 188 (074).
 - [ ] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
-  (`auto_battle_card_activity_settle`): only the single-file export gives it, at 1843, a class of
-  two obfuscated uint32 fields at 1 and 3; the per-topic files have neither (input 1). Until then
-  the settle carries none (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
+  (`auto_battle_card_activity_settle`): the client reads it at 1843, a class of two uint32 fields
+  at 1 and 3 (12-01-2026 entry), but what the two hold is not read, so base has no message for it
+  yet. Until then the settle carries none (076 "Automatic Artistry (7.2)"). Blocked (client
+  recovery): GCG-65.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -7218,3 +7218,35 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_gcg_player_field_takes_the_refresh_count_at_623`,
     `v72_player_cook_req_takes_the_pot_group_at_2_and_its_config_at_13`. In-game checks under
     PRO-319, PRO-320 and PRO-321, not run.
+- [12-01-2026] `fix/proto-v72-gcg-export-checks` (protocol 42a5725 to 58a1ae0), static analysis of
+  the 7.2 client for the card game numbers only the single-file export gives (input 1):
+  - `GCGSettleNotify` 188: the 2722 class's reader takes tag 0x5E2 into its detail oneof as case
+    188, beside 1481, 512 and 1843, and the settle handler keeps each case in a slot of its own.
+    The case 188 class reads a uint32 at 7, a bool at 12 and a uint32 at 13, at the offsets the
+    export gives `level_id`, `is_new_record` and `score`; its writer writes 7, 12, 13 in that
+    order. Numbers and types agree with the export; the names stay the export's, as the settle
+    page that shows them is not native code. The overrides now name the client as their source,
+    and feature-gcg sends the detail (074, `SEND_INFINITE_SETTLE` removed).
+  - `GCGPlayerField` 623: the player field reader takes a uint32 at tag 0x1378, and the duel load
+    copies it into the side's model property that `GCGMsgDiscoverRefreshCount`'s step (case 1137)
+    sets from its `refresh_count` (11) for the side at its `controller_id` (12). 623 is the refresh
+    count.
+  - `GCGSettleNotify` 1843 (Automatic Artistry): the reader takes tag 0x399A as case 1843; its
+    class reads a uint32 at 1 and one at 3, and the settle handler keeps it in its own slot. The
+    dump gives the two the obfuscated names of the uint32s at 8 and 7 of the lineup message the
+    activity detail carries (below). What the two hold is not read; base stays without the
+    message (Tasks).
+  - `GCGAutoBattleCardDetailInfo` (`ActivityInfo` 1700), read by the client's helpers for the
+    activity of type 5201 (`NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD`, activity 5230): the bool at 1 is
+    the mode's open flag, read by the same check as `GCGFestivalDetailInfo`'s
+    `is_gcg_festival_mode_open`; 9 wraps a list of lineups (the page checks it is not empty and
+    lists each); 10 wraps one lineup and 13 is one lineup, each taken only when the lineup's
+    uint32 at 7 or 8 is not 0, 10 before 13, to open the lineup page; the uint32 list at 6 fills
+    the slots of a preparation list as long as the mode's first config row's count. A lineup
+    holds a uint32 list, a list of cards (each a uint32 at 15 with its `token_list` at 13) and the
+    uint32s at 7 and 8. Names for these are not recovered; nothing is mapped.
+  - Not recovered: the request the Automatic Artistry page sends to start. No native sender sits
+    with the mode's helpers or its pages, so the page's flow is not in native code.
+  - Generator `--check` clean; bun tests pass. feature-gcg test
+    `an_endless_swarm_settle_notify_carries_the_stage_s_score` seen failing first. In-game checks
+    under PRO-319 and GCG-103, not run.
