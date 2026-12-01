@@ -151,8 +151,8 @@ and info hooks, and the moderation callout.
   `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
-  transfer), `enter_activity_dungeon` (with feature-activity: that entry, then the start's
-  `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
+  transfer), `enter_activity_dungeon` (with feature-activity: that entry, then `attach_start`: the
+  start's `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
   feature-activity's `entered`; with world-play
   too, a char amusement start's `CharAmusementContext` for the instance's team and an Irodori
   chess start's cards as world-play's `IrodoriChessContext`), the `CandidateTeamChanged` route to
@@ -602,10 +602,12 @@ and info hooks, and the moderation callout.
 - `roguelike.rs`: With feature-activity and world-dungeon, the roguelike runs:
   `RoguelikeSelectAvatarAndEnterDungeonReq` (7.2 command 9347, no reply command, so a refusal
   only logs) after the own single world check, the level's mirrored team on joining (onstage
-  fielded) and recalled on leaving, `TriggerRoguelikeRuneReq` in the run's dungeon, the level
-  settle detail and the `EnterRoguelikeNextLevel` executor (the next level keeping the stage's
-  return point, or out once passed); with player-quest, `QuestTrigger::EnterRogueDungeon` on
-  every entry of a run's level.
+  fielded, the player marked `InRoguelikeLevel`), kept into the next level and recalled on
+  leaving the run or at a logout, `TriggerRoguelikeRuneReq` in the run's dungeon, the level
+  settle detail and the `EnterRoguelikeNextLevel` executor (the next level entered from inside
+  the settled one through world-dungeon's `enter_from`, keeping the stage's return point, or out
+  once passed); with player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a run's
+  level.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
