@@ -330,7 +330,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 2** Fresh account (21 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174, QST-281
 - [ ] **Batch 3** Needs a pack edit (53 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176, QST-181
 - [ ] **Batch 4** Needs time shift / reset (46 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101, FEA-173
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (105 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (106 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159
 - [ ] **Batch 6** Serenitea Pot (own realm) (31 tests): WLD-333, WLD-174, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (13 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
@@ -571,8 +571,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the 7.2 command ids of the coin collect skill, electrohercules difficulty, buoyant combat gallery, 3.4 arena level start and roguelike rune equip requests, built on the base schema, q369 assumed): FEA-283 (test), FEA-285 (test)
 - [ ] client recovery (the v72 `ActivityInfo` has no roguelike detail field, its `RoguelikeDungeonActivityDetailInfo` no rune lists): FEA-283 (test)
 - [ ] client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields): FEA-283 (test), QST-260 (test), QST-286 (test)
-- [ ] client recovery (the 7.2 command ids of the roguelike rune trigger, shikigami upgrade and rogue diary start requests, built on the base schema, q368 assumed): FEA-283 (test)
-- [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test)
+- [ ] client recovery (the 7.2 command ids of the roguelike rune trigger, shikigami upgrade and rogue diary start requests, built on the base schema, q368 assumed): FEA-283 (test), PRO-178 (test)
+- [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies, the Bartender, Vintage Market, coin collect skill, Effigy Challenge, Sea Lamp, Lantern Rite fireworks and Fleur Fair requests): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-174 (test), PRO-175 (test), PRO-177 (test), PRO-179 (test), PRO-180 (test)
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
@@ -721,25 +721,23 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (schedule 1005 with official 3.4's sign-in 3 and mission 5 in the pack, 084's pack row fix): FUT-13 (test)
 - [ ] prerequisite (something that pushes the `AddServerBuff` intent; nothing does yet): CMB-164 (test)
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
-- [ ] prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq`): PRO-180
 - [ ] prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq`): FEA-255
-- [ ] prerequisite (the 7.2 client lacks `DigActivityMarkPointChangeNotify`): PRO-183
+- [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358
-- [ ] prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq`): PRO-177
+- [ ] prerequisite (no handler on main answers `LanternRiteDoFireworksReformReq`): PRO-177
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
-- [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): PRO-181, FEA-285 (test)
-- [ ] prerequisite (the 7.2 client lacks most activity dungeon entry requests): PRO-159
+- [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): FEA-285 (test)
+- [ ] prerequisite (no handler on main answers `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `SumoSwitchTeamReq` or `UpdateSalvageBundleMarkReq`): PRO-181
 - [ ] prerequisite (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
-- [ ] prerequisite (the 7.2 client lacks the Bartender requests): PRO-173
-- [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246, PRO-160
+- [ ] prerequisite (the 7.2 client lacks the Effigy Challenge requests): FEA-245, FEA-246
+- [ ] prerequisite (no handler on main answers the Effigy Challenge skill, condition and first pass reward requests): PRO-160
 - [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test)
-- [ ] prerequisite (the 7.2 client lacks the Vintage Market requests): PRO-175
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338
-- [ ] prerequisite (the 7.2 client lacks the rogue diary start, shikigami and rune requests): PRO-178
-- [ ] prerequisite (the 7.2 client lacks the three Fleur Fair requests): PRO-179
-- [ ] prerequisite (the 7.2 client lacks the three Sea Lamp requests): PRO-174
+- [ ] prerequisite (no handler on main answers `RogueSwitchAvatarReq`: FEA-283's cell runtime): PRO-178
+- [ ] prerequisite (no handler on main answers the three Fleur Fair requests): PRO-179
+- [ ] prerequisite (no handler on main answers the three Sea Lamp requests): PRO-174
 - [ ] prerequisite (the 7.2 client never sent 6391 in any recorded session): PRO-50 (test)
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
