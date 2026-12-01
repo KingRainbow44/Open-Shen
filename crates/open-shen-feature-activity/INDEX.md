@@ -347,7 +347,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onFillPoetryReq` past the scene checks, raising the two poetry events and a fill stepping its
   `TRIGGER_IRODORI_FINISH_POETRY_THEME` watchers), `chess_dungeon_settled` (official
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
-  closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
+  closed, a new best stepping the map's `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watchers, which
+  also count the best held when added) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
   requests have no 7.2 command id.
 - `src/irodori_master.rs`: The Irodori master galleries' activity half (official
   `IrodoriActivity`): `start_master` (the level, difficulty and running gallery checks,

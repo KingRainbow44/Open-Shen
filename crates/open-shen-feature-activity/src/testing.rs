@@ -609,6 +609,10 @@ pub(crate) const MASTER_TRIALS: [u32; 2] = [10_000, 10_001];
 pub(crate) const MASTER_FINISH_WATCHER: u32 = 12_012_201;
 /// Level 1 settled unfinished at any difficulty, five times.
 pub(crate) const MASTER_TRY_WATCHER: u32 = 12_012_202;
+/// Level 1's normal map reaching 300.
+pub(crate) const CHESS_SCORE_WATCHER: u32 = 12_012_218;
+/// Level 1's hard map reaching 100.
+pub(crate) const CHESS_HARD_SCORE_WATCHER: u32 = 12_012_220;
 /// Flower theme 1's shelf; theme `n`'s is `n` past the one before it.
 pub(crate) const FLOWER_SHELF: u32 = 70_290_313;
 pub(crate) const FUNGUS: u32 = 2017;
@@ -699,6 +703,11 @@ pub(crate) const COND_WINTER_CLOSE: u32 = 2_009_014;
 pub(crate) const WINTER_CLOSE_DAY: u64 = 3;
 /// Drop ids with no drop row, so a drift that picks one grants nothing.
 pub(crate) const WINTER_DROPS: [u32; 2] = [21_801_001, 21_801_011];
+/// Schedule 1's snowman row lists this group and `WINTER_SNOWMAN_ITEMS`.
+pub(crate) const WINTER_SNOWMAN_GROUP: GroupId = GroupId(133_001_059);
+pub(crate) const WINTER_SNOWMAN_ITEMS: [ItemId; 2] = [ItemId(374_009), ItemId(374_010)];
+/// Two snowmen of at least two parts each.
+pub(crate) const SNOWMAN_WATCHER: u32 = 12_009_302;
 /// A `FIND_HILICHURL` with one level on each of days 1 and 2.
 pub(crate) const HILICHURL: u32 = 5024;
 pub(crate) const HILICHURL_GROUPS: [GroupId; 2] = [GroupId(133_001_603), GroupId(133_107_170)];
@@ -907,6 +916,27 @@ fn master_watcher(id: u32, params: [&str; 4], progress: u32) -> ActivityWatcherR
     ActivityWatcherRow {
         trigger_config: TriggerConfig {
             trigger: TypeName::Known(WatcherTriggerType::IrodoriFinishMasterStage),
+            params: slots,
+        },
+        progress,
+        ..watcher_row(id, "", false)
+    }
+}
+
+fn params_watcher(
+    id: u32,
+    trigger: WatcherTriggerType,
+    params: &[&str],
+    progress: u32,
+) -> ActivityWatcherRow {
+    let mut slots: [Box<str>; 5] = Default::default();
+    for (slot, param) in slots.iter_mut().zip(params) {
+        *slot = (*param).into();
+    }
+
+    ActivityWatcherRow {
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(trigger),
             params: slots,
         },
         progress,
@@ -1338,6 +1368,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let hunting_boss = WatcherTriggerType::VintageHuntingFinishBoss;
     let hunting_weak = WatcherTriggerType::VintageHuntingBossGoWeak;
     let flower_theme = WatcherTriggerType::IrodoriFinishFlowerTheme;
+    let chess_score = WatcherTriggerType::IrodoriChessStageReachScore;
+    let snowman = WatcherTriggerType::WinterCampSnowmanCompleiet;
     let finish_delivery = TriggerConfig {
         trigger: TypeName::Known(WatcherTriggerType::FinishDailyDeliveryNum),
         params: Default::default(),
@@ -1407,6 +1439,9 @@ pub(crate) fn activity_tables() -> ActivityTables {
         exhibition_watcher(IRODORI_THEME_WATCHER, flower_theme, [3, 0], 2),
         master_watcher(MASTER_FINISH_WATCHER, ["1", "2", "1", "60"], 1),
         master_watcher(MASTER_TRY_WATCHER, ["1", "1", "0", ""], 5),
+        params_watcher(CHESS_SCORE_WATCHER, chess_score, &["1", "0", "300"], 1),
+        params_watcher(CHESS_HARD_SCORE_WATCHER, chess_score, &["1", "1", "100"], 1),
+        params_watcher(SNOWMAN_WATCHER, snowman, &["2"], 2),
         ActivityWatcherRow {
             trigger_config: finish_delivery,
             progress: 9,
@@ -1679,11 +1714,14 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![RACE_WATCHERS[0], RACE_WATCHERS[1], LATE_RACE_WATCHER],
         ),
         kind(TREASURE_MAP, NewActivityType::TreasureMap),
-        with_conds(
-            WINTER_CAMP,
-            NewActivityType::WinterCamp,
-            vec![COND_WINTER_OPEN, COND_WINTER_CLOSE],
-        ),
+        NewActivityRow {
+            watchers: vec![SNOWMAN_WATCHER],
+            ..with_conds(
+                WINTER_CAMP,
+                NewActivityType::WinterCamp,
+                vec![COND_WINTER_OPEN, COND_WINTER_CLOSE],
+            )
+        },
         NewActivityRow {
             watchers: vec![HILICHURL_DAY_WATCHER, HILICHURL_ANY_WATCHER],
             ..with_conds(
@@ -1702,6 +1740,8 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 IRODORI_THEME_WATCHER,
                 MASTER_FINISH_WATCHER,
                 MASTER_TRY_WATCHER,
+                CHESS_SCORE_WATCHER,
+                CHESS_HARD_SCORE_WATCHER,
             ],
             ..with_conds(
                 IRODORI,
