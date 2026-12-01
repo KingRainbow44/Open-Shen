@@ -235,8 +235,7 @@ pub fn take_reward(
     let data = world.resource::<GameData>().0.clone();
     let tables = &data.activity().gacha_activity;
     let base = tables.bases.get(activity.0).ok_or(Retcode::FAIL)?;
-    let converted: u32 = detail.rewarded_robot_nums.values().sum();
-    if converted >= base.max_convert {
+    if total(&detail.rewarded_robot_nums) >= base.max_convert {
         return Err(Retcode::GACHA_ACTIVITY_HAVE_REWARD_LIMIT);
     }
     let mut furniture = Vec::with_capacity(robots.len());
@@ -551,11 +550,13 @@ fn clear_weighed_stages(detail: &mut GachaActivityDetailBin) {
 
 /// Official `getCanRecvRobotNum`: room under `robot_limit`.
 fn room(base: &GachaBaseRow, detail: &GachaActivityDetailBin) -> u32 {
-    let held = detail
-        .robot_nums
+    base.robot_limit.saturating_sub(total(&detail.robot_nums))
+}
+
+fn total(counts: &BTreeMap<u32, u32>) -> u32 {
+    counts
         .values()
-        .fold(0_u32, |sum, &count| sum.saturating_add(count));
-    base.robot_limit.saturating_sub(held)
+        .fold(0, |sum, &count| sum.saturating_add(count))
 }
 
 fn kept_full(world: &World, player: Entity, activity: ActivityId) -> bool {
@@ -669,10 +670,9 @@ fn cond(
     let Some(base) = tables(world).bases.get(activity.0) else {
         return Some(false);
     };
-    let converted: u32 = detail.rewarded_robot_nums.values().sum();
     let held = detail.robot_nums.values().any(|&count| count != 0);
 
-    Some(converted < base.max_convert && held)
+    Some(total(&detail.rewarded_robot_nums) < base.max_convert && held)
 }
 
 /// Official `toClient`.
