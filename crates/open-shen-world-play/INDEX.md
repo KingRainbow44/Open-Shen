@@ -75,6 +75,10 @@ seek, Irodori chess and mechanicus kinds.
 - `src/gallery/instable_spray.rs`: Official `InstableSprayGallery::doBuffGacha`:
   `InstableSprayBuffs` (the last roll), `do_buff_gacha` over the level row naming the gallery and
   the gacha stage by the gallery's time.
+- `src/gallery/irodori_master.rs`: Official `IrodoriMasterGallery` (`GALLERY_TYPE_SWORD_WAY`):
+  `IrodoriMaster` (`init_detail`, `cg_end` starting the clock once), the score's `is_finish` and
+  `timeout` flags and finish time, the info oneof, and the settle's `SettleDetail::IrodoriMaster`
+  (`MasterSettle`, `MasterSettleReason`).
 - `src/gallery/kinds.rs`: `GalleryKind` (every 7.2 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus
