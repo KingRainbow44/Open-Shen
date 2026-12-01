@@ -13896,9 +13896,11 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
   - [ ] **In-game:** at the battle's start each character shows its ATK (its row's base plus its equipment), and a hit of an `Effect_ABC_Damage` skill deals that much.
     - blocked: server data (079 "Automatic Artistry runs": the lineups, without which a duel seats the players' own decks with no ATK; 079 "GCG skill configs": the `GCG_TAG_ABC` characters' other skills); client recovery (which token the client reads for ATK: written into 1003)
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Overloaded on the opposing active character; the two characters swap places on the table and each takes 1 Piercing.
+    - blocked: client recovery (activity 5230's detail is the unmapped oneof 1700, and what the `ABC` page sends to start is not recovered)
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Superconduct, then Frozen; every opposing character shows a Frostbite status, the frozen one with 5 stacks, its ATK drops by 5, and its next Physical hit takes 5 more.
     - blocked: server data (079 "Automatic Artistry runs": the lineups, without which no seated character has ATK to lower); client recovery (Frostbite's shown token, `ABC_ATK_DOWN`, holds 1 while its stacks sit in `LIFE`)
   - [ ] **In-game:** in an Automatic Artistry duel, trigger Bloom three times; the Dendro Core status counts 3 and one random opposing character takes 1 Piercing.
+    - blocked: client recovery (activity 5230's detail is the unmapped oneof 1700, and what the `ABC` page sends to start is not recovered)
 
 ### 12.12 NPC opponents and the AI
 Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M8.
