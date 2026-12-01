@@ -440,7 +440,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   14034's and 7526703's multi-content fail lists under `LOGIC_OR` and AND, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
-  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
+  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, the
+  recovered `TIME_VAR_PASS_REFRESH_POLICY` content (a refresh policy's next refresh, a missing
+  policy guessed as one daily reset and a day-four one as `time` resets), and the
   300 s check timer that moves the contents and runs the accepts, started by the exec or at login
   with a first check at once; `on_clock_rewound` moves every time var back by a live rewind and
   resends each moved parent's map.

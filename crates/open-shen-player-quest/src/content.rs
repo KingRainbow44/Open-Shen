@@ -671,6 +671,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     recovered(
+        QuestContentType::TimeVarPassRefreshPolicy,
+        time_var::time_var_pass_refresh_policy,
+        None,
+    ),
+    recovered(
         QuestContentType::SceneryStateEqual,
         records::scenery_state_equal,
         Some(records::scenery_state_equal_now),

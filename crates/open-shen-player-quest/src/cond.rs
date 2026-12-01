@@ -383,7 +383,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 26] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 27] = [
         QuestContentType::GcgGuideProgress,
         QuestContentType::AchievementIsachieved,
         QuestContentType::EventsItemStatus,
@@ -405,6 +405,7 @@ mod tests {
         QuestContentType::AbyssWarLimitReigonStateEqual,
         QuestContentType::ParentQuestStateEqual,
         QuestContentType::FinishAnyFoodCook,
+        QuestContentType::TimeVarPassRefreshPolicy,
         QuestContentType::SceneryStateEqual,
         QuestContentType::ActivityEnd,
         QuestContentType::AvatarCaptureAnimal,
