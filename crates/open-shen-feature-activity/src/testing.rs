@@ -509,6 +509,15 @@ pub(crate) const SEARCH_DIG: u32 = 5021;
 /// 7.2's 5020002 open and 5020001 close of `REGION_PLAY` in one day one cond.
 pub(crate) const COND_SEARCH_PLAY: u32 = 5_021_001;
 pub(crate) const GCG_PVE: u32 = 5143;
+pub(crate) const GCG_PVE_INFINITE: u32 = 5148;
+pub(crate) const GCG_PVE_PUZZLE: u32 = 5152;
+/// Each card game PvE kind's reward watcher of a schedule 1 stage, then the one its row lists.
+pub(crate) const PVE_STAGE_WATCHER: u32 = 1_514_301;
+pub(crate) const PVE_LAST_WATCHER: u32 = 15_143_181;
+pub(crate) const INFINITE_STAGE_WATCHER: u32 = 1_514_801;
+pub(crate) const INFINITE_LAST_WATCHER: u32 = 15_148_181;
+pub(crate) const PUZZLE_STAGE_WATCHER: u32 = 1_515_201;
+pub(crate) const PUZZLE_LAST_WATCHER: u32 = 15_152_071;
 pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
 pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
@@ -1413,6 +1422,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
             progress: 1200,
             ..watcher_row(LEY_LINE_RESIN_WATCHER, "", false)
         },
+        watcher_row(PVE_STAGE_WATCHER, "", false),
+        watcher_row(PVE_LAST_WATCHER, "", false),
+        watcher_row(INFINITE_STAGE_WATCHER, "", false),
+        watcher_row(INFINITE_LAST_WATCHER, "", false),
+        watcher_row(PUZZLE_STAGE_WATCHER, "", false),
+        watcher_row(PUZZLE_LAST_WATCHER, "", false),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -1541,7 +1556,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_SEARCH_FINISHED, COND_PLAY_FINISHED],
         ),
         with_conds(SEARCH_DIG, NewActivityType::Dig, vec![COND_SEARCH_PLAY]),
-        kind(GCG_PVE, NewActivityType::GcgPve),
+        with_watchers(GCG_PVE, NewActivityType::GcgPve, vec![PVE_LAST_WATCHER]),
+        with_watchers(
+            GCG_PVE_INFINITE,
+            NewActivityType::GcgPveInfinite,
+            vec![INFINITE_LAST_WATCHER],
+        ),
+        with_watchers(
+            GCG_PVE_PUZZLE,
+            NewActivityType::GcgPvePuzzle,
+            vec![PUZZLE_LAST_WATCHER],
+        ),
         with_watchers(
             LEY_LINE,
             NewActivityType::LeyLineChallenge,

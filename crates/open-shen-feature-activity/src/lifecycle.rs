@@ -23,7 +23,7 @@ use crate::kind::{ActivityKind, kind_of};
 use crate::ley_line;
 use crate::record::{Activities, ActivityPhase, ActivityRecord};
 use crate::send_to;
-use crate::watcher::restore_finished;
+use crate::watcher::{record_watchers, restore_finished};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Refreshed {
@@ -336,7 +336,7 @@ fn release(world: &mut World, player: Entity, data: &ResourcePack, activity: Act
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
     };
-    for &id in &row.watchers {
+    for id in record_watchers(world, player, data, row) {
         watcher::remove(world, player, WatcherId::new(WatcherKind::Activity, id));
     }
     if let Some(lends) = kind_of(world, &row.activity_type).lends {
@@ -350,7 +350,7 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
     let Some(row) = tables.activities.get(activity.0) else {
         return;
     };
-    for &id in &row.watchers {
+    for id in record_watchers(world, player, data, row) {
         let Some(watcher_row) = tables.watchers.get(id) else {
             continue;
         };
