@@ -442,7 +442,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
-  are the game seam's, the crystal link entry stubbed too for builds without world-play.
+  are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
+  3.4 arena start and buoyant combat start are stubbed too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each

@@ -4992,13 +4992,18 @@ assumed). Each built request leaves `stubs.rs` in its own hunk.
 
 Built from official 3.4 on the base schema, each request with its kind where official has one. No
 request here has a 7.2 command id, so each in-game check stays blocked on client recovery (human
-banked q368 and q369, assumed). Each built request leaves `stubs.rs`; the game seam answers those
-that need a scene or a gallery.
+banked q368 and q369, assumed). The game seam answers those that need a scene or a gallery; their
+`stubs.rs` rows stay as the answer of builds without world-play, as `CrystalLinkEnterDungeonReq`'s
+does. `EquipRoguelikeRuneReq`, answered here, leaves `stubs.rs`. A record whose open or close
+conds were met before these execs were read (they parsed as unsupported, the conds still met)
+catches up at login: each kind reads its met conds' execs (`cond_exec::met_actions`) and applies
+the ones not yet applied, as Irodori's and chess's logins do.
 
 - Coin collect (`coin_collect.rs`, `NEW_ACTIVITY_COIN_COLLECT`, 5112): `CoinCollectDetailBin`
   keeps each level's open flag and skill choice; a level the record never touched reads as
   official `onPreStart` seeds it (closed, its row's first skill). `OPEN_COIN_COLLECT_LEVEL`
-  (official `execAction`): a level with a row opens, then the info (a reopen resends it). The
+  (official `execAction`): a level with a row opens, then the info (a reopen resends it); the
+  login opens those of met conds. The
   detail lists every level row with both; the single and double bests are not kept (the coin
   collect gallery's settle records none). `CoinCollectChooseSkillReq` (seam `coin_collect.rs`,
   official `chooseCoinCollectSkill`): no opening coin collect is `ACTIVITY_CLOSE` with nothing
@@ -5012,15 +5017,23 @@ that need a scene or a gallery.
   the difficulty, `ElectroherculesBattleLevelDifficulty` in declaration order).
   `ElectroherculesDetailBin` keeps the open stages. `ELECTROHERCULES_BATTLE_OPEN_LEVEL` opens
   its stage when both a level and a stage row carry the id (official looks the param up as a
-  level first), then the info; the daily refresh resends it. The detail lists every stage with
+  level first), then the info; the daily refresh resends it; the login opens those of met conds. The detail lists every stage with
   its levels unfinished (`min_finish_time` `u32::MAX`, as `onPreStart` seeds it): no
   electrohercules gallery settles here, so no finish is kept.
   `ElectroherculesBattleSelectDifficultyReq` (seam `electrohercules.rs`, official
   `selectGalleryDifficulty`): the stage check (`ACTIVITY_CLOSE`, `NOT_FOUND_CONFIG` for no stage,
   `FAIL` for a closed one), the own big world out of co-op, the level of the difficulty, the
-  scene, then the level's gallery for the scene's players and `EVENT_SELECT_DIFFICULTY` on its
-  control group (param1 the gallery, param2 the difficulty). Not official: 3.4 only inits the
-  gallery and its Lua starts it; world-play has no init without a start, so it starts at once.
+  scene, then the level's gallery prepared for the scene's players (051's `prepare_for`,
+  official `initGallery`) and `EVENT_SELECT_DIFFICULTY` on its control group (param1 the
+  gallery, param2 the difficulty). As official, the pick does not start the gallery: it waits,
+  unstarted and unannounced, for the control group's Lua `StartGallery`, which raises
+  `EVENT_GALLERY_START` after the difficulty event. Without the level groups (079 below) a
+  prepared gallery never starts, as official. Official `initGallery` also records the players in
+  the scene's gallery uid set, which refuses them any other gallery while it waits; here a
+  prepared gallery holds no player (coordinator's ruling, open question), and the same stage
+  picked again is refused, as official (`initGallery` on an existing gallery). Official's Lua
+  `StartGallery` also runs `initGallery` first and so refuses the prepared gallery; here it starts
+  it (051, same open question).
   The reply always echoes the stage and difficulty, the gallery on success.
   The level groups are not in the pack: server data, 079 "Server group, block and scene Lua".
 - Buoyant combat (`buoyant_combat.rs`, `NEW_ACTIVITY_BUOYANT_COMBAT`, 1601): 017 loads
@@ -5032,7 +5045,11 @@ that need a scene or a gallery.
   gallery none of the activity's levels names, `FAIL` before the level's day), the own big world
   out of co-op, the scene, a level below the gallery's level count (official
   `BuoyantCombatParam`: params 2 and 3, lists of the same length; checked before the start, not
-  after the init), then the gallery for the player. The activity's settle stops the player's
+  after the init), then the gallery for the player. The reply echoes the gallery and level
+  whenever the activity is opening (official echoes once `findOpenningActivity` succeeds, a
+  closed content's `ACTIVITY_CLOSE` included), none otherwise. Official `trySetDifficultLevel`
+  keeps the level on its `BuoyantCombatGallery`; world-play's gallery has no buoyant combat kind
+  to hold it, so the level is only checked and nothing reads it until that kind is built. The activity's settle stops the player's
   running level galleries (official `stopAllBuoyantCombatGallery`). Not built: the buoyant
   combat gallery itself (its kills, score levels and settle), so no best is kept.
 - 3.4 arena start (seam `arena_challenge.rs`): `StartArenaChallengeLevelReq` runs the 7.2
@@ -5047,11 +5064,15 @@ that need a scene or a gallery.
   `RoguelikeDungeonScheduleBin`'s open stages, unlocked runes and equipped runes. The start and
   each login unlock the default runes (official `onStart` and `onLogin`'s `updateUnlockRuneVec`);
   the start also sends the info. `OPEN_ROGUELIKE_DUNGEON_STAGE` opens a stage with a row once,
-  then the info; `CLOSE_ROGUELIKE_DUNGEON_CONTENT` is the common content close. The detail
-  (official `toClient`) lists the unlocked and equipped runes, every stage row with its open flag,
-  the content close flag and its close time (the start of the day after the content stay).
+  then the info. `CLOSE_ROGUELIKE_DUNGEON_CONTENT` is the kind's own exec (official
+  `execAction`), not the common close: it sets `RoguelikeDetailBin.is_content_closed` (official
+  `is_content_closed_`) and sends the info on every close, a repeat included; the record's common
+  flag stays off, so `ActivityInfo.is_common_content_closed` stays false, as official. The login
+  catches up both execs of met conds. The detail (official `toClient`) lists the unlocked and
+  equipped runes, every stage row with its open flag, its own content close flag and its close
+  time (the start of the day after the content stay).
   `EquipRoguelikeRuneReq` (official `equipRoguelikeRune`): no opening roguelike is
-  `ACTIVITY_CLOSE`, a closed content `ROGUELIKE_ACTIVITY_CONTENT_CLOSED`; then more than three
+  `ACTIVITY_CLOSE`, its own closed content `ROGUELIKE_ACTIVITY_CONTENT_CLOSED`; then more than three
   runes, a rune not unlocked or one listed twice is `FAIL`, else the list is kept in its order,
   echoed and the info sent. Not built, each waiting on the dungeon runtime (its cells, levels,
   coins and settle): the stage's pass, combat, coin and explore fields, the revise monster level,
@@ -7729,3 +7750,15 @@ most need an operator calendar entry, set through admin:
   the banked answer (q368, q369): none of the built requests has a 7.2 command id. Each test
   failed on `todo!()` first. Sumo, Aster, the bartender and the rogue diary start are not built
   (see the section). In-game checks under FEA-285 and FEA-283, not run.
+- [11-30-2026] Review fixes on `feat/feature-activity-stub-kinds-3` (FEA-285, FEA-283), as
+  "Stubbed kinds, part 3" above: the electrohercules pick prepares its gallery (051's
+  `prepare_for`) instead of starting it; the four seam-answered requests keep their stubs for
+  builds without world-play; coin collect, electrohercules and the roguelike catch up at login on
+  the execs of conds met before this branch; the buoyant start echoes whenever the activity is
+  opening; the roguelike content close is the kind's own flag, resent on every close. Tests
+  `a_record_whose_level_open_exec_was_skipped_opens_it_on_login`,
+  `a_record_whose_stage_open_exec_was_skipped_opens_it_on_login`,
+  `a_record_whose_stage_and_close_execs_were_skipped_catches_up_on_login` (each seen failing
+  with `met_actions` returning nothing) and
+  `the_close_exec_sets_its_own_flag_and_resends_the_info_each_time`; 051's prepared gallery
+  tests. In-game checks under FEA-285 and FEA-283 reworded, not run.

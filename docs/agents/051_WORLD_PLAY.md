@@ -560,6 +560,17 @@ state a bound name reads. Each is checked against official 3.4.
   start (official `player_info_map_`, filled by `BaseGallery::init`), and is what the start
   notify, the scene gallery info and the single-player interrupt check read. The cap of four
   uids is the binding's, as official.
+- `prepare_for(world, scene, id, players)`: official `initGallery` alone, for 062's
+  electrohercules difficulty pick. The same refusals as `start_for`, then the gallery is spawned,
+  its groups registered and its kind's `init` run; it waits in `GalleryStage::Init`: no notify,
+  no control group event, not running, so it holds none of its players and nothing that walks
+  the running galleries (leave, death, entry, interrupt) sees it. `start_for`, and so Lua
+  `StartGallery`, on a prepared gallery starts it (the kind's `can_start`, then the prepare or
+  the start); one of its players running another gallery refuses that start and leaves it
+  prepared. Official `initGallery` also puts the players in the scene's gallery uid set, which
+  refuses them another gallery while it waits, and official Lua `StartGallery` runs `initGallery`
+  first, which refuses an existing gallery; here a prepared gallery holds no player and a start
+  runs it (062's ruling, open question there).
 - `gallery/handball.rs`, official `HandballGallery`: `HandballBall(Option<BallPlace>)`, a
   `pos` and `rot`, on the gallery from `init`. `set_ball(world, gallery, pos, rot) -> Result<(), Retcode>`
   for a running handball gallery (a prepare counts, official `isStart`), `FAIL` otherwise; it
@@ -2735,3 +2746,9 @@ None.
   restart in place never reads the last run's; `FleurFairDungeonWon` carries a `RewardId`. The
   three `a_restart_in_place_*` tests seen failing first. Left: a fleur fair loss settles before
   its end, so that end's kept reward id waits for the next settle.
+- [11-30-2026] `prepare_for` and the start of a prepared gallery on
+  `feat/feature-activity-stub-kinds-3`, as "Stage D kinds a `ScriptLib` name reads" above: tests
+  `a_prepared_gallery_tells_no_one_and_holds_no_player`,
+  `a_start_runs_the_prepared_gallery_after_the_events_raised_on_it` and
+  `a_prepared_gallery_whose_player_plays_another_stays_prepared`; the test control group records
+  `EVENT_SELECT_DIFFICULTY`.
