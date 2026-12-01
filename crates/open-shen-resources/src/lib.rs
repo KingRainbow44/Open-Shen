@@ -456,6 +456,7 @@ pub use server::recommendation::{
 pub use server::regional_play::{
     RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
 };
+pub use server::reward_control::RewardControlRow;
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::role_combat_act::{
     RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRollRow, RoleCombatActRow,

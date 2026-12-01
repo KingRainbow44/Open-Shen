@@ -33,6 +33,7 @@ pub(crate) mod quest_coop_point;
 pub(crate) mod recommendation;
 pub(crate) mod regional_play;
 pub(crate) mod reliquary_weight;
+pub(crate) mod reward_control;
 pub(crate) mod reward_plan;
 pub(crate) mod role_combat_act;
 pub(crate) mod sign_in_schedule;

@@ -124,6 +124,7 @@ use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::recommendation::GameplayRecommendationRow;
 use crate::server::regional_play::{RegionalPlayConfigs, read_regional_plays};
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
+use crate::server::reward_control::RewardControlRow;
 use crate::server::role_combat_act::{RoleCombatActRollRow, RoleCombatActRow};
 use crate::server::strengthen::{StrengthenBasePointRow, StrengthenPointRow, StrengthenPointType};
 use crate::server::subfield::SubfieldDrops;
@@ -409,6 +410,7 @@ pub const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
+const REWARD_CONTROL_OVERLAY: &str = "Server/RewardOutputControl.json";
 const MAIL_EXCEL: &str = "ExcelBinOutput/MailExcelConfigData.json";
 const BIRTHDAY_MAIL_EXCEL: &str = "ExcelBinOutput/BirthdayMailExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -530,6 +532,8 @@ pub struct DropTables {
     /// Both drop overlays in one id space; empty when the pack has neither.
     pub drops: Table<DropRow>,
     pub rewards: Table<RewardRow>,
+    /// Official 3.4's reward limit types and counts; a reward without a row passes uncounted.
+    pub reward_controls: Table<RewardControlRow>,
     pub mails: Table<MailRow>,
     /// Optional; without it no birthday mail is sent.
     pub birthday_mails: Table<BirthdayMailRow>,
@@ -1268,11 +1272,13 @@ impl DropTables {
                 SubfieldDrops::default()
             });
         let rewards = load.read_table(REWARD_EXCEL);
+        let reward_controls = load.optional_table(REWARD_CONTROL_OVERLAY);
         let mails = load.read_table(MAIL_EXCEL);
         let birthday_mails = load.optional_table(BIRTHDAY_MAIL_EXCEL);
         load.finish(Self {
             drops,
             rewards,
+            reward_controls,
             mails,
             birthday_mails,
             chest_drops,
@@ -1286,6 +1292,7 @@ impl DropTables {
         vec![
             self.drops.len(),
             self.rewards.len(),
+            self.reward_controls.len(),
             self.mails.len(),
             self.birthday_mails.len(),
             self.chest_drops.len(),
