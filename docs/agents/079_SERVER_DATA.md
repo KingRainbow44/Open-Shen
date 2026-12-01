@@ -913,6 +913,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   3.4 have no official row and stay uncounted. To record: a reward whose claim succeeds while no
   `ItemAddHintNotify` (down, 5662) follows, on a second claim or a claim under another source,
   gives its row's count or its source type.
+- `[12-01-2026]` 055: a parent quest's reward passes official `getParentQuestItemLimitType`,
+  whose first choice is the main's activity type (`MainQuestExcelConfig.activity_type`, then the
+  activity's reward limit type); that server-only column is missing from the 7.2
+  `MainQuestExcelConfigData`, so every main rewards under `QUEST` (3) or, repeatable,
+  `REPEATABLE_QUEST_REWARD` (38). Official 3.4's rows carry the column for 3.4 mains. The limit
+  type never reaches the client, so no packet records it.
 
 ### Gather respawn and gather point lists
 
