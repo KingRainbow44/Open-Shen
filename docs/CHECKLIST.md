@@ -574,7 +574,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
-- [ ] client recovery (`SpiceActivityFinishMakeSpiceReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (`BartenderCancelOrderReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267
 - [ ] client recovery (`GachaActivityCreateRobotReq` has no 7.2 message): FEA-346

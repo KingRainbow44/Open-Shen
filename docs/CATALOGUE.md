@@ -12200,7 +12200,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a calendar entry for activity 5033, take four echo shells and claim reward 10 on the event page; `EchoShellTakeRewardRsp` answers retcode 0, reward 3049001 is granted and the next `ActivityInfoNotify` lists 10 in `taken_reward_list`.
     - blocked: client recovery (`EchoShellTakeRewardReq` has no 7.2 command id; the shell gadget half is not built)
   - [ ] **In-game:** with a calendar entry for activity 5125 begun after yesterday's 04:00 reset and before today's, log in and open the spice page; `ActivityInfoNotify` for 5125 carries `spice_info` with stages 1 and 2 open. Make stage 1's spice with its three materials held; the materials leave the bag and spice 141115 arrives.
-    - blocked: client recovery (`SpiceActivityFinishMakeSpiceReq` has no 7.2 command id), server data (079 "Spice stage opens": 5125's stage conds)
+    - blocked: prerequisite (PRO-181: the 7.2 client lacks `SpiceActivityFinishMakeSpiceReq`), server data (079 "Spice stage opens": 5125's stage conds)
   - [ ] **In-game:** with a calendar entry for activity 5062, cancel a bartender order in the bar; `BartenderCancelOrderRsp` answers retcode 0 with the order's quest.
     - blocked: client recovery (`BartenderCancelOrderReq` has no 7.2 command id)
   - [ ] **In-game:** with FEA-284's 2015 entry and photo stage 1 open, photograph object 22 in the big world; `GravenInnocencePhotoFinishRsp` answers retcode 0, the next `graven_innocence_info` lists object 22 under `photo_info`, and watcher 12015401 counts one. A second photo of 22, or a fifth of stage 1, answers -1.
