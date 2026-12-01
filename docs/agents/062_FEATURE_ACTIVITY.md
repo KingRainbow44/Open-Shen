@@ -5173,10 +5173,8 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `FAIL`; a held progress answers success again for its own stage before its dungeon is entered
   and `FAIL` otherwise; else a progress on the difficulty's first dungeon. The detail lists the
   stages, the progress and its cards before the dungeon is entered.
-- Not built: the cell runtime (cells, card draws and refreshes, curses, traps, the spring and with
-  it `RogueSwitchAvatarReq`, the coins cells pay, and the cell script calls of 053),
-  `RoguelikeGiveUpReq`, `RogueResumeDungeonReq` (the 9347 resume stands in) and a stage's first
-  pass reward; the diary dungeon
+- Not built here: the cell runtime, `RogueSwitchAvatarReq`, give-up, resume and the first pass
+  reward (built since, next section); the diary dungeon
   runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, card draws, tiredness and
   `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data.
 - Tests: resources `a_stage_and_a_rune_read_their_7_2_run_columns`,
@@ -5189,6 +5187,123 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `leaving_the_run_by_its_way_out_takes_back_the_copies` and
   `a_logout_inside_a_level_saves_no_copies`. The entry, team, settle,
   requests and quest trigger are in-game checks under FEA-283 and QST-260.
+
+### Roguelike cells, give-up and the first pass reward (agent, FEA-283, build-first sprint)
+
+Read against official 3.4 `RogueLikeDungeonRuntimeMgr` (`constructDungeon`, `assignCell`,
+`onPostEnterSceneEvent`, `setCellStateByScript`, `internalChangeCellState`,
+`afterChangeCellState`, `enterCell`, `isAllCellFinishedBeforeBoss`, `onChallengeSettle`,
+`onClientStartNormalChallenge`, `onClientStartEliteChallenge`, `switchAvatar`, `notifyAllData`),
+`RoguelikeDungeonActivity` (`giveUpRoguelikeDungeon`, `resumeRoguelikeDungeon`,
+`takeStageFirstPassReward`, `clearCoinA`), `RogueStageData` and the roguelike `ScriptLib` calls.
+Requests with no 7.2 command id are functions the seam can call, on the base schema (q368, built
+on the assumed answer); the 9347 resume (q378) stays.
+
+```rust
+// roguelike_cell.rs
+pub struct CellStateEvent { pub group_id: u32, pub state: u32, pub pool: u32 }
+pub struct CellConstructed { pub group_id: u32, pub cell_id: u32, pub cell_type: u32 }
+pub fn constructed_cells(world: &World, player: Entity) -> Vec<CellConstructed>;
+pub fn cell_state(world: &World, player: Entity, group_id: u32) -> Option<u32>;
+pub fn script_state_event(world: &World, player: Entity, group_id: u32, state: u32)
+    -> Result<Option<CellStateEvent>, Retcode>;
+pub fn challenge_event(world: &World, player: Entity, cell_id: u32, elite_hard: Option<bool>)
+    -> Result<CellStateEvent, Retcode>;
+pub fn change_cell_state(world: &mut World, player: Entity, event: CellStateEvent,
+    elite_hard: Option<bool>) -> Result<(), Retcode>;
+pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<(), Retcode>;
+pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool;
+pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32);
+pub fn switch_avatar(world: &mut World, player: Entity, dungeon_id: u32, cell_id: u32,
+    onstage: &[Guid], cur: Guid) -> Result<Vec<Guid>, Retcode>;
+pub fn enter_notify(world: &World, player: Entity, revise_monster_level: u32)
+    -> Option<EnterRoguelikeDungeonNotify>;
+// roguelike_run.rs
+pub fn give_up(world: &mut World, player: Entity, stage_id: u32) -> Result<GiveUp, Retcode>;
+pub fn resume_stage(world: &mut World, player: Entity, stage_id: u32)
+    -> Result<DungeonStart, Retcode>;
+// roguelike.rs
+pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
+    -> Result<(), Retcode>;
+```
+
+- Rows (017, `excel/roguelike.rs`): the 7.2 client's `RogueDungeonCellExcelConfigData`,
+  `RogueSequenceExcelConfigData`, `RogueCellWeightExcelConfigData`,
+  `RogueMonsterPoolExcelConfigData` and `RogueTokenExcelConfigData`, and the stage row's
+  `firstPassRewardId`. The scrambled sequence, cell weight and monster pool columns are client
+  recovery, matched against official 3.4's rows; the cell weight column order is unrecovered, but
+  every 7.2 row repeats one value, so it does not change a pick.
+- Rooms: a fresh run or a new level builds the level's rooms into `RoguelikeStageBin.cells`
+  (official `constructDungeon`): each room with a `specialType` takes it, then each sequence in
+  `sequence_id` order rolls each type's count in its range and, when that is below the rooms
+  still free in its list (each once), picks that many by the cell weight row, else takes them
+  all; what is left is a normal room. A normal room draws a normal monster pool, an elite room
+  an easy and a hard one, each uniformly from the dungeon's list minus the pools this level
+  already drew (the whole list once those run out). A resumed level keeps its rooms; one saved
+  without any builds them. A temporary leave puts each elite, normal or boss room in `BATTLE`
+  back to `NONE` (official `clearWhenTempLeave`). The effect params that move a spring before
+  the boss or force stores, and every gadget (doors, operators, guards, traps, breakages, balls,
+  screens, blast buckets), are not built.
+- Entry (game seam `roguelike.rs`, `EnteredScene`): each loaded room's group hears
+  `EVENT_ROGUE_CELL_CONSTRUCT` (param1 the room, param2 its type), then
+  `EnterRoguelikeDungeonNotify` goes out with the copies' guids, rooms, explored rooms, the
+  player's room, level, stage, weight row, dungeon, revise level and rune records. Official
+  raises the construct events once per level instance; here every arrival in a level raises them.
+- States: `SetRogueCellState` refuses the init room, raises `EVENT_ROGUE_CELL_STATE_CHANGE` on the
+  room's group (param1 the state, param2 a normal room's pool) unless the state is the same, then
+  applies official `afterChangeCellState`: `BATTLE` only on an elite, normal or boss room,
+  `TAKEN_CHEST` only on a chest, and sends `RogueCellUpdateNotify`. A Lua call's event is queued
+  behind the call, so the change lands first. `GetRogueCellState` reads it, 0 for any failure.
+  The challenge starts (`challenge_event`, then the seam raises and calls `change_cell_state`)
+  need the room's type, `ROGUELIKE_CELL_NOT_FOUND` otherwise, a fresh room,
+  `ROGUELIKE_CELL_ALREADY_FINISHED` otherwise, and the player in the level,
+  `ROGUELIKE_NOT_IN_ROGUE_DUNGEON` otherwise; an elite keeps its difficulty for the settle. Their
+  requests have no 7.2 command id, and the base `StartRogueEliteCellChallengeRsp` has none
+  either, so no handler is registered.
+- `EnterRogueCell` moves the player's room (`RogueDungeonPlayerCellChangeNotify` when it
+  changes), adds it to the explored rooms and sends the info; it also works between two levels.
+  `IsRogueBossCellPrevCellFinish` walks the passed rooms from the `isInitCell` room (none in the
+  level: true) and is true once one borders the single boss room; an adjacent room missing from
+  the level, not exactly one boss, or a level with room rows but no rooms built is false.
+- Coins: a won challenge in an elite, normal or boss room's group (`ChallengeSettleHook`; any
+  other room pays nothing, as official `onChallengeSettle`) rolls the token row of the
+  stage, level and difficulty (normal, the elite's started one, boss): coin A goes to the detail
+  (official item 132; the resource bonus of cards is not built, so it is 1), coin B to the cached
+  coins, coin C to them up to the stage's `maxCoin`, and the difficulty's count and uncapped
+  coins to the settle info's `finished_challenge_cell_num_map`. Coin A is emptied when a run
+  starts, passes or fails (official `clearCoinA`).
+- `RogueSwitchAvatarReq` (1246, base schema; the v72 schema has no id): a spring room of the
+  running level, one to four copies onstage, the current one among them
+  (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
+  (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
+  current one leading, the waiting ones that came on leave the backstage list and the fielded
+  ones that left join its end. The card SGVs official sets after it are not built. The spring's
+  ban and recovery (official `banSpring`, a curse's `DISABLE_SPRING_CELL`) only move its operator
+  gadget, not built.
+- Give-up (`give_up`, official `giveUpRoguelikeDungeon`): inside the running level it asks the
+  seam to settle the level failed; a left run, or one between two levels, ends at once with its
+  settle info (the request's stage, the level), its coins flushed and the runtime cleared.
+  Resume (`resume_stage`): closed content, the player inside a level, a stage not open, not in
+  combat or without a row refuse; the saved level, or the next one picked. Neither request has a 7.2
+  command id; the 9347 resume stands in for players (q378).
+- First pass reward (`take_first_pass_reward`): no opening activity `ACTIVITY_CLOSE`, a stage
+  not open `FAIL`, not passed `ROGUELIKE_STAGE_NOT_FINISHED`, taken
+  `ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN`; it pays `firstPassRewardId` under
+  `ROGUE_TAKE_FIRST_PASS_REWARD` and limit 2200 and marks the stage. Its request has no 7.2
+  command id.
+- Not built: card draws (official `afterDrawCard` sets a won combat room's `FINISH`, so until
+  then it stays at `SUCCESS` and `IsRogueBossCellPrevCellFinish` is false past combat rooms),
+  refreshes, selection and their effects, curses and traps (the card and
+  curse pools, curse probabilities and refresh cost are server-only, 079 "Roguelike dungeon
+  weights"; the card and curse effects are a system of their own), the spring ban, and every
+  room gadget. `DoRoguelikeCardGachaByLua`, `TriggerRoguelikeCurseByLua` and
+  `DisableRoguelikeTrapBySgv` keep their answers.
+- Tests: resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`; feature-activity
+  `roguelike_cell.rs` (15), `roguelike_run.rs` give-up and resume (8), `roguelike.rs` first pass
+  reward (2); script-feature-activity
+  `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run` and
+  `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner`. The construct events,
+  room states, coins, switch and notifies are in-game checks under FEA-283.
 
 ### Stubbed kinds, part 4 (agent, FEA-285, build-first sprint)
 
@@ -8165,3 +8280,16 @@ most need an operator calendar entry, set through admin:
   inside a level (q378, agent pick), no revise level without a grow row, and the 9347 fields'
   client recovery recorded. Each new test failed before its fix. In-game checks under FEA-283
   and QST-260, not run.
+- [12-01-2026] Roguelike cells, give-up and the first pass reward on
+  `feat/feature-activity-roguelike-cells` (FEA-283, build-first sprint), as that section says:
+  the first pass reward, give-up and resume functions, the cell rows, the room runtime with its
+  script calls, coins and enter notify, and the spring's team switch. Requests with no 7.2
+  command id are built on the assumed answer (q368); the 9347 resume stays (q378). Each test
+  failed on `todo!()` first. Cards, curses, traps, the spring ban and the room gadgets are not
+  built. In-game checks under FEA-283, not run.
+- [12-01-2026] Review fixes on the same branch: a temporary leave puts a fought combat room back
+  to `NONE`, only elite, normal and boss rooms pay challenge coins, a level saved without rooms
+  builds them on resume and keeps the boss shut until it has them, a sequence's rooms are taken
+  once each, and the resume refuses a stage not open, all as official. Give-up keeps the
+  request's stage in its settle info, as official. Each new test failed before its fix.
+  In-game checks under FEA-283, not run.

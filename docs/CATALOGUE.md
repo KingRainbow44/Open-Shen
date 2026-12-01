@@ -12197,11 +12197,12 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-282** Coin collect's level watchers count a finished level by its coins.
   - [ ] **In-game:** with the coin collect activity open, finish level 1 (gallery 33001) with at
     least 20 coins; activity watcher 1511201 counts one, and 1511203 only with 30 or more.
-- [ ] **FEA-283** The roguelike dungeon and rogue diary kinds; their eleven script calls answer official's no-runtime values meanwhile.
-  - unit-tested: script-feature-activity `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`, `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`, `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`, `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`, `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`, `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`, `the_rogue_diary_calls_answer_the_not_running_values`
-  - partial: the `ROGUELIKE_DUNGEON` kind's stage open and content close execs, default runes, detail and `EquipRoguelikeRuneReq` (062 "Stubbed kinds, part 3"); its runs (062 "Roguelike runs and the rogue diary start"): the 9347 entry with its mirrored team and the left run's resume, each level's weighted dungeon, the level settle and `EnterRogueDungeonNextLevel`, the stage pass, records and combat fields, the revise monster level, `UpgradeRoguelikeShikigamiReq`, `TriggerRoguelikeRuneReq` and `ENTER_ROGUE_DUNGEON`; the `ROGUE_DIARY` kind's stage open and content close execs, detail and `StartRogueDiaryPlayReq` / the cell runtime (cells, card draws, curses, traps, the spring and with it `RogueSwitchAvatarReq`, the coins and the cell script calls), `RoguelikeGiveUpReq`, `RogueResumeDungeonReq`, the stage's first pass reward, and the diary dungeon runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, cards, tiredness and repair)
+- [ ] **FEA-283** The roguelike dungeon and rogue diary kinds; the room calls answer from the run's rooms, the card, curse, trap and diary calls official's no-runtime values meanwhile.
+  - unit-tested: script-feature-activity `the_rogue_cell_calls_answer_officials_failure_in_any_dungeon`, `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run`, `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner`, `card_gacha_is_minus_one_with_the_activity_and_without_the_frames_group`, `curse_and_trap_answer_0_with_the_activity_in_a_dungeon`, `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`, `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`, `the_rogue_diary_calls_answer_the_not_running_values`
+  - partial: the `ROGUELIKE_DUNGEON` kind's stage open and content close execs, default runes, detail and `EquipRoguelikeRuneReq` (062 "Stubbed kinds, part 3"); its runs (062 "Roguelike runs and the rogue diary start"): the 9347 entry with its mirrored team and the left run's resume, each level's weighted dungeon, the level settle and `EnterRogueDungeonNextLevel`, the stage pass, records and combat fields, the revise monster level, `UpgradeRoguelikeShikigamiReq`, `TriggerRoguelikeRuneReq` and `ENTER_ROGUE_DUNGEON`; the `ROGUE_DIARY` kind's stage open and content close execs, detail and `StartRogueDiaryPlayReq`; the rooms (062 "Roguelike cells, give-up and the first pass reward"): each level's room kinds and monster pools, the construct and state change events, the room script calls, the coins won challenges pay, `EnterRoguelikeDungeonNotify`, the spring's `RogueSwitchAvatarReq`, and give-up, resume and the first pass reward as functions (no 7.2 command id) / card draws and refreshes (a won combat room stays at SUCCESS until its draw sets FINISH, so the boss gate past combat rooms stays shut until then), curses, traps, the spring ban and the room gadgets, and the diary dungeon runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, cards, tiredness and repair)
   - unit-tested: feature-activity `the_start_unlocks_the_default_runes_and_the_detail_lists_every_stage`, `the_open_exec_opens_a_stage_with_a_row_and_sends_the_info`, `up_to_three_unlocked_distinct_runes_are_equipped_in_order`, `equipping_needs_the_opening_activity_and_its_open_content`, `the_close_exec_sets_its_own_flag_and_resends_the_info_each_time`, `a_record_whose_stage_and_close_execs_were_skipped_catches_up_on_login`; resources `the_default_runes_and_the_content_stay_read_their_7_2_shapes`
   - unit-tested: feature-activity `a_stage_start_picks_its_level_one_dungeon_with_the_picked_team`, `a_start_runs_officials_stage_and_team_checks`, `a_running_stage_refuses_any_other_start_and_a_passed_one_leaves_its_pre_quest`, `a_stage_without_a_weight_row_for_its_level_is_refused`, `entering_puts_the_stage_in_combat_with_its_team_and_rune_counts`, `a_won_level_leads_to_the_next_and_the_last_one_passes_the_stage`, `a_lost_level_ends_the_run_and_a_left_one_keeps_it_to_resume`, `a_triggered_rune_loses_a_use_until_none_is_left`, `a_shikigami_levels_up_one_level_at_a_time_paying_coin_b`, `a_shikigami_level_waits_on_its_stage_group_and_day_conds`, `only_a_player_inside_a_level_is_refused_the_shikigami_and_the_rune_equip`, `starting_the_left_stage_resumes_its_level_and_keeps_the_runs_records`, `a_player_inside_a_level_cannot_resume_its_stage`, `the_activitys_settle_takes_back_its_runs_team_copies`, `the_open_exec_lists_a_stage_with_a_row_once_with_its_empty_record`, `a_start_creates_the_progress_on_the_difficultys_first_dungeon`, `a_held_progress_answers_its_own_stage_again_and_refuses_another`, `a_start_runs_officials_checks`, `a_login_after_the_content_closed_drops_the_progress`; resources `a_stage_and_a_rune_read_their_7_2_run_columns`, `the_weights_list_a_stage_levels_rows_and_none_for_another_level`, `a_shikigami_group_reads_its_levels_costs_and_unlock_conds`, `a_diary_stages_first_dungeon_is_the_head_of_its_difficultys_list`; script-feature-activity `enter_rogue_dungeon_next_level_settles_a_runs_level_won_once`; game `a_won_level_hands_over_to_the_next_from_inside_it_with_the_same_copies`, `leaving_the_run_by_its_way_out_takes_back_the_copies`, `a_logout_inside_a_level_saves_no_copies`
+  - unit-tested: feature-activity `a_new_level_gives_each_room_its_kind_and_its_monster_pools`, `the_level_one_rooms_raise_their_construct_events`, `a_left_level_keeps_its_rooms_and_the_next_level_builds_its_own`, `script_state_changes_keep_officials_room_kind_rules`, `a_started_challenge_names_its_pool_and_keeps_the_elite_difficulty`, `entering_a_room_moves_the_player_and_marks_it_explored`, `the_boss_waits_for_a_passed_path_from_the_start`, `a_won_challenge_pays_coins_by_its_rooms_difficulty`, `the_enter_notify_lists_the_levels_rooms_and_the_players_room`, `a_spring_room_swaps_the_fielded_copies_with_waiting_ones`, `a_temporary_leave_sets_a_fought_combat_room_back_to_none`, `a_challenge_won_outside_a_combat_room_pays_nothing`, `a_resumed_level_saved_without_rooms_builds_them`, `the_boss_stays_shut_on_a_level_with_no_rooms_built`, `a_room_listed_twice_in_a_sequence_is_built_once`, `a_passed_stages_first_pass_reward_pays_once`, `a_first_pass_reward_needs_the_stage_open_and_passed` and `roguelike_run.rs`'s give-up and resume tests; resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2008001 2008 <begin>
     <end>`, with `<begin>` before now and `<end>` a month later, and log in with quest 202102
     finished; the gate trace's `GetActivityInfoRsp` lists `roguelike_dungeon_info` with runes
@@ -12235,7 +12236,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     info for stage 1 level 1 and the client loads dungeon 3020 with the same copies, their HP as
     level 1 left them. Pass level 2 the same way; the stage reads passed and the player is back
     where the stage was started, with their own team.
-    - blocked: prerequisite (the roguelike cell runtime the levels' groups walk to their exit)
+
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** leave level 1 of a started stage through the dungeon's quit button; the
     player's own team comes back and `EquipRoguelikeRuneReq` answers retcode 0. Starting stage 2
@@ -12261,6 +12262,46 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     1, with `is_enter_dungeon` false, and the same request for stage 2 answers -1.
     - blocked: client recovery (`StartRogueDiaryPlayReq` has no 7.2 command id; built on the base
       schema, q368 assumed)
+  - [ ] **In-game:** start stage 1 as above; the gate trace shows `EnterRoguelikeDungeonNotify`
+    with dungeon 3017, its rooms' types (one init, chests and boss where the rows put them, a
+    spring, stores and elites where the sequences picked them, the rest normal) and the copies'
+    guids, and each room group's `EVENT_ROGUE_CELL_CONSTRUCT` sets its room type (no
+    `RG_LOG` error in the script log).
+    - blocked: server data (079 "Roguelike dungeon weights")
+    - blocked: client recovery (`EnterRoguelikeDungeonNotify` has no 7.2 command id)
+    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+  - [ ] **In-game:** in that level, walk into a normal room; `RogueDungeonPlayerCellChangeNotify`
+    names it, its challenge starts with the room's monster pool, and winning it sends
+    `RogueCellUpdateNotify` with the room succeeded and an `ActivityInfoNotify` for 2008 with
+    stage 1's cached coin B and C raised by the level 1 token row.
+    - blocked: server data (079 "Roguelike dungeon weights")
+    - blocked: client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify`
+      have no 7.2 command id)
+    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+  - [ ] **In-game:** in that level, start a normal room's challenge, leave the dungeon mid-fight
+    and resume stage 1; walking back into the room starts its challenge again.
+    - blocked: server data (079 "Roguelike dungeon weights")
+    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+  - [ ] **In-game:** in that level, revive or teleport inside the dungeon so the scene is entered
+    again; the start and boss rooms still hold one destination gadget each.
+    - blocked: server data (079 "Roguelike dungeon weights")
+    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+  - [ ] **In-game:** in that level, walk to the room farthest from the start; its challenge starts
+    on entry, so its group learned its room type though it loaded after the level's entry.
+    - blocked: server data (079 "Roguelike dungeon weights")
+    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+  - [ ] **In-game:** start stage 1 with two avatars onstage and one backstage, walk into the
+    spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
+    backstage one current; the reply answers 0 and lists the other copy backstage, and the field
+    team changes to those two led by the former backstage copy.
+    - blocked: server data (079 "Roguelike dungeon weights")
+    - blocked: client recovery (`RogueSwitchAvatarReq` has no 7.2 command id; built on the base
+      schema, q368 assumed)
+  - [ ] **In-game:** pass stage 1, then take its first pass reward; reward 3025101's items arrive
+    once and a second take answers 10045. Give up a left stage 1 run; its settle info carries
+    the level and the stage leaves combat.
+    - blocked: prerequisite (a handler: `RoguelikeTakeStageFirstPassRewardReq`,
+      `RoguelikeGiveUpReq` and `RogueResumeDungeonReq` have no 7.2 command id and no base one)
 - [x] **FEA-284** Graven Innocence and its photo records; `InvaildGravenPhotoBundleMark` answers official's no-activity path meanwhile.
   - unit-tested: feature-activity `the_execs_open_each_stage_once_and_register_its_bundle`, `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`, `a_finished_camp_level_moves_its_own_watcher_only`, `a_closed_content_still_finishes_a_won_camp_level`, `a_lost_wrong_or_unopened_camp_challenge_finishes_nothing`, `the_detail_lists_every_stage_with_its_state`, `cond_exec` parse tests; resources `the_graven_innocence_rows_read_their_7_2_shapes`; player-watcher `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`; script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
   - partial: the `GRAVEN_INNOCENCE` kind (2015), the pack's official stage open and close execs, the camp stages' bundles, challenges and level watchers, the detail, the photo records and watchers on the base schema (FEA-285; the 7.2 client lacks `GravenInnocencePhotoFinishReq`, PRO-181) / the photo tracking marks (official's read the server-only `photoGroupVarName`), the race scores (no race gallery settle in world-play), the carve edits (no 7.2 request) and the coins

@@ -38,8 +38,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin` and
-  `RogueDiaryProgressBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
-  `RoguelikeRuneCountBin` rune counts, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  `RogueDiaryProgressBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs,
+  `RoguelikeRuneCountBin` rune counts, `RoguelikeCellBin` rooms and `RoguelikeChallengeCountBin`
+  won challenges, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
@@ -441,13 +442,19 @@ activity records, open and per-activity conds, activity watchers and score rewar
   close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
   `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
-  rune counts).
+  rune counts), and `take_first_pass_reward`.
+- `src/roguelike_cell.rs`: Official `RogueLikeDungeonRuntimeMgr`'s rooms: `construct` (each
+  level's room kinds and monster pools), the construct and state change events
+  (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
+  `boss_prev_cells_finished`, the coins of a won room challenge, `switch_avatar` in a spring room
+  and `enter_notify`.
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
   `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
   the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`
   (the seam's inside-a-level mark), `remember_entry`, `settle_level` (`LevelEnd`:
   official's success, failure and temporary leave), `next_level_start` with the
-  `EnterRoguelikeNextLevel` intent, `trigger_rune`, `rune_left` and the run's mirror `SNAPSHOT`.
+  `EnterRoguelikeNextLevel` intent, `give_up` (`GiveUp`), `resume_stage`, `trigger_rune`,
+  `rune_left` and the run's mirror `SNAPSHOT`.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as

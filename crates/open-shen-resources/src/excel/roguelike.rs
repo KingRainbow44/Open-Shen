@@ -12,6 +12,11 @@ const ENTRY_EXCEL: &str = "ExcelBinOutput/NewActivityEntryConfigData.json";
 const SHIKIGAMI_EXCEL: &str = "ExcelBinOutput/RoguelikeShikigamiExcelConfigData.json";
 const DIARY_STAGE_EXCEL: &str = "ExcelBinOutput/RogueDiaryStageExcelConfigData.json";
 const WEIGHT_OVERLAY: &str = "Server/RoguelikeDungeonWeight.json";
+const CELL_EXCEL: &str = "ExcelBinOutput/RogueDungeonCellExcelConfigData.json";
+const SEQUENCE_EXCEL: &str = "ExcelBinOutput/RogueSequenceExcelConfigData.json";
+const CELL_WEIGHT_EXCEL: &str = "ExcelBinOutput/RogueCellWeightExcelConfigData.json";
+const MONSTER_POOL_EXCEL: &str = "ExcelBinOutput/RogueMonsterPoolExcelConfigData.json";
+const TOKEN_EXCEL: &str = "ExcelBinOutput/RogueTokenExcelConfigData.json";
 
 /// `RogueStageExcelConfigData`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -26,6 +31,8 @@ pub struct RogueStageRow {
     pub pre_quest_id: u32,
     /// Runes a won level of the stage unlocks.
     pub unlock_rune_list: Vec<u32>,
+    /// A `RewardExcelConfigData` id, taken once the stage is passed.
+    pub first_pass_reward_id: u32,
 }
 
 impl Row for RogueStageRow {
@@ -132,6 +139,219 @@ impl Row for RoguelikeDungeonWeightRow {
     }
 }
 
+/// Official `RogueCellType`; the code is the cell type a cell's events and records carry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum RogueCellType {
+    #[serde(rename = "ROGUE_CELL_TYPE_INIT")]
+    Init,
+    #[serde(rename = "ROGUE_CELL_TYPE_STORE")]
+    Store,
+    #[serde(rename = "ROGUE_CELL_TYPE_ELITE")]
+    Elite,
+    #[serde(rename = "ROGUE_CELL_TYPE_NORMAL")]
+    Normal,
+    #[serde(rename = "ROGUE_CELL_TYPE_SPRING")]
+    Spring,
+    #[serde(rename = "ROGUE_CELL_TYPE_BOSS")]
+    Boss,
+    #[serde(rename = "ROGUE_CELL_TYPE_CHEST")]
+    Chest,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+impl RogueCellType {
+    pub const ALL: [Self; 8] = [
+        Self::None,
+        Self::Init,
+        Self::Store,
+        Self::Elite,
+        Self::Normal,
+        Self::Spring,
+        Self::Boss,
+        Self::Chest,
+    ];
+
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Init => 1,
+            Self::Store => 2,
+            Self::Elite => 3,
+            Self::Normal => 4,
+            Self::Spring => 5,
+            Self::Boss => 6,
+            Self::Chest => 7,
+        }
+    }
+
+    pub fn from_code(code: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.code() == code)
+    }
+}
+
+/// Official `RogueMonsterPoolDifficultyType`; a token row keys its coins by it too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum RogueMonsterDifficulty {
+    #[serde(rename = "ROGUE_MONSTER_DIFFICULTY_ELITE_EASY")]
+    EliteEasy,
+    #[serde(rename = "ROGUE_MONSTER_DIFFICULTY_ELITE_HARD")]
+    EliteHard,
+    #[serde(rename = "ROGUE_MONSTER_DIFFICULTY_BOSS")]
+    Boss,
+    #[default]
+    #[serde(other)]
+    Normal,
+}
+
+impl RogueMonsterDifficulty {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Normal => 0,
+            Self::EliteEasy => 1,
+            Self::EliteHard => 2,
+            Self::Boss => 3,
+        }
+    }
+}
+
+/// `RogueDungeonCellExcelConfigData`: one room of a roguelike dungeon, keyed by its config id.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueDungeonCellRow {
+    pub id: u32,
+    pub dungeon_id: u32,
+    /// The room within its dungeon, as the sequences and adjacency lists name it.
+    pub cell_id: u32,
+    pub group_id: u32,
+    pub adjacency_cell_list: Vec<u32>,
+    /// A `RogueCellWeightExcelConfigData` id.
+    pub weight_id: u32,
+    /// Fixed before any sequence runs; `None` for a room the sequences fill.
+    pub special_type: RogueCellType,
+    /// The room the boss reachability walk starts from.
+    pub is_init_cell: bool,
+}
+
+impl Row for RogueDungeonCellRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// One type of a sequence and how many of its rooms get it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RogueSequenceCell {
+    #[serde(rename = "type")]
+    pub cell_type: RogueCellType,
+    /// `[low, high]`, both kept; any other length is a padding entry.
+    #[serde(rename = "NGCBPNFENJJ")]
+    pub range: Vec<u32>,
+}
+
+/// `RogueSequenceExcelConfigData`, columns recovered against official 3.4's `RogueSequenceData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueSequenceRow {
+    pub id: u32,
+    pub dungeon_id: u32,
+    #[serde(rename = "LDDDHCCLGPH")]
+    pub sequence_id: u32,
+    /// The dungeon's cell ids the sequence draws from.
+    #[serde(rename = "DMKJNMIAGIM")]
+    pub cell_list: Vec<u32>,
+    #[serde(rename = "DBOHHNAEDMH")]
+    pub cells: Vec<RogueSequenceCell>,
+}
+
+impl Row for RogueSequenceRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `RogueCellWeightExcelConfigData`: a room's pick weight by the type a sequence gives.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RogueCellWeightRow {
+    pub id: u32,
+    // The column order is unrecovered; every 7.2 row repeats one value, so the pick is moot.
+    #[serde(rename = "DEHIEOCGOIK")]
+    pub spring: u32,
+    #[serde(rename = "GMFBEHBOKMF")]
+    pub store: u32,
+    #[serde(rename = "PMCBNPCLELF")]
+    pub elite: u32,
+}
+
+impl Row for RogueCellWeightRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl RogueCellWeightRow {
+    /// Official `findCellWeightByDungeonIdAndCellId`: 0 for a type no sequence hands out.
+    pub fn weight(&self, cell_type: RogueCellType) -> u32 {
+        match cell_type {
+            RogueCellType::Spring => self.spring,
+            RogueCellType::Store => self.store,
+            RogueCellType::Elite => self.elite,
+            _ => 0,
+        }
+    }
+}
+
+/// `RogueMonsterPoolExcelConfigData`, the pool column recovered against official 3.4's.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueMonsterPoolRow {
+    pub id: u32,
+    pub dungeon_id: u32,
+    pub difficulty: RogueMonsterDifficulty,
+    /// Group monster pool ids, a cell's challenge picking one.
+    #[serde(rename = "PGAMPCIOOBD")]
+    pub pool_list: Vec<u32>,
+}
+
+impl Row for RogueMonsterPoolRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `RogueTokenExcelConfigData`: the coins a won challenge of a stage level pays.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RogueTokenRow {
+    pub id: u32,
+    pub stage_id: u32,
+    pub level: u32,
+    pub cell_type: RogueMonsterDifficulty,
+    /// One fixed count or `[low, high]`, each; anything else pays none.
+    pub coin_a_num: Vec<u32>,
+    pub coin_b_num: Vec<u32>,
+    pub coin_c_num: Vec<u32>,
+}
+
+impl Row for RogueTokenRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `RogueDiaryStageExcelConfigData`: a diary stage's dungeons by difficulty.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -172,6 +392,11 @@ pub struct RoguelikeTables {
     /// Empty when the pack has no `Server/RoguelikeDungeonWeight.json`.
     pub weights: Table<RoguelikeDungeonWeightRow>,
     pub diary_stages: Table<RogueDiaryStageRow>,
+    pub cells: Table<RogueDungeonCellRow>,
+    pub sequences: Table<RogueSequenceRow>,
+    pub cell_weights: Table<RogueCellWeightRow>,
+    pub monster_pools: Table<RogueMonsterPoolRow>,
+    pub tokens: Table<RogueTokenRow>,
 }
 
 impl RoguelikeTables {
@@ -183,10 +408,15 @@ impl RoguelikeTables {
             shikigami: super::activity::table(pack, SHIKIGAMI_EXCEL, errors),
             weights: super::activity::table(pack, WEIGHT_OVERLAY, errors),
             diary_stages: super::activity::table(pack, DIARY_STAGE_EXCEL, errors),
+            cells: super::activity::table(pack, CELL_EXCEL, errors),
+            sequences: super::activity::table(pack, SEQUENCE_EXCEL, errors),
+            cell_weights: super::activity::table(pack, CELL_WEIGHT_EXCEL, errors),
+            monster_pools: super::activity::table(pack, MONSTER_POOL_EXCEL, errors),
+            tokens: super::activity::table(pack, TOKEN_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 6] {
+    pub(crate) fn row_counts(&self) -> [usize; 11] {
         [
             self.stages.len(),
             self.runes.len(),
@@ -194,7 +424,58 @@ impl RoguelikeTables {
             self.shikigami.len(),
             self.weights.len(),
             self.diary_stages.len(),
+            self.cells.len(),
+            self.sequences.len(),
+            self.cell_weights.len(),
+            self.monster_pools.len(),
+            self.tokens.len(),
         ]
+    }
+
+    /// Official `findDungeonCellSet`: the dungeon's rooms in config id order.
+    pub fn dungeon_cells(&self, dungeon_id: u32) -> impl Iterator<Item = &RogueDungeonCellRow> {
+        let rows = self.cells.iter();
+        rows.filter(move |row| row.dungeon_id == dungeon_id)
+    }
+
+    /// Official `findDungeonCellConfigByDungeonIdAndCellId`.
+    pub fn cell(&self, dungeon_id: u32, cell_id: u32) -> Option<&RogueDungeonCellRow> {
+        let mut rows = self.dungeon_cells(dungeon_id);
+        rows.find(|row| row.cell_id == cell_id)
+    }
+
+    /// Official `findCellConfigByGroupId`.
+    pub fn cell_of_group(&self, group_id: u32) -> Option<&RogueDungeonCellRow> {
+        let mut rows = self.cells.iter();
+        rows.find(|row| row.group_id == group_id)
+    }
+
+    /// Official `findDungeonSequenceVec`: the dungeon's sequences in sequence id order.
+    pub fn dungeon_sequences(&self, dungeon_id: u32) -> Vec<&RogueSequenceRow> {
+        let rows = self.sequences.iter();
+        let mut sequences: Vec<_> = rows.filter(|row| row.dungeon_id == dungeon_id).collect();
+        sequences.sort_by_key(|row| (row.sequence_id, row.id));
+        sequences
+    }
+
+    /// Official `dungeon_monster_pool_map_`'s list for one difficulty, empty without a row.
+    pub fn monster_pools(&self, dungeon_id: u32, difficulty: RogueMonsterDifficulty) -> &[u32] {
+        let mut rows = self.monster_pools.iter();
+        let row = rows.find(|row| row.dungeon_id == dungeon_id && row.difficulty == difficulty);
+        row.map_or(&[], |row| row.pool_list.as_slice())
+    }
+
+    /// Official `findTokenConfigByStageIdAndLevel` for one challenge difficulty.
+    pub fn token(
+        &self,
+        stage_id: u32,
+        level: u32,
+        difficulty: RogueMonsterDifficulty,
+    ) -> Option<&RogueTokenRow> {
+        let mut rows = self.tokens.iter();
+        rows.find(|row| {
+            row.stage_id == stage_id && row.level == level && row.cell_type == difficulty
+        })
     }
 
     /// Official `getDefaultUnlockRuneVec`.
@@ -276,6 +557,7 @@ mod tests {
         assert_eq!((stage.max_level, stage.max_coin), (2, 1800));
         assert_eq!((stage.revise_level_id, stage.pre_quest_id), (2003, 202102));
         assert_eq!(stage.unlock_rune_list, [110]);
+        assert_eq!(stage.first_pass_reward_id, 3025101);
         assert_eq!(runes.get(101).unwrap().default_use_count, 3);
     }
 
@@ -329,6 +611,93 @@ mod tests {
         let padding = &tables.shikigami_level(1, 0).unwrap().unlock_cond[1];
         assert_eq!(padding.cond_type, ShikigamiUnlockType::None);
         assert!(tables.shikigami_level(1, 2).is_none());
+    }
+
+    #[test]
+    fn the_cell_tables_read_their_7_2_rows_and_recovered_columns() {
+        let tables = RoguelikeTables {
+            cells: rows(
+                r#"[{"adjacencyCellList": [13, 2], "cellId": 1, "dungeonId": 3017,
+                    "groupId": 247001022, "id": 1, "weightId": 1},
+                    {"cellId": 12, "dungeonId": 3017, "groupId": 247001033, "id": 12,
+                    "specialType": "ROGUE_CELL_TYPE_BOSS"},
+                    {"cellId": 1, "dungeonId": 3020, "groupId": 247004020, "id": 14,
+                    "isInitCell": true, "specialType": "ROGUE_CELL_TYPE_INIT"}]"#,
+            ),
+            sequences: rows(
+                r#"[{"DBOHHNAEDMH": [{"NGCBPNFENJJ": [3, 4], "type": "ROGUE_CELL_TYPE_ELITE"},
+                    {"NGCBPNFENJJ": []}], "DMKJNMIAGIM": [2, 3, 5], "LDDDHCCLGPH": 3,
+                    "OKDMBBGOPOG": {}, "dungeonId": 3017, "id": 3},
+                    {"DBOHHNAEDMH": [{"NGCBPNFENJJ": [2, 2], "type": "ROGUE_CELL_TYPE_SPRING"}],
+                    "DMKJNMIAGIM": [3, 7, 11], "LDDDHCCLGPH": 1, "dungeonId": 3017, "id": 1}]"#,
+            ),
+            cell_weights: rows(
+                r#"[{"DEHIEOCGOIK": 10, "GMFBEHBOKMF": 11, "PMCBNPCLELF": 12, "id": 1}]"#,
+            ),
+            monster_pools: rows(
+                r#"[{"PGAMPCIOOBD": [23001, 23002], "dungeonId": 3017, "id": 1},
+                    {"PGAMPCIOOBD": [23008], "difficulty": "ROGUE_MONSTER_DIFFICULTY_ELITE_EASY",
+                    "dungeonId": 3017, "id": 2}]"#,
+            ),
+            tokens: rows(
+                r#"[{"coinANum": [60, 80], "coinBNum": [60], "coinCNum": [40], "id": 1,
+                    "level": 1, "stageId": 1},
+                    {"cellType": "ROGUE_MONSTER_DIFFICULTY_BOSS", "coinANum": [150],
+                    "id": 4, "level": 1, "stageId": 1}]"#,
+            ),
+            ..RoguelikeTables::default()
+        };
+
+        let first = tables.cell(3017, 1).unwrap();
+        assert_eq!((first.group_id, first.weight_id), (247001022, 1));
+        assert_eq!(first.adjacency_cell_list, [13, 2]);
+        assert_eq!(first.special_type, RogueCellType::None);
+        assert_eq!(tables.cell_of_group(247001033).unwrap().cell_id, 12);
+        let init = tables.cell(3020, 1).unwrap();
+        assert_eq!(
+            (init.special_type, init.is_init_cell),
+            (RogueCellType::Init, true)
+        );
+        assert!(!first.is_init_cell);
+        assert_eq!(RogueCellType::Boss.code(), 6);
+        assert_eq!(RogueCellType::from_code(5), Some(RogueCellType::Spring));
+
+        let sequences = tables.dungeon_sequences(3017);
+        let ids: Vec<u32> = sequences.iter().map(|row| row.sequence_id).collect();
+        assert_eq!(ids, [1, 3]);
+        let elite = &sequences[1].cells[0];
+        assert_eq!(
+            (elite.cell_type, elite.range.clone()),
+            (RogueCellType::Elite, vec![3, 4])
+        );
+        assert_eq!(sequences[1].cell_list, [2, 3, 5]);
+        let weight = tables.cell_weights.get(1).unwrap();
+        assert_eq!(weight.weight(RogueCellType::Store), 11);
+        assert_eq!(weight.weight(RogueCellType::Normal), 0);
+
+        assert_eq!(
+            tables.monster_pools(3017, RogueMonsterDifficulty::Normal),
+            [23001, 23002]
+        );
+        assert_eq!(
+            tables.monster_pools(3017, RogueMonsterDifficulty::EliteEasy),
+            [23008]
+        );
+        assert!(
+            tables
+                .monster_pools(3017, RogueMonsterDifficulty::EliteHard)
+                .is_empty()
+        );
+        let normal = tables.token(1, 1, RogueMonsterDifficulty::Normal).unwrap();
+        assert_eq!(
+            (normal.coin_a_num.clone(), normal.coin_c_num.clone()),
+            (vec![60, 80], vec![40])
+        );
+        assert_eq!(
+            tables.token(1, 1, RogueMonsterDifficulty::Boss).unwrap().id,
+            4
+        );
+        assert!(tables.token(1, 2, RogueMonsterDifficulty::Normal).is_none());
     }
 
     #[test]

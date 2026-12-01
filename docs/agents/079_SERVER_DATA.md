@@ -3152,6 +3152,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   carries those ten rows as `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
   `dungeonId`, `weight`), which resources reads; without it a stage start is refused. The card
   pools, curse pool and gadget counts are not in it and wait on the cell runtime, not built.
+  stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). Resources
+  reads them from the optional `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
+  `dungeonId`, `weight`), which no pack carries yet (the next pack will); without it a stage
+  start is refused. The card pools, curse pool and gadget counts wait on the cell runtime, not
+  built.
+- [12-01-2026] plan 062 (FEA-283): the cell runtime is built from the 7.2 client's cell,
+  sequence, cell weight, monster pool and token tables, so the room calls answer from a run once
+  the weight rows are in the pack. Still missing for the cards, curses and traps, which are not
+  built: the weight row's card pools, `curse_pool_id`, `shop_curse_prob`, `trap_curse_prob`,
+  `refresh_card_cost` and gadget counts, and official `RogueCardPoolData` (each card pool's
+  cards and weights). Official 3.4 data holds all of them.
 
 ### Hide and seek skill gallery indexes
 

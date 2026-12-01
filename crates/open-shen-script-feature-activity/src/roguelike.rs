@@ -2,11 +2,17 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_feature_activity::rogue_diary::progress_stage;
+use open_shen_feature_activity::roguelike_cell::{self, CellStateEvent};
 use open_shen_feature_activity::roguelike_run::EnterRoguelikeNextLevel;
+use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
+use open_shen_types::{GroupId, Uid};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, settle};
+use open_shen_world_group::api::find_group;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use tracing::debug;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -33,16 +39,51 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "TriggerRoguelikeCurseByLua", trigger_curse)
 }
 
-fn enter_cell(cx: &mut ScriptCx, _group_id: u32) -> Result<i64, ScriptError> {
-    Err(not_a_rogue_dungeon(cx))
+/// Official `enterCell`; 0 without the scene owner.
+fn enter_cell(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
+    let Some(owner) = level_owner(cx)? else {
+        return Ok(0);
+    };
+    roguelike_cell::enter_cell(cx.world, owner, group_id).map_err(|_| no_such_cell())?;
+    Ok(0)
 }
 
-fn cell_state(cx: &mut ScriptCx, _group_id: u32) -> Result<OrZero, ScriptError> {
-    Err(not_a_rogue_dungeon(cx))
+/// Official `getCellStateByScript`; every failure reads 0.
+fn cell_state(cx: &mut ScriptCx, group_id: u32) -> Result<OrZero, ScriptError> {
+    let owner = level_owner(cx)?.ok_or_else(no_such_cell)?;
+    let state = roguelike_cell::cell_state(cx.world, owner, group_id);
+    let state = state.ok_or_else(no_such_cell)?;
+    Ok(OrZero(i64::from(state)))
 }
 
-fn set_cell_state(cx: &mut ScriptCx, _args: (u32, u32)) -> Result<i64, ScriptError> {
-    Err(not_a_rogue_dungeon(cx))
+/// Official `setCellStateByScript`; from Lua its event is queued, so the state applies first.
+fn set_cell_state(cx: &mut ScriptCx, (group_id, state): (u32, u32)) -> Result<i64, ScriptError> {
+    let Some(owner) = level_owner(cx)? else {
+        return Ok(0);
+    };
+    let event = roguelike_cell::script_state_event(cx.world, owner, group_id, state);
+    let Some(event) = event.map_err(|_| no_such_cell())? else {
+        return Ok(0);
+    };
+    raise_state_change(cx.world, cx.frame.scene, cx.frame.owner_uid, event);
+    roguelike_cell::change_cell_state(cx.world, owner, event, None)
+        .map_err(|_| refused("the roguelike room cannot take that state"))?;
+    Ok(0)
+}
+
+/// Official `EVENT_ROGUE_CELL_STATE_CHANGE`; a group not loaded misses it, as official's does.
+fn raise_state_change(world: &mut World, scene: Entity, uid: Uid, event: CellStateEvent) {
+    let Some(group) = find_group(world, scene, GroupId(event.group_id)) else {
+        return debug!("roguelike room group {} is not loaded", event.group_id);
+    };
+    let evt = ScriptEvent {
+        param1: event.state.into(),
+        param2: event.pool.into(),
+        uid: Some(uid),
+        ..ScriptEvent::default()
+    };
+    let kind = EventType::RogueCellStateChange;
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
 /// Official `causeDungeonSuccessAndEnterNext`: the level settles won, the seam enters the next.
@@ -53,7 +94,7 @@ fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
         cx.world.get::<ActivityDungeon>(scene),
         Some(ActivityDungeon::Roguelike(_))
     ) {
-        return Err(not_a_rogue_dungeon(cx));
+        return Err(refused("not a roguelike level"));
     }
     opening_roguelike(cx)?;
     let instance = cx.world.get::<DungeonScene>(scene);
@@ -67,9 +108,11 @@ fn enter_next_level(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
     Ok(0)
 }
 
+/// Official `isAllCellFinishedBeforeBoss`, asked of any dungeon's owner.
 fn boss_cell_prev_cell_finish(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
     opening_roguelike(cx)?;
-    Err(no_rogue_runtime())
+    let owner = scene_owner(cx)?;
+    Ok(roguelike_cell::boss_prev_cells_finished(cx.world, owner))
 }
 
 /// No runtime cell holds the frame's group, so official's draw never starts.
@@ -116,12 +159,28 @@ fn finish_diary_room(cx: &mut ScriptCx, _is_fail: bool) -> Result<i64, ScriptErr
     Err(diary_not_running())
 }
 
-/// No run here holds the cells official's runtime builds, so every cell lookup fails.
-fn not_a_rogue_dungeon(cx: &ScriptCx) -> ScriptError {
-    match in_dungeon(cx) {
-        Err(error) => error,
-        Ok(()) => refused("no roguelike cell runtime: a run's levels hold no cells"),
+/// Official's lookups in order: a run's level, its owner (`None` without), the opening activity.
+fn level_owner(cx: &ScriptCx) -> Result<Option<Entity>, ScriptError> {
+    in_dungeon(cx)?;
+    let context = cx.world.get::<ActivityDungeon>(cx.frame.scene);
+    if !matches!(context, Some(ActivityDungeon::Roguelike(_))) {
+        return Err(refused("not a roguelike level"));
     }
+    if !owner_found(opening(cx, NewActivityType::RoguelikeDungeon))? {
+        return Ok(None);
+    }
+
+    scene_owner(cx).map(Some)
+}
+
+fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+    let uid = cx.frame.owner_uid;
+    let owner = cx.world.resource::<PlayerIndex>().get(uid);
+    owner.ok_or(ScriptError::NoPlayer(uid))
+}
+
+fn no_such_cell() -> ScriptError {
+    refused("no roguelike room of the running level holds that group")
 }
 
 /// Official's lookups in order: a dungeon scene, its owner, the owner's opening roguelike dungeon.
@@ -207,12 +266,45 @@ mod tests {
         assert_eq!(outside.call(), ["-1", "0", "-1", "-1"]);
     }
 
-    #[test]
-    fn is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity() {
-        let call = "Record(context, ScriptLib.IsRogueBossCellPrevCellFinish(context))";
-        let mut harness = in_dungeon(ROGUELIKE, call);
+    /// A roguelike level of `OTHER_DUNGEON` with no run behind it.
+    fn in_level(call: &str) -> Harness {
+        use open_shen_feature_activity::ActivityDungeon;
+        use open_shen_feature_activity::roguelike_run::RoguelikeRun;
 
-        assert_eq!(harness.call(), ["false"]);
+        let mut harness = in_dungeon(ROGUELIKE, call);
+        let run = RoguelikeRun {
+            stage_id: 1,
+            level: 1,
+            weight_id: 1,
+            dungeon_id: OTHER_DUNGEON,
+            onstage: Vec::new(),
+            backstage: Vec::new(),
+        };
+        harness.put_context(ActivityDungeon::Roguelike(run));
+        harness
+    }
+
+    #[test]
+    fn the_rogue_cell_calls_find_no_room_in_a_level_without_a_run() {
+        let calls = "Record(context, ScriptLib.EnterRogueCell(context, 7))
+             Record(context, ScriptLib.GetRogueCellState(context, 7))
+             Record(context, ScriptLib.SetRogueCellState(context, 7, 2))
+             Record(context, ScriptLib.IsRogueBossCellPrevCellFinish(context))";
+        let mut harness = in_level(calls);
+
+        assert_eq!(harness.call(), ["-1", "0", "-1", "false"]);
+    }
+
+    #[test]
+    fn entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner() {
+        let calls = "Record(context, ScriptLib.EnterRogueCell(context, 7))
+             Record(context, ScriptLib.GetRogueCellState(context, 7))
+             Record(context, ScriptLib.SetRogueCellState(context, 7, 2))";
+        let mut harness = in_level(calls);
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        harness.world.entity_mut(owner).remove::<PlayerUid>();
+
+        assert_eq!(harness.call(), ["0", "0", "0"]);
     }
 
     #[test]
