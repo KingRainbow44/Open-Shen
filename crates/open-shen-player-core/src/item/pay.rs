@@ -93,7 +93,7 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids are summed first; currencies, materials and slab tokens are payable, nothing else.
+/// Equal ids summed first; currencies, materials, slab tokens and Aster credit and token pay.
 pub fn check_cost(
     world: &World,
     player: Entity,
