@@ -36,7 +36,7 @@ use crate::model::{
     GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState, PveChoice,
     StartRequest, TavernScene, WeekState,
 };
-use crate::pve::{self, PveView};
+use crate::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::week::{self, WeekFinish};
 use crate::{arena, pick, scene, tavern, unlock, watchers};
 
@@ -524,14 +524,26 @@ fn create_level(
         week: &tavern.week,
         scene: &tavern.scene,
     };
-    let planned = plan_start(
-        &view,
-        level.level_type,
-        level.level_id,
-        level.config_id,
-        data.gcg(),
-        &limits,
-    );
+    let planned = match PveStage::of(level.level_type) {
+        Some(stage) => {
+            let hooks = world.get_resource::<GcgPveHooks>().copied();
+            let opening_schedule = hooks.unwrap_or_default().opening_schedule;
+            let pve_view = PveView {
+                schedule: opening_schedule(world, ctx.player, stage.activity_type()),
+                sys: &sys,
+                creating_duel: view.creating_duel,
+            };
+            pve::plan_stage(&pve_view, stage, level.level_id.0, data.gcg(), &limits)
+        }
+        None => plan_start(
+            &view,
+            level.level_type,
+            level.level_id,
+            level.config_id,
+            data.gcg(),
+            &limits,
+        ),
+    };
     dismiss_if_busy(world, ctx, &planned);
     let mut plan = planned?;
     plan.forbid_finish_challenges =
@@ -1053,6 +1065,14 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         Some(BusinessType::PveActivity) if ends_active => {
             pve::on_settle(world, player, settle).map(SettleDetail::PveActivitySettle)
         }
+        Some(BusinessType::PveInfinite) if ends_active => {
+            pve::on_infinite_settle(world, player, settle);
+            None
+        }
+        Some(BusinessType::PvePuzzle) if ends_active => {
+            pve::on_puzzle_settle(world, player, settle);
+            None
+        }
         _ => None,
     };
     if business == Some(BusinessType::TavernChallenge) {
@@ -1320,16 +1340,19 @@ pub(crate) mod tests {
     use open_shen_proto::game::{ActivityInfoNotify, GCGPVEActivitySettle};
     use open_shen_resources::{
         GcgGameRewardRow, GcgGameRow, GcgLevelCond, GcgQuestLevelRow, GcgSceneConstNpcRow,
-        GcgWorldLevelRow, Table,
+        GcgWorldLevelRow, NewActivityType, Table,
     };
 
     use open_shen_types::{ClientSeq, ItemId};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
-    use crate::model::{DeckSlot, GcgPve};
+    use crate::model::{DeckSlot, GcgCardId, GcgPve};
     use crate::pve::GcgPveHooks;
-    use crate::testing::{Harness, PVE_CHALLENGE, PVE_SCHEDULE, UID};
+    use crate::testing::{
+        Harness, INFINITE_SCHEDULE, INFINITE_STAGE, PUZZLE_SCHEDULE, PUZZLE_STAGE, PVE_CHALLENGE,
+        PVE_SCHEDULE, UID,
+    };
 
     #[test]
     fn a_reward_refusal_adds_up_the_sets_and_answers_with_the_last_code() {
@@ -2516,6 +2539,7 @@ pub(crate) mod tests {
     fn with_detail_hook(harness: &mut Harness) {
         let hooks = GcgPveHooks {
             best_kept: send_detail,
+            ..GcgPveHooks::default()
         };
         harness.world.insert_resource(hooks);
     }
@@ -2549,6 +2573,142 @@ pub(crate) mod tests {
         let detail_at = sent.iter().position(is_detail);
         assert!(detail_at.is_some());
         assert!(detail_at < sent.iter().position(is_settle));
+    }
+
+    const LEVEL_PVE_INFINITE: GCGLevelType = GCGLevelType(12);
+    const LEVEL_PVE_PUZZLE: GCGLevelType = GCGLevelType(13);
+
+    /// The seam's stand-in: the test schedules of Endless Swarm and the puzzle are open.
+    fn stages_open(_: &World, _: Entity, activity_type: NewActivityType) -> Option<u32> {
+        match activity_type {
+            NewActivityType::GcgPveInfinite => Some(INFINITE_SCHEDULE),
+            NewActivityType::GcgPvePuzzle => Some(PUZZLE_SCHEDULE),
+            _ => None,
+        }
+    }
+
+    fn start_stage(harness: &mut Harness, level_type: GCGLevelType, stage: u32) {
+        with_valid_deck(harness);
+        let req = GCGStartChallengeReq {
+            level_type,
+            level_id: stage,
+            ..GCGStartChallengeReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+    }
+
+    fn with_stages_open(harness: &mut Harness) {
+        let hooks = GcgPveHooks {
+            opening_schedule: stages_open,
+            ..GcgPveHooks::default()
+        };
+        harness.world.insert_resource(hooks);
+    }
+
+    fn running_stage(harness: &mut Harness, level_type: GCGLevelType, stage: u32) {
+        with_stages_open(harness);
+        start_stage(harness, level_type, stage);
+
+        let create = harness.captured().creates.remove(0);
+        on_created(&mut harness.world, UID, created(create.plan));
+        harness.sent();
+    }
+
+    fn stage_settle(business: BusinessType, is_win: bool, defeated: &[u32]) -> Settle {
+        Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: u32::try_from(business.wire().0).unwrap(),
+            game_id: GameId(1),
+            is_win,
+            defeated_opponent_cards: defeated.iter().copied().map(GcgCardId).collect(),
+            ..Settle::default()
+        }
+    }
+
+    fn start_answers(harness: &mut Harness) -> Vec<(i32, u32)> {
+        let answers = harness.sent_of::<GCGStartChallengeRsp>();
+        answers
+            .iter()
+            .map(|rsp| (rsp.retcode, rsp.level_id))
+            .collect()
+    }
+
+    #[test]
+    fn a_7_2_stage_level_type_starts_its_stage_s_duel_and_answers_the_start() {
+        let mut harness = Harness::new();
+        with_stages_open(&mut harness);
+        start_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+
+        let create = harness.captured().creates.remove(0);
+        on_created(&mut harness.world, UID, created(create.plan.clone()));
+
+        assert_eq!(create.plan.business, BusinessType::PveInfinite);
+        assert_eq!(create.plan.game_id, GameId(1));
+        assert_eq!(start_answers(&mut harness), [(0, INFINITE_STAGE)]);
+        let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
+        let running = pve.running.as_ref().map(|duel| duel.choice.level_id);
+        assert_eq!(running, Some(INFINITE_STAGE));
+    }
+
+    #[test]
+    fn a_stage_start_without_its_activity_open_answers_activity_close() {
+        let mut harness = Harness::new();
+
+        start_stage(&mut harness, LEVEL_PVE_PUZZLE, PUZZLE_STAGE);
+
+        assert!(harness.captured().creates.is_empty());
+        let closed = Retcode::ACTIVITY_CLOSE.0;
+        assert_eq!(start_answers(&mut harness), [(closed, PUZZLE_STAGE)]);
+    }
+
+    fn infinite_best(harness: &Harness) -> Option<u32> {
+        let pve = harness.world.get::<GcgPve>(harness.player)?;
+        pve.infinite_bests.get(&INFINITE_STAGE).copied()
+    }
+
+    #[test]
+    fn every_end_of_an_endless_swarm_duel_scores_its_defeats_and_keeps_the_best() {
+        let mut harness = Harness::new();
+        let infinite = BusinessType::PveInfinite;
+
+        running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+        apply_settle(
+            &mut harness.world,
+            UID,
+            &stage_settle(infinite, false, &[3, 4, 3]),
+        );
+        let lost = infinite_best(&harness);
+        running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+        apply_settle(&mut harness.world, UID, &stage_settle(infinite, true, &[4]));
+        let lower = infinite_best(&harness);
+
+        assert_eq!(lost, Some(1900));
+        assert_eq!(lower, Some(1900));
+        let pve = harness.world.get::<GcgPve>(harness.player).unwrap();
+        assert!(pve.running.is_none());
+    }
+
+    #[test]
+    fn only_a_won_puzzle_duel_keeps_its_stage() {
+        let mut harness = Harness::new();
+        let puzzle = BusinessType::PvePuzzle;
+        let won = |harness: &Harness| {
+            let pve = harness.world.get::<GcgPve>(harness.player);
+            pve.is_some_and(|pve| pve.puzzles_won.contains(&PUZZLE_STAGE))
+        };
+
+        running_stage(&mut harness, LEVEL_PVE_PUZZLE, PUZZLE_STAGE);
+        apply_settle(&mut harness.world, UID, &stage_settle(puzzle, false, &[]));
+        let after_loss = won(&harness);
+        running_stage(&mut harness, LEVEL_PVE_PUZZLE, PUZZLE_STAGE);
+        apply_settle(&mut harness.world, UID, &stage_settle(puzzle, true, &[]));
+
+        assert!(!after_loss);
+        assert!(won(&harness));
     }
 
     #[test]

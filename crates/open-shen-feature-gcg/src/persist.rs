@@ -17,8 +17,8 @@ use crate::proto::{
     GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
     GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
     GcgLevelBin, GcgMatchRecordBin, GcgPickLinkCompBin, GcgProgressCompBin, GcgPveCompBin,
-    GcgPveLevelBin, GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin, GcgTavernRegularBin,
-    GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgPveInfiniteBestBin, GcgPveLevelBin, GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin,
+    GcgTavernRegularBin, GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -513,9 +513,19 @@ fn pve_bin(pve: &GcgPve) -> GcgPveCompBin {
         affixes: duel.choice.affixes.clone(),
         ..GcgPveRunBin::default()
     });
+    let infinite_bests =
+        pve.infinite_bests
+            .iter()
+            .map(|(&stage_id, &max_score)| GcgPveInfiniteBestBin {
+                stage_id,
+                max_score,
+                ..GcgPveInfiniteBestBin::default()
+            });
     GcgPveCompBin {
         levels: levels.collect(),
         running,
+        infinite_bests: infinite_bests.collect(),
+        puzzles_won: pve.puzzles_won.iter().copied().collect(),
         ..GcgPveCompBin::default()
     }
 }
@@ -537,9 +547,15 @@ fn pve(bin: GcgPveCompBin) -> GcgPve {
         },
     });
 
+    let infinite_bests = bin
+        .infinite_bests
+        .into_iter()
+        .map(|best| (best.stage_id, best.max_score));
     GcgPve {
         bests: bests.collect(),
         running,
+        infinite_bests: infinite_bests.collect(),
+        puzzles_won: bin.puzzles_won.into_iter().collect(),
     }
 }
 
@@ -740,12 +756,27 @@ mod tests {
         let part = GcgPve {
             bests: BTreeMap::from([(1001, best)]),
             running: Some(running),
+            ..GcgPve::default()
         };
 
         let golden = [
             0x0A, 0x10, 0x08, 0xE9, 0x07, 0x10, 0xAC, 0x1B, 0x18, 0xD0, 0xD5, 0x03, 0x22, 0x04,
             0x66, 0x99, 0x8E, 0x06, 0x12, 0x09, 0x08, 0x05, 0x10, 0xE9, 0x07, 0x1A, 0x02, 0x65,
             0x00,
+        ];
+        round_trip(&part, pve_bin, pve, &golden);
+    }
+
+    #[test]
+    fn the_pve_part_keeps_endless_swarm_bests_and_won_puzzles_in_its_golden_bytes() {
+        let part = GcgPve {
+            infinite_bests: BTreeMap::from([(1001, 2300)]),
+            puzzles_won: [1002, 1011].into(),
+            ..GcgPve::default()
+        };
+
+        let golden = [
+            0x1A, 0x06, 0x08, 0xE9, 0x07, 0x10, 0xFC, 0x11, 0x22, 0x04, 0xEA, 0x07, 0xF3, 0x07,
         ];
         round_trip(&part, pve_bin, pve, &golden);
     }

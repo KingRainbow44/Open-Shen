@@ -1,4 +1,4 @@
-//! With feature-activity and feature-gcg, the 7.2 card game PvE activity start and its bests.
+//! With feature-activity and feature-gcg, the 7.2 card game PvE activity starts and their bests.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityScheduleId;
@@ -16,6 +16,7 @@ pub(super) fn register(r: &mut Registrar) {
         world.insert_resource(GcgPveReads { level_data });
         world.insert_resource(GcgPveHooks {
             best_kept: gcg_pve::best_kept,
+            opening_schedule,
         });
     });
 }
@@ -26,6 +27,11 @@ fn start_pve(world: &mut World, ctx: &HandlerCtx, req: GCGPVEStartGameReq) {
     let schedule = opening.map(|(_, schedule)| schedule.0);
 
     duel::start_pve(world, ctx, req, schedule);
+}
+
+fn opening_schedule(world: &World, player: Entity, activity_type: NewActivityType) -> Option<u32> {
+    let opening = opening_of_type(world, player, activity_type);
+    opening.map(|(_, schedule)| schedule.0)
 }
 
 fn level_data(

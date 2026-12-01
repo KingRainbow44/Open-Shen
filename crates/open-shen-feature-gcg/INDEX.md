@@ -151,7 +151,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
   keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one,
   then reports the best to the score watchers;
-  `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`.
+  `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`. `PveStage`
+  and `plan_stage` start an Endless Swarm or puzzle stage from `GCGStartChallengeReq`'s 7.2 level
+  types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated
+  enemy cards and keeps the stage's best, `on_puzzle_settle` keeps a won stage.
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
   then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`

@@ -152,6 +152,13 @@ message GcgArenaHistoryBin {
 message GcgPveCompBin {
   repeated GcgPveLevelBin levels = 1;
   GcgPveRunBin running = 2;
+  repeated GcgPveInfiniteBestBin infinite_bests = 3;
+  repeated uint32 puzzles_won = 4;
+}
+
+message GcgPveInfiniteBestBin {
+  uint32 stage_id = 1;
+  uint32 max_score = 2;
 }
 
 message GcgPveLevelBin {
