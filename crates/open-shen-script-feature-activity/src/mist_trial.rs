@@ -90,7 +90,7 @@ fn dungeon_of(cx: &ScriptCx) -> Result<DungeonId, ScriptError> {
         .ok_or_else(|| refused("context", "not a dungeon scene"))
 }
 
-fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Entity> {
+pub(crate) fn team_entity(world: &World, scene: Entity, uid: Uid) -> Option<Entity> {
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
     teams
         .iter(world)

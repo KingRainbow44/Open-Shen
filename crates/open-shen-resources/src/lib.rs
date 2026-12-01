@@ -347,9 +347,11 @@ pub use excel::rogue_diary::{
     RogueDiaryRoundConfig, RogueDiaryRoundRoomRow, RogueDiaryTables,
 };
 pub use excel::roguelike::{
-    ActivityEntryRow, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow, RogueDiaryTiredType,
-    RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow, RogueSequenceCell,
-    RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow,
+    ActivityEntryRow, CardDepot, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow,
+    RogueDiaryTiredType, RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow,
+    RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeCardPoolRow,
+    RoguelikeCardRow, RoguelikeCardType, RoguelikeCursePoolRow, RoguelikeCurseRow,
+    RoguelikeDungeonWeightRow, RoguelikeEffect, RoguelikeEffectType, RoguelikeRuneRow,
     RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond, ShikigamiUnlockType,
 };
 pub use excel::role_combat::{

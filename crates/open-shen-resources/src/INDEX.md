@@ -515,16 +515,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `sr_count_weights` and `resource_cost`.
 - `excel/roguelike.rs`: 062's `RoguelikeTables` (rogue stage with its run columns, roguelike rune
   with its use count, activity entry, shikigami with `ShikigamiUnlockCond`, rogue diary stage
-  rows, the optional server-only `Server/RoguelikeDungeonWeight.json`, and the rooms' dungeon
-  cell, sequence, cell weight, monster pool and token rows with `RogueCellType` and
+  rows with their card counts, `RogueDiaryTiredType`, trials and server `cardDepotId`, the
+  optional server-only `Server/RoguelikeDungeonWeight.json`, and the rooms' dungeon cell,
+  sequence, cell weight, monster pool and token rows with `RogueCellType` and
   `RogueMonsterDifficulty`), `default_runes`, `content_days`, `level_weights`,
-  `shikigami_max_level`, `shikigami_level`, `RogueDiaryStageRow::first_dungeon` and the room
-  lookups `dungeon_cells`, `cell`, `cell_of_group`, `dungeon_sequences`, `monster_pools` and
-  `token`.
-  with their card counts, `RogueDiaryTiredType`, trials and server `cardDepotId`, and the
-  optional server-only `Server/RoguelikeDungeonWeight.json`), `default_runes`, `content_days`,
-  `level_weights`, `shikigami_max_level`, `shikigami_level` and `RogueDiaryStageRow`'s
-  `first_dungeon` and `dungeons`.
+  `shikigami_max_level`, `shikigami_level`, `RogueDiaryStageRow`'s `first_dungeon` and
+  `dungeons`, the room lookups `dungeon_cells`, `cell`, `cell_of_group`, `dungeon_sequences`,
+  `monster_pools` and `token`; the card, curse and curse pool rows with `RoguelikeEffect`, the
+  optional server-only `Server/RoguelikeCardPool.json`, and the card lookups `card_depot_id`,
+  `depot_cards`, `card_type_odds`, `curse_pool`, `curse_weights`, `refresh_cost`, `card_of_sgv`
+  and `max_free_refreshes`.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
   difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
   `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and

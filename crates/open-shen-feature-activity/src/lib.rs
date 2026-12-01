@@ -61,6 +61,7 @@ mod retired_page;
 pub mod rogue_diary;
 pub mod rogue_diary_run;
 pub mod roguelike;
+pub mod roguelike_card;
 pub mod roguelike_cell;
 pub mod roguelike_run;
 mod sale;

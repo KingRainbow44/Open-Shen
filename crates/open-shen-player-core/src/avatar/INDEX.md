@@ -16,7 +16,8 @@ the avatar save part and the avatar login notifies.
   element, its state opened, the base, talent and depot sources rebuilt,
   `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner, then `ElementChanged` with
   the old and new depot's element), `DepotPlan` (the caller zeroes the energy first); the 7.2 `unlocked_skill_depot_id_list` in the notify, `AvatarInfo` and
-  `AvatarSceneInfo` names every depot the avatar has used.
+  `AvatarSceneInfo` names every depot the avatar has used; `element` (official
+  `getCurElementType` of any avatar entity, a copy included).
 - `expedition.rs`: `AvatarExpedition` (official `AvatarExpeditionComp`: absent is `NONE`),
   `expedition_slots` (official `getAvatarExpeditionCountLimit`), `check_start` and `start` (official
   `onAvatarExpeditionStartReq` order and retcodes, a fallen avatar refused through the view's

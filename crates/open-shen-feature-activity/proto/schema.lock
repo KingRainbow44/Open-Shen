@@ -400,6 +400,21 @@ message RoguelikeStageBin
   field 19 explored_cells uint32 repeated
   field 20 cur_cell_id uint32 implicit
   field 21 finished_challenges RoguelikeChallengeCountBin repeated
+  field 22 selected_cards map<uint32,uint32> repeated
+  field 23 curses map<uint32,uint32> repeated
+  field 24 offered_cards uint32 repeated
+  field 25 offered_depot_id uint32 implicit
+  field 26 is_offer_refreshable bool implicit
+  field 27 card_cell_id uint32 implicit
+  field 28 refresh_count uint32 implicit
+  field 29 drawn_cells uint32 repeated
+  field 30 draws_without_ssr uint32 implicit
+  field 31 free_refreshes uint32 implicit
+  field 32 noheal_guids uint64 repeated
+  field 33 dynamic_team_values map<string,float> repeated
+  field 34 viewed_cards uint32 repeated
+  field 35 viewed_curses uint32 repeated
+  field 36 chosen_card_types map<uint32,uint32> repeated
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

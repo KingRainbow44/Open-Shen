@@ -3,6 +3,7 @@ use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
 use open_shen_feature_activity::rogue_diary::progress_stage;
 use open_shen_feature_activity::rogue_diary_run::{finish_room, round_and_room};
+use open_shen_feature_activity::roguelike_card::{self, CardRoomDone, RoguelikeValues, TeamValue};
 use open_shen_feature_activity::roguelike_cell::{self, CellStateEvent};
 use open_shen_feature_activity::roguelike_run::EnterRoguelikeNextLevel;
 use open_shen_lua::ScriptEvent;
@@ -10,11 +11,14 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{GroupId, Uid};
+use open_shen_world_ability::values::{add_server_global_value, set_server_global_value};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, settle};
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use tracing::debug;
+
+use crate::mist_trial::team_entity;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "DisableRoguelikeTrapBySgv", disable_trap)?;
@@ -116,27 +120,89 @@ fn boss_cell_prev_cell_finish(cx: &mut ScriptCx, (): ()) -> Result<bool, ScriptE
     Ok(roguelike_cell::boss_prev_cells_finished(cx.world, owner))
 }
 
-/// No runtime cell holds the frame's group, so official's draw never starts.
+/// Official `doRoguelikeDungeonCardByLua`: the frame's won room draws its cards.
 fn card_gacha(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
     cx.group()?;
-    if owner_found(opening_roguelike(cx))? {
-        return Err(no_rogue_runtime());
+    if !owner_found(opening_roguelike(cx))? {
+        return Ok(0);
     }
-    Ok(0)
+    let owner = scene_owner(cx)?;
+    let group_id = cx.frame.group_id.0;
+
+    let drawn = roguelike_card::draw_cards(cx.world, owner, group_id);
+    let drawn = drawn.map_err(|_| refused("no won roguelike room of this group can draw"))?;
+    if let Some(done) = drawn.replaced {
+        finish_card_room(cx.world, cx.frame.scene, cx.frame.owner_uid, owner, done);
+    }
+    match drawn.cards {
+        Some(_) => Ok(0),
+        None => Err(refused("the roguelike room's cards could not be drawn")),
+    }
 }
 
-/// Official answers 0 even when nothing triggers, as here: the dungeon curse pools are server-only.
+/// Official `afterDrawCard`: the room's `FINISH`, then `EVENT_ROGUE_CELL_FINISH_SELECT_CARD`.
+fn finish_card_room(world: &mut World, scene: Entity, uid: Uid, owner: Entity, done: CardRoomDone) {
+    let Some(event) = done.state else {
+        return;
+    };
+    raise_state_change(world, scene, uid, event);
+    if let Err(retcode) = roguelike_cell::change_cell_state(world, owner, event, None) {
+        return debug!(
+            "roguelike room {} did not finish: {retcode:?}",
+            done.cell_id
+        );
+    }
+
+    let Some(group) = find_group(world, scene, GroupId(done.group_id)) else {
+        return debug!("roguelike room group {} is not loaded", done.group_id);
+    };
+    let evt = ScriptEvent {
+        param1: done.cell_id.into(),
+        uid: Some(uid),
+        ..ScriptEvent::default()
+    };
+    let kind = EventType::RogueCellFinishSelectCard;
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+}
+
+/// Official discards the activity's answer: past the scene and activity lookups it is 0.
 fn trigger_curse(cx: &mut ScriptCx, _uid: Value) -> Result<i64, ScriptError> {
-    if owner_found(opening_roguelike(cx))? {
-        debug!("no roguelike curse triggered: the dungeon curse pools are server-only data");
+    if !owner_found(opening_roguelike(cx))? {
+        return Ok(0);
+    }
+    let owner = scene_owner(cx)?;
+
+    match roguelike_card::trigger_curse(cx.world, owner) {
+        Ok(values) => set_run_values(cx.world, cx.frame.scene, cx.frame.owner_uid, &values),
+        Err(retcode) => debug!("roguelike curse not triggered: {retcode:?}"),
     }
     Ok(0)
 }
 
-/// Official only sends `DisableRoguelikeTrapNotify`, which the base schema gives no command.
+/// Official `setTeamSGV` and `setAvatarSGV` of the run's cards and curses.
+fn set_run_values(world: &mut World, scene: Entity, uid: Uid, values: &RoguelikeValues) {
+    if let Some(team) = team_entity(world, scene, uid) {
+        for (key, value) in &values.team {
+            match *value {
+                TeamValue::Set(value) => set_server_global_value(world, team, key, value),
+                TeamValue::Add(delta) => add_server_global_value(world, team, key, delta).is_some(),
+            };
+        }
+    }
+    for (guid, key, value) in &values.avatars {
+        let Some(avatar) = world.resource::<GuidIndex>().get(*guid) else {
+            continue;
+        };
+        set_server_global_value(world, avatar, key, *value);
+    }
+}
+
+/// Official only sends `DisableRoguelikeTrapNotify` with the key's card, which has no command.
 fn disable_trap(cx: &mut ScriptCx, (sgv_key, _uid): (String, Value)) -> Result<i64, ScriptError> {
     if owner_found(opening_roguelike(cx))? {
-        debug!("roguelike trap disabled by {sgv_key}, not sent: no command");
+        let data = cx.world.resource::<GameData>().0.clone();
+        let card_id = data.activity().roguelike.card_of_sgv(&sgv_key);
+        debug!("roguelike trap of card {card_id} disabled by {sgv_key}, not sent: no command");
     }
     Ok(0)
 }
@@ -233,10 +299,6 @@ fn in_dungeon(cx: &ScriptCx) -> Result<(), ScriptError> {
     }
 }
 
-fn no_rogue_runtime() -> ScriptError {
-    refused("no roguelike runtime: its dungeons are server-only")
-}
-
 fn diary_not_running() -> ScriptError {
     refused("the rogue diary runtime is not running this room")
 }
@@ -331,7 +393,7 @@ mod tests {
          Record(context, ScriptLib.DisableRoguelikeTrapBySgv(context, \"SGV_ROGUE_TRAPBLOCK\", 1))";
 
     #[test]
-    fn curse_and_trap_answer_0_with_the_activity_in_a_dungeon() {
+    fn the_curse_answers_0_whatever_the_activity_answers_as_the_trap_does() {
         let mut harness = in_dungeon(ROGUELIKE, CURSE_AND_TRAP);
 
         assert_eq!(harness.call(), ["0", "0"]);
