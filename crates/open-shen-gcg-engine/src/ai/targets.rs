@@ -48,6 +48,28 @@ pub(crate) fn choose_accepts(
             .all(|(config, target)| tick.takes(config, *target))
 }
 
+/// The NPC's pick, else the first character `choose_accepts` takes, as a revive's defeated one.
+pub(crate) fn free_play_targets(
+    duel: &Duel,
+    catalog: &CardCatalog,
+    who: Controller,
+    card: CardGuid,
+) -> Option<Vec<CardGuid>> {
+    let tick = Tick::new(duel, catalog, who, PhaseKind::Action);
+    if let Some(targets) = tick.card_targets(card) {
+        return Some(targets);
+    }
+
+    let id = duel.cards[&card].id;
+    let mut characters = [who, who.other()]
+        .into_iter()
+        .flat_map(|side| duel.fields[side.index()].characters.iter().copied());
+
+    characters
+        .find(|character| choose_accepts(duel, catalog, who, id, &[*character]))
+        .map(|character| vec![character])
+}
+
 impl Tick<'_> {
     /// Official `getPlayCardTarget`: one target per choose config, `None` when one finds none.
     pub(super) fn card_targets(&self, card: CardGuid) -> Option<Vec<CardGuid>> {

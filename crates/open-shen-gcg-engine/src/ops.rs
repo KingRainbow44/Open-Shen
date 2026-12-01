@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::ai::free_play_targets;
 use crate::catalog::{CardCatalog, CardDef, CardKind, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Payment, pay};
 use crate::effect::SUPPORTS_MAX;
@@ -714,29 +715,15 @@ impl Duel {
         Ok(())
     }
 
-    /// Plays a hand card for free from an effect, on its first target that takes it; no turn end.
+    /// Plays a hand card free from an effect, on the targets the NPC would pick; no turn end.
     pub(crate) fn play_free(
         &mut self,
         catalog: &CardCatalog,
         who: Controller,
         card: CardGuid,
     ) -> Option<Vec<Action>> {
-        let mut candidates = vec![Vec::new()];
-        for side in [who, who.other()] {
-            let active = self.active(side).into_iter();
-            let characters = self.fields[side.index()].characters.iter().copied();
-            for character in active.chain(characters) {
-                if self.life(character) == Some(Life::Alive)
-                    && !candidates.contains(&vec![character])
-                {
-                    candidates.push(vec![character]);
-                }
-            }
-        }
-        let (def, placement) = candidates.iter().find_map(|targets| {
-            let (def, _, placement) = self.checked_play(catalog, who, card, targets, None).ok()?;
-            Some((def, placement))
-        })?;
+        let targets = free_play_targets(self, catalog, who, card)?;
+        let (def, _, placement) = self.checked_play(catalog, who, card, &targets, None).ok()?;
 
         let mut actions = self.put_into_play(catalog, who, card, def, placement, Vec::new());
         actions.push(Action::Fire(Event {

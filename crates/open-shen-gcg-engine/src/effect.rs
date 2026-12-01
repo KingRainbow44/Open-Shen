@@ -2702,7 +2702,10 @@ fn shield_token(catalog: &CardCatalog, id: CardId) -> TokenKey {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::GcgCardType;
+    use open_shen_resources::{
+        GcgCardType, GcgChooseCamp, GcgChooseCond, GcgChooseCondType, GcgChooseRow, GcgChooseSort,
+        GcgChooseSortType,
+    };
 
     use super::*;
     use crate::damage::DamageElement;
@@ -2712,7 +2715,8 @@ mod tests {
     use crate::phase::{Awaiting, Phase};
     use crate::script::{Cmp, Condition};
     use crate::testing::{
-        T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
+        T0, TestCatalog, add_to_hand, create, give_omni, in_main, msgs, pass_round, run, set_hp,
+        with_card,
     };
 
     const STATUS: u32 = 900_001;
@@ -4564,6 +4568,156 @@ mod tests {
         assert_eq!(field.dice.len(), 2);
         assert_eq!(duel.character(b).unwrap().hp, hp - 1);
         assert_eq!(duel.current, Controller::A);
+    }
+
+    const PLAY_HIGHEST: &str = r#"{"type": "PlayHighest"}"#;
+    const ALIVE: (GcgChooseCondType, u32) = (GcgChooseCondType::IsAliveCharacter, 1);
+
+    /// A character choice of `camp` taking `tags` and `conds`, numbered as card `id`.
+    fn choice(
+        id: u32,
+        camp: GcgChooseCamp,
+        tags: &[&str],
+        conds: &[(GcgChooseCondType, u32)],
+    ) -> GcgChooseRow {
+        let conds = conds.iter().map(|&(kind, value)| GcgChooseCond {
+            kind: Some(kind),
+            value,
+        });
+
+        GcgChooseRow {
+            id,
+            target_camp: camp,
+            card_type: GcgCardType::Character,
+            tag_list: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+            cond_list: conds.collect(),
+            ..GcgChooseRow::default()
+        }
+    }
+
+    /// Card `id` costing 3 whose one skill runs `body`, its target chosen by `row`.
+    fn chosen_by(
+        catalog: TestCatalog,
+        id: u32,
+        card_type: GcgCardType,
+        body: &str,
+        row: GcgChooseRow,
+    ) -> TestCatalog {
+        with_card(catalog, id, card_type, body)
+            .card(id, card_type, &[(CostKind::Unaligned, 3)], &[id * 10])
+            .choose(id, &[row.id])
+            .choose_row(row)
+    }
+
+    #[test]
+    fn play_highest_equips_a_talent_only_to_its_own_character() {
+        const TALENT: u32 = 330_910;
+        let own = (GcgChooseCondType::Card, 1201);
+        let row = choice(TALENT, GcgChooseCamp::Friendly, &[], &[ALIVE, own]);
+        let catalog = chosen_by(
+            CardCatalog::for_tests(),
+            TALENT,
+            GcgCardType::Modify,
+            "",
+            row,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hydro = duel.field(Controller::A).characters[1];
+        let talent = add_to_hand(&mut duel, Controller::A, TALENT);
+
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+
+        assert_eq!(duel.cards[&talent].attached_to, Some(hydro));
+    }
+
+    #[test]
+    fn play_highest_skips_a_weapon_no_character_wields_for_the_next_costliest_card() {
+        const BOW: u32 = 330_911;
+        const SECOND: u32 = 330_912;
+        let row = choice(
+            BOW,
+            GcgChooseCamp::Friendly,
+            &["GCG_TAG_WEAPON_BOW"],
+            &[ALIVE],
+        );
+        let catalog = chosen_by(CardCatalog::for_tests(), BOW, GcgCardType::Modify, "", row)
+            .tags(BOW, &["GCG_TAG_WEAPON", "GCG_TAG_WEAPON_BOW"])
+            .card(
+                SECOND,
+                GcgCardType::Event,
+                &[(CostKind::Unaligned, 2)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let bow = add_to_hand(&mut duel, Controller::A, BOW);
+        let second = add_to_hand(&mut duel, Controller::A, SECOND);
+        let hp = duel.character(b).unwrap().hp;
+
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+
+        let zones = (duel.cards[&bow].zone, duel.cards[&second].zone);
+        assert_eq!(zones, (Zone::Hand, Zone::Removed));
+        assert_eq!(duel.character(b).unwrap().hp, hp - 1);
+    }
+
+    #[test]
+    fn play_highest_feeds_a_food_to_the_character_its_choice_sorts_first() {
+        const FOOD: u32 = 330_913;
+        let mut row = choice(FOOD, GcgChooseCamp::Friendly, &[], &[ALIVE]);
+        row.sort_list = vec![GcgChooseSort {
+            kind: Some(GcgChooseSortType::Hp),
+            larger: false,
+            tag: String::new(),
+        }];
+        let heal = r#""on_use": [{"type": "Heal", "amount": 2, "target": "Selected"}]"#;
+        let catalog = chosen_by(
+            CardCatalog::for_tests(),
+            FOOD,
+            GcgCardType::Event,
+            heal,
+            row,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hydro = duel.field(Controller::A).characters[1];
+        set_hp(&mut duel, hydro, 5);
+        add_to_hand(&mut duel, Controller::A, FOOD);
+
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+
+        assert_eq!(duel.character(hydro).unwrap().hp, 7);
+    }
+
+    #[test]
+    fn play_highest_aims_a_foe_card_at_the_opposing_character_it_takes() {
+        const AIMED: u32 = 330_914;
+        let standby = (GcgChooseCondType::Onstage, 0);
+        let row = choice(AIMED, GcgChooseCamp::Enemy, &[], &[ALIVE, standby]);
+        let hit = r#""on_use": [{"type": "Damage", "element": "Piercing", "amount": 1,
+            "target": "Selected"}]"#;
+        let catalog = chosen_by(
+            CardCatalog::for_tests(),
+            AIMED,
+            GcgCardType::Event,
+            hit,
+            row,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let foe = duel.field(Controller::B).characters[1];
+        let hp = duel.character(foe).unwrap().hp;
+        add_to_hand(&mut duel, Controller::A, AIMED);
+
+        run(&mut duel, &catalog, a, effect(PLAY_HIGHEST));
+
+        assert_eq!(duel.character(foe).unwrap().hp, hp - 1);
     }
 
     #[test]
