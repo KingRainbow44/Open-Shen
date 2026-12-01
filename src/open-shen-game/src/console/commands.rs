@@ -493,6 +493,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(crate::seam::vintage::console),
     });
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    specs.push(CommandSpec {
+        name: "wintercamp",
+        aliases: &[],
+        usage: crate::seam::winter_camp::WINTERCAMP_USAGE,
+        summary: "edit a winter camp snowman, as the request would",
+        node: Some("command.wintercamp"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(crate::seam::winter_camp::console),
+    });
     specs
 }
 

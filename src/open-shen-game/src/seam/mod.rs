@@ -121,6 +121,8 @@ mod watcher;
 mod weather_lock;
 #[cfg(feature = "feature-widget")]
 mod widget;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod winter_camp;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
