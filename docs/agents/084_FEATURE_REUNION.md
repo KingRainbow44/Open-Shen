@@ -155,7 +155,8 @@ privilege's id and counts never reach the client, in the brief or in
 `ReunionV2ScheduleExcelConfigData` (one row) are loaded under `ReunionTables::v2_watchers` and
 `v2_schedules`. The reunion feature owns `WatcherKind::ReunionV2` the way it owns the 3.4 mission
 watchers: while a reunion runs, the login (fresh or transfer) and the activation add the V2
-schedule's watchers next to the mission's, and the settle deletes them. The watcher engine then
+schedule's watchers next to the mission's, and the settle deletes every V2 watcher the player
+holds (`delete_kind`), so a group a later pack no longer names goes too. The watcher engine then
 steps them by trigger type like any other owner's, so the explore percent kinds (069) and
 `FINISH_CHAPTER` move them. Nothing is saved for them beyond the engine's own progress: the set
 is the schedule's group, which a 3.4-style level range does not narrow.
@@ -163,14 +164,15 @@ is the schedule's group, which a 3.4-style level range does not narrow.
 Agent picks, built on 3.4's reunion watcher handling where 7.2's V2 rules are unknown:
 
 - The scrambled `EHALPDHMKBF` is the watcher group: every V2 watcher row holds 10001 or 10002,
-  and the V2 schedule row holds the same key (10002). The live set is the only V2 schedule's
+  and it is the only column the V2 schedule row shares with the watcher table (10002). The live set is the only V2 schedule's
   group, as 3.4's single schedule names its mission's group; several schedules mean none.
-  Group 10002 is the one matching the wiki's 7.2 page (locales from Fontaine on, six goals each
-  at 10% to 50%); group 10001 (Mondstadt to Sumeru, three goals per locale) is not added.
+  Group 10002 (locales from Chenyu Vale on, then Natlan onward, six goals each, unlock then 10%
+  to 50%; Archon chapters from 1500) is added; group 10001 (Fontaine, Chenyu Vale and Nostoi
+  locales, three goals each; Archon chapters 1001 to 1406) is not.
 - V2 watchers have no level range or disuse flag, so the whole group is added at any level.
 - A finished V2 watcher sends nothing and is not claimable: the 7.2 V2 notify and claim
   messages are unrecovered (open question 2).
-- The settle deletes the V2 watchers' progress, as official `internalDeactivateReunion` does
+- The settle deletes every V2 watcher's progress, as official `internalDeactivateReunion` does
   for the mission's.
 - Of the group's trigger kinds, `UNLOCK_ANY_SPECIFIC_AREA`, `MULTI_SCENE_UNLOCK_ANY_SPECIFIC_AREA`,
   `ANY_AVATAR_UPGRADE_LEVEL`, `ANY_WEAPON_UPGRADE_LEVEL` and `BEYOND_FINISH_PLAY_CNT_REACH` have
@@ -229,3 +231,8 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   listed there). Built on the assumed answer to open question 1 for everything else. Tests seen
   failing first (`v2_watcher_set` on `todo!()`, the row tests before the scrambled keys were
   read). In-game checks under FUT-13 and QST-145, not run.
+- [12-01-2026] Review fixes on `feat/feature-reunion-v2-watchers`: the V2 group descriptions
+  follow the pack's own area and chapter rows, the schedule's shared group column is the only
+  evidence named, and the settle drops every `ReunionV2` watcher the player holds through
+  player-watcher's new `delete_kind` (test seen failing first on `todo!()`). The V2 watcher row
+  no longer refuses unknown columns, like the other client excel rows.

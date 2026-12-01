@@ -2897,6 +2897,7 @@ achievements) under the feature each proves:
 - [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
   leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.
 - [12-01-2026] `WatcherKind::ReunionV2` gets its owner on `feat/feature-reunion-v2-watchers`:
-  feature-reunion adds the V2 schedule's watcher group while a reunion runs and deletes it at the
-  settle (084 "V2 watchers"), so the explore percent kinds and `FINISH_CHAPTER` move those rows.
-  Its unlock area, avatar and weapon level and Beyond kinds still have no route (QST-145). Not run.
+  feature-reunion adds the V2 schedule's watcher group while a reunion runs and drops every
+  `ReunionV2` watcher at the settle with the new `delete_kind` (084 "V2 watchers"), so the
+  explore percent kinds and `FINISH_CHAPTER` move those rows. Its unlock area, avatar and weapon
+  level and Beyond kinds still have no route (QST-145). Not run.
