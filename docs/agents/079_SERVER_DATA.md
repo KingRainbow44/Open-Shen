@@ -5556,6 +5556,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   name is the one group the pack defines with them. One login with the activity open.
 - **Recoverable:** full, the official 3.4 value being the same name on all nine rows.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+- [12-01-2026] Filled: the pack's `ActivityAbilityGroupExcelConfigData` rows 1 to 9 carry official
+  3.4's `abilityGroup`, `ActivityAbility_Aster_SpecialAvatarDamageUp_60`, which FEA-369 gives
+  their avatars.
 
 ### Aster mission rewards
 
@@ -5596,6 +5599,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: a post-3.4 activity's rows only as far as a recording fields the
   listed avatars.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).
+- [12-01-2026] The pack's rows 1 to 9 carry the Aster name and rows 10 to 12 (activity 3001,
+  weapon 11413) official 3.4's `ActivityAbility_DragonSpine_WeaponLv01` to `Lv03`, so FEA-369's
+  prerequisite is met; the names of activities after 3.4 are still missing.
 
 ### Automatic Artistry runs
 
