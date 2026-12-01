@@ -932,6 +932,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   type). The reward rows of those mains keep their caps in `Server/RewardOutputControl.json` with
   no source type (`sourceType` 0 admits every limit type), so their rewards are not type-checked.
   Not recordable: the type stays on the server.
+- `[12-01-2026]` 055: the pack carries `Server/RewardOutputControl.json`, official 3.4's rows
+  (5,882; the 110 with `sourceType` 0 are the ones the line above names). Rewards newer than 3.4
+  still have no row.
 
 ### Gather respawn and gather point lists
 
