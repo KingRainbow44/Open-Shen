@@ -765,12 +765,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   fix each mismatch it shows from the client, listing the rest under Progress.
 - [x] Check against the 7.2 client the numbers only the single-file export gives (input 1):
   `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
-  `GCGPlayerField` 623 (12-01-2026 entries). feature-gcg sends 188 (074).
+  `GCGPlayerField` 623 (12-01-2026 entries). feature-gcg sends 188 (074). 188's numbers and types
+  are checked; which uint32 is the score is the export's naming.
+- [ ] Check that the 7.2 client's duel load copies `GCGPlayerField` 623 into the side's property
+  the refresh count step sets (12-01-2026 entry): the reader and the step are checked, the copy
+  is not, so 623 could still be the uint32 at 62 or 1164. Blocked (client recovery): PRO-319.
 - [ ] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
   (`auto_battle_card_activity_settle`): the client reads it at 1843, a class of two uint32 fields
-  at 1 and 3 (12-01-2026 entry), but what the two hold is not read, so base has no message for it
-  yet. Until then the settle carries none (076 "Automatic Artistry (7.2)"). Blocked (client
-  recovery): GCG-65.
+  at 1 and 3 (12-01-2026 entry; 1 and 3 not re-checked against its own reader), but what the
+  two hold is not read, so base has no message for it yet. Until then the settle carries none
+  (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -7227,15 +7231,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     order. Numbers and types agree with the export; the names stay the export's, as the settle
     page that shows them is not native code. The overrides now name the client as their source,
     and feature-gcg sends the detail (074, `SEND_INFINITE_SETTLE` removed).
-  - `GCGPlayerField` 623: the player field reader takes a uint32 at tag 0x1378, and the duel load
-    copies it into the side's model property that `GCGMsgDiscoverRefreshCount`'s step (case 1137)
-    sets from its `refresh_count` (11) for the side at its `controller_id` (12). 623 is the refresh
-    count.
+  - `GCGPlayerField` 623: the player field reader takes a uint32 at tag 0x1378, and
+    `GCGMsgDiscoverRefreshCount`'s step (case 1137) sets a side's model property from its
+    `refresh_count` (11) for the side at its `controller_id` (12). Only these two halves are
+    confirmed: that the duel load copies 623 into that property, which is what places 623 and not
+    the uint32 at 62 or 1164 as the refresh count, is not re-checked (Tasks).
   - `GCGSettleNotify` 1843 (Automatic Artistry): the reader takes tag 0x399A as case 1843; its
-    class reads a uint32 at 1 and one at 3, and the settle handler keeps it in its own slot. The
-    dump gives the two the obfuscated names of the uint32s at 8 and 7 of the lineup message the
-    activity detail carries (below). What the two hold is not read; base stays without the
-    message (Tasks).
+    class reads a uint32 at 1 and one at 3 (not re-checked against its own reader), and the
+    settle handler keeps it in its own slot. The dump gives the two the obfuscated names of the
+    uint32s at 8 and 7 of the lineup message the activity detail carries (below). What the two
+    hold is not read; base stays without the message (Tasks).
   - `GCGAutoBattleCardDetailInfo` (`ActivityInfo` 1700), read by the client's helpers for the
     activity of type 5201 (`NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD`, activity 5230): the bool at 1 is
     the mode's open flag, read by the same check as `GCGFestivalDetailInfo`'s
