@@ -575,13 +575,17 @@ fn shrine_open() -> OfferingOpenStateRow {
 
 fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
     let open_states = vec![
-        offering_open(OFFERING_STEP, "OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE"),
+        OfferingOpenStateRow {
+            item_limit: ItemLimitType::SNOW_MOUNTAIN_TREE_LEVEL,
+            ..offering_open(OFFERING_STEP, "OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE")
+        },
         OfferingOpenStateRow {
             is_continuous_level_up: true,
             ..offering_open(OFFERING_CONTINUOUS, "OPEN_STATE_ORAIONOKAMI")
         },
         OfferingOpenStateRow {
             is_allow_host_in_mp_mode: true,
+            item_limit: ItemLimitType::LUMEN_STONE_LEVEL,
             ..offering_open(OFFERING_AUTO, "OPEN_STATE_LUMEN_STONE")
         },
         shrine_open(),
@@ -1012,17 +1016,30 @@ fn group_link_activities() -> ActivityTables {
     }
 }
 
-fn group_link_drop_limit() -> ItemLimits {
+/// Gems capped under the group link drop type, and counted under the step and auto offerings'.
+fn item_limits() -> ItemLimits {
     let gem = ItemLimitKey {
         item_type: ItemType::Material,
         index: GEM.0,
     };
-    let limit = OutputLimit {
+    let link = OutputLimit {
         caps: [(gem, LINK_BUNDLE_GEMS / 2)].into(),
         forbiddable: [gem].into(),
         ..OutputLimit::default()
     };
-    ItemLimits([(GROUP_LINK_DROP_LIMIT, limit)].into())
+    let counted = || OutputLimit {
+        caps: [(gem, OFFERING_GEMS)].into(),
+        ..OutputLimit::default()
+    };
+
+    ItemLimits(
+        [
+            (GROUP_LINK_DROP_LIMIT, link),
+            (ItemLimitType::SNOW_MOUNTAIN_TREE_LEVEL, counted()),
+            (ItemLimitType::LUMEN_STONE_LEVEL, counted()),
+        ]
+        .into(),
+    )
 }
 
 /// Endora's play 1001 cut down: a first search open on an activity cond, a second after it.
@@ -1601,7 +1618,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
             vec![history, revise, routine, dark_pressure, natlan],
         )
         .unwrap(),
-        item_limits: group_link_drop_limit(),
+        item_limits: item_limits(),
         ..ItemTables::default()
     });
     pack.set_activity(group_link_activities());

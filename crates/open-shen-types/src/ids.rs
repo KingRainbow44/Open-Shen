@@ -125,6 +125,7 @@ impl ItemLimitType {
     pub const ACTIVITY_ASTER_DROP: Self = Self(85);
     pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
     pub const SNOW_MOUNTAIN_TREE_TASK: Self = Self(88);
+    pub const SNOW_MOUNTAIN_TREE_LEVEL: Self = Self(89);
     pub const ACTIVITY_EFFIGY_REWARD: Self = Self(91);
     pub const REUNION_REWARD: Self = Self(92);
     pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
@@ -142,12 +143,15 @@ impl ItemLimitType {
     pub const ACTIVITY_SUMMER_TIME_REWARD: Self = Self(1601);
     pub const RELIQUARY_DECOMPOSE: Self = Self(1603);
     pub const HOME_EVENT_REWARD: Self = Self(1605);
+    pub const EXPLORATION_LINE_LEVEL_REWARD: Self = Self(2002);
     pub const HOME_FURNITURE_MAKE_RETURN: Self = Self(2008);
     pub const FISH_REWARD: Self = Self(2102);
     pub const ACTIVITY_ROGUELIKE_DUNGEON: Self = Self(2200);
     pub const CAPTURE_REWARD: Self = Self(2300);
     pub const WINTER_CAMP_DROP: Self = Self(2302);
     pub const CAPTURE_NONE_DROP: Self = Self(2303);
+    pub const ACTIVITY_MICHIAE_MATSURI: Self = Self(2500);
+    pub const LUMEN_STONE_LEVEL: Self = Self(2600);
     pub const ACTIVITY_GACHA: Self = Self(2700);
     pub const GIVING_TAKE_BACK: Self = Self(2800);
     pub const WOOD_EXCHANGE: Self = Self(3002);

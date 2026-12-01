@@ -10453,9 +10453,18 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
     be claimed from the offering menu, one time only.
-- [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
-  - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`
+- [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
+  - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_3_4_code`
+  - blocked: client recovery (the 7.2 item limit type codes of offerings 6, 8, 16 and 19, which
+    reward under none until then; 069 Tasks)
   - [ ] **In-game:** on a fresh account with `openstate 2000 1`, talk to the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
+  - [ ] **In-game:** pack edit: add `Server/RewardOutputControl.json` holding
+    `[{"rewardId": 211002, "sourceType": 2002}, {"rewardId": 211003, "sourceType": 2002}]` (the
+    Sacred Sakura's level 2 and 3 rewards under `EXPLORATION_LINE_LEVEL_REWARD`), restart, then
+    run `openstate 2000 1` and `give 304 75`, offer at the Sacred Sakura up to level 3 and claim
+    its level 2 and 3 rewards from the offering menu; both pay their items. With both rows'
+    `sourceType` set to 89 (`SNOW_MOUNTAIN_TREE_LEVEL`), the same on another account claims both
+    and nothing arrives.
 - [x] **FEA-142** An offering level-up tells its group the new level (`NotifyOfferingGroup`) and sets its gadget chain level (`SET_GADGET_CHAIN_LEVEL`), kept across a relog; scripts read it with `GetOfferingLevel`.
   - unit-tested: feature-exploration `a_level_up_asks_its_group_to_hear_the_new_level`, `a_level_up_sets_its_gadget_chain_level`, `a_chain_action_needs_a_chain_and_a_level`, `each_level_reached_emits_offering_level_changed`; script-feature-exploration `get_offering_level_reads_the_owners_offering_and_0_without_a_record`
   - see also: ACC-200, ACC-271
