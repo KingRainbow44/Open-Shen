@@ -4247,8 +4247,8 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
-  - partial: the pack's `Server/ChestDropFix.json` gives 1,007 chests whose script has no drop a
-    drop tag (2,169 entries in 1,803 groups, 1,744 of them in scene 3; the other 1,162 name a chest
+  - partial: the pack's `Server/ChestDropFix.json` gives 1,032 chests whose script has no drop a
+    drop tag (2,223 entries in 1,838 groups, 1,785 of them in scene 3; the other 1,191 name a chest
     its group script lacks) / the other chests without a drop
   - blocked: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
@@ -7695,7 +7695,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
 - [x] **DUN-41** A failed domain or Abyss chamber shows the strengthen advice screen (`strengthen_point_data_map` with base and team points).
   - plan: 050, 070; crates: resources, player-core (`avatar/strengthen.rs`), world-dungeon (`revive.rs`), world-group (`challenge/mod.rs`), game seam (`dungeon.rs` settle route and hook)
   - unit-tested: resources `a_base_point_row_reads_its_scores_by_type`, `a_point_row_keys_on_its_type_rank_and_level`, `every_type_codes_as_official`, `a_point_without_a_row_is_zero`, `a_quality_codes_as_official`, `the_real_pack_carries_official_3_4_strengthen_points`; player-core `an_avatar_scores_each_type_from_its_level_gear_and_skills`, `an_avatar_without_a_weapon_or_a_row_scores_zero`, `a_team_sums_its_points_against_each_base_score`, `a_dungeon_without_a_base_row_gets_no_advice`; world-dungeon `the_die_notify_carries_the_strengthen_advice_for_its_player`; world-group `only_a_failed_challenge_carries_the_owners_strengthen_advice`; game `only_a_failed_settle_carries_the_teams_strengthen_points`, `a_failed_co_op_settle_carries_no_strengthen_points`, `a_lone_failed_settle_in_a_multiplayer_world_carries_no_strengthen_points`, `a_lone_failed_settle_without_a_team_carries_no_strengthen_points`, `a_failed_tower_level_sums_both_halves_of_its_run`, `the_strengthen_hook_reads_the_dungeon_off_its_scene`; proto-v72 `v72_strengthen_point_data_carries_the_base_at_1_and_the_team_points_at_4`
-  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domain 155, Abyss chambers 3665, 3689, 3692, 3693 and 3694, daily domains 4662, 4667, 4668, 4686, 4690, 4697 and 4698, artifact domains 5021 and 5025, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
+  - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domains 155 and 168, Abyss chambers 3665, 3689, 3692, 3693 and 3694, daily domains 4662, 4667, 4668, 4686, 4690, 4691, 4697 and 4698, artifact domains 5021 and 5025, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - blocked: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
   - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the whole team fall; the all-dead prompt shows the strengthen advice bars.
@@ -8484,8 +8484,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
-- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,016 of 4,507 mains in the live pack).
-  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,080 of the 34,249 sub quests have accept data in the live pack, on every step of 3,491 mains / 1,169 sub quests in 1,016 mains still have none, listed in 079's open list (080 C1)
+- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,006 of 4,507 mains in the live pack).
+  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,091 of the 34,249 sub quests have accept data in the live pack, on every step of 3,501 mains / 1,158 sub quests in 1,006 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
@@ -9029,7 +9029,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 - [x] **QST-132** Confirming an ending (`FinishMainCoopReq`) needs an end save point reached from the current point; it finishes the coop, and its reward is taken once (`TakeCoopRewardReq`).
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`, `an_ending_without_an_end_point_finishes_the_coop_alone`, `the_point_and_end_conds_read_the_points`, `a_coop_reward_is_granted_once`
 - [x] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
-  - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data), and 10 newer end points of chapters 101501, 107401, 107601 and 108301 theirs / the other end points newer than 3.4 have none, so their endings finish no end point
+  - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data), and 11 newer end points of chapters 101501, 107401, 107601 and 108301 theirs / the other end points newer than 3.4 have none, so their endings finish no end point
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`
   - blocked: server data (079 "Coop point ends and quest coop points"), for the hangouts newer than 3.4
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
@@ -9037,7 +9037,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - unit-tested: player-quest `a_cancel_refuses_in_official_order_then_clears_the_progress`, `fail_maincoop_without_a_textmap_param_does_nothing`, `fail_maincoop_ends_the_series_coop_and_tells_the_client`, `fail_maincoop_sends_no_chapter_update_for_a_locked_chapter`
   - [x] **In-game:** in Bennett's hangout (chapter 103201) after starting it, cancel its progress from the co-op story page; the hangout's quest leaves the quest log and the chapter can be started again from its start point.
 - [x] **QST-134** Points finish by their end quests and the current point follows a quest start (`endQuestList`, `endMainCoop`, the quest's `coopPointList`): a rewind quest starting a point the current one leads to starts that point with the running coop, makes it current and removes the left point's quests (official `processCoopQuestStart`, `tryRemoveCoopPointQuest`), and a quest with coop points is accepted only under one of them (`canAcceptCoopPointNormalQuest`). The move runs as the quest starts, before its post quests are accepted (official `Quest::onStart`); only a main of a coop chapter's quest series with every step mapped keeps its rows (official `checkMainCoopConfig` refuses a partial one, and 3.4 gives no other main coop points), and a save whose current point is behind its running quests moves it forward at login.
-  - partial: the point finish by `endQuestList` and `endMainCoop`, the point move on a quest start and the accept rule over the optional `Server/QuestCoopPoint.json` (`subId`, `coopPointList`) / official's per-quest coop snapshots a rewind restores (`main_coop_map`) are not built; the pack carries no `Server/QuestCoopPoint.json` yet, and of the 114 points newer than 3.4 only 36 (chapters 101501, 107401, 107601 and 108301) have ends
+  - partial: the point finish by `endQuestList` and `endMainCoop`, the point move on a quest start and the accept rule over the optional `Server/QuestCoopPoint.json` (`subId`, `coopPointList`) / official's per-quest coop snapshots a rewind restores (`main_coop_map`) are not built; the pack carries no `Server/QuestCoopPoint.json` yet, and of the 114 points newer than 3.4 only 39 (chapters 101501, 107401, 107601, 108101 and 108301) have ends
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`, `a_point_s_start_quest_moves_the_current_point_along_an_edge`, `a_start_quest_off_the_current_point_s_edges_moves_nothing`, `a_coop_quest_is_accepted_only_under_its_points`, `a_quest_waiting_on_a_point_s_start_quest_is_accepted_under_the_new_point`, `login_moves_a_saved_point_left_behind_to_the_point_its_quests_run_under`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `a_column_the_excel_row_carries_wins_over_the_overlay`, `a_point_the_excel_lacks_or_a_repeated_point_fails`, `an_ending_that_is_not_a_coop_and_save_point_pair_is_refused`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`, `each_row_maps_its_quest_to_its_points`, `a_point_the_excel_lacks_or_a_repeated_quest_fails`, `a_point_s_start_quest_and_its_quests_come_from_the_rows_and_the_quest_points`, `the_quest_coop_point_overlay_gives_each_quest_its_points`, `a_hangout_with_an_unmapped_step_or_any_other_main_loses_its_rows`, `the_hangouts_are_the_mains_of_a_coop_chapter_s_series`
   - [ ] **In-game:** start the hangout of chapter 101401 from the co-op story page and play until its quest 1900103 finishes; the start point shows as finished on the co-op story page and stays so over a relog.
   - [ ] **In-game:** on a pack with `Server/QuestCoopPoint.json`, start the hangout of chapter 101401, finish 1900103 and pick the branch whose quest 1900108 starts; the gate trace shows `CoopPointUpdateNotify` for point 10140102 `STARTED` and `CoopProgressUpdateNotify` with `cur_coop_point` 10140102, and the co-op story page marks 10140102 as the current point.
@@ -12408,7 +12408,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     spring, stores and elites where the sequences picked them, the rest normal) and the copies'
     guids, and each room group's `EVENT_ROGUE_CELL_CONSTRUCT` sets its room type (no
     `RG_LOG` error in the script log).
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12416,27 +12415,22 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     names it, its challenge starts with the room's monster pool, and winning it sends
     `RogueCellUpdateNotify` with the room succeeded and an `ActivityInfoNotify` for 2008 with
     stage 1's cached coin B and C raised by the level 1 token row.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify`
       have no 7.2 command id)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, start a normal room's challenge, leave the dungeon mid-fight
     and resume stage 1; walking back into the room starts its challenge again.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, revive or teleport inside the dungeon so the scene is entered
     again; the start and boss rooms still hold one destination gadget each.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** in that level, walk to the room farthest from the start; its challenge starts
     on entry, so its group learned its room type though it loaded after the level's entry.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
   - [ ] **In-game:** start stage 1 with two avatars onstage and one backstage, walk into the
     spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
     backstage one current; the reply answers 0 and lists the other copy backstage, and the field
     team changes to those two led by the former backstage copy.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`RogueSwitchAvatarReq` has no 7.2 command id; built on the base
       schema, q368 assumed)
   - [ ] **In-game:** pass stage 1, then take its first pass reward; reward 3025101's items arrive
@@ -12447,7 +12441,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** start stage 1 and win a normal room's challenge; its group's
     `DoRoguelikeCardGachaByLua` answers 0 and the gate trace shows `RoguelikeCardGachaNotify` with
     three distinct cards of pool 1, the room staying at `SUCCESS`.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
       reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12455,7 +12448,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `FINISH`, its group hears `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id,
     `RoguelikeEffectDataNotify` lists the card, and a combat card's value shows on the team (its
     buff active in combat).
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
       placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
@@ -12463,7 +12455,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with 150 coin A, draw in a store room and refresh its offer; three new cards
     come and coin A drops by 120. Pick one; one time in five on stage 1 a curse of pool 1 joins
     `RoguelikeEffectDataNotify`'s curse list.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (a handler: `RefreshRoguelikeDungeonCardReq` has no 7.2 command id
       and no base one)
     - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
@@ -12475,7 +12466,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** in a stage 1 level, step on a trap whose group calls
     `TriggerRoguelikeCurseByLua`; it answers 0, the curse list gains a curse of pool 1 and its
     team value applies; a curse at its level limit no longer comes.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
       009 12-01)
     - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
@@ -12483,7 +12473,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `EnterRoguelikeDungeonNotify` carries refresh cost 132 x 120 and the bonus, its
     `RoguelikeEffectDataNotify` drops the level-bound card, and a won room pays coin A raised by
     the bonus.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
@@ -12494,7 +12483,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `AddTeamServerGlobalValue` takes one `SGV_ROGUE_TRAPBLOCK` charge);
     `RoguelikeEffectDataNotify` shows one charge less. Pick another card and pass to the next
     level; the team's `SGV_ROGUE_TRAPBLOCK` and the notify still show the used charge.
-    - blocked: server data (079 "Roguelike dungeon weights")
     - blocked: client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
       placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
@@ -13948,21 +13936,18 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - [ ] **In-game:** in a world NPC duel (rule 2) time the opponent's moves, each from the pack before it (yours included, an elemental tuning counting as a move); each redraw waits 5 to 7 s, each reroll 0 to 1 s, each character choice 2 to 4 s, its first action of a round 3 to 5 s and later actions 2 to 4 s, allowing 0.1 s for the room's pass, while your own turns show no countdown.
     - FAIL 2026-11-30 L33-2: in a rule 2 tavern duel (Marjorie, game 1021) the redraw waited 6.3 s, but every round whose first action was an attack waited 6.2 to 9.1 s for it, and three later actions took 4.2, 4.2 and 8.0 s. Fixed for rerun on `fix/multi-gcg-ai-think-time`: the 6.2 to 9.1 s spans held an elemental tuning before the attack and the 8.0 s one your own character choice; the 0.2 s overshoot is gone.
 - [x] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill, each switch and each hand card `Server/Gcg/CardPreview.json` flags on each own character its choose rules take (HP, reactions, tokens, cards added and removed, effect switches) in the base notify (hand cards in `play_card_list`), each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of an AI seat replayed from `Server/Gcg/PveIntention.json` rows (info each round, a character living since the roll given its row when its side's turn opens, removal on use, on defeat and on a forbidden-attack status, the snapshot's list); the monster seat following them (no dice on its attacks and switches, the first intended skill it has energy for, else a switch to a character with one, else pass) / the intention rows are recorded data, so a PvE game without rows announces none
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill, each switch and each hand card `Server/Gcg/CardPreview.json` flags on each own character its choose rules take (HP, reactions, tokens, cards added and removed, effect switches) in the base notify (hand cards in `play_card_list`), each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of an AI seat replayed from `Server/Gcg/PveIntention.json` rows (info each round, a character living since the roll given its row when its side's turn opens, removal on use, on defeat and on a forbidden-attack status, the snapshot's list); the monster seat following them (no dice on its attacks and switches, the first intended skill it has energy for, else a switch to a character with one, else pass) / the pack holds intention rows for 11 games (55 rows), none of them an activity level, so a PvE game without rows announces none
   - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_each_option_as_official_to_client_does`, `each_skill_preview_also_goes_out_keyed_by_no_target`
   - see also: PRO-298
   - unit-tested: gcg-engine `a_planned_side_announces_its_rounds_intentions_after_both_rolls`, `each_round_replaces_the_last_and_a_round_without_rows_announces_none`, `a_side_without_a_plan_announces_nothing`, `using_an_intended_skill_takes_it_off_before_the_skill_runs`, `a_skill_outside_the_intention_changes_nothing`, `a_defeated_character_loses_what_it_had_left`, `a_planned_seats_intentions_round_trip_through_the_setup_bin`; multi `the_ai_seat_carries_its_games_recorded_intentions_and_a_player_seat_none`, `a_duel_of_two_players_carries_no_intentions`, `an_intention_info_keys_each_intention_by_its_card`, `an_intention_change_removes_the_listed_skills`, `the_snapshot_lists_the_current_intentions_of_a_pve_side`; resources `intentions_key_by_game_round_and_slot`, `two_intentions_for_one_slot_and_round_are_refused`, `an_intention_with_an_unknown_key_is_refused`
   - unit-tested: gcg-engine `a_character_revived_after_the_roll_takes_its_row_when_its_sides_turn_opens`, `a_swapped_character_keeps_its_starting_slots_row_next_round`, `a_swapped_newcomer_takes_its_starting_slots_row`, `a_turn_opening_with_no_newcomer_announces_nothing`, `a_forbidden_attack_status_drops_the_holders_rest_even_through_immune_control`, `a_status_without_the_tag_leaves_the_intention`, `a_blocked_character_gets_no_new_intention_until_the_next_roll`, `a_monster_attacks_without_dice_and_still_pays_energy`, `a_monster_switches_without_dice`, `a_seat_without_a_plan_still_pays_dice_to_attack`, `a_monster_uses_its_first_intended_skill_it_has_energy_for`, `a_monster_with_nothing_usable_on_stage_switches_to_a_standby_character_that_has_some`, `a_monster_with_no_usable_intention_passes`, `a_monster_whose_active_falls_picks_the_character_with_a_usable_intention`
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`, `a_flagged_hand_card_is_previewed_on_each_character_its_choose_rule_takes`, `a_flagged_card_that_picks_no_target_is_listed_once_per_character`, `a_hand_card_without_the_flag_is_not_previewed`, `previewing_a_card_leaves_it_in_hand_and_the_dice_unspent`, `a_card_preview_counts_the_play_on_the_copy_only`, `a_card_preview_fires_no_after_play_trigger_the_real_play_does`, `a_flagged_card_the_engine_refuses_to_play_is_not_listed`, `the_preview_target_check_takes_any_listed_tag_on_its_own_camp_only`; multi `a_card_preview_names_its_hand_card_and_target`; resources `card_previews_key_by_card_id`, `a_card_preview_with_an_unknown_key_is_refused`
   - [x] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
-  - [ ] **In-game:** with a `Server/Gcg/PveIntention.json` row for game 60111 round 1 slot 0, start PvE game 60111 against its NPC deck; after the round 1 dice the first opposing character shows the row's skill as its intention, and when that character uses the skill the intention clears.
-    - blocked: server data (079 "GCG PvE intentions")
+  - [ ] **In-game:** start PvE game 14201 (a world-level duel with no tutorial script) against its NPC deck; after the round 1 dice the first opposing character shows skill 34032 as its intention and the second 37011, as the pack's `Server/Gcg/PveIntention.json` rows give them, and when a character uses its skill the intention clears.
     - blocked: prerequisite (a start for a `PVE` game: GCG-103)
-  - [ ] **In-game:** with `Server/Gcg/PveIntention.json` rows for game 60111 round 1, start PvE game 60111; on its turns the opponent uses the skill shown as its active character's intention and its dice count stays the same, then switches to a character still showing an intention, then ends its round once none is left it can use.
-    - blocked: server data (079 "GCG PvE intentions")
+  - [ ] **In-game:** start PvE game 14201; in round 1, on its turns the opponent uses the skill shown as its active character's intention and its dice count stays the same, then switches to a character still showing an intention, then ends its round once none is left it can use.
     - blocked: prerequisite (a start for a `PVE` game: GCG-103)
   - [ ] **In-game:** in the same duel, Freeze an opposing character that shows an intention; its intention clears at once and stays gone until the next round's dice.
-    - blocked: server data (079 "GCG PvE intentions")
     - blocked: prerequisite (a start for a `PVE` game: GCG-103)
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
   - [ ] **In-game:** `give` Ganyu and Undivided Heart (211011), build a deck with both and duel an NPC guest; on your turn with Ganyu active, hover the talent card: the opposing characters show the damage Frostflake Arrow would deal, a standby character shows no preview, and nothing on the board changes until you play it.
@@ -16892,8 +16877,8 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** die and retry inside an act: with an own character on the act team, let the whole team fall inside act 1's dungeon and pick retry on the die prompt; the act restarts with the same copies (no second copy in the character list), and `rolecombat win @<uid>` afterwards pays the act's coin and moves the run to act 2. Needs a pack whose `Server/RoleCombatAct.json` has the run's acts 1 and 2 with a `dungeonId` and monsters able to defeat the team.
   - [ ] **In-game:** win act 1 with `rolecombat win @<uid>`, take the stage quit back to the lounge and open the Theater page; it shows act 1 cleared and act 2 as the current act (312 carries act 1 with `is_finish` and act 2's level as the current act), and after a relog the page still shows act 2. Needs a pack whose `Server/RoleCombatAct.json` has the run's acts 1 and 2 with a `dungeonId`. If the page shows no act cleared, suspect the act's unset bool at 11, which the client counts instead of `is_finish` (082 open question 25).
   - [ ] **In-game:** roll the acts: on a pack whose `Server/RoleCombatActRoll.json` weights two levels for the run's act 1, each with its own `Server/RoleCombatAct.json` row (the live pack's shared difficulty 3 does, levels 940 and 961; `time set` into season 1, 2 or 3, which offer it), pick a cast on several fresh runs (`rolecombat reset @<uid>` between them); the Theater page shows act 1 as the rolled level each time, both levels appear across the runs, and starting the fight spawns the rolled level's waves.
-  - [ ] **In-game:** fight an act's waves: on a pack whose `Server/RoleCombatAct.json` has the run's act 1 with a `dungeonId` and `waves`, start the fight from the lounge; on arriving, only the first wave's monsters stand in the act scene (none of the group's other monsters), each at its row's level; killing the last of a wave brings the next wave in, and killing the last wave's monsters settles the act won (677 with the act's coin, the act end page), with no `rolecombat win`, and no wave comes in after the act end page. A restart after a loss starts again from the first wave.
-    - blocked: server data (079 "Imaginarium Theater acts and scenes": the places and levels of the acts beyond the pack's 11 act rows)
+  - [ ] **In-game:** fight an act's waves: on a pack whose `Server/RoleCombatAct.json` has the run's act 1 with a `dungeonId` and `waves` (the live pack's shared difficulty 8 has acts 1 and 2 with both; `time set` into season 5, which offers it), start the fight from the lounge; on arriving, only the first wave's monsters stand in the act scene (none of the group's other monsters), each at its row's level; killing the last of a wave brings the next wave in, and killing the last wave's monsters settles the act won (677 with the act's coin, the act end page), with no `rolecombat win`, and no wave comes in after the act end page. A restart after a loss starts again from the first wave.
+    - blocked: server data (079 "Imaginarium Theater acts and scenes": the places and levels of the acts beyond the pack's 14 act rows)
   - [ ] **In-game:** lose an act: inside an act's dungeon, let the whole team fall; the dungeon's fail settle carries no Theater info (677), no act result page opens, no coin moves and the Theater page still shows the run. Needs a pack whose `Server/RoleCombatAct.json` has the run's act 1 with a `dungeonId`.
   - [ ] **In-game:** back to rest: win act 1 entered from the lounge with `rolecombat win @<uid>` and press the act end page's back to rest button; the client sends 29278, nothing answers it, and the player loads back into the lounge (dungeon 156) without an error popup, the Theater page then offering act 2. Win act 2 the same way and leave the act end page alone: when its countdown runs out the client sends 29278 by itself and the lounge loads. Needs a pack whose `Server/RoleCombatAct.json` has the run's acts 1 and 2 with a `dungeonId`.
   - [ ] **In-game:** back to rest from the lounge (q333 assumed): stand in the Theater's lounge (dungeon 156, entered from its entrance in scene 1004) with a run going, shift the server's time past the season's end, then send 29278 there by trace; the player leaves the lounge and lands at the Theater's entrance in scene 1004, as on leaving the lounge normally, without an error popup. The same 29278 sent mid-season moves nothing. Then the client's own path: with the login's 163 naming the season, stand in the lounge across the season's end (or shift the server's time past it and relog into the lounge); the client sends 29278 itself and the player lands at the entrance the same way.

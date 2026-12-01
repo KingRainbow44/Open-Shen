@@ -742,6 +742,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,169 entries in 1,803 groups
   (1,744 in scene 3): 1,007 give a chest whose script has no drop its tag, and 1,162 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,223 entries in 1,838 groups
+  (1,785 in scene 3): 1,032 give a chest whose script has no drop its tag, and 1,191 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1456,6 +1459,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,479 of the 4,507 mains. 1,182 sub quests in 1,028 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,080 of the 34,249 sub quests, on every
   step of 3,491 of the 4,507 mains. 1,169 sub quests in 1,016 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,091 of the 34,249 sub quests, on every
+  step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -3235,6 +3240,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `weight` per row (rows 1 to 10: 10, 5, 10, 20, 10, 10, 10, 10, 25, 15).
   - `ExcelBinOutput/RogueStageExcelConfigData.json`: official `ssrMaxRandCount` (14 on every
     stage).
+- [12-01-2026] Filled: the pack carries every column listed above, all official 3.4: the ten
+  weight rows' card pools, curse pool, `shopCurseProb` and `refreshCardCost`,
+  `Server/RoguelikeCardPool.json` (1,211 rows, pools 1 to 20), the cards' four server-only
+  columns, the curse pools' `weight` and the stages' `ssrMaxRandCount`.
 
 ### Rogue diary card pools
 
@@ -3800,6 +3809,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   5021 its base scores (385 dungeons).
 - [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives talent domain 4697
   and artifact domain 5025 their base scores (387 dungeons).
+- [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 168
+  and talent domain 4691 their base scores (389 dungeons).
 
 ### Encounter point amounts
 
@@ -4190,6 +4201,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   newer than 3.4 (chapters 101501, 107401, 107601 and 108301), 26 with an `endQuestList` and 10
   end points with an `endMainCoop`. The other 78 newer points still have no row, and the quests'
   `coopPointList` is still missing.
+- `[12-01-2026]` QST-232, QST-134: the pack's `Server/CoopPointEnd.json` also holds three more
+  points newer than 3.4: 10810101 (chapter 108101) and 10150112 with an `endQuestList`, and
+  10150193, chapter 101501's second end point, with an `endMainCoop`. The other 75 newer points
+  still have no row, and the quests' `coopPointList` is still missing.
 
 ### Avatar rename mails
 
@@ -4748,6 +4763,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   duel never reached.
 - **Recoverable:** partial (one observed run per game, not the generator).
 - **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.
+- [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds 55 rows for 11 world and
+  tutorial PvE games (11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
+  50101). The PvE activity levels still have none.
 
 ### Hide and seek end transfer positions
 
@@ -5018,6 +5036,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   season 4 difficulty 6's act 2 have a row for each of two levels. `Server/RoleCombatActRoll.json`
   weights two levels for each of 13 acts. Still missing: every other act's place (`actIndex`)
   and level (`levelId`), and the coin a run opens with.
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 14 act rows, adding act 1 of
+  season 4's difficulty 5 and acts 1 and 2 of the shared difficulty 8, each with its dungeon,
+  waves and entries. Still missing: every other act's place (`actIndex`) and level (`levelId`),
+  and the coin a run opens with.
 
 ### Stygian Onslaught bosses and rewards
 

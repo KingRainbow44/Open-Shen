@@ -5558,6 +5558,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
 - [12-01-2026] built on official 3.4 logic; the card pools, curse pool weights, pool and cost
   columns and the SSR guarantee are server-only (079 "Roguelike dungeon weights"). Built on the
   assumed answer to q368 for the requests without a 7.2 command id.
+- [12-01-2026] the pack carries those columns and `Server/RoguelikeCardPool.json`, all official
+  3.4, so the FEA-283 checks no longer wait on server data.
 - [12-01-2026] client recovery (009 12-01, `docs/roguelike-v72-message-recovery`): the 7.2 client
   has no `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify`, `EnterRoguelikeDungeonNotify`
   or `StartRogueDiaryPlayReq`, and no command of `TriggerRoguelikeCurseNotify`'s fields; the
