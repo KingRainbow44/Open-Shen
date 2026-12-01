@@ -629,9 +629,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
-  index slot read when a requested area needs it, accessors (`try_activity` and `try_gcg` for a
-  pack without them), `for_tests` and setters, the dangling
-  references by field and the drop cycle count.
+  index slot read when a requested area needs it, accessors (`try_activity`, `try_gcg` and
+  `try_names` for a pack without them), `for_tests` and setters, the dangling references by field
+  and the drop cycle count.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
