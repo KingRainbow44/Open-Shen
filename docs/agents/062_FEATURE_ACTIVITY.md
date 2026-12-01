@@ -5214,6 +5214,13 @@ impl BuoyantCombatLevelRow {
 impl AsterTables {
     pub fn camp_of_group(&self, group_id: u32) -> Option<u32>;  // its group or a battle group
     pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32; // the stage of that chapter
+    pub fn first_little_stage(&self) -> Option<u32>;        // the one stage no stage leads to
+    pub fn next_little_stage(&self, stage_id: u32) -> u32;  // its first next stage, else 0
+    pub fn is_last_little_stage(&self, stage_id: u32) -> bool;
+    pub fn little_stage_watchers(&self, stage_id: u32) -> Vec<u32>; // its missions' watchers
+    pub fn phase_watchers(&self, phase: u32) -> Vec<u32>;
+    pub fn phase_of_watcher(&self, watcher_id: u32) -> u32;
+    pub fn watchers(&self) -> Vec<u32>;                     // every mission's watcher
 }
 // world-play gallery/buoyant_combat.rs, gallery/electrohercules.rs
 pub fn set_level(world: &mut World, gallery: Entity, level: u32) -> Result<(), Retcode>;
@@ -5227,6 +5234,8 @@ pub fn buoyant_combat::gallery_settled(world, player, &BuoyantCombatGallerySettl
 pub fn electrohercules::gallery_settled(world, player, stage, level, finish_time, world_check);
 pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u32)
     -> Result<u32, Retcode>;                                   // the monster level to raise
+pub fn aster::take_special_reward(world, player, schedule_id: u32) -> Result<(), Retcode>;
+// player-core item: AsterCurrencyCheck and AsterCurrencySpend, installed by feature-activity
 ```
 
 - Tests: the tables' lookups, the kinds' execs, settles, records and refusals, the gallery kinds'
@@ -5268,8 +5277,20 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   (official `isAsterMidCampValid`), whatever the camps before it. The battle is held in memory
   until an energy charge seal of its camp ends; official raises that end on the scene's owner,
   so a guest's seal clears the owner's battle. The settle closes the content as
-  `CLOSE_ASTER_CONTENT` does. Not built: the little phase's stages and timer, the phase
-  watchers, credit, token, special reward and ability groups. `mid_reward_destroyed` (official
+  `CLOSE_ASTER_CONTENT` does. The little phase takes its first stage when it opens; a stage
+  starts on its open day, else a timer waits for that day plus up to five seconds, and finishes
+  once each of its missions' watchers is taken, the next stage accepted unless it was the last.
+  Each opened phase adds its missions' watchers (finished or taken ones skipped) and lists them
+  before the row's; a login adds them again and restarts an unstarted stage, the settle deletes
+  them and the content close stops the stage timer. Credit (109) and token (110) live in the
+  detail: a grant is refused with 860 while no Aster is open and past `u32` with 874 or 875
+  (the token's check reads the credit, as official's does); a payment short of them is refused
+  with 876 or 877. `take_special_reward` pays the preview row's reward once all its watchers
+  are finished, then 878. `TakeAsterSpecialRewardReq` and `AsterMiscInfoNotify` have no command
+  id in either schema: no handler calls the reward, and a credit or token change reaches the
+  client with the next activity info. Not built: the ability groups (world-ability has no
+  avatar-filter group target and the 7.2 rows lack `abilityGroup`, 079 "Aster ability
+  groups") and the seal battle stat logs. `mid_reward_destroyed` (official
   `onGeneralRewardDestroy`) finishes a camp; world-gadget's `GeneralRewardDestroyed` (official
   `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner) reaches it
   through the seam, so a refresh's camps finish and the mid NPC lays out the next.

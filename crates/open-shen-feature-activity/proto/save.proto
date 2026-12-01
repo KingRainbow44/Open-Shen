@@ -504,7 +504,7 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
-// An Aster's detail: official `AsterScheduleBin` but its little stages, credit, token, reward.
+// An Aster's detail: official `AsterScheduleBin`.
 message AsterDetailBin {
   bool is_little_open = 1;
   bool is_mid_open = 2;
@@ -516,6 +516,12 @@ message AsterDetailBin {
   uint32 mid_collect_count = 6;
   bool is_large_open = 7;
   bool is_content_closed = 8;
+  uint32 little_stage_id = 9;
+  // Official `AsterLittleStageState`.
+  int32 little_stage_state = 10;
+  uint32 credit = 11;
+  uint32 token = 12;
+  bool is_special_reward_taken = 13;
 }
 
 // `ActivityRecordBin.detail` of a bartender: official `BartenderActivity`'s unlocks.

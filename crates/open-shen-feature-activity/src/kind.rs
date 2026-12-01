@@ -42,6 +42,8 @@ pub struct ActivityKind {
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     /// Official `onWatcherFinish`: after the finished set takes the watcher, before the conds.
     pub on_watcher_finished: fn(&mut World, Entity, ActivityId, u32),
+    /// Official `afterTakenWatcherReward`: the reward paid and the watcher marked taken.
+    pub on_watcher_reward_taken: fn(&mut World, Entity, ActivityId, u32),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
     /// Official `fillWatcherProtoList` override: watchers the info lists before the row's.
     pub listed_watchers: fn(&World, Entity, ActivityId) -> Vec<u32>,
@@ -68,6 +70,7 @@ impl ActivityKind {
             on_exec: |_, _, _, _| false,
             on_play: |_, _, _, _| {},
             on_watcher_finished: |_, _, _, _| {},
+            on_watcher_reward_taken: |_, _, _, _| {},
             detail: |_, _, _| None,
             listed_watchers: |_, _, _| Vec::new(),
             coins: |_, _, _| BTreeMap::new(),

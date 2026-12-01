@@ -94,6 +94,7 @@ fn kind_watchers(tables: &ActivityTables, row: &NewActivityRow) -> Vec<u32> {
                 .flat_map(|chapter| chapter.watcher_id_list.iter().copied())
                 .collect()
         }
+        TypeName::Known(NewActivityType::Aster) => tables.aster.watchers(),
         TypeName::Known(NewActivityType::FleurFair) => {
             let sections = tables.fleur_fair_dungeons.iter();
             let own = sections.filter(|section| section.activity_id == row.activity_id);

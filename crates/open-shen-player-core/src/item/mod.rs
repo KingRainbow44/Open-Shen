@@ -45,8 +45,8 @@ pub use exchange::on_mcoin_exchange_hcoin;
 pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
-    GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, VintageCoinCheck, add_mcoin,
-    check_grant, check_loose, grant, grant_equipment, grant_or_mail, grant_or_send_mail,
+    AsterCurrencyCheck, GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, VintageCoinCheck,
+    add_mcoin, check_grant, check_loose, grant, grant_equipment, grant_or_mail, grant_or_send_mail,
     grant_with_stack_limit, loose_exceeded, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
@@ -55,7 +55,9 @@ pub use obtain_total::ObtainTotals;
 pub use output_limit::{
     ItemLimitRecord, ItemLimitRecords, RollError, count_output, limit_drop, roll_drop,
 };
-pub use pay::{Cost, CostToken, SlabTokenSpend, check_cost, check_equipment_cost, pay};
+pub use pay::{
+    AsterCurrencySpend, Cost, CostToken, SlabTokenSpend, check_cost, check_equipment_cost, pay,
+};
 pub use persist::ITEMS;
 pub use relic_upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
@@ -165,13 +167,16 @@ pub enum AppliedVirtual {
     VintageCoinA,
     VintageCoinB,
     VintageCoinC,
+    /// Official `AsterActivity::addAsterCredit` and `addAsterToken`; the Aster kind keeps them.
+    AsterCredit,
+    AsterToken,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -186,6 +191,8 @@ impl AppliedVirtual {
         Self::VintageCoinA,
         Self::VintageCoinB,
         Self::VintageCoinC,
+        Self::AsterCredit,
+        Self::AsterToken,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -205,6 +212,8 @@ impl AppliedVirtual {
             Self::VintageCoinA => 148,
             Self::VintageCoinB => 149,
             Self::VintageCoinC => 150,
+            Self::AsterCredit => 109,
+            Self::AsterToken => 110,
             Self::CityReputationExp(item) => item.0,
         })
     }
@@ -423,6 +432,11 @@ mod tests {
             AppliedVirtual::VintageCoinC,
         ];
         assert_eq!(coins, applied.map(|coin| Some(ItemClass::Applied(coin))));
+        let aster = [AppliedVirtual::AsterCredit, AppliedVirtual::AsterToken];
+        assert_eq!(
+            [109, 110].map(class),
+            aster.map(|coin| Some(ItemClass::Applied(coin)))
+        );
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);

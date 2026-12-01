@@ -89,7 +89,8 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_core::item::{
-    SlabTokenCheck, SlabTokenSpend, VintageCoinCheck, WeaponSaleRatio,
+    AsterCurrencyCheck, AsterCurrencySpend, SlabTokenCheck, SlabTokenSpend, VintageCoinCheck,
+    WeaponSaleRatio,
 };
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
@@ -165,6 +166,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(chess::on_player_event);
     r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<PlayerEvent>(fleur_fair::on_player_event);
+    r.on_event::<PlayerEvent>(aster::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -248,6 +250,17 @@ fn init(world: &mut World, init: &WorldInit) {
         pay: slab_loop::spend_tokens,
     });
     world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
+    world.insert_resource(AsterCurrencyCheck(|world, player, item, count| {
+        let checked = aster::check_currency(world, player, item, count);
+        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+    }));
+    world.insert_resource(AsterCurrencySpend {
+        check: |world, player, item, count| {
+            let checked = aster::check_spend(world, player, item, count);
+            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        },
+        pay: aster::spend,
+    });
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());

@@ -746,7 +746,7 @@ const RACE_CONDS: [u32; 2] = [2_005_021, 2_005_022];
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Above `GEM` and in no material table.
 pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
-const WATCHER_REWARD: RewardId = RewardId(50_001);
+pub(crate) const WATCHER_REWARD: RewardId = RewardId(50_001);
 pub(crate) const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
 const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
@@ -803,7 +803,7 @@ pub(crate) fn add_day_one_cond(
     tables.conds = Table::from_rows("conds", conds).unwrap();
 }
 
-fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
+pub(crate) fn watcher_row(id: u32, param: &str, is_auto_grant: bool) -> ActivityWatcherRow {
     let mut params: [Box<str>; 5] = Default::default();
     params[0] = param.into();
     ActivityWatcherRow {

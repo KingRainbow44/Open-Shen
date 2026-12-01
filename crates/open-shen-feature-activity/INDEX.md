@@ -54,9 +54,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
-- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its little stages, credit,
-  token and special reward): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login
-  catch-up, `AsterDetailBin`, the mid NPC talk's camp refresh and its groups,
+- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its ability groups):
+  `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login catch-up, `AsterDetailBin`, the
+  little stages and their timer, the phase watchers, credit and token (`check_currency`,
+  `check_spend`, `spend`), `take_special_reward`, the mid NPC talk's camp refresh and its groups,
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
   `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.

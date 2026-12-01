@@ -165,6 +165,10 @@ fn claim(
     {
         record.taken_watchers.insert(watcher_id);
     }
+    if let Some(row) = data.activity().activities.get(activity.0) {
+        let kind = kind_of(world, &row.activity_type);
+        (kind.on_watcher_reward_taken)(world, player, activity, watcher_id);
+    }
 
     Ok(items)
 }
