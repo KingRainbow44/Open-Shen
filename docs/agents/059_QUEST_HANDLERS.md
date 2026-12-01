@@ -3555,3 +3555,26 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   contents' check timer. The guessed policies and exhibition rows are server data (079 "Post-3.4
   quest, talk and watcher server types", the two 12-01 lines). In-game checks under QST-59, not
   run.
+- [12-01-2026] (06:10:39) QST-59 review fixes on `feat/player-quest-post34-objectives`, so a main
+  whose content cannot move stays refused at accept, as QST-59 claims.
+  - `SPECIFIC_WIDGET_ATTACHED` now needs `UNBUILT_WIDGET_ATTACH` instead of feature-widget, so
+    7011 stays refused at accept. 220133 has a `WidgetExcelConfigData` row but no widget config
+    (`ConfigWidgetNew` or `ConfigWidget`), so feature-widget's slot request refuses it and nothing
+    could ever slot it. The slotted reading is also in doubt: 7016's 701608
+    (`CALL_PLAYER_TRAIN_IN_RANGE`) carries the guide hint `QUEST_GUIDE_HINT_OPEN_BAG_ITEM` 220133,
+    tying the glasses to the train call, and a 7.2 scene ability's `WidgetDisableMixin` lists
+    220133 beside real widgets. Either reading needs a producer that is not built.
+  - `EXHIBITION_ACCUMULATE_GT_EQ`: the gate reads the pack's `Server/PlayerExhibition.json` rows
+    and blocks a main with `BlockReason::NoExhibitionData(id)` while a step's finish or fail
+    content names an exhibition with no row, as feature-activity refuses every write to one. 74025
+    stays refused at accept until 13502001 to 13505001 have rows (079 "Post-3.4 quest, talk and
+    watcher server types"); a pack that carries them opens it with no code change. `startability`
+    now takes the pack.
+  - `TIME_VAR_PASS_REFRESH_POLICY` moves under the guesses in QST-59: its `param_str` shape is
+    read off the 7.2 data, but every policy the quests name except 1 (990210, 200004, 200005) is in
+    no table and reads as one daily reset. A typeless policy row never passes; an unknown type
+    reads as `time` daily resets.
+  - Main 75083 settles the feature tag reading, but 75083 itself stays refused at accept by its
+    unbuilt `CLEAR_FEATURE_TAG_VEHICLE` exec (7508303); only a forced accept reaches 7508304.
+  - Tests first: the gate's widget refusal and `NoExhibitionData` unit tests and the real-pack
+    7011 and 74025 refusals failed before the change.
