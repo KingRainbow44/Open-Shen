@@ -27,7 +27,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GachaActivityDetailBin` (robots, stages, conversions, the item and sub stage, the guarantees'
   state) and `GachaStageBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
-  `LanternRiteDetailBin` (salvage stages, tracked marks), the echo shell's `EchoShellDetailBin` and
+  `LanternRiteDetailBin` (salvage stages, tracked marks, content close), the echo shell's `EchoShellDetailBin` and
   `EchoShellDungeonBin`, the spice's `SpiceDetailBin`, the bartender's `BartenderDetailBin` and `BartenderLevelBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
@@ -340,7 +340,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   each opened once its `unlockCondId` cond holds (079) with its land and sea bundles registered,
   finished by them, then its carriage and escort registered, the boss from the open; the
   `FINISH_SALVAGE_STAGE` cond and the detail's stage list; the tracking marks (official
-  `updateSalveBundleTrackingMark`, `UpdateSalvageBundleMarkReq`) and the
+  `updateSalveBundleTrackingMark`, `UpdateSalvageBundleMarkReq`), the
+  `CLOSE_LANTERN_RITE_CONTENT` exec (the held salvage bundles unregistered) and the
   `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
 - `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and

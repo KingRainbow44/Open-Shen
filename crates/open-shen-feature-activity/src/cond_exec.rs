@@ -185,7 +185,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseChessContent
         | Action::OpenIrodoriChessStage
         | Action::CloseRoguelikeDungeonContent
-        | Action::CloseRogueDiaryContent => CondAction::Kind(action),
+        | Action::CloseRogueDiaryContent
+        | Action::CloseLanternRiteContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
@@ -779,6 +780,10 @@ mod tests {
             (
                 exec(Action::CloseRogueDiaryContent, &[]),
                 CondAction::Kind(Action::CloseRogueDiaryContent),
+            ),
+            (
+                exec(Action::CloseLanternRiteContent, &[]),
+                CondAction::Kind(Action::CloseLanternRiteContent),
             ),
             (
                 exec(Action::CommonCloseContent, &[]),

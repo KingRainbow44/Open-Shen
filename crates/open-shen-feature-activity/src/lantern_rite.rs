@@ -12,15 +12,15 @@ use open_shen_proto::game::{
     UpdateSalvageBundleMarkRsp,
 };
 use open_shen_resources::{
-    ActivityCondItem, NewActivityCondType, NewActivityType, ResourcePack, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, TypeName,
+    ActivityCondItem, NewActivityActionType, NewActivityCondType, NewActivityType, ResourcePack,
+    SalvageChallengeRow, SalvagePlayType, SalvageStageRow, TypeName,
 };
 use open_shen_types::{Retcode, Uid, Vec3};
 use tracing::debug;
 
 use crate::cond::{eval_group, with_ctx};
 use crate::dungeon_context::opening_of_type;
-use crate::group_bundle;
+use crate::group_bundle::{self, UnregisterGroupBundle};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
@@ -36,6 +36,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_conds_rechecked: open_and_send,
     on_group_bundle_finished: on_bundle_finished,
     cond,
+    on_exec,
     detail,
     ..ActivityKind::base(NewActivityType::SeaLamp24)
 };
@@ -76,9 +77,15 @@ pub(crate) fn on_do_fireworks_reform(
     ctx: &HandlerCtx,
     req: LanternRiteDoFireworksReformReq,
 ) -> LanternRiteDoFireworksReformRsp {
-    if opening_lantern_rite(world, ctx.player).is_none() {
+    let Some(activity) = opening_lantern_rite(world, ctx.player) else {
         return LanternRiteDoFireworksReformRsp {
             retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..LanternRiteDoFireworksReformRsp::default()
+        };
+    };
+    if is_content_closed(world, ctx.player, activity) {
+        return LanternRiteDoFireworksReformRsp {
+            retcode: Retcode::LANTERN_RITE_FIREWORKS_CONTENT_CLOSED.0,
             ..LanternRiteDoFireworksReformRsp::default()
         };
     }
@@ -119,6 +126,7 @@ pub(crate) fn on_update_bundle_mark(
         .into_iter()
         .find(|kind| kind.code() == req.challenge_type);
     let retcode = match play_type {
+        _ if is_content_closed(world, ctx.player, activity) => Retcode::ACTIVITY_CLOSE,
         Some(play_type) => {
             track_nearest(world, ctx.player, activity, req.stage_id, &[play_type]);
             Retcode::SUCC
@@ -247,6 +255,67 @@ fn clear_marks(world: &mut World, player: Entity, detail: &mut LanternRiteDetail
     }
 }
 
+fn on_exec(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    action: NewActivityActionType,
+) -> bool {
+    if action != NewActivityActionType::CloseLanternRiteContent {
+        return false;
+    }
+    close_content(world, player, activity);
+    true
+}
+
+/// Official `closeContent`, once; its vehicle recycle is not built.
+fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
+        return;
+    };
+    if detail.is_content_closed {
+        debug!("lantern rite {activity:?}: the content is already closed");
+        return;
+    }
+
+    detail.is_content_closed = true;
+    write_detail(world, player, activity, &detail);
+
+    unregister_salvage_bundles(world, player);
+    send_info(world, player, activity);
+}
+
+/// Official `unregisterSalvageGroupBundle`: each stage's held land, sea and challenge bundles.
+fn unregister_salvage_bundles(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let is_registered = group_bundle::reads(world).is_registered;
+
+    for stage in data.activity().salvage.stages.iter() {
+        let land = stage.land_group_link_list.iter().copied();
+        let sea = stage.sea_group_link_list.iter().copied();
+        let challenges = challenges(&data, stage).into_iter();
+        let links = challenges.map(|row| row.group_link_id);
+        for bundle_id in land.chain(sea).chain(links) {
+            if is_registered(world, player, bundle_id) {
+                let unregister = UnregisterGroupBundle {
+                    uid,
+                    bundle_id,
+                    force: true,
+                };
+                request(world, unregister);
+            }
+        }
+    }
+}
+
+fn is_content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
+    let detail = read_detail::<LanternRiteDetailBin>(world, player, activity);
+    detail.is_some_and(|detail| detail.is_content_closed)
+}
+
 fn forget(world: &mut World, player: Entity, activity: ActivityId) {
     if let Some(mut values) = world.get_mut::<LuaUseValues>(player) {
         values.0.remove(&activity);
@@ -362,6 +431,10 @@ fn on_bundle_finished(world: &mut World, player: Entity, activity: ActivityId, b
     let Some(mut detail) = read_detail::<LanternRiteDetailBin>(world, player, activity) else {
         return;
     };
+    if detail.is_content_closed {
+        debug!("lantern rite {activity:?}: bundle {bundle_id} finished after the close, ignored");
+        return;
+    }
     if !detail.open_salvage_stages.contains(&stage.stage_id) {
         debug!("lantern rite {activity:?}: bundle {bundle_id} of a closed stage, ignored");
         return;
@@ -452,6 +525,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
             projection_info: Some(LanternProjectionInfo::default()),
             fireworks_info: Some(LanternRiteFireworksInfo::default()),
             stage_info_list: stage_info_list.collect(),
+            is_content_closed: detail.is_content_closed,
             ..LanternRiteActivityDetailInfo::default()
         },
     ))
@@ -650,6 +724,77 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
         assert_eq!((rsp.stage_id, rsp.challenge_id), (0, 0));
+    }
+
+    fn close(harness: &mut Harness) -> bool {
+        let (world, player) = (&mut harness.world, harness.player);
+        let action = NewActivityActionType::CloseLanternRiteContent;
+        let ran = on_exec(world, player, ActivityId(LANTERN), action);
+        harness.settle();
+        ran
+    }
+
+    #[test]
+    fn a_reform_with_the_content_closed_answers_content_closed_with_no_echo() {
+        let mut harness = Harness::open(LANTERN);
+        close(&mut harness);
+
+        let rsp = reform(&mut harness, 1, 101);
+
+        let closed = Retcode::LANTERN_RITE_FIREWORKS_CONTENT_CLOSED.0;
+        assert_eq!(
+            (rsp.retcode, rsp.stage_id, rsp.challenge_id),
+            (closed, 0, 0)
+        );
+    }
+
+    #[test]
+    fn the_close_exec_unregisters_the_held_salvage_bundles_once_and_resends_the_info() {
+        let mut harness = Harness::open(LANTERN);
+        let [first_land, second_land, _] = SALVAGE_LAND;
+        let [.., boss] = SALVAGE_CHALLENGES;
+        unlock_stage_one(&mut harness);
+        harness.sent();
+
+        assert!(close(&mut harness));
+        let unregistered = harness.unregistered_bundles();
+        let mut forced = harness.caught().unregistered_bundles.iter();
+        let forced = forced.all(|intent| intent.force);
+        let sent = infos_sent(&mut harness);
+        close(&mut harness);
+
+        assert_eq!(unregistered, [first_land, second_land, SALVAGE_SEA, boss]);
+        assert!(forced);
+        assert_eq!(sent, 1);
+        assert_eq!(harness.unregistered_bundles().len(), 4);
+        assert!(!info_sent(&mut harness));
+        assert!(state(&harness).is_content_closed);
+        let info = activity_info(&harness.world, harness.player, ActivityId(LANTERN));
+        let Some(Detail::LanternRiteActivityInfo(detail)) = info.unwrap().detail else {
+            panic!("no lantern rite detail");
+        };
+        assert!(detail.is_content_closed);
+    }
+
+    #[test]
+    fn a_closed_content_ignores_a_finished_bundle_and_a_mark_request_moves_nothing() {
+        let mut harness = Harness::open(LANTERN);
+        let [first_land, second_land, _] = SALVAGE_LAND;
+        place(&mut harness, &[(first_land, NEAR), (second_land, FAR)]);
+        unlock_stage_one(&mut harness);
+        close(&mut harness);
+        let marks_before = marks(&harness);
+
+        harness.finish_bundle(LANTERN, first_land);
+        let rsp = mark(&mut harness, 1, 1);
+
+        assert!(state(&harness).finished_salvage_bundles.is_empty());
+        let close = Retcode::ACTIVITY_CLOSE.0;
+        assert_eq!(
+            (rsp.retcode, rsp.stage_id, rsp.challenge_type),
+            (close, 1, 1)
+        );
+        assert_eq!(marks(&harness), marks_before);
     }
 
     #[test]

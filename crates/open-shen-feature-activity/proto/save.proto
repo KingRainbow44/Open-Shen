@@ -307,6 +307,8 @@ message LanternRiteDetailBin {
   repeated uint32 finished_salvage_bundles = 2;
   // Official `salvage_current_tracking_bundle_map_`: the play type's code, then its marked bundle.
   map<uint32, uint32> tracking_bundles = 3;
+  // Official `is_content_closed_`, set by the `CLOSE_LANTERN_RITE_CONTENT` exec.
+  bool is_content_closed = 4;
 }
 
 // A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
