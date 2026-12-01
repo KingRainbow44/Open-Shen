@@ -2133,5 +2133,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `LevelConfigs`: the scene row's, then the ones 050 adds, official `findConfigLevelEntityPtrVec`),
   and a dungeon scene takes its row's `abilities` too: the dungeon list official puts before them
   is empty in 3.4 and absent in 7.2 (the 11-20 finding), so nothing shifts. A scene whose configs
-  change after spawn rebuilds its embryos (world-scene's `InfoHooks::level_configs_changed`). Tests seen failing first;
-  the domain check is unticked.
+  change after spawn rebuilds its embryos (world-scene's `InfoHooks::level_configs_changed`).
+  Tests seen failing first; the domain check is unticked. Known limit: the hook rebuilds only the
+  scene entity. Team entities and avatars already in the scene keep their lists, since their
+  client would need the change sent; every caller adds before anyone arrives, as official's
+  `tryAddLevelConfigBeforeNotify` does.

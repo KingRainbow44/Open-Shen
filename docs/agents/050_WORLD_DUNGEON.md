@@ -2575,14 +2575,24 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   fair dungeon meets 062's gate too (FEA-279, `feat/activity-kinds-d`). Test
   `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`, seen failing first.
 - [12-01-2026] (17:41:16) DUN-114 on `fix/world-dungeon-level-entity-configs` (build-first
-  sprint): official `DungeonScene::init` rolls the row's `levelConfigMap` (`randDungeonLevelConfigId`,
-  weighted) and `tryAddLevelConfigBeforeNotify` adds every `DungeonLevelEntityConfigData` row of
-  the picked id to the scene entity (`addInitLevelConfig`), keeping the id in
-  `level_config_id_map_` only when rows exist; effigy `initLevel` and slab `enterLoopDungeon` add
-  their level config picks the same way without keeping an id. Built as `level_config.rs`
-  (`add_rolled_level_config` at `create`, `add_level_config_set` for the tower's two ids, which
-  are now kept only when their configs were added, `add_level_configs` for the game seam's picks),
-  on world-scene's new `LevelConfigs`. Not built: official's slab entry fails on a pick whose id
-  has no rows (here it is skipped with a warning), and a restart keeps the configs and ids
-  rather than rolling again. Tests seen failing first; in-game checks on DUN-114, DUN-89's Abyss
-  check unticked.
+  sprint): official `DungeonScene::init` rolls the row's `levelConfigMap`
+  (`randDungeonLevelConfigId`, weighted) and `tryAddLevelConfigBeforeNotify` adds every
+  `DungeonLevelEntityConfigData` row of the picked id to the scene entity (`addInitLevelConfig`),
+  keeping the id in `level_config_id_map_` only when rows exist; effigy `initLevel` and slab
+  `enterLoopDungeon` add their level config picks the same way without keeping an id. Built as
+  `level_config.rs` (`add_rolled_level_config` at `create`, `add_level_config_set` for the
+  tower's two ids, which are now kept only when their configs were added, `add_level_configs` for
+  the game seam's picks), on world-scene's new `LevelConfigs`. Not built: official effigy
+  `initLevel` and slab entry fail on a pick whose id has no rows, and effigy's also on a missing
+  condition row (here the pick is skipped, with a warning when the id has no rows), and a restart
+  keeps the configs and ids rather than rolling again. Tests seen failing first; in-game checks
+  on DUN-114, DUN-89's Abyss check unticked.
+- [12-01-2026] (18:29:35) DUN-114 review fixes on `fix/world-dungeon-level-entity-configs`: a
+  refused entry's instance whose scene `drop_unused` keeps leaves its configs and ids there
+  (`DroppedLevelConfigs`); a later `create` of the same dungeon on that scene keeps them instead
+  of resetting and rolling again, so the scene's abilities keep the ids the client numbers. Not
+  official, whose scene entity never outlives its instance. Another dungeon on that scene starts
+  from the row's config as before. The game seam adds the effigy and slab picks only when the
+  entry created the instance, never on a join. Tests
+  `a_dungeon_created_again_on_its_kept_scene_keeps_its_level_configs` (seen failing first) and
+  `another_dungeon_on_a_kept_scene_starts_from_the_rows_config`.
