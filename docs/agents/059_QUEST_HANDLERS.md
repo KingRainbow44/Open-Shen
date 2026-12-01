@@ -1121,6 +1121,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     still check it).
   - [x] Exec `SET_MAP_LAYER_UNLOCK_STATE` and the 7.2 `GetGameTimeLockedQuestListReq` (Progress
     11-28 09:05:32).
+  - [x] The last five post-3.4 contents: the `*_FEATURE_TAG_VEHICLE` pair recovered,
+    `TIME_VAR_PASS_REFRESH_POLICY`, `SPECIFIC_WIDGET_ATTACHED`, `EXHIBITION_ACCUMULATE_GT_EQ` and
+    `CALL_PLAYER_TRAIN_IN_RANGE` on documented guesses (Progress 12-01 02:36:31).
 - [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
@@ -3543,3 +3546,12 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Tests per content in its file (the param read, the event, the refresh), the vehicle row read,
     the policy read with a missing and a day-four id, feature-activity's event on an accumulable
     write, and the handler table entries.
+- [12-01-2026] (03:08:57) QST-59 built as designed at 02:36:31, so every post-3.4 content of the
+  7.2 data has a handler and QST-59 is ticked; the mains whose producer is unbuilt stay refused
+  at accept, now with 7013 and 7016 (`UNBUILT_PLAYER_TRAIN`). Every new unit test was seen
+  failing on a `todo!()` stub first; resources' `VehicleRow` read test and the real-pack
+  `boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other` were written with the
+  code. `TIME_VAR_PASS_REFRESH_POLICY` and the chain check's time waits share the time var
+  contents' check timer. The guessed policies and exhibition rows are server data (079 "Post-3.4
+  quest, talk and watcher server types", the two 12-01 lines). In-game checks under QST-59, not
+  run.
