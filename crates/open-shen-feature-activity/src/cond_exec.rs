@@ -173,7 +173,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent
-        | Action::OpenIrodoriChessStage => CondAction::Kind(action),
+        | Action::OpenIrodoriChessStage
+        | Action::CloseRoguelikeDungeonContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
@@ -209,8 +210,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::CommonCloseContent
         | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
-        | Action::CloseGravenInnocenceContent
-        | Action::CloseRoguelikeDungeonContent => CondAction::CloseContent,
+        | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
         Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
     };
@@ -717,7 +717,7 @@ mod tests {
             ),
             (
                 exec(Action::CloseRoguelikeDungeonContent, &[]),
-                CondAction::CloseContent,
+                CondAction::Kind(Action::CloseRoguelikeDungeonContent),
             ),
             (
                 exec(Action::CommonCloseContent, &[]),

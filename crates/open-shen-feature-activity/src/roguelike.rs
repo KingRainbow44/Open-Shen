@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp, RogueStageInfo,
     RoguelikeDungeonActivityDetailInfo,
 };
-use open_shen_resources::{NewActivityType, RogueStageRow};
+use open_shen_resources::{NewActivityActionType, NewActivityType, RogueStageRow};
 use open_shen_types::Retcode;
 use tracing::debug;
 
@@ -23,6 +23,7 @@ use crate::record::{Activities, read_detail, write_detail};
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
     on_login: unlock_default_runes,
+    on_exec,
     detail,
     ..ActivityKind::base(NewActivityType::RoguelikeDungeon)
 };
@@ -33,6 +34,25 @@ const MAX_EQUIPPED_RUNES: usize = 3;
 fn on_start(world: &mut World, player: Entity, activity: ActivityId) {
     unlock_default_runes(world, player, activity);
     send_info(world, player, activity);
+}
+
+/// Official `execAction`'s `CLOSE_ROGUELIKE_DUNGEON_CONTENT`: its own flag, the info every time.
+fn on_exec(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    action: NewActivityActionType,
+) -> bool {
+    if action != NewActivityActionType::CloseRoguelikeDungeonContent {
+        return false;
+    }
+
+    if let Some(mut detail) = read_detail::<RoguelikeDetailBin>(world, player, activity) {
+        detail.is_content_closed = true;
+        write_detail(world, player, activity, &detail);
+        send_info(world, player, activity);
+    }
+    true
 }
 
 /// Official `updateUnlockRuneVec` with `getDefaultUnlockRuneVec`, at the start and each login.
@@ -76,13 +96,10 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
 pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
-    let record = world
-        .get::<Activities>(player)
-        .and_then(|all| all.get(activity));
-    if record.is_some_and(|record| record.content_closed) {
+    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
-    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     if runes.len() > MAX_EQUIPPED_RUNES {
         return Err(Retcode::FAIL);
     }
@@ -140,7 +157,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::RoguelikeDungeonInfo(
         RoguelikeDungeonActivityDetailInfo {
             stage_list: tables.stages.iter().map(stage).collect(),
-            is_content_closed: record.content_closed,
+            is_content_closed: saved.is_content_closed,
             content_close_time: begin_secs_by_open_day(close_day, record.begin, rules),
             rune_list: saved.runes,
             equipped_rune_list: saved.equipped_runes,
@@ -218,10 +235,10 @@ mod tests {
         equip_runes(&mut harness.world, player, runes)
     }
 
-    fn close_content(harness: &mut Harness) {
-        let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
-        let record = activities.records.get_mut(&ActivityId(ROGUELIKE)).unwrap();
-        record.content_closed = true;
+    fn close_content(harness: &mut Harness) -> bool {
+        let player = harness.player;
+        let close = NewActivityActionType::CloseRoguelikeDungeonContent;
+        on_exec(&mut harness.world, player, ActivityId(ROGUELIKE), close)
     }
 
     #[test]
@@ -288,9 +305,30 @@ mod tests {
         assert_eq!(equip(&mut closed, &[101]), Err(Retcode::ACTIVITY_CLOSE));
 
         let mut harness = Harness::open_in(ROGUELIKE, pack());
-        close_content(&mut harness);
+        assert!(close_content(&mut harness));
         let refused = equip(&mut harness, &[101]);
         assert_eq!(refused, Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED));
         assert!(roguelike_detail(&harness).is_content_closed);
+    }
+
+    #[test]
+    fn the_close_exec_sets_its_own_flag_and_resends_the_info_each_time() {
+        let mut harness = Harness::open_in(ROGUELIKE, pack());
+
+        assert!(close_content(&mut harness));
+        assert!(close_content(&mut harness));
+
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 2);
+        let info = activity_info(&harness.world, harness.player, ActivityId(ROGUELIKE)).unwrap();
+        assert!(!info.is_common_content_closed);
+        assert!(roguelike_detail(&harness).is_content_closed);
+        let other = NewActivityActionType::CloseChessContent;
+        let player = harness.player;
+        assert!(!on_exec(
+            &mut harness.world,
+            player,
+            ActivityId(ROGUELIKE),
+            other
+        ));
     }
 }

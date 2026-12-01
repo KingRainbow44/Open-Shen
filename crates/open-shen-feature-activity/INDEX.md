@@ -400,8 +400,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   drops, through player-quest's plot path. Delivery's talks come from its daily table; the other
   pages and their plot talks are a static list.
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity` without
-  its dungeon runtime): open stages, unlocked and equipped runes in `RoguelikeDetailBin`, the
-  default runes at start and login, the stage open exec, `EquipRoguelikeRuneReq`, the detail.
+  its dungeon runtime): open stages, unlocked and equipped runes and its own content close flag
+  in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content close
+  execs, `EquipRoguelikeRuneReq`, the detail.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as

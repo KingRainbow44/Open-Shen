@@ -503,6 +503,8 @@ message RoguelikeDetailBin {
   repeated uint32 runes = 2;
   // In the request's order.
   repeated uint32 equipped_runes = 3;
+  // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
+  bool is_content_closed = 4;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
