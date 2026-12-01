@@ -302,7 +302,7 @@ fn lend_hunt(world: &mut World, player: Entity, stage_id: u32) -> Option<()> {
     let row = data.activity().vintage_hunts.get(stage_id)?;
     let chosen = by_guid(world, player, choose_avatar(world, player)?)?;
     let avatar_id = world.get::<Avatar>(chosen)?.avatar_id;
-    let trial_id = hunt_trial(data.avatar(), &row.trial_avatar_id_list, avatar_id)?;
+    let trial_id = listed_trial(data.avatar(), &row.trial_avatar_id_list, avatar_id)?;
 
     let grant = TrialGrant::VintageHunting;
     let guid = trial::grant(world, player, trial_id, grant, GrantMode::Force).ok()??;
@@ -334,8 +334,12 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Official `getVintageHuntingTrialAvatarId`: the listed trial of the chosen avatar's id.
-fn hunt_trial(avatars: &AvatarTables, trials: &[u32], avatar_id: AvatarId) -> Option<TrialId> {
+/// Official `getVintageHuntingTrialAvatarId` and `getIrodoriMasterTrialAvatarId`.
+pub(super) fn listed_trial(
+    avatars: &AvatarTables,
+    trials: &[u32],
+    avatar_id: AvatarId,
+) -> Option<TrialId> {
     let of_avatar = |id: &&u32| {
         let row = avatars.trials.get(**id);
         row.is_some_and(|row| row.avatar_id() == avatar_id)
@@ -566,8 +570,8 @@ mod tests {
         };
         let listed = [10_002, 10_003];
 
-        let lumine = hunt_trial(&avatars, &listed, AvatarId(10_000_007));
-        let other = hunt_trial(&avatars, &listed, AvatarId(10_000_021));
+        let lumine = listed_trial(&avatars, &listed, AvatarId(10_000_007));
+        let other = listed_trial(&avatars, &listed, AvatarId(10_000_021));
 
         assert_eq!((lumine, other), (Some(TrialId(10_003)), None));
     }
