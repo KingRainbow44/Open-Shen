@@ -76,8 +76,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   as official raises `PlayerLoginEvent` before the later comps' logins add theirs) and the
   `PlayerEvent` translation (forge and furniture make reasons skipped, as official); `feed` counts
   a weapon or artifact level-up and a `GadgetInteractConsumed` into `UpgradeCounters` first.
-- `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst, the `Login` hook that
-  starts the stats timer.
+- `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst, the `Spawned` hook that
+  adds the world watchers, the `Login` hook that starts the stats timer.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`; the upgrade
   counters, the interact counts and the records ride along (an older save loads none of the last
@@ -253,3 +253,5 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   and a dungeon scene, a weekly boss dungeon, two avatars with two watcher ability groups, one
   bow avatar holding a feature tag, two weapons, two artifact ranks and a five-piece artifact set
   with an off-set circlet, worn through player-core's `wear` and `takeoff`.
+- `world_watcher.rs`: `on_spawned`, the owner of 7.2's `WorldWatcherConfigData`: every row not
+  disused is a `World` watcher from spawn, and a finished one stays live.
