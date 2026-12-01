@@ -5756,9 +5756,9 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   rewards"), so a GM grant is their only source. `take_special_reward` pays the preview row's reward
   once all its watchers are finished, then 878. `TakeAsterSpecialRewardReq` and
   `AsterMiscInfoNotify` have no command id in either schema: no handler calls the reward, and a
-  credit or token change reaches the client with the next activity info. Not built: the ability
-  groups (world-ability has no avatar-filter group target and the 7.2 rows lack `abilityGroup`, 079
-  "Aster ability groups") and the seal battle stat logs. `mid_reward_destroyed` (official
+  credit or token change reaches the client with the next activity info. The ability groups are
+  the base's ("Activity ability groups", FEA-369). Not built: the seal battle stat logs.
+  `mid_reward_destroyed` (official
   `onGeneralRewardDestroy`) finishes a camp and says so; world-gadget's `GeneralRewardDestroyed`
   (official `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner) reaches
   it through the seam, which then broadcasts `AsterMidCampInfoNotify` at once, so both come before
@@ -6698,11 +6698,11 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
   from adding the record's row watchers back; their saved progress stays dormant.
 - The seam (`seam/activity.rs`) executes the intent with 044's `attach_avatar_ability_groups`
   or `detach_avatar_ability_groups` on the uid's player.
-- Data: the 7.2 rows of activity 2001 carry `avatarId` but not the server column `abilityGroup`
-  (official 3.4: `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on rows 1 to 9); the pack's
-  `AbilityGroup_Activity_Aster.json` defines the group. The next pack seeds the official 3.4
-  names, like the other stripped 7.2 columns; until then no intent goes out for Aster. A later
-  activity's names are server data (`079#activity-ability-group-names`).
+- Data: the 7.2 rows carry `avatarId` but not the server column `abilityGroup`; the pack seeds it
+  from official 3.4 on rows 1 to 12: `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on activity
+  2001's rows 1 to 9 (the group defined in the pack's `AbilityGroup_Activity_Aster.json`) and
+  `ActivityAbility_DragonSpine_WeaponLv01` to `Lv03` on activity 3001's weapon rows 10 to 12. A
+  later activity's names are server data (`079#activity-ability-group-names`).
 - Tests (`ability_group.rs`): an activity's start attaches its named rows' groups, skipping
   rows without a group or an avatar; a login attaches them again for an opening record; a settle
   detaches them; a record dropped for a newer schedule detaches them; an activity without rows

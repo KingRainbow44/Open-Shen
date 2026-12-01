@@ -739,6 +739,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,086 entries in 1,740 groups
   (1,675 in scene 3): 973 give a chest whose script has no drop its tag, and 1,113 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,169 entries in 1,803 groups
+  (1,744 in scene 3): 1,007 give a chest whose script has no drop its tag, and 1,162 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -932,6 +935,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   type). The reward rows of those mains keep their caps in `Server/RewardOutputControl.json` with
   no source type (`sourceType` 0 admits every limit type), so their rewards are not type-checked.
   Not recordable: the type stays on the server.
+- `[12-01-2026]` 055: the pack carries `Server/RewardOutputControl.json`, official 3.4's rows
+  (5,882; the 110 with `sourceType` 0 are the ones the line above names). Rewards newer than 3.4
+  still have no row.
 
 ### Gather respawn and gather point lists
 
@@ -1448,6 +1454,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,468 of the 4,507 mains. 1,195 sub quests in 1,039 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,067 of the 34,249 sub quests, on every
   step of 3,479 of the 4,507 mains. 1,182 sub quests in 1,028 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,080 of the 34,249 sub quests, on every
+  step of 3,491 of the 4,507 mains. 1,169 sub quests in 1,016 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -3247,6 +3255,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   optional server-only `Server/RogueDiaryCardPool.json` (`id`, `depotId`, `buffId`, `buffType`,
   `weight`) and the stage rows' `cardDepotId` column, which no pack carries yet (the next pack
   will).
+- [12-01-2026] Filled: the pack carries `Server/RogueDiaryCardPool.json` (88 rows, official 3.4's
+  depots 601 to 604) and stages 1 to 4's `cardDepotId`.
 
 ### Hide and seek skill gallery indexes
 
@@ -3781,6 +3791,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   its base scores (384 dungeons).
 - [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives artifact domain
   5021 its base scores (385 dungeons).
+- [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives talent domain 4697
+  and artifact domain 5025 their base scores (387 dungeons).
 
 ### Encounter point amounts
 
@@ -4167,6 +4179,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   loads its rows only when it belongs to a coop chapter's quest series and every step has one
   (official `checkMainCoopConfig` refuses a partial hangout; we drop it with a warning), so a
   hangout the data covers in part, or a main outside the hangouts, keeps no coop points.
+- `[12-01-2026]` QST-232, QST-134: the pack's `Server/CoopPointEnd.json` also holds 36 points
+  newer than 3.4 (chapters 101501, 107401, 107601 and 108301), 26 with an `endQuestList` and 10
+  end points with an `endMainCoop`. The other 78 newer points still have no row, and the quests'
+  `coopPointList` is still missing.
 
 ### Avatar rename mails
 
@@ -5556,6 +5572,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   name is the one group the pack defines with them. One login with the activity open.
 - **Recoverable:** full, the official 3.4 value being the same name on all nine rows.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+- [12-01-2026] Filled: the pack's `ActivityAbilityGroupExcelConfigData` rows 1 to 9 carry official
+  3.4's `abilityGroup`, `ActivityAbility_Aster_SpecialAvatarDamageUp_60`, which FEA-369 gives
+  their avatars.
 
 ### Aster mission rewards
 
@@ -5596,6 +5615,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: a post-3.4 activity's rows only as far as a recording fields the
   listed avatars.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).
+- [12-01-2026] The pack's rows 1 to 9 carry the Aster name and rows 10 to 12 (activity 3001,
+  weapon 11413) official 3.4's `ActivityAbility_DragonSpine_WeaponLv01` to `Lv03`, so FEA-369's
+  prerequisite is met; the names of activities after 3.4 are still missing.
 
 ### Automatic Artistry runs
 
