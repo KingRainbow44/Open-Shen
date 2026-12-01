@@ -1744,7 +1744,7 @@ fn irodori_chess_tables() -> IrodoriChessTables {
     }
 }
 
-/// Group 1 takes two slots; group 2 is stripped.
+/// Group 1 takes two slots; groups 2 to 4 are stripped.
 fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
     let slot = |slot_identifier: &str, config_id| IrodoriFlowerSlot {
         slot_identifier: slot_identifier.to_owned(),
@@ -1755,7 +1755,8 @@ fn flower_groups() -> Vec<IrodoriFlowerGroupRow> {
         group_id,
         flower_list,
     };
-    vec![group(1, answer), group(2, Vec::new())]
+    let stripped = (2..=4).map(|group_id| group(group_id, Vec::new()));
+    std::iter::once(group(1, answer)).chain(stripped).collect()
 }
 
 fn coin_collect_levels() -> Vec<CoinCollectLevelRow> {
@@ -1933,7 +1934,7 @@ fn arena_challenges() -> Vec<ArenaChallengeRow> {
     ]
 }
 
-/// Theme 4 unlocks on day 9, the rest on day 1.
+/// Theme 4 unlocks on day 9, the rest on day 1; theme 5 has no group row.
 fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
     let theme = |theme_id| IrodoriFlowerThemeRow {
         theme_id,
@@ -1941,7 +1942,7 @@ fn flower_themes() -> Vec<IrodoriFlowerThemeRow> {
         unlock_day: if theme_id == 4 { 9 } else { 1 },
         ..IrodoriFlowerThemeRow::default()
     };
-    (1..=4).map(theme).collect()
+    (1..=5).map(theme).collect()
 }
 
 /// Theme 1 scans gadgets 701 to 703 (2 to 3), theme 2 from day 2 monsters 801 and 802 (1 to 2);

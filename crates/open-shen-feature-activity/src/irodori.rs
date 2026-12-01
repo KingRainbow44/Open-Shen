@@ -391,9 +391,13 @@ pub fn edit_flower_combination(
     if detail.satisfied_themes.contains(&theme.theme_id) {
         edit.is_already_finished = true;
     } else {
-        let group = data.activity().irodori_flower_groups.get(theme.group_id());
-        let answer = group.map_or(&[][..], |group| &group.flower_list);
-        if is_satisfied(answer, &arrangement.slots) {
+        let groups = &data.activity().irodori_flower_groups;
+        let Some(group) = groups.get(theme.group_id()) else {
+            warn!("Irodori flower theme {} has no group row", theme.theme_id);
+            write_detail(world, player, activity, &detail);
+            return Err(Retcode::FAIL);
+        };
+        if is_satisfied(&group.flower_list, &arrangement.slots) {
             satisfy_theme(world, player, &mut detail, theme.theme_id);
             edit.is_can_take_reward = true;
         }
@@ -1095,7 +1099,7 @@ mod tests {
     fn an_unknown_theme_or_a_closed_activity_changes_nothing() {
         let mut harness = Harness::open(IRODORI);
 
-        assert_eq!(finish(&mut harness, 5), Err(Retcode::FAIL));
+        assert_eq!(finish(&mut harness, 99), Err(Retcode::FAIL));
         assert!(harness.record(IRODORI).detail.is_empty());
 
         let mut closed = Harness::open(FUNGUS);
@@ -1439,6 +1443,27 @@ mod tests {
 
         assert_eq!(edits, [Ok(FlowerEdit::default()); 3]);
         assert!(satisfied(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_theme_without_its_group_row_keeps_the_shelf_and_fails_unless_satisfied() {
+        let mut harness = Harness::open(IRODORI);
+        give(&mut harness, GEM, 1);
+        let using = arrangement(&[("FrontScene", 10_001)], &[(GEM, 1)]);
+        harness.sent();
+
+        let edited = arrange(&mut harness, 5, &using);
+        let notified = harness.sent_of::<ActivityInfoNotify>().len();
+        finish(&mut harness, 5).unwrap();
+
+        assert_eq!((edited, notified), (Err(Retcode::FAIL), 0));
+        let used = info(&harness).flower_data.unwrap().used_flower_list;
+        assert_eq!(used.iter().map(|used| used.count).sum::<u32>(), 1);
+        let finished = FlowerEdit {
+            is_already_finished: true,
+            ..FlowerEdit::default()
+        };
+        assert_eq!(arrange(&mut harness, 5, &using), Ok(finished));
     }
 
     #[test]
