@@ -7292,3 +7292,39 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Generator `--check` clean; bun tests pass. feature-gcg test
     `an_endless_swarm_settle_notify_carries_the_stage_s_score` seen failing first. In-game checks
     under PRO-319 and GCG-103, not run.
+- [12-01-2026] (13:55:02) `docs/client-recovery-sweep`, client recovery for CHECKLIST section 4's
+  client recovery lines, read statically from the 7.2 client: its message classes by field shape
+  and by the 7.2 obfuscated names of known fields (a request and its reply share their fields'
+  names, the reply adding `retcode`'s), and its packet code. Nothing enters `overrides.json`.
+  - Chess (FEA-345, WLD-388): the 7.2 client has the classes and no command for any.
+    `EnterChessDungeonReq` and its reply are named by the dump without a cmd id; they are the one
+    pair holding `map_id`'s 7.2 name alone. `ChessPlayerInfoNotify` (one `ChessPlayerInfo`),
+    `ChessSelectedCardsNotify` (a `ChessCardInfo` list), the class of `ChessPickCardNotify`'s
+    shape (the one holder of a `ChessNormalCardInfo` outside the player info) and the two classes
+    holding `left_monsters`' 7.2 name alone carry no cmd id either. `ChessPickCardReq`'s shape
+    (`card_id`'s 7.2 name and a uint32) is held by a command-less pair; the one command pair of
+    that shape, 118 and 7165, is not the pick: 7165's handler (0x14ED698C0) toasts a non-zero
+    retcode, else raises client event 2774 without reading a card. `InBattleChessInfo` and
+    `InBattleChessSettleInfo` still ride `MultistagePlayInfo` (555) and the settle (1470).
+  - Irodori chess (WLD-389, FEA-358): no 7.2 command is `EnterIrodoriChessDungeonReq` or
+    `IrodoriChessEquipCardReq`. The request and reply pairs holding `level_id`'s 7.2 name and
+    one bool are 22129 and 2275 (the puzzle fighter's, 11-27) and three command-less pairs, one
+    per bool name. 24485 and 24677 hold the level and a bool no reply holds, and their only
+    immediates in the client code are metadata indexes and a decoder constant, not sends. No
+    request of the level, a bool and a uint32 has a reply of the same names, so the equip pair
+    (and the unequip pair) has no 7.2 request and reply pair.
+  - Recommendations (ACC-177): `GetGameplayRecommendationReq` (3515)'s four variants base lacks
+    are named by the dump: `reliquary_set_request` 802 (empty), `element_reliquary_set_request`
+    1929 (`element_type` 6), `weapon_request` 1901 (empty) and `element_weapon_request` 989
+    (`element_type` 6). The set responses (28383's 492 and 776, 9326's 2 and 8) list one entry
+    type, which the dump calls `GameplayRecommendationReliquaryMainPropData` (the 11-30 override
+    pairs base's share with `ACMHNELKAAA` instead): `permillage` at 2 (the share's 7.2 name), two
+    uint32 lists at 14 and 6, a uint32 map at 4 and at 5 a map of uint32 to a message holding one
+    uint32 map at 3. The weapon entry holds the `WeaponTier` values at 13, the
+    `WeaponAvailabilityStatus` values at 11 (the dump names it `source`) and a uint32 at 15. The
+    9326 handler (0x1507E0FA0, from dispatcher 0x150809C20) copies the set response's entries
+    (the element one's for the two travelers) into the avatar's cache, then for each reliquary
+    response keyed on `equip_type` appends both of its lists (the pairs at 7 or 9 and the shares)
+    to that slot's two cached lists, stores the cache by avatar and raises client event 2344.
+    The pages reading the cache were not traced, so the pair's two uint32s and the set entry's
+    lists and maps stay unnamed.

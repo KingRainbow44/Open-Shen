@@ -1648,6 +1648,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (series, key type, trigger key) and its series row. Through 74025, the step's progress in
   `QuestListUpdateNotify` (down) after each play of the step's minigame, set against what the
   play scored, gives what each id accumulates and which play writes it.
+- [12-01-2026] `UNREGISTER_DYNAMIC_GROUP`'s 7.2 third param (QST-71, 059 Progress 12-01
+  13:49:41) names a `QuestPlaceConfigData` place; 3.4 never reads it, so it is ignored. Missing:
+  what the out-of-range unregister does with the place (waits while it is occupied, frees it,
+  or something else). Through 77226 (7722609 on group 133719012, place 37190978) and 22030
+  (2203011 on groups 133220391, 133209020 and 133209022, place 32200839), the down packets that
+  remove the groups' entities after the step finishes, once while the player stays in range and
+  once after walking out, set against the place's other running steps, settle it.
 
 ### Random tasks and encounter quests
 

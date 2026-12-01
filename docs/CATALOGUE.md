@@ -960,7 +960,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - [ ] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
   - [ ] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press its Training Guide button; the guide opens on the party and lists each avatar's talent and level-up materials instead of dropping back to the Paimon menu.
 - [x] **ACC-177** Recommendations show real skill orders, artifact stats and sets, and weapons.
-  - partial: official 3.4's skill order and artifact main stats from `Server/GameplayRecommendation.json`: the skill order on the single request and the Training Guide batch; the main stats on the character screen's `GetReliquaryRecommendationRsp` (9326: an entry per slot at 5, or per slot of the asked element at 14 for the two travelers) and on 28383's reliquary responses, each share with `main_prop_id` at 9 and `permillage` at 2 (009, 11-30) / artifact sets and weapons have no official data, so nothing fills them; the 7.2 request's set and weapon variants are unmapped, so they decode as no detail and get -1
+  - partial: official 3.4's skill order and artifact main stats from `Server/GameplayRecommendation.json`: the skill order on the single request and the Training Guide batch; the main stats on the character screen's `GetReliquaryRecommendationRsp` (9326: an entry per slot at 5, or per slot of the asked element at 14 for the two travelers) and on 28383's reliquary responses, each share with `main_prop_id` at 9 and `permillage` at 2 (009, 11-30) / artifact sets and weapons have no official data, so nothing fills them; the 7.2 request's set and weapon variants are unmapped, so they decode as no detail and get -1 (the dump names them at 802, 1929, 1901 and 989, 009 12-01: base and v72 still need them)
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`, `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element`, `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`; proto-v72 `v72_reliquary_recommendation_rsp_lists_main_props_on_5_and_14`
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row for a party avatar, open the handbook's Training Guide; that avatar's skill order follows the row, and the others fall back to the client's own order.
     - blocked: server data (079 "Gameplay recommendation config")
@@ -970,7 +970,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
     - blocked: server data (079 "Gameplay recommendation config")
   - [ ] **In-game:** open an avatar's recommended artifact sets and its recommended weapons on the
     character screen; each lists the sets and weapons official recommends for that avatar.
-    - blocked: client recovery (the set entry's fields, the reliquary responses' 7.2-only list of two uint32s at 7 and 9, and the set and weapon request variants)
+    - blocked: client recovery (what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; the set entry's `permillage` at 2, the weapon entry's tier 13, status 11 and uint32 15 and the four request variants are recovered and need a base and v72 change)
     - blocked: server data (079 "Gameplay recommendation config": the artifact sets and weapons)
 
 ### 1.31 Party setup
@@ -6497,11 +6497,13 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     12, `ChessPickCardNotify` carries card 12 and its cost, `ChessSelectedCardsNotify` lists card
     12, and the player info shows the points less the cost and the second teach offer. A pick of
     a card costing more than the points left answers 9254.
-    - blocked: client recovery (`ChessPickCardReq` and the chess play notifies have no 7.2
-      command id; built on the base schema, q368 assumed)
+    - blocked: prerequisite (the 7.2 client has no such command: the chess play notifies are
+      classes without a command id, and `ChessPickCardReq`'s shape is held by a command-less
+      pair, 009 12-01; built on the base schema, q368 assumed)
   - [ ] **In-game:** in the same run, kill a monster of the first wave; the next
     `ChessPlayerInfoNotify` shows every chess player's building points up by its kill score.
-    - blocked: client recovery (`ChessPlayerInfoNotify` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: `ChessPlayerInfoNotify` is a
+      class without a command id, 009 12-01)
   - [ ] **In-game:** in the same run, refresh the cards on the chess page once more than the
     level's free refreshes; the first refreshes cost nothing, the next costs the level's
     `cardCost`, and each deals a new offer.
@@ -6550,7 +6552,7 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     carries `irodori_chess_settle_info` with `is_new_record` set on the level's first win and
     unset on a second win with a lower score.
   - [ ] **In-game:** the same play entered through the 7.2 client's own chess entry page.
-    - blocked: client recovery (`EnterIrodoriChessDungeonReq` has no 7.2 command: 22129 and 2275 are a puzzle fighter enter pair, 009 11-27 third pass; 2275 is the only reply holding a retcode, the level and a bool, and the requests 24485 and 24677, holding the level and a bool, are unread, 009 11-28)
+    - blocked: prerequisite (the 7.2 client has no such command: `EnterIrodoriChessDungeonReq`; of the command pairs holding the level and a bool, 22129 and 2275 are the puzzle fighter's, 24485 and 24677 have no reply, and three command-less pairs hold the shape, 009 12-01)
 - [x] **WLD-349** The fleur fair play kind (type 2) and its dungeon sections
   (`AddFleurFairMultistagePlayBuffEnergy`, `SetFleurFairMultistagePlayBuffEnergy`,
   `GetFleurFairMultistagePlayBuffEnergy`, `GetFleurFairMultistagePlayGalleryIdVec`,
@@ -8353,8 +8355,8 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - [x] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - [x] **QST-71** Dynamic group execs (loading is WLD-114, the revise level WLD-375): `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ending them; the group then refreshed to its init suite), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (now, or once out of range when `params[1]` is 1), each with the quest's revise level; the owner's login clears dynamic saves its rollbacks unregistered.
   - unit-tested: player-quest `register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon`, `register_dynamic_group_only_finds_the_scene_of_its_first_group`, `unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1`
-  - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses is ignored / what it names is open (059 open question)
-  - blocked: client recovery (059 open question "UNREGISTER_DYNAMIC_GROUP third param": what the third param names, read from the 7.2 client)
+  - partial: the third param of 27 7.2 `UNREGISTER_DYNAMIC_GROUP` uses, a `QuestPlaceConfigData` place (059 open question, 12-01), is ignored / what the out-of-range unregister does with the place
+  - blocked: server data (079 "Post-3.4 quest, talk and watcher server types": what the out-of-range unregister does with its quest place)
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as the step starts, and leaves once 42705 finishes.
 - [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
@@ -12692,14 +12694,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
 - [x] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), a won settle of the type 5 play (WLD-388) finishing its map and teach flag, the coin (item 130), the punish window (leaving a running play, then a chess dungeon match refused with 9187) and the card picks (WLD-388's card half, a leaver's offer returned) / the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays")
   - unit-tested: feature-activity `chess_coins_obtained_while_open_show_as_item_130`, `chess_coins_without_an_opening_chess_are_lost`, `leaving_a_running_play_refuses_a_chess_match_for_the_punish_time`, `a_chess_match_without_an_opening_chess_is_closed_and_punishes_nobody`; world-play `a_guest_moving_out_of_a_running_chess_play_is_punished`, `the_last_player_leaving_the_world_mid_play_is_punished_before_the_scene_goes`, `leaving_after_the_settle_or_without_a_chess_play_punishes_nobody`; feature-match `a_chess_dungeon_start_asks_the_chess_check`; feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`
-  - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id; `ChessPickCardReq`, `ChessManualRefreshCardsReq` and the chess play notifies have none either)
+  - blocked: prerequisite (the 7.2 client has no such command: `EnterChessDungeonReq`, its reply and the chess play notifies are classes without a command id, `ChessPickCardReq`'s shape is held by a command-less pair, and `ChessManualRefreshCardsReq` has a command in neither schema, 009 12-01)
   - see also: WLD-388, PRO-159
   - [x] **In-game:** with a calendar entry for activity 5037, log in and open the activity page; the gate trace's `ActivityInfoNotify` or `GetActivityInfoRsp` for 5037 carries `chess_info` with level 1, no finished maps and a `content_close_time` on day 15 of the entry.
   - [x] **In-game:** with the 5037 entry, in chat `actdungeon chess 1`; it replies `the activity refused: Retcode(9184)`. Then `actdungeon chess 9999`; the client loads dungeon 7400 (scene 45000) and the avatar spawns.
   - [x] **In-game:** with the 5037 entry, in chat `chess finishmap 9999`; it replies `finished chess map 9999` and the next `ActivityInfoNotify` for 5037 lists map 9999 with `is_teach_dungeon_finished` set. `actdungeon chess 9999` then replies `Retcode(9183)`, `chess clearmap` empties the list, and `chess level 4` sets level 4 (`chess level 11` is refused).
   - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the next `ActivityInfoNotify` for 5037 lists map 1 in `finished_map_id_list`, and losing it lists nothing new.
   - [ ] **In-game:** with the 5037 entry, open the chess event page and start the teach map; `EnterChessDungeonRsp` answers retcode 0, dungeon 7400 loads, and leaving it returns the avatar where it stood.
-    - blocked: client recovery (`EnterChessDungeonReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: `EnterChessDungeonReq` and its
+      reply are classes without a command id, 009 12-01)
   - [ ] **In-game:** with the 5037 entry, win chess dungeon 7401 (map 1) after the teach map; the
     chess page's settle shows the exp the run earned and the next `ActivityInfoNotify` for 5037
     carries it in `chess_info`.
@@ -12764,7 +12767,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`)
   - [ ] **In-game:** with the 2012 entry begun at least five days ago, `quest accept 7268501 --force`, `quest finish 7268501` and the same for 7269801 (conds 2012104 and 2012108 need them), then relog; the gate trace's `ActivityInfoNotify` for 2012 carries `irodori_info.chess_data` with `is_open` and levels 1 to 4 (maps 1 to 4 and 5 to 8), their `open_time`s a day apart from the start of the entry's third day, and `master_level_list` with level 1 at difficulties 1, 2 and 3.
   - [ ] **In-game:** with the same entry, equip card 7 on level 1's normal map from the chess event page, then start level 1; `IrodoriChessEquipCardRsp` answers retcode 0, `EnterIrodoriChessDungeonRsp` answers retcode 0 and dungeon 7500 loads with card 7 in the play's selected cards.
-    - blocked: client recovery (`IrodoriChessEquipCardReq` and `EnterIrodoriChessDungeonReq` have no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: `EnterIrodoriChessDungeonReq`,
+      and no request of `IrodoriChessEquipCardReq`'s level, bool and card has a reply of the
+      same fields, 009 12-01)
   - [ ] **In-game:** with the same entry and theme 1's flowers held, arrange theme 1's shelf (gadget 70290313) as official 3.4's group 1 answer; `IrodoriEditFlowerCombinationRsp` answers retcode 0 with `is_can_take_reward`, step 7268702 of main 72687 finishes, and the next `ActivityInfoNotify` lists theme 1 as finished with the flowers used.
     - blocked: client recovery (`IrodoriEditFlowerCombinationReq` has no 7.2 command id)
     - blocked: server data (079 "Irodori flower answers and chess level days": the group's slot answers)
