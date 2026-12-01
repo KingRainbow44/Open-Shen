@@ -1,25 +1,29 @@
 //! Official `GravenInnocenceActivity`: its stage execs, the camp challenges and the detail.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::table::id_set;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     GravenInnocenceCampInfo, GravenInnocenceCampStageInfo, GravenInnocenceCarveInfo,
     GravenInnocenceCarveStageInfo, GravenInnocenceDetailInfo, GravenInnocencePhotoInfo,
-    GravenInnocencePhotoStageInfo, GravenInnocenceRaceInfo, GravenInnocenceRaceLevelInfo,
+    GravenInnocencePhotoObjectInfo, GravenInnocencePhotoStageInfo, GravenInnocenceRaceInfo,
+    GravenInnocenceRaceLevelInfo,
 };
 use open_shen_resources::{
-    GravenInnocenceCampStageRow, NewActivityType, ResourcePack, WatcherTriggerType,
+    GravenInnocenceCampStageRow, GravenInnocencePhotoStageRow, NewActivityType, ResourcePack,
+    WatcherTriggerType,
 };
-use open_shen_types::GroupId;
+use open_shen_types::{GroupId, Retcode, SceneId};
 use tracing::debug;
 
+use crate::MAIN_WORLD_SCENE;
 use crate::dungeon_context::opening_of_type;
 use crate::group_bundle;
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
-use crate::proto::{GravenCampStageBin, GravenInnocenceDetailBin};
+use crate::proto::{GravenCampStageBin, GravenInnocenceDetailBin, GravenPhotoObjectBin};
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
@@ -90,6 +94,71 @@ pub(crate) fn run_exec(world: &mut World, player: Entity, activity: ActivityId, 
         group_bundle::register(world, player, activity, bundle);
     }
     send_info(world, player, activity);
+}
+
+/// Official `finishPhoto`, big world only; `scene` is the player's current one, `None` if none.
+pub fn finish_photo(
+    world: &mut World,
+    player: Entity,
+    scene: Option<SceneId>,
+    object_id: u32,
+    param: u32,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::GravenInnocence);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|a| a.get(activity));
+    if record.is_none_or(|record| record.content_closed) {
+        return Err(Retcode::ACTIVITY_CLOSE);
+    }
+    match scene {
+        None => return Err(Retcode::AVATAR_NOT_ON_SCENE),
+        Some(scene) if scene != MAIN_WORLD_SCENE => return Err(Retcode::SCENE_GROUP_NOT_MATCH),
+        Some(_) => {}
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let stage = photo_stage_of(&data, object_id).ok_or(Retcode::FAIL)?;
+    let saved = read_detail::<GravenInnocenceDetailBin>(world, player, activity);
+    let mut saved = saved.ok_or(Retcode::FAIL)?;
+    if saved.open_photo_stages.binary_search(&stage.id).is_err() {
+        return Err(Retcode::FAIL);
+    }
+    let in_stage =
+        |object: &&u32| photo_stage_of(&data, **object).map(|row| row.id) == Some(stage.id);
+    let kept = saved.photo_objects.keys().filter(in_stage).count();
+    let full = kept >= usize::try_from(stage.object_limit_num).unwrap_or(usize::MAX);
+    if full || saved.photo_objects.contains_key(&object_id) {
+        return Err(Retcode::FAIL);
+    }
+
+    let now_s = world.resource::<WallClock>().now().as_secs();
+    let object = GravenPhotoObjectBin {
+        param,
+        finish_time: u32::try_from(now_s).unwrap_or(u32::MAX),
+        ..GravenPhotoObjectBin::default()
+    };
+    saved.photo_objects.insert(object_id, object);
+    write_detail(world, player, activity, &saved);
+    let kind = WatcherTriggerType::GravenInnocencePhotoCompleteNum;
+    watcher::report_with(world, player, kind, &object_id, photo_step);
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
+/// Official `findPhotoStageIdByObjectId`: the first photo stage listing the object.
+fn photo_stage_of(data: &ResourcePack, object_id: u32) -> Option<&GravenInnocencePhotoStageRow> {
+    let mut stages = data.activity().graven_photo_stages.iter();
+    stages.find(|stage| stage.object_id_list.contains(&object_id))
+}
+
+/// Official `GravenInnocencePhotoFinishWatcher`: one step when `param[0]` lists the object.
+fn photo_step(config: &WatcherConfig, object_id: &u32) -> Option<Step> {
+    id_set(config, 0)
+        .contains(object_id)
+        .then_some(Step::Add(1))
 }
 
 /// Official `onChallengeFinishEvent`, for the world owner only (`isInMyPlayerWorld`).
@@ -188,7 +257,7 @@ fn insert_sorted(ids: &mut Vec<u32>, id: u32) -> bool {
     true
 }
 
-/// Official `toClient`; the photo objects, carve edits and coins are not built.
+/// Official `toClient`; the carve edits and coins are not built.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let record = world.get::<Activities>(player)?.get(activity)?;
     let saved = read_detail::<GravenInnocenceDetailBin>(world, player, activity)?;
@@ -217,6 +286,13 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         is_open: saved.open_photo_stages.contains(&id),
         ..GravenInnocencePhotoStageInfo::default()
     };
+    let photo_object =
+        |(&object_id, object): (&u32, &GravenPhotoObjectBin)| GravenInnocencePhotoObjectInfo {
+            object_id,
+            param: object.param,
+            finish_time: object.finish_time,
+            ..GravenInnocencePhotoObjectInfo::default()
+        };
     let carve_stage = |id: u32| GravenInnocenceCarveStageInfo {
         stage_id: id,
         is_open: saved.open_carve_stages.contains(&id),
@@ -243,6 +319,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
                 .iter()
                 .map(|row| photo_stage(row.id))
                 .collect(),
+            object_info_list: saved.photo_objects.iter().map(photo_object).collect(),
             ..GravenInnocencePhotoInfo::default()
         }),
         carve_info: Some(GravenInnocenceCarveInfo {
@@ -265,11 +342,31 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        GRAVEN, GRAVEN_CAMP_BUNDLES, GRAVEN_CAMP_GROUPS, GRAVEN_CAMP_WATCHERS, GRAVEN_RACE_BUNDLE,
-        Harness,
+        GRAVEN, GRAVEN_CAMP_BUNDLES, GRAVEN_CAMP_GROUPS, GRAVEN_CAMP_WATCHERS,
+        GRAVEN_PHOTO_WATCHER, GRAVEN_RACE_BUNDLE, Harness,
     };
 
     const CAMP_INDEX: u32 = 99;
+
+    fn photo(harness: &mut Harness, object_id: u32) -> Result<(), Retcode> {
+        let player = harness.player;
+        let scene = Some(MAIN_WORLD_SCENE);
+        let taken = finish_photo(
+            &mut harness.world,
+            player,
+            scene,
+            object_id,
+            object_id + 100,
+        );
+        harness.settle();
+
+        taken
+    }
+
+    fn photo_objects(harness: &Harness) -> Vec<(u32, u32)> {
+        let objects = saved(harness).photo_objects.into_iter();
+        objects.map(|(object, bin)| (object, bin.param)).collect()
+    }
 
     fn exec(harness: &mut Harness, exec: GravenExec) {
         let player = harness.player;
@@ -436,5 +533,100 @@ mod tests {
             .collect();
         assert_eq!(carves, [(1, false)]);
         assert!(!info.is_content_closed);
+    }
+
+    #[test]
+    fn a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher() {
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::PhotoStage(1));
+        harness.sent();
+
+        let first = photo(&mut harness, 22);
+        let again = photo(&mut harness, 22);
+        let sent = harness.sent_of::<ActivityInfoNotify>().len();
+        harness.relog();
+
+        assert_eq!((first, again), (Ok(()), Err(Retcode::FAIL)));
+        assert_eq!(sent, 1);
+        assert_eq!(photo_objects(&harness), [(22, 122)]);
+        assert_eq!(harness.watcher_cur(GRAVEN_PHOTO_WATCHER), 1);
+    }
+
+    #[test]
+    fn a_stage_takes_photos_up_to_its_object_limit() {
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::PhotoStage(1));
+
+        let taken = [22, 24, 23].map(|object| photo(&mut harness, object));
+
+        assert_eq!(taken, [Ok(()), Ok(()), Err(Retcode::FAIL)]);
+        assert_eq!(photo_objects(&harness), [(22, 122), (24, 124)]);
+        assert_eq!(harness.watcher_cur(GRAVEN_PHOTO_WATCHER), 1);
+    }
+
+    #[test]
+    fn a_photo_of_an_unknown_object_or_an_unopened_stage_fails() {
+        let mut harness = Harness::open(GRAVEN);
+
+        let unopened = photo(&mut harness, 22);
+        exec(&mut harness, GravenExec::PhotoStage(1));
+        let unknown = photo(&mut harness, 99);
+
+        assert_eq!(
+            (unopened, unknown),
+            (Err(Retcode::FAIL), Err(Retcode::FAIL))
+        );
+        assert!(photo_objects(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_photo_is_refused_outside_the_big_world_and_without_a_scene() {
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::PhotoStage(1));
+        let player = harness.player;
+
+        let elsewhere = finish_photo(&mut harness.world, player, Some(SceneId(5)), 22, 0);
+        let nowhere = finish_photo(&mut harness.world, player, None, 22, 0);
+
+        assert_eq!(elsewhere, Err(Retcode::SCENE_GROUP_NOT_MATCH));
+        assert_eq!(nowhere, Err(Retcode::AVATAR_NOT_ON_SCENE));
+        assert!(photo_objects(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_photo_needs_the_opening_activity_with_its_content_open() {
+        let mut closed = Harness::new();
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::PhotoStage(1));
+        let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(GRAVEN)).unwrap();
+        record.content_closed = true;
+
+        let without = photo(&mut closed, 22);
+        let content_closed = photo(&mut harness, 22);
+
+        assert_eq!(without, Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(content_closed, Err(Retcode::ACTIVITY_CLOSE));
+        assert!(photo_objects(&harness).is_empty());
+    }
+
+    #[test]
+    fn the_detail_lists_each_photographed_object() {
+        let mut harness = Harness::open(GRAVEN);
+        exec(&mut harness, GravenExec::PhotoStage(1));
+        photo(&mut harness, 23).unwrap();
+
+        let Some(Detail::GravenInnocenceInfo(info)) =
+            detail(&harness.world, harness.player, ActivityId(GRAVEN))
+        else {
+            panic!("no graven innocence detail");
+        };
+
+        let objects = info.photo_info.unwrap().object_info_list;
+        let objects: Vec<_> = objects
+            .iter()
+            .map(|object| (object.object_id, object.param))
+            .collect();
+        assert_eq!(objects, [(23, 123)]);
     }
 }

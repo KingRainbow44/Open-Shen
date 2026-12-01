@@ -47,6 +47,8 @@ message ChessDetailBin
   field 4 is_content_closed bool implicit
   field 5 exp uint32 implicit
   field 6 daily_obtained_exp map<uint32,uint32> repeated
+  field 7 coin uint32 implicit
+  field 8 punish_over_time uint32 implicit
 message CondOverrideBin
   field 1 cond_id uint32 implicit
   field 2 active bool implicit
@@ -73,6 +75,14 @@ message CrystalLinkTeamBin
 message DeliveryDetailBin
   field 1 day_index uint32 implicit
   field 2 finished_quest_indexes uint32 repeated
+message EchoShellDetailBin
+  field 1 taken_rewards uint32 repeated
+  field 2 taken_shells uint32 repeated
+  field 3 dungeons map<uint32,EchoShellDungeonBin> repeated
+  field 4 passed_dungeons uint32 repeated
+message EchoShellDungeonBin
+  field 1 taken_chests uint32 implicit
+  field 2 taken_shells uint32 implicit
 message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
 message ExhibitionBin
@@ -135,6 +145,7 @@ message FungusFighterDetailBin
   field 1 fungus FungusBin repeated
   field 2 capture_order uint32 implicit
   field 3 unlocked_cultivates uint32 repeated
+  field 4 training_best_scores map<uint32,uint32> repeated
 message GachaActivityDetailBin
   field 1 robot_nums map<uint32,uint32> repeated
   field 2 stages GachaStageBin repeated
@@ -174,15 +185,36 @@ message GravenInnocenceDetailBin
   field 2 race_max_scores map<uint32,uint32> repeated
   field 3 open_photo_stages uint32 repeated
   field 4 open_carve_stages uint32 repeated
+  field 5 photo_objects map<uint32,GravenPhotoObjectBin> repeated
+message GravenPhotoObjectBin
+  field 1 param uint32 implicit
+  field 2 finish_time uint32 implicit
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriChessLevelBin
   field 1 normal_best_score uint32 implicit
   field 2 hard_best_score uint32 implicit
+message IrodoriChessMapBin
+  field 1 level_id uint32 implicit
+  field 2 is_hard_map bool implicit
+  field 3 equipped_cards uint32 repeated
 message IrodoriDetailBin
   field 1 satisfied_themes uint32 repeated
   field 2 poetry_themes IrodoriPoetryThemeBin repeated
   field 3 chess_levels map<uint32,IrodoriChessLevelBin> repeated
+  field 4 chess_open bool implicit
+  field 5 chess_maps IrodoriChessMapBin repeated
+  field 6 flower_shelves IrodoriFlowerShelfBin repeated
+  field 7 master_details IrodoriMasterDetailBin repeated
+message IrodoriFlowerShelfBin
+  field 1 gadget_id uint32 implicit
+  field 2 used_flowers map<uint32,uint32> repeated
+message IrodoriMasterDetailBin
+  field 1 level_id uint32 implicit
+  field 2 difficulty uint32 implicit
+  field 3 is_have_try bool implicit
+  field 4 is_finish bool implicit
+  field 5 min_finish_time uint32 implicit
 message IrodoriPoetryThemeBin
   field 1 theme_id uint32 implicit
   field 2 scanned_indexes uint32 repeated
@@ -247,6 +279,10 @@ message SlabRoundBin
   field 1 stage_id uint32 implicit
   field 2 round_id uint32 implicit
   field 3 active_camp_index uint32 implicit
+message SpiceDetailBin
+  field 1 open_stages uint32 repeated
+  field 2 success_times map<uint32,uint32> repeated
+  field 3 fetter_limit_times uint32 implicit
 message SprintBoatBin
   field 1 is_touched bool implicit
   field 2 best_score uint32 implicit
@@ -299,6 +335,11 @@ message VintageDetailBin
   field 10 bargains map<uint32,VintageBargainBin> repeated
   field 11 booth_gadget_id uint32 implicit
   field 12 open_hunting_stages uint32 repeated
+  field 13 hunting_records map<uint32,VintageHuntingRecordBin> repeated
+  field 14 boss_weak_times uint32 implicit
+message VintageHuntingRecordBin
+  field 1 record_value uint32 implicit
+  field 2 is_finish bool implicit
 message WaterSpiritDetailBin
   field 1 region_search_play_id uint32 implicit
 message WinterCampBattleBin

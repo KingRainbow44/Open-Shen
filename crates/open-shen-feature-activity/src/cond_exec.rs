@@ -14,6 +14,7 @@ use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionTy
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
+use crate::MAIN_WORLD_SCENE;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gacha_activity;
@@ -22,17 +23,16 @@ use crate::graven_innocence::{self, GravenExec};
 use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::info::send_info;
+use crate::irodori;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::region_search;
 use crate::sale::{self, SaleChange};
 use crate::score;
+use crate::spice;
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
-
-/// Official `getDefaultWorldMainSceneId`, the scene of a point exec without a scene param.
-const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 /// One parsed `NewActivityExec` the base runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +72,10 @@ pub(crate) enum CondAction {
     OpenVintageHuntingStages(Vec<u32>),
     /// `ActivityGachaStageExcelConfigData` ids.
     OpenGachaStages(Vec<u32>),
+    /// `IrodoriMasterLevelExcelConfigData` ids.
+    OpenIrodoriMasterStages(Vec<u32>),
+    /// `ActivitySpiceStageDataExcelConfigData` ids.
+    OpenSpiceStages(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -160,7 +164,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::OpenWinterCampRace
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage
-        | Action::CloseChessContent => CondAction::Kind(action),
+        | Action::CloseChessContent
+        | Action::OpenIrodoriChessStage => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
@@ -168,7 +173,10 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenGearStage => CondAction::OpenGearStages(readable(params)?),
         Action::OpenVintageHuntingStage => CondAction::OpenVintageHuntingStages(readable(params)?),
         Action::OpenGachaStage => CondAction::OpenGachaStages(listed(params)?),
+        Action::OpenIrodoriMasterStage => CondAction::OpenIrodoriMasterStages(listed(params)?),
+        Action::OpenSpiceStage => CondAction::OpenSpiceStages(readable(params)?),
         Action::CommonCloseContent
+        | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
@@ -373,6 +381,10 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenGachaStages(stages) => {
             gacha_activity::open_stages(world, player, activity, &stages)
         }
+        CondAction::OpenIrodoriMasterStages(levels) => {
+            irodori::open_master_levels(world, player, activity, &levels)
+        }
+        CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
         CondAction::Graven(exec) => graven_innocence::run_exec(world, player, activity, exec),
@@ -633,8 +645,24 @@ mod tests {
                 CondAction::OpenGachaStages(vec![4, 5, 6]),
             ),
             (
+                exec(Action::OpenIrodoriMasterStage, &["1", "2"]),
+                CondAction::OpenIrodoriMasterStages(vec![1, 2]),
+            ),
+            (
+                exec(Action::OpenIrodoriChessStage, &[]),
+                CondAction::Kind(Action::OpenIrodoriChessStage),
+            ),
+            (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
+            ),
+            (
+                exec(Action::CloseBartenderContent, &[]),
+                CondAction::CloseContent,
+            ),
+            (
+                exec(Action::OpenSpiceStage, &["2", "x", "3"]),
+                CondAction::OpenSpiceStages(vec![2, 3]),
             ),
             (
                 exec(Action::OpenRegionSearch, &["1001"]),
@@ -734,6 +762,10 @@ mod tests {
             (exec(Action::UnlockPoint, &[]), ExecError::BadParams),
             (exec(Action::AddSceneTag, &["4"]), ExecError::BadParams),
             (exec(Action::OpenRegionSearch, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenIrodoriMasterStage, &["1", "two"]),
+                ExecError::BadParams,
+            ),
         ];
         for (exec, expected) in refusals {
             assert_eq!(parse(&exec), Err(expected), "{exec:?}");

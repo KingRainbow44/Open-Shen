@@ -7,6 +7,8 @@ pub mod boss_chest;
 pub mod chest;
 pub mod client;
 pub mod consts;
+pub mod custom_gadget;
+pub mod custom_tree;
 pub mod death;
 mod elem_ball;
 pub mod env_animal;

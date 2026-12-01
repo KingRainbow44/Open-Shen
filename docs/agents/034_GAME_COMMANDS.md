@@ -256,6 +256,7 @@ pub enum CommandError {
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
+| `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
@@ -1592,3 +1593,9 @@ None.
 - [11-30-2026] `sceneplay` review fix on `feat/world-play-scene-play-battles`: every action is
   refused outside the GM's own world (official acts on the own world's plays), and `battle
   <play_id> 1` needs the play open, as `enableBattle`. In-game check under WLD-352, not run.
+- [11-30-2026] (16:29:59) `vintage booth|hunt` (node `command.vintage`, Online, custom, with
+  `world-play` and `feature-activity`): neither `VintageDecorateBoothReq` nor
+  `VintageHuntingStartGalleryReq` has a command id, so this runs the game seam's handlers as the
+  requests would, replying `decorated booth <id>` or `transferring to hunting stage <id>`, else
+  `<what> refused: <retcode>`. `the_console_line_reads_the_booth_entity_and_its_nodes` covers
+  the parser. In-game checks under FEA-263 and FEA-340, not run.

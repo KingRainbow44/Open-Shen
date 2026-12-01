@@ -666,6 +666,7 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
     open_shen_feature_activity::group_bundle::GroupBundleReads {
         is_registered: group_link::is_registered,
         is_finished: group_link::is_finished,
+        is_relogin,
     }
 }
 
@@ -691,7 +692,7 @@ fn unregister_group_bundle(
     let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
         return;
     };
-    if !group_link::unregister(world, player, intent.bundle_id, false) {
+    if !group_link::unregister(world, player, intent.bundle_id, intent.force) {
         debug!("{intent:?} refused");
     }
 }

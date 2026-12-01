@@ -10,9 +10,10 @@ use open_shen_proto::game::{
     MultistagePlayInfo, MultistagePlaySettleNotify,
 };
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled};
+use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled};
 use open_shen_world_group::find_group;
 use open_shen_world_group::variable::set_variable;
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::warn;
 
@@ -395,6 +396,26 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     }
 }
 
+/// Official `onLeaveScene`'s punish case; ask from a leave hook, the last leaver's scene goes next.
+pub fn leaves_running_play(world: &World, player: Entity) -> bool {
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return false;
+    };
+    let unsettled = world.get::<DungeonScene>(scene).is_some_and(|dungeon| {
+        matches!(dungeon.phase, DungeonPhase::Created | DungeonPhase::Running)
+    });
+    let plays = world.get::<SceneMultistagePlays>(scene);
+    let running = plays
+        .into_iter()
+        .flat_map(|plays| plays.0.values())
+        .any(|play| world.get::<ChessPlay>(*play).is_some());
+
+    unsettled && running
+}
+
 /// The scene's running chess play, else the one that ended on it.
 fn settled_chess(world: &World, scene: Entity, ended: Option<EndedChess>) -> Option<ChessPlay> {
     let plays = world.get::<SceneMultistagePlays>(scene);
@@ -413,6 +434,9 @@ mod tests {
     use open_shen_proto::game::MultistagePlayInfoNotify;
     use open_shen_world_dungeon::{DungeonDef, settle};
     use open_shen_world_group::variable::variable;
+    use open_shen_world_scene::enter::leave_world;
+    use open_shen_world_scene::info::InfoHooks;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::multistage::{self, find, start_stage};
@@ -706,6 +730,78 @@ mod tests {
         assert!(info.is_success);
         assert!(cancelled.events::<ChessDungeonSettled>().is_empty());
         assert_eq!(find(&won.world, won_scene, CONTROL_GROUP, 1), None);
+    }
+
+    #[derive(Resource, Default)]
+    struct Punished(Vec<Uid>);
+
+    fn punish_leaver(world: &mut World, player: Entity) {
+        let uid = world.get::<PlayerUid>(player).unwrap().0;
+        if leaves_running_play(world, player) {
+            world
+                .get_resource_or_insert_with(Punished::default)
+                .0
+                .push(uid);
+        }
+    }
+
+    fn punished(harness: &mut Harness) -> Vec<Uid> {
+        let punished = harness.world.remove_resource::<Punished>();
+        punished.unwrap_or_default().0
+    }
+
+    fn hook_punishes(harness: &mut Harness) {
+        let mut hooks = harness.world.resource_mut::<InfoHooks>();
+        hooks.player_leaving.push(punish_leaver);
+    }
+
+    #[test]
+    fn a_guest_moving_out_of_a_running_chess_play_is_punished() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        play(&mut harness, &[OWNER, GUEST]);
+        hook_punishes(&mut harness);
+
+        harness.transfer(GUEST, OTHER_SCENE);
+
+        assert_eq!(punished(&mut harness), [GUEST]);
+    }
+
+    #[test]
+    fn the_last_player_leaving_the_world_mid_play_is_punished_before_the_scene_goes() {
+        let mut harness = Harness::new();
+        play(&mut harness, &[OWNER]);
+        hook_punishes(&mut harness);
+        let (player, scene) = (harness.player(OWNER), harness.scene());
+
+        leave_world(&mut harness.world, player);
+        despawn_scene(&mut harness.world, scene);
+        harness.settle();
+
+        assert_eq!(punished(&mut harness), [OWNER]);
+    }
+
+    #[test]
+    fn leaving_after_the_settle_or_without_a_chess_play_punishes_nobody() {
+        let mut settled = Harness::new();
+        let play = play(&mut settled, &[OWNER]);
+        let mut no_play = Harness::new();
+        no_play.load_control_group();
+        make_dungeon(&mut no_play, &[OWNER]);
+        hook_punishes(&mut settled);
+        hook_punishes(&mut no_play);
+
+        multistage::end(&mut settled.world, play, true);
+        let scene = settled.scene();
+        settle(&mut settled.world, scene, DungeonOutcome::Success);
+        settled.settle();
+        let settled_player = settled.player(OWNER);
+        leave_world(&mut settled.world, settled_player);
+        let no_play_player = no_play.player(OWNER);
+        leave_world(&mut no_play.world, no_play_player);
+
+        assert!(punished(&mut settled).is_empty());
+        assert!(punished(&mut no_play).is_empty());
     }
 
     #[test]

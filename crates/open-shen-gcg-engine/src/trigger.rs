@@ -861,6 +861,16 @@ impl Duel {
                     .map(|state| state.hp);
                 hp.is_some_and(|hp| cmp.holds(number(hp), self.value(catalog, ctx, *value)))
             }
+            Condition::CharacterEnergy { target, cmp, value } => {
+                let energy = self
+                    .living(catalog, ctx, *target)
+                    .first()
+                    .and_then(|guid| self.character(*guid))
+                    .map(|state| state.energy);
+                energy.is_some_and(|energy| {
+                    cmp.holds(number(energy), self.value(catalog, ctx, *value))
+                })
+            }
             Condition::Compare { value, cmp, than } => cmp.holds(
                 self.value(catalog, ctx, *value),
                 self.value(catalog, ctx, *than),
@@ -2440,6 +2450,23 @@ mod tests {
 
         assert!(living);
         assert!(!holds_on(&duel, &catalog, &ctx, any));
+    }
+
+    #[test]
+    fn character_energy_reads_the_first_living_character_target_names() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        let a = duel.active(Controller::A).unwrap();
+        duel.character_mut(a).unwrap().energy = 1;
+        let low = r#"{"type": "CharacterEnergy", "target": "Active", "cmp": "Le", "value": 1}"#;
+        let two = r#"{"type": "CharacterEnergy", "target": "Active", "cmp": "Eq", "value": 2}"#;
+        let living = holds_on(&duel, &catalog, &ctx, low);
+        let full = holds_on(&duel, &catalog, &ctx, two);
+
+        set_hp(&mut duel, a, 0);
+
+        assert!(living);
+        assert!(!full);
+        assert!(!holds_on(&duel, &catalog, &ctx, low));
     }
 
     #[test]

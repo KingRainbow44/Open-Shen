@@ -801,6 +801,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         world::capture_env_animal_reach_num,
         None,
     ),
+    leaf(T::SpiceMakeFormulaTimes),
+    leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
     leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::CrystalLinkLevelScoreReach),
@@ -812,12 +814,20 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GachaConvertRobotNum),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
+    leaf(T::GravenInnocencePhotoCompleteNum),
     leaf(T::GravenInnocenceCampFinishLevel),
     leaf(T::TreasureSeelieDoneRegion),
+    leaf(T::VintageHuntingScore),
+    leaf(T::VintageHuntingCaptureNum),
+    leaf(T::VintageHuntingCaptureNoBattleNum),
+    leaf(T::VintageHuntingCaptureType),
+    leaf(T::VintageHuntingFinishBoss),
+    leaf(T::VintageHuntingFinishBossInTime),
     leaf(T::VintageDecorationComplete),
     leaf(T::VintageCollectDecorationNum),
     leaf(T::VintageFinishCamp),
     leaf(T::VintageMarketCoinA),
+    leaf(T::VintageHuntingBossGoWeak),
     leaf(T::FungusFighterCaptureFungus),
     leaf(T::FungusFighterCultivateFungus),
     leaf(T::EffigyChallengeV2FinishRoom),
@@ -837,6 +847,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GcgChallengeProgress),
     leaf(T::BuyShopItemId),
     leaf(T::BuyShopGoodsCount),
+    leaf(T::FungusFighterTrainingReachScore),
     leaf(T::CoinCollectResultReach),
     server(
         T::EnterSceneNotDungeon,
@@ -1024,6 +1035,13 @@ mod tests {
     }
 
     #[test]
+    fn fungus_training_reach_score_is_a_leaf_the_training_settle_reports() {
+        let mode = handler(T::FungusFighterTrainingReachScore).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
     fn sit_down_in_point_is_a_leaf_the_seam_reports() {
         let mode = handler(T::SitDownInPoint).map(|entry| &entry.mode);
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
@@ -1178,6 +1196,14 @@ mod tests {
     }
 
     #[test]
+    fn the_spice_make_kinds_are_leaves_the_spice_reports() {
+        for kind in [T::SpiceMakeFormulaTimes, T::SpiceMakeFormulaSuccessfulTimes] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
     fn bounce_conjuring_score_is_a_leaf_the_gallery_settle_reports() {
         let mode = handler(T::BounceConjuringScore).map(|entry| &entry.mode);
 
@@ -1189,6 +1215,24 @@ mod tests {
         let mode = handler(T::VintageDecorationComplete).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_vintage_hunting_triggers_are_leaves_the_activity_reports() {
+        let kinds = [
+            T::VintageHuntingScore,
+            T::VintageHuntingCaptureNum,
+            T::VintageHuntingCaptureNoBattleNum,
+            T::VintageHuntingCaptureType,
+            T::VintageHuntingFinishBoss,
+            T::VintageHuntingFinishBossInTime,
+            T::VintageHuntingBossGoWeak,
+        ];
+
+        for kind in kinds {
+            let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
     }
 
     #[test]
@@ -1293,6 +1337,13 @@ mod tests {
     #[test]
     fn the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report() {
         let mode = handler(T::GravenInnocenceCampFinishLevel).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report() {
+        let mode = handler(T::GravenInnocencePhotoCompleteNum).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

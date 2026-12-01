@@ -47,6 +47,8 @@ mod game_time_lock;
 mod gcg_festival;
 #[cfg(all(feature = "feature-activity", feature = "feature-gcg"))]
 mod gcg_pve;
+#[cfg(feature = "feature-activity")]
+mod graven_innocence;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) mod hide_and_seek;
 #[cfg(all(feature = "world-home", feature = "feature-home"))]
@@ -103,6 +105,8 @@ mod trial_avatar;
     expect(dead_code)
 )]
 mod txn;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod vintage;
 mod watcher;
 mod weather_lock;
 #[cfg(feature = "feature-widget")]
@@ -208,6 +212,7 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         activity::register(r);
+        graven_innocence::register(r);
         trial_avatar::register_reward(r);
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
             activity_dungeon::register(r);
@@ -233,6 +238,7 @@ fn build(r: &mut Registrar) {
         irodori_chess::register(r);
         luminance::register(r);
         mist_trial::register(r);
+        vintage::register(r);
     }
     #[cfg(feature = "world-play")]
     if r.has(open_shen_world_play::PLUGIN.name) {

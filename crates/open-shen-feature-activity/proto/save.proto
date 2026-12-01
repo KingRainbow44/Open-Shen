@@ -127,6 +127,8 @@ message FungusFighterDetailBin {
   uint32 capture_order = 2;
   // Ascending; official `unlock_cultivate_id_set_`.
   repeated uint32 unlocked_cultivates = 3;
+  // Official `fungus_training_dungeon_map_`'s best scores by dungeon.
+  map<uint32, uint32> training_best_scores = 4;
 }
 
 message FungusBin {
@@ -162,6 +164,16 @@ message VintageDetailBin {
   uint32 booth_gadget_id = 11;
   // Ascending; official `hunting_stage_map_`'s stages the `OPEN_VINTAGE_HUNTING_STAGE` exec opened.
   repeated uint32 open_hunting_stages = 12;
+  // Official `hunting_stage_map_`'s settled records, by stage id.
+  map<uint32, VintageHuntingRecordBin> hunting_records = 13;
+  // Official `boss_weak_times_`: every third stage settle's weak times added up.
+  uint32 boss_weak_times = 14;
+}
+
+// A settled hunting stage: its best value (score, captures or seconds left).
+message VintageHuntingRecordBin {
+  uint32 record_value = 1;
+  bool is_finish = 2;
 }
 
 // A finished market bargain's coin and whether its parent quest paid it.
@@ -421,6 +433,10 @@ message ChessDetailBin {
   uint32 exp = 5;
   // Day index from 1 to the exp obtained that day.
   map<uint32, uint32> daily_obtained_exp = 6;
+  // Official `coin_`, virtual item 130.
+  uint32 coin = 7;
+  // Unix seconds until which a chess dungeon match is refused.
+  uint32 punish_over_time = 8;
 }
 
 // `ActivityRecordBin.detail` of a mist trial; official `MistTrialScheduleBin`'s level records.
@@ -482,11 +498,18 @@ message GravenInnocenceDetailBin {
   map<uint32, uint32> race_max_scores = 2;
   repeated uint32 open_photo_stages = 3;
   repeated uint32 open_carve_stages = 4;
+  // By photographed object.
+  map<uint32, GravenPhotoObjectBin> photo_objects = 5;
 }
 
 message GravenCampStageBin {
   uint32 level_id = 1;
   bool is_finished = 2;
+}
+
+message GravenPhotoObjectBin {
+  uint32 param = 1;
+  uint32 finish_time = 2;
 }
 
 // `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.
@@ -497,12 +520,43 @@ message IrodoriDetailBin {
   repeated IrodoriPoetryThemeBin poetry_themes = 2;
   // By chess level; official `ChessLevelData` without its map ids.
   map<uint32, IrodoriChessLevelBin> chess_levels = 3;
+  // Official `chess_data_.is_open`.
+  bool chess_open = 4;
+  // One per level and difficulty touched, official `level_data_map`.
+  repeated IrodoriChessMapBin chess_maps = 5;
+  // Official `flower_shelf_data_map`, ascending by shelf gadget.
+  repeated IrodoriFlowerShelfBin flower_shelves = 6;
+  // Official `master_level_map_`, one per open level and difficulty.
+  repeated IrodoriMasterDetailBin master_details = 7;
 }
 
 // Official `ChessLevelData`'s two `ChessMapData` best scores.
 message IrodoriChessLevelBin {
   uint32 normal_best_score = 1;
   uint32 hard_best_score = 2;
+}
+
+// Official `ChessMapData`'s equipped cards of a level's normal or hard map.
+message IrodoriChessMapBin {
+  uint32 level_id = 1;
+  bool is_hard_map = 2;
+  // Ascending, as official's set.
+  repeated uint32 equipped_cards = 3;
+}
+
+// Official `FlowerShelfData`: flower item id to the count the shelf's arrangement uses.
+message IrodoriFlowerShelfBin {
+  uint32 gadget_id = 1;
+  map<uint32, uint32> used_flowers = 2;
+}
+
+// Official `IrodoriMasterLevelDetailData`.
+message IrodoriMasterDetailBin {
+  uint32 level_id = 1;
+  uint32 difficulty = 2;
+  bool is_have_try = 3;
+  bool is_finish = 4;
+  uint32 min_finish_time = 5;
 }
 
 // Official `IrodoriPoetryThemeBin`.
@@ -558,6 +612,33 @@ message LeyLineClearBin {
 
 message LeyLineTeamBin {
   repeated uint32 avatar_ids = 1;
+}
+
+// Official `EchoShellActivity`'s schedule bin.
+message EchoShellDetailBin {
+  // Ascending reward ids.
+  repeated uint32 taken_rewards = 1;
+  // Ascending shell ids.
+  repeated uint32 taken_shells = 2;
+  // Dungeon id to the chests and shells taken in it.
+  map<uint32, EchoShellDungeonBin> dungeons = 3;
+  // Ascending dungeon ids.
+  repeated uint32 passed_dungeons = 4;
+}
+
+message EchoShellDungeonBin {
+  uint32 taken_chests = 1;
+  uint32 taken_shells = 2;
+}
+
+// Official `SpiceActivity`'s schedule bin.
+message SpiceDetailBin {
+  // Ascending stage ids.
+  repeated uint32 open_stages = 1;
+  // Stage id to its successful makes.
+  map<uint32, uint32> success_times = 2;
+  // Official `increase_avatar_fetter_limit_times_`: the highest open stage's limit.
+  uint32 fetter_limit_times = 3;
 }
 
 // The `feature-activity/sign-ins` part; modelled on the official `PlayerSignInCompBin`.

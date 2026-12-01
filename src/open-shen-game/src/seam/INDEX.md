@@ -38,7 +38,9 @@ and info hooks, and the moderation callout.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
-  else point 0; no 7.2 command id yet), `MistTrialSelectAvatarAndEnterDungeonReq` and
+  else point 0; no 7.2 command id yet), `EnterIrodoriChessDungeonReq` (the level's map entry point
+  as the return the same way, feature-activity's `enter_irodori_chess` cards),
+  `MistTrialSelectAvatarAndEnterDungeonReq` and
   `EnterTrialAvatarActivityDungeonReq` (the last two with `WorldState.owner`): feature-activity's start checks (the slab request also
   needs its point to be a `DungeonEntry` of the current scene listing the dungeon, as official),
   then `dungeon.rs`'s `enter_activity_dungeon`; a trial avatar entry that lands in no trial
@@ -100,7 +102,10 @@ and info hooks, and the moderation callout.
   or the current level's); all recalled on `LeftScene`. With feature-activity, a won
   `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
 - `chess.rs`: With world-play and feature-activity, 051's `ChessReads` from 062's
-  `chess::opening_level`, and `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`.
+  `chess::opening_level`, `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`,
+  a `player_leaving` hook running `chess::deal_punish` for world-play's `leaves_running_play`
+  (inside the leave, before a logout's save snapshot), and 071's `ChessMatchCheck` as
+  `chess::check_match_dungeon`.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
@@ -281,6 +286,8 @@ and info hooks, and the moderation callout.
   opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
   062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's
   `GcgPveHooks` filled to resend the opening record's info before the settle.
+- `graven_innocence.rs`: With feature-activity, `GravenInnocencePhotoFinishReq` (no 7.2 command
+  id): the player's current scene handed to 062's `finish_photo`.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
   (`start_hide_and_seek`: the opening `HIDEANDSEEK` or `ACTIVITY_CLOSE`, the world owner or
   `DRAFT_NOT_IN_MY_WORLD`, a big world scene, the map row, 2 to 4 world players with 062's
@@ -709,6 +716,14 @@ and info hooks, and the moderation callout.
   gets `TrialAvatarInDungeonIndexNotify` with its index in the login burst.
 - `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
   cannot fail) and `Rejected`; only `home_world.rs` uses it yet.
+- `vintage.rs`: With world-play and feature-activity, the Vintage requests no client sends, run
+  by the console's `vintage`: `VintageDecorateBoothReq` (official's scene, entity and tree checks
+  in order around 062's booth checks, then world-gadget's `update_tree`) and
+  `VintageHuntingStartGalleryReq` (scene 3, then a reason 87 jump whose `TransferFinished` starts
+  the stage's gallery, or stops it after another jump); on a hunting `GalleryStarted` the
+  traveller's trial (reason 12) is the team alone and the stage's bundles register, on its
+  `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends
+  the trial again on a jump inside the gallery's scene.
 - `watcher.rs`: World-scene's `AvatarSwitched` and feature-gcg's `GcgLeveledUp` into
   player-watcher's `on_current_avatar_changed` and `on_gcg_level_up`. Routes into player-watcher's
   `feed`, and world-gadget's `WatcherProgressAdded`

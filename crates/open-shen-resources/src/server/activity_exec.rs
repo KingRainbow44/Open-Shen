@@ -48,8 +48,12 @@ pub enum NewActivityActionType {
     OpenGachaStage,
     CommonCloseContent,
     OpenCrystalLinkLevel,
+    OpenIrodoriChessStage,
+    OpenIrodoriMasterStage,
     OpenRegionSearch,
     CloseRegionSearch,
+    OpenSpiceStage,
+    CloseBartenderContent,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -109,8 +113,12 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE" => Self::OpenGachaStage,
             "NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT" => Self::CommonCloseContent,
             "NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL" => Self::OpenCrystalLinkLevel,
+            "NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE" => Self::OpenIrodoriChessStage,
+            "NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE" => Self::OpenIrodoriMasterStage,
             "NEW_ACTIVITY_ACTION_OPEN_REGION_SEARCH" => Self::OpenRegionSearch,
             "NEW_ACTIVITY_ACTION_CLOSE_REGION_SEARCH" => Self::CloseRegionSearch,
+            "NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE" => Self::OpenSpiceStage,
+            "NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT" => Self::CloseBartenderContent,
             _ => return None,
         };
 
@@ -259,6 +267,14 @@ mod tests {
             Some(NewActivityActionType::OpenGachaStage)
         );
         assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_BARTENDER_CONTENT"),
+            Some(NewActivityActionType::CloseBartenderContent)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE"),
+            Some(NewActivityActionType::OpenSpiceStage)
+        );
+        assert_eq!(
             read("NEW_ACTIVITY_ACTION_COMMON_CLOSE_CONTENT"),
             Some(NewActivityActionType::CommonCloseContent)
         );
@@ -281,6 +297,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_CRYSTAL_LINK_LEVEL"),
             Some(NewActivityActionType::OpenCrystalLinkLevel)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_CHESS_STAGE"),
+            Some(NewActivityActionType::OpenIrodoriChessStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE"),
+            Some(NewActivityActionType::OpenIrodoriMasterStage)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),

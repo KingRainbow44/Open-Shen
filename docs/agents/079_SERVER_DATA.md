@@ -2195,6 +2195,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`feat/gcg-engine-card-authoring` and `-2`) but `Char_Skill_22081_Talent_1` and
   `Char_Skill_24063`, whose `Heal` target and `CharacterEnergy` condition only slice 2's engine
   reads; a pack that goes live with slice 2 needs them.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring` (GCG-81): slice 1 is authored from the 7.2
+  card text (Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro Cicin
+  Mage, Dvalin, Golden Wolflord and five of their talents; 51 scripts); 71 of the 637
+  deck-buildable cards still name unwritten skills. Two readings a recording of each would settle:
+  `Char_Skill_22037` ("Broken Ward") carries no text and is written empty, and which of Hydro
+  Hypostasis' two "Hydro Crystal Core" passives (`Char_Skill_22084`, `Char_Skill_22086`) attaches
+  the core and which reattaches it is a guess.
+- `[11-30-2026]` 076, `feat/gcg-engine-card-authoring-2` (GCG-81): slice 2 is authored from the
+  7.2 card text (12 characters, 12 of their talents and Treacherous Torrent; 96 scripts); 46 of
+  the 637 deck-buildable cards still name unwritten skills. Readings a recording of each would
+  settle: which of a kit's two same-named passives holds the rule (Rockbreaker Ax, Consecrated
+  Fanged Beast, Millennial Pearl Seahorse), how the Energy Block cooldown counts Consecrated
+  Fanged Beast's extra play, and which shields and damage reductions Rockbreaker Ax and
+  Windcutter count.
 
 ### GCG AI trees and timing
 
@@ -5279,3 +5293,48 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] The next pack carries official 3.4's 77 target rows as
   `Server/ActivityGachaTarget.json` (`targetId`, `id`, `type`, `groupIdList`, `robotType`,
   `robotNum`, `weight`, `scale`); 7.2's activity 5080 uses the same stage and group ids.
+
+### Irodori flower answers and chess level days
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Irodori chess cards, flower arranging and master
+  levels", `irodori.rs`; 017's `IrodoriFlowerGroupRow`, `IrodoriFlowerThemeRow::group_id` and
+  `IrodoriChessLevelRow::open_day`).
+- **Missing:** `IrodoriFlowerGroupExcelConfigData.flowerList` (each slot's `slotIdentifier` and
+  `configId`: the arrangement that satisfies a flower theme), `IrodoriFlowerThemeExcelConfigData`'s
+  group id and `IrodoriChessLevelExcelConfigData.openDays`. Without the slot list no arrangement
+  satisfies a theme through the edit request (the GM finish still does). A theme without a group
+  id takes its own id and a level without `openDays` its level id, as every official 3.4 row has
+  them. Official 3.4's four group rows hold eight slots each (`FrontScene`, `BehindScene` and
+  `VitalFlower1` to `VitalFlower6`); the next pack should carry them.
+- **Why server-side:** the 7.2 client's rows drop these columns; only the server compares an
+  arrangement with its group and gates a chess level by day.
+- **Packets:** `ActivityInfoNotify` (down, mapped) or `GetActivityInfoRsp` for an open Irodori:
+  `irodori_info.chess_data.level_data_list[].open_time` per level. The flower answer never
+  leaves the server; `IrodoriEditFlowerCombinationRsp` (down, unmapped) only says whether an
+  arrangement satisfied its theme.
+- **Derivation:** each level's `open_time` against the schedule's day starts and the chess open
+  cond's day gives `openDays`; one recording covers every level. The slot answers can only be
+  confirmed one arrangement at a time from `is_can_take_reward`.
+- **Recoverable:** full from official 3.4's rows for all three; a later version's changes to
+  the flower answers are guess only.
+- **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.
+
+### Spice stage opens
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 1"; `open-shen-feature-activity`
+  `spice.rs`).
+- **Missing:** the server conds of spice activity 5125 (cond group 512501): which cond opens each
+  `ActivitySpiceStageDataExcelConfigData` stage through `NEW_ACTIVITY_ACTION_OPEN_SPICE_STAGE`, and
+  what it waits on (a day, a quest). Without them the stand-in opens a stage on the row's
+  `openDayIndex`, which ignores any quest gate.
+- **Why server-side:** official opens a stage only from that cond exec (`SpiceActivity::execAction`
+  in hk4e-sources); the conds' `meetExec` lives in the server cond table, which 7.2 strips. Official
+  3.4 carries them for the earlier run, 5066 (5066003 to 5066009: day N and quest 7166302 finished).
+- **Packets:** `ActivityInfoNotify` and `GetActivityInfoRsp` (down) for activity 5125:
+  `spice_info.spice_stage_data_list` (`stage_id`, `is_open`), each time it changes, with the
+  login's day index and the player's finished quests around the change.
+- **Derivation:** the first info listing a stage open gives its cond: `DAYS_GREAT_EQUAL` the day
+  index, plus `QUEST_FINISH` of a quest finished just before when the day alone came earlier; one
+  cond row per stage with an `OPEN_SPICE_STAGE` exec naming it.
+- **Recoverable:** full for the day; the quest gate only when a quest finish precedes the open.
+- **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-1` (FEA-285).

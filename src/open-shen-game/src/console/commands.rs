@@ -483,6 +483,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(hide_and_seek),
     });
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    specs.push(CommandSpec {
+        name: "vintage",
+        aliases: &[],
+        usage: crate::seam::vintage::VINTAGE_USAGE,
+        summary: "decorate a Vintage market booth or start a hunting stage, as the requests would",
+        node: Some("command.vintage"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(crate::seam::vintage::console),
+    });
     specs
 }
 

@@ -661,6 +661,7 @@ fn apply(
         AppliedVirtual::GcgExp
         | AppliedVirtual::TreasureMapToken
         | AppliedVirtual::ChessExp
+        | AppliedVirtual::ChessCoin
         | AppliedVirtual::SlabToken
         | AppliedVirtual::FleurFairToken
         | AppliedVirtual::CityReputationExp(_) => {

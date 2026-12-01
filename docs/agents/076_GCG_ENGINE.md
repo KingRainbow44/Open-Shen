@@ -3740,3 +3740,51 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: a PvE intention row follows the
   character of its starting slot after a swap moves it ("PvE intentions (stage 5)"), and a
   discover refresh drops the old offer's cards. Tests seen failing first.
+- [11-30-2026] GCG-81 slice 1 on `feat/gcg-engine-card-authoring`: 82 of the 637 deck-buildable
+  cards named unwritten skills. Authored from their 7.2 text with the existing vocabulary (no new
+  effect kind): Cryo Hypostasis, Abyss Herald: Wicked Torrents, Hydro Hypostasis, Fatui Electro
+  Cicin Mage, Dvalin and Golden Wolflord, the talents Sternfrost Prism, Surging Undercurrent,
+  Electro Cicin's Gleam, Rending Vortex and Beastly Corrosion, and the 17 cards they create (51
+  scripts, pack content listed for the next pack; one test per kit in `pack_cards.rs`, seen failing
+  first). 71 deck-buildable cards remain. Agent picks: Overwhelming Ice's pierce rides on Icespike
+  Shot (its declared values hold it); Sheer Cold and Blazing Heat each remove the other as they
+  enter; Golden Corrosion takes no usage when it pierces; Electro Cicin's Gleam runs the Cicin's
+  own End Phase hit. Left for a later slice: Treacherous Torrent (healing the lowest HP Monster
+  has no target) and Abyss Lector: Violet Lightning (its Burst reads the target's energy, which no
+  condition does). In-game checks under GCG-81, not run.
+- [11-30-2026] GCG-81 slice 2 on `feat/gcg-engine-card-authoring-2`: 25 more deck-buildable cards
+  authored from their 7.2 text: Consecrated Scorpion, Flying Serpent, Fanged Beast and Horned
+  Crocodile with Bonecruncher's Energy Block, Thunder Manifestation, Black Serpent Knight:
+  Rockbreaker Ax, Black Serpent Knight: Windcutter, La Signora (and her Crimson Witch of Embers
+  form), Raiden Shogun, Wanderer, Abyss Lector: Violet Lightning and Millennial Pearl Seahorse,
+  their talents, and Treacherous Torrent (96 scripts, pack content listed for the next pack; one
+  test per kit in `pack_cards.rs`, seen failing first). Two engine additions: the `CharacterEnergy`
+  condition (Wild Thunderburst reads its target's energy) and `Heal`'s `tag` and `lowest` (the
+  tagged living character with the least HP). 46 deck-buildable cards remain. Agent picks:
+  - The Energy Block's one-a-round limit is its official cooldown combat status (124053), which
+    counts the round's plays; with a living Consecrated Fanged Beast a second play is allowed.
+  - Of a kit's two same-named passives, the hidden one holds the rule and the other is written
+    empty (`Char_Skill_26044`, `Char_Skill_27056`, `Char_Skill_24037`); Pain for Pain's third
+    and fourth scripts are empty, and Chain Lightning Cascade drains its point as it leaves play,
+    so its third script (card 124065) is not needed.
+  - Rockbreaker Ax's "shield or damage reduction" is a `GCG_TAG_SHEILD` or `GCG_TAG_SUB_HURT`
+    status on an opposing character or a shield combat status; a damage-reduction combat status
+    without shield points is missed, as no condition reads combat statuses by tag. "After your
+    character uses a Skill" is any of the owner's characters.
+  - Lightning Rod keeps its usage on the hit it raises and leaves on that hit's `TakeDamage`;
+    Grieving Echo checks the rod on the same hit's `DealDamage`, which runs first.
+  - Windcutter's Vanguard Momentum draws when any opposing combat status, or an opposing status
+    tagged as a shield or damage reduction, leaves play.
+- [11-30-2026] GCG-81 slices 1 and 2 review fixes on `feat/gcg-engine-card-authoring-2`: Surging
+  Undercurrent curses on the Herald's defeat as its talent leaves play (the `CharacterDefeated`
+  trigger was never heard once the talent was stripped); Grieving Echo draws on a hit's
+  `DealDamage`, so the rod leaving on `TakeDamage` no longer depends on which side is current; Gales
+  of Reverie marks a Windfavored Charged Attack in `BeforeSkill`, so the last usage still gives
+  Descent; Swirling School of Fish's Pearl usage is a `per_round` trigger, so a round's first use
+  without a Pearl no longer spends it; Vanguard Momentum also names rule 3's Swirl reactions (127 to
+  130). Treacherous Torrent keeps the literal "lowest HP", an unhurt monster included. Pain for Pain
+  is unchanged: every dealt hit fires `TakeDamage`, a fully shielded one included, so its token
+  never stays half-armed. Defeat-path, shield, Crimson Witch, round-limit and tie tests added; the
+  ones pinning a fix seen failing first. Left open: a replaced Surging Undercurrent or Chain
+  Lightning Cascade still fires its leaving-play effect, as no condition tells a defeat from a
+  replacement. In-game: five new GCG-81 checks, not run.

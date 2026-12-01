@@ -675,7 +675,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 `NEW_AFFIX` 4, `ENTER_AIRFLOW` 1, `CHANGE_INPUT_DEVICE_TYPE` 1, `PAIMON_ANGRY_VOICE_EASTER_EGG` 1,
 `WIND_CRYSTAL` 1, `TAKE_PHOTO` 1, `FISHING_KEEP_BONUS` 1, `GCG_SHARE_DECK` 1, `ELEMENT_VIEW` 0.
 
-#### 3.4 activity triggers (95 official events, 1,415 rows, M8+, 062 calls `report_with`)
+#### 3.4 activity triggers (96 official events, 1,427 rows, M8+, 062 calls `report_with`)
 
 `ExhibitionAccumulableValueEvent` (`EXHIBITION_ACCUMULABLE_VALUE` 119);
 `FleurFairMusicGameSettleEvent` (`FLEUR_FAIR_MUSIC_GAME_REACH_SCORE` 79); `SumoGallerySettleEvent`
@@ -724,6 +724,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 `LanV3ShadowFinishLevelEvent` (`LAN_V3_SHADOW_FINISH_LEVEL` 13); `GalleryTriathlonScoreEvent`
 (`GALLERY_TRIATHLON_REACH_SCORE` 12); `GallerySalvageSettleEvent` (`GALLERY_SALVAGE_REACH_SCORE`
 12); `FinishRogueDiaryStageRoundEvent` (`FINISH_ROGUE_DIARY_STAGE_ROUND` 12);
+`GravenInnocencePhotoFinishEvent` (`GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` 12);
 `FungusFighterCaptureFungusEvent` (`FUNGUS_FIGHTER_CAPTURE_FUNGUS` 11); `TakeGeneralRewardEvent`
 (`TAKE_GENERAL_REWARD` 10); `CrucibleSubmitBall` (`CRUCIBLE_SUBMIT_BALL` 10);
 `DeliverItemToSalesmanEvent` (`DELIVER_ITEM_TO_SALESMAN` 9); `ChessDungeonSettleEvent`
@@ -774,15 +775,15 @@ Three of these are raised by core code, not an activity, and are built with thei
 `IRODORI_FINISH_FLOWER_THEME` and `IRODORI_FINISH_POETRY_THEME` are leaves 062 reports (Progress,
 11-26 16:25 and 11-30).
 
-#### 3.4 triggers with no event found (297 rows, M8+, the owning activity reports them)
+#### 3.4 triggers with no event found (285 rows, M8+, the owning activity reports them)
 
 The official class exists but its event is raised inside the activity code; the activity's plan
 names the entry point when it transcribes the class.
 
 `PHOTO_FINISH_POS_ID` 97, `DUNGEON_MIST_TRIAL_STAT` 28, `CHAR_AMUSEMENT_FINISH_STAGE_ID` 19,
 `LANV2_FIREWORKS_CHALLENGE_REACH_SCORE` 18, `LAN_V3_RACE_REACH_SCORE` 13,
-`GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` 12, `FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` 10,
-`FINISH_LANV2_PROJECTION_LEVEL` 9, `FINISH_FIND_HILICHURL_LEVEL` 8,
+`FINISH_DUNGEON_WITH_MIST_TRIAL_STAT` 10, `FINISH_LANV2_PROJECTION_LEVEL` 9,
+`FINISH_FIND_HILICHURL_LEVEL` 8,
 `ROCK_BOARD_EXPLORE_FINISH_STAGE_ID` 7, `GEAR_FINISH_LEVEL_ID` 6, `WINTER_CAMP_SNOWMAN_COMPLEIET` 5,
 `GRAVEN_INNOCENCE_CARVE_COMPLETE_NUM` 5, `MECHANICUS_BATTLE_END_CARD_TARGET_MORE_THAN` 4,
 `MECHANICUS_BATTLE_END_GEAR_KILL_MORE_THAN` 4, `CHESS_REACH_LEVEL` 4, `HUNTING_FINISH_NUM` 4,
@@ -2872,3 +2873,10 @@ achievements) under the feature each proves:
   stage left, the others adding the event's count). `GACHA_GIVE_ROBOT_NUM` waits on the gifts.
   Test `the_gacha_kinds_are_leaves_the_gacha_activity_reports` seen failing on the missing
   entries first. Not run.
+- [11-30-2026] FEA-285 on `feat/feature-activity-stub-kinds-1`: `SPICE_MAKE_FORMULA_TIMES` and
+  `SPICE_MAKE_FORMULA_SUCCESSFUL_TIMES` (062's spice makes, one step when `param[0]` is the
+  stage) and `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` (062's Graven Innocence photos, one step when
+  `param[0]`'s id list holds the object, official `GravenInnocencePhotoFinishWatcher`) are
+  leaves; the photo kind moves from "no event found" to the activity triggers. Tests
+  `the_spice_make_kinds_are_leaves_the_spice_reports` and
+  `the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report`. Not run.
