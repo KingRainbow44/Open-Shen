@@ -4,8 +4,9 @@ use open_shen_feature_widget::capture;
 use open_shen_feature_widget::config::{CdGroupId, ConsumeMode, SlotTag, WidgetConfig};
 use open_shen_feature_widget::cooldown::{self, UseOutcome};
 use open_shen_feature_widget::kind::{self, WidgetKind};
-use open_shen_resources::{Area, FireworksLaunchParam, ResourcePack, ResourcesConfig};
-use open_shen_types::{GadgetId, ItemId, MonsterId};
+use open_shen_feature_widget::miracle_ring::RingRules;
+use open_shen_resources::{Area, FireworksLaunchParam, MiracleTag, ResourcePack, ResourcesConfig};
+use open_shen_types::{DropId, GadgetId, ItemId, MonsterId};
 
 fn real_pack() -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -158,4 +159,34 @@ fn the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit() {
     assert_eq!(row.material, ItemId(220059));
     let reach = (row.hit_radius, row.hit_radius_tolerance, row.hit_num_limit);
     assert_eq!(reach, (8.0, 0.5, 20));
+}
+
+#[test]
+fn the_7_2_miracle_ring_reads_its_row_values_and_drops() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Widget, Area::Item]).unwrap();
+
+    let rules = RingRules::of(&data).unwrap();
+
+    assert_eq!(rules.material, ItemId(220021));
+    assert_eq!(rules.gadget, GadgetId(70500020));
+    assert_eq!(rules.use_cd, Duration::from_secs(5));
+    assert_eq!(rules.combat_reach_m, 40.0);
+    assert_eq!(
+        (rules.reward_cd_s, rules.deliver_value, rules.drop_count),
+        (597_600, 150, 5)
+    );
+    assert_eq!(rules.random_drop_prob, 0.5);
+    assert_eq!(rules.add_pack.len(), 6);
+    let item = data.item();
+    assert_eq!(
+        (item.miracle_rings.len(), item.miracle_ring_drops.len()),
+        (349, 6)
+    );
+    let scoin = item.miracle_ring_drops.get(MiracleTag::Scoin).unwrap();
+    assert_eq!(scoin.drop_id(), Some(DropId(21200100)));
 }
