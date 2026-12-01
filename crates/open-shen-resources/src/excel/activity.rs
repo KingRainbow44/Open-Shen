@@ -270,6 +270,8 @@ new_activity_enum! {
         TeamChain = 3403 => "NEW_ACTIVITY_TEAM_CHAIN",
         GcgFestival = 3404 => "NEW_ACTIVITY_GCG_FESTIVAL",
         GcgPve = 3705 => "NEW_ACTIVITY_GCG_PVE",
+        GcgPveInfinite = 3803 => "NEW_ACTIVITY_GCG_PVE_INFINITE",
+        GcgPvePuzzle = 4003 => "NEW_ACTIVITY_GCG_PVE_PUZZLE",
         LeyLineChallenge = 5701 => "NEW_ACTIVITY_LEY_LINE_CHALLENGE",
     }
 }
