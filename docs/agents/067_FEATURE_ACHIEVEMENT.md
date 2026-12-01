@@ -725,3 +725,10 @@ each proves:
   QST-244 unticked, since the kill query, the fish path and the capture path behind them changed;
   QST-190 names field 3 carrying captures for a capture count animal; the stale seam and crate
   index entries now name the three catch inputs and the capture counts.
+- [12-01-2026] (13:52:08) QST-293 on `feat/world-scene-map-tips-seen-monster`: `AnimalSeen` now
+  has its producer. The seen event is not 049's: official raises `SeeAnimalEvent` from the
+  client's `SeeMonsterReq` in `PlayerSceneComp::addSeenMonster`, on a monster's first sighting
+  only, so player-core's `scene_progress` (057) emits `PlayerEventKind::MonsterSeen` and
+  `codex::record::on_player_event` records `AnimalSeen` from it; the entry still unlocks only when
+  it is `isSeenActive`. Test: `a_see_monster_request_unlocks_a_seen_active_animal_once`, through
+  the registry's `SeeMonsterReq` handler, seen failing before the event arm existed.

@@ -374,7 +374,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
 - [ ] **ACC 1.34** Elemental resonance and team counters (2 tests): ACC-190, ACC-191
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
-- [ ] **ACC 1.36** Map pins and map areas (7 tests): ACC-197, ACC-290, ACC-293
+- [ ] **ACC 1.36** Map pins and map areas (8 tests): ACC-197, ACC-290, ACC-293, ACC-295
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-203, ACC-204, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
@@ -483,7 +483,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
-- [ ] **QST 9.27** The Archive (codex) (4 tests): QST-190, QST-194, QST-268
+- [ ] **QST 9.27** The Archive (codex) (6 tests): QST-190, QST-194, QST-268, QST-293
 - [ ] **FEA 10.1** Wishes (3 tests): FEA-14, FEA-17, FEA-19
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
 - [ ] **FEA 10.4** Top-up and recharge (3 tests): FEA-64, FEA-294, FEA-295

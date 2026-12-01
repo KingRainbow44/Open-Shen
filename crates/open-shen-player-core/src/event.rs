@@ -1,8 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    AvatarId, DungeonId, ElementType, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid,
-    UnixMillis,
+    AvatarId, DungeonId, ElementType, Guid, ItemCount, ItemId, MonsterId, PointId, SceneId,
+    SkillId, Uid, UnixMillis,
 };
 use tracing::error;
 
@@ -203,6 +203,10 @@ pub enum PlayerEventKind {
     },
     /// Official `BossChestTakeEvent`, once per open-world boss chest take.
     BossChestTaken,
+    /// Official `SeeAnimalEvent`, on a monster's first sighting only.
+    MonsterSeen {
+        monster_id: MonsterId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

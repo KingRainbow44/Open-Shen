@@ -253,6 +253,9 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
             }
         }
         &PlayerEventKind::ItemUsed { item, .. } => read_books(world, event.player, item),
+        &PlayerEventKind::MonsterSeen { monster_id } => {
+            record(world, event.player, CodexInput::AnimalSeen { monster_id });
+        }
         _ => {}
     }
 }
@@ -327,11 +330,14 @@ mod tests {
     use open_shen_player_quest::state::ParentQuestState;
     use open_shen_player_watcher::push_tips::{self, PushTipsState};
     use open_shen_player_watcher::{WatcherId, WatcherKind};
+    use open_shen_proto::Command;
     use open_shen_proto::game::{
-        CodexDataUpdateNotify, CodexType as ProtoCodexType, CodexTypeData, ViewCodexReq,
+        CodexDataUpdateNotify, CodexType as ProtoCodexType, CodexTypeData, SeeMonsterReq,
+        SeeMonsterRsp, ViewCodexReq,
     };
     use open_shen_protobuf::Message;
     use open_shen_resources::{AnimalCodexCountType, TriggerConfig, TypeName, WatcherTriggerType};
+    use open_shen_types::MonsterId;
 
     use super::*;
     use crate::codex::handlers::on_view;
@@ -417,6 +423,30 @@ mod tests {
         let sent = updates(&mut harness);
         assert_eq!(sent, [(ProtoCodexType::ANIMAL, 28_010_101, 0)]);
         assert!(codex(&harness).is_unlocked(CodexType::Animal, 28_010_101));
+    }
+
+    #[test]
+    fn a_see_monster_request_unlocks_a_seen_active_animal_once() {
+        let mut harness = Harness::new();
+        let see = |monster_id: MonsterId| SeeMonsterReq {
+            monster_id: monster_id.0,
+            ..SeeMonsterReq::default()
+        };
+        let registry = harness.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(SeeMonsterReq::KIND) else {
+            panic!("no SeeMonsterReq handler");
+        };
+        let ctx = harness.ctx();
+
+        for monster_id in [BIRD, BIRD, FISH] {
+            let rsp = harness.run(|world, _| handler(world, &ctx, see(monster_id).into()));
+            assert_eq!(SeeMonsterRsp::try_from(rsp).unwrap().retcode, 0);
+        }
+
+        assert!(codex(&harness).is_unlocked(CodexType::Animal, BIRD_CODEX));
+        assert!(!codex(&harness).is_unlocked(CodexType::Animal, FISH_CODEX));
+        let sent = updates(&mut harness);
+        assert_eq!(sent, [(ProtoCodexType::ANIMAL, BIRD_CODEX, 0)]);
     }
 
     #[test]

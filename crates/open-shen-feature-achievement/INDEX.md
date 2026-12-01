@@ -33,7 +33,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill,
   fish catch and capture counts, weapon max promote, the spawn backfill (finished quests, held materials), official
   data fix 208001 run once per codex on spawn (`fix_data`: a viewed tutorial whose tip is unpaid goes
-  back to unviewed) and the item, weapon, quest and push tip hooks; book reads from `ItemUsed`
+  back to unviewed) and the item, weapon, quest, push tip and seen monster (`MonsterSeen`) hooks; book reads from `ItemUsed`
   (the claimed `ITEM_USE_UNLOCK_CODEX`), artifact entries once `ItemHistory` completes the set;
   a new animal entry reports `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX` with its count type code.
 - `src/codex/state.rs`: `Codex` and `TypeData`: unlocked and viewed ids per type, kill and

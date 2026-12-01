@@ -5425,6 +5425,23 @@ fn the_real_pack_deletes_map_marks_on_scenes_4_7_and_9() {
 }
 
 #[test]
+fn the_real_pack_s_element_trials_all_enter_at_scene_3_point_22() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Dungeon]).unwrap();
+
+    let trials = &resources.dungeon().element_trials;
+    let entrances = &resources.scene().dungeon_entrances;
+    let ids: Vec<u32> = trials.iter().map(|row| row.dungeon_id.0).collect();
+    assert_eq!(ids, (4022..=4029).collect::<Vec<_>>());
+    for row in trials.iter() {
+        assert_eq!(entrances.get(&row.dungeon_id), Some(&PointId(22)));
+    }
+}
+
+#[test]
 fn the_real_pack_places_every_map_layer_in_one_world_scene() {
     let Some(config) = real_pack() else {
         return;

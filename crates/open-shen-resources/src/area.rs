@@ -1,8 +1,8 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use open_shen_types::{
-    ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId, SceneType,
-    WeaponType,
+    DungeonId, ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId,
+    SceneType, WeaponType,
 };
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
@@ -11,7 +11,9 @@ use crate::binout::ability_group::AbilityGroupTable;
 use crate::binout::gadget::GadgetConfigs;
 use crate::binout::scene_npc_born::NpcBornGroups;
 use crate::binout::scene_of_file;
-use crate::binout::scene_point::{FishpondPoint, ScenePointFile, ScenePointKind, ScenePoints};
+use crate::binout::scene_point::{
+    FishpondPoint, ScenePointFile, ScenePointKind, ScenePoints, dungeon_entrances,
+};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
@@ -38,8 +40,8 @@ use crate::excel::craft::{
     ForgeUpdateRow, ReliquaryDecomposeRow,
 };
 use crate::excel::dungeon::{
-    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRosterRow,
-    DungeonRow, DungeonSerialRow, check_prev_dungeons,
+    DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryRow,
+    DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow, check_prev_dungeons,
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
@@ -353,6 +355,8 @@ const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.js
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
 const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json";
+const DUNGEON_ELEMENT_CHALLENGE_EXCEL: &str =
+    "ExcelBinOutput/DungeonElementChallengeExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const MP_PLAY_GROUP_EXCEL: &str = "ExcelBinOutput/MpPlayGroupExcelConfigData.json";
@@ -609,6 +613,8 @@ pub struct DungeonTables {
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
     pub rosters: Table<DungeonRosterRow>,
+    /// Optional: a pack without it lists no element trial on the map.
+    pub element_trials: Table<DungeonElementChallengeRow>,
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
@@ -790,6 +796,8 @@ pub struct ExplorationTables {
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
+    /// `dungeon_entrances` of `points`.
+    pub dungeon_entrances: BTreeMap<DungeonId, PointId>,
     /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
     pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
@@ -1849,6 +1857,7 @@ impl DungeonTables {
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             serials: load.read_table(DUNGEON_SERIAL_EXCEL),
             rosters: load.read_table(DUNGEON_ROSTER_EXCEL),
+            element_trials: load.optional_table(DUNGEON_ELEMENT_CHALLENGE_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             mp_play_groups: load.optional_table(MP_PLAY_GROUP_EXCEL),
@@ -1899,6 +1908,7 @@ impl DungeonTables {
             self.passes.len(),
             self.serials.len(),
             self.rosters.len(),
+            self.element_trials.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
             self.mp_play_groups.len(),
@@ -2004,6 +2014,7 @@ impl SceneTables {
             });
         load.finish(Self {
             scenes,
+            dungeon_entrances: dungeon_entrances(&points),
             points,
             fishpond_points,
             world_areas,
