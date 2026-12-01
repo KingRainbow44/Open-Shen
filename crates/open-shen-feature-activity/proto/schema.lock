@@ -269,6 +269,24 @@ message OpActivityRecordBin
   field 2 use_bonus_count uint32 implicit
   field 3 last_refresh_ms uint64 implicit
   field 4 bonus_drops uint32 implicit
+message RogueDiaryDetailBin
+  field 1 stages RogueDiaryStageBin repeated
+  field 2 is_content_closed bool implicit
+  field 3 progress RogueDiaryProgressBin implicit
+message RogueDiaryProgressBin
+  field 1 stage_id uint32 implicit
+  field 2 difficulty uint32 implicit
+  field 3 dungeon_id uint32 implicit
+  field 4 cur_round uint32 implicit
+  field 5 is_have_enter_dungeon bool implicit
+  field 6 optional_cards uint32 repeated
+message RogueDiaryStageBin
+  field 1 stage_id uint32 implicit
+  field 2 is_have_try bool implicit
+  field 3 difficulty uint32 implicit
+  field 4 is_finish bool implicit
+  field 5 round uint32 implicit
+  field 6 finish_time uint32 implicit
 message RoguelikeDetailBin
   field 1 open_stages uint32 repeated
   field 2 runes uint32 repeated

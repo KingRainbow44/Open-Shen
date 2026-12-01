@@ -564,6 +564,36 @@ message RoguelikeStageBin {
   uint32 dungeon_id = 16;
 }
 
+// `ActivityRecordBin.detail` of a rogue diary: official `RogueDiaryScheduleBin`'s part.
+message RogueDiaryDetailBin {
+  // Official `stage_map_`, the opened stages by ascending id.
+  repeated RogueDiaryStageBin stages = 1;
+  // Official `is_content_closed_`, set by its own close exec; the record's common flag stays off.
+  bool is_content_closed = 2;
+  // Official `RogueDiaryProgressBin`'s part; absent without a progress.
+  RogueDiaryProgressBin progress = 3;
+}
+
+// Official `RogueDiaryStageData`: whether it was tried and its best record.
+message RogueDiaryStageBin {
+  uint32 stage_id = 1;
+  bool is_have_try = 2;
+  uint32 difficulty = 3;
+  bool is_finish = 4;
+  uint32 round = 5;
+  uint32 finish_time = 6;
+}
+
+message RogueDiaryProgressBin {
+  uint32 stage_id = 1;
+  // 1 normal, 2 hard, 3 insane.
+  uint32 difficulty = 2;
+  uint32 dungeon_id = 3;
+  uint32 cur_round = 4;
+  bool is_have_enter_dungeon = 5;
+  repeated uint32 optional_cards = 6;
+}
+
 message RoguelikeRuneCountBin {
   uint32 rune_id = 1;
   uint32 left_count = 2;

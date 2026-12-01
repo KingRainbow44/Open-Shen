@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::dungeon_context::opening_of_type;
+use open_shen_feature_activity::rogue_diary::progress_stage;
 use open_shen_feature_activity::roguelike_run::EnterRoguelikeNextLevel;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_resources::NewActivityType;
@@ -101,10 +102,13 @@ fn diary_round_and_room(cx: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptErr
     Err(diary_not_running())
 }
 
-/// Official reads the stage without a running check; a runtime never started holds 0.
+/// Official reads the stage without a running check: the progress's, else 0.
 fn diary_stage(cx: &mut ScriptCx, (): ()) -> Result<OrZero, ScriptError> {
     opening_diary(cx)?;
-    Ok(OrZero(0))
+    let uid = cx.frame.owner_uid;
+    let owner = cx.world.resource::<PlayerIndex>().get(uid);
+    let owner = owner.ok_or(ScriptError::NoPlayer(uid))?;
+    Ok(OrZero(i64::from(progress_stage(cx.world, owner))))
 }
 
 fn finish_diary_room(cx: &mut ScriptCx, _is_fail: bool) -> Result<i64, ScriptError> {
@@ -164,7 +168,7 @@ fn no_rogue_runtime() -> ScriptError {
 }
 
 fn diary_not_running() -> ScriptError {
-    refused("no rogue diary play runs: 7.2 has no command to start one")
+    refused("no rogue diary play runs: its dungeon entry is not built")
 }
 
 fn refused(message: &str) -> ScriptError {

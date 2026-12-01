@@ -22,10 +22,10 @@ use open_shen_proto::game::{
     SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
     SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, SelectEffigyChallengeConditionReq,
     SelectEffigyChallengeConditionRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, StartRogueDiaryPlayReq,
-    StartRogueDiaryPlayRsp, SumoSwitchTeamReq, SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq,
-    TakeEffigyFirstPassRewardRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
-    UpdateSalvageBundleMarkReq, UpdateSalvageBundleMarkRsp,
+    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
+    SumoSwitchTeamRsp, TakeEffigyFirstPassRewardReq, TakeEffigyFirstPassRewardRsp,
+    TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp, UpdateSalvageBundleMarkReq,
+    UpdateSalvageBundleMarkRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -81,7 +81,6 @@ activity_stubs! {
     StartArenaChallengeLevelReq => StartArenaChallengeLevelRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     StartBuoyantCombatGalleryReq => StartBuoyantCombatGalleryRsp,
-    StartRogueDiaryPlayReq => StartRogueDiaryPlayRsp,
     SumoSwitchTeamReq => SumoSwitchTeamRsp,
     TakeEffigyFirstPassRewardReq => TakeEffigyFirstPassRewardRsp,
     // The game seam answers it only with world-dungeon; this covers the builds without.
@@ -105,7 +104,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last nineteen are the game seam's: dungeon starts, plays, the arena, rewards, a photo.
-    const HANDLED: [&str; 54] = [
+    const HANDLED: [&str; 55] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -134,6 +133,7 @@ mod tests {
         "LeyLineChallengeSetReliquaryReq",
         "SalesmanTakeRewardReq",
         "SpiceActivityFinishMakeSpiceReq",
+        "StartRogueDiaryPlayReq",
         "UpgradeRoguelikeShikigamiReq",
         "VintageMarketDeliverItemReq",
         "VintageMarketFinishStorePlayReq",

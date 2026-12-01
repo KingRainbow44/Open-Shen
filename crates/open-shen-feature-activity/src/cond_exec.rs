@@ -29,6 +29,7 @@ use crate::irodori;
 use crate::kind::kind_of;
 use crate::record::{Activities, CondState};
 use crate::region_search;
+use crate::rogue_diary;
 use crate::roguelike;
 use crate::sale::{self, SaleChange};
 use crate::score;
@@ -86,6 +87,8 @@ pub(crate) enum CondAction {
     OpenElectroherculesStage(u32),
     /// A `RogueStageExcelConfigData` id.
     OpenRoguelikeStage(u32),
+    /// A `RogueDiaryStageExcelConfigData` id.
+    OpenRogueDiaryStage(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     FleurFair(FleurFairExec),
@@ -177,7 +180,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent
         | Action::OpenIrodoriChessStage
-        | Action::CloseRoguelikeDungeonContent => CondAction::Kind(action),
+        | Action::CloseRoguelikeDungeonContent
+        | Action::CloseRogueDiaryContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
@@ -211,6 +215,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
             CondAction::OpenElectroherculesStage(nth(params, 0)?)
         }
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
+        Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
         Action::CommonCloseContent
         | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
@@ -445,6 +450,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::OpenRoguelikeStage(stage) => {
             roguelike::open_stage(world, player, activity, stage)
+        }
+        CondAction::OpenRogueDiaryStage(stage) => {
+            rogue_diary::open_stage(world, player, activity, stage)
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::FleurFair(exec) => fleur_fair::run_exec(world, player, activity, exec),
@@ -745,6 +753,14 @@ mod tests {
             (
                 exec(Action::CloseRoguelikeDungeonContent, &[]),
                 CondAction::Kind(Action::CloseRoguelikeDungeonContent),
+            ),
+            (
+                exec(Action::OpenRogueDiaryStage, &["3"]),
+                CondAction::OpenRogueDiaryStage(3),
+            ),
+            (
+                exec(Action::CloseRogueDiaryContent, &[]),
+                CondAction::Kind(Action::CloseRogueDiaryContent),
             ),
             (
                 exec(Action::CommonCloseContent, &[]),
