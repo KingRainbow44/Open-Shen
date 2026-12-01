@@ -943,6 +943,20 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
   `SELECT_OPTION { param1: config_id, param2: option, uid }` and emit `WorktopSelected`. The
   response comes after the triggers' notifies (`on_request`).
 
+### Projectors (`projector.rs`)
+
+`ProjectorOptionReq` (official 3.4 `onProjectorOptionReq`) answers `ProjectorOptionRsp`
+echoing `op_type` and `entity_id` whatever the retcode. Order: no scene is `FAIL`; a guest is
+only logged, as official, unless `ProjectorRules::owner_only` (`[game.world]
+strict_projector_owner`, off by default, stricter than official) refuses with
+`MP_NOT_IN_MY_WORLD`; no entity of the id in the player's scene is `ENTITY_NOT_EXIST`; an entity
+that is not a `Projector` gadget, or one outside any group, is `FAIL`. Op 1 (create the screen)
+sets `GEAR_START` (201), op 2 (destroy it) sets `DEFAULT` (0), each through `set_state`; op 1 at
+201, op 2 off 201 and any other op are `FAIL`. Official op 1 also stores the projector's entity
+id on its group, which the group's `Screen` gadgets (type 59) later carry as
+`ScreenInfo.projector_entity_id` with their `live_id`; screen gadget info is not built, so
+neither is that store.
+
 ### Platforms (`platform.rs`)
 
 ```rust
@@ -2022,7 +2036,8 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
   `EvtDestroyGadgetNotify`. Appear and disappear notifies are 040's, carrying
   `scene_gadget_info`.
 - Handled here (`on_request` or `on_notify`): `SelectWorktopOptionReq` -> `SelectWorktopOptionRsp
-  { retcode, gadget_entity_id, option_id }`; `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify`,
+  { retcode, gadget_entity_id, option_id }`; `ProjectorOptionReq` -> `ProjectorOptionRsp
+  { retcode, op_type, entity_id }`; `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify`,
   `EvtDestroyServerGadgetNotify` (no response).
 - Vehicles (`vehicle.rs`): handled `VehicleInteractReq` (`on_notify`), sent `VehicleInteractRsp`
   (to the scene, or a refusal to the sender) and `VehicleStaminaNotify` (to the driver);
@@ -4080,3 +4095,12 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
 - [11-30-2026] WLD-352 review fix on `feat/world-play-scene-play-battles`: `GeneralReward` gains
   `player_drops`, official `qualify_info_map`'s drop per uid, which `plan` takes over `drop`. Test
   `a_players_own_drop_is_planned_over_the_shared_one`.
+- [12-01-2026] `feat/player-avatar-focus-anim-projector` (WLD-410): `ProjectorOptionReq` (1140)
+  is answered on 6901 as "Projectors" above says, with `[game.world] strict_projector_owner` for
+  the owner check official only logs. The group's projector entity id and the screen gadget's
+  `ScreenInfo` are not built. Tests seen failing on a `todo!()` stub: world-gadget
+  `create_raises_the_screen_and_destroy_lowers_it_each_only_once`,
+  `an_unknown_op_a_missing_entity_and_another_gadget_type_are_refused`,
+  `a_guest_operates_the_projector_unless_strict_projector_owner_is_on`; game
+  `a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections`. In-game check
+  under WLD-410, not run.
