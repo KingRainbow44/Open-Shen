@@ -74,7 +74,7 @@ pub(crate) fn construct(
     }
     for sequence in tables.dungeon_sequences(dungeon_id) {
         for picks in sequence.cells.iter().filter(|cell| cell.range.len() == 2) {
-            let group: Vec<u32> = sequence
+            let group: BTreeSet<u32> = sequence
                 .cell_list
                 .iter()
                 .copied()
@@ -98,7 +98,7 @@ pub(crate) fn construct(
                 }
                 picked
             } else {
-                group
+                group.into_iter().collect()
             };
             for cell_id in picked {
                 left.remove(&cell_id);
@@ -1172,6 +1172,51 @@ mod tests {
         clear_cells(&mut harness);
 
         assert!(!boss_prev_cells_finished(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_room_listed_twice_in_a_sequence_is_built_once() {
+        let weight = RoguelikeDungeonWeightRow {
+            id: 1,
+            dungeon_id: DUNGEON,
+            ..RoguelikeDungeonWeightRow::default()
+        };
+        let elite = RogueDungeonCellRow {
+            id: 1,
+            dungeon_id: DUNGEON,
+            cell_id: ELITE,
+            ..RogueDungeonCellRow::default()
+        };
+        let sequence = RogueSequenceRow {
+            id: 1,
+            dungeon_id: DUNGEON,
+            sequence_id: 1,
+            cell_list: vec![ELITE, ELITE],
+            cells: vec![RogueSequenceCell {
+                cell_type: RogueCellType::Elite,
+                range: vec![2, 2],
+            }],
+        };
+        let tables = RoguelikeTables {
+            weights: Table::from_rows("weights", vec![weight]).unwrap(),
+            cells: Table::from_rows("cells", vec![elite]).unwrap(),
+            sequences: Table::from_rows("sequences", vec![sequence]).unwrap(),
+            ..RoguelikeTables::default()
+        };
+        let mut stage = RoguelikeStageBin {
+            weight_id: 1,
+            dungeon_id: DUNGEON,
+            ..RoguelikeStageBin::default()
+        };
+
+        construct(&mut WorldRng::from_seed(7), &tables, &mut stage);
+
+        let cells: Vec<(u32, u32)> = stage
+            .cells
+            .iter()
+            .map(|cell| (cell.cell_id, cell.cell_type))
+            .collect();
+        assert_eq!(cells, [(ELITE, RogueCellType::Elite.code())]);
     }
 
     #[test]
