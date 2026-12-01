@@ -144,6 +144,7 @@ fn grant(
     }
 
     let data = world.resource::<GameData>().0.clone();
+    let mut rewards = Vec::new();
     let mut items = Vec::new();
     for &id in ids {
         let row = data.activity().score_rewards.get(id).ok_or(Retcode::FAIL)?;
@@ -151,13 +152,20 @@ fn grant(
             warn!("activity score reward {id} refused, its reward does not resolve: {error}");
             Retcode::FAIL
         })?;
+        rewards.push((row.reward_id, row_items.clone()));
         items.extend(row_items);
     }
     let item_limit = reward_item_limit(&data, activity);
     let reason = ActionReason::limited(ActionReasonType::ACTIVITY_SCORE, item_limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
-    item::grant(world, player, &items, reason);
+    let mut kept = Vec::new();
+    for (reward_id, row_items) in rewards {
+        if item::check_and_record_reward(world, player, reward_id, item_limit) {
+            kept.extend(row_items);
+        }
+    }
+    item::grant(world, player, &kept, reason);
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {

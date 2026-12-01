@@ -451,21 +451,31 @@ fn grant_rewards(
     reason: ActionReasonType,
 ) -> Result<(), Retcode> {
     let pack = pack(world);
-    let mut items: Vec<ItemCount> = Vec::new();
-    for reward_id in rewards.iter().filter(|id| id.0 != 0) {
-        let lines = reward::items(&pack, *reward_id).map_err(|error| {
+    let mut lines_of = Vec::new();
+    for &reward_id in rewards.iter().filter(|id| id.0 != 0) {
+        let lines = reward::items(&pack, reward_id).map_err(|error| {
             warn!("reunion reward {}: {error}", reward_id.0);
             Retcode::NOT_FOUND_CONFIG
         })?;
-        items.extend(lines);
+        lines_of.push((reward_id, lines));
     }
+    let items: Vec<ItemCount> = lines_of
+        .iter()
+        .flat_map(|(_, lines)| lines.clone())
+        .collect();
     if items.is_empty() {
         return Ok(());
     }
 
     let reason = ActionReason::limited(reason, ItemLimitType::REUNION_REWARD);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    let mut kept = Vec::new();
+    for (reward_id, lines) in lines_of {
+        if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+            kept.extend(lines);
+        }
+    }
+    item::grant(world, player, &kept, reason);
     Ok(())
 }
 

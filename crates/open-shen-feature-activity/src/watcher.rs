@@ -159,7 +159,12 @@ fn claim(
     });
     let reason = ActionReason::limited(reason, reward_item_limit(&data, activity));
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    let items = if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+        items
+    } else {
+        Vec::new()
+    };
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {

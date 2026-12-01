@@ -301,7 +301,9 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
                 ActionReasonType::VINTAGE_STORE_NPC_EVENT,
                 ItemLimitType::ACTIVITY_VINTAGE,
             );
-            item::grant(world, player, &items, reason);
+            if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+                item::grant(world, player, &items, reason);
+            }
         }
         Err(error) => warn!("vintage npc event {event_id} paid nothing: {error}"),
     }

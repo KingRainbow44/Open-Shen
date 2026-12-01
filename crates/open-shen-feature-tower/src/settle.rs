@@ -274,7 +274,9 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
     let limit = reward::item_limit(passed.tables, passed.floor);
     let reason = ActionReason::limited(ActionReasonType::TOWER_FIRST_PASS_REWARD, limit);
     let mail = data.item().const_values.u32(OVERFLOW_MAIL).unwrap_or(0);
-    item::grant_or_send_mail(world, player, &lines, mail, reason);
+    if item::check_and_record_reward(world, player, reward_id, limit) {
+        item::grant_or_send_mail(world, player, &lines, mail, reason);
+    }
     lines
         .iter()
         .map(|line| ItemParam {

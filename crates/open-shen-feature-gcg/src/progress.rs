@@ -377,7 +377,9 @@ fn take_level_reward(
         ..GCGGrowthLevelRewardNotify::default()
     };
     world.entity_mut(player).insert(progress);
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     send(world, Recipient::Player(uid), notify);
 
     Ok(())

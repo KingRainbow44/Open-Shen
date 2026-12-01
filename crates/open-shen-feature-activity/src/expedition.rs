@@ -143,7 +143,9 @@ pub fn finish_challenge(
         ItemLimitType::ACTIVITY_EXPEDITION_REWARD,
     );
     item::check_grant(world, player, &items, reason).map_err(FinishRefusal::Grant)?;
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     // Official also sends `ExpeditionChallengeFinishedNotify`, which base gives no command.
     send_info(world, player, activity);
 

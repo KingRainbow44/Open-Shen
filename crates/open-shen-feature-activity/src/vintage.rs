@@ -86,7 +86,9 @@ pub fn finish_present(
         ItemLimitType::ACTIVITY_VINTAGE,
     );
     item::check_grant(world, player, &items, reason).map_err(PresentRefusal::Grant)?;
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
 
     insert_sorted(&mut detail.taken_presents, present_id);
     write_detail(world, player, activity, &detail);

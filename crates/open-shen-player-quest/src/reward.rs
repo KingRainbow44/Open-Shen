@@ -43,7 +43,9 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
                 quest_id: main.0,
                 ..ActionReason::new(ActionReasonType::QUEST_REWARD)
             };
-            item::grant(world, player, &items, reason);
+            if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+                item::grant(world, player, &items, reason);
+            }
         }
         Err(error) => warn!("parent {main}: {error}"),
     }

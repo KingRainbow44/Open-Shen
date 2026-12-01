@@ -15,7 +15,7 @@ use open_shen_types::{
 use super::{AvatarCore, PhotographPoseId, Wardrobe, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
-use crate::item::{ActionReason, check_grant, grant};
+use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
 use crate::team::active_avatars;
 
 /// Formal avatars only, as official `FormalAvatar` alone holds a `FetterComp`.
@@ -403,7 +403,9 @@ pub fn take_level_reward(
     if let Err(retcode) = check_grant(world, player, &items, reason) {
         return (Some(reward_id), retcode);
     }
-    grant(world, player, &items, reason);
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
     let mut fetter = world.get_mut::<AvatarFetter>(avatar).expect("read above");
     fetter.rewarded.insert(fetter_level);
     send_fetter_data(world, player, &[avatar]);

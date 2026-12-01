@@ -68,7 +68,9 @@ pub fn take_level_reward(
     crate::part_mut::<TrustRewards>(world, player)
         .taken
         .insert(level);
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     unlock::notify_comp_info(world, player);
     Ok(items)
 }

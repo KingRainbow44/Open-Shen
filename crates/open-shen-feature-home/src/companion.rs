@@ -142,7 +142,9 @@ pub fn take_reward(
     companions.pending.remove(&order);
     let finished = companions.finished_events.entry(row.avatar_id).or_default();
     finished.insert(event_id);
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     watchers::reward_taken(world, player, row.avatar_id);
     notify_events(world, player, false);
     notify_finished(world, player);

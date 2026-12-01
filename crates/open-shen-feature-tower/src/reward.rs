@@ -7,8 +7,10 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::{
     ActionReasonType, TowerGetFloorStarRewardReq, TowerGetFloorStarRewardRsp,
 };
-use open_shen_resources::formula::reward;
-use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerScheduleRow, TowerTables};
+use open_shen_resources::formula::reward::{self, RewardError};
+use open_shen_resources::{
+    ResourcePack, TowerFloorRow, TowerLevelRow, TowerScheduleRow, TowerTables,
+};
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, RewardId};
 use tracing::warn;
 
@@ -116,21 +118,10 @@ pub fn claim_star_rewards(
     if rewards.is_empty() {
         return Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD);
     }
-    let mut merged: BTreeMap<ItemId, u32> = BTreeMap::new();
-    for reward_id in rewards {
-        let lines = reward::items(&data, reward_id).map_err(|error| {
-            warn!("tower floor {} star chest: {error}", floor_id.0);
-            Retcode::NOT_FOUND_CONFIG
-        })?;
-        for line in lines {
-            let count = merged.entry(line.item).or_default();
-            *count = count.saturating_add(line.count);
-        }
-    }
-    let items: Vec<_> = merged
-        .into_iter()
-        .map(|(item, count)| ItemCount { item, count })
-        .collect();
+    let items = merged_items(&data, &rewards).map_err(|error| {
+        warn!("tower floor {} star chest: {error}", floor_id.0);
+        Retcode::NOT_FOUND_CONFIG
+    })?;
     let limit = item_limit(tables, floor_id);
     let reason = ActionReason::limited(ActionReasonType::TOWER_FLOOR_STAR_REWARD, limit);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
@@ -141,9 +132,27 @@ pub fn claim_star_rewards(
         record.star_reward_progress = progress;
     }
     handlers::notify_floor_records(world, player, &[floor_id]);
+    rewards.retain(|&reward_id| item::check_and_record_reward(world, player, reward_id, limit));
+    let items = merged_items(&data, &rewards).unwrap_or_default();
     item::grant(world, player, &items, reason);
 
     Ok(())
+}
+
+/// The rewards' items, each item summed over them.
+fn merged_items(data: &ResourcePack, rewards: &[RewardId]) -> Result<Vec<ItemCount>, RewardError> {
+    let mut merged: BTreeMap<ItemId, u32> = BTreeMap::new();
+    for &reward_id in rewards {
+        for line in reward::items(data, reward_id)? {
+            let count = merged.entry(line.item).or_default();
+            *count = count.saturating_add(line.count);
+        }
+    }
+
+    Ok(merged
+        .into_iter()
+        .map(|(item, count)| ItemCount { item, count })
+        .collect())
 }
 
 pub(crate) fn on_floor_star_reward(
