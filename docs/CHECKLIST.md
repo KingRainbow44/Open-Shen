@@ -315,7 +315,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-370 included; the kinds left wait on 073's custom dungeons, an activity score source and the 062 plays of the other battle pass kinds)
+- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 included; the kinds left wait on 073's custom dungeons, an activity score source and the 062 plays of the other battle pass kinds)
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -340,7 +340,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): ACC-149, QST-158, QST-167, QST-172, QST-175, FEA-123, FEA-124, FEA-125, FEA-131, FEA-141, FEA-142, FEA-143, FEA-144, FEA-148, FEA-151, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (48 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, QST-166, FEA-195
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (18 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-370
+- [ ] **Batch 13** Gadgets and widgets (21 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
 - [ ] **Batch 14** Shop, gacha, battle pass (6 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (33 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-167, WLD-204, WLD-321, FEA-287, FEA-176, WLD-203, WLD-364
 - [ ] **Batch 16** Other (50 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14, QST-129, PRO-60
@@ -496,7 +496,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (8 tests): FEA-167, FEA-352, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (8 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-370
+- [ ] **FEA 10.16** Gadgets (widgets) (8 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (5 tests): FEA-218, FEA-330
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317

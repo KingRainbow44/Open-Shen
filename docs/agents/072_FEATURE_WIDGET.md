@@ -713,7 +713,7 @@ pub fn split_reward(items, add_pack, room: impl Fn(ItemId) -> u32) -> Reward
 - Watchers: `PLACE_MIRACLE_RING`, `MIRACLE_RING_DELIVER_ITEM`, `MIRACLE_RING_TAKE_REWARD`, one
   each, through 061's leaf entries.
 - Tests: every pure check, the value and tag count, the roll and split, the notify and the save
-  round trip; the seam's spawn, death and destroy are in-game checks (FEA-370).
+  round trip; the seam's spawn, death and destroy are in-game checks (FEA-372).
 
 ### The game seam (`src/open-shen-game/src/seam/widget.rs`)
 
@@ -1702,7 +1702,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   order gained two world tests and the charge test an energy-before-config case. FEA-204 carries a
   `partial:` tag for what raises the energy and the widget's ability group, and its first two
   in-game checks wait on that prerequisite. Tests for the search seen failing first.
-- [12-01-2026] (17:40:00) The miracle ring (FEA-370) built on `feat/feature-activity-miracle-ring`
+- [12-01-2026] (17:40:00) The miracle ring (FEA-372) built on `feat/feature-activity-miracle-ring`
   as designed under "The miracle ring", from official 3.4's `player_miracle_ring_comp.cpp`,
   `miracle_ring_handler.cpp` and the gadget's `miracle_ring_comp.cpp`; this sprint's task builds
   what the kind table had left stub-only. 017 reads the two miracle ring excels and the row's
@@ -1710,4 +1710,4 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   `ITEM_LIMIT_MIRACLE_RING_REWARD`, the save part is `feature-widget/miracle-ring`. Not built:
   the weapon `isCanFood` check (no 7.2 row values a weapon) and the extra drop roll official makes
   only for the ground drop's params. Tests seen failing on `todo!()` stubs first. In-game checks
-  under FEA-370, not run.
+  under FEA-372, not run.

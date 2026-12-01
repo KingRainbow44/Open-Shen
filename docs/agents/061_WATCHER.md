@@ -1136,7 +1136,7 @@ achievements) under the feature each proves:
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main, each waiting on its owner: the custom
   dungeon and music game kinds (073, stubs only). Built: the miracle ring kinds (072's ring,
-  FEA-370), `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
+  FEA-372), `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
   `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
   `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
   `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
@@ -2999,6 +2999,6 @@ achievements) under the feature each proves:
   tests failed on the dropped report first. Not run.
 - [12-01-2026] (17:36:52) The miracle ring kinds get their owner on
   `feat/feature-activity-miracle-ring`: `PLACE_MIRACLE_RING`, `MIRACLE_RING_DELIVER_ITEM` and
-  `MIRACLE_RING_TAKE_REWARD` are `Leaf` entries, and 072's ring (FEA-370) reports each with one,
+  `MIRACLE_RING_TAKE_REWARD` are `Leaf` entries, and 072's ring (FEA-372) reports each with one,
   as official 3.4's watchers add 1 on every place, delivery and taken reward. Test
-  `the_miracle_ring_kinds_are_leaves_the_ring_reports`. In-game checks under FEA-370, not run.
+  `the_miracle_ring_kinds_are_leaves_the_ring_reports`. In-game checks under FEA-372, not run.
