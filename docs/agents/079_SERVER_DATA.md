@@ -5349,3 +5349,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   cond row per stage with an `OPEN_SPICE_STAGE` exec naming it.
 - **Recoverable:** full for the day; the quest gate only when a quest finish precedes the open.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-1` (FEA-285).
+
+### Bartender formula unlocks
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; resources `excel/bartender.rs`,
+  feature-activity `bartender.rs`).
+- **Missing:** `BartenderFormulaExcelConfigData`'s `isDefaultUnlock` and `unlockQuest`: the
+  formulas a bartender record starts with and the formulas a finished quest unlocks. Without
+  them a record unlocks a formula only by completing an order with it.
+- **Why server-side:** official `BartenderActivity` reads both columns from the server's config
+  (hk4e-sources); the 7.2 client's formula rows carry only the materials, affixes and texts.
+- **Packets:** `ActivityInfoNotify` and `GetActivityInfoRsp` (down) for the bartender activity:
+  `bartender_info.unlocked_formula_list` on the first login with the activity open, and again
+  after each quest finished while it is open.
+- **Derivation:** the first login's list, before any order, gives the default unlocks; a formula
+  first listed right after a quest finish, with no order completed between, gives that formula's
+  `unlockQuest`.
+- **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
+  player finishes.
+- **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
