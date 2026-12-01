@@ -55,7 +55,7 @@ fn end_time(instance: &DungeonScene) -> Option<DungeonDataNotify> {
     Some(data_notify(DungeonDataType::DUNGEON_DATA_END_TIME, end))
 }
 
-/// Official sends it even when empty; only a foggy maze counts kills, only a tower level has ids.
+/// Official sends it even when empty; only a foggy maze counts kills.
 fn dungeon_data(instance: &DungeonScene) -> DungeonDataNotify {
     let mut notify = DungeonDataNotify {
         dungeon_data_map: instance.level_config_ids.clone(),

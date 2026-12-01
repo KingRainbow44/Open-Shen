@@ -31,6 +31,8 @@ pub struct DungeonDef {
     pub settle_shows: Vec<SettleShow>,
     /// Groups spawn at the world level the instance was created at (official `isDynamicLevel`).
     pub dynamic_level: bool,
+    /// `levelConfigMap`: level config ids by weight, in id order.
+    pub level_configs: Vec<(u32, u32)>,
 }
 
 /// The special replay types `DungeonKind` keeps as `Other`.
@@ -244,6 +246,7 @@ impl DungeonDef {
                 .filter_map(|name| settle_show(name))
                 .collect(),
             dynamic_level: row.is_dynamic_level,
+            level_configs: row.level_config_map.clone().into_iter().collect(),
         })
     }
 }

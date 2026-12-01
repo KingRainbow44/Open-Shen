@@ -11,6 +11,7 @@ pub mod error;
 pub mod events;
 mod handlers;
 pub mod instance;
+pub mod level_config;
 pub mod pass;
 pub mod persistent;
 pub mod points;

@@ -261,10 +261,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   (seeded by the pack) and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, the scrambled
-  `forbid_mp_type`, `is_story` for the
+  `forbid_mp_type`, the `levelConfigMap` weights, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
   explore conditions, `DungeonEntryCond`, with their `condComb`, and the unlock `rewardDataId`),
+  `DungeonLevelEntityRow` (`DungeonLevelEntityConfigData`, a level config id's config names),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`), `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`

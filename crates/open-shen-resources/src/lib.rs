@@ -178,8 +178,8 @@ pub use excel::delivery::{
 };
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryCond,
-    DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool, DungeonRosterRow,
-    DungeonRow, DungeonSerialRow,
+    DungeonEntryRow, DungeonLevelEntityRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool,
+    DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
 pub use excel::echo_shell::{
     EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables, EchoShellType,

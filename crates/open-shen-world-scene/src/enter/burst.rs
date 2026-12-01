@@ -9,6 +9,7 @@ use crate::area::{scene_forces, world_scene_info_list};
 use crate::enter::ScenePresence;
 use crate::enter::transfer::SameScene;
 use crate::info::InfoHooks;
+use crate::level_config::notified_level_configs;
 use crate::players::{host_player, scene_player_info, world_player_info};
 use crate::scene::players_in_scene;
 use crate::tags::{active_scene_tags, current_level_tags};
@@ -75,6 +76,7 @@ fn world_rows(
             .into_iter()
             .map(|tag| tag.0)
             .collect(),
+        level_config_name_list: notified_level_configs(world, presence.scene),
         ..SceneDataNotify::default()
     };
     let mut rows: Vec<Packet> = vec![
@@ -157,6 +159,7 @@ mod tests {
     use crate::area::{SceneUnlockFacts, unlock_instance_force};
     use crate::ids::InScene;
     use crate::kind::SceneKind;
+    use crate::level_config::add_level_config;
     use crate::team::entities::team_entity;
     use crate::testing;
 
@@ -227,6 +230,25 @@ mod tests {
             })
             .collect();
         assert_eq!(tags, [vec![testing::DEFAULT_TAG.0, testing::COND_TAG.0]]);
+    }
+
+    #[test]
+    fn scene_data_lists_the_added_level_configs() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        add_level_config(&mut harness.world, scene, testing::EXTRA_LEVEL);
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let names: Vec<Vec<String>> = burst
+            .iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::SceneDataNotify(notify) => Some(notify.level_config_name_list.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, [[testing::EXTRA_LEVEL]]);
     }
 
     #[test]

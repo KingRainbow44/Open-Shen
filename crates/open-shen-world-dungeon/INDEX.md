@@ -91,6 +91,10 @@ settle and its countdown.
   the scene's `apply_input`),
   039's despawning hook cancelling a run nobody finished, and `scene_dungeon_id`, 041's
   `InfoHooks::dungeon_id` (official `getDungeonId`).
+- `src/level_config.rs`: A dungeon's level entity configs: the creation's weighted
+  `levelConfigMap` roll, official `tryAddLevelConfigBeforeNotify` (`add_level_config_set`, the id
+  kept only when its rows were added), `add_level_configs` for the effigy and slab picks, and
+  `DroppedLevelConfigs`, a refused entry's configs that the same dungeon's next `create` keeps.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker` (with
@@ -143,7 +147,7 @@ settle and its countdown.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
   team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel` and the instance the
-  monthly and floor level config ids; a retry retires the scene the player stands in for a fresh
+  monthly and floor level configs; a retry retires the scene the player stands in for a fresh
   instance, reinstated with its tags and dead groups on a refusal; a refusal, or an
   entry during a transfer, emits `TowerEnterFailed` with the level still live), `StarCond` and
   the pure `star_met`, `TowerRun`

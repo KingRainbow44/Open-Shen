@@ -41,7 +41,8 @@ use crate::excel::craft::{
 };
 use crate::excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryRow,
-    DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow, check_prev_dungeons,
+    DungeonLevelEntityRow, DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+    check_prev_dungeons,
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
@@ -355,6 +356,7 @@ const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
+const DUNGEON_LEVEL_ENTITY_EXCEL: &str = "ExcelBinOutput/DungeonLevelEntityConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
 const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json";
@@ -618,6 +620,8 @@ pub struct DungeonTables {
     pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
+    /// Official `dungeon_level_config_map`: each level config id's configs in file order.
+    pub level_entities: MultiTable<DungeonLevelEntityRow>,
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
     pub rosters: Table<DungeonRosterRow>,
@@ -1866,6 +1870,10 @@ impl DungeonTables {
             dailies: load.read_table(DAILY_DUNGEON_EXCEL),
             dungeons,
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
+            level_entities: MultiTable::from_rows(
+                DUNGEON_LEVEL_ENTITY_EXCEL,
+                load.optional_rows(DUNGEON_LEVEL_ENTITY_EXCEL),
+            ),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             serials: load.read_table(DUNGEON_SERIAL_EXCEL),
             rosters: load.read_table(DUNGEON_ROSTER_EXCEL),

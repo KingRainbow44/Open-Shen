@@ -2,11 +2,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::ResourcePack;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::ServerEntity;
-use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
-use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile};
+use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile, scene_levels};
 use crate::group::{GroupTarget, group_wanted};
 use crate::instance::Origin;
 
@@ -53,34 +51,30 @@ pub(crate) fn server_entity_wanted(
     wanted
 }
 
-/// Empty in a dungeon: official's dungeon list goes before these, and 7.2 ships none.
+/// Every scene, dungeons too: 7.2 ships no dungeon list to go before these.
 fn scene_level_wanted(world: &World, scene: Entity, data: &ResourcePack) -> Vec<Wanted> {
-    let Some(root) = world.get::<SceneRoot>(scene) else {
-        return Vec::new();
-    };
-    if root.kind == SceneKind::Dungeon {
-        return Vec::new();
+    let mut wanted = Vec::new();
+    for level in scene_levels(world, data, scene) {
+        wanted.extend(entries_wanted(&level.abilities, Origin::Default));
     }
-
-    data.scene()
-        .scenes
-        .get(root.id)
-        .and_then(|row| data.ability().level_entities.get(&row.level_entity_config))
-        .map_or_else(Vec::new, |level| {
-            entries_wanted(&level.abilities, Origin::Default)
-        })
+    wanted
 }
 
 /// Official `getAllDynamicConfigAbilities`: its scene's level `teamAbilities`, dungeons included.
 fn team_level_wanted(world: &World, team: Entity, data: &ResourcePack) -> Vec<Wanted> {
-    let level = world
-        .get::<InScene>(team)
-        .and_then(|in_scene| world.get::<SceneRoot>(in_scene.scene))
-        .and_then(|root| data.scene().scenes.get(root.id))
-        .and_then(|row| data.ability().level_entities.get(&row.level_entity_config));
-    level.map_or_else(Vec::new, |level| {
-        entries_wanted(&level.team_abilities, Origin::Default)
-    })
+    let Some(in_scene) = world.get::<InScene>(team) else {
+        return Vec::new();
+    };
+    let mut wanted = Vec::new();
+    for level in scene_levels(world, data, in_scene.scene) {
+        wanted.extend(entries_wanted(&level.team_abilities, Origin::Default));
+    }
+    wanted
+}
+
+/// `InfoHooks::level_configs_changed`: the scene's list rebuilt with the new configs.
+pub(crate) fn level_configs_changed(world: &mut World, scene: Entity) {
+    init_server_entity_abilities(world, scene, ServerEntity::Scene);
 }
 
 #[cfg(test)]
@@ -89,9 +83,11 @@ mod tests {
 
     use super::*;
     use crate::instance::Abilities;
+    use open_shen_world_scene::level_config::add_level_config;
+
     use crate::testing::{
-        Harness, LEVEL_ABILITIES, LEVEL_SCENE_ABILITY, LEVEL_TEAM_ABILITY, MP_LEVEL_ABILITY, OWNER,
-        TEAM_ABILITY,
+        EXTRA_LEVEL, EXTRA_SCENE_ABILITY, EXTRA_TEAM_ABILITY, Harness, LEVEL_ABILITIES,
+        LEVEL_SCENE_ABILITY, LEVEL_TEAM_ABILITY, MP_LEVEL_ABILITY, OWNER, TEAM_ABILITY,
     };
 
     fn held(harness: &mut Harness, entity: Entity) -> Vec<(u32, AbilityHash)> {
@@ -137,12 +133,44 @@ mod tests {
     }
 
     #[test]
-    fn a_dungeon_scene_leaves_its_level_config_abilities_out() {
+    fn a_dungeon_scene_takes_its_rows_level_config_abilities_too() {
         let mut harness = Harness::new();
 
         let dungeon = harness.level_dungeon();
 
-        assert_eq!(held(&mut harness, dungeon), level_lists());
+        let mut wanted = level_lists();
+        wanted.push((5, LEVEL_SCENE_ABILITY));
+        assert_eq!(held(&mut harness, dungeon), wanted);
+    }
+
+    #[test]
+    fn an_added_level_config_gives_the_scene_its_abilities_after_the_rows() {
+        let mut harness = Harness::new();
+        let dungeon = harness.level_dungeon();
+
+        add_level_config(&mut harness.world, dungeon, EXTRA_LEVEL);
+        harness.settle();
+
+        let mut wanted = level_lists();
+        wanted.extend([(5, LEVEL_SCENE_ABILITY), (6, EXTRA_SCENE_ABILITY)]);
+        assert_eq!(held(&mut harness, dungeon), wanted);
+    }
+
+    #[test]
+    fn a_team_entity_takes_every_level_configs_team_abilities() {
+        let mut harness = Harness::new();
+        let dungeon = harness.level_dungeon();
+        add_level_config(&mut harness.world, dungeon, EXTRA_LEVEL);
+        let team = harness.team_entity(OWNER, dungeon);
+
+        init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
+
+        let wanted = [
+            (1, TEAM_ABILITY),
+            (2, LEVEL_TEAM_ABILITY),
+            (3, EXTRA_TEAM_ABILITY),
+        ];
+        assert_eq!(held(&mut harness, team), wanted);
     }
 
     #[test]
