@@ -17,7 +17,9 @@ use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemLimitType, RewardId
 use super::{AvatarCore, AvatarDepots, by_guid, info, props};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{ActionReason, Cost, CostToken, check_cost, check_grant, grant, pay};
+use crate::item::{
+    ActionReason, Cost, CostToken, check_and_record_reward, check_cost, check_grant, grant, pay,
+};
 
 pub(super) const MORA: ItemId = ItemId(202);
 const OPEN_STATE_AVATAR_PROMOTE: OpenStateId = OpenStateId(3);
@@ -565,7 +567,9 @@ pub fn take_promote_reward(
         ItemLimitType::AVATAR_PROMOTE_REWARD,
     );
     check_grant(world, player, &items, reason)?;
-    grant(world, player, &items, reason);
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
     let mut entity = world.entity_mut(avatar);
     let mut taken = entity
         .entry::<TakenPromoteRewards>()

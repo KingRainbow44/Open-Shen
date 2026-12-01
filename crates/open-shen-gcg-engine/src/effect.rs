@@ -166,8 +166,11 @@ impl Duel {
                     .collect()
             }
 
-            Effect::PlayHighest => {
-                let hand = self.fields[owner.index()].hand.clone();
+            Effect::PlayHighest { filter } => {
+                let mut hand = self.fields[owner.index()].hand.clone();
+                if let Some(filter) = filter {
+                    hand.retain(|card| self.fits(catalog, *card, filter));
+                }
                 let count = hand.len();
                 let by_cost = self.highest_cost(catalog, hand, count);
                 by_cost
@@ -332,8 +335,16 @@ impl Duel {
                 actions
             }
 
-            Effect::DiscardHand { highest, random } => {
-                let hand = self.fields[owner.index()].hand.clone();
+            Effect::DiscardHand {
+                highest,
+                random,
+                cost,
+            } => {
+                let mut hand = self.fields[owner.index()].hand.clone();
+                if let Some(cost) = cost {
+                    let dice = amount(self, *cost).unsigned_abs() as usize;
+                    hand.retain(|card| self.current_dice(catalog, *card) == dice);
+                }
                 let picked = match (highest, random) {
                     (_, Some(count)) => {
                         let mut hand = hand;
@@ -384,6 +395,7 @@ impl Duel {
                     card: Some(top),
                     skill: Some(ctx.skill),
                     amount: Some(u32::try_from(dice).unwrap_or(u32::MAX)),
+                    left: Some(Zone::Deck),
                     ..Event::at(TriggerPoint::Discard, whose)
                 };
                 let heard = ScriptCtx {
@@ -401,8 +413,14 @@ impl Duel {
 
                 actions
             }
-            Effect::ConvertDice { face, count } => {
-                let held = self.fields[owner.index()].dice.len();
+            Effect::ConvertDice {
+                face,
+                count,
+                keep_omni,
+            } => {
+                let dice = self.fields[owner.index()].dice.faces();
+                let convertible = |face: &&DieFace| !keep_omni || **face != DieFace::Omni;
+                let held = dice.iter().filter(convertible).count();
                 let count = count.map_or(held, |count| amount(self, count).unsigned_abs() as usize);
                 let faces = self.dice_faces(ctx, *face, count.min(held));
                 self.convert_dice(owner, faces);
@@ -471,6 +489,17 @@ impl Duel {
                 for target in self.living(catalog, ctx, *target) {
                     self.set_hp(target, hp);
                 }
+                Vec::new()
+            }
+            Effect::HandToDeckTop { filter } => {
+                let mut taken = self.fields[owner.index()].hand.clone();
+                taken.retain(|card| self.fits(catalog, *card, filter));
+                if !taken.is_empty() {
+                    let bound = u32::try_from(taken.len()).expect("a hand fits u32");
+                    let card = taken[self.rng.below(bound) as usize];
+                    self.hand_to_deck_top(owner, card);
+                }
+
                 Vec::new()
             }
             Effect::HandToDeckBottom { count, pick, side } => {
@@ -1398,6 +1427,7 @@ impl Duel {
         Action::Fire(Event {
             card: Some(card),
             skill: Some(skill),
+            left: Some(Zone::Hand),
             ..Event::at(TriggerPoint::Discard, owner)
         })
     }
@@ -1434,7 +1464,7 @@ impl Duel {
     }
 
     /// The dice `card` costs after its marks, play cost revises left out (keyword 3002).
-    fn current_dice(&self, catalog: &CardCatalog, card: CardGuid) -> usize {
+    pub(crate) fn current_dice(&self, catalog: &CardCatalog, card: CardGuid) -> usize {
         let row = catalog
             .card(self.cards[&card].id)
             .and_then(|def| def.cost.clone());
@@ -1511,6 +1541,22 @@ impl Duel {
             from: Zone::Hand,
             to: Zone::Deck,
             cards: cards.to_vec(),
+            failed: Vec::new(),
+            reason: Reason::Effect,
+        });
+    }
+
+    /// Puts `card` of `whose` hand on its deck's top.
+    fn hand_to_deck_top(&mut self, whose: Controller, card: CardGuid) {
+        let field = &mut self.fields[whose.index()];
+        field.hand.retain(|held| *held != card);
+        field.deck.push(card);
+        self.cards.get_mut(&card).expect("hand cards exist").zone = Zone::Deck;
+        self.emit(Msg::MoveCard {
+            controller: whose,
+            from: Zone::Hand,
+            to: Zone::Deck,
+            cards: vec![card],
             failed: Vec::new(),
             reason: Reason::Effect,
         });
@@ -4248,6 +4294,30 @@ mod tests {
     }
 
     #[test]
+    fn discard_hand_with_a_cost_takes_only_hand_cards_of_that_current_cost() {
+        let costly = 900_004;
+        let catalog = CardCatalog::for_tests()
+            .card(costly, GcgCardType::Event, &[(CostKind::Unaligned, 3)], &[])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let hand: Vec<CardGuid> = [TestCatalog::EVENT.0, costly, costly, costly]
+            .into_iter()
+            .map(|id| duel.add_card(CardId(id), Controller::A, Zone::Hand))
+            .collect();
+        duel.fields[0].hand = hand.clone();
+        let reduced = hand[3];
+        let marks = &mut duel.cards.get_mut(&reduced).unwrap().marks;
+        marks.insert(CardMark::CostReduction, 1);
+
+        let discard = r#"{"type": "DiscardHand", "random": 5, "cost": 3}"#;
+        run(&mut duel, &catalog, a, effect(discard));
+
+        assert_eq!(duel.field(Controller::A).hand, [hand[0], reduced]);
+        assert_eq!(duel.field(Controller::A).round_vars.discards, 2);
+    }
+
+    #[test]
     fn discard_hand_takes_the_highest_cost_cards_or_all_and_counts_each_discard() {
         let costly = 900_004;
         let catalog = CardCatalog::for_tests()
@@ -4381,6 +4451,32 @@ mod tests {
 
         assert_eq!(one, 1);
         assert_eq!(omni(&duel), 4);
+    }
+
+    #[test]
+    fn convert_dice_keeping_omni_turns_only_the_other_dice() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let mut faces = vec![DieFace::Omni; 2];
+        faces.push(DieFace::Of(Element::Pyro));
+        duel.fields[0].dice = Dice::new(faces);
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(
+                r#"{"type": "ConvertDice", "face": {"Of": "Cryo"}, "count": 2, "keep_omni": true}"#,
+            ),
+        );
+
+        let mut faces = duel.field(Controller::A).dice.faces().to_vec();
+        faces.sort_by_key(|face| *face == DieFace::Omni);
+        assert_eq!(
+            faces,
+            [DieFace::Of(Element::Cryo), DieFace::Omni, DieFace::Omni]
+        );
     }
 
     #[test]
@@ -4572,6 +4668,52 @@ mod tests {
     }
 
     const PLAY_HIGHEST: &str = r#"{"type": "PlayHighest"}"#;
+
+    #[test]
+    fn play_highest_with_a_filter_plays_only_a_hand_card_it_takes() {
+        const DEAR: u32 = 330_900;
+        let catalog = CardCatalog::for_tests()
+            .card(
+                DEAR,
+                GcgCardType::Event,
+                &[(CostKind::Matching, 3)],
+                &[TestCatalog::EVENT_SKILL],
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let dear = add_to_hand(&mut duel, Controller::A, DEAR);
+        let cheap = add_to_hand(&mut duel, Controller::A, TestCatalog::EVENT.0);
+        let only_cheap = format!(
+            r#"{{"type": "PlayHighest", "filter": {{"card": {}}}}}"#,
+            TestCatalog::EVENT.0
+        );
+
+        run(&mut duel, &catalog, a, effect(&only_cheap));
+
+        assert_eq!(duel.cards[&dear].zone, Zone::Hand);
+        assert_eq!(duel.cards[&cheap].zone, Zone::Removed);
+    }
+
+    #[test]
+    fn hand_to_deck_top_puts_a_hand_card_the_filter_takes_on_the_deck_top() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let reduced = duel.field(Controller::A).hand[1];
+        let marks = &mut duel.cards.get_mut(&reduced).unwrap().marks;
+        marks.insert(CardMark::CostReduction, 1);
+        let hand = duel.field(Controller::A).hand.len();
+        let top = r#"{"type": "HandToDeckTop", "filter": {"mark": "CostReduction"}}"#;
+
+        run(&mut duel, &catalog, a, effect(top));
+        run(&mut duel, &catalog, a, effect(top));
+
+        let field = duel.field(Controller::A);
+        assert_eq!(field.hand.len(), hand - 1);
+        assert_eq!(field.deck.last(), Some(&reduced));
+        assert_eq!(duel.cards[&reduced].zone, Zone::Deck);
+    }
     const ALIVE: (GcgChooseCondType, u32) = (GcgChooseCondType::IsAliveCharacter, 1);
 
     /// A character choice of `camp` taking `tags` and `conds`, numbered as card `id`.
@@ -6805,6 +6947,36 @@ mod tests {
         duel.apply(&catalog, Controller::A, tune, T0).unwrap();
 
         assert_eq!(token(&duel, counter, STAT), Some(1));
+    }
+
+    #[test]
+    fn from_hand_hears_hand_discards_and_tunes_but_not_a_deck_top_discard() {
+        let catalog = status(
+            r#""triggers": [{"point": "Discard", "when": {"type": "FromHand"},
+                "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let a = duel.active(Controller::A).unwrap();
+        let counter = create(&mut duel, &catalog, Controller::A, STATUS, COMBAT);
+
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardDeckTop"}"#),
+        );
+        run(
+            &mut duel,
+            &catalog,
+            a,
+            effect(r#"{"type": "DiscardHand", "random": 1}"#),
+        );
+        let card = duel.field(Controller::A).hand[0];
+        let tune = Operation::Tune { card, die: 0 };
+        duel.apply(&catalog, Controller::A, tune, T0).unwrap();
+
+        assert_eq!(token(&duel, counter, STAT), Some(2));
     }
 
     #[test]

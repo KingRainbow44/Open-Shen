@@ -2525,11 +2525,11 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
 
 | Name | Lua arguments | Returns |
 |---|---|---|
-| `EnterRogueCell` | `(group_id)` | -1: official needs a dungeon entered by the roguelike activity (`isEnterByRoguelikeActivity`), and none is |
-| `GetRogueCellState` | `(group_id)` | **0**, as above (official `uint32_t`) |
-| `SetRogueCellState` | `(group_id, state)` | -1, as above |
+| `EnterRogueCell` | `(group_id)` | 0 once 062's `roguelike_cell::enter_cell` moves the player to the group's room; -1 outside a roguelike level (`isEnterByRoguelikeActivity`, a scene holding `ActivityDungeon::Roguelike`), without the activity or the room; **0** without the owner |
+| `GetRogueCellState` | `(group_id)` | the room's state; **0** for any failure (official `uint32_t`) |
+| `SetRogueCellState` | `(group_id, state)` | 0 once the room takes the state (062's `script_state_event`, the group's `EVENT_ROGUE_CELL_STATE_CHANGE`, then `change_cell_state`) or already holds it; -1 as `EnterRogueCell`, for the init room and a state its kind refuses; **0** without the owner |
 | `EnterRogueDungeonNextLevel` | `()` | -1, as above |
-| `IsRogueBossCellPrevCellFinish` | `()` | false: outside a dungeon, without the owner or the activity, and with the activity, since its runtime is never valid |
+| `IsRogueBossCellPrevCellFinish` | `()` | 062's `boss_prev_cells_finished` for the owner in any dungeon; false outside a dungeon, without the owner or the activity |
 | `DoRoguelikeCardGachaByLua` | `(uid)` | -1 without the frame's group, outside a dungeon, without the activity, and with it (no runtime cell holds the group); **0** without the owner |
 | `TriggerRoguelikeCurseByLua` | `(uid)` | 0 with the activity (official answers 0 even when no curse triggers); **0** without the owner; -1 outside a dungeon or without the activity |
 | `DisableRoguelikeTrapBySgv` | `(sgv_key, uid)` | as `TriggerRoguelikeCurseByLua` |
@@ -2563,6 +2563,12 @@ official `Scene::getOwnPlayer`, the frame's `owner_uid` in the world; "the rogue
   `curse_and_trap_are_minus_one_outside_a_dungeon_or_without_the_activity`,
   `curse_trap_and_gacha_answer_0_without_the_scene_owner_where_the_rest_fail`,
   `the_rogue_diary_calls_answer_the_not_running_values`.
+- [12-01-2026] The four room calls answer from 062's room runtime ("Roguelike cells, give-up and
+  the first pass reward"). A Lua call's state change event is queued behind the call, so the
+  room's state changes first. Tests: `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run`
+  and `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner` replace
+  `is_rogue_boss_cell_prev_cell_finish_is_false_even_with_the_activity`; the room logic is
+  tested in feature-activity.
 - In-game, on `roguelike.rs` in the crate's `INDEX.md`: the trap of test dungeon 2110 (scene
   50055, group 250055016), the only 7.2 placement of a `RogueDungeon_Gadget` trap; it waits on a
   way into that dungeon, as no 7.2 entry point lists it. The other nine names have no 7.2 caller.

@@ -12,9 +12,9 @@ use open_shen_player_core::dungeon_records::{
     is_weekly_boss_chest, weekly_boss_cost,
 };
 use open_shen_player_core::item::{
-    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count, check_cost,
-    check_grant, check_loose, classify, flush_item_notifies, grant, grant_with_stack_limit, pay,
-    roll_drop,
+    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count,
+    check_and_record_reward, check_cost, check_grant, check_loose, classify, flush_item_notifies,
+    grant, grant_with_stack_limit, pay, roll_drop,
 };
 use open_shen_player_core::scene_progress::chain_buff;
 use open_shen_proto::game::{
@@ -500,7 +500,9 @@ fn grant_reward(
     })?;
 
     check_grant(world, player, &items, reason)?;
-    grant(world, player, &items, reason);
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
 
     Ok(())
 }
@@ -1158,6 +1160,10 @@ mod tests {
                 .map(String::from)
                 .to_vec(),
         };
+        let output_control = ConstValueRow {
+            name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".into(),
+            value: ["1", "", "", "", "", ""].map(String::from).to_vec(),
+        };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
             main_prop_depot_id,
@@ -1192,7 +1198,7 @@ mod tests {
             .unwrap(),
             const_values: ConstValues::from_rows(
                 "consts",
-                vec![condense, timing, resin_param, weekly_boss],
+                vec![condense, timing, resin_param, weekly_boss, output_control],
             )
             .unwrap(),
             reliquaries: Table::from_rows("reliquaries", relics).unwrap(),

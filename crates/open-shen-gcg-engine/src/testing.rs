@@ -432,6 +432,7 @@ fn cost_type(kind: CostKind) -> GcgCostType {
         CostKind::Energy => GcgCostType::Energy,
         CostKind::Legend => GcgCostType::Legend,
         CostKind::SpecialEnergy => GcgCostType::SpecialEnergy,
+        CostKind::SkirkSpecialEnergy => GcgCostType::SkirkSpecialEnergy,
     }
 }
 

@@ -137,6 +137,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_event(blossom_activity_cond_changed);
         r.on_intent(register_group_bundle);
         r.on_intent(unregister_group_bundle);
+        r.on_intent(show_group_bundle_mark);
         r.on_intent(open_region_search);
         r.on_intent(close_region_search);
         r.on_event(group_bundle_finished);
@@ -667,10 +668,52 @@ fn group_bundle_reads() -> open_shen_feature_activity::group_bundle::GroupBundle
         is_registered: group_link::is_registered,
         is_finished: group_link::is_finished,
         is_relogin,
+        hint_pos: bundle_hint_pos,
+        player_pos: |world, player| Some(bundle_measure_pos(world, player)),
     }
 }
 
-/// Official kinds log a refused `registerGroupBundle` and carry on.
+/// Official `getPlayerLocation` in the big world scene the player is in, else the main one's.
+#[cfg(feature = "feature-activity")]
+fn bundle_measure_pos(world: &World, player: Entity) -> Vec3 {
+    let presence = world.get::<ScenePresence>(player);
+    if presence.is_some_and(|presence| presence.kind == SceneKind::BigWorld)
+        && let Some(location) = world.get::<PlayerLocation>(player)
+    {
+        return location.pos;
+    }
+
+    let state = world.resource::<WorldState>();
+    let is_owner = world.get::<PlayerUid>(player) == Some(&PlayerUid(state.owner));
+    let owned = open_shen_world_scene::world::owned_world(world).filter(|_| is_owner);
+    let saved = state
+        .main_scene
+        .zip(owned)
+        .and_then(|(scene, owned)| owned.scenes.get(&scene)?.owner_location);
+
+    saved.map_or(Vec3::ZERO, |location| location.pos)
+}
+
+/// Official `findBundleHintGroupPos`: the bundle row's hint group, placed by its block.
+#[cfg(feature = "feature-activity")]
+fn bundle_hint_pos(world: &World, bundle_id: u32) -> Option<Vec3> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.exploration().group_link_bundles.get(bundle_id)?;
+    group_place(world, row.hint_group).map(|(_, pos)| pos)
+}
+
+#[cfg(feature = "feature-activity")]
+fn show_group_bundle_mark(
+    world: &mut World,
+    intent: open_shen_feature_activity::group_bundle::ShowGroupBundleMark,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    group_link::set_mark_shown(world, player, intent.bundle_id, intent.shown);
+}
+
+/// Official kinds log a refused `registerGroupBundle` and carry on; only a taken one is told.
 #[cfg(feature = "feature-activity")]
 fn register_group_bundle(
     world: &mut World,
@@ -680,7 +723,29 @@ fn register_group_bundle(
         return;
     };
     if !group_link::register(world, player, intent.bundle_id, intent.activity_id) {
-        debug!("{intent:?} refused");
+        return debug!("{intent:?} refused");
+    }
+
+    tell_registered(world, &intent);
+}
+
+#[cfg(feature = "feature-activity")]
+fn tell_registered(
+    world: &mut World,
+    intent: &open_shen_feature_activity::group_bundle::RegisterGroupBundle,
+) {
+    use open_shen_feature_activity::group_bundle::BundleTold;
+    use open_shen_proto::game::VintageCampGroupBundleRegisterNotify;
+
+    match intent.told {
+        BundleTold::Nobody => {}
+        BundleTold::VintageCamp => {
+            let told = VintageCampGroupBundleRegisterNotify {
+                group_bundle_id: intent.bundle_id,
+                ..VintageCampGroupBundleRegisterNotify::default()
+            };
+            send(world, Recipient::Player(intent.uid), told);
+        }
     }
 }
 
@@ -1516,6 +1581,8 @@ mod tests {
     use open_shen_world_scene::scene::{
         SceneLayout, SceneLayouts, despawn_scene, get_or_spawn_scene_of_kind,
     };
+    #[cfg(feature = "feature-activity")]
+    use open_shen_world_scene::world::{OwnedWorld, SceneLocation};
 
     use super::*;
 
@@ -1947,6 +2014,52 @@ suites = {
         }
     }
 
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn a_bundle_mark_measures_from_the_big_world_scene_else_the_owners_main_world_place() {
+        let mut harness = Harness::new();
+        let (owner, guest) = (harness.owner, harness.guest);
+        let saved = Vec3::new(40.0, 0.0, 30.0);
+        let here = Vec3::new(5.0, 0.0, 6.0);
+        let measure = |harness: &Harness, player| bundle_measure_pos(&harness.world, player);
+        let presence = |kind| ScenePresence {
+            scene: Entity::PLACEHOLDER,
+            scene_id: BIG_WORLD,
+            kind,
+        };
+
+        let nothing_saved = measure(&harness, owner);
+        let mut owned = OwnedWorld::default();
+        let location = SceneLocation {
+            pos: saved,
+            ..SceneLocation::default()
+        };
+        owned.scenes.entry(BIG_WORLD).or_default().owner_location = Some(location);
+        harness.world.entity_mut(owner).insert(owned);
+        let logging_in = measure(&harness, owner);
+        let at = PlayerLocation {
+            pos: here,
+            ..PlayerLocation::default()
+        };
+        harness.world.entity_mut(owner).insert(at);
+        harness.world.entity_mut(guest).insert(at);
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(presence(SceneKind::Dungeon));
+        let in_dungeon = measure(&harness, owner);
+        let guest_away = measure(&harness, guest);
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(presence(SceneKind::BigWorld));
+
+        assert_eq!(nothing_saved, Vec3::ZERO);
+        assert_eq!((logging_in, in_dungeon), (saved, saved));
+        assert_eq!(guest_away, Vec3::ZERO);
+        assert_eq!(measure(&harness, owner), here);
+    }
+
     #[test]
     fn the_owner_opening_a_chest_adds_its_explore_exp_and_a_guest_adds_nothing() {
         let mut harness = Harness::new();
@@ -2091,6 +2204,43 @@ suites = {
             (bundle.bundle_id, bundle.scene_id),
             (CAMP_BUNDLE, BIG_WORLD.0)
         );
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn a_vintage_camp_bundle_is_told_only_once_it_registers() {
+        use open_shen_feature_activity::group_bundle::{BundleTold, RegisterGroupBundle};
+        use open_shen_proto::game::VintageCampGroupBundleRegisterNotify;
+
+        let mut harness = Harness::new();
+        let reads = GroupLinkReads {
+            open_schedule: |_, _, _| Some(1),
+            ..group_link_reads()
+        };
+        harness.world.insert_resource(reads);
+        harness.world.resource_mut::<Outbox>().take();
+        let intent = |bundle_id| RegisterGroupBundle {
+            uid: OWNER,
+            bundle_id,
+            activity_id: 1,
+            told: BundleTold::VintageCamp,
+        };
+        let told = |sent: Vec<Outbound>| {
+            let notifies = sent.into_iter().filter_map(|sent| {
+                VintageCampGroupBundleRegisterNotify::try_from(sent.packet).ok()
+            });
+            notifies
+                .map(|notify| notify.group_bundle_id)
+                .collect::<Vec<_>>()
+        };
+
+        register_group_bundle(&mut harness.world, intent(CAMP_BUNDLE + 1));
+        let refused = harness.world.resource_mut::<Outbox>().take();
+        register_group_bundle(&mut harness.world, intent(CAMP_BUNDLE));
+        let taken = harness.world.resource_mut::<Outbox>().take();
+
+        assert!(told(refused).is_empty());
+        assert_eq!(told(taken), [CAMP_BUNDLE]);
     }
 
     #[test]

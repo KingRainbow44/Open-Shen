@@ -652,8 +652,11 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
     grant nothing (official `getWidgetQuickHitTreeOutput` ignores `grantDropItems`'s result).
   - Refusing needs official `getIsOutputControlCanForbid`, `CONST_VALUE_OUTPUT_CONTROL_SWITCH`,
     1 in 3.4 and 7.2 (agent: the getter is inlined in the 3.4 sources; it pairs with that
-    constant as `getIsOutputLimitCanForbid` with `CONST_VALUE_OUTPUT_LIMIT_SWITCH`), so it is
-    always on here.
+    constant as `getIsOutputLimitCanForbid` with `CONST_VALUE_OUTPUT_LIMIT_SWITCH`). Its first
+    slot is read on each check: when it is missing or 0, a drop roll, a reward or a limit type
+    output that the counts or the source type refuse is kept and counted as a passing one, as
+    official `checkAndRecordBeforeDrop`, `checkAndRecordBeforeReward` and
+    `checkAndRecordItemLimitOutputCount` do, and a reward with no row is kept uncounted.
 - Total obtain count (`obtain_total.rs`): official
   `checkAndModifyTotalObtainCountAndModifyItemCount`, first in both filters, under every limit
   type but `GM`. A material (`ITEM_MATERIAL`) or weapon whose row sets `globalItemLimit` (client
@@ -689,14 +692,15 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   refuses it, as the sources ported without a type would lose every drop.
 - Each `roll_drop` call counts once under its limit type, as official `checkAndRecordBeforeDrop`
   counts each call; with the 3.4 counts in the pack (type 32 refuses past 2000 calls a day, 33
-  past 400), a monster kill must roll as many drops as official `dropItems` does.
+  past 400), a monster kill rolls as many drops as official `dropDie`: one script roll and one
+  kill drop roll per drop owner, one roll per HP threshold crossed (049, audited 12-01-2026).
 - Not built: official `ItemLimitWhiteListData` (it only mutes alerts and lowers log levels; the
-  pack lacks it); the reward side, official `checkAndRecordBeforeReward`, which counts each
-  reward under its limit type and its reward row; the mail claim's count (official
-  `takeMailAttachment` calls `checkAndRecordItemLimitOutputCount`); the rebate mail count (limit
-  type 41), as no rebate mail exists here. The pack's `OutputControlLimit` rows carry the count
-  columns of the official 3.4 rows that set them (079 "Item output limits" lists them), and no
-  official 3.4 `ItemLimit` row sets `isForbidAlert`.
+  pack lacks it); the mail claim's count, which official `takeMailAttachment` runs only for a
+  rebate mail (limit type 41), as no rebate mail exists here; the reward check of a template
+  mail's attached reward (official `addExcelMailAndTryAttachRewardWhenAvailable`), as game's
+  mail sender builds the mail without the receiver's counts at hand. The pack's
+  `OutputControlLimit` rows carry the count columns of the official 3.4 rows that set them (079
+  "Item output limits" lists them), and no official 3.4 `ItemLimit` row sets `isForbidAlert`.
 - Source type match (official `internalCheckOutputControl`, from `checkAndRecordBeforeDrop`):
   `DropRow.source_type` carries the row's `sourceType`, and a roll under another limit type is
   refused before the count caps, counting nothing, for every row with a type, capped or not.
@@ -705,6 +709,30 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   every drop, and a source type with no `OutputControlLimit` row is not refused (official
   refuses; 3.4 has a row for every type its drop rows carry), so a pack without the overlay
   keeps dropping.
+- Reward counts (official `checkAndRecordBeforeReward`, the first step of `grantRewards`,
+  `grantRewardsOrSendMail` and `grantRewardsWithStackLimit`): `check_and_record_reward(world,
+  player, reward, limit)` refuses a reward without a `RewardExcelConfigData` row; past that a
+  `GM` reward passes, any other is checked as a drop roll is, against its limit type's output
+  count, the source type match with the reward's `sourceType`, and the reward's own
+  `everydayLimit`, `historyLimit` and `activityLimit` (`RewardCounts`, official
+  `OUTPUT_CONTROL_REWARD` record, saved as `reward_counts`). A refused reward grants nothing and
+  counts nothing, and its caller carries on as if granted: official filters it out of the list
+  and answers success. A kept one adds one to its limit type's count and, when its row caps
+  anything, to its own counts, `GM` included. The columns are official 3.4 `RewardExcelConfig`'s
+  server-only ones, read from the optional `Server/RewardOutputControl.json` overlay
+  (`rewardId`, `sourceType`, `everydayLimit`, `historyLimit`, `activityLimit`, 0 as none); a
+  reward without a row passes with only its limit type counted (079 "Item output limits").
+  Called right before the grant, after the bag check, by every grant official sends through
+  `grantReward(s)`: achievement and goal rewards, player level, avatar promote and fetter
+  rewards, dungeon first pass, quest finish and coop rewards, push tips, the general reward
+  gadget, the exploration rewards through 069's `reward::pay` (city levels, reputation,
+  investigations, offerings, hunting, bounties, snow mountain routines), activity score, watcher,
+  echo shell, fleur fair, expedition, slab loop, trial avatar and vintage rewards, card game level
+  and challenge rewards, trust rank and companion events, reunion, battle pass level and paid
+  rewards, tower floor star chests and first pass rewards (whose settle notify still lists the
+  reward). A multi-reward grant checks each reward in turn and grants the items of those kept. Not
+  called where official grants a reward's items without it: fishing (`tryGrantFishReward`) and the
+  birthday mail.
 - Sources carrying their official type: gathering (`ITEM_LIMIT_GATHER`), both env animal comps
   (`ITEM_LIMIT_ENV_ANIMAL`), blossom chests (their `BlossomRefresh` row's `itemLimitType`, else
   `ITEM_LIMIT_BLOSSOM_CHEST_DROP`, as official `createBlossomChestByGroup`), the Realm Currency
@@ -753,15 +781,21 @@ pub struct ItemLimitRecord { pub last_refresh: UnixMillis, pub counts: HashMap<I
   check `UNLIMITED`, cancel `FURNITURE_MAKE_CANCEL` (1506); trust rank `HOME_LEVELUP_REWARD`
   (1507), companion events `HOME_EVENT_REWARD` (1605), wood exchange `WOOD_EXCHANGE` (3002); daily
   task rewards `DAILY_TASK` (28) and the score reward `DAILY_TASK_SCORE` (29), random task drops
-  `RAND_TASK_DROP` (30), coop rewards `COOP_TASK_REWARD` (1403), quest finish items
-  `QUEST_ADD_ITEM` (42), a client quest item's trifle `QUEST` (3), giving take back
-  `GIVING_TAKE_BACK` (2800); city reputation level, explore, quest and request rewards (77, 82,
-  78, 80), hunting `HUNTING_REWARD` (81); card game level rewards `GCG_LEVEL_REWARD` (3302); battle
-  pass level rewards `BATTLE_PASS_LEVEL_REWARD` (45) on either track, as official's take, and paid
-  rewards `BATTLE_PASS_PAID_REWARD` (13); the month card's daily primogems `MONTH_CARD` (65); tower
-  first pass and floor star chests `TOWER_REWARD` (71) on an entrance floor, else `TOWER_MONTHLY`
-  (44), as official `isIdEntranceFloor` picks; tree wood `HIT_TREE_DROP` (1501), fishing
-  `FISH_REWARD` (2102). Item mails carry their sender's pair (065).
+  `RAND_TASK_DROP` (30), coop rewards `COOP_TASK_REWARD` (1403), parent quest rewards the reward
+  limit type of the activity the main's `activityId` names (`NONE` when its type has no
+  `NewActivityItemLimit` row), else `QUEST` (3) or, for a repeatable main, `REPEATABLE_QUEST_REWARD`
+  (38) (official `getParentQuestItemLimitType`, which reads the main's server-only activity type;
+  agent: 7.2 mains lack that column, so the `activityId` stands in, and a main of an activity
+  without one takes `QUEST`, 079 "Item output limits"), snow mountain routine
+  rewards `SNOW_MOUNTAIN_TREE_TASK` (88, official `getLimitTypeFromRoutineType`; other routine
+  types none), quest finish items `QUEST_ADD_ITEM` (42), a client quest item's trifle `QUEST`
+  (3), giving take back `GIVING_TAKE_BACK` (2800); city reputation level, explore, quest and
+  request rewards (77, 82, 78, 80), hunting `HUNTING_REWARD` (81); card game level rewards
+  `GCG_LEVEL_REWARD` (3302); battle pass level rewards `BATTLE_PASS_LEVEL_REWARD` (45) on either
+  track, as official's take, and paid rewards `BATTLE_PASS_PAID_REWARD` (13); the month card's daily
+  primogems `MONTH_CARD` (65); tower first pass and floor star chests `TOWER_REWARD` (71) on an
+  entrance floor, else `TOWER_MONTHLY` (44), as official `isIdEntranceFloor` picks; tree wood
+  `HIT_TREE_DROP` (1501), fishing `FISH_REWARD` (2102). Item mails carry their sender's pair (065).
 - Gadget death drops: official `Gadget::dropDie` under `GADGET_DIE` with `getGadgetItemLimitType`,
   resolved at spawn as for chests (`item_limit::gadget_limit`, kept on `DieDrop::item_limit`,
   carried by `GadgetDied::drop`): the script's `drop_tag` row's `sourceType` at the script level,
@@ -2296,3 +2330,55 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   passing roll, seen failing on a stub that never records. ACC-101 is unticked again: the reward
   side and the mail claim's count are not built, and its pack-edit check is no longer marked
   blocked, as the missing counts are 3.4 data the pack overlay omits.
+- [12-01-2026] ACC-101 reward side (`feat/world-drop-output-limits`): official
+  `checkAndRecordBeforeReward` built (the "Reward counts" bullet), with `RewardCounts` saved and
+  the reward rows' limit type and counts read from the optional `Server/RewardOutputControl.json`
+  (official 3.4 `RewardData`'s source type and three count columns; the 7.2.0 pack lacks the
+  file, so until it carries it a reward passes with only its limit type counted). Wired before
+  the grant of every reward official grants through `grantReward(s)`. The mail claim's count is
+  official's only for rebate mails (limit type 41), none of which exist here, so nothing was
+  left to build there. Tests seen failing on a `todo!()` stub first: resources
+  `a_reward_control_row_reads_its_source_type_and_counts_and_0_as_none`; player-core
+  `a_reward_s_history_limit_refuses_its_second_grant_and_counts_nothing`,
+  `a_reward_under_another_limit_type_than_its_source_type_is_refused`,
+  `a_reward_counts_once_under_its_limit_type_and_is_refused_past_twice_the_daily_cap`,
+  `a_gm_reward_skips_the_check_but_counts_and_an_unknown_one_is_refused`,
+  `the_reward_counts_survive_a_save`; the grant sites carry no test of their own. In-game checks
+  under ACC-101, not run.
+- [12-01-2026] ACC-101 review fixes (`feat/world-drop-output-limits`): official
+  `takeCoopReward` grants through `grantReward`, so the coop reward now runs
+  `check_and_record_reward` (a refused one is still marked taken, as official); the output
+  control switch is read on the drop, reward and limit type count checks, off meaning counted but
+  never refused (official `getIsOutputControlCanForbid` gates all three); parent quest rewards
+  pass `QUEST` or `REPEATABLE_QUEST_REWARD` and snow mountain routine rewards
+  `SNOW_MOUNTAIN_TREE_TASK` as official, neither type refusing anything on the live pack (no
+  counts on their `OutputControlLimit` rows, no forbidding `ItemLimit` row). Settle and claim
+  replies still list a refused reward's items: official builds the tower settle and city
+  reputation replies from the reward rows, not from what was granted. Tests seen failing first:
+  player-core `with_the_output_control_switch_off_a_refused_roll_or_output_drops_and_counts`,
+  `with_the_output_control_switch_off_a_refused_reward_is_kept_and_counted`; player-quest
+  `a_coop_reward_its_counts_refuse_is_taken_without_its_items`,
+  `a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one`; feature-exploration
+  `only_a_snow_mountain_routine_rewards_under_a_limit_type`. In-game checks under ACC-101, not
+  run.
+- [12-01-2026] b67 (`fix/player-core-reward-output-sites`): every `check_and_record_reward` site
+  audited against the official 3.4 `RewardOutputControl` rows. Only the parent quest reward
+  refused rewards official grants: official passes the main's activity type's reward limit type,
+  and the rows of activity mains carry that type, not `QUEST`. Design: `MainQuestRow` reads the
+  7.2 `activityId`; `item_limit(activity tables, row)` returns the reward limit type of that
+  activity's type (official `getRewardItemLimitType`, `NONE` without a row) when the activity has
+  a `NewActivityExcelConfigData` row, else `QUEST` or `REPEATABLE_QUEST_REWARD` as before.
+  Not official: 3.4 keeps the activity id and activity type in separate columns, and a few 3.4
+  mains name an activity but no type (official `QUEST` there); with only the id in 7.2 those take
+  the activity's type. Mains that name a 7.2 activity but had none in 3.4 (40089-40091 and
+  72728-72729 under 3300, 72730-72731 and 73686-73688 under `NONE`) take it too; their rewards
+  have no control row, so nothing is refused. The pack's rows for the rewards this still refuses
+  (activity mains whose 7.2 row has no `activityId`, and such a main naming an activity) keep
+  their daily, history and activity caps with no source type (`sourceType` 0 admits every limit
+  type) (079 "Item output limits"). Tests seen failing on a `todo!()` stub first: player-quest
+  `a_parent_quest_of_an_activity_rewards_under_its_types_reward_limit_even_repeatable`,
+  `an_activity_type_without_a_reward_limit_type_rewards_under_none`,
+  `a_parent_quest_naming_an_activity_without_a_row_keeps_the_quest_types`, and the reworked
+  `a_parent_quest_rewards_under_the_quest_type_or_the_repeatable_one`; resources
+  `a_7_2_main_quest_row_parses_with_its_defaults` reads `activityId`. In-game check under ACC-101,
+  not run.

@@ -56,10 +56,12 @@ pub(crate) fn on_take_reward(
         if let Some(entry) = state.entries.get_mut(&id) {
             entry.status = Status::RewardTaken;
         }
-        item::grant(world, player, &items, reason);
+        if item::check_and_record_reward(world, player, row.finish_reward_id, reason.item_limit) {
+            item::grant(world, player, &items, reason);
+            granted.extend(items);
+        }
         report_moved(world, player, id, Status::RewardTaken);
         claimed.push(id);
-        granted.extend(items);
     }
     send_update(world, player, &claimed);
 
@@ -118,9 +120,11 @@ pub(crate) fn on_take_goal_reward(
         let mut entity = world.entity_mut(player);
         let mut state = entity.entry::<Achievements>().or_default().into_mut();
         state.taken_goals.insert(goal);
-        item::grant(world, player, &items, reason);
+        if item::check_and_record_reward(world, player, row.finish_reward_id, reason.item_limit) {
+            item::grant(world, player, &items, reason);
+            granted.extend(items);
+        }
         claimed.push(goal);
-        granted.extend(items);
     }
 
     let Err(retcode) = result else {

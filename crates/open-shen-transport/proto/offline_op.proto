@@ -17,6 +17,7 @@ message OfflineOp {
     AvatarRenameAuditResult avatar_rename_audit_result = 7;
     ResetAvatarRename reset_avatar_rename = 8;
     ExpeditionAssist expedition_assist = 9;
+    VintageDividend vintage_dividend = 10;
   }
 }
 
@@ -42,6 +43,7 @@ message GcgSettle {
   repeated uint32 character_cards = 10;
   uint32 winner_controller = 11;   // GCGControllerValue; 0: nobody won
   repeated uint32 forbid_finish_challenges = 12;  // the seat's GcgPlayerData set, returned
+  repeated uint32 defeated_opponent_cards = 13;   // the other seat's, one per defeat
 }
 
 // GCGStatisticSpecifyItemType counters of one side.
@@ -119,6 +121,12 @@ message ExpeditionAssist {
   uint32 target_uid = 3;
   string target_nick_name = 4;
   string online_id = 5;
+}
+
+// A friend's Vintage market settle took this player's help.
+message VintageDividend {
+  uint32 uid = 1;
+  uint32 schedule_id = 2;
 }
 
 // Multi to the game a player is online on, after it queued an op for them.

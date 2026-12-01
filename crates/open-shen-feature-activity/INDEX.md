@@ -16,7 +16,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
   passes, last picks in `SlabLoopPicksBin`, last difficulty), the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
-  best scores), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
+  best scores, music records in `FleurFairMusicBin` and `FleurFairMusicRecordBin`), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
   touch, best score and last marks), the expedition's `ExpeditionDetailBin` (challenges, paths and their finish count), `ExpeditionChallengeBin` and
   `ExpeditionPathBin`, the
   fungus fighter's
@@ -27,25 +27,35 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `GachaActivityDetailBin` (robots, stages, conversions, the item and sub stage, the guarantees'
   state) and `GachaStageBin`, the gear's
   `GearDetailBin`, `GearLevelBin` and `GearPlayBin`,
-  `LanternRiteDetailBin` (salvage stages), the echo shell's `EchoShellDetailBin` and
+  `LanternRiteDetailBin` (salvage stages, tracked marks, content close), the echo shell's `EchoShellDetailBin` and
   `EchoShellDungeonBin`, the spice's `SpiceDetailBin`, the bartender's `BartenderDetailBin` and `BartenderLevelBin`,
   `LuminanceDetailBin` (with the best score), `TreasureMapDetailBin` with its `TreasureMapRegionBin`
   and `TreasureMapBonusBin`, the winter camp's
   `WinterCampDetailBin`, `WinterCampExploreBin`, `WinterCampBattleBin` and `WinterCampRaceBin`, `FindHilichurlDetailBin`, and the char
   amusement's `CharAmusementDetailBin` (best finish time by stage), the effigy's
-  `EffigyDetailBin` (best score by challenge day), the chess's `ChessDetailBin`
+  `EffigyDetailBin` (best score by challenge day, first pass rewards taken), the effigy V2's
+  `EffigyV2DetailBin` (last skill by level), the chess's `ChessDetailBin`
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
-  finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin` and
-  `RogueDiaryProgressBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
-  `RoguelikeRuneCountBin` rune counts, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  `RogueDiaryProgressBin`, the roguelike's `RoguelikeDetailBin` with its `RoguelikeStageBin` runs,
+  `RoguelikeRuneCountBin` rune counts, `RoguelikeCellBin` rooms and `RoguelikeChallengeCountBin`
+  won challenges, the trial avatar activity's `TrialAvatarDetailBin` (passed and received
+  finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
+  `RogueDiaryProgressBin` (rooms, cards, team, run avatars, tiredness, repair drawn, coins, time),
+  `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's
+  `RoguelikeDetailBin` with its `RoguelikeStageBin` runs and
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
   bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
   `OpActivityRecordBin`; pinned by `proto/schema.lock`.
+- `src/ability_group.rs`: Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup` for
+  every kind: an activity's `ActivityAbilityGroupExcelConfigData` rows naming both an avatar and a
+  group go out as `ChangeActivityAbilityGroups` (`AbilityGroupChange::Attach` on start and on
+  each login of an opening record, `Detach` on settle and on the drop of an open record), for
+  the seam's avatar filter call.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -54,20 +64,24 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
-- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its little stages, credit,
-  token and special reward): `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login
-  catch-up, `AsterDetailBin`, the mid NPC talk's camp refresh and its groups,
+- `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its ability groups):
+  `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login catch-up, `AsterDetailBin`, the
+  little stages and their timer, the phase watchers, credit and token (`check_currency`,
+  `check_spend`, `spend`), `take_special_reward`, the mid NPC talk's camp refresh and its groups,
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
   `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
 - `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
   `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
   `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
-- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its levels):
-  the material, story, level and develop module unlock execs in `BartenderDetailBin`, the story
-  tasks a parent quest finishes, the default and quest formula unlocks,
-  `FINISH_BARTENDER_LEVEL`, the detail, and the
+- `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity` without its room scene
+  lock): the material, story, level and develop module unlock execs in `BartenderDetailBin`, the
+  story tasks a parent quest finishes, the default and quest formula unlocks,
+  `FINISH_BARTENDER_LEVEL`, the level runtime in memory (`start_level`, `cancel_level`,
+  `finish_level`, its orders, timer and settle), `CLOSE_BARTENDER_CONTENT`, the detail, and the
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
+- `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
+  gives a picture, so the accept finds none and answers -1, echoing the sender and index.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -171,12 +185,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_chest_opened`, `on_dungeon_finished` and the detail.
 - `src/effigy.rs`: The `EFFIGY` kind (official `EffigyActivity`'s daily records): the challenge
   score, the finish challenge's settle keeping each challenge day's best and setting
-  `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, and the detail listing each day.
+  `EFFIGY_CHALLENGE_SCORE` to their sum, a cancel's result, the detail listing each day, and the
+  `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq` answers.
 - `src/effigy_v2.rs`: `room_finished`, official
   `EffigyChallengeV2Activity::onGallerySettleEvent`: with the activity open and the dungeon some
   V2 level's, the room's `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers for its gallery at its
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
-  `dayIndex`.
+  `dayIndex`, with its last skill, which `EffigyChallengeV2ChooseSkillReq` keeps.
 - `src/electrohercules.rs`: The `ELECTROHERCULES_BATTLE` kind (official
   `ElectroherculesBattleActivity`): open stages and each level's fastest finish in
   `ElectroherculesDetailBin`, the stage open exec and its login catch-up, `check_stage` and
@@ -184,14 +199,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   record, `ElectroherculesBattleSettleNotify`), the detail.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
-  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.
+  `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached`, `IrodoriPoetryFilled` and
+  `ExhibitionAccumulated`.
 - `src/exhibition.rs`: `Exhibitions` (official `PlayerExhibitionComp`): replaceable and
   accumulable values by id over official 3.4's exhibition tables, written only in an active
   series, the Lua write check, series refresh on an activity start and a dungeon entry,
   `ExhibitionReads`, `PendingExhibition` for writes held until a play succeeds (at most
   1000 uids), the server key writes by param and trigger (official `*WithParam`: set, set max,
   accumulable add and the unwatched reaction sum), and the `feature-activity/exhibitions` save
-  part; each landed write but the reaction sum goes to `watcher.rs`'s triggers.
+  part; each landed write but the reaction sum goes to `watcher.rs`'s triggers, and each
+  accumulable one is announced as `ExhibitionAccumulated` with the value after it.
 - `src/expedition.rs`: The `EXPEDITION` kind's daily challenges (official `ExpeditionActivity`):
   every challenge row on start, today's challenge group registered through 058's
   `RegisterDynamicGroup` and kept until the content closes (the 7.2 const's 7 days, or the
@@ -217,8 +234,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   has not run, closes the content and cancels every assignment's quest by day and index; the
   info resent each daily refresh; the detail (level day starts, player day, content close time,
   end quest, minimum level); `opening_find_hilichurl` for 053.
-- `src/fleur_fair.rs`: The `FLEUR_FAIR` kind (official `FleurFairActivity` without coins, music
-  and GM): `FleurFairExec` and `run_exec` for the unlock, section and minigame open cond execs
+- `src/fleur_fair.rs`: The `FLEUR_FAIR` kind (official `FleurFairActivity` without coins and
+  GM): `FleurFairExec` and `run_exec` for the unlock, section and minigame open cond execs
   (kept in `FleurFairDetailBin`), `latest_dungeon_section` (official `getLastestDungeonSectionId`:
   the highest section a saved cond exec opened), `check_enter_dungeon` (the unlock, then the
   latest section's dungeon), `MinigameSettle` and `minigame_settled` (a balloon or fall
@@ -230,6 +247,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `dungeon_finished` (the four `TRIGGER_FLEUR_FAIR_DUNGEON_FINISH_*` section watcher kinds on a
   won play), `dungeon_won` (the section's success reward with the fleur fair open) and its
   tokens (item 119 obtained, cut to the latest section's `obtainCoinLimit`, shown as the coin).
+  The music records `FleurFairMusicGameSettleReq` keeps, and `replay_point` (the replay's checks
+  up to its gallery's revive point, for the seam).
 - `src/fungus_fighter.rs`: The `FUNGUS_FIGHTER` kind (official `FungusFighterActivity`, reduced):
   held fungus with their capture order and cultivation in the record's detail, `is_captured` by
   capture monster, `capture` (a camp open by its row's `unlockDay`,
@@ -266,7 +285,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   seam, the open `GCG_FESTIVAL` then `GCG_AUTO_BATTLE_CARD` (Automatic Artistry) schedules.
 - `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
   the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
-  `best_kept` resends the opening record after a win kept a new best.
+  `best_kept` resends the opening record after a win kept a new best; `reward_watchers`, the
+  `GCG_PVE`, `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` reward table watchers with their schedules.
 - `src/gear.rs`: The `GEAR` kind (official `GearActivity`): levels opened by the
   `OPEN_GEAR_STAGE` exec on their open day after the one before is finished, the level and
   jigsaw picture plays with official's checks, best and last times, the
@@ -281,8 +301,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   objects and their `GRAVEN_INNOCENCE_PHOTO_COMPLETE_NUM` watchers), and the detail.
   Photo tracking marks, race scores, carve edits and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `GroupBundleReads` (069's held and finished answers, and the relogin read), the
-  kinds' `register`, which skips a bundle held or finished under the activity, and `unregister`.
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `BundleTold`
+  (the notify the seam sends once a register succeeds), `GroupBundleReads` (069's held and
+  finished answers, and the relogin read), the kinds' `register` and `register_telling`, which
+  skip a bundle held or finished under the activity, and `unregister`.
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login),
+  `ShowGroupBundleMark` (069's `set_mark_shown`), `GroupBundleReads` (069's held and finished
+  answers, the relogin read, the hint group and player positions), the kinds' `register`, which
+  skips a bundle held or finished under the activity, `unregister` and `show_mark`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
@@ -296,8 +322,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
-- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter
-  and a fleur fair's section watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter,
+  a fleur fair's section and a card game PvE kind's reward table watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
@@ -321,6 +347,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `onChessDungeonSettle`: each chess level's normal and hard best score, `None` with the Irodori
   closed) and the detail's flower, poetry, chess and master halves; the flower, poetry and card
   requests have no 7.2 command id.
+- `src/irodori_master.rs`: The Irodori master galleries' activity half (official
+  `IrodoriActivity`): `start_master` (the level, difficulty and running gallery checks,
+  `MasterStart`), `master_gallery_started` (`CurrentMasterGallery`, the tried flag),
+  `is_current_master`, `mark_master_cg_viewed` and `master_settled` (`MasterSettled`: the least
+  finish time and the `TRIGGER_IRODORI_FINISH_MASTER_STAGE` watchers).
 - `src/kind.rs`: `ActivityKind` (hooks, the pre-start before a new record's conds, the login, daily refresh, conds rechecked, group bundle
   finish, kind exec, watcher finish, coin and listed watcher ones included, `base`), `ActivityKinds` from the
   builder, `KINDS` (bounce conjuring, channeller slab, char amusement, chess, delivery, effigy, effigy v2, expedition, find
@@ -332,8 +363,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `lua_use_value` and `set_lua_use_value` for 053); the salvage stages in `LanternRiteDetailBin`,
   each opened once its `unlockCondId` cond holds (079) with its land and sea bundles registered,
   finished by them, then its carriage and escort registered, the boss from the open; the
-  `FINISH_SALVAGE_STAGE` cond and the detail's stage list. Tracking marks and the challenge
-  galleries are not built.
+  `FINISH_SALVAGE_STAGE` cond and the detail's stage list; the tracking marks (official
+  `updateSalveBundleTrackingMark`, `UpdateSalvageBundleMarkReq`), the
+  `CLOSE_LANTERN_RITE_CONTENT` exec (the held salvage bundles unregistered) and the
+  `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
 - `src/ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a recorded dungeon in
@@ -375,7 +408,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal, or settled by
   a begin moved past now, reopens afresh;
-  each opening record's kind gets its login and daily refresh hook after the refresh; a login
+  each opening record's kind gets its login and daily refresh hook after the refresh, its
+  ability groups attached ahead of the login hook (`ability_group.rs`, also on open; detached on
+  settle and on an open record's drop); a login
   before the world's first calendar runs its login hooks when that calendar lands; both replay
   each opening record's cond dynamic groups first; an opened Stygian Onslaught's 5027 follows
   its `ActivityInfoNotify`;
@@ -435,20 +470,32 @@ activity records, open and per-activity conds, activity watchers and score rewar
   progress): opened stages with their records, its own content close flag and the progress in
   `RogueDiaryDetailBin`, the stage open and content close execs with their login catch-up and
   the closed content dropping the progress at login, `StartRogueDiaryPlayReq` (`start_play`,
-  the difficulty's first dungeon), `progress_stage` and the detail.
+  the difficulty's first dungeon with its first draw and `RogueDiaryRepairInfoNotify`),
+  `progress_stage` and the detail.
+- `src/rogue_diary_run.rs`: Official `RogueDiaryRuntimeMgr` past the start, as `pub fn`s with no
+  handler (no command ids): the card draws and round rooms, `enter_dungeon`, `on_dungeon_loaded`
+  and `on_dungeon_left` for a seam, `start_room` and `finish_room`, the round end, `repair_info`,
+  `reserve_avatars` and `finish_repair` with tiredness, the settle with its records and watchers,
+  `reset_play`, `round_and_room`, and the unsaved `RogueDiaryRuntime` component.
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
   stages, unlocked and equipped runes, shikigami levels, coins B and C and its own content close
   flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content
   close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
   `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
-  rune counts).
+  rune counts), and `take_first_pass_reward`.
+- `src/roguelike_cell.rs`: Official `RogueLikeDungeonRuntimeMgr`'s rooms: `construct` (each
+  level's room kinds and monster pools), the construct and state change events
+  (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
+  `boss_prev_cells_finished`, the coins of a won room challenge, `switch_avatar` in a spring room
+  and `enter_notify`.
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
   `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
   the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`
   (the seam's inside-a-level mark), `remember_entry`, `settle_level` (`LevelEnd`:
   official's success, failure and temporary leave), `next_level_start` with the
-  `EnterRoguelikeNextLevel` intent, `trigger_rune`, `rune_left` and the run's mirror `SNAPSHOT`.
+  `EnterRoguelikeNextLevel` intent, `give_up` (`GiveUp`), `resume_stage`, `trigger_rune`,
+  `rune_left` and the run's mirror `SNAPSHOT`.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
@@ -486,8 +533,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the activity
   dungeon starts (the Irodori chess one among them), the trial avatar reward and the Graven photo
   are the game seam's; the crystal link entry, coin collect skill, electrohercules difficulty,
-  3.4 arena start, buoyant combat start and Aster mid difficulty are stubbed too for builds
-  without world-play.
+  3.4 arena start, buoyant combat start, Aster mid difficulty and the fleur fair music start and
+  minigame replay are stubbed too for builds without world-play.
 - `src/summer_time.rs`: The `SUMMER_TIME` kind's groups (official `SummerTimeActivity`,
   reduced): every float signal's group registered through 058's `RegisterDynamicGroup` while the
   activity is open, standing in for official's server-only group execs (079), again at each
@@ -547,7 +594,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a stage opens on its camps' `openDay` (079) with its first camp registered, a camp's
   `GroupBundleFinished` in turn finishes it, moves its `VINTAGE_FINISH_CAMP` watchers (again on
   a repeat, as official) and opens and registers the next of its stage, and the detail's
-  `camp_stage_map`. Camp rewards and the camp notifies are not built.
+  `camp_stage_map`; the next camp's register asks the seam for
+  `VintageCampGroupBundleRegisterNotify` once it succeeds.
+  The stage finish notify has no base command id.
 - `src/vintage_hunting.rs`: The `VINTAGE` kind's hunting stages, their activity half (official
   `VintageActivity`): `open_stages` for the `OPEN_VINTAGE_HUNTING_STAGE` cond exec, the detail's
   `hunting_stage_map`, `start_hunting` (official's activity checks, then the gallery and transfer
@@ -570,7 +619,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/watcher.rs`: Activity watcher progress to the client (each watcher finishes once into
   the record's finished set and is deleted there, as official, shown at its total from then on,
   an auto-grant one claimed before its one notify; `restore_finished` fills the set from a save
-  made before it) and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+  made before it) and `take_watcher_reward`; `record_watchers`, the row's watchers or a card game
+  PvE record's own schedule's reward watchers, which the record adds, lists and removes; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/water_spirit.rs`: The `WATER_SPIRIT_CHALLENGE` kind (official `WaterSpiritActivity`) cut

@@ -96,6 +96,7 @@ impl ItemLimitType {
     pub const BIG_BOSS_MONSTER_DIE: Self = Self(35);
     pub const SMALL_ENV_ANIMAL_DIE: Self = Self(36);
     pub const MONSTER_EXCEL_DROP: Self = Self(37);
+    pub const REPEATABLE_QUEST_REWARD: Self = Self(38);
     pub const ENV_ANIMAL: Self = Self(39);
     pub const GATHER: Self = Self(40);
     pub const QUEST_ADD_ITEM: Self = Self(42);
@@ -123,6 +124,8 @@ impl ItemLimitType {
     pub const CITY_REPUTATION_EXPLORE: Self = Self(82);
     pub const ACTIVITY_ASTER_DROP: Self = Self(85);
     pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
+    pub const SNOW_MOUNTAIN_TREE_TASK: Self = Self(88);
+    pub const ACTIVITY_EFFIGY_REWARD: Self = Self(91);
     pub const REUNION_REWARD: Self = Self(92);
     pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
     pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);
@@ -141,6 +144,7 @@ impl ItemLimitType {
     pub const HOME_EVENT_REWARD: Self = Self(1605);
     pub const HOME_FURNITURE_MAKE_RETURN: Self = Self(2008);
     pub const FISH_REWARD: Self = Self(2102);
+    pub const ACTIVITY_ROGUELIKE_DUNGEON: Self = Self(2200);
     pub const CAPTURE_REWARD: Self = Self(2300);
     pub const WINTER_CAMP_DROP: Self = Self(2302);
     pub const CAPTURE_NONE_DROP: Self = Self(2303);

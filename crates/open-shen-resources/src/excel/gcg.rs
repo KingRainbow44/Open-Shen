@@ -50,6 +50,15 @@ const ARENA_SCHEDULE_EXCEL: &str = "ExcelBinOutput/GCGArenaScheduleExcelConfigDa
 const ARENA_VALUE_EXCEL: &str = "ExcelBinOutput/GCGArenaValueExcelConfigData.json";
 const PVE_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEExcelConfigData.json";
 const PVE_AFFIX_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEAffixExcelConfigData.json";
+const PVE_INFINITE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEInfiniteLevelExcelConfigData.json";
+const PVE_INFINITE_SCORE_EXCEL: &str =
+    "ExcelBinOutput/ActivityGCGPVEInfiniteMonsterScoreExcelConfigData.json";
+const PVE_PUZZLE_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVEPuzzleLevelExcelConfigData.json";
+const PVE_REWARD_EXCEL: &str = "ExcelBinOutput/ActivityGCGPVERewardConfigData.json";
+const PVE_INFINITE_REWARD_EXCEL: &str =
+    "ExcelBinOutput/ActivityGCGPVEInfiniteRewardExcelConfigData.json";
+const PVE_PUZZLE_REWARD_EXCEL: &str =
+    "ExcelBinOutput/ActivityGCGPVEPuzzleRewardExcelConfigData.json";
 const PICK_GROUP_EXCEL: &str = "ExcelBinOutput/GCGPickGroupExcelConfigData.json";
 const DECK_CARD_EXCEL: &str = "ExcelBinOutput/GCGDeckCardExcelConfigData.json";
 const PICK_STAGE_EXCEL: &str = "ExcelBinOutput/ActivityJourneyGCGPickStageExcelConfigData.json";
@@ -69,7 +78,7 @@ const CHARACTER_COUNT: &str = "CONST_VALUE_GCG_CHAR_LIMIT_SIZE";
 const COPY_LIMIT: &str = "CONST_VALUE_GCG_CARD_LIMIT";
 const ROUND_LIMIT: &str = "CONST_VALUE_GCG_ROUND_LIMIT";
 
-/// `GCGCostExcelConfigData` types; Skirk's special energy reads as `Unknown`.
+/// `GCGCostExcelConfigData` types.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum GcgCostType {
     #[serde(rename = "GCG_COST_DICE_CRYO")]
@@ -97,6 +106,9 @@ pub enum GcgCostType {
     /// Mavuika's Fighting Spirit.
     #[serde(rename = "GCG_COST_SPECIAL_ENERGY")]
     SpecialEnergy,
+    /// Skirk's Serpent's Subtlety.
+    #[serde(rename = "GCG_COST_SKIRK_SPECIAL_ENERGY")]
+    SkirkSpecialEnergy,
     #[default]
     #[serde(other)]
     Unknown,
@@ -1055,6 +1067,62 @@ impl Row for GcgPveAffixRow {
     }
 }
 
+/// An Endless Swarm or puzzle stage of the 7.2 card game PvE activities, keyed by stage id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPveStageRow {
+    pub id: u32,
+    pub schedule_id: u32,
+    /// A `GCGGameExcelConfigData` id.
+    #[serde(rename = "FJDFELKKGJG")]
+    pub game_id: u32,
+}
+
+impl Row for GcgPveStageRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ActivityGCGPVEInfiniteMonsterScoreExcelConfigData`: what defeating one enemy card scores.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPveInfiniteScoreRow {
+    pub id: u32,
+    #[serde(rename = "FJDFELKKGJG")]
+    pub game_id: u32,
+    pub card_id: u32,
+    pub score: u32,
+}
+
+impl Row for GcgPveInfiniteScoreRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A reward watcher of a card game PvE challenge or stage; the activity row lists only the last's.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GcgPveRewardRow {
+    pub id: u32,
+    /// A challenge id of `GCG_PVE`, else a stage id of its own kind.
+    pub challenge_id: u32,
+    pub watcher_id: u32,
+}
+
+impl Row for GcgPveRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `GCGGameGroupExcelConfigData`: a group of tutorial levels, in the order they are played.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1341,6 +1409,15 @@ pub struct GcgTables {
     pub arena_values: Table<GcgArenaValueRow>,
     pub pve_challenges: Table<GcgPveChallengeRow>,
     pub pve_affixes: Table<GcgPveAffixRow>,
+    /// `ActivityGCGPVEInfiniteLevelExcelConfigData`, the Endless Swarm stages.
+    pub pve_infinite_stages: Table<GcgPveStageRow>,
+    pub pve_infinite_scores: Table<GcgPveInfiniteScoreRow>,
+    /// `ActivityGCGPVEPuzzleLevelExcelConfigData`.
+    pub pve_puzzle_stages: Table<GcgPveStageRow>,
+    /// `ActivityGCGPVERewardConfigData`.
+    pub pve_rewards: Table<GcgPveRewardRow>,
+    pub pve_infinite_rewards: Table<GcgPveRewardRow>,
+    pub pve_puzzle_rewards: Table<GcgPveRewardRow>,
     pub pick_groups: Table<GcgPickGroupRow>,
     pub pick_stages: Table<GcgPickStageRow>,
     /// The optional `GCGDeckCardExcelConfigData`; only a pick draft's random cards read it.
@@ -1414,6 +1491,12 @@ impl GcgTables {
             arena_values: load.optional_table(ARENA_VALUE_EXCEL),
             pve_challenges: load.optional_table(PVE_CHALLENGE_EXCEL),
             pve_affixes: load.optional_table(PVE_AFFIX_EXCEL),
+            pve_infinite_stages: load.optional_table(PVE_INFINITE_EXCEL),
+            pve_infinite_scores: load.optional_table(PVE_INFINITE_SCORE_EXCEL),
+            pve_puzzle_stages: load.optional_table(PVE_PUZZLE_EXCEL),
+            pve_rewards: load.optional_table(PVE_REWARD_EXCEL),
+            pve_infinite_rewards: load.optional_table(PVE_INFINITE_REWARD_EXCEL),
+            pve_puzzle_rewards: load.optional_table(PVE_PUZZLE_REWARD_EXCEL),
             pick_groups: load.optional_table(PICK_GROUP_EXCEL),
             pick_stages: load.optional_table(PICK_STAGE_EXCEL),
             deck_cards: load.optional_table(DECK_CARD_EXCEL),
@@ -1478,6 +1561,12 @@ impl GcgTables {
             self.arena_values.len(),
             self.pve_challenges.len(),
             self.pve_affixes.len(),
+            self.pve_infinite_stages.len(),
+            self.pve_infinite_scores.len(),
+            self.pve_puzzle_stages.len(),
+            self.pve_rewards.len(),
+            self.pve_infinite_rewards.len(),
+            self.pve_puzzle_rewards.len(),
             self.pick_groups.len(),
             self.pick_stages.len(),
             self.festivals.len(),
@@ -1786,6 +1875,53 @@ mod tests {
     }
 
     #[test]
+    fn a_pve_stage_row_reads_its_game_through_its_7_2_name() {
+        let infinite = r#"{"ADGBPOINAEG": [4207470, 218500744, 743166853], "FJDFELKKGJG": 60221,
+            "MIAEMIBMCNM": 4, "id": 1001, "nameTextMapHash": 4073748993, "scheduleId": 5148001}"#;
+        let puzzle = r#"{"FJDFELKKGJG": 60311, "PKLBKIDOIFD": [3306, 3203, 3502, 3407],
+            "id": 1002, "scheduleId": 5152001, "tabNameTextMapHash": 1922354118}"#;
+        let renamed = r#"{"AAAAAAAAAAA": 60311, "id": 1002, "scheduleId": 5152001}"#;
+
+        let infinite: GcgPveStageRow = serde_json::from_str(infinite).unwrap();
+        let puzzle: GcgPveStageRow = serde_json::from_str(puzzle).unwrap();
+        let renamed = serde_json::from_str::<GcgPveStageRow>(renamed);
+
+        assert_eq!(
+            (infinite.id, infinite.schedule_id, infinite.game_id),
+            (1001, 5_148_001, 60221)
+        );
+        assert_eq!(
+            (puzzle.id, puzzle.schedule_id, puzzle.game_id),
+            (1002, 5_152_001, 60311)
+        );
+        assert!(renamed.is_err(), "{renamed:?}");
+    }
+
+    #[test]
+    fn an_infinite_score_row_reads_its_game_card_and_score() {
+        let json = r#"{"FJDFELKKGJG": 60201, "cardId": 3302, "id": 1, "score": 800}"#;
+
+        let row: GcgPveInfiniteScoreRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.game_id, row.card_id, row.score),
+            (1, 60201, 3302, 800)
+        );
+    }
+
+    #[test]
+    fn a_pve_reward_row_reads_its_challenge_and_watcher() {
+        let json = r#"{"challengeId": 1101, "id": 121, "watcherId": 15148181}"#;
+
+        let row: GcgPveRewardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.id, row.challenge_id, row.watcher_id),
+            (121, 1101, 15_148_181)
+        );
+    }
+
+    #[test]
     fn a_pve_affix_row_reads_its_type_param_and_score() {
         let json = r#"{"descTextMapHash": 958734136, "id": 101, "param": 16, "score": 500,
             "type": "GCG_AFFIX_CHALLENGE"}"#;
@@ -1934,6 +2070,17 @@ mod tests {
 
         assert_eq!(row.cost_list[1].cost_type, GcgCostType::SpecialEnergy);
         assert_eq!(row.cost_list[1].count, 3);
+    }
+
+    #[test]
+    fn a_serpents_subtlety_cost_reads_as_skirk_special_energy() {
+        let json = r#"{"costList": [{"costType": "GCG_COST_DICE_CRYO", "count": 3},
+            {"costType": "GCG_COST_SKIRK_SPECIAL_ENERGY", "count": 2}], "id": 11163}"#;
+
+        let row: GcgSkillRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.cost_list[1].cost_type, GcgCostType::SkirkSpecialEnergy);
+        assert_eq!(row.cost_list[1].count, 2);
     }
 
     #[test]

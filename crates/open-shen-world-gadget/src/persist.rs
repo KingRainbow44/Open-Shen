@@ -1191,6 +1191,7 @@ mod tests {
             tag: 2,
             kill_score: 0,
             guest_ban_drop: 0,
+            ban_excel_drop: false,
         };
         let pool = MonsterPoolScript {
             pool_id: 5,

@@ -296,9 +296,9 @@ impl ChainCheck {
             | QuestContentType::ItemNumEqual
             | QuestContentType::ItemNumGreater => self.item_class(main, first),
             QuestContentType::AddQuestProgress => self.progress_class(main, first),
-            QuestContentType::TimeVarGtEq | QuestContentType::TimeVarPassDay => {
-                main_class(main, first)
-            }
+            QuestContentType::TimeVarGtEq
+            | QuestContentType::TimeVarPassDay
+            | QuestContentType::TimeVarPassRefreshPolicy => main_class(main, first),
             QuestContentType::QuestVarEqual
             | QuestContentType::QuestVarGreater
             | QuestContentType::QuestVarLess
@@ -949,7 +949,11 @@ impl<'a> Walk<'a> {
         let timed_content = |content: &QuestContent| {
             matches!(
                 content.kind.known(),
-                Some(QuestContentType::TimeVarGtEq | QuestContentType::TimeVarPassDay)
+                Some(
+                    QuestContentType::TimeVarGtEq
+                        | QuestContentType::TimeVarPassDay
+                        | QuestContentType::TimeVarPassRefreshPolicy
+                )
             )
         };
         let timed_cond = |cond: &QuestCond| {

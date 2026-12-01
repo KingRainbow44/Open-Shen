@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::props::level;
-use open_shen_player_core::item::{ActionReason, Cost, check_cost, check_grant, grant, pay};
+use open_shen_player_core::item::{
+    ActionReason, Cost, check_and_record_reward, check_cost, check_grant, grant, pay,
+};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{
@@ -1029,7 +1031,9 @@ pub fn take_reward(world: &mut World, player: Entity, reward: u32) -> Result<(),
     );
     check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
 
-    grant(world, player, &items, reason);
+    if check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
     if let Some(mut book) = world.get_mut::<CoopBook>(player)
         && let Some(chapter) = book.chapters.get_mut(&row.chapter_id)
     {
@@ -1273,7 +1277,7 @@ pub(crate) fn on_save_dialog(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::item::count;
+    use open_shen_player_core::item::{RewardCounts, count};
     use open_shen_resources::{CoopTempVar, QuestContentType};
     use open_shen_types::ItemId;
 
@@ -1284,8 +1288,8 @@ mod tests {
     use crate::testing::{
         COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_FOLLOW, COOP_LATER,
         COOP_LOOSE_ENDING, COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST,
-        COOP_OPENING, COOP_POINT, COOP_QUEST, COOP_REWARD, COOP_SAVE, Harness, MATERIAL, QUEST,
-        REWARD_MORA, content, kinds, of, run_exec,
+        COOP_OPENING, COOP_POINT, COOP_QUEST, COOP_REWARD, COOP_REWARD_ITEMS, COOP_SAVE, Harness,
+        MATERIAL, QUEST, REWARD_MORA, content, kinds, of, run_exec,
     };
 
     fn chapters(harness: &mut Harness) -> Vec<(u32, wire::coop_chapter::State, Vec<u32>)> {
@@ -2033,6 +2037,25 @@ mod tests {
         assert_eq!(taken, Ok(()));
         assert_eq!(again, Err(Retcode::COOP_REWARD_HAS_TAKEN));
         assert_eq!(mora(&harness), REWARD_MORA);
+    }
+
+    #[test]
+    fn a_coop_reward_its_counts_refuse_is_taken_without_its_items() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let granted = RewardCounts {
+            history: [(COOP_REWARD_ITEMS, 1)].into(),
+            ..RewardCounts::default()
+        };
+        harness.world.entity_mut(player).insert(granted);
+        unlock_directly(&mut harness, COOP_CHAPTER);
+
+        let taken = take_reward(&mut harness.world, player, COOP_REWARD);
+        let again = take_reward(&mut harness.world, player, COOP_REWARD);
+
+        assert_eq!(taken, Ok(()));
+        assert_eq!(again, Err(Retcode::COOP_REWARD_HAS_TAKEN));
+        assert_eq!(mora(&harness), 0);
     }
 
     #[test]

@@ -3,11 +3,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{ItemLimitKey, NewActivityType, TypeName, TypeNamed};
-use open_shen_types::{DropId, Guid, ItemId, ItemLimitType, ItemType, UnixMillis};
+use open_shen_types::{DropId, Guid, ItemId, ItemLimitType, ItemType, RewardId, UnixMillis};
 use tracing::{error, warn};
 
 use super::cooldown::ItemCooldowns;
-use super::drop_count::{ActivityCounts, DropCounts, LimitTypeCounts, OutputCounts};
+use super::drop_count::{ActivityCounts, DropCounts, LimitTypeCounts, OutputCounts, RewardCounts};
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
 use super::obtain_total::ObtainTotals;
@@ -38,6 +38,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ItemLimitRecords>(cx)
         || changed_on_root::<DropCounts>(cx)
         || changed_on_root::<LimitTypeCounts>(cx)
+        || changed_on_root::<RewardCounts>(cx)
         || changed_on_root::<ObtainTotals>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
@@ -95,6 +96,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         limit_type_counts: root
             .get::<LimitTypeCounts>()
             .map(|counts| counts_to_bin(counts, |limit| limit.0)),
+        reward_counts: root
+            .get::<RewardCounts>()
+            .map(|counts| counts_to_bin(counts, |reward| reward.0)),
         obtain_totals: root
             .get::<ObtainTotals>()
             .map(totals_to_bin)
@@ -129,6 +133,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     if let Some(type_counts) = bin.limit_type_counts {
         root.insert(counts_from_bin(type_counts, ItemLimitType));
+    }
+    if let Some(reward_counts) = bin.reward_counts {
+        root.insert(counts_from_bin(reward_counts, RewardId));
     }
     if !totals.0.is_empty() {
         root.insert(totals);

@@ -125,7 +125,7 @@ fn one_main(
         return Err(format!("main {main} is not in MainQuestExcelConfigData"));
     }
 
-    let startability = startability(data.quest(), main, plugins);
+    let startability = startability(data, main, plugins);
     if json {
         return Ok(render_main_json(main, &startability));
     }

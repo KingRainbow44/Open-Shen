@@ -305,6 +305,10 @@ message LanternRiteDetailBin {
   repeated uint32 open_salvage_stages = 1;
   // Ascending; land and sea bundles finished while their stage was open.
   repeated uint32 finished_salvage_bundles = 2;
+  // Official `salvage_current_tracking_bundle_map_`: the play type's code, then its marked bundle.
+  map<uint32, uint32> tracking_bundles = 3;
+  // Official `is_content_closed_`, set by the `CLOSE_LANTERN_RITE_CONTENT` exec.
+  bool is_content_closed = 4;
 }
 
 // A luminance stone record's detail; official `LuminanceStoneChallengeScheduleBin`.
@@ -439,6 +443,14 @@ message SlabRoundBin {
 message EffigyDetailBin {
   // Challenge day index to that day's best challenge score.
   map<uint32, uint32> max_scores = 1;
+  // Ascending challenge day indexes whose first pass reward was taken.
+  repeated uint32 first_pass_taken = 2;
+}
+
+// `ActivityRecordBin.detail` of an effigy challenge V2; official `level_data_map_`, cut.
+message EffigyV2DetailBin {
+  // Level id to its `challenge_mode_last_choose_skill_no`.
+  map<uint32, uint32> last_skills = 1;
 }
 
 // `ActivityRecordBin.detail` of a crystal link; official `CrystalLinkScheduleBin`.
@@ -504,7 +516,7 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
-// An Aster's detail: official `AsterScheduleBin` but its little stages, credit, token, reward.
+// An Aster's detail: official `AsterScheduleBin`.
 message AsterDetailBin {
   bool is_little_open = 1;
   bool is_mid_open = 2;
@@ -516,6 +528,12 @@ message AsterDetailBin {
   uint32 mid_collect_count = 6;
   bool is_large_open = 7;
   bool is_content_closed = 8;
+  uint32 little_stage_id = 9;
+  // Official `AsterLittleStageState`.
+  int32 little_stage_state = 10;
+  uint32 credit = 11;
+  uint32 token = 12;
+  bool is_special_reward_taken = 13;
 }
 
 // `ActivityRecordBin.detail` of a bartender: official `BartenderActivity`'s unlocks.
@@ -584,6 +602,8 @@ message RoguelikeDetailBin {
   // Official `activity_coin_map_`'s coin B (virtual item 133) and coin C (134).
   uint32 coin_b = 7;
   uint32 coin_c = 8;
+  // Official coin A (virtual item 132), won by challenges, emptied on a run's start, win or loss.
+  uint32 coin_a = 9;
 }
 
 // Official `RogueStageData` with the runtime team and rune counts of its run.
@@ -607,6 +627,37 @@ message RoguelikeStageBin {
   // The run's `RoguelikeDungeonWeightData` row and its dungeon.
   uint32 weight_id = 15;
   uint32 dungeon_id = 16;
+  // Official `is_taken_first_reward`: the stage's first pass reward was taken.
+  bool is_taken_reward = 17;
+  // Official `rogue_cell_map_` of the current level, by ascending cell id.
+  repeated RoguelikeCellBin cells = 18;
+  // Official `explored_cell_set_`, ascending.
+  repeated uint32 explored_cells = 19;
+  uint32 cur_cell_id = 20;
+  // Official `finish_challenge_num_map`, by ascending difficulty.
+  repeated RoguelikeChallengeCountBin finished_challenges = 21;
+}
+
+// Official `RogueCell`: one room of the running level.
+message RoguelikeCellBin {
+  uint32 cell_id = 1;
+  // Official `RogueCellType` and `RogueCellState` codes.
+  uint32 cell_type = 2;
+  uint32 state = 3;
+  // Official `diff_montser_pool_map`: a normal room's pool, an elite room's easy and hard ones.
+  uint32 normal_pool = 4;
+  uint32 elite_easy_pool = 5;
+  uint32 elite_hard_pool = 6;
+  // Official `select_diff_type`, runtime only there: the difficulty an elite challenge took.
+  uint32 elite_difficulty = 7;
+}
+
+// Official `RoguelikeSettleCoinInfo` of one challenge difficulty.
+message RoguelikeChallengeCountBin {
+  uint32 difficulty = 1;
+  uint32 cell_num = 2;
+  uint32 coin_b = 3;
+  uint32 coin_c = 4;
 }
 
 // `ActivityRecordBin.detail` of a rogue diary: official `RogueDiaryScheduleBin`'s part.
@@ -637,6 +688,44 @@ message RogueDiaryProgressBin {
   uint32 cur_round = 4;
   bool is_have_enter_dungeon = 5;
   repeated uint32 optional_cards = 6;
+  // Official `round_room_config_vec_`: the next or current round's rooms in order.
+  repeated RogueDiaryRoomPairBin rooms = 7;
+  repeated uint32 chosen_cards = 8;
+  // Official `onstage_guid_vec_`, as avatars, in the team's order.
+  repeated RogueDiaryAvatarKeyBin onstage = 9;
+  // Official `guid_avatar_data_map_`: every stage trial and formal avatar of the run.
+  repeated RogueDiaryAvatarBin avatars = 10;
+  // Official `optional_tired_guid_vec_`: the team a select tiredness waits on.
+  repeated RogueDiaryAvatarKeyBin optional_tired = 11;
+  bool is_round_fight_finished = 12;
+  bool is_round_repair_finished = 13;
+  // Banked coins and seconds of finished rounds.
+  uint32 coin = 14;
+  uint32 time = 15;
+  // Official `resume_*_card_vec_`, kept from `saveLastRoundCardInfo`.
+  repeated uint32 resume_optional_cards = 16;
+  repeated uint32 resume_chosen_cards = 17;
+  // The round's repair drew its rooms, cards and tiredness; cleared by the next round.
+  bool is_repair_drawn = 18;
+}
+
+message RogueDiaryRoomPairBin {
+  uint32 room_config_id = 1;
+  bool is_can_hard = 2;
+}
+
+// A trial avatar by its `TrialAvatarExcelConfigData` id, a formal one by its avatar id.
+message RogueDiaryAvatarKeyBin {
+  uint32 avatar_id = 1;
+  bool is_trial = 2;
+}
+
+message RogueDiaryAvatarBin {
+  RogueDiaryAvatarKeyBin key = 1;
+  // Rounds still tired.
+  uint32 tired_round = 2;
+  // Tired for the rest of the run.
+  bool is_ban = 3;
 }
 
 message RoguelikeRuneCountBin {
@@ -694,6 +783,19 @@ message FleurFairDetailBin {
   // Official `token_` and `obtained_token_`: held now, and obtained toward the section's cap.
   uint32 token = 5;
   uint32 obtained_token = 6;
+  // By open music minigame id.
+  map<uint32, FleurFairMusicBin> musics = 7;
+}
+
+// Official `FleurFairMusic::music_game_record_map_`, by music basic id.
+message FleurFairMusicBin {
+  map<uint32, FleurFairMusicRecordBin> records = 1;
+}
+
+message FleurFairMusicRecordBin {
+  bool is_unlock = 1;
+  uint32 max_score = 2;
+  uint32 max_combo = 3;
 }
 
 // `ActivityRecordBin.detail` of a Graven Innocence; official `GravenInnocenceActivity`'s datas.
@@ -734,6 +836,8 @@ message IrodoriDetailBin {
   repeated IrodoriFlowerShelfBin flower_shelves = 6;
   // Official `master_level_map_`, one per open level and difficulty.
   repeated IrodoriMasterDetailBin master_details = 7;
+  // The levels whose official `is_cg_viewed` is set, ascending.
+  repeated uint32 cg_viewed_levels = 8;
 }
 
 // Official `ChessLevelData`'s two `ChessMapData` best scores.

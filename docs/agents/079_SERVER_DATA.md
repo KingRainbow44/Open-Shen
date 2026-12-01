@@ -736,6 +736,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,060 entries in 1,718 groups
   (1,650 in scene 3): 966 give a chest whose script has no drop its tag, and 1,094 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,086 entries in 1,740 groups
+  (1,675 in scene 3): 973 give a chest whose script has no drop its tag, and 1,113 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -908,6 +911,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   counts in, a monster kill must roll as many drops as official: each `roll_drop` call counts once
   under its limit type. `ItemLimitWhiteListData` stays unread: it only mutes
   alerts and log levels.
+- `[12-01-2026]` 055: the reward side is built (official `checkAndRecordBeforeReward`, ACC-101).
+  Each reward's limit type (`sourceType`) and its `everydayLimit`, `historyLimit` and
+  `activityLimit` are server-only `RewardExcelConfig` columns; official 3.4's rows carry them and
+  the server reads them from `Server/RewardOutputControl.json`, which the 7.2.0 pack lacks, so
+  every reward passes with only its limit type counted until a pack carries it. Rewards newer than
+  3.4 have no official row and stay uncounted. To record: a reward whose claim succeeds while no
+  `ItemAddHintNotify` (down, 5662) follows, on a second claim or a claim under another source,
+  gives its row's count or its source type.
+- `[12-01-2026]` 055: a parent quest's reward passes official `getParentQuestItemLimitType`,
+  whose first choice is the main's activity type (`MainQuestExcelConfig.activity_type`, then the
+  activity's reward limit type); that server-only column is missing from the 7.2
+  `MainQuestExcelConfigData`, so every main rewards under `QUEST` (3) or, repeatable,
+  `REPEATABLE_QUEST_REWARD` (38). Official 3.4's rows carry the column for 3.4 mains. The limit
+  type never reaches the client, so no packet records it.
+- `[12-01-2026]` 055: a parent quest's reward now passes the reward limit type of the activity its
+  7.2 `activityId` names, standing in for the missing activity type. Still missing: the activity
+  type of an activity main whose 7.2 row names no activity, and the mains whose official activity
+  type differs from their activity's (official passes `QUEST` for a main naming an activity but no
+  type). The reward rows of those mains keep their caps in `Server/RewardOutputControl.json` with
+  no source type (`sourceType` 0 admits every limit type), so their rewards are not type-checked.
+  Not recordable: the type stays on the server.
 
 ### Gather respawn and gather point lists
 
@@ -1422,6 +1446,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,463 of the 4,507 mains. 1,202 sub quests in 1,044 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,054 of the 34,249 sub quests, on every
   step of 3,468 of the 4,507 mains. 1,195 sub quests in 1,039 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,067 of the 34,249 sub quests, on every
+  step of 3,479 of the 4,507 mains. 1,182 sub quests in 1,028 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1598,6 +1624,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `RUNNING` stays refused at accept (71139, 059 Progress 11-30 16:35:50). Through 40223, 40224 and
   71162, the down packets after `ACTIVATE_SCENERY` 10100102 and 10100103 up to the next login, and
   any step of 71139 accepted or failed then, name when 101001 leaves `RUNNING` and what moves it.
+- [12-01-2026] `TIME_VAR_PASS_REFRESH_POLICY` (059 Progress 12-01 02:36:31, built on a guess):
+  its `param_str` names a `RefreshPolicyExcelConfigData` row, and 990210, 200004 and 200005 are in
+  no 7.2 or 3.4 policy table, so they read as one daily reset. Through 76046 (7604605's
+  `INIT_TIME_VAR` 1, then 7604603 on 990210), 76215 to 76217 (on 76202's time var 1, policy 200004)
+  and 77659 to 77663 (7765904's `INIT_TIME_VAR` 1, policy 200005), the time each waiting step's
+  `QuestListUpdateNotify` (down) reports it finished, set against the time var in
+  `QuestUpdateQuestTimeVarNotify` or the parent's `time_var_map`, gives each policy's refresh
+  rule; two runs set at different hours of the day tell a daily point from an interval.
+- [12-01-2026] `EXHIBITION_ACCUMULATE_GT_EQ` (059 Progress 12-01 02:36:31, built on a guess):
+  74025's 7402526, 7402529, 7402534 and 7402539 wait on the accumulable values of exhibitions
+  13502001, 13503001, 13504001 and 13505001 (300 or 500), which no `Server/PlayerExhibition.json`
+  row names, so no write reaches them and the gate keeps 74025 refused at accept until those rows
+  exist (`NoExhibitionData`). Missing: each id's row
+  (series, key type, trigger key) and its series row. Through 74025, the step's progress in
+  `QuestListUpdateNotify` (down) after each play of the step's minigame, set against what the
+  play scored, gives what each id accumulates and which play writes it.
 
 ### Random tasks and encounter quests
 
@@ -2248,6 +2290,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reactions it sets off count for.
 - [12-01-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 4;
   the 8 cards no slice covers still name unwritten skills.
+- `[12-01-2026]` 076, `feat/gcg-engine-card-authoring-5` (GCG-81): slice 5 is authored from the
+  7.2 card text (Skirk, Columbina, All-Devouring Narwhal, Azhdaha, their four talents,
+  Lunar-Crystallize and Moondrift Harmony; 47 scripts); every deck-buildable card now names only
+  written skills. Readings a recording of each would settle: whether Deep Devourer's Domain reads a
+  card's current or original cost, what Dark Shadow does with nothing devoured, whether Moondew
+  Cascade's part answers a Lunar reaction or Columbina's Normal Attack, where Lunar Domain's +2
+  lands, whether a talent's choose row still takes a character whose card changed (Azhdaha's
+  forms, Skirk's Seven-Phase Flash), and whether Aura of Majesty crystallizing the element Azhdaha
+  already holds counts as an absorption (built: it does, so it attaches no Elemental
+  Crystallization).
+- [12-01-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 5;
+  every deck-buildable card's skills are in it.
 - `[12-01-2026]` 076 "Automatic Artistry (7.2)", `feat/gcg-engine-automatic-artistry` (GCG-65):
   the `GCG_TAG_ABC` characters' Bursts and passives, the mode's `_Global_ABC_*` skills and its
   event, equipment and support cards name no script in the pack; only `Effect_ABC_Damage*` runs
@@ -2800,6 +2854,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Still missing: a key a post-3.4 script writes with no 3.4 row (`Activity_BD_*`,
   `GeneralBattle_*` and the like) is -1 and writes nothing, and a post-3.4 series has no kind, so
   its ids take no write.
+- [12-01-2026] The chess settle (official `ChessMultistagePlay::onDungeonSettle`, 051 "Chess
+  kind", FEA-345) writes its `EXHIBITION_SERVER_TRIGGER_CHESS_*` keys and grants chess exp (item
+  129) as its series' settle scores; it waits on the same score rows' `displayId` and
+  `displayParamOrder`. The cards it counts are built (051 "Chess cards").
 
 ### Instable spray buff gacha
 
@@ -3132,6 +3190,44 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   carries those ten rows as `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
   `dungeonId`, `weight`), which resources reads; without it a stage start is refused. The card
   pools, curse pool and gadget counts are not in it and wait on the cell runtime, not built.
+  stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). Resources
+  reads them from the optional `Server/RoguelikeDungeonWeight.json` (`id`, `stage`, `level`,
+  `dungeonId`, `weight`), which no pack carries yet (the next pack will); without it a stage
+  start is refused. The card pools, curse pool and gadget counts wait on the cell runtime, not
+  built.
+- [12-01-2026] plan 062 (FEA-283): the cell runtime is built from the 7.2 client's cell,
+  sequence, cell weight, monster pool and token tables, so the room calls answer from a run once
+  the weight rows are in the pack. Still missing for the cards, curses and traps, which are not
+  built: the weight row's card pools, `curse_pool_id`, `shop_curse_prob`, `trap_curse_prob`,
+  `refresh_card_cost` and gadget counts, and official `RogueCardPoolData` (each card pool's
+  cards and weights). Official 3.4 data holds all of them.
+
+### Rogue diary card pools
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Rogue diary dungeon runtime"; resources'
+  `excel/rogue_diary.rs`).
+- **Missing:** official `RogueDiaryCardDepotExcelConfig` (per row `id`, `depot_id`, `buff_id`,
+  `buff_type` 1 R or 2 SR, `weight`) and `RogueDiaryStageExcelConfig.card_depot_id`, the depot
+  each stage draws from. Official `randNextRoundCardInfo` draws a round's offered cards from the
+  stage's depot by `weight`; without a depot no card is offered, so the entry and the repair can
+  only take no card.
+- **Why server-side:** the 7.2 client carries `RogueDiaryBuffDataExcelConfigData` (each card's
+  look and effect) and `RogueDiaryCardWeightExcelConfigData` (the SR count weights), but no table
+  that lists which cards a stage's depot holds, and its stage rows have no depot column.
+- **Packets:**
+  - `RogueDiaryRepairInfoNotify` (down, unmapped in 7.2): `stage_id` and `rand_card_list` after a
+    start and after each round's repair, the cards one draw offered from that stage's depot.
+  - `RefreshRogueDiaryCardRsp` (down, unmapped): `rand_card_list` after a redraw, from the same
+    depot.
+- **Derivation:** the union of the cards drawn for a stage gives its depot's cards; each card's
+  type is its `RogueDiaryBuffDataExcelConfigData` `type`. Weights need many draws per stage.
+- **Recoverable:** partial (the depot's cards and types; weights an estimate), once the notifies'
+  7.2 command ids are recovered.
+- [12-01-2026] plan 062 (FEA-283): official 3.4 data holds the depot rows (depots 601 to 604,
+  every card at weight 10) and stage 1 to 4's depots 601 to 604. Resources reads them from the
+  optional server-only `Server/RogueDiaryCardPool.json` (`id`, `depotId`, `buffId`, `buffType`,
+  `weight`) and the stage rows' `cardDepotId` column, which no pack carries yet (the next pack
+  will).
 
 ### Hide and seek skill gallery indexes
 
@@ -3664,6 +3760,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and 4698 their base scores (383 dungeons).
 - [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives daily domain 4667
   its base scores (384 dungeons).
+- [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives artifact domain
+  5021 its base scores (385 dungeons).
 
 ### Encounter point amounts
 
@@ -5417,6 +5515,68 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for the default unlocks; the quest unlocks only for quests a recorded
   player accepts.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-stub-kinds-4` (FEA-285).
+
+### Aster ability groups
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; feature-activity `aster.rs`),
+  `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`).
+- **Missing:** `ActivityAbilityGroupExcelConfigData`'s `abilityGroup` on activity 2001's rows,
+  indexes 1 to 9 (avatars 10000031, 10000033, 10000006, 10000036, 10000024, 10000027,
+  10000034, 10000023 and 10000041). Official 3.4 names
+  `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on each; the 7.2 rows carry only the
+  activity, index, avatar and name. Without the column the Aster kind has no group to give its
+  avatars at the start and login (official `initAbilityGroup`) nor to take back at the settle
+  (`clearAbilityGroup`), so it builds none. The group itself is defined in the pack's
+  `BinOutput/AbilityGroup/AbilityGroup_Activity_Aster.json`.
+- **Why server-side:** official `AsterActivity::initAbilityGroup` reads the rule's `ability_group`
+  from the server's config (hk4e-sources) and adds it through
+  `addAvatarFilterAbilityGroup([avatar_id], [group])`; the client hears only the abilities.
+- **Packets:** `AbilityChangeNotify` (down, 3232) for each of the nine avatars on the first login
+  with the Aster activity open, and again when its settle takes them back.
+- **Derivation:** the embryos each listed avatar gains are the group's target abilities; the
+  name is the one group the pack defines with them. One login with the activity open.
+- **Recoverable:** full, the official 3.4 value being the same name on all nine rows.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+
+### Aster mission rewards
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Stubbed kinds, part 4"; feature-activity `aster.rs`).
+- **Missing:** the item lines of the first two slots of rewards 3000001 to 3000015, the Aster
+  mission watchers' rewards, empty in the 7.2 rows ahead of their Primogems and Mora. No reward
+  the Aster watchers pay carries Aster credit (109) or token (110), so the shop's currency has
+  no source but a GM grant.
+- **Why server-side:** official grants a watcher reward from the server's reward config
+  (hk4e-sources); the 7.2 client's rows keep only the lines it shows.
+- **Packets:** `ActivityTakeWatcherRewardRsp` (down) for an Aster mission watcher, with the
+  activity info's `aster_info.aster_credit` and `aster_token` (`GetActivityInfoRsp`, down)
+  before and after it.
+- **Derivation:** the credit and token rise across one take are that reward's 109 and 110
+  lines.
+- **Recoverable:** only while an Aster activity runs; a recording of one take per reward
+  settles it.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+
+### Activity ability group names
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Activity ability groups"; resources `excel/activity.rs`,
+  feature-activity `ability_group.rs`), `044_WORLD_ABILITY_RUNTIME.md` (the avatar filter).
+- **Missing:** the server column `abilityGroup` of `ActivityAbilityGroupExcelConfigData` rows for
+  an activity after 3.4 (the 7.2 table adds none yet). Without it the activity's start and login
+  attach nothing for the row's avatar (neutral fallback). Not here: activity 2001's rows 1 to 9
+  (Aster, official 3.4 `ActivityAbility_Aster_SpecialAvatarDamageUp_60`) are official 3.4 values
+  the next pack seeds like the other stripped 7.2 columns, a pack prerequisite for FEA-369.
+- **Why server-side:** official reads the column from its own copy of the table
+  (`ActivityAbilityGroupExcelConfigMgr` in hk4e-sources); the 7.2 client's rows keep only the
+  index, activity, avatar or weapon and the name text.
+- **Packets:** `AbilityChangeNotify` (down, 3232) for each of the player's avatars right after the
+  activity's first login or start: `ability_embryo_list` gains the group's ability on the listed
+  avatars only.
+- **Derivation:** the added embryo's `ability_name_hash` against the hashes of every ability name
+  in the 7.2 client's ability configs gives the ability, and the pack's group files the group
+  naming it; one recording per activity, with each listed avatar in the team at least once.
+- **Recoverable:** partial: a post-3.4 activity's rows only as far as a recording fields the
+  listed avatars.
+- **Recorded:** `[12-01-2026]` plan 062, `feat/world-ability-avatar-filter-groups` (FEA-369).
 
 ### Automatic Artistry runs
 

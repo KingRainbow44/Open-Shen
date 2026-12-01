@@ -105,7 +105,7 @@ fn on_exec(
 }
 
 /// Official `IrodoriMasterLevelData::init`'s difficulties.
-const MASTER_DIFFICULTIES: [u32; 3] = [1, 2, 3];
+pub(crate) const MASTER_DIFFICULTIES: [u32; 3] = [1, 2, 3];
 
 /// Official `execAction`'s `OPEN_IRODORI_MASTER_STAGE`: each new level gets every difficulty.
 pub(crate) fn open_master_levels(

@@ -609,8 +609,10 @@ Tavern characters (`tavern.rs`), official `GCGTavernChallenge`:
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GcgTavernInvite { pub character_id: u32, pub level_id: GameId, pub point_id: u32,
     pub owner_in_duel: bool, pub last_duel_won: bool }
-/// Official `getCharacterNpcSitPoint`: the current seating's `inviteScenePoint`, 0 before one.
-pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32;
+/// Official `getCharacterNpcSitPoint` (the seating's `inviteScenePoint`) for a session the gate
+/// named an older version, 8 for "v72" or none; 0 before a seating.
+pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables,
+    protocol: Option<&ProtocolVersion>) -> u32;
 /// Official `findGCGCharacterNpcStandPoint`: `CONST_VALUE_GCG_TAVERN_POINT_ID`'s first value,
 /// `"sit:stand,sit:stand"`, 0 for an unpaired sit point.
 pub fn stand_point(values: &ConstValues, sit: u32) -> u32;
@@ -704,8 +706,18 @@ pub fn unlock_all_levels(tavern: &mut GcgTavern, tables: &GcgTables, gcg_level: 
   same sit, whose other point (10) is a `GCGScenePointExcelConfigData` row giving the position and
   rotation. Over 7.2's `["8:9", "8:10"]` only a character on point 8 or 9 gets the owner shown at
   10; on 1 or 4 the lookup misses and the owner's avatar takes the default position. So the 7.2
-  client expects the invited character on 8 (stand 9). Not changed: the human's 11-26-2026
-  confirmation of 1 or 4 stands until the human rules on open question 3 (GCG-41).
+  client expects the invited character on 8 (stand 9).
+- The seat per protocol (built 12-01-2026, open question 3): `sit_point` reads the owner's
+  `ProtocolVersion`, the gate's per-session version name that hide-and-seek's info shape already
+  switches on. "v72", or no name (the gate's default manifest), seats the character on 8; any
+  other name (an older client) keeps the seating's `inviteScenePoint` 1 or 4, as official. The
+  settle's stand point stays official's lookup over `CONST_VALUE_GCG_TAVERN_POINT_ID`, which
+  pairs 8 with 9 on 7.2 and leaves 1 and 4 unpaired (stand 0). In co-op the owner's version
+  places the character for everyone in the tavern (agent pick: the invite holds one point, and
+  every broadcast carries it). Tests: the sit point per version, a 7.2 invite on 8, a 7.2 settle
+  on 9, the older invite and settle on the seating's points, and a pack test that the pack's
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` still pairs 8 with a stand point, so a pack that drops the
+  pair fails it instead of standing the character on 0.
 - The invitation board (group 201076001 config 1001, gadget 70350454) starts `GearStop`, which
   its gadget config makes uninteractable; the group's Lua sets it `Default` when step 7066518
   (main 70665) or 7052605 (main 70526) finishes, each of whose `finishExec` notifies that group.
@@ -1303,7 +1315,8 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
 `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` kinds' level, score and reward tables. The client sends
 `GCGPVEStartGameReq` (7.2 330: `level_id`, `game_id`, `affix_list`) and reads the activity's
 `GCGPVEDetailInfo` (`level_data_list`: level, game, best score, affixes; `is_gcg_pve_mode_open`).
-`GCG_PVE_INFINITE` (5148) and `GCG_PVE_PUZZLE` (5152) are separate activities, not built.
+`GCG_PVE_INFINITE` (5148) and `GCG_PVE_PUZZLE` (5152) are separate activities ("Endless Swarm and
+puzzle stages" below).
 - Start (built, 11-28-2026; official 3.4 has no PvE activity, so the shape is its
   `startSingleGame` with this design's checks): the game seam's `seam/gcg_pve.rs` finds the
   opening `NEW_ACTIVITY_GCG_PVE` record (`opening_of_type`, `NewActivityType::GcgPve` at its 7.2
@@ -1441,6 +1454,86 @@ with `gameType` `PVE` (`AI` for the 12 levels of challenges 1071, 1072, 1091 and
   packet either one receives after 330 goes out.
 - Not built: the affixes' effects (the skill affixes wait on their recording).
   `GCGPVEStartGameRsp` has no 7.2 id (live trace above); it only matters for a refusal's toast.
+
+**Endless Swarm and puzzle stages (GCG-103, activity types `GCG_PVE_INFINITE` 3803 and
+`GCG_PVE_PUZZLE` 4003, business types 16 and 17).** Official 3.4 has neither; the 7.2 client and
+the Fandom wiki ("The Forge Realm's Temper: Endless Swarm" and ": Game of Wits") give the shape.
+Data: `ActivityGCGPVEInfiniteLevelExcelConfigData` (44 stages: `scheduleId`, the game id as
+`FJDFELKKGJG`, three rule texts and an unplaced number `MIAEMIBMCNM`, 3 to 5),
+`ActivityGCGPVEInfiniteMonsterScoreExcelConfigData` (per game id, an enemy character card and the
+score its defeat earns, the wiki's "Points" column), `ActivityGCGPVEInfiniteScoreLevelExcelConfigData`
+(medal thresholds 1000 to 4500), `ActivityGCGPVEInfiniteRewardExcelConfigData` (the stages'
+`TRIGGER_GCG_PVE_INFINITE_SCROE_REACH` watchers: stage and score), and
+`ActivityGCGPVEPuzzleLevelExcelConfigData` (37 stages: `scheduleId`, the game id as
+`FJDFELKKGJG`, the enemy deck's characters then its reserve as `PKLBKIDOIFD`) with
+`ActivityGCGPVEPuzzleRewardExcelConfigData` (one `TRIGGER_GCG_PVE_PUZZLE_WIN` watcher per stage,
+param the stage). The enemy decks' reserve lineups sit in `GCGDeckExcelConfigData` under a
+scrambled key, each with a repeat count.
+- Client recovery (static, 12-01-2026), the 7.2 dump:
+  - `GCGLevelType` adds `GCG_LEVEL_PVE_INFINITE` (12) and `GCG_LEVEL_PVE_PUZZLE` (13), and
+    `GCGGameBusinessType` adds `GCG_GAME_ACTIVITY_PVE_INFINITE` (16), `_PUZZLE` (17) and
+    `_AUTO_BATTLE_CARD` (18); the base schema stops at `PVE` and `ARENA`.
+  - The activity detail is `gcg_pve_infinite_info` (7.2 1059: a `uint32` to `uint32` map at 4 and
+    `is_gcg_pve_mode_open` at 13) and `gcg_pve_puzzle_info` (7.2 1374: a `uint32` list at 12 and
+    `is_gcg_pve_mode_open` at 9). That the map is stage id to best score and the list the won
+    stages is an agent reading of the tables; no static reader was traced.
+  - `GCGSettleNotify` carries `pve_infinite_activity_settle` (7.2 188,
+    `GCGPVEInfiniteActivitySettle`: `level_id` 7, `score` 13, `is_new_record` 12).
+  - Neither kind starts through `GCGPVEStartGameReq`: 330's one sender (0x14ED4DF20) has one
+    caller, the `GCG_PVE` start button. The level start (`EFKFMKDLOLG.PGOGLLEJNBO`, 0x1505D6480,
+    which sends `GCGStartChallengeByCheckRewardReq` and, through its closure, `GCGStartChallengeReq`)
+    has five static callers, passing level types 4, 5, 8 and a table of 1, 2, 3, 6 and 9; none
+    passes 12 or 13. Which request starts a stage is not recovered.
+- Start (built 12-01-2026, agent pick on the banked q368 rule: no 7.2 request found, so the base
+  schema's): `GCGStartChallengeReq` with level type 12 or 13 and `level_id` the stage id.
+  `create_level` hands it to `pve::plan_stage` instead of `plan_start`: the opening activity of
+  the kind (`GcgPveHooks::opening_schedule`, which the game seam fills from `opening_of_type`)
+  else `ACTIVITY_CLOSE`; a stage of another schedule or none `FAIL`; then a duel being created
+  `GCG_ALREADY_IN_DUEL`, an unknown game `GCG_GAME_ID_INVALID` and the deck checks of a level
+  start. The duel is the stage's game with business type `PveInfinite` (16) or `PvePuzzle` (17),
+  answered with `GCGStartChallengeRsp` (7.2 20162) and kept as the level to restart. The stage
+  rides on `DuelPlan::pve` (no affixes) into `GcgPve::running`, as a `GCG_PVE` start's does.
+  `GCGStartChallengeByCheckRewardReq` with level type 12 or 13 skips the reward check, as its
+  level id is a stage id and not a game's.
+- Reward watchers (built 12-01-2026, agent pick; official 3.4 has none of the three kinds): the
+  7.2 activity rows of 5143, 5148 and 5152 list only their last schedule's reward watchers, so a
+  `GCG_PVE`, `GCG_PVE_INFINITE` or `GCG_PVE_PUZZLE` record registers, lists and removes its own
+  schedule's instead (feature-activity `record_watchers`): the watchers of
+  `ActivityGCGPVERewardConfigData`, `ActivityGCGPVEInfiniteRewardExcelConfigData` or
+  `ActivityGCGPVEPuzzleRewardExcelConfigData` whose challenge or stage is on the record's
+  schedule. `ActivityIndex` maps every one of them to its activity. A schedule with no reward
+  row, or a pack without the tables, keeps the row's watchers.
+- Settle (built 12-01-2026): multi lists the other seat's characters defeated at the end
+  (`GcgSettle.defeated_opponent_cards`, a card per defeated character), and the game's `Settle`
+  carries them.
+  - Endless Swarm (`pve::on_infinite_settle`): the score is each defeated card's monster score row
+    for the settled game, a card without a row scoring 0, so the wiki's "points based on the
+    number of opponents defeated". Every end of the running duel scores, a loss or a give up
+    included (agent pick: the stage ends at its round limit, not with a win). The stage keeps its
+    best (`GcgPve::infinite_bests`; an end with no defeat keeps none until the stage has one, so
+    an unplayed stage stays unlisted), and the best goes to its
+    `TRIGGER_GCG_PVE_INFINITE_SCROE_REACH` watchers as the `GCG_PVE` score does (param 0 the
+    stage, param 1 the score; agent pick, not recovered).
+  - Puzzle (`pve::on_puzzle_settle`): a win keeps the stage (`GcgPve::puzzles_won`) and steps its
+    `TRIGGER_GCG_PVE_PUZZLE_WIN` watchers whose param 0 is the stage (agent pick); a loss keeps
+    nothing.
+  - Save: `GcgPveCompBin` gains `infinite_bests` (stage, best) and `puzzles_won`.
+- Known limits:
+  - A stage start while a stage duel runs gives the old duel up and creates the new one. If the
+    new duel's creation lands before the old give-up's settle, `GcgPve::running` names the new
+    duel and the old run scores nothing, as with a `GCG_PVE` start (ordering not verified).
+  - A game binary from before these fields drops `GcgPveCompBin` fields 3 and 4 on its resave,
+    so a downgrade loses the Endless Swarm bests and won puzzles; the save still loads.
+- Not built:
+  - The detail blocks and `pve_infinite_activity_settle`: the base schema has none of the three
+    messages, business types 16 and 17 or level types 12 and 13, so they wait on a protocol
+    change (base messages and the 7.2 numbers above). Until then the activity pages show no best,
+    and a won stage's settle page its plain layout.
+  - The Endless Swarm duel itself: the reserve lineup entering as each enemy falls and the round
+    limit (`MIAEMIBMCNM` is the likely count, unplaced) are engine rules; the duel runs as a plain
+    PvE duel of the active lineup, so the score caps at the active lineup's cards.
+  - The puzzles' own victory and defeat conditions (the wiki's "special victory and defeat
+    conditions") are the games' rules in the engine.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
@@ -2268,7 +2361,7 @@ proves:
   `is_owner_in_duel` and which `is_last_duel_win` (Progress 11-26-2026), then set both.
 - [x] Recover from the 7.2 client which scene point the invited character takes (seating
   `inviteScenePoint` 1 or 4, or `CONST_VALUE_GCG_TAVERN_POINT_ID`'s 8): 8 (Progress
-  11-27-2026); moving the seat waits on open question 3.
+  11-27-2026); the seat moved to 8 for the 7.2 client per open question 3 (12-01-2026).
 - [x] Recover from the 7.2 client what `GCGWeekLevelExcelConfigData.openQuestId` holds (101 to
   201, no quest), which of `CIEAGKLCHJK` and `PPECGHPKAPM` is `gcgLevel`, and which seating list
   is the basic one; record how each was obtained. The client reads none of them; the order is
@@ -2342,6 +2435,9 @@ proves:
    sits on point 8 or 9 (see "Tavern characters", client recovery 11-27-2026), while the build
    seats it on the seating's `inviteScenePoint` 1 or 4 as official reads the 7.2 rows (human,
    11-26-2026). Seat the invited character on 8 and stand it on 9 for the 7.2 client?
+   Answered (human, 11-28-2026): 8 and 9 for the 7.2 client, 1 and 4 kept for older clients,
+   set up as a per-protocol option. Built 12-01-2026 ("Tavern characters", the seat per
+   protocol; GCG-41).
 4. A card game arena start in co-op answers `GCG_ARENA_START_CHALLENGE_IN_MP_MODE` (12346), an
    orchestrator assumption (q251) pending the human: base `retcode.proto` carries the retcode,
    official 3.4 has no arena to show the check. Keep the refusal? Queueing for the arena's match
@@ -3394,6 +3490,33 @@ proves:
   built (official 3.4 has neither) and `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`
   stay unrecovered. GCG-30 and GCG-65 are unticked too, as no duel reaches them until Automatic
   Artistry is built (q372). Tests seen failing first.
+- [12-01-2026] GCG-103 on `feat/feature-gcg-pve-infinite-puzzle`: the `GCG_PVE_INFINITE` and
+  `GCG_PVE_PUZZLE` kinds, server side ("Endless Swarm and puzzle stages"). Static recovery of the
+  7.2 dump placed the level types, business types, detail blocks and the Endless Swarm settle, but
+  found no request that starts a stage, so the start is built on `GCGStartChallengeReq` (banked
+  q368). `NewActivityType` gains both kinds at 3803 and 4003; resources read the stage and
+  monster score tables; multi's settle lists the defeated opposing cards (`GcgSettle` field 13).
+  Built on agent picks: every Endless Swarm end scores, the two watcher kinds' params. Not built:
+  the detail blocks and the infinite settle (protocol change), the reserve lineup, round limit and
+  puzzle conditions (engine). Tests seen failing on `todo!()` first. Three in-game checks under
+  GCG-103, not run.
+- [12-01-2026] GCG-103 review fixes on `feat/feature-gcg-pve-infinite-puzzle`: the three card game
+  PvE kinds register their own schedule's reward watchers from the reward tables ("Reward
+  watchers"); a stage start by `GCGStartChallengeByCheckRewardReq` skips the reward check; an
+  Endless Swarm end with no defeat keeps no best. The two Endless Swarm in-game checks now name
+  the pack's schedule 5148011 and stage 1101, and the puzzle check stage 1081 of schedule 5152009.
+  Tests seen failing first.
+- [12-01-2026] GCG-41 on `feat/feature-gcg-tavern-seat-points`: the invited tavern character's
+  seat per protocol, as the human answered open question 3 ("Tavern characters", the seat per
+  protocol). `sit_point` reads the owner's `ProtocolVersion`: "v72" or no name seats on 8 and
+  the settle stands on 9 through official's const lookup; an older client keeps the seating's
+  `inviteScenePoint`. In co-op the owner's version places the character for everyone (agent
+  pick). Tests seen failing on `todo!()` first. In-game: GCG-41's 7.2 point 8 check, and the
+  invite and settle checks reworded for older clients; none run.
+- [12-01-2026] GCG-41 review fixes on `feat/feature-gcg-tavern-seat-points`: a pack test that
+  the pack's `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs the 7.2 sit point 8 with a stand point;
+  GCG-41 joins the tavern batch, its 7.2 check also confirms the duel still starts from the
+  invite page, and the co-op check's stale not-built line is gone. In-game: none run.
 - [12-01-2026] GCG-65 and GCG-30 on `feat/gcg-engine-automatic-artistry`: Automatic Artistry
   (q372, built on the assumed answer: recovered from the client statically and built). Its
   festival schedules open, match 116 and an `ABC` invite play game 26, and multi starts it as an

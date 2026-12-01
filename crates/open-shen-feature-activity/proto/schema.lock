@@ -33,6 +33,11 @@ message AsterDetailBin
   field 6 mid_collect_count uint32 implicit
   field 7 is_large_open bool implicit
   field 8 is_content_closed bool implicit
+  field 9 little_stage_id uint32 implicit
+  field 10 little_stage_state int32 implicit
+  field 11 credit uint32 implicit
+  field 12 token uint32 implicit
+  field 13 is_special_reward_taken bool implicit
 message BartenderDetailBin
   field 1 unlocked_materials uint32 repeated
   field 2 unlocked_formulas uint32 repeated
@@ -111,6 +116,9 @@ message EchoShellDungeonBin
   field 2 taken_shells uint32 implicit
 message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
+  field 2 first_pass_taken uint32 repeated
+message EffigyV2DetailBin
+  field 1 last_skills map<uint32,uint32> repeated
 message ElectroherculesDetailBin
   field 1 open_stages uint32 repeated
   field 2 levels map<uint32,ElectroherculesLevelBin> repeated
@@ -167,6 +175,13 @@ message FleurFairDetailBin
   field 4 best_scores map<uint32,uint32> repeated
   field 5 token uint32 implicit
   field 6 obtained_token uint32 implicit
+  field 7 musics map<uint32,FleurFairMusicBin> repeated
+message FleurFairMusicBin
+  field 1 records map<uint32,FleurFairMusicRecordBin> repeated
+message FleurFairMusicRecordBin
+  field 1 is_unlock bool implicit
+  field 2 max_score uint32 implicit
+  field 3 max_combo uint32 implicit
 message FungusBin
   field 1 id uint32 implicit
   field 2 is_cultivate bool implicit
@@ -238,6 +253,7 @@ message IrodoriDetailBin
   field 5 chess_maps IrodoriChessMapBin repeated
   field 6 flower_shelves IrodoriFlowerShelfBin repeated
   field 7 master_details IrodoriMasterDetailBin repeated
+  field 8 cg_viewed_levels uint32 repeated
 message IrodoriFlowerShelfBin
   field 1 gadget_id uint32 implicit
   field 2 used_flowers map<uint32,uint32> repeated
@@ -254,6 +270,8 @@ message IrodoriPoetryThemeBin
 message LanternRiteDetailBin
   field 1 open_salvage_stages uint32 repeated
   field 2 finished_salvage_bundles uint32 repeated
+  field 3 tracking_bundles map<uint32,uint32> repeated
+  field 4 is_content_closed bool implicit
 message LeyLineClearBin
   field 1 schedule_id uint32 implicit
   field 2 difficulty uint32 implicit
@@ -293,6 +311,13 @@ message OpActivityRecordBin
   field 2 use_bonus_count uint32 implicit
   field 3 last_refresh_ms uint64 implicit
   field 4 bonus_drops uint32 implicit
+message RogueDiaryAvatarBin
+  field 1 key RogueDiaryAvatarKeyBin implicit
+  field 2 tired_round uint32 implicit
+  field 3 is_ban bool implicit
+message RogueDiaryAvatarKeyBin
+  field 1 avatar_id uint32 implicit
+  field 2 is_trial bool implicit
 message RogueDiaryDetailBin
   field 1 stages RogueDiaryStageBin repeated
   field 2 is_content_closed bool implicit
@@ -304,6 +329,21 @@ message RogueDiaryProgressBin
   field 4 cur_round uint32 implicit
   field 5 is_have_enter_dungeon bool implicit
   field 6 optional_cards uint32 repeated
+  field 7 rooms RogueDiaryRoomPairBin repeated
+  field 8 chosen_cards uint32 repeated
+  field 9 onstage RogueDiaryAvatarKeyBin repeated
+  field 10 avatars RogueDiaryAvatarBin repeated
+  field 11 optional_tired RogueDiaryAvatarKeyBin repeated
+  field 12 is_round_fight_finished bool implicit
+  field 13 is_round_repair_finished bool implicit
+  field 14 coin uint32 implicit
+  field 15 time uint32 implicit
+  field 16 resume_optional_cards uint32 repeated
+  field 17 resume_chosen_cards uint32 repeated
+  field 18 is_repair_drawn bool implicit
+message RogueDiaryRoomPairBin
+  field 1 room_config_id uint32 implicit
+  field 2 is_can_hard bool implicit
 message RogueDiaryStageBin
   field 1 stage_id uint32 implicit
   field 2 is_have_try bool implicit
@@ -311,6 +351,19 @@ message RogueDiaryStageBin
   field 4 is_finish bool implicit
   field 5 round uint32 implicit
   field 6 finish_time uint32 implicit
+message RoguelikeCellBin
+  field 1 cell_id uint32 implicit
+  field 2 cell_type uint32 implicit
+  field 3 state uint32 implicit
+  field 4 normal_pool uint32 implicit
+  field 5 elite_easy_pool uint32 implicit
+  field 6 elite_hard_pool uint32 implicit
+  field 7 elite_difficulty uint32 implicit
+message RoguelikeChallengeCountBin
+  field 1 difficulty uint32 implicit
+  field 2 cell_num uint32 implicit
+  field 3 coin_b uint32 implicit
+  field 4 coin_c uint32 implicit
 message RoguelikeDetailBin
   field 1 open_stages uint32 repeated
   field 2 runes uint32 repeated
@@ -320,6 +373,7 @@ message RoguelikeDetailBin
   field 6 shikigami map<uint32,uint32> repeated
   field 7 coin_b uint32 implicit
   field 8 coin_c uint32 implicit
+  field 9 coin_a uint32 implicit
 message RoguelikeRuneCountBin
   field 1 rune_id uint32 implicit
   field 2 left_count uint32 implicit
@@ -341,6 +395,11 @@ message RoguelikeStageBin
   field 14 runes RoguelikeRuneCountBin repeated
   field 15 weight_id uint32 implicit
   field 16 dungeon_id uint32 implicit
+  field 17 is_taken_reward bool implicit
+  field 18 cells RoguelikeCellBin repeated
+  field 19 explored_cells uint32 repeated
+  field 20 cur_cell_id uint32 implicit
+  field 21 finished_challenges RoguelikeChallengeCountBin repeated
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

@@ -10,6 +10,7 @@ use open_shen_proto::game::{ActivityInfo, ActivityInfoNotify, ActivityScheduleIn
 use open_shen_resources::ResourcePack;
 use open_shen_types::{GadgetId, GroupId, Uid, UnixMillis};
 
+use crate::ability_group;
 use crate::calendar::{ActivityCalendar, ActivityEntry};
 use crate::cond::{
     Notify, eval_item, expire_record_conds, update_conds, update_record_conds, with_ctx,
@@ -23,7 +24,7 @@ use crate::kind::{ActivityKind, kind_of};
 use crate::ley_line;
 use crate::record::{Activities, ActivityPhase, ActivityRecord};
 use crate::send_to;
-use crate::watcher::restore_finished;
+use crate::watcher::{record_watchers, restore_finished};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Refreshed {
@@ -211,7 +212,7 @@ pub fn refresh_all(world: &mut World, first: bool) {
         // A record this calendar opened already ran its start and its conds' execs.
         if first {
             replay_cond_execs(world, player, &refreshed.opened);
-            run_opening_hooks(world, player, &refreshed.opened, |kind| kind.on_login);
+            run_login_hooks(world, player, &refreshed.opened);
         }
     }
 }
@@ -258,6 +259,7 @@ pub(crate) fn open_activity(
     if let Some(kind) = kind {
         (kind.on_start)(world, player, activity);
     }
+    ability_group::attach(world, player, activity);
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let started = ActivityStarted {
             uid,
@@ -276,6 +278,7 @@ pub(crate) fn settle_activity(
     notify: Notify,
 ) {
     expire_record_conds(world, player, activity, notify);
+    ability_group::detach(world, player, activity);
 
     let data = world.resource::<GameData>().0.clone();
     if let Some(row) = data.activity().activities.get(activity.0) {
@@ -321,6 +324,9 @@ fn drop_record(
     if open && ended {
         expire_record_conds(world, player, activity, notify);
     }
+    if open {
+        ability_group::detach(world, player, activity);
+    }
     let data = world.resource::<GameData>().0.clone();
     if open && let Some(row) = data.activity().activities.get(activity.0) {
         (kind_of(world, &row.activity_type).on_settle)(world, player, activity);
@@ -336,7 +342,7 @@ fn release(world: &mut World, player: Entity, data: &ResourcePack, activity: Act
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
     };
-    for &id in &row.watchers {
+    for id in record_watchers(world, player, data, row) {
         watcher::remove(world, player, WatcherId::new(WatcherKind::Activity, id));
     }
     if let Some(lends) = kind_of(world, &row.activity_type).lends {
@@ -350,7 +356,7 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
     let Some(row) = tables.activities.get(activity.0) else {
         return;
     };
-    for &id in &row.watchers {
+    for id in record_watchers(world, player, data, row) {
         let Some(watcher_row) = tables.watchers.get(id) else {
             continue;
         };
@@ -371,7 +377,7 @@ fn add_watchers(world: &mut World, player: Entity, data: &ResourcePack, activity
     }
 }
 
-/// Watchers load dormant, so each open record re-adds its own.
+/// Watchers load dormant, so each open record re-adds its own unless its kind's content closed.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(activities) = world.get::<Activities>(player) else {
         return;
@@ -385,6 +391,11 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for activity in open {
         restore_finished(world, player, activity);
+        let row = data.activity().activities.get(activity.0);
+        let kind = row.map(|row| kind_of(world, &row.activity_type));
+        if kind.is_some_and(|kind| (kind.content_closed)(world, player, activity)) {
+            continue;
+        }
         add_watchers(world, player, &data, activity);
     }
 }
@@ -403,7 +414,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(LoggingIn);
     let refreshed = refresh(world, player, now, Sends::Nothing);
     replay_cond_execs(world, player, &refreshed.opened);
-    run_opening_hooks(world, player, &[], |kind| kind.on_login);
+    run_login_hooks(world, player, &[]);
     world.entity_mut(player).remove::<LoggingIn>();
 }
 
@@ -433,6 +444,16 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 }
 
 type KindHook = fn(&mut World, Entity, ActivityId);
+
+/// Official `onLogin` of each opening record but `except`'s: its ability groups, then the kind's.
+fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
+    for (activity, kind) in opening_kinds(world, player, except) {
+        if !(kind.content_closed)(world, player, activity) {
+            ability_group::attach(world, player, activity);
+        }
+        (kind.on_login)(world, player, activity);
+    }
+}
 
 /// The hook `pick` names, of each opening record's kind but `except`, by activity id.
 fn run_opening_hooks(

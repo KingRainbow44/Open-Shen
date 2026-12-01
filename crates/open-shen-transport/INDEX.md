@@ -43,8 +43,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
   `AvatarRenameAuditResult`, `ResetAvatarRename` with `ResetAvatarRenameReason`,
-  `ExpeditionAssist` (a friend's finished path that took the player's avatar), and multi's
-  `OfflineOpNotify` push.
+  `ExpeditionAssist` (a friend's finished path that took the player's avatar), `VintageDividend`
+  (a friend's market settle that took the player's help), and multi's `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.

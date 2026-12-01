@@ -46,6 +46,8 @@ pub enum TrialGrant {
     CrystalLink,
     /// A Vintage hunting gallery's traveller; never saved, recalled when the gallery stops.
     VintageHunting,
+    /// An Irodori master gallery's traveller; never saved, recalled when the gallery stops.
+    IrodoriMaster,
 }
 
 impl TrialGrant {
@@ -63,6 +65,8 @@ impl TrialGrant {
     const BY_CRYSTAL_LINK: u32 = 7;
     /// The reason official `VintageHuntingGallery` writes.
     const BY_VINTAGE_HUNTING: u32 = 12;
+    /// The reason official `IrodoriMasterGallery` writes.
+    const BY_IRODORI_MASTER: u32 = 8;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
@@ -74,6 +78,7 @@ impl TrialGrant {
             Self::RoleCombat => (Self::BY_ROLE_COMBAT, 0),
             Self::CrystalLink => (Self::BY_CRYSTAL_LINK, 0),
             Self::VintageHunting => (Self::BY_VINTAGE_HUNTING, 0),
+            Self::IrodoriMaster => (Self::BY_IRODORI_MASTER, 0),
         }
     }
 
@@ -95,7 +100,8 @@ impl TrialGrant {
             | Self::TrialAvatarActivity
             | Self::RoleCombat
             | Self::CrystalLink
-            | Self::VintageHunting => None,
+            | Self::VintageHunting
+            | Self::IrodoriMaster => None,
         }
     }
 }

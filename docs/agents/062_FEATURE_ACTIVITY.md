@@ -1228,9 +1228,10 @@ message EffigyDetailBin {
 - Pack seed: the 7.2 slab difficulty rows lack `finishChallengeId`. The pack seeds it from
   official 3.4 rows (101 on ids 17 to 28, the father challenge the pack's loop group Lua
   creates); until it does, no slab loop challenge settles.
-- Not built: first pass and score rewards, `last_difficulty_id` and the slab's last picks (set at
-  entry), the effigy start's score above 0 check, the condition pick requests (no 7.2 command
-  ids) and refreshing either watcher at its add.
+- Not built: the slab's first pass and score rewards, `last_difficulty_id` and the slab's last
+  picks (set at entry), the effigy start's score above 0 check and refreshing either watcher at
+  its add. The effigy first pass reward and condition pick are built under "Stubbed requests,
+  part 5".
 - Tests: `effigy.rs` `the_challenge_score_is_base_and_picks_times_the_ratio_rounded_up`,
   `a_won_challenge_keeps_the_days_best_and_moves_the_score_watcher`,
   `a_win_out_of_time_scores_without_its_time_limit`,
@@ -1570,8 +1571,13 @@ message VintageDetailBin { ..; bool booth_open = 8; }
   through its watcher. Every 7.2 camp row's `rewardId` is the `rewardID` of the watcher in its
   `watcherIds` (camp 1: 3057201 on watcher 12016018), and `VINTAGE_FINISH_CAMP` (under "Play
   watcher leaves") with `TakeActivityWatcherRewardReq` pays it. Nothing is built for it.
-- Not sent: `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify`, which have
-  no 7.2 command id (client recovery).
+- Sent on the base schema: `VintageCampGroupBundleRegisterNotify` (1588) with the next camp's
+  bundle, only once 069's `register` takes it (official sends it when `registerGroupBundle`
+  answers 0): `RegisterGroupBundle` carries `told: BundleTold::VintageCamp` and the game seam
+  sends the notify after a register that succeeded. Not sent: `VintageCampStageFinishNotify`,
+  which has no command id in either schema. Neither has a 7.2 command id (client recovery).
+  Tests `only_the_next_camps_register_asks_the_seam_to_tell_the_client`, game
+  `a_vintage_camp_bundle_is_told_only_once_it_registers`.
 - Tests (each against a `todo!()` first): resources
   `the_cond_exec_names_read_as_their_actions` gains the booth name; `cond_exec.rs`
   `each_run_exec_reads_its_params` gains the booth exec; `vintage_booth.rs`
@@ -1785,12 +1791,22 @@ message VintageDetailBin { ..; map<uint32, VintageHuntingRecordBin> hunting_reco
 message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
 ```
 
-- Request: `start_hunting`'s checks, the player's own world, scene 3 (`FAIL` elsewhere), no
-  gallery of that id running in the scene, then a transfer to the row's `pointId` with reason
-  87; the stage waits on the player (official `transfer_context_`). On that transfer's
-  `TransferFinished`, a waiting stage is taken: in scene 3 with reason 87 the gallery starts for
-  the player and the stage's `questTriggerId` counts; with another reason the stage's gallery
-  stops with `OWNER_LEAVE_SCENE`, interrupted.
+- Request: `start_hunting`'s checks, the player's own world, scene 3, then official
+  `checkCanStartGallery` for `GALLERY_TYPE_VINTAGE_HUNTING`: the stage's gallery row exists, no
+  running gallery of the scene holds the player (world-play's `in_running_gallery`), and the
+  Irodori master seam's `check_can_start` (the world's owner alone, no quest trial, no quest team
+  lock, no scene team held). Every refusal answers `FAIL`: official collapses
+  `checkCanStartGallery`'s 160, 159 and 171 here. Then a transfer to the row's `pointId` with
+  reason 87; the stage waits on the player (official `transfer_context_`). On that transfer's
+  `TransferFinished`, a waiting stage is taken: in scene 3 with reason 87 `check_can_start` runs
+  again (official `initGallery`), and only when it passes does the gallery start for the player
+  and the stage's `questTriggerId` count; with another reason the stage's gallery stops with
+  `OWNER_LEAVE_SCENE`, interrupted.
+- Not built, as official 3.4 does neither: a stop when another player enters
+  (`VintageHuntingGallery` keeps `BaseGallery`'s empty `onPlayerEnter`, so the kind's
+  `on_player_enter` stays `None`), and unregistering the bundles of an owner already gone at the
+  settle (official `recycleGalleryResource` looks the owner up first and does nothing without
+  one; the next login's `tryUnregisterHuntingGroupBundle` clears them, as below).
 - The kind: the stage by the row whose `galleryId` is the gallery's (no row or a stage past 3
   refuses the start); stage 1 scores `add_timid_cnt`, `add_brutal_cnt` and `add_elite_cnt` times
   stage 1's `boarScoreList` (timid, brutal, elite) and counts them; stage 2 counts a
@@ -1846,8 +1862,11 @@ message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
   `the_lent_trial_is_the_listed_one_of_the_chosen_avatar`,
   `each_stage_settle_reaches_the_activity_in_its_notify_shape`,
   `the_console_line_reads_the_booth_entity_and_its_nodes`,
-  `a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not`. The request's scene checks, the
-  transfer and the start and stop on it need a loaded scene 3 and stay with the in-game check.
+  `a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not`,
+  `a_hunting_start_outside_scene_3_or_the_owners_solo_world_or_with_a_team_held_fails`,
+  `a_hunting_start_by_a_guest_in_a_running_gallery_or_without_its_gallery_row_fails`,
+  `a_hunting_arrival_the_checks_refuse_starts_nothing_and_one_they_pass_starts_it`. The
+  transfer and the stop on another jump need a loaded scene 3 and stay with the in-game check.
 - In-game, unticked under FEA-340 with `blocked: client recovery`: nothing in the 7.2 client
   sends the request.
 
@@ -2069,10 +2088,15 @@ message VintageMarketBin { content open and finish, trader deliveries, store con
   delivery, updates the conds, sends the info and the coins.
 - Dividends: the helper's world gets `SendVintageDividend` (official `sendOfflineOp` with
   `max_length` the const row's `helpRewardCountLimit`); the game seam owns the friend check, the
-  offline op and its delivery. When wired, the seam must drop a dividend whose `to` is not a
+  offline op and its delivery. The seam (`seam/activity.rs`) drops a dividend whose `to` is not a
   friend of `from`: official `sendDividendByOfflineOp` logs and sends nothing for a non-friend
   (the settle itself still succeeds; `checkUseHelpModule` only logs). The settling player's own
-  uid is no friend, so it is dropped too; without this a client farms `helpReward` coin A. `receive_dividend` is official `onOfflineOpExec`: settled or closed
+  uid is no friend, and neither is the server contact, so both are dropped; without this a client
+  farms `helpReward` coin A. A friend gets the `VintageDividend` offline op (field 10), queued
+  through multi as any other, and its handler runs `receive_dividend`. Not built: official's
+  `max_length` queue cap, which `AddOfflineOpReq` has no field for. Tests
+  `a_dividend_to_anyone_but_a_friend_of_a_player_here_is_dropped`,
+  `a_dividend_handler_refuses_any_other_op`. `receive_dividend` is official `onOfflineOpExec`: settled or closed
   logs; another schedule logs; the result is 2 when the store content finished, 3 with
   `helpReward` coin A while under `helpRewardCountLimit`, else 1; the entry joins the list, the
   oldest dropped past `helpDisplayCountLimit`; conds and info. `VintageMarketDividendFinishNotify`
@@ -3174,7 +3198,10 @@ each crossing.
 ```rust
 // group_bundle.rs
 /// Official `registerGroupBundle(bundle_id, activity_id)`; the seam runs 069's `register`.
-pub struct RegisterGroupBundle { pub uid: Uid, pub bundle_id: u32, pub activity_id: u32 }
+pub struct RegisterGroupBundle { pub uid: Uid, pub bundle_id: u32, pub activity_id: u32,
+    pub told: BundleTold }
+/// The notify the seam sends once 069 takes it (official: `registerGroupBundle` answered 0).
+pub enum BundleTold { Nobody, VintageCamp }
 /// Mechanism 8; until the seam installs it no bundle is held or finished.
 #[derive(Resource, Clone, Copy)]
 pub struct GroupBundleReads {
@@ -3184,6 +3211,9 @@ pub struct GroupBundleReads {
 }
 /// Skips a bundle held or already finished under the activity, as official's kinds check first.
 pub(crate) fn register(world: &mut World, player: Entity, activity: ActivityId, bundle_id: u32);
+/// `register`, its intent carrying `told`.
+pub(crate) fn register_telling(world: &mut World, player: Entity, activity: ActivityId,
+    bundle_id: u32, told: BundleTold) -> bool;
 
 // kind.rs: a new hook, a no-op in `base`
 /// Official `GroupBundleFinishEvent` of an opening record, before the refresh.
@@ -3232,10 +3262,10 @@ pub(crate) fn stage_map(data: &ResourcePack, detail: &VintageDetailBin, begin: U
   names, a camp of a stage not open, a camp not open, or a camp past the stage's highest finished
   `openOrder` plus one is ignored (logged). Otherwise the camp finishes, the stage's next camp
   (`openOrder` plus one, official's next row id in the same stage) opens and its bundle
-  registers, and the record's `ActivityInfoNotify` goes out. Not sent:
-  `VintageCampGroupBundleRegisterNotify` and `VintageCampStageFinishNotify` (no 7.2 command id),
-  and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's reward is its
-  watcher's (under "Vintage booth opening and camp rewards").
+  registers, told by `VintageCampGroupBundleRegisterNotify` once the register succeeds, and the
+  record's `ActivityInfoNotify` goes out. Not sent: `VintageCampStageFinishNotify` (no command id
+  in either schema), and official's `VintageFinishCampEvent` (its watchers are 061's). The camp's
+  reward is its watcher's (under "Vintage booth opening and camp rewards").
 - `detail`'s `camp_stage_map`, official `VintageCampChallengeStageData::toClient`: every stage of
   the rows by `openStageId` with `is_open`, `is_finish` (every camp of the stage finished),
   `max_finished_level` (the highest finished `openOrder`), `open_time` (official
@@ -4367,6 +4397,8 @@ pub enum ActivityDungeon { /* .. */ Chess { map_id: u32 } }
   the seam's `ChessDungeonSettled`): a dungeon with no map row logs and changes nothing; a won one
   joins its map to the finished set and a teach map sets the flag; any settle resends the info.
   `opening_level` answers the opening chess's level for 051's `ChessReads`.
+- Card picks: 051 "Chess cards" (WLD-388's card half), on `ChessPickCardReq`'s base schema
+  shape (q368, built on the assumed answer).
 - Not built: the settle's exp, which official sums from the exhibition settle scores
   (079#exhibition-keys-series-and-displays). `addExp`, the coin and `dealPunish` are built
   (below).
@@ -4415,7 +4447,8 @@ pub fn check_match_dungeon(world: &World, player: Entity, dungeon_id: DungeonId)
   save snapshot; an event would land after both are gone. `deal_punish` sets `punish_over_time`
   to now plus the activity's preview `punishTime` (600 s on 7.2) and resends the info. No opening
   chess or no preview row does nothing. A solo quit settles the run first, so neither punishes.
-  Official's `tryUpdateStandbyPool` (the cards) is not built.
+  The leaver's offer goes back to the standby pools there too (official `tryUpdateStandbyPool`,
+  051 "Chess cards").
 - `check_match_dungeon` (official `PlayerMatchComp`'s chess case, then `checkMatchDungeon`): no
   opening chess `ACTIVITY_CLOSE`; before `punish_over_time` `CHESS_IN_PUNISH_TIME` (9187, types
   gains it); else `check_enter_dungeon`. 071's `check_dungeon` asks `ChessMatchCheck` for a
@@ -4546,7 +4579,7 @@ cond 2003401 waits on quest 7065601.
   `openDay`), the content closed flag and close time (the preview's `activityStayTime` as an
   open day), every minigame row with its open time, open flag and the balloon or fall best
   score, every section row of the activity with its open time and flag, and the unlock flag.
-  Music records are not built.
+  Music records are built under "Stubbed requests, part 5".
 - Minigame settles (official `onGalleryBalloonSettleEvent` and `onGalleryFallSettleEvent`): the
   game seam hands the owner's balloon or fall settle, co-op ones too, to `minigame_settled` as a
   `MinigameSettle` (minigame, gallery, single flag, every player's final score). With the activity
@@ -4837,10 +4870,7 @@ pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: Ac
   `IrodoriMasterLevelExcelConfigData` row gets difficulties 1, 2 and 3, as official
   `IrodoriMasterLevelData::init`; a level with no row is skipped with a warning. The info goes
   out.
-- Not built: the master galleries (official `IrodoriMasterGallery`: the trial avatars, the
-  cutscene, the timer and the settle that writes `is_finish`, `min_finish_time` and reports
-  `IRODORI_FINISH_MASTER_STAGE`), so `IrodoriMasterStartGalleryReq` stays unhandled and the
-  watcher has no leaf.
+- The master galleries are under "Irodori master galleries" below.
 - Detail (official `toClient`): `used_flower_list` sums every shelf; `chess_data` is open flag
   and one entry per level row (open time, both maps' ids, best scores and filtered equipped
   cards); `master_level_list` one entry per open level with its difficulties.
@@ -4860,6 +4890,112 @@ pub(crate) fn open_master_levels(world: &mut World, player: Entity, activity: Ac
   `an_unknown_shelf_a_locked_theme_or_a_closed_activity_is_refused`; `cond_exec.rs`'s parse
   tests; resources' row tests. In-game: FEA-358.
 
+### Irodori master galleries (`irodori_master.rs`, world-play, game seam, agent, FEA-358, build-first sprint)
+
+Official 3.4 `IrodoriMasterGallery` (`initDetailInfo`, `onStart`, `onPlayerEnter`,
+`updatePlayerScore`, `onCgEnd`, `onStop`, `getSettleReason`, `recycleGalleryResource`,
+`getIrodoriMasterTrialAvatarId`, `onAvatarDie`), `IrodoriActivity`'s
+`startIrodoriMasterGallery`, `isIrodoriMasterDetailLevelCanStart`,
+`onIrodoriMasterGalleryCgEnd`, `clearCurrentIrodoriMasterGallery` and
+`recordIrodoriMasterFinishData`, and `IrodoriFinishMasterStageWatcher`. The galleries are
+`GALLERY_TYPE_SWORD_WAY` (17001 to 17004); each level's group runs `Common/V2_6/IrodoriMaster`.
+
+```rust
+// 017: IrodoriMasterLevelRow gains scene_id, group_id, point_id, gallery_id, trial_avatar_list
+// (7.2 names; official 3.4's empty `GalleryAbilityGroupIndex` is not read)
+// feature-activity irodori_master.rs
+#[derive(Component)] pub struct CurrentMasterGallery { pub gallery_id: u32, pub level_id: u32 }
+pub struct MasterStart { pub gallery_id: u32, pub scene_id: SceneId, pub group_id: GroupId,
+    pub point_id: PointId, pub trial_avatar_list: Vec<u32>, pub is_cg_viewed: bool }
+pub fn start_master(world: &World, player: Entity, level_id: u32, difficulty: u32)
+    -> Result<MasterStart, Retcode>;
+pub fn master_gallery_started(world: &mut World, player: Entity, level_id: u32,
+    difficulty: u32, gallery_id: u32);
+pub fn is_current_master(world: &World, player: Entity, gallery_id: u32, level_id: u32) -> bool;
+pub fn mark_master_cg_viewed(world: &mut World, player: Entity, level_id: u32);
+pub struct MasterSettled { pub gallery_id: u32, pub level_id: u32, pub difficulty: u32,
+    pub is_finish: bool, pub finish_time_s: u32, pub is_attempt: bool }
+pub fn master_settled(world: &mut World, player: Entity, settled: &MasterSettled);
+// world-play gallery/irodori_master.rs, kind `SwordWay`
+#[derive(Component)] pub struct IrodoriMaster { pub level_id, pub difficulty, pub is_cg_viewed, .. }
+pub enum MasterSettleReason { Finish = 1, Fail = 2, AvatarDie = 3, Timeout = 4 }
+pub fn init_detail(world: &mut World, gallery: Entity, level_id: u32, difficulty: u32,
+    is_cg_viewed: bool);
+pub fn cg_end(world: &mut World, gallery: Entity) -> bool;
+// SettleDetail gains IrodoriMaster(MasterSettle)
+// player-core TrialGrant gains IrodoriMaster (official grant reason 8)
+// world-scene TransferReason gains IrodoriMaster (ENTER_REASON_IRODORI_MASTER_TRANSFER, 82)
+```
+
+- Save: `IrodoriDetailBin` gains `repeated uint32 cg_viewed_levels = 8;` (official
+  `IrodoriMasterLevelData.is_cg_viewed`, ascending). The running gallery is runtime only.
+- `start_master`, in official order: no opening Irodori `ACTIVITY_CLOSE` (official's handler
+  answers 860); no level row, a difficulty outside 1 to 3, a level not open or a difficulty it
+  does not hold `FAIL`; `isIrodoriMasterDetailLevelCanStart` (difficulties 1 and 2 always,
+  difficulty 3 once 2 is finished) `FAIL`; a running master gallery `FAIL`.
+- The game seam's `IrodoriMasterStartGalleryReq` (base command 1795, 7.2 2142; its reply has no
+  command id in either schema, so a refusal is only logged, as `GCGPVEStartGameReq`): `start_master`, the current
+  scene the level's `sceneId` (else `FAIL`), official `checkCanStartGallery`'s
+  `GALLERY_TYPE_SWORD_WAY` branch (the player is the world's owner and the world is not in co-op,
+  else `FAIL`; a quest's trial avatar held `IS_USING_TRIAL_AVATAR` (160); a quest team lock
+  `IS_IN_LOCK_AVATAR_QUEST` (159); a scene team held `IS_IN_LOCK_AVATAR` (171)), world-play's
+  `start_for` with the player alone, `init_detail` (official `initDetailInfo`), then official
+  `onStart`'s jump with reason 82 to the level's `pointId`, a point of the level group's script
+  (official `getIrodoriMasterLevelTransferPosAndRot`: `findGroupScriptConfig(groupId)`, then
+  `findPointConfig(pointId)`; the scene's point table does not hold it). A point not found or a
+  refused jump stops the gallery `INIT_FAILED`; only a jump begun runs `master_gallery_started`
+  (the running gallery kept, the difficulty's `is_have_try` set, the info sent).
+- On the jump's arrival (official `onPlayerEnter` with reason 82): the level's group
+  registered (world-group's `register_dynamic_group`) and loaded at once (official `findGroup`
+  loads a registered group, so no player position has to reach it first), the listed trial of
+  the chosen avatar's id lent (`TrialGrant::IrodoriMaster`, force) and made the scene team,
+  every buff dropped (`del_all_buffs`, official `delAllBuffs`), then `EVENT_SELECT_DIFFICULTY`
+  raised on the group (param1 the gallery, param2 the level, param3 the difficulty, param4 the
+  cutscene flag, the owner's uid). Any failure stops it `INIT_FAILED`; another transfer reason
+  stops it `OWNER_LEAVE_SCENE`; any other player entering the scene stops it
+  `OTHER_PLAYER_ENTER` (world-play's kind). Not built: official's closing `notifyGalleryInfo`
+  and its empty 3.4 `attachAbilityGroup`.
+- `IrodoriMasterGalleryCgEndNotify` (base 927, no 7.2 command id): no opening Irodori is dropped; a gallery and level
+  that are not the running ones are dropped; else, with the level's group found (loaded if
+  registered, as official `findGroup`), `cg_end` (once) keeps the scene clock as the start and
+  the seam raises `EVENT_IRODORI_MASTER_READY` on the group with param1 to param3 and the uid
+  (official `onCgEnd` sets no param4), then `mark_master_cg_viewed`. No info goes out, as
+  official.
+- `UpdatePlayerGalleryScore` (official `updatePlayerScore`): both `is_finish` and `timeout` must
+  be booleans (else -1); the finish time is the seconds since the cutscene ended, rounded up
+  (0 when the clock did not move); then the gallery stops `FINISHED`. An avatar death stops it
+  `AVATAR_DIE`. The gallery's own duration (420 s) times it out through the base timer.
+- Settle (official `onStop`): the group unregistered for the settle's uid before the player is
+  looked up, then the trial removed and the team back (`recycleGalleryResource`),
+  `IrodoriMasterGallerySettleNotify` (base 928, no 7.2 command id) to the owner with the
+  gallery id, level, difficulty, `is_finish`, finish time and stop reason, then
+  `master_settled`: a finish records `is_finish` and the least finish time, reports the watcher
+  with the finish and its time and sends the info; the running gallery is cleared; a settle
+  reason of finish, death or timeout (official `getSettleReason`: 1, 3, 4) also reports the
+  watcher unfinished with time 0.
+- `TRIGGER_IRODORI_FINISH_MASTER_STAGE` (061 leaf, official `IrodoriFinishMasterStageWatcher`):
+  `param[0]` the level and the difficulty at least `param[1]`; with `param[2]` set, a finish
+  within `param[3]` seconds (0 any) steps it, else an unfinished report does.
+- Tests (each against a `todo!()` first): resources
+  `the_irodori_flower_group_and_master_level_rows_read_their_shapes` gains the new columns;
+  `irodori_master.rs` `a_master_start_needs_the_opening_level_its_difficulty_and_no_running_gallery`,
+  `the_third_difficulty_needs_the_second_finished`,
+  `a_started_master_gallery_is_running_and_tried`,
+  `a_finished_settle_keeps_the_least_time_and_clears_the_running_gallery`,
+  `a_master_settle_reports_its_watchers_as_official`, `a_viewed_cutscene_is_kept_per_level`;
+  world-play `irodori_master.rs` `a_score_update_needs_both_flags_and_stops_finished`,
+  `the_finish_time_counts_whole_seconds_from_the_cutscene_end`,
+  `the_cutscene_ends_once`, `each_stop_reason_settles_as_official`,
+  `another_player_entering_stops_it_and_the_owner_does_not`,
+  `the_info_carries_the_level_difficulty_and_cutscene_flag`; player-watcher's leaf test; game
+  `seam/irodori_master.rs`
+  `only_the_world_owner_alone_with_no_quest_avatar_or_held_team_may_start`,
+  `the_jump_lands_on_the_level_groups_own_point`,
+  `the_level_group_loads_on_arrival_with_no_player_near_it`,
+  `a_settle_unregisters_the_level_group_of_an_owner_already_gone`,
+  `only_the_difficulty_event_carries_the_cutscene_flag`. The transfer, the trial and the
+  events reaching the group's Lua stay with the in-game checks. In-game: FEA-358.
+
 ### Sea Lamp, Lantern Rite fireworks and bartender requests (not built, FEA-285 batch 1)
 
 Three of the stubbed request groups, each read against official 3.4 and the 7.2 schema. None gets
@@ -4873,7 +5009,8 @@ send them, and their rows in `stubs.rs` stay. Client recovery, not server data.
   responses (the phase reward's two shape candidates belong elsewhere, 009 11-27 second pass),
   and its `SeaLampActivityDetailInfo` keeps only `progress` and `days` (PRO-174). Only
   `SeaLampFlyLampReq` is official 3.4 logic, and 7.2 maps only its response (2966).
-- Lantern Rite fireworks reform (`NEW_ACTIVITY_SEA_LAMP_2_4`, 2402, activity 2010): official
+- Lantern Rite fireworks reform (`NEW_ACTIVITY_SEA_LAMP_2_4`, 2402, activity 2010; the `Do`
+  request is built under "Stubbed requests, part 5"): official
   `LanternRiteActivity::startFireworksReform`, `doFireworksReform` and `endFireworksReform` answer
   `LanternRiteStartFireworksReformReq`, `LanternRiteDoFireworksReformReq` and
   `LanternRiteEndFireworksReformReq`. 7.2 pairs no type with any of the six messages (PRO-177
@@ -4937,8 +5074,9 @@ class cut to its stubbed request and the state that request reads; the rows leav
   not built: neither request has a base command id.
 - Bartender (`NEW_ACTIVITY_BARTENDER`, 2502; 5062): only `onBartenderCancelOrderReq`, which
   undoes nothing: no opening bartender is `ACTIVITY_CLOSE`, a closed content `FAIL`, else 0,
-  the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` runs as the common close (its room
-  scene lock is not built). Not built: the formula table and order matching behind
+  the quest echoed once opening. `CLOSE_BARTENDER_CONTENT` is the kind's own exec (part 4: the
+  content closed, a running level settled, then the info; its room scene lock is not built).
+  Not built: the formula table and order matching behind
   `BartenderGetFormulaReq` and `BartenderCompleteOrderReq` (official
   `internalGetFormulaAndAffix`, the material-to-formula map with its affix expansion,
   `chooseMeetOrderFromTask`), the material, story, level and develop unlock execs and the
@@ -5173,12 +5311,11 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `FAIL`; a held progress answers success again for its own stage before its dungeon is entered
   and `FAIL` otherwise; else a progress on the difficulty's first dungeon. The detail lists the
   stages, the progress and its cards before the dungeon is entered.
-- Not built: the cell runtime (cells, card draws and refreshes, curses, traps, the spring and with
-  it `RogueSwitchAvatarReq`, the coins cells pay, and the cell script calls of 053),
-  `RoguelikeGiveUpReq`, `RogueResumeDungeonReq` (the 9347 resume stands in) and a stage's first
-  pass reward; the diary dungeon
+- Not built here: the cell runtime, `RogueSwitchAvatarReq`, give-up, resume and the first pass
+  reward (built since, next section); the diary dungeon
   runtime (`EnterRogueDiaryDungeonReq`, rooms, rounds, card draws, tiredness and
-  `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data.
+  `RogueDiaryRepairInfoNotify`) and `ResetRogueDiaryPlayReq`. Each is logic, not data. The diary
+  dungeon runtime is built since 12-01: "Rogue diary dungeon runtime".
 - Tests: resources `a_stage_and_a_rune_read_their_7_2_run_columns`,
   `the_weights_list_a_stage_levels_rows_and_none_for_another_level`,
   `a_shikigami_group_reads_its_levels_costs_and_unlock_conds`,
@@ -5189,6 +5326,210 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
   `leaving_the_run_by_its_way_out_takes_back_the_copies` and
   `a_logout_inside_a_level_saves_no_copies`. The entry, team, settle,
   requests and quest trigger are in-game checks under FEA-283 and QST-260.
+
+### Roguelike cells, give-up and the first pass reward (agent, FEA-283, build-first sprint)
+
+Read against official 3.4 `RogueLikeDungeonRuntimeMgr` (`constructDungeon`, `assignCell`,
+`onPostEnterSceneEvent`, `setCellStateByScript`, `internalChangeCellState`,
+`afterChangeCellState`, `enterCell`, `isAllCellFinishedBeforeBoss`, `onChallengeSettle`,
+`onClientStartNormalChallenge`, `onClientStartEliteChallenge`, `switchAvatar`, `notifyAllData`),
+`RoguelikeDungeonActivity` (`giveUpRoguelikeDungeon`, `resumeRoguelikeDungeon`,
+`takeStageFirstPassReward`, `clearCoinA`), `RogueStageData` and the roguelike `ScriptLib` calls.
+Requests with no 7.2 command id are functions the seam can call, on the base schema (q368, built
+on the assumed answer); the 9347 resume (q378) stays.
+
+```rust
+// roguelike_cell.rs
+pub struct CellStateEvent { pub group_id: u32, pub state: u32, pub pool: u32 }
+pub struct CellConstructed { pub group_id: u32, pub cell_id: u32, pub cell_type: u32 }
+pub fn constructed_cells(world: &World, player: Entity) -> Vec<CellConstructed>;
+pub fn cell_state(world: &World, player: Entity, group_id: u32) -> Option<u32>;
+pub fn script_state_event(world: &World, player: Entity, group_id: u32, state: u32)
+    -> Result<Option<CellStateEvent>, Retcode>;
+pub fn challenge_event(world: &World, player: Entity, cell_id: u32, elite_hard: Option<bool>)
+    -> Result<CellStateEvent, Retcode>;
+pub fn change_cell_state(world: &mut World, player: Entity, event: CellStateEvent,
+    elite_hard: Option<bool>) -> Result<(), Retcode>;
+pub fn enter_cell(world: &mut World, player: Entity, group_id: u32) -> Result<(), Retcode>;
+pub fn boss_prev_cells_finished(world: &World, player: Entity) -> bool;
+pub fn settle_challenge(world: &mut World, player: Entity, group_id: u32);
+pub fn switch_avatar(world: &mut World, player: Entity, dungeon_id: u32, cell_id: u32,
+    onstage: &[Guid], cur: Guid) -> Result<Vec<Guid>, Retcode>;
+pub fn enter_notify(world: &World, player: Entity, revise_monster_level: u32)
+    -> Option<EnterRoguelikeDungeonNotify>;
+// roguelike_run.rs
+pub fn give_up(world: &mut World, player: Entity, stage_id: u32) -> Result<GiveUp, Retcode>;
+pub fn resume_stage(world: &mut World, player: Entity, stage_id: u32)
+    -> Result<DungeonStart, Retcode>;
+// roguelike.rs
+pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
+    -> Result<(), Retcode>;
+```
+
+- Rows (017, `excel/roguelike.rs`): the 7.2 client's `RogueDungeonCellExcelConfigData`,
+  `RogueSequenceExcelConfigData`, `RogueCellWeightExcelConfigData`,
+  `RogueMonsterPoolExcelConfigData` and `RogueTokenExcelConfigData`, and the stage row's
+  `firstPassRewardId`. The scrambled sequence, cell weight and monster pool columns are client
+  recovery, matched against official 3.4's rows; the cell weight column order is unrecovered, but
+  every 7.2 row repeats one value, so it does not change a pick.
+- Rooms: a fresh run or a new level builds the level's rooms into `RoguelikeStageBin.cells`
+  (official `constructDungeon`): each room with a `specialType` takes it, then each sequence in
+  `sequence_id` order rolls each type's count in its range and, when that is below the rooms
+  still free in its list (each once), picks that many by the cell weight row, else takes them
+  all; what is left is a normal room. A normal room draws a normal monster pool, an elite room
+  an easy and a hard one, each uniformly from the dungeon's list minus the pools this level
+  already drew (the whole list once those run out). A resumed level keeps its rooms; one saved
+  without any builds them. A temporary leave puts each elite, normal or boss room in `BATTLE`
+  back to `NONE` (official `clearWhenTempLeave`). The effect params that move a spring before
+  the boss or force stores, and every gadget (doors, operators, guards, traps, breakages, balls,
+  screens, blast buckets), are not built.
+- Entry (game seam `roguelike.rs`, `EnteredScene`): each loaded room's group hears
+  `EVENT_ROGUE_CELL_CONSTRUCT` (param1 the room, param2 its type), then
+  `EnterRoguelikeDungeonNotify` goes out with the copies' guids, rooms, explored rooms, the
+  player's room, level, stage, weight row, dungeon, revise level and rune records. Official
+  raises the construct events once per level instance; here every arrival in a level raises them.
+- States: `SetRogueCellState` refuses the init room, raises `EVENT_ROGUE_CELL_STATE_CHANGE` on the
+  room's group (param1 the state, param2 a normal room's pool) unless the state is the same, then
+  applies official `afterChangeCellState`: `BATTLE` only on an elite, normal or boss room,
+  `TAKEN_CHEST` only on a chest, and sends `RogueCellUpdateNotify`. A Lua call's event is queued
+  behind the call, so the change lands first. `GetRogueCellState` reads it, 0 for any failure.
+  The challenge starts (`challenge_event`, then the seam raises and calls `change_cell_state`)
+  need the room's type, `ROGUELIKE_CELL_NOT_FOUND` otherwise, a fresh room,
+  `ROGUELIKE_CELL_ALREADY_FINISHED` otherwise, and the player in the level,
+  `ROGUELIKE_NOT_IN_ROGUE_DUNGEON` otherwise; an elite keeps its difficulty for the settle. Their
+  requests have no 7.2 command id, and the base `StartRogueEliteCellChallengeRsp` has none
+  either, so no handler is registered.
+- `EnterRogueCell` moves the player's room (`RogueDungeonPlayerCellChangeNotify` when it
+  changes), adds it to the explored rooms and sends the info; it also works between two levels.
+  `IsRogueBossCellPrevCellFinish` walks the passed rooms from the `isInitCell` room (none in the
+  level: true) and is true once one borders the single boss room; an adjacent room missing from
+  the level, not exactly one boss, or a level with room rows but no rooms built is false.
+- Coins: a won challenge in an elite, normal or boss room's group (`ChallengeSettleHook`; any
+  other room pays nothing, as official `onChallengeSettle`) rolls the token row of the
+  stage, level and difficulty (normal, the elite's started one, boss): coin A goes to the detail
+  (official item 132; the resource bonus of cards is not built, so it is 1), coin B to the cached
+  coins, coin C to them up to the stage's `maxCoin`, and the difficulty's count and uncapped
+  coins to the settle info's `finished_challenge_cell_num_map`. Coin A is emptied when a run
+  starts, passes or fails (official `clearCoinA`).
+- `RogueSwitchAvatarReq` (1246, base schema; the v72 schema has no id): a spring room of the
+  running level, one to four copies onstage, the current one among them
+  (`CAN_NOT_FIND_AVATAR`), each a fielded or waiting copy (`FAIL`), a waiting one alive
+  (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
+  current one leading, the waiting ones that came on leave the backstage list and the fielded
+  ones that left join its end. The card SGVs official sets after it are not built. The spring's
+  ban and recovery (official `banSpring`, a curse's `DISABLE_SPRING_CELL`) only move its operator
+  gadget, not built.
+- Give-up (`give_up`, official `giveUpRoguelikeDungeon`): inside the running level it asks the
+  seam to settle the level failed; a left run, or one between two levels, ends at once with its
+  settle info (the request's stage, the level), its coins flushed and the runtime cleared.
+  Resume (`resume_stage`): closed content, the player inside a level, a stage not open, not in
+  combat or without a row refuse; the saved level, or the next one picked. Neither request has a 7.2
+  command id; the 9347 resume stands in for players (q378).
+- First pass reward (`take_first_pass_reward`): no opening activity `ACTIVITY_CLOSE`, a stage
+  not open `FAIL`, not passed `ROGUELIKE_STAGE_NOT_FINISHED`, taken
+  `ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN`; it pays `firstPassRewardId` under
+  `ROGUE_TAKE_FIRST_PASS_REWARD` and limit 2200 and marks the stage. Its request has no 7.2
+  command id.
+- Not built: card draws (official `afterDrawCard` sets a won combat room's `FINISH`, so until
+  then it stays at `SUCCESS` and `IsRogueBossCellPrevCellFinish` is false past combat rooms),
+  refreshes, selection and their effects, curses and traps (the card and
+  curse pools, curse probabilities and refresh cost are server-only, 079 "Roguelike dungeon
+  weights"; the card and curse effects are a system of their own), the spring ban, and every
+  room gadget. `DoRoguelikeCardGachaByLua`, `TriggerRoguelikeCurseByLua` and
+  `DisableRoguelikeTrapBySgv` keep their answers.
+- Tests: resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`; feature-activity
+  `roguelike_cell.rs` (15), `roguelike_run.rs` give-up and resume (8), `roguelike.rs` first pass
+  reward (2); script-feature-activity
+  `the_rogue_cell_calls_find_no_room_in_a_level_without_a_run` and
+  `entering_and_setting_a_rogue_cell_answer_0_without_the_scene_owner`. The construct events,
+  room states, coins, switch and notifies are in-game checks under FEA-283.
+
+### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
+
+Read against official 3.4 `RogueDiaryActivity`, `RogueDiaryRuntimeMgr` and
+`ActivityRogueDiaryExcelConfigMgr`. `EnterRogueDiaryDungeonReq`, `ResetRogueDiaryPlayReq`,
+`GetRogueDairyRepairInfoReq`, `RogueFinishRepairReq` and `StartRogueDiaryRoomReq` have no command
+id in the base schema or in 7.2, and the replies of `ReserveRogueDiaryAvatarReq` (1230) have none
+either, so none gets a handler: each is a `pub fn` in `rogue_diary_run.rs` that a handler calls
+once the protocol gives it an id (q368, built on the assumed answer). Its checks are client
+recovery.
+
+- Rows (`excel/rogue_diary.rs`): `RogueDiaryDungeonExcelConfigData` (each dungeon's `groupList`
+  and rounds: `roomCount`, `roundRoomConfigList`); `RogueDiaryRoundRoomExcelConfigData`, its 7.2
+  keys named from official 3.4's `RogueDiaryRoundData` (`MGAPGMFEDEO` the hard room count,
+  `CECKCOGFKKI` the rooms, each with `FLKNKLONLNO` its normal pool and `FNMJEGAOOBA` its
+  hard-capable pool); `RogueDiaryRoomExcelConfigData` (coins by difficulty, `isBoss`);
+  `RogueDiaryCardWeightExcelConfigData` (`ILKHEKIIBOB` the SR card count, `JNFMNDBBKEA` the
+  reselect weight); `RogueDiaryResourceExcelConfigData` (the coin costs by type); the stage row
+  gains `chosenCardCount`, `optionalCardCount`, `tiredType`, `tiredReserveAvatarCount`,
+  `tiredRoundCount`, `trialAvatarList` and the server column `cardDepotId`; the server-only
+  `Server/RogueDiaryCardPool.json` (official `RogueDiaryCardDepotExcelConfig`: `id`, `depotId`,
+  `buffId`, `buffType` 1 R or 2 SR, `weight`; 079 "Rogue diary card pools"). Navigation is
+  official's config manager: rounds and rooms count from 1, (0, 0) steps to (1, 1), a round's
+  last room steps to the next round's first, the dungeon's last room has no next; a dungeon's
+  rounds are its leading rounds with rooms (stage 4's trailing empty round is none); the round
+  count correction is the summed round counts of the difficulty's earlier dungeons.
+- Card draw (`randNextRoundCardInfo`): the SR count is a weighted pick of the weight rows
+  (reselect weights on a retry); SR then R cards are weighted picks without repeats from the
+  stage's depot, minus the held cards, up to `optionalCardCount` in all.
+- Rooms (`randNextRoundRoomInfo`): one round room config picked from the round's list; of its
+  rooms with a hard pool, `hard room count` are picked to be hard-capable; a hard-capable room is
+  one pick from its hard pool, any other from its normal and hard pools together, sorted and
+  without repeats. After a dungeon's last room (not the stage's), the rooms are the next
+  dungeon's first round's.
+- Start: a new progress draws the cards and the first round's rooms and sends
+  `RogueDiaryRepairInfoNotify` (the stage's trial avatars, the player's formal avatars, the drawn
+  and held cards, the rooms); a held progress not yet in its dungeon sends it again.
+- Enter (`enterRogueDiaryDungeon`): closed content `ROGUE_DIARY_CONTENT_CLOSED`, no progress, a
+  running run, an entered progress, more cards than `chosenCardCount`, a repeated or undrawn card,
+  0 or more than 4 avatars, an unknown or repeated trial or formal avatar, or two of one avatar,
+  are `FAIL`. Then the cards are held, the drawn ones dropped, the team kept and every stage trial
+  and formal avatar listed untired; the dungeon id goes back to the caller. Official's scene
+  checks (the world or room scene, not in co-op) and the dungeon creation are the seam's, not
+  built (no command id reaches it).
+- Run (`loadRogueDungeon`, `on_dungeon_loaded`): running, the dungeon's groups, the first step
+  to round 1 room 1, `RogueDiaryDungeonInfoNotify`. Runtime state (the group index, the room,
+  fighting, hard, the round's coin and seconds, settled) lives in a `RogueDiaryRuntime` component
+  and is not saved, as official's `clearRuntimeData`.
+- Rooms (`startSingleRoom`, `finishSingleRoom` through `FinishRogueDiaryDungeonSingleRoom`): a
+  started room needs a running run, no room fighting, the round not finished and a hard pick only
+  where hard-capable. A finish needs the current room's group fighting; a fail only stops the
+  room. A win adds the room's normal or hard coins (`RogueDiaryCoinAddNotify`) and its wall-clock
+  seconds; the stage's last room settles, a round's last room ends the round
+  (`TRIGGER_FINISH_ROGUE_DIARY_STAGE_ROUND`), any other steps to the next room on the next group.
+- Round end (`onRoundFightFinish`): the round's coins and seconds are banked and each tired count
+  drops by one.
+- Repair (`getRepairInfo`, `reserveRogueDiaryAvatar`, `finishRepair`): only after a round's last
+  room, before its repair. The first ask (a saved flag; official keys on the drawn cards, which
+  stay empty without a card pool) draws the next round's rooms and cards and tires the team
+  by `tiredType` (all: the whole team; random: `tiredReserveAvatarCount` of it; select: the player
+  keeps that many through the reserve, the rest tire), `tiredRoundCount` rounds or for good at 0,
+  with `RogueDiaryTiredAvatarNotify`. The finish needs the reserve done, at most
+  `chosenCardCount` distinct cards each drawn or held, `ROGUE_DIARY_GET_BUYCARD` coins per held
+  card kept (`ROGUE_DIARY_COIN_NOT_ENOUGH` short), and 1 to 4 known, untired avatars of distinct
+  avatar ids; it steps to the next round, which updates the unfinished record and resends the
+  info, as each new round does.
+- Settle (`settle`): `RogueDiaryDungeonSettleNotify`; a finish updates the stage's record (a
+  higher difficulty, or the same one faster; unfinished: more rounds, or as many on a higher
+  difficulty) and raises `TRIGGER_FINISH_ROGUE_DIARY_STAGE`; no dungeon info follows it. Both
+  diary triggers are leaves in the player watcher's handler table. Leaving the dungeon after a
+  settle drops the progress; the settle is runtime only, so the seam must call `on_dungeon_left`
+  on logout and disconnect too, as official `onLeaveScene` runs on every exit.
+- `ResetRogueDiaryPlayReq` (`resetRogueDiaryPlay`): closed content
+  `ROGUE_DIARY_CONTENT_CLOSED`; no stage row, a running run, no progress or another stage's
+  progress `FAIL`; else the progress goes and the info is resent.
+- Agent picks: avatars are kept by avatar id or trial id, not by copies; their HP, energy, death
+  and revive (`RogueDiaryReviveAvatarReq`) are the seam's and not built. A room's seconds are
+  wall clock, not scene time.
+- Not built: the scene side (the dungeon entry and its `RogueDiaryDungeonContext`, the group
+  events that create the fight and repair gadgets, the card buffs' abilities, the room info's
+  monster list from the world scene's monster pools), `RefreshRogueDiaryCardReq`,
+  `ResumeRogueDiaryDungeonReq`, `TryInterruptRogueDiaryDungeonReq`,
+  `RetryCurRogueDiaryDungeonReq` and `TryEnterNextRogueDiaryDungeonReq` (stage 4's later
+  dungeons).
+- Tests: resources (rows and navigation); feature-activity `rogue_diary_run.rs` (draws, enter,
+  rooms, rounds, tiredness, repair, settle, reset); script-feature-activity (the two room calls).
+  The requests, notifies and scene steps are in-game checks under FEA-283.
 
 ### Stubbed kinds, part 4 (agent, FEA-285, build-first sprint)
 
@@ -5214,6 +5555,14 @@ impl BuoyantCombatLevelRow {
 impl AsterTables {
     pub fn camp_of_group(&self, group_id: u32) -> Option<u32>;  // its group or a battle group
     pub fn phase_open_day(&self, activity_id: u32, phase: u32) -> u32; // the stage of that chapter
+    pub fn first_little_stage(&self) -> Option<u32>;        // the one stage no stage leads to
+    pub fn next_little_stage(&self, stage_id: u32) -> u32;  // its first next stage, else 0
+    pub fn is_last_little_stage(&self, stage_id: u32) -> bool;
+    pub fn little_stage_watchers(&self, stage_id: u32) -> Vec<u32>; // its missions' watchers
+    pub fn phase_watchers(&self, phase: u32) -> Vec<u32>;
+    pub fn phase_of_watcher(&self, watcher_id: u32) -> u32;
+    pub fn watchers(&self) -> Vec<u32>;                     // every mission's watcher
+    pub fn activity_watchers(&self, activity_id: u32) -> Vec<u32>; // its stage rows' phases'
 }
 // world-play gallery/buoyant_combat.rs, gallery/electrohercules.rs
 pub fn set_level(world: &mut World, gallery: Entity, level: u32) -> Result<(), Retcode>;
@@ -5227,6 +5576,11 @@ pub fn buoyant_combat::gallery_settled(world, player, &BuoyantCombatGallerySettl
 pub fn electrohercules::gallery_settled(world, player, stage, level, finish_time, world_check);
 pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u32)
     -> Result<u32, Retcode>;                                   // the monster level to raise
+pub fn aster::take_special_reward(world, player, schedule_id: u32) -> Result<(), Retcode>;
+pub fn bartender::start_level(world, player, level_id: u32) -> Result<(u32, Vec<u32>), Retcode>;
+pub fn bartender::cancel_level(world, player, level_id: u32) -> Result<(), Retcode>;
+pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retcode>;
+// player-core item: AsterCurrencyCheck and AsterCurrencySpend, installed by feature-activity
 ```
 
 - Tests: the tables' lookups, the kinds' execs, settles, records and refusals, the gallery kinds'
@@ -5243,14 +5597,34 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
   level runtime (no base command id starts a level), the room's scene lock and the stat logs.
+  columns are official 3.4 server values the pack carries from the next pack on, read as
+  optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
+  tasks rechecks the conds after finishing them, as official `updateAllConds`. The level runtime
+  is kept in memory as official keeps it: `start_level` takes an unlocked level with a
+  `BartenderLevelExcelConfigData` row, shuffles its orders and starts a timer of its
+  `levelDuration`; inside a level `BartenderCompleteOrderReq` matches the offered orders (each
+  once, all the level's) and an order's first delivery adds its `score`, the last one settling
+  the level. A settle by the timer, `finish_level` or `CLOSE_BARTENDER_CONTENT` marks the level
+  finished with the best score, sends `BartenderLevelProgressNotify` (base 148) and the info,
+  reports `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE` and rechecks the conds; a login drops the
+  level, and so does a settle whose record lost the level. `CLOSE_BARTENDER_CONTENT` is the
+  kind's own exec, as official: the content closed with no info, a running level settled, then
+  the info, so the client hears the progress, the info and the info again. `cancel_level` and
+  `finish_level` take the handlers' checks first, as `start_level` does: no opening bartender
+  is `ACTIVITY_CLOSE` (860), a closed content `FAIL`. `BartenderStartLevelReq`,
+  `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema,
+  so no handler calls the three functions yet. Not built: the room's scene lock (open-shen has
+  no locked room scene, nor the force quit that empties one) and the stat logs (no stat log
+  sink).
 - Buoyant combat: world-play's gallery keeps the row's kill scores and levels; the seam prepares
   the gallery, sets the request's level, then starts it. Every stop settles (official `onStop`);
   the owner's activity reports the reach score watcher, then keeps the day's best and sends
   `BuoyantCombatSettleNotify` when its checks pass. A new best whose score level (the level row's
   leading `watcherScore` entries reached) rises raises `BUOYANT_COMBAT_REACH_NEW_SCORE_LEVEL`
   with the old and new levels. A start refused after the prepare takes the prepared gallery away
-  again. Not built: the control group's revise level (world-group cannot change it on a loaded
-  group).
+  again. The start sets the control group's revise level to the level's first param (official
+  `Group::setReviseLevel` on the loaded group); world-group's monster level reads it at each
+  creation, so the monsters created after the start take it.
 - Electrohercules battle: the seam's difficulty pick also writes the level into the prepared
   gallery; only a Lua success settles, its time rounded up to the second. The owner's activity
   reports the finish level watcher, keeps each level's fastest finish and sends
@@ -5267,16 +5641,102 @@ pub fn aster::select_mid_difficulty(world, player, group: GroupId, difficulty: u
   (official `isAsterMidCampValid`), whatever the camps before it. The battle is held in memory
   until an energy charge seal of its camp ends; official raises that end on the scene's owner,
   so a guest's seal clears the owner's battle. The settle closes the content as
-  `CLOSE_ASTER_CONTENT` does. Not built: the little phase's stages and timer, the phase
-  watchers, credit, token, special reward and ability groups. `mid_reward_destroyed` (official
-  `onGeneralRewardDestroy`) finishes a camp, but world-gadget raises no event when a general
-  reward gadget is destroyed, so nothing calls it yet and the camps refresh only once.
+  `CLOSE_ASTER_CONTENT` does. The little phase takes its first stage when it opens; a stage
+  starts on its open day, else a timer waits for that day plus up to five seconds, and finishes
+  once each of its missions' watchers is taken, the next stage accepted unless it was the last.
+  Each opened phase adds its missions' watchers (finished or taken ones skipped) and lists them
+  before the row's; a login adds them again and restarts an unstarted stage, the settle deletes
+  them and the content close stops the stage timer. Credit (109) and token (110) live in the
+  detail: a grant is refused with 860 while no Aster is open and past `u32` with 874 or 875
+  (the token's check reads the credit, as official's does); a payment short of them is refused
+  with 876 or 877. No Aster mission reward in the pack pays either (079 "Aster mission
+  rewards"), so a GM grant is their only source. `take_special_reward` pays the preview row's
+  reward once all its watchers are finished, then 878. `TakeAsterSpecialRewardReq` and
+  `AsterMiscInfoNotify` have no command id in either schema: no handler calls the reward, and a
+  credit or token change reaches the client with the next activity info. Not built: the ability
+  groups (world-ability has no avatar-filter group target and the 7.2 rows lack `abilityGroup`,
+  079 "Aster ability groups") and the seal battle stat logs. `mid_reward_destroyed` (official
+  `onGeneralRewardDestroy`) finishes a camp and says so; world-gadget's `GeneralRewardDestroyed`
+  (official `GeneralRewardDestroyEvent`, every general reward destroy, on the scene owner)
+  reaches it through the seam, which then broadcasts `AsterMidCampInfoNotify` at once, so both
+  come before the gadget's `EVENT_ANY_GADGET_DIE` and `EVENT_GENERAL_REWARD_DIE` Lua, as
+  official's synchronous event does. A refresh's camps finish and the mid NPC lays out the next.
+  The activity index maps a mission's watcher only to the Aster rows with a stage row of its
+  phase (`activity_watchers`); official's `isContainsWatcher` takes every mission, which the
+  index's one activity per watcher cannot hold for two Aster rows.
 - Sumo: not built. `SumoSwitchTeamReq` switches the team of a running sumo stage dungeon, which
   is entered only through `SumoSelectTeamAndEnterDungeonReq` after `SumoSaveTeamReq`. Neither
   the 7.2 client nor the base schema carries a command for those two, so no stage can be entered
   and the request stays in `stubs.rs`.
 - [11-30-2026] The requests without a 7.2 command id are built on the base schema, on q369's
   assumed answer; the electrohercules gallery stays prepared, not started, per q375 and q376.
+
+### Stubbed requests, part 5 (agent, FEA-285, build-first sprint)
+
+Read against official 3.4 `EffigyChallengeActivity`, `EffigyChallengeV2Activity`,
+`FleurFairActivity` with its `ActivityHandler` requests, `LanternRiteActivity` and
+`BlessingActivity`, with the 3.4 handler list searched for `AkaFesRhythmFinishPlayReq`. None of
+these requests has a 7.2 command id; each is built on the base schema (q369, assumed) and its
+check stays blocked on client recovery.
+
+```rust
+// resources excel/fleur_fair.rs, ActivityTables::{music_game_basics, music_infos}
+pub struct MusicGameBasicRow { pub id: u32, pub music_id: u32, pub music_level: u32,
+    pub score_level_list: Vec<u32> }
+pub struct MusicInfoRow { pub music_id: u32, pub level_id: Vec<u32> }
+// feature-activity fleur_fair.rs, for the seam
+pub fn replay_point(world: &World, player: Entity, minigame_id: u32)
+    -> Result<(GroupId, ConfigId), Retcode>;
+// feature-activity group_bundle.rs
+pub struct ShowGroupBundleMark { pub uid: Uid, pub bundle_id: u32, pub shown: bool } // intent
+// GroupBundleReads gains hint_pos: fn(&World, u32) -> Option<Vec3>,
+//                         player_pos: fn(&World, Entity) -> Option<Vec3>
+// world-scene: TransferReason::Gallery (ENTER_REASON_GALLERY, 67)
+```
+
+- Tests: each request's checks, records and rewards are unit tests; the seam's two requests and
+  every reply's wiring are in-game checks.
+- Effigy (`effigy.rs`): `SelectEffigyChallengeConditionReq` in the player's own big world tells
+  the world `EffigyChallengeInfoNotify` with the picks' score (official answers no other field);
+  `TakeEffigyFirstPassRewardReq` pays the challenge row's `firstPassRewardId` once (reason
+  `EFFIGY_FIRST_PASS_REWARD`, limit `ACTIVITY_EFFIGY_REWARD`, 91) after a day best above 0, saved
+  as `EffigyDetailBin.first_pass_taken`; a second answers `EFFIGY_FIRST_PASS_REWARD_HAS_TAKEN`.
+- Effigy V2 (`effigy_v2.rs`): `EffigyChallengeV2ChooseSkillReq` keeps an open level's skill from
+  its `challengeSkillIdList` as its last (`EffigyV2DetailBin.last_skills`) and resends the info.
+- Fleur fair: `FleurFairMusicGameSettleReq` keeps the level's best score and best combo (official
+  takes the larger of the best score and the combo), unlocks the next level once the first score
+  level is reached, reports `FLEUR_FAIR_MUSIC_GAME_REACH_SCORE` and resends the info; opening a
+  music minigame unlocks its first level (`FleurFairDetailBin.musics`), and a login gives an open
+  music minigame without records the ones its open would (saves from before this part). The
+  game seam answers
+  `FleurFairMusicGameStartReq` (`ANY_GALLERY_STARTED` while a gallery of the scene runs) and
+  `FleurFairReplayMiniGameReq` (an open balloon or fall minigame; only the scene's owner jumps to
+  its gallery's revive point, reason `GALLERY`); both keep their stubs for builds without
+  world-play.
+- Lantern Rite (`lantern_rite.rs`): `LanternRiteStartFireworksReformReq` has no base command id,
+  so no reform starts; `LanternRiteDoFireworksReformReq` answers official's check on the reset
+  reform: `LANTERN_RITE_FIREWORKS_REFORM_SKILL_LOCK` for stage 0 and challenge 0, else
+  `LANTERN_RITE_FIREWORKS_REFORM_PARAM_ERROR`. Salvage marks (official
+  `updateSalveBundleTrackingMark`): an opened stage marks its nearest held, unfinished land and
+  sea bundles by plane distance from the player, a finished bundle moves its type's mark, a
+  finished stage hides them all (`clearSalvageBundleMark`), and `UpdateSalvageBundleMarkReq`
+  moves a land or sea mark (any other type answers -1). The marks are saved as
+  `LanternRiteDetailBin.tracking_bundles`; 069's `set_mark_shown` shows them through the seam.
+  As official `getMainWorldScene` and `getPlayerLocation`, they measure from the player in a big
+  world scene, else from the owner's saved place in the main world scene (a login before any
+  scene, a dungeon), else from the origin. The `CLOSE_LANTERN_RITE_CONTENT` exec closes the
+  content once (`LanternRiteDetailBin.is_content_closed`, shown in the detail): each held salvage
+  bundle is unregistered by force and the info resent. After it the reform answers
+  `LANTERN_RITE_FIREWORKS_CONTENT_CLOSED` (10101) with no echo, the mark request answers
+  `ACTIVITY_CLOSE` with its echo and moves nothing, and a finished bundle is ignored. Official's
+  vehicle recycle at the close is not built.
+- Blessing (`blessing.rs`): official fills received pictures only through
+  `BlessingGiveFriendPicReq`, which has no base command id, so `BlessingAcceptGivePicReq` finds
+  none and answers -1, echoing the sender and index.
+- Not built: Sea Lamp's three requests and `AkaFesRhythmFinishPlayReq`, which official 3.4
+  handles nowhere (no handler, no activity logic) and no reference builds; their rows stay in
+  `stubs.rs`. `SumoSwitchTeamReq` stays as part 4 says. Official `openMinigame` adding the
+  minigame row's `watcherIdList` is not built (FEA-279).
 
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
@@ -6086,6 +6546,66 @@ fn apply_changes(world: &mut World, player: Entity, activity: ActivityId,
   window leaves them alone; a guest's recheck holds a met region search or bundle cond that the
   same reads at home expire; a guest's settle still expires it.
 
+### Activity ability groups (`ability_group.rs`, agent, FEA-369, build-first sprint)
+
+Read against official 3.4 `AsterActivity::initAbilityGroup` and `clearAbilityGroup`, the only
+activity reading `findAbilityGroupRuleConfigVecByActivityId`: each of the activity's
+`ActivityAbilityGroupExcelConfigData` rows adds its `abilityGroup` for its `avatarId` through
+`addAvatarFilterAbilityGroup` (044), then one `tryRefreshAbilityGroup`. It runs on `onStart`
+and on `onLogin` of an opening record (the groups are runtime only), and `clearAbilityGroup` on
+`onSettle`. The base runs it for every kind, so a kind whose rows name groups for avatars gets
+them without code of its own; Aster's rows are the 3.4 ones.
+
+```rust
+// ability_group.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbilityGroupChange { Attach, Detach }
+/// The seam runs it through world-ability's avatar filter (official `addAvatarFilterAbilityGroup`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeActivityAbilityGroups {
+    pub uid: Uid,
+    pub change: AbilityGroupChange,
+    /// The activity's rows naming both, in `index` order.
+    pub groups: Vec<(AvatarId, String)>,
+}
+impl Intent for ChangeActivityAbilityGroups {}
+pub(crate) fn attach(world: &mut World, player: Entity, activity: ActivityId);
+pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
+```
+
+- A row needs both a group and an avatar. Fleur fair's rows (2003) name no avatar and are drawn
+  by index in its multistage play (051). The dragonspine's (3001) name a weapon and feed
+  official's guid filter (`addGuidFilterAbilityGroup`, for the weapon's holders), not built.
+  Official Aster files a row without an avatar under avatar 0, which no avatar matches, so
+  skipping it changes nothing; official's MP play join (`base_scene_play_battle`) gives such a row
+  to every avatar instead, and is not this path. No intent goes out for an activity without such
+  rows.
+- `open_activity` attaches after the kind's `on_start`; each login hook pass (`on_login`, and
+  `refresh_all` for a login before the first calendar) attaches before the kind's `on_login`, as
+  official `onLogin` calls `initAbilityGroup` first; `settle_activity` and the drop of an open
+  record detach before the kind's `on_settle`, as official `onSettle` clears first. A login after
+  an attach in the same pass is refused by 044 as held, as official logs the duplicate.
+- Official Aster's login skips the add once its own content closed (`is_content_closed_`), so a
+  relog after `CLOSE_ASTER_CONTENT` and before the settle keeps no groups. The base cannot read a
+  kind's detail, so `ActivityKind::content_closed` (`|_, _, _| false` in `base`) answers for it,
+  and the login hook pass adds no groups for a record whose kind says closed; `aster.rs` reads
+  its detail's `is_content_closed`. A close the Aster login itself catches up on (a met
+  `CLOSE_ASTER_CONTENT` the save never ran) is read after the add, so that login still adds them.
+  Official closed Aster also skips `BaseActivity::onLogin`, so the same hook keeps `on_spawned`
+  from adding the record's row watchers back; their saved progress stays dormant.
+- The seam (`seam/activity.rs`) executes the intent with 044's `attach_avatar_ability_groups`
+  or `detach_avatar_ability_groups` on the uid's player.
+- Data: the 7.2 rows of activity 2001 carry `avatarId` but not the server column `abilityGroup`
+  (official 3.4: `ActivityAbility_Aster_SpecialAvatarDamageUp_60` on rows 1 to 9); the pack's
+  `AbilityGroup_Activity_Aster.json` defines the group. The next pack seeds the official 3.4
+  names, like the other stripped 7.2 columns; until then no intent goes out for Aster. A later
+  activity's names are server data (`079#activity-ability-group-names`).
+- Tests (`ability_group.rs`): an activity's start attaches its named rows' groups, skipping
+  rows without a group or an avatar; a login attaches them again for an opening record; a settle
+  detaches them; a record dropped for a newer schedule detaches them; an activity without rows
+  sends nothing. `aster.rs`: a login after the content closed adds no groups and no row
+  watchers. The seam call is wiring (in-game check under FEA-369).
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -6154,7 +6674,9 @@ cond_id, state }`, `ActivityPlaySettled { uid, activity_id, outcome, score }`,
 `ActivityTriggerUpdated { uid, activity_id, key }`.
 
 Pushed (intents, mechanism 2): `StartGallery { uid, gallery_id }` (this crate);
-`player_core::intent::EnterDungeon` (player-core). None from the base; kinds push them.
+`player_core::intent::EnterDungeon` (player-core). Kinds push them; the base pushes only
+`ChangeActivityAbilityGroups { uid, change, groups }` ("Activity ability groups"), which the
+game seam executes with 044's avatar filter.
 
 Consumed: `QuestStateChanged` and `QuestGlobalVarChanged` (058), `PlayerEventKind::{LevelUp,
 DailyRefresh}` (054), `WatcherProgressed` (061); the `PlayerPhase::Login` hook (031).
@@ -6685,6 +7207,7 @@ most need an operator calendar entry, set through admin:
   keep the fungus id and report some fixed step? Awaiting human confirmation; the coordinator
   took the official reading meanwhile, and it is built: `fungus cultivate <cultivate_id> <step>`
   and the leaf (under "Fungus fighter" above; 061 Progress 11-26 17:00).
+  Answered (human, 11-28-2026): keep the official form, as built.
 
 ## Progress
 
@@ -8165,3 +8688,83 @@ most need an operator calendar entry, set through admin:
   inside a level (q378, agent pick), no revise level without a grow row, and the 9347 fields'
   client recovery recorded. Each new test failed before its fix. In-game checks under FEA-283
   and QST-260, not run.
+- [12-01-2026] Roguelike cells, give-up and the first pass reward on
+  `feat/feature-activity-roguelike-cells` (FEA-283, build-first sprint), as that section says:
+  the first pass reward, give-up and resume functions, the cell rows, the room runtime with its
+  script calls, coins and enter notify, and the spring's team switch. Requests with no 7.2
+  command id are built on the assumed answer (q368); the 9347 resume stays (q378). Each test
+  failed on `todo!()` first. Cards, curses, traps, the spring ban and the room gadgets are not
+  built. In-game checks under FEA-283, not run.
+- [12-01-2026] Review fixes on the same branch: a temporary leave puts a fought combat room back
+  to `NONE`, only elite, normal and boss rooms pay challenge coins, a level saved without rooms
+  builds them on resume and keeps the boss shut until it has them, a sequence's rooms are taken
+  once each, and the resume refuses a stage not open, all as official. Give-up keeps the
+  request's stage in its settle info, as official. Each new test failed before its fix.
+  In-game checks under FEA-283, not run.
+- [12-01-2026] FEA-285 leftovers on `feat/feature-activity-aster-bartender-runtime`, as
+  "Stubbed kinds, part 4" above: world-gadget's `GeneralRewardDestroyed` reaching the Aster
+  camps, the buoyant combat control group's revise level, the Aster little stages, phase
+  watchers, credit, token and special reward, and the bartender level runtime, each its own
+  commit. Read against official 3.4 `AsterActivity`, `BartenderActivity`,
+  `BuoyantCombatGallery::onStart` and `PlayerWatcherComp`. The special reward and the three level
+  requests have no command id in either schema; their functions are built on the assumed answer
+  (q369). Each test failed on `todo!()` or a missing field first. Not built: the Aster ability
+  groups, the bartender room scene lock and the stat logs. In-game checks under FEA-285, not
+  run.
+- [12-01-2026] (02:37:06) Review fixes on `feat/feature-activity-aster-bartender-runtime`:
+  `CLOSE_BARTENDER_CONTENT` sends the progress, the info and the info in official's order;
+  `cancel_level` and `finish_level` take the handlers' 860 and -1 checks; a settle whose record
+  lost the level still ends it; the seam broadcasts the Aster camps at once on a reward destroy,
+  before the gadget's die Lua; the index maps Aster mission watchers by their activity's stage
+  phases. The login little stage catch-up stays (an agent pick, for records whose phase opened
+  before the stage existed). Each code fix has a test that failed first. Not run in-game.
+- [12-01-2026] Activity kinds, the rest, on `feat/feature-activity-kinds-rest` (FEA-263, FEA-341,
+  FEA-358, build-first sprint): the next vintage camp's `VintageCampGroupBundleRegisterNotify`, the
+  dividend seam's `VintageDividend` offline op with its friend check, and the Irodori master
+  galleries ("Irodori master galleries" above), read against official 3.4. The camp notify and
+  the master cutscene and settle notifies are built on the base schema on the assumed answer
+  (q368). Each test failed on `todo!()` first. In-game checks under FEA-263, FEA-341 and FEA-358,
+  not run.
+- [12-01-2026] Base-schema requests on `feat/feature-activity-base-schema-requests` (FEA-285,
+  build-first sprint), as "Stubbed requests, part 5" says: the effigy condition pick and first
+  pass reward, the effigy V2 skill choice, the fleur fair music settle, start and replay, the
+  Lantern Rite fireworks `Do` and salvage marks, and the blessing accept, built on the assumed
+  answer (q369). The fleur fair, blessing, fireworks, salvage mark and replay tests each failed on
+  `todo!()` first; the effigy and V2 ones were written with their code. Sea Lamp and
+  `AkaFesRhythmFinishPlayReq` are not built: official 3.4 has no logic for them. In-game checks
+  under FEA-246, FEA-264, FEA-279, FEA-285 and FEA-367, not run.
+- [12-01-2026] Review fixes on `feat/feature-activity-base-schema-requests`: the salvage marks
+  measure from the main world place without a big world scene, the Lantern Rite content close
+  exec and its refusals, and the login records of an old save's open music minigame. Each new
+  test failed before its fix. The effigy V2 info resend stays: official `chooseEffigyChallengeSkill`
+  calls `notifyClientData`. In-game checks under FEA-264 and FEA-279, not run.
+- [12-01-2026] Rogue diary dungeon runtime on `feat/feature-activity-rogue-diary-dungeon`
+  (FEA-283 part 2, build-first sprint), as that section says: the diary's dungeon, round room,
+  room, card weight and coin rows with the stage's card and tiredness columns and the server-only
+  card pool (079 "Rogue diary card pools"), the start's draw and repair info, the entry's checks,
+  rooms, rounds, tiredness, repair, settle with records and watchers, the reset, and the two
+  room script calls. The requests have no base or 7.2 command id, so each is a `pub fn` without
+  a handler (q368, built on the assumed answer); the scene side is not built. Resources tests
+  failed on `todo!()` first; the feature-activity tests ran green on their first build. In-game
+  checks under FEA-283, not run.
+- [12-01-2026] FEA-369 on `feat/world-ability-avatar-filter-groups` (build-first sprint): the
+  activity ability groups for every kind, as "Activity ability groups" says, over 044's new avatar
+  filter (CMB-167); `ActivityAbilityGroupRow` reads `avatarId`, and the game seam executes the
+  intent. Each test failed on `todo!()` first. Aster's rows lack the server column until the next
+  pack seeds it from official 3.4, and Aster's content close gate at login is left to `aster.rs`.
+  In-game check under FEA-369, not run.
+- [12-01-2026] Vintage hunting start checks on `fix/game-vintage-hunting-gallery-checks`
+  (FEA-340), read against official 3.4 `onVintageHuntingStartGalleryReq`, `onPostEnterSceneEvent`,
+  `checkCanStartGallery` and `VintageHuntingGallery`: the request and the arrival run
+  `checkCanStartGallery`'s vintage hunting branch ("Vintage hunting, the gallery and the request"
+  above). The other-player stop and a settle-time bundle unregister for an absent owner are not
+  built, as official has neither. The test failed on `todo!()` first. After review the request
+  also looks the gallery row up first (official `findGalleryExcelConfig`), and tests cover a
+  guest, a running gallery and a refused arrival; the row test failed before the lookup. Left as
+  is, older than this branch: `start_hunting` runs before the own-world check, so a guest without
+  the activity gets `ACTIVITY_CLOSE` before `FAIL`. In-game checks under FEA-340, not run.
+- [12-01-2026] (03:01:17) FEA-345 on `feat/world-play-chess-cards`: the chess dungeons' card
+  picks, refreshes and effects, built in 051's chess play ("Chess cards"); a leaver's offer goes
+  back to the standby pools. Built on the assumed answer of q368 (`ChessPickCardReq` on its base
+  schema shape). The settle's exp stays blocked on 079 "Exhibition keys, series and displays".
+  In-game checks under WLD-388 and FEA-345, not run.

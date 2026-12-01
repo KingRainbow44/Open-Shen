@@ -34,7 +34,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `deliver_offline_ops` for pushes, `after_ack` and `trim` (asked by every save until dbgate
   confirms it), the `GrantItems` (a `GM` limit type grants under it, skipping the caps and the
   total) and `ChargeBack` handlers, the `open_shen_game_offline_op*` counters. With
-  feature-activity, `ExpeditionAssist` goes to `seam/activity.rs`'s handler.
+  feature-activity, `ExpeditionAssist` and `VintageDividend` go to `seam/activity.rs`'s handlers.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveBody`, `AfterAck`, `SaveEvent`, `AckOutcome` (only
   `Written` trims, `ReleaseHome` releases), `AggregateKey` (the player, each block row on its
   own, and an owner's home), `SaveEvent::key`, the saver task sealing and sending `player.save`,

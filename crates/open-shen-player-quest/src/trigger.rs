@@ -141,6 +141,15 @@ pub enum QuestTrigger {
         config_id: ConfigId,
         win: bool,
     },
+    /// Assumed: the player called their train; nothing raises it, the 7.2 train is unbuilt.
+    PlayerTrainCalled,
+    /// Feature-activity's accumulable exhibition write, with the value after it.
+    ExhibitionAccumulated {
+        exhibition_id: u32,
+        accumulable: u32,
+    },
+    /// Feature-widget's slot change after a `SetWidgetSlotReq`; the content reads the slots.
+    WidgetSlotsChanged,
     /// Official `UseWidgetEvent`, after a bag or quick use went through.
     UseWidget {
         material_id: ItemId,

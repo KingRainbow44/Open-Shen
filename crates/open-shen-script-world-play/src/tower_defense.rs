@@ -322,6 +322,7 @@ fn add_irodori_tower_values(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::testing::*;
 
     const INIT: &str = "ScriptLib.InitSceneMultistagePlay(context, 1, 1, { rounds = 3, init_building_points = 400 }, { 1 })";
@@ -460,6 +461,39 @@ mod tests {
 
         let expected = ["800", "0", "9254", "0", "0", "600", "0", "-1"];
         assert_eq!(harness.call(), expected);
+    }
+
+    #[test]
+    fn the_chess_ban_card_tag_list_reaches_the_play_pools() {
+        let mut harness = Harness::new(
+            r#"
+            ScriptLib.InitSceneMultistagePlay(context, 1, 5, { rounds = 3, ban_card_tag_list = { 0, 4 } }, { 1 })
+            "#,
+        );
+        harness.make_chess_dungeon();
+        harness.call();
+
+        let scene = harness.scene();
+        let play = multistage::find(&harness.world, scene, CONTROL_GROUP, 1).unwrap();
+        let chess = harness.world.get::<ChessPlay>(play).unwrap();
+        assert_eq!(chess.ban_card_tags, [0, 4].into());
+        assert!(chess.cards.active_pools.values().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn a_sparse_chess_ban_card_tag_list_keeps_every_tag() {
+        let mut harness = Harness::new(
+            r#"
+            ScriptLib.InitSceneMultistagePlay(context, 1, 5, { rounds = 3, ban_card_tag_list = { [2] = 4 } }, { 1 })
+            "#,
+        );
+        harness.make_chess_dungeon();
+        harness.call();
+
+        let scene = harness.scene();
+        let play = multistage::find(&harness.world, scene, CONTROL_GROUP, 1).unwrap();
+        let chess = harness.world.get::<ChessPlay>(play).unwrap();
+        assert_eq!(chess.ban_card_tags, [4].into());
     }
 
     #[test]

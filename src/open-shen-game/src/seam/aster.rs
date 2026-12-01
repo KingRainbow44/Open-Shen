@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::aster::{
     AsterMidCampsChanged, holds_schedule, is_mid_open, mid_battle_ended, mid_camps,
-    select_mid_difficulty,
+    mid_reward_destroyed, select_mid_difficulty,
 };
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
@@ -11,6 +11,7 @@ use open_shen_proto::game::{
     SelectAsterMidDifficultyRsp, Vector,
 };
 use open_shen_types::{EntityCategory, EntityId, GroupId, Retcode, Uid};
+use open_shen_world_gadget::reward::GeneralRewardDestroyed;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
@@ -24,6 +25,7 @@ use tracing::debug;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(select_difficulty);
     r.on_event(on_seal_battle_ended);
+    r.on_event(on_reward_destroyed);
     r.on_event(on_camps_changed);
 }
 
@@ -115,16 +117,30 @@ fn on_seal_battle_ended(world: &mut World, event: &SealBattleEnded) {
     }
 }
 
+/// Official `GeneralRewardDestroyEvent`, on the scene owner; camps broadcast before the Lua.
+fn on_reward_destroyed(world: &mut World, event: &GeneralRewardDestroyed) {
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    if mid_reward_destroyed(world, player, event.group_id) {
+        broadcast_camps(world, player);
+    }
+}
+
 /// Official raises `SealEnergyChargeBattleEndEvent` for that kind alone, on the scene's owner.
 fn battle_ender(event: &SealBattleEnded, owner: Uid) -> Option<Uid> {
     (event.kind == SealKind::EnergyCharge).then_some(owner)
 }
 
-/// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
 fn on_camps_changed(world: &mut World, event: &AsterMidCampsChanged) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return;
-    };
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        broadcast_camps(world, player);
+    }
+}
+
+/// Official `broadcastAsterMidCampInfo`: each open camp at its group's position, to the world.
+fn broadcast_camps(world: &mut World, player: Entity) {
     let camps = mid_camps(world, player);
     let scripts = world.resource::<SceneScripts>();
     let pos = |group: GroupId| {

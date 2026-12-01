@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_types::{Guid, ItemCount};
+use open_shen_types::{Guid, ItemCount, ItemId};
 use tracing::error;
 
 use super::grant::merge;
@@ -41,6 +41,13 @@ impl CostToken {
 pub struct SlabTokenSpend {
     pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
     pub pay: fn(&mut World, Entity, u32),
+}
+
+/// Official `checkSubVirtualItem` and `subVirtualItem` for items 109 and 110.
+#[derive(Resource, Clone, Copy)]
+pub struct AsterCurrencySpend {
+    pub check: fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>,
+    pub pay: fn(&mut World, Entity, ItemId, u32),
 }
 
 /// Weapons or artifacts fed or consumed: each owned, unlocked, not worn and named once.
@@ -86,7 +93,7 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids are summed first; currencies, materials and slab tokens are payable, nothing else.
+/// Equal ids summed first; currencies, materials, slab tokens and Aster credit and token pay.
 pub fn check_cost(
     world: &World,
     player: Entity,
@@ -110,6 +117,12 @@ pub fn check_cost(
                     .get_resource::<SlabTokenSpend>()
                     .ok_or(Retcode::FAIL)?;
                 (spend.check)(world, player, line.count)?;
+            }
+            Some(ItemClass::Applied(AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken)) => {
+                let spend = world
+                    .get_resource::<AsterCurrencySpend>()
+                    .ok_or(Retcode::FAIL)?;
+                (spend.check)(world, player, line.item, line.count)?;
             }
             Some(ItemClass::Currency(currency)) => {
                 // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
@@ -151,6 +164,24 @@ pub fn pay(world: &mut World, token: CostToken) {
             match spend {
                 Some(spend) => (spend.pay)(world, player, line.count),
                 None => error!("paid {} slab tokens with no spend installed", line.count),
+            }
+            taken.push(*line);
+            continue;
+        }
+        let class = classify(&data, line.item);
+        if matches!(
+            class,
+            Some(ItemClass::Applied(
+                AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken
+            ))
+        ) {
+            let spend = world.get_resource::<AsterCurrencySpend>().copied();
+            match spend {
+                Some(spend) => (spend.pay)(world, player, line.item, line.count),
+                None => error!(
+                    "paid {} of item {} with no spend installed",
+                    line.count, line.item
+                ),
             }
             taken.push(*line);
             continue;
@@ -271,6 +302,31 @@ mod tests {
 
     #[derive(Resource)]
     struct HeldTokens(u32);
+
+    #[test]
+    fn aster_credit_is_checked_and_paid_through_the_installed_spend() {
+        let mut harness = Harness::spawned();
+        let credit = AppliedVirtual::AsterCredit.item_id();
+        let uninstalled = check(&harness, &[(credit, 1)]).map(|_| ());
+        harness.world.insert_resource(HeldTokens(5));
+        harness.world.insert_resource(AsterCurrencySpend {
+            check: |world, _, _, count| {
+                let held = world.resource::<HeldTokens>().0;
+                (held >= count)
+                    .then_some(())
+                    .ok_or(Retcode::ASTER_CREDIT_NOT_ENOUGH)
+            },
+            pay: |world, _, _, count| world.resource_mut::<HeldTokens>().0 -= count,
+        });
+
+        let short = check(&harness, &[(credit, 6)]).map(|_| ());
+        let paid = check(&harness, &[(credit, 2)]).unwrap();
+        pay(&mut harness.world, paid);
+
+        assert_eq!(uninstalled, Err(Retcode::FAIL));
+        assert_eq!(short, Err(Retcode::ASTER_CREDIT_NOT_ENOUGH));
+        assert_eq!(harness.world.resource::<HeldTokens>().0, 3);
+    }
 
     #[test]
     fn slab_tokens_are_checked_and_paid_through_the_installed_spend() {

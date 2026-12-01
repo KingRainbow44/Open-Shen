@@ -33,6 +33,10 @@ pub const SCENE_BUILDER_OPEN_STATE: OpenStateId = OpenStateId(3309);
 pub const INVITE_OPEN_STATE: OpenStateId = OpenStateId(3301);
 /// Sit to stand pairs in its first value, `"1:2,4:5"`; official reads no other value.
 const TAVERN_POINTS: &str = "CONST_VALUE_GCG_TAVERN_POINT_ID";
+/// The gate's name for the 7.2 client's protocol.
+const V72_PROTOCOL: &str = "v72";
+/// The 7.2 client shows the owner in a tavern duel only beside a character on 8 or 9.
+pub(crate) const V72_SIT_POINT: u32 = 8;
 
 /// Official `tryUnlockLevel`: true when a normal level or the hard level joined `levels`.
 pub fn unlock_levels(
@@ -289,10 +293,25 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// Official `getCharacterNpcSitPoint`: the current seating's invite point, 0 before a seating.
-pub fn sit_point(tavern: &GcgTavern, tables: &GcgTables) -> u32 {
-    let row = tables.scene_distributions.get(tavern.scene.distribution_id);
-    row.map_or(0, |row| row.invite_scene_point)
+/// Official `getCharacterNpcSitPoint` for older clients, 8 for 7.2's; 0 before a seating.
+pub fn sit_point(
+    tavern: &GcgTavern,
+    tables: &GcgTables,
+    protocol: Option<&ProtocolVersion>,
+) -> u32 {
+    let Some(row) = tables.scene_distributions.get(tavern.scene.distribution_id) else {
+        return 0;
+    };
+    if is_older_client(protocol) {
+        row.invite_scene_point
+    } else {
+        V72_SIT_POINT
+    }
+}
+
+/// A session the gate named another version is an older client; an unnamed one is 7.2's.
+fn is_older_client(protocol: Option<&ProtocolVersion>) -> bool {
+    protocol.is_some_and(|named| !named.0.is_empty() && named.0 != V72_PROTOCOL)
 }
 
 /// Official `findGCGCharacterNpcStandPoint`: the stand point paired with `sit`, else 0.
@@ -355,7 +374,8 @@ pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: boo
     };
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(player);
-    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg()));
+    let protocol = world.get::<ProtocolVersion>(player);
+    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg(), protocol));
 
     invite.last_duel_won = is_win;
     invite.point_id = stand_point(&data.item().const_values, sit);
@@ -471,11 +491,12 @@ fn invite(
     enter_deck(world, player, Some(level_id)).map_err(|error| error.retcode())?;
 
     let tavern = world.get::<GcgTavern>(player);
+    let protocol = world.get::<ProtocolVersion>(player);
     let last = world.get::<GcgTavernInvite>(player);
     let invite = GcgTavernInvite {
         character_id,
         level_id,
-        point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg())),
+        point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg(), protocol)),
         owner_in_duel: false,
         last_duel_won: last.is_some_and(|last| last.last_duel_won),
     };
@@ -520,7 +541,8 @@ mod tests {
     use super::*;
     use crate::model::{ChallengeId, Deck, DeckSlot, GcgCardId, GcgDeckSystem};
     use crate::testing::{
-        CHARACTER_UNLOCK_ITEM, Harness, INVITE_SIT, INVITE_STAND, UID, gcg_tables, test_pack,
+        CHARACTER_UNLOCK_ITEM, Harness, INVITE_SIT, INVITE_STAND, UID, V72_STAND, gcg_tables,
+        test_pack,
     };
     use open_shen_player_core::item::count;
     use open_shen_proto::game::GCGTavernNpcInfo;
@@ -958,16 +980,37 @@ mod tests {
         assert_eq!(stand_point(&empty, 1), 0);
     }
 
+    fn older_client() -> ProtocolVersion {
+        ProtocolVersion("v70".into())
+    }
+
     #[test]
-    fn the_sit_point_is_the_current_seatings_invite_point() {
+    fn the_sit_point_is_the_current_seatings_invite_point_for_an_older_client() {
         let tables = gcg_tables();
         let mut tavern = GcgTavern::default();
+        let older = Some(&older_client());
 
-        assert_eq!(sit_point(&tavern, &tables), 0);
+        assert_eq!(sit_point(&tavern, &tables, older), 0);
         tavern.scene.distribution_id = 1;
-        assert_eq!(sit_point(&tavern, &tables), INVITE_SIT);
+        assert_eq!(sit_point(&tavern, &tables, older), INVITE_SIT);
         tavern.scene.distribution_id = 2;
-        assert_eq!(sit_point(&tavern, &tables), 106);
+        assert_eq!(sit_point(&tavern, &tables, older), 106);
+    }
+
+    #[test]
+    fn the_sit_point_is_8_in_any_seating_for_the_72_client_or_an_unnamed_one() {
+        let tables = gcg_tables();
+        let mut tavern = GcgTavern::default();
+        let named = ProtocolVersion(V72_PROTOCOL.into());
+        let unnamed = ProtocolVersion::default();
+
+        assert_eq!(sit_point(&tavern, &tables, Some(&named)), 0);
+        for distribution_id in [1, 2] {
+            tavern.scene.distribution_id = distribution_id;
+            assert_eq!(sit_point(&tavern, &tables, Some(&named)), V72_SIT_POINT);
+            assert_eq!(sit_point(&tavern, &tables, Some(&unnamed)), V72_SIT_POINT);
+            assert_eq!(sit_point(&tavern, &tables, None), V72_SIT_POINT);
+        }
     }
 
     fn seat_tavern(harness: &mut Harness, distribution_id: u32) {
@@ -985,6 +1028,11 @@ mod tests {
         }
     }
 
+    fn as_older_client(harness: &mut Harness) {
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(older_client());
+    }
+
     #[test]
     fn an_invite_seats_the_character_on_the_invite_point_and_tells_the_tavern() {
         let mut harness = invite_harness();
@@ -992,6 +1040,7 @@ mod tests {
         harness.open(SCENE_BUILDER_OPEN_STATE);
         harness.open(INVITE_OPEN_STATE);
         seat_tavern(&mut harness, 1);
+        as_older_client(&mut harness);
 
         assert_eq!(invite(&mut harness, FREE, 41), Retcode::SUCC);
 
@@ -1015,9 +1064,48 @@ mod tests {
     }
 
     #[test]
+    fn an_invite_from_the_72_client_seats_the_character_on_point_8() {
+        let mut harness = invite_harness();
+        with_valid_deck(&mut harness);
+        harness.open(SCENE_BUILDER_OPEN_STATE);
+        harness.open(INVITE_OPEN_STATE);
+        seat_tavern(&mut harness, 1);
+
+        assert_eq!(invite(&mut harness, FREE, 41), Retcode::SUCC);
+
+        assert_eq!(invited(&harness), Some(sitting(V72_SIT_POINT)));
+        let infos = harness.captured().infos.clone();
+        assert_eq!(infos[0].notify.point_id, V72_SIT_POINT);
+        let npcs = harness.captured().npcs.clone();
+        let seated = npcs.last().unwrap().notify.character_npc.clone();
+        assert_eq!(seated.unwrap().scene_point_id, V72_SIT_POINT);
+    }
+
+    #[test]
+    fn a_tavern_settle_on_the_72_client_stands_the_character_on_point_9() {
+        let mut harness = invite_harness();
+        seat_tavern(&mut harness, 1);
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(sitting(V72_SIT_POINT));
+
+        on_settle(&mut harness.world, player, UID, true);
+        harness.settle();
+
+        assert_eq!(
+            invited(&harness).map(|invite| invite.point_id),
+            Some(V72_STAND)
+        );
+        assert_eq!(harness.captured().infos[0].notify.point_id, V72_STAND);
+    }
+
+    #[test]
     fn a_tavern_settle_stands_the_invited_character_on_its_stand_point() {
         let mut harness = invite_harness();
         seat_tavern(&mut harness, 1);
+        as_older_client(&mut harness);
         on_settle(&mut harness.world, harness.player, UID, false);
         harness.settle();
         assert!(harness.captured().infos.is_empty());

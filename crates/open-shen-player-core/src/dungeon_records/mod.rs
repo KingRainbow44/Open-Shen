@@ -17,7 +17,7 @@ use open_shen_types::{
 use tracing::warn;
 
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
-use crate::item::{ActionReason, grant_or_mail};
+use crate::item::{ActionReason, check_and_record_reward, grant_or_mail};
 
 pub use boss_chest::{
     boss_chest_takes, count_boss_chest_take, count_dungeon_boss_chest_take, dungeon_boss_chest_full,
@@ -195,7 +195,9 @@ fn grant_first_pass(world: &mut World, player: Entity, dungeon: DungeonId) -> Se
         ActionReasonType::DUNGEON_FIRST_PASS,
         ItemLimitType::DUNGEON_FIRST_PASS_REWARD,
     );
-    grant_or_mail(world, player, &items, reason);
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant_or_mail(world, player, &items, reason);
+    }
 
     SettleRewards { first_pass: items }
 }

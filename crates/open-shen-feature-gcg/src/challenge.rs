@@ -28,6 +28,8 @@ pub struct Settle {
     pub custom_params: Vec<u32>,
     pub stats: DuelStats,
     pub character_cards: Vec<GcgCardId>,
+    /// The other seat's characters defeated at the end, a card per defeat.
+    pub defeated_opponent_cards: Vec<GcgCardId>,
     /// `GCGControllerValue`; 0 when nobody won.
     pub winner_controller: u32,
     /// Official `forbid_finish_challenge_list`: set at the start, carried back by multi.
@@ -167,7 +169,9 @@ fn gains_proficiency(ch: &mut GcgChallenges, settle: &Settle, tables: &GcgTables
             BusinessType::Other
             | BusinessType::Arena
             | BusinessType::PveActivity
-            | BusinessType::ActivityJourney,
+            | BusinessType::ActivityJourney
+            | BusinessType::PveInfinite
+            | BusinessType::PvePuzzle,
         )
         | None => false,
     }

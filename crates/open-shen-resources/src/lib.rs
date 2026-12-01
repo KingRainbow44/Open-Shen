@@ -123,7 +123,8 @@ pub use excel::activity::{
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::aster::{
-    AsterMidGroupsRow, AsterMidRow, AsterPreviewRow, AsterStageRow, AsterTables,
+    AsterLittleRow, AsterMidGroupsRow, AsterMidRow, AsterMissionRow, AsterPreviewRow,
+    AsterStageRow, AsterTables,
 };
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarFlycloakRow,
@@ -136,9 +137,9 @@ pub use excel::avatar::{
 };
 pub use excel::bargain::BargainRow;
 pub use excel::bartender::{
-    BartenderAffixRow, BartenderBasicRow, BartenderFormulaRow, BartenderMaterial,
-    BartenderMaterialRow, BartenderMix, BartenderOrderRow, BartenderTables, BartenderTaskOrderRow,
-    BartenderTaskRow,
+    BartenderAffixRow, BartenderBasicRow, BartenderFormulaRow, BartenderLevelRow,
+    BartenderMaterial, BartenderMaterialRow, BartenderMix, BartenderOrderRow, BartenderTables,
+    BartenderTaskOrderRow, BartenderTaskRow,
 };
 pub use excel::bounce_conjuring::{
     BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
@@ -148,7 +149,9 @@ pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
 pub use excel::chess::{
-    ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables,
+    ChessCardEffectRow, ChessCardEffectType, ChessCardQuality, ChessCardRow, ChessCardTag,
+    ChessCardTarget, ChessCardType, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
+    ChessTables,
 };
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
@@ -212,6 +215,7 @@ pub use excel::fish::{
 };
 pub use excel::fleur_fair::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    MusicGameBasicRow, MusicInfoRow,
 };
 pub use excel::fungus_fighter::{
     FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
@@ -230,7 +234,7 @@ pub use excel::gacha_activity::{
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
     GatherBundlePoint, GatherBundleRow, GatherRow, GatherSaveType, InteractAction, InteractCond,
-    TREE_TYPES, TreeDropRow,
+    TREE_TYPES, TreeDropRow, VehicleRow,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -242,10 +246,11 @@ pub use excel::gcg::{
     GcgGameGroupRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond,
     GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow,
     GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
-    GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRowToken,
-    GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow,
-    GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
-    GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveRewardRow,
+    GcgPveStageRow, GcgQuestLevelRow, GcgReactionRow, GcgRowToken, GcgRuleRow, GcgSceneConstNpcRow,
+    GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables,
+    GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow,
+    GcgWorldLevelRow,
 };
 pub use excel::gear::{GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables};
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
@@ -336,10 +341,16 @@ pub use excel::reunion::{
     ReunionSignInRow, ReunionTables, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
+pub use excel::rogue_diary::{
+    RogueDiaryBuffType, RogueDiaryCardPoolRow, RogueDiaryCardWeightRow, RogueDiaryDungeonRow,
+    RogueDiaryResourceRow, RogueDiaryResourceType, RogueDiaryRoomPools, RogueDiaryRoomRow,
+    RogueDiaryRoundConfig, RogueDiaryRoundRoomRow, RogueDiaryTables,
+};
 pub use excel::roguelike::{
-    ActivityEntryRow, RogueDiaryStageRow, RogueStageRow, RoguelikeDungeonWeightRow,
-    RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond,
-    ShikigamiUnlockType,
+    ActivityEntryRow, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow, RogueDiaryTiredType,
+    RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow, RogueSequenceCell,
+    RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow,
+    RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond, ShikigamiUnlockType,
 };
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
@@ -456,6 +467,7 @@ pub use server::recommendation::{
 pub use server::regional_play::{
     RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,
 };
+pub use server::reward_control::RewardControlRow;
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::role_combat_act::{
     RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRollRow, RoleCombatActRow,

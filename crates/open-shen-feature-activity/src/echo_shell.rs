@@ -47,7 +47,9 @@ pub fn take_reward(world: &mut World, player: Entity, reward_id: u32) -> Result<
     })?;
     let reason = ActionReason::limited(ActionReasonType::ECHO_SHELL_REWARD, ECHO_SHELL_LIMIT);
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, RewardId(row.reward_id), reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     insert_sorted(&mut detail.taken_rewards, reward_id);
     write_detail(world, player, activity, &detail);
     send_info(world, player, activity);

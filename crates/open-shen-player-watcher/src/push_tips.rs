@@ -175,10 +175,17 @@ pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<()
         }
     }
 
-    let mut items = Vec::new();
+    let mut lines_of = Vec::new();
     for reward_id in rewards {
-        items.extend(reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?);
+        lines_of.push((
+            reward_id,
+            reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?,
+        ));
     }
+    let items: Vec<_> = lines_of
+        .iter()
+        .flat_map(|(_, lines)| lines.clone())
+        .collect();
     let reason = ActionReason::limited(
         ActionReasonType::PUSH_TIPS_REWARD,
         ItemLimitType::PUSH_TIPS_REWARD,
@@ -186,7 +193,13 @@ pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<()
     item::check_grant(world, player, &items, reason)?;
 
     finish(world, player, tips);
-    item::grant(world, player, &items, reason);
+    let mut kept = Vec::new();
+    for (reward_id, lines) in lines_of {
+        if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+            kept.extend(lines);
+        }
+    }
+    item::grant(world, player, &kept, reason);
 
     if is_announced(world, player)
         && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)

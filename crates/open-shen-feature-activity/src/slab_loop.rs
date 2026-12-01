@@ -273,7 +273,10 @@ fn take_first_pass_reward(
         ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
     );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    let reward_id = dungeon.first_pass_reward_id;
+    if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     saved.first_pass_taken.push(dungeon_index);
     saved.first_pass_taken.sort_unstable();
     write_detail(world, player, activity, &saved);
@@ -329,7 +332,9 @@ fn take_score_reward(world: &mut World, player: Entity, reward_index: u32) -> Re
         ItemLimitType::ACTIVITY_CHANNELLER_SLAB,
     );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     saved.taken_score_rewards.insert(at, reward_index);
     write_detail(world, player, activity, &saved);
 

@@ -1,23 +1,34 @@
 //! The roguelike dungeon's runs: the entry, its mirrored team, level settles and the next level.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::roguelike_cell::{
+    constructed_cells, enter_notify, settle_challenge, switch_avatar,
+};
 use open_shen_feature_activity::roguelike_run::{
     EnterRoguelikeNextLevel, InRoguelikeLevel, LevelEnd, RoguelikeRun, SNAPSHOT, next_level_start,
     rune_left, settle_level, start_stage, trigger_rune,
 };
 use open_shen_feature_activity::{ActivityDungeon, DungeonStart};
+use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::mirror;
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
-    RoguelikeSelectAvatarAndEnterDungeonReq, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    RogueSwitchAvatarReq, RogueSwitchAvatarRsp, RoguelikeSelectAvatarAndEnterDungeonReq,
+    TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
 };
-use open_shen_types::{Guid, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{GroupId, Guid, PointId, Retcode, SceneId, Uid};
 use open_shen_world_dungeon::enter::{QuitReason, quit};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, enter_from};
+use open_shen_world_gadget::SceneReviseLevel;
+use open_shen_world_group::api::find_group;
+use open_shen_world_group::challenge::ChallengeSettle;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::group::Group;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
-use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -31,7 +42,9 @@ pub(super) fn register(r: &mut Registrar) {
     });
     r.on_notify(roguelike_select_avatar_and_enter_dungeon);
     r.on_request(trigger_roguelike_rune);
+    r.on_request(rogue_switch_avatar);
     r.on_event(on_left_scene);
+    r.on_event(on_entered_level);
     // A logout despawns the player before its `LeftScene` drains, so the copies go here first.
     r.on_player(PlayerPhase::Leaving, leave);
     r.on_intent(enter_next_level);
@@ -121,6 +134,97 @@ fn trigger_roguelike_rune(
         available_count: rune_left(world, ctx.player, req.rune_id),
         ..TriggerRoguelikeRuneRsp::default()
     }
+}
+
+/// Official `switchAvatar`; the reply echoes the request's room and lists.
+fn rogue_switch_avatar(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: RogueSwitchAvatarReq,
+) -> RogueSwitchAvatarRsp {
+    let onstage: Vec<Guid> = req
+        .onstage_avatar_guid_list
+        .iter()
+        .copied()
+        .map(Guid)
+        .collect();
+    let cur = Guid(req.cur_avatar_guid);
+    let switched = switch_avatar(
+        world,
+        ctx.player,
+        req.dungeon_id,
+        req.cell_id,
+        &onstage,
+        cur,
+    );
+    let mut rsp = RogueSwitchAvatarRsp {
+        retcode: Retcode::SUCC.0,
+        ..RogueSwitchAvatarRsp::default()
+    };
+    match switched {
+        Ok(backstage) => {
+            rsp.cell_id = req.cell_id;
+            rsp.dungeon_id = req.dungeon_id;
+            rsp.cur_avatar_guid = req.cur_avatar_guid;
+            rsp.onstage_avatar_guid_list = req.onstage_avatar_guid_list;
+            rsp.backstage_avatar_guid_list = backstage.into_iter().map(|guid| guid.0).collect();
+        }
+        Err(retcode) => {
+            debug!("{} cannot switch the roguelike team: {retcode:?}", ctx.uid);
+            rsp.retcode = retcode.0;
+        }
+    }
+
+    rsp
+}
+
+/// Official `onPostEnterSceneEvent`: each room's group hears its kind, then the level is sent.
+fn on_entered_level(world: &mut World, event: &EnteredScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    if !matches!(
+        world.get::<ActivityDungeon>(scene),
+        Some(ActivityDungeon::Roguelike(_))
+    ) {
+        return;
+    }
+    for cell in constructed_cells(world, player) {
+        let Some(group) = find_group(world, scene, GroupId(cell.group_id)) else {
+            debug!("roguelike room group {} is not loaded", cell.group_id);
+            continue;
+        };
+        let evt = ScriptEvent {
+            param1: cell.cell_id.into(),
+            param2: cell.cell_type.into(),
+            uid: Some(event.uid),
+            ..ScriptEvent::default()
+        };
+        let kind = EventType::RogueCellConstruct;
+        raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+    }
+
+    let revise_level = world
+        .get::<SceneReviseLevel>(scene)
+        .map_or(0, |level| level.0);
+    if let Some(notify) = enter_notify(world, player, revise_level) {
+        send(world, Recipient::Player(event.uid), notify);
+    }
+}
+
+/// Official `onChallengeSettle`: a room's won challenge pays the run's coins.
+pub(super) fn room_challenge_settled(world: &mut World, settle: &ChallengeSettle, player: Entity) {
+    if !settle.success {
+        return;
+    }
+    let Some(group) = world.get::<Group>(settle.group) else {
+        return;
+    };
+    let group_id = group.key.group.0;
+    settle_challenge(world, player, group_id);
 }
 
 fn current_run(world: &World, player: Entity) -> Option<RoguelikeRun> {

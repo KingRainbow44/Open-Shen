@@ -1,5 +1,6 @@
 use open_shen_types::{
-    ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId, RewardId, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId,
+    RewardId, SceneId, Vec3,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -18,7 +19,7 @@ use crate::excel::effigy::{EffigyTables, SlabTables};
 use crate::excel::electrohercules::ElectroherculesTables;
 use crate::excel::fleur_fair::{
     FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
-    check_fleur_fair_dungeons,
+    MusicGameBasicRow, MusicInfoRow, check_fleur_fair_dungeons,
 };
 use crate::excel::fungus_fighter::FungusTables;
 use crate::excel::gacha_activity::GachaActivityTables;
@@ -35,6 +36,7 @@ use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::reunion::ReunionTables;
+use crate::excel::rogue_diary::RogueDiaryTables;
 use crate::excel::roguelike::RoguelikeTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::spice::SpiceTables;
@@ -106,6 +108,8 @@ const FLEUR_FAIR_DUNGEON_EXCEL: &str = "ExcelBinOutput/FleurFairDungeonExcelConf
 const FLEUR_FAIR_CHAPTER_EXCEL: &str = "ExcelBinOutput/FleurFairChapterExcelConfigData.json";
 const FLEUR_FAIR_MINIGAME_EXCEL: &str = "ExcelBinOutput/FleurFairMiniGameExcelConfigData.json";
 const FLEUR_FAIR_PREVIEW_EXCEL: &str = "ExcelBinOutput/FleurFairPreviewExcelConfigData.json";
+const MUSIC_GAME_BASIC_EXCEL: &str = "ExcelBinOutput/MusicGameBasicConfigData.json";
+const MUSIC_INFO_EXCEL: &str = "ExcelBinOutput/MusicInfoConfigData.json";
 const GRAVEN_CAMP_STAGE_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampStageExcelConfigData.json";
 const GRAVEN_CAMP_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceCampLevelExcelConfigData.json";
 const GRAVEN_RACE_LEVEL_EXCEL: &str = "ExcelBinOutput/GravenInnocenceRaceLevelExcelConfigData.json";
@@ -270,6 +274,8 @@ new_activity_enum! {
         TeamChain = 3403 => "NEW_ACTIVITY_TEAM_CHAIN",
         GcgFestival = 3404 => "NEW_ACTIVITY_GCG_FESTIVAL",
         GcgPve = 3705 => "NEW_ACTIVITY_GCG_PVE",
+        GcgPveInfinite = 3803 => "NEW_ACTIVITY_GCG_PVE_INFINITE",
+        GcgPvePuzzle = 4003 => "NEW_ACTIVITY_GCG_PVE_PUZZLE",
         GcgAutoBattleCard = 5201 => "NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD",
         LeyLineChallenge = 5701 => "NEW_ACTIVITY_LEY_LINE_CHALLENGE",
     }
@@ -1166,6 +1172,8 @@ impl Row for FindHilichurlAssignmentRow {
 pub struct ActivityAbilityGroupRow {
     pub index: u32,
     pub activity_id: u32,
+    /// 0 on a row official draws by index (fleur fair, dragonspine) rather than per avatar.
+    pub avatar_id: AvatarId,
     pub ability_group: String,
 }
 
@@ -1229,6 +1237,11 @@ impl Row for IrodoriFlowerGroupRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct IrodoriMasterLevelRow {
     pub id: u32,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub point_id: PointId,
+    pub gallery_id: u32,
+    pub trial_avatar_list: Vec<u32>,
 }
 
 impl Row for IrodoriMasterLevelRow {
@@ -1377,6 +1390,8 @@ pub struct ActivityTables {
     pub fleur_fair_chapters: Table<FleurFairChapterRow>,
     pub fleur_fair_minigames: Table<FleurFairMiniGameRow>,
     pub fleur_fair_previews: Table<FleurFairPreviewRow>,
+    pub music_game_basics: Table<MusicGameBasicRow>,
+    pub music_infos: Table<MusicInfoRow>,
     pub graven_camp_stages: Table<GravenInnocenceCampStageRow>,
     pub graven_camp_levels: Table<GravenInnocenceCampLevelRow>,
     pub graven_race_levels: Table<GravenInnocenceRaceLevelRow>,
@@ -1406,6 +1421,7 @@ pub struct ActivityTables {
     pub buoyant_combat: BuoyantCombatTables,
     pub electrohercules: ElectroherculesTables,
     pub roguelike: RoguelikeTables,
+    pub rogue_diary: RogueDiaryTables,
     pub treasure_map: TreasureMapTables,
     pub winter_camp: WinterCampTables,
     pub hide_and_seek: HideAndSeekTables,
@@ -1498,6 +1514,8 @@ impl ActivityTables {
             fleur_fair_chapters: table(pack, FLEUR_FAIR_CHAPTER_EXCEL, &mut errors),
             fleur_fair_minigames: table(pack, FLEUR_FAIR_MINIGAME_EXCEL, &mut errors),
             fleur_fair_previews: table(pack, FLEUR_FAIR_PREVIEW_EXCEL, &mut errors),
+            music_game_basics: table(pack, MUSIC_GAME_BASIC_EXCEL, &mut errors),
+            music_infos: table(pack, MUSIC_INFO_EXCEL, &mut errors),
             graven_camp_stages: table(pack, GRAVEN_CAMP_STAGE_EXCEL, &mut errors),
             graven_camp_levels: table(pack, GRAVEN_CAMP_LEVEL_EXCEL, &mut errors),
             graven_race_levels: table(pack, GRAVEN_RACE_LEVEL_EXCEL, &mut errors),
@@ -1526,6 +1544,7 @@ impl ActivityTables {
             buoyant_combat: BuoyantCombatTables::load(pack, &mut errors),
             electrohercules: ElectroherculesTables::load(pack, &mut errors),
             roguelike: RoguelikeTables::load(pack, &mut errors),
+            rogue_diary: RogueDiaryTables::load(pack, &mut errors),
             treasure_map: TreasureMapTables::load(pack, &mut errors),
             winter_camp: WinterCampTables::load(pack, &mut errors),
             hide_and_seek: HideAndSeekTables::load(pack, &mut errors),
@@ -1593,6 +1612,8 @@ impl ActivityTables {
             self.fleur_fair_chapters.len(),
             self.fleur_fair_minigames.len(),
             self.fleur_fair_previews.len(),
+            self.music_game_basics.len(),
+            self.music_infos.len(),
             self.graven_camp_stages.len(),
             self.graven_camp_levels.len(),
             self.graven_race_levels.len(),
@@ -1622,6 +1643,7 @@ impl ActivityTables {
         counts.extend(self.buoyant_combat.row_counts());
         counts.extend(self.electrohercules.row_counts());
         counts.extend(self.roguelike.row_counts());
+        counts.extend(self.rogue_diary.row_counts());
         counts.extend(self.treasure_map.row_counts());
         counts.extend(self.winter_camp.row_counts());
         counts.extend(self.hide_and_seek.row_counts());
@@ -1982,6 +2004,18 @@ mod tests {
 
         assert_eq!((row.index, row.activity_id), (13, 2003));
         assert_eq!(row.ability_group, "ActivityAbility_FleurFair_FireSubHurtUp");
+        assert_eq!(row.avatar_id, AvatarId(0));
+    }
+
+    #[test]
+    fn an_aster_ability_group_row_reads_its_avatar() {
+        let json = r#"{"activityId": 2001, "avatarId": 10000031, "index": 1,
+            "nameTextMapHash": 3008118725}"#;
+
+        let row: ActivityAbilityGroupRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.index, row.avatar_id), (1, AvatarId(10_000_031)));
+        assert!(row.ability_group.is_empty());
     }
 
     #[test]
@@ -2156,7 +2190,8 @@ mod tests {
         let group = r#"{"groupId": 2, "flowerList": [{"slotIdentifier": "FrontScene",
             "configId": 10002}, {"slotIdentifier": "VitalFlower1", "configId": 10021}]}"#;
         let stripped = r#"{"groupId": 1}"#;
-        let master = r#"{"galleryId": 17001, "id": 2, "pointId": 75001}"#;
+        let master = r#"{"galleryId": 17002, "groupId": 133209085, "id": 2, "pointId": 85006,
+            "sceneId": 3, "trialAvatarList": [10000, 10001]}"#;
 
         let group: IrodoriFlowerGroupRow = serde_json::from_str(group).unwrap();
         let stripped: IrodoriFlowerGroupRow = serde_json::from_str(stripped).unwrap();
@@ -2166,6 +2201,15 @@ mod tests {
         assert_eq!(group.flower_list[1].config_id, 10021);
         assert!(stripped.flower_list.is_empty());
         assert_eq!(master.id, 2);
+        assert_eq!(
+            (master.scene_id, master.group_id),
+            (SceneId(3), GroupId(133_209_085))
+        );
+        assert_eq!(
+            (master.point_id, master.gallery_id),
+            (PointId(85006), 17002)
+        );
+        assert_eq!(master.trial_avatar_list, [10000, 10001]);
     }
 
     #[test]

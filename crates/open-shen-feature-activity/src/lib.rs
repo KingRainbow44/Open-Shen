@@ -1,9 +1,11 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
+pub mod ability_group;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
-mod bartender;
+pub mod bartender;
+mod blessing;
 pub mod bounce_conjuring;
 pub mod buoyant_combat;
 pub mod calendar;
@@ -40,6 +42,7 @@ pub mod ids;
 pub mod index;
 mod info;
 pub mod irodori;
+pub mod irodori_master;
 pub mod kind;
 pub mod lantern_rite;
 pub mod ley_line;
@@ -56,7 +59,9 @@ pub mod record;
 pub mod region_search;
 mod retired_page;
 pub mod rogue_diary;
+pub mod rogue_diary_run;
 pub mod roguelike;
+pub mod roguelike_cell;
 pub mod roguelike_run;
 mod sale;
 mod salesman;
@@ -89,7 +94,8 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_core::item::{
-    SlabTokenCheck, SlabTokenSpend, VintageCoinCheck, WeaponSaleRatio,
+    AsterCurrencyCheck, AsterCurrencySpend, SlabTokenCheck, SlabTokenSpend, VintageCoinCheck,
+    WeaponSaleRatio,
 };
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
@@ -98,6 +104,7 @@ use open_shen_player_quest::event::{
 use open_shen_proto::Command;
 use open_shen_types::SceneId;
 
+pub use ability_group::{AbilityGroupChange, ChangeActivityAbilityGroups};
 pub use calendar::{
     ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
 };
@@ -105,8 +112,8 @@ pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached,
+    ActivityTriggerFailed, ActivityTriggerUpdated, ExhibitionAccumulated,
+    IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};
@@ -165,6 +172,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(chess::on_player_event);
     r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<PlayerEvent>(fleur_fair::on_player_event);
+    r.on_event::<PlayerEvent>(aster::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -199,9 +207,17 @@ fn build(r: &mut Registrar) {
     r.on_request(bartender::on_cancel_order);
     r.on_request(bartender::on_complete_order);
     r.on_request(bartender::on_get_formula);
+    r.on_request(blessing::on_accept_give_pic);
     r.on_request(echo_shell::on_take_reward);
+    r.on_request(effigy::on_select_condition);
+    r.on_request(effigy::on_take_first_pass_reward);
+    r.on_request(effigy_v2::on_choose_skill);
+    r.on_request(fleur_fair::on_music_game_settle);
     r.on_request(gacha_activity::on_take_reward);
     r.on_request(gear::on_finish_play_picture);
+    r.on_request(lantern_rite::on_do_fireworks_reform);
+    r.on_request(lantern_rite::on_update_bundle_mark);
+    r.on_intent(lantern_rite::mark_opened_stage);
     r.on_request(salesman::on_take_reward);
     r.on_request(spice::on_finish_make_spice);
     r.on_request(vintage_market::on_deliver);
@@ -248,6 +264,17 @@ fn init(world: &mut World, init: &WorldInit) {
         pay: slab_loop::spend_tokens,
     });
     world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
+    world.insert_resource(AsterCurrencyCheck(|world, player, item, count| {
+        let checked = aster::check_currency(world, player, item, count);
+        checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+    }));
+    world.insert_resource(AsterCurrencySpend {
+        check: |world, player, item, count| {
+            let checked = aster::check_spend(world, player, item, count);
+            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        },
+        pay: aster::spend,
+    });
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());

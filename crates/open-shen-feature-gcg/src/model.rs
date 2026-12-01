@@ -215,13 +215,16 @@ pub struct PveChoice {
     pub affixes: Vec<u32>,
 }
 
-/// The card game PvE activity from the 7.2 client; official 3.4 has none.
+/// The card game PvE activities from the 7.2 client; official 3.4 has none.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgPve {
     /// Challenge id to its best win.
     pub bests: BTreeMap<u32, PveBest>,
-    /// The PvE duel created last, until it settles.
+    /// The PvE duel created last, until it settles; an Endless Swarm or puzzle one has no affix.
     pub running: Option<PveDuel>,
+    /// Endless Swarm stage id to its best score.
+    pub infinite_bests: BTreeMap<u32, u32>,
+    pub puzzles_won: BTreeSet<u32>,
 }
 
 /// Kept with the score, as `GCGPVEDetailInfo` echoes the game and affixes of each best.
@@ -350,7 +353,14 @@ pub enum BusinessType {
     Arena,
     PveActivity,
     ActivityJourney,
+    PveInfinite,
+    PvePuzzle,
 }
+
+/// The 7.2 client's `GCG_GAME_ACTIVITY_PVE_INFINITE`; the base schema stops at `ARENA`.
+const PVE_INFINITE_WIRE: GCGGameBusinessType = GCGGameBusinessType(16);
+/// The 7.2 client's `GCG_GAME_ACTIVITY_PVE_PUZZLE`.
+const PVE_PUZZLE_WIRE: GCGGameBusinessType = GCGGameBusinessType(17);
 
 impl BusinessType {
     pub fn wire(self) -> GCGGameBusinessType {
@@ -369,12 +379,14 @@ impl BusinessType {
             Self::Arena => GCGGameBusinessType::ARENA,
             Self::PveActivity => GCGGameBusinessType::PVE_ACTIVITY,
             Self::ActivityJourney => GCGGameBusinessType::ACTIVITY_JOURNEY,
+            Self::PveInfinite => PVE_INFINITE_WIRE,
+            Self::PvePuzzle => PVE_PUZZLE_WIRE,
         }
     }
 
     /// `None` for `Gm` and anything unknown.
     pub fn from_wire(wire: u32) -> Option<Self> {
-        const ALL: [BusinessType; 14] = [
+        const ALL: [BusinessType; 16] = [
             BusinessType::Match,
             BusinessType::Pvp,
             BusinessType::TavernChallenge,
@@ -389,6 +401,8 @@ impl BusinessType {
             BusinessType::Arena,
             BusinessType::PveActivity,
             BusinessType::ActivityJourney,
+            BusinessType::PveInfinite,
+            BusinessType::PvePuzzle,
         ];
         ALL.into_iter()
             .find(|business| u32::try_from(business.wire().0).ok() == Some(wire))
@@ -448,5 +462,14 @@ mod tests {
         );
         assert_eq!(BusinessType::from_wire(14), Some(BusinessType::PveActivity));
         assert_eq!(BusinessType::from_wire(15), Some(BusinessType::Arena));
+    }
+
+    #[test]
+    fn the_7_2_pve_stage_kinds_map_past_the_base_schema() {
+        assert_eq!(BusinessType::PveInfinite.wire().0, 16);
+        assert_eq!(BusinessType::PvePuzzle.wire().0, 17);
+        assert_eq!(BusinessType::from_wire(16), Some(BusinessType::PveInfinite));
+        assert_eq!(BusinessType::from_wire(17), Some(BusinessType::PvePuzzle));
+        assert_eq!(BusinessType::from_wire(18), None);
     }
 }

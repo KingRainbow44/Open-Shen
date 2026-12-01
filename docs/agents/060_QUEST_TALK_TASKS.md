@@ -682,6 +682,10 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
    quest. The full list stays in the login burst. The 7.2 message has both `add_quest_id_list`
    and `del_quest_id_list`, so a removal goes out as a delta too. "If something breaks, revert":
    the change is one commit.
+6. Encounter chest tiers: the 7.2 client labels the `_Lv4` chest 70211121 a precious chest, while
+   the build follows the 11-24 ruling (`Lv3` precious, `Lv4` luxurious). Answered (human,
+   11-28-2026): follow the client's labels and official 3.4's points. Not built yet (QST-123);
+   the official amounts are server-only (`079#encounter-point-amounts`).
 
 ## Progress
 

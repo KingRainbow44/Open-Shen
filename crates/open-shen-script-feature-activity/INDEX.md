@@ -84,13 +84,16 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   `MistTrialFloorLevelNotify`), -1 off a dungeon and, for the second, without the activity, the
   row or the team entity.
 - `src/roguelike.rs`: The eleven roguelike and rogue diary functions: `EnterRogueDungeonNextLevel`
-  settles a run's level won and asks the seam for the next (-1 off a run or once settled); the
-  three other rogue cell calls -1 (`GetRogueCellState` 0), as no run holds cells;
-  `IsRogueBossCellPrevCellFinish` false; `DoRoguelikeCardGachaByLua` -1;
+  settles a run's level won and asks the seam for the next (-1 off a run or once settled);
+  `EnterRogueCell`, `GetRogueCellState` and `SetRogueCellState` answer from the running level's
+  rooms (-1, `GetRogueCellState` 0, for a group with no room; enter and set 0 without the scene
+  owner), the set queuing the room group's `EVENT_ROGUE_CELL_STATE_CHANGE`;
+  `IsRogueBossCellPrevCellFinish` whether a passed path from the start borders the boss room;
+  `DoRoguelikeCardGachaByLua` -1;
   `TriggerRoguelikeCurseByLua` and `DisableRoguelikeTrapBySgv` 0 in a dungeon with the scene
   owner's opening roguelike activity (no curse pool, no command for the trap notify), else -1;
-  the diary's round and room `{}` and room finish -1, as no diary play runs, and the stage the
-  progress's (0 without one). The
+  the diary's round and room and room finish through `rogue_diary_run` (`{}` and -1 while no
+  run is loaded), and the stage the progress's (0 without one). The
   gacha, curse and trap calls answer 0 without the scene owner, as official.
 - `src/testing.rs`: Test harness: 069's group link reads placing only the dig hint group, the
   owner restored (stood in or taken out of scene 3 on

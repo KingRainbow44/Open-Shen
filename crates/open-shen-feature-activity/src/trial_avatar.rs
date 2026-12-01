@@ -136,7 +136,9 @@ pub fn receive_reward(
         ItemLimitType::ACTIVITY_TRIAL_AVATAR,
     );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+    }
     detail.received.push(index);
     write_detail(world, player, activity, &detail);
 

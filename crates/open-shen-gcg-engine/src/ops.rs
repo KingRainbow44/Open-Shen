@@ -643,7 +643,10 @@ impl Duel {
         let undiced = cost.0.iter().filter(|item| {
             matches!(
                 item.kind,
-                CostKind::Energy | CostKind::Legend | CostKind::SpecialEnergy
+                CostKind::Energy
+                    | CostKind::Legend
+                    | CostKind::SpecialEnergy
+                    | CostKind::SkirkSpecialEnergy
             )
         });
         self.check_payment(who, &[], &Cost(undiced.copied().collect()), energy)
@@ -860,17 +863,23 @@ impl Duel {
             })
     }
 
-    /// Whether `source` holds the Fighting Spirit the cost of `skill` asks for.
+    /// Whether `source` holds the Fighting Spirit and Serpent's Subtlety `skill`'s cost asks for.
     fn holds_special_energy(
         &self,
         catalog: &CardCatalog,
         source: CardGuid,
         skill: SkillId,
     ) -> bool {
-        let cost = catalog.skill(skill).and_then(|def| def.cost.as_ref());
-        let needed = cost.map_or(0, Cost::special_energy);
-        let held = self.cards[&source].tokens.get(&TokenKey::SPECIAL_ENERGY);
-        held.copied().unwrap_or(0) >= i32::try_from(needed).unwrap_or(i32::MAX)
+        let Some(cost) = catalog.skill(skill).and_then(|def| def.cost.as_ref()) else {
+            return true;
+        };
+        let holds = |token: TokenKey, needed: u32| {
+            let held = self.cards[&source].tokens.get(&token).copied().unwrap_or(0);
+            held >= i32::try_from(needed).unwrap_or(i32::MAX)
+        };
+
+        holds(TokenKey::SPECIAL_ENERGY, cost.special_energy())
+            && holds(TokenKey::SKIRK_SPECIAL_ENERGY, cost.skirk_special_energy())
     }
 
     /// Every `play_when` of the card's scripts, read with the chosen targets.
@@ -1090,6 +1099,7 @@ impl Duel {
         });
         let discarded = Event {
             card: Some(card),
+            left: Some(Zone::Hand),
             ..Event::at(TriggerPoint::Discard, who)
         };
         let priority = self.dice_priority(who);
@@ -2561,6 +2571,49 @@ mod tests {
             OpError::SkillUnavailable(SkillId(11013))
         );
         assert_eq!(duel.cards[&active].tokens[&TokenKey::SPECIAL_ENERGY], 3);
+    }
+
+    #[test]
+    fn a_skill_needs_the_serpents_subtlety_it_costs_and_its_cost_spends_none() {
+        let burst_cost = [
+            (CostKind::Element(Element::Cryo), 3),
+            (CostKind::SkirkSpecialEnergy, 2),
+        ];
+        let catalog = CardCatalog::for_tests()
+            .skill(
+                11013,
+                "Effect_Damage_Ice_5",
+                SkillTag::Burst,
+                &burst_cost,
+                0,
+            )
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let active = duel.active(Controller::A).unwrap();
+        let burst = || Operation::Attack {
+            skill: SkillId(11013),
+            dice: vec![0, 1, 2],
+        };
+        let hold = |duel: &mut Duel, key, value| {
+            let tokens = &mut duel.cards.get_mut(&active).unwrap().tokens;
+            tokens.insert(key, value);
+        };
+
+        hold(&mut duel, TokenKey::SPECIAL_ENERGY, 6);
+        hold(&mut duel, TokenKey::SKIRK_SPECIAL_ENERGY, 1);
+        let short = duel.clone().apply(&catalog, Controller::A, burst(), T0);
+        hold(&mut duel, TokenKey::SKIRK_SPECIAL_ENERGY, 2);
+        duel.apply(&catalog, Controller::A, burst(), T0).unwrap();
+
+        assert_eq!(
+            short.unwrap_err(),
+            OpError::SkillUnavailable(SkillId(11013))
+        );
+        assert_eq!(
+            duel.cards[&active].tokens[&TokenKey::SKIRK_SPECIAL_ENERGY],
+            2
+        );
     }
 
     #[test]

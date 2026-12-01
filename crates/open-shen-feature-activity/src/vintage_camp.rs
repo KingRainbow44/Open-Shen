@@ -10,7 +10,7 @@ use open_shen_resources::{ResourcePack, VintageCampRow, WatcherTriggerType};
 use open_shen_types::UnixMillis;
 use tracing::debug;
 
-use crate::group_bundle;
+use crate::group_bundle::{self, BundleTold};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::proto::VintageDetailBin;
@@ -88,11 +88,13 @@ pub(crate) fn on_bundle_finished(
 
     let kind = WatcherTriggerType::VintageFinishCamp;
     watcher::report_with(world, player, kind, &camp.id, finish_camp_step);
+
+    // A last camp's stage finish notify has no base command id, so only a next camp is told.
     if let Some(next) = next {
-        group_bundle::register(world, player, activity, next.group_bundle_id);
+        let told = BundleTold::VintageCamp;
+        group_bundle::register_telling(world, player, activity, next.group_bundle_id, told);
     }
 
-    // Official's camp register and stage finish notifies have no 7.2 command.
     send_info(world, player, activity);
 }
 
@@ -161,8 +163,8 @@ fn highest_finished(data: &ResourcePack, detail: &VintageDetailBin, stage: u32) 
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_proto::game::activity_info::Detail;
+    use open_shen_proto::game::{ActivityInfoNotify, VintageCampGroupBundleRegisterNotify};
 
     use super::*;
     use crate::info::activity_info;
@@ -211,6 +213,26 @@ mod tests {
         assert_eq!(state(&harness).open_camps, [1, 2]);
         assert_eq!(harness.registered_bundles(), [first, second]);
         assert!(info_sent(&mut harness));
+    }
+
+    #[test]
+    fn only_the_next_camps_register_asks_the_seam_to_tell_the_client() {
+        let mut harness = Harness::open(VINTAGE);
+        let [first, second, _] = VINTAGE_CAMP_BUNDLES;
+        let told = |harness: &Harness| {
+            let bundles = harness.caught().bundles.iter();
+            let told = bundles.filter(|intent| intent.told == BundleTold::VintageCamp);
+            told.map(|intent| intent.bundle_id).collect::<Vec<_>>()
+        };
+
+        harness.finish_bundle(VINTAGE, first);
+        harness.finish_bundle(VINTAGE, first);
+        harness.finish_bundle(VINTAGE, second);
+        let sent = harness.sent_of::<VintageCampGroupBundleRegisterNotify>();
+
+        assert_eq!(harness.registered_bundles(), [first, second]);
+        assert_eq!(told(&harness), [second]);
+        assert!(sent.is_empty());
     }
 
     #[test]

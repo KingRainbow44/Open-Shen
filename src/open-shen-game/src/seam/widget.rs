@@ -23,8 +23,8 @@ use open_shen_feature_widget::use_plan::{
     Retract, UseContext, WidgetEffect, WidgetUsePlan, apply_use, check_bag_use, check_quick_use,
 };
 use open_shen_feature_widget::weather_wizard;
-use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect};
-use open_shen_player_quest::QuestTrigger;
+use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect, WidgetSlotsChanged};
+use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
 use open_shen_proto::game::{
     AnchorPointOpReq, AnchorPointOpRsp, ClientDetectorResult, GadgetBornType, QuickUseWidgetReq,
     QuickUseWidgetRsp, UseWidgetCreateGadgetReq, UseWidgetCreateGadgetRsp, VisionType,
@@ -79,6 +79,29 @@ pub(super) fn register(r: &mut Registrar) {
     r.react(|schedule| {
         schedule.add_systems(destroy_near_fights.in_set(Phase::Player));
     });
+}
+
+pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(slots_changed);
+    r.init_world(|world, _| install_quest_reads(world));
+}
+
+/// Runs after `quest::register` installed `WorldReads`, whose slot read it fills in.
+fn install_quest_reads(world: &mut World) {
+    let mut reads = WorldReads::of(world);
+    reads.widget_attached = |world, player, material| {
+        let slots = world.get::<WidgetSlots>(player);
+        let held = slots.map_or([None, None], |slots| [slots.quick_use, slots.attach_avatar]);
+        Some(held.contains(&Some(material)))
+    };
+    world.insert_resource(reads);
+}
+
+fn slots_changed(world: &mut World, event: &WidgetSlotsChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::WidgetSlotsChanged);
 }
 
 /// Official `WidgetGadgetMgr::tryStartTimer`: how often creator gadgets are checked for distance.

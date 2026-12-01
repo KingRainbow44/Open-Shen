@@ -154,6 +154,7 @@ fn monster(spawn: &WorldSpawn) -> Option<MonsterScript> {
         tag: 0,
         kill_score: 0,
         guest_ban_drop: 0,
+        ban_excel_drop: false,
     })
 }
 

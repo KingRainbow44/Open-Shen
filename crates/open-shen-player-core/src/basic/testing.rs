@@ -21,9 +21,9 @@ use open_shen_resources::{
     ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType,
     QuestTables, RecommendedMainProps, RecommendedSkills, ReliquaryAffixRow, ReliquaryDecomposeRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
-    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
-    WeaponRow, WeaponTables,
+    RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -125,6 +125,9 @@ pub(crate) const ACTIVITY_DROP: DropId = DropId(9_100_003);
 /// Made up: rolls one `ORE` under no count cap, only for `SOURCED_DROP_LIMIT` rolls.
 pub(crate) const SOURCED_DROP: DropId = DropId(9_100_004);
 pub(crate) const SOURCED_DROP_LIMIT: ItemLimitType = ItemLimitType::RANDOM_CHEST;
+/// Made-up rewards of one `ORE`: granted once ever, and only under `SOURCED_DROP_LIMIT`.
+pub(crate) const ONCE_REWARD: RewardId = RewardId(9_200_001);
+pub(crate) const SOURCED_REWARD: RewardId = RewardId(9_200_002);
 /// Strongbox recipe 1 as official 3.4's, three rank 5 artifacts for one of `STRONGBOX_DROP`.
 pub(crate) const STRONGBOX_RECIPE: u32 = 1;
 /// Official 3.4's drop of recipe 1, here always one `RELIC_NECKLACE`.
@@ -477,6 +480,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     pack.set_drops(DropTables {
         drops: Table::from_rows("drops", drops).unwrap(),
         rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
+        reward_controls: Table::from_rows("reward controls", reward_control_rows()).unwrap(),
         birthday_mails: Table::from_rows("birthday mails", birthday_mail_rows()).unwrap(),
         ..DropTables::default()
     });
@@ -1772,6 +1776,32 @@ fn reward_rows() -> Vec<RewardRow> {
             reward_id: BIRTHDAY_REWARD,
             reward_item_list: vec![line(BIRTHDAY_REWARD_ITEM, 1)],
         },
+        RewardRow {
+            reward_id: ONCE_REWARD,
+            reward_item_list: vec![line(ORE, 1)],
+        },
+        RewardRow {
+            reward_id: SOURCED_REWARD,
+            reward_item_list: vec![line(ORE, 1)],
+        },
+    ]
+}
+
+fn reward_control_rows() -> Vec<RewardControlRow> {
+    vec![
+        RewardControlRow {
+            reward_id: ONCE_REWARD,
+            count_limits: DropCountLimits {
+                history: Some(1),
+                ..DropCountLimits::default()
+            },
+            ..RewardControlRow::default()
+        },
+        RewardControlRow {
+            reward_id: SOURCED_REWARD,
+            source_type: SOURCED_DROP_LIMIT,
+            ..RewardControlRow::default()
+        },
     ]
 }
 
@@ -1975,6 +2005,10 @@ fn const_rows() -> Vec<ConstValueRow> {
         row(
             "CONST_VALUE_AVATAR_RENAME_COOL_DOWM",
             &["1", "1440", "3", "10080", "", ""],
+        ),
+        row(
+            "CONST_VALUE_OUTPUT_CONTROL_SWITCH",
+            &["1", "", "", "", "", ""],
         ),
     ]
 }

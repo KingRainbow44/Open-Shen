@@ -259,6 +259,7 @@ fn kind(op: &OfflineOp) -> u32 {
         Some(offline_op::Op::AvatarRenameAuditResult(_)) => 7,
         Some(offline_op::Op::ResetAvatarRename(_)) => 8,
         Some(offline_op::Op::ExpeditionAssist(_)) => 9,
+        Some(offline_op::Op::VintageDividend(_)) => 10,
         None => 0,
     }
 }
@@ -304,6 +305,7 @@ mod tests {
         assert!(proto.contains("AvatarRenameAuditResult avatar_rename_audit_result = 7;"));
         assert!(proto.contains("ResetAvatarRename reset_avatar_rename = 8;"));
         assert!(proto.contains("ExpeditionAssist expedition_assist = 9;"));
+        assert!(proto.contains("VintageDividend vintage_dividend = 10;"));
         let grant = OfflineOp {
             op: Some(offline_op::Op::GrantItems(Default::default())),
             ..OfflineOp::default()

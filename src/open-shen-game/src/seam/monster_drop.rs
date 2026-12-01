@@ -6,7 +6,7 @@ use open_shen_player_core::item::{
 };
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::ResourcePack;
-use open_shen_types::{DropId, ItemCount, ItemLimitType, Uid};
+use open_shen_types::{ConfigId, DropId, GroupId, ItemCount, ItemLimitType, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
@@ -22,10 +22,19 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_subfield_dropped);
 }
 
+/// Official `dropDie` names these three, which never roll their script drop.
+const SCRIPT_DROP_BANNED: [(GroupId, ConfigId); 3] = [
+    (GroupId(133_103_545), ConfigId(545_001)),
+    (GroupId(133_103_545), ConfigId(545_009)),
+    (GroupId(133_103_545), ConfigId(545_010)),
+];
+
 /// The script drop, then the excel kill drop, each for its own owners and under its own limit.
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
     let data = world.resource::<GameData>().0.clone();
-    let script = script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level);
+    let banned = SCRIPT_DROP_BANNED.contains(&(died.group_id, died.config_id));
+    let script =
+        script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level).filter(|_| !banned);
     let kill = died.kill_drop.map(|drop| (drop, 1));
     let rolls = [
         (script, &died.script_drop_owners, died.drop_limit),
@@ -336,6 +345,27 @@ mod tests {
             )
         };
         assert_eq!((held(owner), held(guest)), ((1, 1), (1, 0)));
+    }
+
+    #[test]
+    fn the_three_monsters_official_bans_roll_only_their_kill_drop() {
+        let (mut world, owner, _, died) = killed();
+        let banned = MonsterDied {
+            group_id: GroupId(133_103_545),
+            config_id: ConfigId(545_009),
+            ..died.clone()
+        };
+        let other = MonsterDied {
+            config_id: ConfigId(545_002),
+            ..banned.clone()
+        };
+
+        on_monster_died(&mut world, &banned);
+        assert_eq!(count(&world, owner, SCRIPT_ITEM), 0);
+        assert_eq!(count(&world, owner, KILL_ITEM), 1);
+        on_monster_died(&mut world, &other);
+
+        assert_eq!(count(&world, owner, SCRIPT_ITEM), 1);
     }
 
     #[test]

@@ -1,15 +1,21 @@
 //! Card game PvE activity duels from the 7.2 client: the start's checks and the settle's score.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{GCGPVEActivitySettle, GCGPVELevelDataInfo, GCGPVEStartGameReq};
-use open_shen_resources::{GcgChallengeRow, GcgPveChallengeRow, GcgTables};
+use open_shen_proto::game::{
+    GCGLevelType, GCGPVEActivitySettle, GCGPVELevelDataInfo, GCGPVEStartGameReq,
+};
+use open_shen_resources::{
+    GcgChallengeRow, GcgPveChallengeRow, GcgPveStageRow, GcgTables, NewActivityType, Table,
+};
 use open_shen_types::PointId;
 use tracing::debug;
 
 use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
 use crate::duel::{DUEL_DUNGEON, DuelPlan, StartError};
-use crate::model::{BusinessType, GameId, GcgDeckSystem, GcgPve, PveBest, PveChoice, PveDuel};
+use crate::model::{
+    BusinessType, GameId, GcgCardId, GcgDeckSystem, GcgPve, PveBest, PveChoice, PveDuel,
+};
 use crate::watchers;
 
 /// The affix type whose `param` is a `GCGChallengeExcelConfigData` id.
@@ -31,17 +37,64 @@ const SKILL_HP: [(u32, u32); 11] = [
     (102_012, 30),
 ];
 
-/// Filled by the game seam; until then a new best tells nobody.
+/// The 7.2 client's `GCG_LEVEL_PVE_INFINITE`; the base schema stops at `PVE`.
+const LEVEL_PVE_INFINITE: GCGLevelType = GCGLevelType(12);
+/// The 7.2 client's `GCG_LEVEL_PVE_PUZZLE`.
+const LEVEL_PVE_PUZZLE: GCGLevelType = GCGLevelType(13);
+
+/// Filled by the game seam; until then no PvE activity is open and a new best tells nobody.
 #[derive(Resource, Clone, Copy)]
 pub struct GcgPveHooks {
     /// A win kept a new best; runs before its `GCGSettleNotify`, as official sends state first.
     pub best_kept: fn(&mut World, Entity),
+    /// The schedule of the player's opening activity of that type.
+    pub opening_schedule: fn(&World, Entity, NewActivityType) -> Option<u32>,
 }
 
 impl Default for GcgPveHooks {
     fn default() -> Self {
         Self {
             best_kept: |_, _| {},
+            opening_schedule: |_, _, _| None,
+        }
+    }
+}
+
+/// The 7.2 PvE activities whose stages `GCGStartChallengeReq` starts by stage id (agent pick).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PveStage {
+    /// Endless Swarm: each defeated enemy card scores.
+    Infinite,
+    Puzzle,
+}
+
+impl PveStage {
+    pub fn of(level_type: GCGLevelType) -> Option<Self> {
+        match level_type {
+            LEVEL_PVE_INFINITE => Some(Self::Infinite),
+            LEVEL_PVE_PUZZLE => Some(Self::Puzzle),
+            _ => None,
+        }
+    }
+
+    pub fn activity_type(self) -> NewActivityType {
+        match self {
+            Self::Infinite => NewActivityType::GcgPveInfinite,
+            Self::Puzzle => NewActivityType::GcgPvePuzzle,
+        }
+    }
+
+    fn business(self) -> BusinessType {
+        match self {
+            Self::Infinite => BusinessType::PveInfinite,
+            Self::Puzzle => BusinessType::PvePuzzle,
+        }
+    }
+
+    fn stages(self, tables: &GcgTables) -> &Table<GcgPveStageRow> {
+        match self {
+            Self::Infinite => &tables.pve_infinite_stages,
+            Self::Puzzle => &tables.pve_puzzle_stages,
         }
     }
 }
@@ -99,6 +152,46 @@ pub fn plan_start(
         opponent: None,
         ai_hp_bonus: ai_hp_bonus(&req.affix_list, tables),
         challenges: affix_challenges(&req.affix_list, tables),
+    })
+}
+
+/// A stage of the opening schedule, then its game's duel; the stage rides on to the settle.
+pub fn plan_stage(
+    view: &PveView<'_>,
+    kind: PveStage,
+    stage_id: u32,
+    tables: &GcgTables,
+    limits: &DeckLimits,
+) -> Result<DuelPlan, StartError> {
+    let schedule = view.schedule.ok_or(StartError::ActivityClosed)?;
+    let stage = kind.stages(tables).get(stage_id);
+    let stage = stage.filter(|row| row.schedule_id == schedule);
+    let stage = stage.ok_or(StartError::UnknownPveChallenge(stage_id))?;
+    if view.creating_duel {
+        return Err(StartError::InDuel);
+    }
+
+    let game_id = GameId(stage.game_id);
+    let game = tables.games.get(stage.game_id);
+    let game = game.ok_or(StartError::UnknownLevel(game_id))?;
+    let deck = deck::duel_deck(view.sys, game, tables, limits)?;
+
+    Ok(DuelPlan {
+        business: kind.business(),
+        game_id,
+        deck: deck.deck,
+        fixed_deck: deck.fixed,
+        custom_params: Vec::new(),
+        dungeon_id: DUEL_DUNGEON,
+        point_id: PointId(0),
+        forbid_finish_challenges: Vec::new(),
+        pve: Some(PveChoice {
+            level_id: stage_id,
+            affixes: Vec::new(),
+        }),
+        opponent: None,
+        ai_hp_bonus: 0,
+        challenges: Vec::new(),
     })
 }
 
@@ -184,6 +277,62 @@ pub(crate) fn on_settle(
     })
 }
 
+/// Agent pick: every end of an Endless Swarm duel scores, a loss or a give up included.
+pub(crate) fn on_infinite_settle(world: &mut World, player: Entity, settle: &Settle) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(stage) = take_running(world, player, settle) else {
+        return;
+    };
+    let score = infinite_score(settle.game_id, &settle.defeated_opponent_cards, data.gcg());
+
+    let mut entity = world.entity_mut(player);
+    let mut pve = entity.entry::<GcgPve>().or_default().into_mut();
+    if settle.defeated_opponent_cards.is_empty() && !pve.infinite_bests.contains_key(&stage) {
+        return;
+    }
+    let best = pve.infinite_bests.entry(stage).or_default();
+    *best = (*best).max(score);
+    let best = *best;
+    debug!("Endless Swarm stage {stage} scored {score}, best {best}");
+
+    watchers::report_pve_infinite_best(world, player, stage, best);
+}
+
+/// A won puzzle stage is kept; its watchers hear every win.
+pub(crate) fn on_puzzle_settle(world: &mut World, player: Entity, settle: &Settle) {
+    let Some(stage) = take_running(world, player, settle) else {
+        return;
+    };
+    if !settle.is_win {
+        return;
+    }
+
+    let mut entity = world.entity_mut(player);
+    let mut pve = entity.entry::<GcgPve>().or_default().into_mut();
+    pve.puzzles_won.insert(stage);
+
+    watchers::report_pve_puzzle_win(world, player, stage);
+}
+
+/// The running stage's id when this settle ends its duel; it stops running either way.
+fn take_running(world: &mut World, player: Entity, settle: &Settle) -> Option<u32> {
+    let mut pve = world.get_mut::<GcgPve>(player)?;
+    let running = pve.running.take_if(|duel| duel.duel_id == settle.duel_id)?;
+
+    Some(running.choice.level_id)
+}
+
+/// Each defeated enemy card's `ActivityGCGPVEInfiniteMonsterScoreExcelConfigData` score.
+fn infinite_score(game_id: GameId, defeated: &[GcgCardId], tables: &GcgTables) -> u32 {
+    let score_of = |card: &GcgCardId| {
+        let mut rows = tables.pve_infinite_scores.iter();
+        let row = rows.find(|row| row.game_id == game_id.0 && row.card_id == card.0);
+        row.map_or(0, |row| row.score)
+    };
+
+    defeated.iter().map(score_of).sum()
+}
+
 /// The level's `baseScore`, then each chosen affix's score in slot order, 0 entries skipped.
 fn score_list(
     challenge: &GcgPveChallengeRow,
@@ -261,7 +410,7 @@ pub fn level_data(pve: &GcgPve, schedule: u32, tables: &GcgTables) -> Vec<GCGPVE
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgGameRow, GcgPveAffixRow, GcgPveLevel, Table};
+    use open_shen_resources::{GcgGameRow, GcgPveAffixRow, GcgPveInfiniteScoreRow, GcgPveLevel};
 
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
@@ -596,7 +745,7 @@ mod tests {
                 (9999, best(500, 60111, [0, 0])),
             ]
             .into(),
-            running: None,
+            ..GcgPve::default()
         };
 
         let levels = level_data(&pve, SCHEDULE, &pve_tables());
@@ -610,5 +759,144 @@ mod tests {
         };
         assert_eq!(levels, [challenge]);
         assert_eq!(level_data(&GcgPve::default(), SCHEDULE, &pve_tables()), []);
+    }
+
+    const INFINITE_SCHEDULE: u32 = 5_148_001;
+    const PUZZLE_SCHEDULE: u32 = 5_152_001;
+
+    /// Endless Swarm stages 1001 and 1011 of two schedules, puzzle stage 1002; 60112 is no game.
+    fn stage_tables() -> GcgTables {
+        let stage = |id, schedule_id, game_id| GcgPveStageRow {
+            id,
+            schedule_id,
+            game_id,
+        };
+        let infinite = vec![
+            stage(1001, INFINITE_SCHEDULE, 60111),
+            stage(1011, INFINITE_SCHEDULE + 1, 60121),
+            stage(1003, INFINITE_SCHEDULE, 60112),
+        ];
+        let puzzle = vec![stage(1002, PUZZLE_SCHEDULE, 60121)];
+
+        let score = |id, game_id, card_id, score| GcgPveInfiniteScoreRow {
+            id,
+            game_id,
+            card_id,
+            score,
+        };
+        let scores = vec![
+            score(1, 60221, 3201, 800),
+            score(2, 60221, 3202, 400),
+            score(3, 60231, 3201, 1500),
+        ];
+
+        GcgTables {
+            pve_infinite_stages: Table::from_rows("infinite", infinite).unwrap(),
+            pve_puzzle_stages: Table::from_rows("puzzle", puzzle).unwrap(),
+            pve_infinite_scores: Table::from_rows("scores", scores).unwrap(),
+            ..pve_tables()
+        }
+    }
+
+    fn stage_plan(
+        sys: &GcgDeckSystem,
+        kind: PveStage,
+        schedule: Option<u32>,
+        stage: u32,
+    ) -> Result<DuelPlan, StartError> {
+        let view = PveView {
+            schedule,
+            sys,
+            creating_duel: false,
+        };
+        plan_stage(&view, kind, stage, &stage_tables(), &limits())
+    }
+
+    #[test]
+    fn only_the_7_2_infinite_and_puzzle_level_types_are_pve_stages() {
+        assert_eq!(PveStage::of(GCGLevelType(12)), Some(PveStage::Infinite));
+        assert_eq!(PveStage::of(GCGLevelType(13)), Some(PveStage::Puzzle));
+        assert_eq!(PveStage::of(GCGLevelType::PVE), None);
+        assert_eq!(PveStage::Infinite.activity_type().code(), 3803);
+        assert_eq!(PveStage::Puzzle.activity_type().code(), 4003);
+    }
+
+    #[test]
+    fn a_stage_of_the_open_schedule_starts_a_duel_of_its_game_under_its_kind() {
+        let sys = valid_deck_owner();
+
+        let infinite = stage_plan(&sys, PveStage::Infinite, Some(INFINITE_SCHEDULE), 1001);
+        let puzzle = stage_plan(&sys, PveStage::Puzzle, Some(PUZZLE_SCHEDULE), 1002);
+
+        let infinite = infinite.unwrap();
+        let puzzle = puzzle.unwrap();
+        assert_eq!(
+            (infinite.business, infinite.game_id),
+            (BusinessType::PveInfinite, GameId(60111))
+        );
+        assert_eq!(
+            (puzzle.business, puzzle.game_id),
+            (BusinessType::PvePuzzle, GameId(60121))
+        );
+        let kept = PveChoice {
+            level_id: 1001,
+            affixes: Vec::new(),
+        };
+        assert_eq!(infinite.pve, Some(kept));
+        assert_eq!(infinite.dungeon_id, DUEL_DUNGEON);
+        assert_eq!(infinite.ai_hp_bonus, 0);
+        assert!(infinite.challenges.is_empty());
+    }
+
+    #[test]
+    fn a_stage_without_an_open_schedule_of_its_own_or_of_another_kind_is_refused() {
+        let sys = valid_deck_owner();
+        let plan = |kind, schedule, stage| stage_plan(&sys, kind, schedule, stage);
+
+        let closed = plan(PveStage::Infinite, None, 1001);
+        let other_schedule = plan(PveStage::Infinite, Some(INFINITE_SCHEDULE), 1011);
+        let other_kind = plan(PveStage::Puzzle, Some(INFINITE_SCHEDULE), 1001);
+
+        assert_eq!(closed, Err(StartError::ActivityClosed));
+        assert_eq!(other_schedule, Err(StartError::UnknownPveChallenge(1011)));
+        assert_eq!(other_kind, Err(StartError::UnknownPveChallenge(1001)));
+    }
+
+    #[test]
+    fn a_stage_start_in_a_duel_being_created_of_no_game_or_no_deck_is_refused() {
+        let sys = valid_deck_owner();
+        let creating = PveView {
+            schedule: Some(INFINITE_SCHEDULE),
+            sys: &sys,
+            creating_duel: true,
+        };
+        let open = Some(INFINITE_SCHEDULE);
+
+        let in_duel = plan_stage(
+            &creating,
+            PveStage::Infinite,
+            1001,
+            &stage_tables(),
+            &limits(),
+        );
+        let no_game = stage_plan(&sys, PveStage::Infinite, open, 1003);
+        let no_deck = stage_plan(&owner(), PveStage::Infinite, open, 1001);
+
+        assert_eq!(in_duel, Err(StartError::InDuel));
+        assert_eq!(no_game, Err(StartError::UnknownLevel(GameId(60112))));
+        assert_eq!(no_deck, Err(StartError::NoValidDeck));
+    }
+
+    #[test]
+    fn each_defeated_enemy_card_scores_its_row_of_the_settled_game() {
+        let defeated = [3201, 3202, 3201, 3999].map(GcgCardId);
+
+        let swarm = infinite_score(GameId(60221), &defeated, &stage_tables());
+        let other_game = infinite_score(GameId(60231), &defeated[1..2], &stage_tables());
+        let none = infinite_score(GameId(60221), &[], &stage_tables());
+
+        assert_eq!(swarm, 2000);
+        assert_eq!(other_game, 0);
+        assert_eq!(none, 0);
     }
 }

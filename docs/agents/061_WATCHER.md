@@ -1183,6 +1183,9 @@ achievements) under the feature each proves:
    Built on the orchestrator's assumption q153 (p0 the type, p1 the value), pending the human; the
    element filter reads the avatar's current element. Built on the assumed answer (2026-11-30):
    QST-234 and QST-254 are ticked, the human decision stays on QST-254's in-game check.
+   Answered (human, 11-28-2026): keep p0 the type, p1 the value, as built, and verify with
+   resources; neither the 3.4 data nor the 7.2 pack has a row of the kind, so QST-254's check
+   waits on one.
 2. `LEVEL_AVATAR_FINISH_DUNGEON_COUNT`: which params hold the least level, the avatar ids and the
    dungeon ids? Official `LevelAvatarFinishDungeonCountWatcher` adds 1 on a listed dungeon's
    `FinishDungeonEvent` when an avatar of the player's scene team is at that level or above and
@@ -1191,6 +1194,8 @@ achievements) under the feature each proves:
    Assumed (orchestrator, 2026-11-26), human to confirm: built with the recommended order. Built
    on the assumed answer (2026-11-30): QST-237 is ticked, the human decision stays on its in-game
    check.
+   Answered (human, 11-28-2026): build with p0 the level, p1 the avatars, p2 the dungeons, as
+   built.
 
 ## Progress
 
@@ -2572,9 +2577,9 @@ achievements) under the feature each proves:
     sprint boat marks, but official finds the race by group through its medal watchers' p0,
     1200501 to 1200518, which the 7.2 activity watcher table lacks: FEA-342),
     `WINTER_CAMP_SNOWMAN_COMPLEIET` (snowman edits), `VINTAGE_HUNTING_FINISH_BOSS` (hunting),
-    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime), `IRODORI_FINISH_MASTER_STAGE`
-    (the master gallery settle), `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle;
-    GM `setChessScoreByGm` raises nothing) and
+    `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime),
+    `IRODORI_CHESS_STAGE_REACH_SCORE` (the Irodori chess settle; GM `setChessScoreByGm` raises
+    nothing) and
     `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess play's settle, WLD-388).
   - Still waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS` (the
     `FLIGHT` kind's daily records; world-group raises the flight marks), `BOUNCE_CONJURING_SCORE`
@@ -2883,3 +2888,11 @@ achievements) under the feature each proves:
 - [11-30-2026] `VINTAGE_MARKET_CONTENT_FINISH` (FEA-341) on
   `feat/feature-activity-vintage-market-store`: a leaf, reported once by 062's market store when
   its store content finishes ("Vintage market store"). Not run.
+- [12-01-2026] (02:29:46) `BARTENDER_CHALLENGE_MODULE_LEVEL_SCORE` (FEA-285) on
+  `feat/feature-activity-aster-bartender-runtime`: no longer waiting on its owner. A leaf,
+  reported by 062's bartender level settle ("Stubbed kinds, part 4") with the level and its run's
+  score, one step when `param[0]` is the level and `param[1]` at most the score (official
+  `BartenderChallengeModuleLevelScoreWatcher`). The level requests have no command id, so it
+  moves only once something starts a level. Not run.
+- [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
+  leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.

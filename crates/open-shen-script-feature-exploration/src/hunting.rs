@@ -98,6 +98,7 @@ fn spawn_clue(
                 tag: 0,
                 kill_score: 0,
                 guest_ban_drop: 0,
+                ban_excel_drop: false,
             };
             let source = SpawnSource::ScriptMonster {
                 script: &script,

@@ -761,6 +761,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::OfferingLevel),
     leaf(T::GalleryBalloonReachScore),
     leaf(T::GalleryFallReachScore),
+    leaf(T::FleurFairMusicGameReachScore),
     leaf(T::MainCoopSavePointAnd),
     leaf(T::MainCoopSavePointOr),
     leaf(T::MainCoopVarEqual),
@@ -798,6 +799,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::FishingFailNum),
     leaf(T::ShockFishNum),
     leaf(T::BartenderFinishStoryModule),
+    leaf(T::BartenderChallengeModuleLevelScore),
     leaf(T::BartenderUnlockFormula),
     server(
         T::CaptureEnvAnimalReachNum,
@@ -808,6 +810,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::SpiceMakeFormulaTimes),
     leaf(T::SpiceMakeFormulaSuccessfulTimes),
     leaf(T::IrodoriFinishFlowerTheme),
+    leaf(T::IrodoriFinishMasterStage),
     leaf(T::IrodoriFinishPoetryTheme),
     leaf(T::CrystalLinkLevelScoreReach),
     leaf(T::CrystalLinkTotalMaxScoreReach),
@@ -816,6 +819,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GachaMakeRobotNum),
     leaf(T::GachaGetRobotNum),
     leaf(T::GachaConvertRobotNum),
+    leaf(T::FinishRogueDiaryStage),
+    leaf(T::FinishRogueDiaryStageRound),
     leaf(T::GearFinishLevelId),
     leaf(T::GearFinishJigsawPicture),
     leaf(T::GravenInnocencePhotoCompleteNum),
@@ -884,6 +889,8 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_leaf(T::TowerStarsNumCrossBpSchedule),
     recovered_leaf(T::FinishChapter),
     recovered_leaf(T::GcgPveModeScroeReach),
+    recovered_leaf(T::GcgPveInfiniteScroeReach),
+    recovered_leaf(T::GcgPvePuzzleWin),
     recovered_client(T::RoleCombatOpenShop),
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
@@ -1066,6 +1073,13 @@ mod tests {
     }
 
     #[test]
+    fn irodori_finish_master_stage_is_a_leaf_the_master_settle_reports() {
+        let mode = handler(T::IrodoriFinishMasterStage).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
     fn gacha_num_is_a_leaf_the_wish_reports() {
         let mode = handler(T::GachaNum).map(|entry| &entry.mode);
 
@@ -1134,6 +1148,18 @@ mod tests {
             entry.map(|entry| entry.provenance),
             Some(Provenance::Recovered)
         );
+    }
+
+    #[test]
+    fn the_endless_swarm_score_and_puzzle_win_kinds_are_recovered_leaves_their_settles_report() {
+        for kind in [T::GcgPveInfiniteScroeReach, T::GcgPvePuzzleWin] {
+            let entry = handler(kind);
+
+            let mode = entry.map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+            let provenance = entry.map(|entry| entry.provenance);
+            assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
+        }
     }
 
     #[test]
@@ -1214,8 +1240,13 @@ mod tests {
     }
 
     #[test]
-    fn the_bartender_story_and_formula_kinds_are_leaves_the_bartender_reports() {
-        for kind in [T::BartenderFinishStoryModule, T::BartenderUnlockFormula] {
+    fn the_bartender_story_formula_and_level_kinds_are_leaves_the_bartender_reports() {
+        let kinds = [
+            T::BartenderFinishStoryModule,
+            T::BartenderUnlockFormula,
+            T::BartenderChallengeModuleLevelScore,
+        ];
+        for kind in kinds {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
@@ -1384,6 +1415,13 @@ mod tests {
     #[test]
     fn the_fleur_fair_dungeon_mission_finish_kind_is_a_leaf_the_fleur_fair_reports() {
         let mode = handler(T::FleurFairDungeonMissionFinish).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
+    }
+
+    #[test]
+    fn the_fleur_fair_music_game_reach_score_kind_is_a_leaf_the_settles_report() {
+        let mode = handler(T::FleurFairMusicGameReachScore).map(|entry| &entry.mode);
 
         assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }

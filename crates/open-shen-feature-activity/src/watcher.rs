@@ -7,13 +7,14 @@ use open_shen_player_watcher::{
     self as watcher, Step, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed, WatcherStatus,
 };
 use open_shen_proto::game::{ActionReasonType, ActivityUpdateWatcherNotify, ActivityWatcherInfo};
-use open_shen_resources::{WatcherTriggerType, reward};
+use open_shen_resources::{NewActivityRow, ResourcePack, WatcherTriggerType, reward};
 use open_shen_types::{ItemCount, Retcode};
 use tracing::{debug, warn};
 
 use crate::cond::update_conds;
 use crate::exhibition::{self, ExhibitionChange, ExhibitionField};
 use crate::expedition_path;
+use crate::gcg_pve;
 use crate::ids::{ActivityId, ExhibitionId};
 use crate::index::ActivityIndex;
 use crate::kind::kind_of;
@@ -159,11 +160,20 @@ fn claim(
     });
     let reason = ActionReason::limited(reason, reward_item_limit(&data, activity));
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
+    let items = if item::check_and_record_reward(world, player, row.reward_id, reason.item_limit) {
+        item::grant(world, player, &items, reason);
+        items
+    } else {
+        Vec::new()
+    };
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {
         record.taken_watchers.insert(watcher_id);
+    }
+    if let Some(row) = data.activity().activities.get(activity.0) {
+        let kind = kind_of(world, &row.activity_type);
+        (kind.on_watcher_reward_taken)(world, player, activity, watcher_id);
     }
 
     Ok(items)
@@ -202,6 +212,30 @@ pub(crate) fn watcher_info(
     })
 }
 
+/// The row's watchers, but a card game PvE record's are its own schedule's reward watchers.
+pub(crate) fn record_watchers(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    row: &NewActivityRow,
+) -> Vec<u32> {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(ActivityId(row.activity_id)));
+    let (Some(record), Some(activity_type)) = (record, row.activity_type.known()) else {
+        return row.watchers.clone();
+    };
+
+    let rewards = gcg_pve::reward_watchers(data, activity_type).into_iter();
+    let own = rewards.filter(|&(schedule, _)| schedule == record.schedule_id);
+    let own: Vec<u32> = own.map(|(_, watcher)| watcher).collect();
+    if own.is_empty() {
+        row.watchers.clone()
+    } else {
+        own
+    }
+}
+
 /// A save from before the finished set: a watcher saved at its total loads as finished.
 pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: ActivityId) {
     let data = world.resource::<GameData>().0.clone();
@@ -211,7 +245,7 @@ pub(crate) fn restore_finished(world: &mut World, player: Entity, activity: Acti
     };
 
     let mut finished = Vec::new();
-    for &id in &row.watchers {
+    for id in record_watchers(world, player, &data, row) {
         let Some(total) = tables.watchers.get(id).map(|row| row.progress) else {
             continue;
         };

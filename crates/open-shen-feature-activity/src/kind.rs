@@ -27,6 +27,8 @@ pub struct ActivityKind {
     pub on_settle: fn(&mut World, Entity, ActivityId),
     /// Official `onLogin` of an opening record, after the login's refresh.
     pub on_login: fn(&mut World, Entity, ActivityId),
+    /// Official `is_content_closed_` of the kind's detail; a login then adds no groups or watchers.
+    pub content_closed: fn(&World, Entity, ActivityId) -> bool,
     /// Official `onDailyRefresh` of an opening record, after the day's refresh.
     pub on_daily_refresh: fn(&mut World, Entity, ActivityId),
     /// Official `updateAllConds` after a quest, quest var, bundle or reward change, conds first.
@@ -42,6 +44,8 @@ pub struct ActivityKind {
     pub on_play: fn(&mut World, Entity, ActivityId, &PlaySettle),
     /// Official `onWatcherFinish`: after the finished set takes the watcher, before the conds.
     pub on_watcher_finished: fn(&mut World, Entity, ActivityId, u32),
+    /// Official `afterTakenWatcherReward`: the reward paid and the watcher marked taken.
+    pub on_watcher_reward_taken: fn(&mut World, Entity, ActivityId, u32),
     pub detail: fn(&World, Entity, ActivityId) -> Option<Detail>,
     /// Official `fillWatcherProtoList` override: watchers the info lists before the row's.
     pub listed_watchers: fn(&World, Entity, ActivityId) -> Vec<u32>,
@@ -60,6 +64,7 @@ impl ActivityKind {
             on_start: |_, _, _| {},
             on_settle: |_, _, _| {},
             on_login: |_, _, _| {},
+            content_closed: |_, _, _| false,
             on_daily_refresh: |_, _, _| {},
             on_conds_rechecked: |_, _, _| {},
             on_group_bundle_finished: |_, _, _, _| {},
@@ -68,6 +73,7 @@ impl ActivityKind {
             on_exec: |_, _, _, _| false,
             on_play: |_, _, _, _| {},
             on_watcher_finished: |_, _, _, _| {},
+            on_watcher_reward_taken: |_, _, _, _| {},
             detail: |_, _, _| None,
             listed_watchers: |_, _, _| Vec::new(),
             coins: |_, _, _| BTreeMap::new(),
@@ -213,6 +219,8 @@ mod tests {
         let later_types = [
             NewActivityType::LeyLineChallenge,
             NewActivityType::GcgPve,
+            NewActivityType::GcgPveInfinite,
+            NewActivityType::GcgPvePuzzle,
             NewActivityType::GcgFestival,
             NewActivityType::GcgAutoBattleCard,
         ];

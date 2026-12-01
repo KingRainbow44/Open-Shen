@@ -18,12 +18,15 @@ and info hooks, and the moderation callout.
   `achievement_status` `WorldReads` over feature-achievement's `status_code`.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
+  The `ChangeActivityAbilityGroups` executor: world-ability's avatar filter attach or detach on
+  the uid's player.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` as the three
-  `IRODORI_*` triggers,
+  `IRODORI_*` triggers, `ExhibitionAccumulated` and the exhibition accumulable read for
+  `EXHIBITION_ACCUMULATE_GT_EQ`,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
@@ -34,7 +37,9 @@ and info hooks, and the moderation callout.
   `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
   `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
   `ExpeditionAssist` offline op through multi, whose handler (`on_expedition_assist`) adds the
-  record. Without feature-social, `FetchFriendBriefs` fails its waiting request at once.
+  record; `SendVintageDividend` queued the same way as `VintageDividend`, only to a friend of the
+  settling player, whose handler (`on_vintage_dividend`) runs `receive_dividend`. Without
+  feature-social, `FetchFriendBriefs` fails its waiting request at once.
 - `activity_dungeon.rs`: With feature-activity and world-dungeon, `StartEffigyChallengeReq`,
   `EffigyChallengeV2EnterDungeonReq` (point 0, as official),
   `ChannellerSlabEnterLoopDungeonReq`, `EnterChessDungeonReq` (the map's entry point as the return,
@@ -69,7 +74,8 @@ and info hooks, and the moderation callout.
 - `aster.rs`: With world-play and feature-activity, `SelectAsterMidDifficultyReq` (official
   `onSelectAsterMidDifficultyReq`: the own world, the schedule's Aster, the open mid, the gadget
   in the main scene, then `EVENT_SELECT_DIFFICULTY` on its group with the monster level), an
-  energy charge seal's end to the world owner's Aster battle, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
+  energy charge seal's end to the world owner's Aster battle, a general reward's destroy to the
+  world owner's Aster camp finish, and `AsterMidCampsChanged` as `AsterMidCampInfoNotify` to the
   world with each camp group's position.
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language, rename queue key),
   `http_client` (no redirects), the JSON audit body, `post`, `submit`, `born_action`, `PostFailure`,
@@ -247,8 +253,10 @@ and info hooks, and the moderation callout.
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official
   `Scene::dropItems` at the current avatar in its scene, else at the hint group's place. With
-  feature-activity, the `GroupBundleReads`, the `RegisterGroupBundle` executor and
-  `GroupBundleFinished` to the activity kinds and conds.
+  feature-activity, the `GroupBundleReads` (with the hint group and player positions, the
+  latter the owner's main world place outside a big world scene), the `RegisterGroupBundle`
+  executor (sending its `BundleTold` notify only after a register that succeeded), the
+  `ShowGroupBundleMark` executor and `GroupBundleFinished` to the activity kinds and conds.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
@@ -278,7 +286,8 @@ and info hooks, and the moderation callout.
 - `fleur_fair.rs`: With world-play and feature-activity, 051's `FleurFairReads` from 062's
   opening `FLEUR_FAIR` activity and its `latest_dungeon_section`, for the type 2 play's init;
   `FleurFairDungeonFinished` to 062's `dungeon_finished` and `FleurFairDungeonWon` to its
-  `dungeon_won`.
+  `dungeon_won`; `FleurFairMusicGameStartReq` (refused while a gallery of the scene runs) and
+  `FleurFairReplayMiniGameReq` (the scene owner's jump to the gallery's revive point).
 - `fungus_fighter.rs`: With world-play and feature-activity, 051's
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
@@ -302,7 +311,9 @@ and info hooks, and the moderation callout.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
   opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
   062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's
-  `GcgPveHooks` filled to resend the opening record's info before the settle.
+  `GcgPveHooks` filled to resend the opening record's info before the settle and, as
+  `opening_schedule`, to name the opening Endless Swarm or puzzle record's schedule for a stage
+  start.
 - `graven_innocence.rs`: With feature-activity, `GravenInnocencePhotoFinishReq` (no 7.2 command
   id): the player's current scene handed to 062's `finish_photo`.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
@@ -441,6 +452,13 @@ and info hooks, and the moderation callout.
   chest's, and each `drop_map` drop dropped there; then `pay` and `reward::apply`.
 - `irodori_chess.rs`: With world-play and feature-activity, 051's `IrodoriChessRecord` over
   062's `chess_dungeon_settled`, the Irodori chess settle's level record.
+- `irodori_master.rs`: With world-play and feature-activity, `IrodoriMasterStartGalleryReq`
+  (062's checks, the level's scene, official `checkCanStartGallery`'s owner-alone checks,
+  world-play's gallery, then a reason 82 jump to the level group's own point; its reply has no
+  base command id), the arrival's dynamic group registered and loaded, trial (reason 8), buffs
+  dropped and `EVENT_SELECT_DIFFICULTY`, `IrodoriMasterGalleryCgEndNotify` (the clock and
+  `EVENT_IRODORI_MASTER_READY`) and the `GallerySettled` recycle (the group unregistered before
+  the owner is looked up), `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
@@ -613,8 +631,10 @@ and info hooks, and the moderation callout.
   leaving the run or at a logout, `TriggerRoguelikeRuneReq` in the run's dungeon, the level
   settle detail and the `EnterRoguelikeNextLevel` executor (the next level entered from inside
   the settled one through world-dungeon's `enter_from`, keeping the stage's return point, or out
-  once passed); with player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a run's
-  level.
+  once passed), each room group's construct event and `EnterRoguelikeDungeonNotify` on arriving
+  in a level, a room's won challenge paying its coins (`room_challenge_settled`, from
+  `activity_dungeon.rs`'s challenge hook) and `RogueSwitchAvatarReq` (base command 1246); with
+  player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a run's level.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
@@ -745,8 +765,9 @@ and info hooks, and the moderation callout.
 - `vintage.rs`: With world-play and feature-activity, the Vintage requests no client sends, run
   by the console's `vintage`: `VintageDecorateBoothReq` (official's scene, entity and tree checks
   in order around 062's booth checks, then world-gadget's `update_tree`) and
-  `VintageHuntingStartGalleryReq` (scene 3, then a reason 87 jump whose `TransferFinished` starts
-  the stage's gallery, or stops it after another jump); on a hunting `GalleryStarted` the
+  `VintageHuntingStartGalleryReq` (scene 3 and official `checkCanStartGallery`, every refusal
+  `FAIL`, then a reason 87 jump whose `TransferFinished` checks again and starts the stage's
+  gallery, or stops it after another jump); on a hunting `GalleryStarted` the
   traveller's trial (reason 12) is the team alone and the stage's bundles register, on its
   `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends
   the trial again on a jump inside the gallery's scene.
@@ -846,7 +867,9 @@ and info hooks, and the moderation callout.
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
-  `AllWidgetDataNotify`.
+  `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
+  trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
+  world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance

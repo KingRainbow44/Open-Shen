@@ -183,9 +183,11 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         | Action::CloseWinterCampContent
         | Action::CloseFindHilichurlStage
         | Action::CloseChessContent
+        | Action::CloseBartenderContent
         | Action::OpenIrodoriChessStage
         | Action::CloseRoguelikeDungeonContent
-        | Action::CloseRogueDiaryContent => CondAction::Kind(action),
+        | Action::CloseRogueDiaryContent
+        | Action::CloseLanternRiteContent => CondAction::Kind(action),
         Action::OpenVintageOpenBooth => CondAction::OpenVintageBooth,
         Action::OpenFungusFighterFungusCaltivate => {
             CondAction::OpenFungusCultivate(nth(params, 0)?)
@@ -221,7 +223,6 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
         Action::CommonCloseContent
-        | Action::CloseBartenderContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
         Action::OpenAsterPhase => CondAction::Aster(AsterExec::OpenPhase(nth(params, 0)?)),
@@ -486,20 +487,27 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
 }
 
 /// Official `commonCloseContent`: once per schedule, then the info.
-fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+    if mark_content_closed(world, player, activity) {
+        send_info(world, player, activity);
+    }
+}
+
+/// False when there is no record or its content was closed already.
+pub(crate) fn mark_content_closed(world: &mut World, player: Entity, activity: ActivityId) -> bool {
     let Some(mut activities) = world.get_mut::<Activities>(player) else {
-        return;
+        return false;
     };
     let Some(record) = activities.records.get_mut(&activity) else {
-        return;
+        return false;
     };
     if record.content_closed {
         debug!("activity {activity:?}: content already closed this schedule");
-        return;
+        return false;
     }
 
     record.content_closed = true;
-    send_info(world, player, activity);
+    true
 }
 
 fn run_kind(
@@ -781,12 +789,16 @@ mod tests {
                 CondAction::Kind(Action::CloseRogueDiaryContent),
             ),
             (
+                exec(Action::CloseLanternRiteContent, &[]),
+                CondAction::Kind(Action::CloseLanternRiteContent),
+            ),
+            (
                 exec(Action::CommonCloseContent, &[]),
                 CondAction::CloseContent,
             ),
             (
                 exec(Action::CloseBartenderContent, &[]),
-                CondAction::CloseContent,
+                CondAction::Kind(Action::CloseBartenderContent),
             ),
             (
                 exec(Action::OpenAsterPhase, &["2"]),

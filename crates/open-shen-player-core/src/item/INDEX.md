@@ -29,7 +29,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
   pass), and `ActivityBeginTimes`, each activity type's calendar begins; `LimitTypeCounts` and
   `check_and_record_output_count` (official `checkAndRecordItemLimitOutputCount`), the outputs
-  under a limit type against its `OutputControlLimit` row's counts.
+  under a limit type against its `OutputControlLimit` row's counts; `RewardCounts` and
+  `check_and_record_reward` (official `checkAndRecordBeforeReward`), the same checks for a
+  reward against its `RewardControlRow`.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -54,10 +56,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
   the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
-  `SlabTokenCheck` about item 122. `grant` loses Genesis;
-  recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props notify, no hint),
-  the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same way). A material
-  added records its expiry batch, and `grant` checks the added ids for expiry.
+  `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110. `grant`
+  loses Genesis; recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props
+  notify, no hint), the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same
+  way). A material added records its expiry batch, and `grant` checks the added ids for expiry.
   A currency grant repays its `CurrencyDebt` first; a resin grant calls 054's
   `resin::on_changed`. Adventure exp goes to 054's
   `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
@@ -111,7 +113,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
   filters start with, counted on a grant, not on a drop.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
-  materials and slab tokens (item 122, through feature-activity's `SlabTokenSpend`; a short
+  materials, slab tokens (item 122, through feature-activity's `SlabTokenSpend`) and Aster
+  credit and token (109 and 110, through its `AsterCurrencySpend`; a short
   material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry batches),
   `check_equipment_cost` for weapons and artifacts (owned, unlocked, not worn, named once; `pay`
   despawns them), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
@@ -127,7 +130,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
-  item limit counts, the drop row counts and the obtain totals; trial gear is not saved.
+  item limit counts, the drop row, limit type and reward counts and the obtain totals; trial gear
+  is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
