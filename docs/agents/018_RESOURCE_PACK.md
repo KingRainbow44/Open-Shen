@@ -1545,3 +1545,8 @@ animegamedata2 and AstaPS-Resource loads, and the Mondstadt statue and its waypo
   decided only once it is (new open question). The overlay tables known today load through 017's
   `server/` row structs, so the work left is in the pack repository: the `[map_data]` source, the
   seeded overlay rows and their provenance in `overlay/README.md`.
+- [12-01-2026] (01:12:04) PLT-178 (docs, `docs/tick-audit-3`): the pack
+  repository's `validate` workflow (branch `ci/pack-validate`, not merged) builds the tool with
+  `validate` at the pinned revision and runs its tests, green; it validates no real pack, as CI
+  holds no game data. The CI job now waits on PLT-281's released 7.2.0 pack, not on the end of
+  the project.

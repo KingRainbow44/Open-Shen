@@ -14880,8 +14880,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: open-shen-pack `version_overlay_rows_replace_common_rows_with_the_same_key`, `directory_overlay_files_replace_common_files_by_name`, `overlay_sources_count_each_tables_rows_and_files_by_the_layer_they_came_from`
   - plan: 018 (on the resource pack repository's main since `feat/resources-overlay-merge-step` merged: the build merges `overlay/common/` and `overlay/<version>/`, rule 6 directories included, into `Server/`, `overlay/README.md` gives each table's provenance, and the live 7.2.0 pack's `report.json` counts every seeded table's rows by layer in `overlaySources`; the plan's `MonsterDrop` seed landed as `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`, from the same two files under their official names (049), and `GadgetDropTag` as `Server/GadgetController.json`, whose source holds no drop tag, so `ChestDrop` carries the chest tags)
 - [ ] **PLT-178** The pack tool's `validate` runs as a CI job against the pinned Open Shen revision.
-  - partial: `validate` and its pinned Open Shen revision are on the resource pack repository's main / no CI job runs it
-  - blocked: prerequisite (the end of the project: the human wants CI only then, in a private repository)
+  - partial: the resource pack repository's `validate` workflow (branch `ci/pack-validate`, not merged) builds the tool with `validate` at the pinned revision and runs its tests, green / it validates no real pack: CI holds no game data
+  - blocked: prerequisite (PLT-281: a released 7.2.0 pack for the job to download and validate)
   - plan: 018
 - [ ] **PLT-281** A `packs/7.2.0` pack is built and released, passing `the_real_pack_loads_without_errors`.
   - partial: the live 7.2.0 pack is built from the resource pack repository's main (format 2.16) and passes `the_real_pack_loads_without_errors` (seen 11-27-2026) / it is not released
