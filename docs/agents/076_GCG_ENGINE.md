@@ -1462,6 +1462,9 @@ How the 7.2 client learns it (client recovery, static): the 7.1 client numbers
 `GCG_TOKEN_MAX_SPECIAL_ENERGY` 29 in `GCGTokenType`, as its 6.7 and 7.0 builds do; the 7.2 values
 are not recovered yet. Its "Character has insufficient Fighting Spirit" tip says the client reads
 the token against the cost itself.
+Skirk's Serpent's Subtlety (`GCG_COST_SKIRK_SPECIAL_ENERGY`, a gauge her row sizes at 7) works
+the same way: the 7.1 client numbers the cost 20 and `GCG_TOKEN_SKIRK_SPECIAL_ENERGY` and
+`GCG_TOKEN_MAX_SKIRK_SPECIAL_ENERGY` 30 and 31; the 7.2 values are not recovered yet.
 
 The engine needs (agent, unless an official source is named):
 
@@ -1691,7 +1694,8 @@ Agent picks:
 - Lunar-Charged deals no extra damage: it makes Thundercloud (205) on the side that set it off,
   adding a usage to one there with no limit, then marks one random opposing hand card with
   Electric Shock. Lunar-Bloom adds 1 and gives Cost Reduction to one random hand card of the side
-  that set it off. Lunar-Crystallize (143) is not built: no card here converts to it.
+  that set it off. Lunar-Crystallize (143), which Columbina converts to, adds 1 and gives the side
+  that set it off a Moondrift Harmony (211); see the GCG-81 slice 5 entry under Progress.
 - Thundercloud's second skill (1732) is empty; its shock comes from the reaction.
 - Ineffa's talent marks Cost Increase twice, each on any random card, so one card can take both.
 - Flins's Elemental Skill deals 1 and attaches Manifest Flame on its first use of a round; later
@@ -3892,3 +3896,57 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Skandha belongs to the seeded side, as Beastly Corrosion does, so its Piercing and a reaction it
   sets off count for that side and its Reaction listeners hear them; a recording would settle it
   (079). In-game: two GCG-81 checks reworded, not run.
+- [12-01-2026] GCG-81 slice 5 on `feat/gcg-engine-card-authoring-5`: the last 8 deck-buildable
+  cards authored from their 7.2 text: Skirk, Columbina, All-Devouring Narwhal and Azhdaha with their
+  talents, with Lunar-Crystallize (`Reaction_143`), Moondrift Harmony (211) and Moondrift (212)
+  (47 scripts, pack content listed for the next pack; tests in `pack_cards.rs`, seen failing
+  first). Every deck-buildable card now names only written skills. Engine additions, each tested
+  first:
+  - `CostKind::SkirkSpecialEnergy` (`GcgCostType::SkirkSpecialEnergy` in `open-shen-resources`,
+    wire 20) with `TokenKey::SKIRK_SPECIAL_ENERGY` (30) and `MAX_SKIRK_SPECIAL_ENERGY` (31):
+    Serpent's Subtlety is held and spent as Fighting Spirit is, so a skill costing it is refused
+    until its user holds that much (see "Mavuika vocabulary" for the client numbers).
+  - `cost` on `DiscardHand`: only hand cards of that current dice cost (Void Rift, Havoc:
+    Extinction).
+  - `EventValue::CardCost`: the current dice cost of the event's cur card, marks counted (the
+    devouring, Lightless Feeding).
+  - `usages` on `BeingHitDamageRevise`: the usages one use takes (Dark Shadow's 2).
+  - `filter` on `PlayHighest` and the `HandToDeckTop` effect: one random hand card a filter takes
+    goes to the deck's top (Columbina's talent and Moondew Cascade).
+  `RULES_REVISION` stays: each new field defaults to the old behaviour, and a skill with the new
+  cost was unplayable before. Agent picks:
+  - Seven-Phase Flash is Skirk's card 6605, whose kit holds Havoc: Extinction for Havoc: Ruin:
+    Mutual Weapons Mentorship turns her into it (`Henshin`) and the status turns her back as it
+    leaves. Its choose row names card 1116, so a second Mentorship waits until the flash ends.
+    The flash spends up to 2 Subtlety as the Normal Attack it cut begins; its Cryo is official
+    `Char_Skill_11054_Ex_1`, which the card row names.
+  - Void Rift gives its 2 Subtlety only with its discard, and Havoc: Extinction 1 per discard:
+    the hidden passive 11167 hears those discards. Reason Beyond Reason counts Superconduct,
+    Frozen, Cryo Swirl and Cryo Crystallize of rules 2 and 3 (104, 106, 107, 111, 124, 126, 127,
+    131). No 7.2 text creates Death's Crossing (111164), so it is not written.
+  - Azhdaha's Elemental Absorption turns him into that element's form (6601 to 6604, whose kits
+    add the absorbed skill) and gives a die of it whenever the form changes, the first absorption
+    included; Elemental Absorption counts each element once for Decimating Rockfall's +1. Aura of
+    Majesty attaches Elemental Crystallization when it set off no Crystallize (Lunar-Crystallize
+    counts as Hydro). Lunar Cycles Unending's choose row names card 2602, so once Azhdaha has
+    absorbed an element it cannot be played on him, as Pain for Pain cannot on the Crimson Witch;
+    it gives a die of each element tag among the owner's characters, defeated ones included.
+  - Deep Devourer's Domain reads a devoured card's current cost, marks counted (its description;
+    its table text says original). The Max HP to come sits in its `SHIELD` token, which its table
+    text shows, and goes to the Narwhal and its Anomalous Anatomy stacks in the End Phase. The
+    highest devoured cost and its count sit on the Narwhal's `COUNTER_4` and `COUNTER_5`, the
+    tokens its row names; Dark Shadow takes them as it enters and nothing resets them, and with
+    nothing devoured it enters with no usage and leaves.
+  - Lightless Feeding hears a discard by Starfall Shower's own script.
+  - Columbina's three conversions and the match's Lunar reaction count sit on her passive 12174;
+    12175 deals its 1 Electro, Dendro or Geo once a round in all; Moondew Cascade's part (12176)
+    answers the Lunar reaction that brings the count to 3 or more, once a round, not her Normal
+    Attack. Lunar Domain adds its 2 to the hit that sets off Lunar-Charged and 1 to Thundercloud's
+    hits while it is out, and each Lunar reaction takes one usage. The talent's twice a round is
+    its Lunar-Crystallize part's alone. Moondrift's third effect deals its 3 Geo from the Harmony
+    played.
+  - Hidden or effect-less scripts are written empty: `Char_Skill_11166`, `Char_Skill_12177`,
+    `Char_Skill_22044_Ex_2` and `Char_Skill_22045`. Not written: the cards nothing deck-buildable
+    creates (Devourer's Instinct 122044, Devourer's Impulse 122045, Stone Facets: Elemental
+    Summoning 126023, card 126024).
+  In-game: seven new GCG-81 checks, not run.

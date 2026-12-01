@@ -2241,6 +2241,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Primal Fire's base damage (its text or its declared values), whether Pursuing Fire fires
   again after three more opposing switches, and which side a Seed of Skandha's Piercing and the
   reactions it sets off count for.
+- `[12-01-2026]` 076, `feat/gcg-engine-card-authoring-5` (GCG-81): slice 5 is authored from the
+  7.2 card text (Skirk, Columbina, All-Devouring Narwhal, Azhdaha, their four talents,
+  Lunar-Crystallize and Moondrift Harmony; 47 scripts); every deck-buildable card now names only
+  written skills. Readings a recording of each would settle: whether Deep Devourer's Domain reads a
+  card's current or original cost, what Dark Shadow does with nothing devoured, whether Moondew
+  Cascade's part answers a Lunar reaction or Columbina's Normal Attack, where Lunar Domain's +2
+  lands, and whether a talent's choose row still takes a character whose card changed (Azhdaha's
+  forms, Skirk's Seven-Phase Flash).
 
 ### GCG AI trees and timing
 
