@@ -736,6 +736,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,060 entries in 1,718 groups
   (1,650 in scene 3): 966 give a chest whose script has no drop its tag, and 1,094 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,086 entries in 1,740 groups
+  (1,675 in scene 3): 973 give a chest whose script has no drop its tag, and 1,113 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1436,6 +1439,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,463 of the 4,507 mains. 1,202 sub quests in 1,044 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,054 of the 34,249 sub quests, on every
   step of 3,468 of the 4,507 mains. 1,195 sub quests in 1,039 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,067 of the 34,249 sub quests, on every
+  step of 3,479 of the 4,507 mains. 1,182 sub quests in 1,028 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -2272,6 +2277,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   forms, Skirk's Seven-Phase Flash), and whether Aura of Majesty crystallizing the element Azhdaha
   already holds counts as an absorption (built: it does, so it attaches no Elemental
   Crystallization).
+- [12-01-2026] GCG-81: the pack's `Server/Gcg/Skill/` now carries every script of slices 1 to 5;
+  every deck-buildable card's skills are in it.
 
 ### GCG AI trees and timing
 
@@ -3722,6 +3729,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and 4698 their base scores (383 dungeons).
 - [11-30-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives daily domain 4667
   its base scores (384 dungeons).
+- [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives artifact domain
+  5021 its base scores (385 dungeons).
 
 ### Encounter point amounts
 
