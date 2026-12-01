@@ -504,8 +504,7 @@ message ChessDetailBin {
   uint32 punish_over_time = 8;
 }
 
-// `ActivityRecordBin.detail` of an Aster: official `AsterScheduleBin` without its little stage,
-// credit, token and special reward.
+// An Aster's detail: official `AsterScheduleBin` but its little stages, credit, token, reward.
 message AsterDetailBin {
   bool is_little_open = 1;
   bool is_mid_open = 2;
