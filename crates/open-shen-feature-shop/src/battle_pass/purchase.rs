@@ -102,7 +102,10 @@ fn take_extra(
     send_to(world, player, notify);
 
     let mail = schedule.over_limit_mail_id;
-    item::grant_or_send_mail(world, player, &items, mail, PAID_REWARD);
+    let reward_id = schedule.extra_paid_reward_id;
+    if item::check_and_record_reward(world, player, reward_id, PAID_REWARD.item_limit) {
+        item::grant_or_send_mail(world, player, &items, mail, PAID_REWARD);
+    }
     save(world, player);
 
     Ok(())

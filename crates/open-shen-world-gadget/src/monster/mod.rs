@@ -114,6 +114,10 @@ pub struct Monster {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct KillScore(pub u32);
 
+/// The script's `ban_excel_drop`, official `is_ban_txt_drop_`: no kill drop, no HP drops.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BanExcelDrop;
+
 /// The bounty's client-walked level route, sent as `SceneMonsterInfo.level_route_id`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelRoute(pub u32);
@@ -289,6 +293,9 @@ pub(crate) fn spawn_monster_as(
     let ban = script.map(|script| script.guest_ban_drop);
     if let Some(ban) = ban.filter(|ban| *ban != 0) {
         world.entity_mut(monster).insert(GuestBanDrop(ban));
+    }
+    if script.is_some_and(|script| script.ban_excel_drop) {
+        world.entity_mut(monster).insert(BanExcelDrop);
     }
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
@@ -644,6 +651,7 @@ mod tests {
             tag: 0,
             kill_score: 0,
             guest_ban_drop: 0,
+            ban_excel_drop: false,
         }
     }
 

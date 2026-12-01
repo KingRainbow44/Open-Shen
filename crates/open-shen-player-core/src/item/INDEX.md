@@ -29,7 +29,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the row's `DropCountLimits`, the roll's limit type against the row's `sourceType` (none and GM
   pass), and `ActivityBeginTimes`, each activity type's calendar begins; `LimitTypeCounts` and
   `check_and_record_output_count` (official `checkAndRecordItemLimitOutputCount`), the outputs
-  under a limit type against its `OutputControlLimit` row's counts.
+  under a limit type against its `OutputControlLimit` row's counts; `RewardCounts` and
+  `check_and_record_reward` (official `checkAndRecordBeforeReward`), the same checks for a
+  reward against its `RewardControlRow`.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
@@ -127,7 +129,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
-  item limit counts, the drop row counts and the obtain totals; trial gear is not saved.
+  item limit counts, the drop row, limit type and reward counts and the obtain totals; trial gear
+  is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when

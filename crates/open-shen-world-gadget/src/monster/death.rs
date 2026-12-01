@@ -23,7 +23,9 @@ use crate::gadget::DIE;
 use crate::guest_ban::{GuestBanDrop, drop_players};
 use crate::monster::hate::{engaged_players, in_monster_scene};
 use crate::monster::summon::on_summon_died;
-use crate::monster::{KillScore, Monster, MonsterKind, leaving_with, summons_alive_by};
+use crate::monster::{
+    BanExcelDrop, KillScore, Monster, MonsterKind, leaving_with, summons_alive_by,
+};
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -158,7 +160,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         drop_tag: state.drop_tag.clone(),
         drop_limit: state.drop_limit,
         level: state.level,
-        kill_drop: kill_drop(world, state.monster_id),
+        kill_drop: kill_drop(world, monster, state.monster_id),
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
     };
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
@@ -261,7 +263,10 @@ pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -
     vec![killer.unwrap_or(world.resource::<WorldOwner>().uid)]
 }
 
-fn kill_drop(world: &World, monster_id: MonsterId) -> Option<DropId> {
+fn kill_drop(world: &World, monster: Entity, monster_id: MonsterId) -> Option<DropId> {
+    if world.get::<BanExcelDrop>(monster).is_some() {
+        return None;
+    }
     let data = world.resource::<GameData>();
     let row = data.0.monster().monsters.get(monster_id)?;
     Some(row.kill_drop_id).filter(|drop| drop.0 != 0)
@@ -684,6 +689,28 @@ mod tests {
             (Some(DropId(3001)), Some(HILI_KILL_DROP))
         );
         assert_eq!((died[1].drop, died[1].kill_drop), (None, None));
+    }
+
+    #[test]
+    fn a_ban_excel_drop_monster_names_its_script_drop_but_no_kill_drop() {
+        let source = "monsters = { { config_id = 1, monster_id = 21010101, drop_id = 3001, \
+                        ban_excel_drop = true, pos = { x = 150, y = 0, z = 150 }, level = 1 } }\n\
+                      init_config = { suite = 1 }\n\
+                      suites = { { monsters = { 1 }, rand_weight = 100 } }\n";
+        let mut harness = Harness::new(&[(7, AT, source)]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let hili = harness.monster(group, 1).unwrap();
+
+        kill_monster(&mut harness.world, hili, None);
+        harness.settle();
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(
+            (died[0].drop, died[0].kill_drop),
+            (Some(DropId(3001)), None)
+        );
     }
 
     #[test]

@@ -16,7 +16,7 @@ use super::cond::{self, CondKey, CondKind};
 use super::open_state;
 use super::props::{self, PlayerProp, PropNotify, level, prop, set_prop, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{ActionReason, check_grant, grant};
+use crate::item::{ActionReason, check_and_record_reward, check_grant, grant};
 use crate::team::facts::WorldFacts;
 
 /// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
@@ -410,7 +410,9 @@ pub fn take_level_reward(
     let mut taken = entity.entry::<LevelRewardsTaken>().or_default().into_mut();
     taken.0.insert(level);
 
-    grant(world, player, &items, reason);
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
     Ok(reward_id)
 }
 

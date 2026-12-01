@@ -497,7 +497,9 @@ pub fn take_reward(world: &mut World, player: Entity, path_id: u32) -> Result<u3
             ItemLimitType::ACTIVITY_EXPEDITION_REWARD,
         );
         item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-        item::grant(world, player, &items, reason);
+        if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+            item::grant(world, player, &items, reason);
+        }
     }
 
     detail.paths.remove(at);

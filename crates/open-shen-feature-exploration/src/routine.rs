@@ -6,6 +6,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::ActionReason;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
     ActionReasonType, MsgParam, PlayerRoutineDataNotify, PlayerRoutineInfo, ShowMessageNotify,
@@ -15,7 +16,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     OfferingActionType, RoutineDetailRow, RoutineFinishType, RoutineType, RoutineTypeRow,
 };
-use open_shen_types::{GroupId, Uid};
+use open_shen_types::{GroupId, ItemLimitType, Uid};
 use tracing::warn;
 
 use crate::events::RoutineFinished;
@@ -486,6 +487,7 @@ fn credit(
         } else {
             ActionReasonType::ROUTINE_GUEST
         };
+        let reason = ActionReason::limited(reason, item_limit(routine_type));
         reward::grant(world, player, row.reward_id, reason);
     } else {
         show_message(
@@ -494,6 +496,15 @@ fn credit(
             SvrMsgId::ROUTINE_TYPE_REWARD_MAX_NUM,
             routine_type,
         );
+    }
+}
+
+/// Official `getLimitTypeFromRoutineType`: only the snow mountain type has one.
+fn item_limit(routine_type: u32) -> ItemLimitType {
+    if routine_type == ROUTINE_SNOW_MOUNTAIN {
+        ItemLimitType::SNOW_MOUNTAIN_TREE_TASK
+    } else {
+        ItemLimitType::NONE
     }
 }
 
@@ -589,6 +600,15 @@ mod tests {
     fn record(harness: &Harness) -> Option<RoutineTypeRecord> {
         let routines = harness.world.get::<Routines>(harness.player)?;
         routines.0.get(&ROUTINE_SNOW_MOUNTAIN).cloned()
+    }
+
+    #[test]
+    fn only_a_snow_mountain_routine_rewards_under_a_limit_type() {
+        assert_eq!(
+            item_limit(ROUTINE_SNOW_MOUNTAIN),
+            ItemLimitType::SNOW_MOUNTAIN_TREE_TASK
+        );
+        assert_eq!(item_limit(0), ItemLimitType::NONE);
     }
 
     fn drawn(harness: &Harness) -> Vec<u32> {

@@ -177,7 +177,9 @@ pub fn dungeon_won(world: &mut World, player: Entity, reward_id: RewardId) {
     if let Err(code) = item::check_grant(world, player, &items, reason) {
         return debug!("fleur fair success reward {reward_id:?} refused: {code:?}");
     }
-    item::grant(world, player, &items, reason);
+    if item::check_and_record_reward(world, player, reward_id, item_limit) {
+        item::grant(world, player, &items, reason);
+    }
 }
 
 /// Official `addVirtualItem`'s item 119: tokens obtained while a fleur fair is open.

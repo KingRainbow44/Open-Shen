@@ -13,6 +13,7 @@ use crate::{CityId, reputation};
 /// A checked reward: bag lines, city and tribe exp lines, and every line for the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RewardPlan {
+    pub reward: RewardId,
     pub bag: Vec<ItemCount>,
     pub city_exp: Vec<(CityId, u32)>,
     pub tribe_exp: Vec<(TribeId, u32)>,
@@ -23,6 +24,7 @@ pub(crate) struct RewardPlan {
 impl Default for RewardPlan {
     fn default() -> Self {
         Self {
+            reward: RewardId(0),
             bag: Vec::new(),
             city_exp: Vec::new(),
             tribe_exp: Vec::new(),
@@ -83,6 +85,7 @@ fn split(world: &World, reward_id: RewardId, reason: ActionReason) -> Result<Rew
     })?;
 
     let mut plan = RewardPlan {
+        reward: reward_id,
         shown: shown.clone(),
         reason,
         ..RewardPlan::default()
@@ -100,7 +103,11 @@ fn split(world: &World, reward_id: RewardId, reason: ActionReason) -> Result<Rew
     Ok(plan)
 }
 
+/// Official `grantReward`'s grant: nothing when `checkAndRecordBeforeReward` refuses the reward.
 pub(crate) fn pay(world: &mut World, player: Entity, plan: &RewardPlan) {
+    if !item::check_and_record_reward(world, player, plan.reward, plan.reason.item_limit) {
+        return;
+    }
     if !plan.bag.is_empty() {
         item::grant(world, player, &plan.bag, plan.reason);
     }

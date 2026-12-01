@@ -162,7 +162,7 @@ fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, Pa
 }
 
 /// 0 is none: the pack writes official's empty column as 0; a 0 cap would forbid every roll.
-fn limit(count: u32) -> Option<u32> {
+pub(crate) fn limit(count: u32) -> Option<u32> {
     (count > 0).then_some(count)
 }
 

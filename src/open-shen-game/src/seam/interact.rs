@@ -12,9 +12,9 @@ use open_shen_player_core::dungeon_records::{
     is_weekly_boss_chest, weekly_boss_cost,
 };
 use open_shen_player_core::item::{
-    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count, check_cost,
-    check_grant, check_loose, classify, flush_item_notifies, grant, grant_with_stack_limit, pay,
-    roll_drop,
+    ActionReason, Cost, CostToken, auto_pick_drop_info, check_and_record_output_count,
+    check_and_record_reward, check_cost, check_grant, check_loose, classify, flush_item_notifies,
+    grant, grant_with_stack_limit, pay, roll_drop,
 };
 use open_shen_player_core::scene_progress::chain_buff;
 use open_shen_proto::game::{
@@ -500,7 +500,9 @@ fn grant_reward(
     })?;
 
     check_grant(world, player, &items, reason)?;
-    grant(world, player, &items, reason);
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
 
     Ok(())
 }

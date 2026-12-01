@@ -7,7 +7,9 @@ use open_shen_player_core::basic::is_open;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::EnterDungeon;
-use open_shen_player_core::item::{ActionReason, Exceeded, grant, loose_exceeded};
+use open_shen_player_core::item::{
+    ActionReason, Exceeded, check_and_record_reward, grant, loose_exceeded,
+};
 use open_shen_player_quest::api::state as quest_state;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::Packet;
@@ -1062,14 +1064,17 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         tavern::on_settle(world, player, uid, settle.is_win);
     }
 
+    let limit = challenge::reward_limit(data.gcg(), settle.game_id);
     let mut rewarded = Vec::new();
     for reward_id in &result.rewards {
         match reward::items(&data, *reward_id) {
-            Ok(items) => rewarded.extend(items),
+            Ok(items) if check_and_record_reward(world, player, *reward_id, limit) => {
+                rewarded.extend(items);
+            }
+            Ok(_) => debug!("challenge reward {reward_id:?} refused by its output counts"),
             Err(error) => debug!("challenge reward {reward_id:?} skipped: {error}"),
         }
     }
-    let limit = challenge::reward_limit(data.gcg(), settle.game_id);
     let reason = ActionReason::limited(ActionReasonType::GCG_CHALLENGE_FINISH, limit);
     grant(world, player, &rewarded, reason);
     if let Some(notify) = challenge_finish_notify(settle.game_id, &result.newly_finished) {

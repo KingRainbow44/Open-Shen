@@ -382,12 +382,14 @@ pub(crate) fn on_take_reward(
             Track::Paid => ActionReasonType::BATTLE_PASS_PAID_REWARD,
         };
         let reason = ActionReason::limited(reason, ItemLimitType::BATTLE_PASS_LEVEL_REWARD);
-        item::grant(world, player, &items, reason);
+        if item::check_and_record_reward(world, player, tag.reward_id, reason.item_limit) {
+            item::grant(world, player, &items, reason);
+            for line in items {
+                *granted.entry(line.item.0).or_default() += line.count;
+            }
+        }
         if let Some(mut pass) = world.get_mut::<BattlePass>(player) {
             pass.taken.insert(tag);
-        }
-        for line in items {
-            *granted.entry(line.item.0).or_default() += line.count;
         }
         rsp.take_option_list.push(option);
     }
