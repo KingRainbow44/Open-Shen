@@ -3247,6 +3247,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   optional server-only `Server/RogueDiaryCardPool.json` (`id`, `depotId`, `buffId`, `buffType`,
   `weight`) and the stage rows' `cardDepotId` column, which no pack carries yet (the next pack
   will).
+- [12-01-2026] Filled: the pack carries `Server/RogueDiaryCardPool.json` (88 rows, official 3.4's
+  depots 601 to 604) and stages 1 to 4's `cardDepotId`.
 
 ### Hide and seek skill gallery indexes
 

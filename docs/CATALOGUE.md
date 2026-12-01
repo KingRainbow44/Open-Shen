@@ -12487,14 +12487,12 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `cardDepotId`, with the 2013 schedule open and stage 1 listed, send `StartRogueDiaryPlayReq`
     for stage 1 difficulty 1; `RogueDiaryRepairInfoNotify` lists five cards of depot 601 (one to
     three SR), stage 1's eight trial avatars and the player's avatars, and three rooms.
-    - blocked: server data (079 "Rogue diary card pools")
     - blocked: client recovery (`StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify` have no
       7.2 command id; built on the base schema, q368 assumed)
   - [ ] **In-game:** after that start, send `EnterRogueDiaryDungeonReq` with three of the offered
     cards and four avatars; the client loads dungeon 7601 with the team and
     `RogueDiaryDungeonInfoNotify` reads round 1 room 1 with the cards. Four cards, an avatar twice
     or a trial avatar of another stage answer -1.
-    - blocked: server data (079 "Rogue diary card pools")
     - blocked: prerequisite (the rogue diary's scene side: the dungeon entry and its fight and
       repair gadgets)
     - blocked: client recovery (`EnterRogueDiaryDungeonReq` has no base or 7.2 command id)
