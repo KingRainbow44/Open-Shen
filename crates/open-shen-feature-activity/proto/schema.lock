@@ -156,6 +156,10 @@ message GravenInnocenceDetailBin
   field 2 race_max_scores map<uint32,uint32> repeated
   field 3 open_photo_stages uint32 repeated
   field 4 open_carve_stages uint32 repeated
+  field 5 photo_objects map<uint32,GravenPhotoObjectBin> repeated
+message GravenPhotoObjectBin
+  field 1 param uint32 implicit
+  field 2 finish_time uint32 implicit
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriDetailBin

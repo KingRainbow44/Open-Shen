@@ -452,11 +452,18 @@ message GravenInnocenceDetailBin {
   map<uint32, uint32> race_max_scores = 2;
   repeated uint32 open_photo_stages = 3;
   repeated uint32 open_carve_stages = 4;
+  // By photographed object.
+  map<uint32, GravenPhotoObjectBin> photo_objects = 5;
 }
 
 message GravenCampStageBin {
   uint32 level_id = 1;
   bool is_finished = 2;
+}
+
+message GravenPhotoObjectBin {
+  uint32 param = 1;
+  uint32 finish_time = 2;
 }
 
 // `ActivityRecordBin.detail` of an Irodori; official `FlowerData`'s `satisfied_theme_id_vec`.

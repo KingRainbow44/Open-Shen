@@ -19,8 +19,7 @@ use open_shen_proto::game::{
     EnterIrodoriChessDungeonRsp, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp,
     FleurFairMusicGameSettleReq, FleurFairMusicGameSettleRsp, FleurFairMusicGameStartReq,
     FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq, FleurFairReplayMiniGameRsp,
-    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, GravenInnocencePhotoFinishReq,
-    GravenInnocencePhotoFinishRsp, LanternRiteDoFireworksReformReq,
+    GachaActivityTakeRewardReq, GachaActivityTakeRewardRsp, LanternRiteDoFireworksReformReq,
     LanternRiteDoFireworksReformRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq, SalesmanTakeRewardRsp, SeaLampContributeItemReq,
     SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
@@ -85,7 +84,6 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
     GachaActivityTakeRewardReq => GachaActivityTakeRewardRsp,
-    GravenInnocencePhotoFinishReq => GravenInnocencePhotoFinishRsp,
     LanternRiteDoFireworksReformReq => LanternRiteDoFireworksReformRsp,
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
     SalesmanTakeRewardReq => SalesmanTakeRewardRsp,
@@ -126,8 +124,8 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    /// The last thirteen are the game seam's: eight dungeon starts, a play, the arena, two rewards.
-    const HANDLED: [&str; 35] = [
+    /// The last fourteen are the game seam's: dungeon starts, a play, the arena, rewards, a photo.
+    const HANDLED: [&str; 36] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -163,6 +161,7 @@ mod tests {
         "LeyLineChallengeConfirmTeamReq",
         "LeyLineChallengeTakeReliquaryRewardReq",
         "CrystalLinkEnterDungeonReq",
+        "GravenInnocencePhotoFinishReq",
     ];
 
     /// Names of the schema's messages that carry a command id.
