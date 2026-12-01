@@ -812,7 +812,7 @@ impl RoguelikeTables {
         }
     }
 
-    /// Official `getRoguelikeDungeonCurseDataPair`: the curse pool and a store card's curse percent.
+    /// Official `getRoguelikeDungeonCurseDataPair`: the curse pool and a store pick's curse odds.
     pub fn curse_pool(&self, dungeon_id: u32) -> Option<(u32, u32)> {
         let row = self.dungeon_weight(dungeon_id)?;
         (row.shop_curse_prob <= 100).then_some((row.curse_pool_id, row.shop_curse_prob))
@@ -838,8 +838,7 @@ impl RoguelikeTables {
         of_depot.map(|row| (row.card_type, row.prob)).collect()
     }
 
-    /// Official `initRoguelikeCardData`'s depot: its plain cards, then the chosen runes' and the
-    /// team elements' cards, each only in a depot that has plain cards.
+    /// Official `initRoguelikeCardData`'s depot: rune and element cards join only plain ones.
     pub fn depot_cards(&self, depot_id: u32, runes: &[u32], element_mask: u32) -> CardDepot {
         let rows: Vec<(&RoguelikeCardPoolRow, &RoguelikeCardRow)> = self
             .card_pools
