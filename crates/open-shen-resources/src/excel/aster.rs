@@ -1,7 +1,5 @@
 //! The Aster tables: its mid phase's camp refreshes, each camp's groups, the preview and phases.
 
-use std::collections::BTreeMap;
-
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -109,15 +107,11 @@ impl AsterTables {
 
     /// Official `aster_mid_group_camp_map_`: a camp's group and its battle groups.
     pub fn camp_of_group(&self, group_id: u32) -> Option<u32> {
-        let mut by_group = BTreeMap::new();
-        for camp in self.mid_groups.iter() {
-            by_group.insert(camp.group_id, camp.id);
-            for &battle in &camp.battle_group_vec {
-                by_group.insert(battle, camp.id);
-            }
-        }
+        let mut camps = self.mid_groups.iter();
+        let camp = camps
+            .find(|camp| camp.group_id == group_id || camp.battle_group_vec.contains(&group_id));
 
-        by_group.get(&group_id).copied()
+        camp.map(|camp| camp.id)
     }
 
     /// Official `getAsterPhaseOpenDay`: the activity's stage of that chapter, 0 without one.
