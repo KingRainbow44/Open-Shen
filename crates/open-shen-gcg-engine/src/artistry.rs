@@ -192,7 +192,9 @@ impl Duel {
             self.auto_turn(catalog);
         }
 
-        self.recalculate(catalog);
+        if self.outcome.is_none() {
+            self.recalculate(catalog);
+        }
     }
 
     /// `current`'s next living character, left to right after its last actor, takes the turn.
@@ -808,5 +810,26 @@ mod tests {
             assert_eq!(sent.first(), Some(&8));
             assert!(sent.windows(2).all(|pair| pair[0] != pair[1]));
         }
+    }
+
+    #[test]
+    fn a_final_blow_on_a_sides_mastery_holder_sends_nothing_after_the_game_over() {
+        let catalog = CardCatalog::for_tests().build();
+        let (mut duel, _) = prepared(&catalog);
+        let b = duel.field(Controller::B).characters.clone();
+        set_hp(&mut duel, b[1], 0);
+        set_hp(&mut duel, b[2], 0);
+        duel.character_mut(b[0]).unwrap().hp = 1;
+        tokens_of(&mut duel, b[0]).insert(TokenKey::ABC_ELEMENT_MASTERY_ADD, 8);
+
+        let packs = battle(&catalog, &mut duel);
+
+        assert_eq!(masteries_sent(&packs, Controller::B), [8]);
+        let sent = msgs(&packs);
+        let over = sent
+            .iter()
+            .position(|msg| matches!(msg, Msg::GameOver { .. }))
+            .unwrap();
+        assert_eq!(over, sent.len() - 1);
     }
 }
