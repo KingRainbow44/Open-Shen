@@ -1791,12 +1791,22 @@ message VintageDetailBin { ..; map<uint32, VintageHuntingRecordBin> hunting_reco
 message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
 ```
 
-- Request: `start_hunting`'s checks, the player's own world, scene 3 (`FAIL` elsewhere), no
-  gallery of that id running in the scene, then a transfer to the row's `pointId` with reason
-  87; the stage waits on the player (official `transfer_context_`). On that transfer's
-  `TransferFinished`, a waiting stage is taken: in scene 3 with reason 87 the gallery starts for
-  the player and the stage's `questTriggerId` counts; with another reason the stage's gallery
-  stops with `OWNER_LEAVE_SCENE`, interrupted.
+- Request: `start_hunting`'s checks, the player's own world, scene 3, then official
+  `checkCanStartGallery` for `GALLERY_TYPE_VINTAGE_HUNTING`: the stage's gallery row exists, no
+  running gallery of the scene holds the player (world-play's `in_running_gallery`), and the
+  Irodori master seam's `check_can_start` (the world's owner alone, no quest trial, no quest team
+  lock, no scene team held). Every refusal answers `FAIL`: official collapses
+  `checkCanStartGallery`'s 160, 159 and 171 here. Then a transfer to the row's `pointId` with
+  reason 87; the stage waits on the player (official `transfer_context_`). On that transfer's
+  `TransferFinished`, a waiting stage is taken: in scene 3 with reason 87 `check_can_start` runs
+  again (official `initGallery`), and only when it passes does the gallery start for the player
+  and the stage's `questTriggerId` count; with another reason the stage's gallery stops with
+  `OWNER_LEAVE_SCENE`, interrupted.
+- Not built, as official 3.4 does neither: a stop when another player enters
+  (`VintageHuntingGallery` keeps `BaseGallery`'s empty `onPlayerEnter`, so the kind's
+  `on_player_enter` stays `None`), and unregistering the bundles of an owner already gone at the
+  settle (official `recycleGalleryResource` looks the owner up first and does nothing without
+  one; the next login's `tryUnregisterHuntingGroupBundle` clears them, as below).
 - The kind: the stage by the row whose `galleryId` is the gallery's (no row or a stage past 3
   refuses the start); stage 1 scores `add_timid_cnt`, `add_brutal_cnt` and `add_elite_cnt` times
   stage 1's `boarScoreList` (timid, brutal, elite) and counts them; stage 2 counts a
@@ -1852,8 +1862,11 @@ message VintageHuntingRecordBin { uint32 record_value = 1; bool is_finish = 2; }
   `the_lent_trial_is_the_listed_one_of_the_chosen_avatar`,
   `each_stage_settle_reaches_the_activity_in_its_notify_shape`,
   `the_console_line_reads_the_booth_entity_and_its_nodes`,
-  `a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not`. The request's scene checks, the
-  transfer and the start and stop on it need a loaded scene 3 and stay with the in-game check.
+  `a_jump_inside_the_hunting_scene_lends_the_trial_again_and_one_out_does_not`,
+  `a_hunting_start_outside_scene_3_or_the_owners_solo_world_or_with_a_team_held_fails`,
+  `a_hunting_start_by_a_guest_in_a_running_gallery_or_without_its_gallery_row_fails`,
+  `a_hunting_arrival_the_checks_refuse_starts_nothing_and_one_they_pass_starts_it`. The
+  transfer and the stop on another jump need a loaded scene 3 and stay with the in-game check.
 - In-game, unticked under FEA-340 with `blocked: client recovery`: nothing in the 7.2 client
   sends the request.
 
@@ -8731,3 +8744,13 @@ most need an operator calendar entry, set through admin:
   intent. Each test failed on `todo!()` first. Aster's rows lack the server column until the next
   pack seeds it from official 3.4, and Aster's content close gate at login is left to `aster.rs`.
   In-game check under FEA-369, not run.
+- [12-01-2026] Vintage hunting start checks on `fix/game-vintage-hunting-gallery-checks`
+  (FEA-340), read against official 3.4 `onVintageHuntingStartGalleryReq`, `onPostEnterSceneEvent`,
+  `checkCanStartGallery` and `VintageHuntingGallery`: the request and the arrival run
+  `checkCanStartGallery`'s vintage hunting branch ("Vintage hunting, the gallery and the request"
+  above). The other-player stop and a settle-time bundle unregister for an absent owner are not
+  built, as official has neither. The test failed on `todo!()` first. After review the request
+  also looks the gallery row up first (official `findGalleryExcelConfig`), and tests cover a
+  guest, a running gallery and a refused arrival; the row test failed before the lookup. Left as
+  is, older than this branch: `start_hunting` runs before the own-world check, so a guest without
+  the activity gets `ACTIVITY_CLOSE` before `FAIL`. In-game checks under FEA-340, not run.

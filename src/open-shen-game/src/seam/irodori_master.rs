@@ -108,8 +108,8 @@ fn start_gallery(
     Ok(())
 }
 
-/// Official `checkCanStartGallery`'s sword way branch: the world's owner alone, no team held.
-fn check_can_start(world: &World, player: Entity) -> Result<(), Retcode> {
+/// Official `checkCanStartGallery` for sword way and vintage hunting: owner alone, no team held.
+pub(super) fn check_can_start(world: &World, player: Entity) -> Result<(), Retcode> {
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let state = world.resource::<WorldState>();
     if uid != Some(state.owner) || state.mode != WorldMode::Single {
