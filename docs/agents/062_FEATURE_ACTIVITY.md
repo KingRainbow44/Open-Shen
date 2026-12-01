@@ -4691,7 +4691,7 @@ pub struct GachaTargetInfo { pub group_id: u32, pub need: u32, pub index: u32,
 // cond_exec.rs: CondAction gains
 OpenGachaStages(Vec<u32>),
 // gacha_activity.rs
-pub(crate) const KIND: ActivityKind; // on_start, on_login, on_daily_refresh, cond, detail
+pub(crate) const KIND: ActivityKind; // on_pre_start, on_daily_refresh, cond, detail
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]);
 /// Official `checkAndUpdate`; `quick_use` the player's slotted quick-use widget.
 pub fn update_target(world: &mut World, player: Entity, target_type: GachaTargetType,
@@ -4743,7 +4743,8 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
 - Stage change, official `itemStageChange(created)`: below 100 the sub percent goes and it fails;
   at 100 the next stage must have an entry (else it fails), be open (else 100 goes and it fails),
   and a stage needing a finish moves only when it is tech or a robot was just made (else 100 goes
-  and it fails). Moving reports `TRIGGER_GACHA_FINISH_STAGE_ID` (param 0 the stage left), takes
+  and it fails). After a robot the stage counts as full (official's group counts outlive the
+  robot's clear of the target counts). Moving reports `TRIGGER_GACHA_FINISH_STAGE_ID` (param 0 the stage left), takes
   the next stage at sub stage 0, sends `GachaActivityPercentNotify` at 0, rechecks the conds and
   sends the info.
 - `create_robot`, official `calcWeightAndProduct`: the stage row and base row, a stage needing a
@@ -4776,7 +4777,8 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   and the info. `next_stage` is the stage change with no robot made, answering the stage.
 - `cond`: `NEW_ACTIVITY_COND_GACHA_CAN_CREATE_ROBOT` (5080030) holds while the converted total
   is below `max_convert` and any robot is held.
-- `on_login` sends the sub percent while opening; `on_daily_refresh` sends the info.
+- `on_daily_refresh` sends the info. Official `onLogin`'s percent notify is not sent: a login
+  hook's sends are dropped, and the notify has no 7.2 command id.
 - `detail`: `GachaActivityDetailInfo` with the robot counts, every stage in id order with its
   target counts, the converted counts, the got robots, the finished robot count and the tech
   robot.
@@ -4795,6 +4797,7 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   `a_target_is_found_in_the_first_stage_group_holding_it`; feature-activity `gacha_activity.rs`
   `a_started_record_holds_every_robot_and_stage_at_stage_one`,
   `the_open_stage_exec_opens_its_stages_and_moves_a_finished_stage`,
+  `an_open_exec_stops_at_a_stage_without_an_entry`,
   `a_target_counts_only_with_the_widget_slotted_in_its_stage_and_sub_stage`,
   `a_finished_group_steps_the_sub_stage_and_counts_its_task_content`,
   `a_finished_tech_stage_moves_to_the_next_open_stage_and_reports_it`,
@@ -4804,9 +4807,11 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   `a_later_robot_clears_the_last_three_stages_counts`,
   `taking_rewards_converts_robots_to_furniture_up_to_the_limit`,
   `the_reset_clears_the_stages_from_it_to_the_current_one`,
+  `the_next_stage_request_needs_a_full_stage_and_an_open_next_one`,
   `the_can_create_robot_cond_needs_a_robot_and_room_to_convert`,
-  `the_detail_lists_robots_stages_and_conversions`; cond_exec `each_run_exec_reads_its_params`
-  and `a_bad_param_is_refused` (the new exec); player-watcher
+  `the_detail_lists_robots_stages_and_conversions`;
+  cond_exec `each_run_exec_reads_its_params` and `an_exec_the_base_cannot_run_or_read_is_refused`
+  (the new exec); player-watcher
   `the_gacha_kinds_are_leaves_the_gacha_activity_reports`.
 - In-game, unticked under FEA-346: the detail and the stage opens run today; the gathering
   carries `blocked: server data` until the next pack, and robot creation, reset and next stage
@@ -4845,7 +4850,7 @@ Callers in 3.4: the fungus fighter's finished camps (below), fungus cultivation,
 gacha kinds and vintage hunting. The first two are built, cultivation through its GM path only
 (official `cultivateByGm` counts the same task as `fungusCultivate`). The gear kind is built
 under "Gear", its picture reply on the base schema, and vintage hunting's activity half under
-"Vintage hunting, the activity half"; the gacha kind is not. Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
+"Vintage hunting, the activity half", and the gacha kind under "Gacha activity". Of the 7.2 uses, 13 are activity 2017's (the fungus fighter);
 the rest wait on their kinds. Each of the other three counts only from a client request that has
 no 7.2 command id, so none can be reached from the 7.2 client: gear from
 `GearActivityFinishPlayPictureReq` (official `onGearActivityFinishPlayPictureReq`, its
@@ -5701,7 +5706,8 @@ most need an operator calendar entry, set through admin:
     lacks its requests (009).
   - [x] The vintage hunting caller, as designed under "Vintage hunting, the activity half";
     tests first. Its request has no 7.2 message (009), and the gallery is not built.
-  - [ ] The gacha caller with its kind, once its request's 7.2 command id is recovered (009).
+  - [x] The gacha caller with its kind, as designed under "Gacha activity"; tests first. Its
+    requests have no 7.2 message (009).
 - [x] The `MISTTRIAL` kind, its entry request, lending and gallery settle, as designed under
   "Mist trial kind and entry"; the reply's 7.2 id from the client (009); tests first.
   - [x] The best hit avatar, `try_times` and `FinishMistTrialDungeonEvent`, as designed under
@@ -7150,3 +7156,10 @@ most need an operator calendar entry, set through admin:
   `FleurFairDetailBin` (lock blessed) and `obtainCoinLimit` read by 017. Test
   `a_won_dungeon_adds_its_tokens_up_to_the_latest_sections_limit` seen failing on `todo!()`
   first. WLD-349's in-game checks reworded to the tokens, not run.
+- [11-30-2026] (20:53:26) FEA-346 on `feat/feature-activity-gacha-robots`: the gacha activity
+  kind (2703) is built as designed under "Gacha activity", with an `on_pre_start` hook on
+  `ActivityKind` (official `onPreStart` runs before the new record's conds) and
+  `GachaActivityDetailBin` in the save (lock blessed). Every test listed there was seen failing
+  on `todo!()` first. Not built: the trifle event (no 7.2 event carries its item), the friend
+  gift, the GM commands and the `robot_guar_rate` branch (0 in 3.4). The target table is 079
+  "Gacha activity targets"; the in-game checks are recorded unticked under FEA-346, not run.

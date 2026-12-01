@@ -5276,6 +5276,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (ids, groups and scales; weights and traits stay a guess). Official
   3.4's table covers activity 5080 in full and is the source.
 - **Recorded:** `[11-30-2026]` plan 062, `feat/feature-activity-gacha-robots` (FEA-346).
-- [11-30-2026] The next pack carries official 3.4's 78 target rows as
+- [11-30-2026] The next pack carries official 3.4's 77 target rows as
   `Server/ActivityGachaTarget.json` (`targetId`, `id`, `type`, `groupIdList`, `robotType`,
   `robotNum`, `weight`, `scale`); 7.2's activity 5080 uses the same stage and group ids.
