@@ -9129,6 +9129,29 @@ fn havoc_extinction_turns_two_dice_cryo_and_discards_two_free_cards_for_subtlety
 }
 
 #[test]
+fn havoc_extinction_leaves_omni_dice_alone() {
+    let catalog = pack!();
+    let mut duel = table(catalog, SKIRK, FOES);
+    seven_phase(&mut duel, catalog);
+    let mut faces = vec![DieFace::Omni; 3];
+    faces.push(DieFace::Of(Element::Pyro));
+    duel.fields[0].dice = Dice::new(faces);
+
+    let cost = skill_cost(&mut duel, catalog, A, SkillTag::Burst);
+
+    let omni = duel.fields[0]
+        .dice
+        .faces()
+        .iter()
+        .filter(|face| **face == DieFace::Omni)
+        .count();
+    assert_eq!(cost, 1);
+    assert_eq!(omni + dice_of(&duel, A, Element::Cryo), 3);
+    assert_eq!(dice_of(&duel, A, Element::Pyro), 0);
+    assert!(omni >= 2);
+}
+
+#[test]
 fn void_rift_discards_a_card_costing_three_for_two_subtlety() {
     let catalog = pack!();
     let mut duel = table(catalog, SKIRK, FOES);
@@ -9362,6 +9385,20 @@ fn the_domain_grows_one_for_three_costs_apart_and_two_for_a_pair() {
 }
 
 #[test]
+fn the_domain_leaves_a_deck_top_discard_alone() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    let narwhal = character(&duel, A, 0);
+
+    for _ in 0..3 {
+        effect(&mut duel, catalog, A, r#"{"type": "DiscardDeckTop"}"#);
+    }
+
+    assert_eq!(domain_pending(&duel), 0);
+    assert_eq!(token(&duel, narwhal, TokenKey(21)), 0);
+}
+
+#[test]
 fn a_tuned_card_is_devoured_too() {
     let catalog = pack!();
     let mut duel = table(catalog, NARWHAL, FOES);
@@ -9427,6 +9464,30 @@ fn ravaging_devourer_summons_a_dark_shadow_from_the_costliest_devoured_cards() {
     assert_eq!((power, usages, pierced), (3, 2, 1));
     assert_eq!(taken, 1);
     assert!(in_play(&duel, A, DARK_SHADOW).is_empty());
+}
+
+#[test]
+fn a_second_ravaging_devourer_refreshes_dark_shadow_from_the_devoured_cards() {
+    let catalog = pack!();
+    let mut duel = table(catalog, NARWHAL, FOES);
+    devour(&mut duel, catalog, &[FILLER, COSTING[2], FILLER]);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let shadow = in_play(&duel, A, DARK_SHADOW)[0];
+    let tokens = &mut duel.cards.get_mut(&shadow).unwrap().tokens;
+    tokens.insert(COUNTER, 1);
+    tokens.insert(TokenKey::LIFE, 1);
+    b_passes(&mut duel, catalog);
+
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+
+    assert_eq!(in_play(&duel, A, DARK_SHADOW), [shadow]);
+    assert_eq!(
+        (
+            token(&duel, shadow, COUNTER),
+            token(&duel, shadow, TokenKey::LIFE)
+        ),
+        (3, 2)
+    );
 }
 
 #[test]
@@ -9539,6 +9600,37 @@ fn lunar_domain_raises_lunar_charged_by_two_with_three_more_shocks_and_thundercl
 }
 
 #[test]
+fn a_thundercloud_set_to_three_keeps_it_once_the_domain_is_gone_and_others_deal_two() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    let cloud =
+        r#"{"type": "CreateCard", "card": 205, "place": {"type": "Summon", "side": "Own"}}"#;
+    let end_phase = r#"{"type": "TriggerEndPhase", "target": "Summons"}"#;
+    let foe = character(&duel, B, 0);
+    duel.character_mut(foe).unwrap().aura.clear();
+    effect(&mut duel, catalog, A, cloud);
+    let before = hp(&duel, B, 0);
+    effect(&mut duel, catalog, A, end_phase);
+    let plain = before - hp(&duel, B, 0);
+
+    lunar_hit(&mut duel, catalog, "Electro");
+    effect(
+        &mut duel,
+        catalog,
+        A,
+        r#"{"type": "DestroyCard", "target": "CombatStatuses", "card": 112171}"#,
+    );
+    duel.character_mut(foe).unwrap().aura.clear();
+    let before = hp(&duel, B, 0);
+    effect(&mut duel, catalog, A, end_phase);
+
+    assert_eq!(plain, 2);
+    assert!(in_play(&duel, A, LUNAR_DOMAIN).is_empty());
+    assert_eq!(before - hp(&duel, B, 0), 3);
+}
+
+#[test]
 fn lunar_domain_makes_lunar_bloom_reduce_three_cards_and_lunar_crystallize_make_three_harmonies() {
     let catalog = pack!();
     let mut duel = table(catalog, COLUMBINA, FOES);
@@ -9553,6 +9645,20 @@ fn lunar_domain_makes_lunar_bloom_reduce_three_cards_and_lunar_crystallize_make_
     assert_eq!(bloomed - reduced, 3);
     assert_eq!(hand_cards(&duel, A, MOONDRIFT_HARMONY), 3);
     assert_eq!(token(&duel, domain, TokenKey::LIFE), 1);
+}
+
+#[test]
+fn lunar_domains_three_cost_reductions_are_separate_picks_that_may_repeat() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    duel.fields[0].hand.clear();
+    let card = hand(&mut duel, A, FILLER);
+
+    lunar_hit(&mut duel, catalog, "Dendro");
+
+    let reductions = duel.cards[&card].marks.get(&CardMark::CostReduction);
+    assert_eq!(reductions, Some(&3));
 }
 
 #[test]
@@ -9587,6 +9693,27 @@ fn moondrift_harmony_summons_moondrift_and_its_third_effect_deals_three_geo() {
     assert_eq!(first, (1, 2));
     assert_eq!(before - hp(&duel, B, 0), 3);
     assert_eq!(token(&duel, moondrift, COUNTER), 1);
+}
+
+#[test]
+fn a_second_moondrift_harmony_resummons_moondrift_then_adds_an_effect() {
+    let catalog = pack!();
+    let mut duel = table(catalog, COLUMBINA, FOES);
+    play_new(&mut duel, catalog, A, MOONDRIFT_HARMONY, &[]);
+    let moondrift = in_play(&duel, A, MOONDRIFT)[0];
+    next_round(&mut duel, catalog);
+    let worn = token(&duel, moondrift, TokenKey::LIFE);
+
+    play_new(&mut duel, catalog, A, MOONDRIFT_HARMONY, &[]);
+
+    assert_eq!(worn, 1);
+    assert_eq!(
+        (
+            token(&duel, moondrift, COUNTER),
+            token(&duel, moondrift, TokenKey::LIFE)
+        ),
+        (2, 2)
+    );
 }
 
 #[test]
