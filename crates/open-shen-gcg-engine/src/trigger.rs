@@ -2574,6 +2574,44 @@ mod tests {
     }
 
     #[test]
+    fn a_discover_picked_as_a_turn_opens_leaves_before_action_heard_once() {
+        let event = TestCatalog::EVENT.0;
+        let offer = format!(
+            r#""triggers": [{{"point": "BeforeAction", "then": [
+                {{"type": "Discover", "cards": [{event}, {}], "offer": 2,
+                    "place": {{"type": "Hand"}}}},
+                {{"type": "DestroyCard", "target": "This"}}]}}]"#,
+            event + 1
+        );
+        let catalog = with_card(CardCatalog::for_tests(), CARD, GcgCardType::OnStage, &offer);
+        let catalog = with_card(
+            catalog,
+            OTHER,
+            GcgCardType::OnStage,
+            &counting("BeforeAction"),
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let listener = create(&mut duel, &catalog, Controller::B, OTHER, COMBAT);
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+        let Awaiting::Discover { offered, .. } = duel.awaiting().clone() else {
+            panic!("no Discover offered as B's turn opened");
+        };
+
+        let pick = Operation::Discover { card: offered[0] };
+        duel.apply(&catalog, Controller::B, pick, T0).unwrap();
+
+        assert_eq!(count(&duel, listener), 1);
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+    }
+
+    #[test]
     fn card_leave_play_is_heard_by_the_owners_cards_and_either_side_ones_hear_both() {
         let summon_id = 900_003;
         let either = r#""triggers": [{"point": "CardLeavePlay", "either_side": true,

@@ -266,6 +266,8 @@ pub struct Duel {
     pub(crate) chosen_statuses: Vec<(ScriptCtx, Created)>,
     /// Picks waiting for their owner, the first offered on the next turn opening.
     pub(crate) discovers: Vec<PendingDiscover>,
+    /// This turn opening's `BeforeAction` fired; a defeat or Discover it caused won't refire it.
+    pub(crate) before_action_heard: bool,
     /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
     /// The game's `isIgnoreDicePhase`.
@@ -341,6 +343,7 @@ impl Duel {
             attack_dice: None,
             chosen_statuses: Vec::new(),
             discovers: Vec::new(),
+            before_action_heard: false,
             attaches: None,
             skip_reroll: setup.mode.skip_reroll,
             mode_cards: Vec::new(),
