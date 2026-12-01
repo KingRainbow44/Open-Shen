@@ -1674,30 +1674,30 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `QUEST_COND_PACK_HAVE_ITEM` | 24 | 0 | any item gain | `ItemsObtained`, narrowed by the item | matches |
   | `QUEST_COND_PLAYER_ENTER_REGION` | 33 | 0 | the avatar's movement in `CombatInvocationsNotify` into a group region | world-group's region enter, `QuestTrigger::EnterRegion` | matches `PlayerEnterLeaveRegionEvent` with `isQuestGroupRegionConfigID` |
   | `QUEST_COND_QUEST_VAR_EQUAL` | 87 | 0 | `QuestUpdateQuestVarReq` (the 7.2 client's quest Lua) | `vars::on_update_quest_var`, `quest_var_changed` | matches `onQuestUpdateQuestVarReq` |
-  | `ABYSS_WAR_LEVEL_STATE_EQUAL` | 0 | 12 | - | no handler | not built: no Abyss war state |
-  | `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` | 0 | 12 | - | no handler | not built: no Abyss war state |
-  | `ACHIEVEMENT_STATE_EQUAL` | 0 | 1 | - | no handler | not built: one use, no sibling |
+  | `ABYSS_WAR_LEVEL_STATE_EQUAL` | 0 | 12 | none (the quest's Abyss war execs) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; `UNBUILT_ABYSS_WAR_CLEAR` keeps 5011 to 5013 refused at accept | assumed: `[level, state]`, an unset level reading 0; state 3 waits on the Abyss war play, as no exec writes it |
+  | `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` | 0 | 12 | none (the quest's Abyss war execs) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; `UNBUILT_ABYSS_WAR_CLEAR` keeps 5011 to 5013 refused at accept | assumed: `[region, state]`, an unset region reading 0; state 3 waits on the Abyss war play, as its level sibling |
+  | `ACHIEVEMENT_STATE_EQUAL` | 0 | 1 | none of its own: the achievement finishing, `TakeAchievementRewardReq` | feature-achievement's `AchievementMoved`, `QuestTrigger::AchievementStatus`, refreshed at start and login | assumed: `[achievement, status]` against the wire `Achievement.Status` code, an achievement with no entry reading `UNFINISHED` (1) |
   | `ACTIVITY_END` | 0 | 2 | none (a schedule ending) | `content/activity.rs`, refresh and `ActivityEnded` | recovered, from the 3.4 cond |
   | `ACTIVITY_TRIGGER_UPDATE` | 26 | 36 | the activity play the client reports | feature-activity's key count, `QuestTrigger::ActivityTriggerUpdate` | matches (activity, key) |
   | `ANY_MANUAL_TRANSPORT` | 1 | 21 | `SceneTransToPointReq` | seam `scene.rs`, `ManualTransport` | matches |
-  | `AVATAR_CAPTURE_ANIMAL` | 0 | 3 | - | no handler | not built: no system or sibling |
+  | `AVATAR_CAPTURE_ANIMAL` | 0 | 3 | - | `content/items.rs` on `QuestTrigger::AvatarCaptureAnimal`, which nothing raises; `UNBUILT_AVATAR_CATCH` keeps 76189 to 76191 refused at accept | assumed: `param_str` the avatar, then the animal it catches, adding 1 |
   | `AVATAR_RENAME_COMPLETE` | 1 | 0 | `QuestRenameAvatarReq` | `rename::on_rename_avatar` | matches (`params[0]` the rename id) |
   | `BARGAIN_SUCC` | 6 | 4 | `BargainOfferPriceReq` | `bargain::on_offer_price` | matches (`params[0]` the bargain, set 1) |
-  | `CALL_PLAYER_TRAIN_IN_RANGE` | 0 | 2 | - | no handler | not built: no system or sibling |
+  | `CALL_PLAYER_TRAIN_IN_RANGE` | 0 | 2 | - | `content/scene.rs` on `QuestTrigger::PlayerTrainCalled`, which nothing raises (the 7.2 train is not built); `UNBUILT_PLAYER_TRAIN` keeps 7013 and 7016 refused at accept | assumed: `LEAVE_SCENE_RANGE`'s range, adding 1 on a call made inside it |
   | `CAPTURE_USE_MATERIAL_LIST` | 1 | 0 | `WidgetCaptureAnimalReq` | seam `widget/capture.rs`, `CaptureSucc` | matches (any listed param) |
   | `CITY_LEVEL_UP` | 1 | 0 | `LevelupCityReq` | feature-exploration's `CityLevelChanged`, `CityLevelUp` | matches (city, the level crossed) |
   | `CLEAR_GROUP_MONSTER` | 18 | 17 | the kills (combat invocations) that empty the group | world-group's `GroupMonstersCleared`, to the owner | matches `onClearGroupMonster` |
   | `DESTROY_GADGET` | 0 | 3 | the gadget's death (a hit, `EvtDestroyGadgetNotify`) | world-gadget's `GadgetDied`, to the owner | matches (gadget id) |
   | `ENTER_DUNGEON` | 74 | 162 | `PlayerEnterDungeonReq`, then the scene enter | seam `entered_scene` in a dungeon scene | matches on `params[0]`; the 7.2 `params[1]` and `param_str` are unread, as official reads one param |
-  | `ENTER_FEATURE_TAG_VEHICLE` | 0 | 2 | - | no handler | not built: no vehicle gadget names tags 30011 to 30015 |
+  | `ENTER_FEATURE_TAG_VEHICLE` | 0 | 2 | `VehicleInteractReq` (enter) | world-gadget's `VehicleEntered`, `QuestTrigger::EnterVehicle`, refreshed while one is ridden | recovered, from the 7.2 data (main 75083): `params[0]` a tag the vehicle's `VehicleExcelConfigData` tag group holds |
   | `ENTER_MY_HOME_WORLD` | 0 | 2 | the realm enter from the teapot | seam `entered_scene`, `Entered::MyHomeWorld` | matches (the `param_str` scene list) |
   | `ENTER_MY_WORLD` | 34 | 37 | the scene enter (`EnterSceneDoneReq`) into the own big world | `Entered::MyWorld` | matches (any param) |
   | `ENTER_MY_WORLD_SCENE` | 6 | 10 | the same | `Entered::MyWorld` and the scene | matches |
-  | `ENTER_ROGUE_DUNGEON` | 3 | 0 | - | no handler | not built: the roguelike activity that raises `PostEnterRogueDungeonEvent` is not built (QST-260) |
+  | `ENTER_ROGUE_DUNGEON` | 3 | 0 | `RoguelikeSelectAvatarAndEnterDungeonReq` (9347), its 7.2 fields client recovery | seam `roguelike.rs`, `QuestTrigger::EnterRogueDungeon` on each entry of a run's level (QST-260) | matches `PostEnterRogueDungeonEvent` (`params[0]` the stage, adding 1) |
   | `ENTER_ROOM` | 31 | 33 | the scene enter into the own room | `Entered::MyRoom` and the scene | matches |
   | `ENTER_VEHICLE` | 4 | 2 | `VehicleInteractReq` (enter) | world-gadget's `VehicleEntered` | matches (0 any) |
-  | `EVENTS_ITEM_STATUS` | 0 | 2 | - | no handler | not built: no system or sibling |
-  | `EXHIBITION_ACCUMULATE_GT_EQ` | 0 | 4 | - | no handler | not built: no system or sibling |
+  | `EVENTS_ITEM_STATUS` | 0 | 2 | none (exec `UNLOCK_EVENTS_ITEM`, from a quest or a talk) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login | assumed: `[event, status]` and a `,` entry list, holding once every listed entry is unlocked (1) or none is (0) |
+  | `EXHIBITION_ACCUMULATE_GT_EQ` | 0 | 4 | none (the activity play's exhibition write) | feature-activity's `ExhibitionAccumulated`, `QuestTrigger::ExhibitionAccumulated`, refreshed at start and login; the gate refuses 74025 while its exhibitions have no row (`NoExhibitionData`) | assumed: `params[0]` an exhibition, the progress set to its accumulable value against `count` |
   | `FAIL_DUNGEON` | 0 | 3 | the settle (a quit, a team wipe, the time out) | world-dungeon's `DungeonSettled` | matches `playerSettle` |
   | `FINISH_ANY_FOOD_COOK` | 0 | 7 | `PlayerCookReq` naming a pot (7.2 fields 2 and 13) | feature-craft's `FoodCooked`, one per dish | assumed: 3.4 has no quest pot, the per-dish reading is ours |
   | `FINISH_DUNGEON` | 13 | 7 | the success settle | `DungeonSettled` | matches |
@@ -1705,7 +1705,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `FISHING_SUCC` | 2 | 1 | `FishBattleEndReq` | seam `fishing.rs`, `FishingSucc` | matches (param 0 filters furniture fish) |
   | `GADGET_STATE_CHANGE` | 272 | 393 | none of its own: the hit, interact or worktop pick the group answers | world-gadget's `GadgetStateChanged`, to the owner | matches (group, config, state; 7.2 keeps the state in `param_str`) |
   | `GAME_TIME_TICK` | 323 | 331 | the clock; `ChangeGameTimeReq` when the player sets it | world-scene's `GameHourPassed`, `GameTimeChanged` | matches `isGameTimeTickParamMatch` |
-  | `GCG_GUIDE_PROGRESS` | 0 | 4 | - | no handler | not built: no system or sibling |
+  | `GCG_GUIDE_PROGRESS` | 0 | 4 | the card game settle | feature-gcg's `GcgLevelSettle`, a win only | assumed: `[group, 0]`, set to the won level's place in its `GCGGameGroupExcelConfigData` group, from 1 |
   | `GCG_LEVEL_WIN` | 10 | 7 | the card game settle | feature-gcg's `GcgLevelSettle` | matches (level, 1 win or 2 loss) |
   | `INTERACT_GADGET` | 141 | 22 | `GadgetInteractReq` on a quest gadget | world-gadget's `GadgetInteracted`, `QuestGadget` only | matches `QuestGadgetComp::interact` |
   | `IRODORI_FINISH_FLOWER_COMBINATION` | 4 | 0 | the flower edit request, with no 7.2 id | only the GM finish raises `QuestTrigger::Irodori` | handler matches; the client path is client recovery |
@@ -1713,7 +1713,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | 0 | `IrodoriScanEntityReq`, with no 7.2 id | nothing raises it | handler matches; the client path is client recovery |
   | `ITEM_NUM_EQUAL` | 0 | 11 | any item change | `ContentEvent::Item` | recovered, from `ITEM_LESS_THAN` |
   | `ITEM_NUM_GREATER` | 0 | 2 | any item change | `ContentEvent::Item` | recovered |
-  | `LEAVE_FEATURE_TAG_VEHICLE` | 0 | 1 | - | no handler | not built: as its enter sibling |
+  | `LEAVE_FEATURE_TAG_VEHICLE` | 0 | 1 | `VehicleInteractReq` (exit) | world-gadget's exit hook, `QuestTrigger::LeaveVehicle`, no refresh | recovered, as its enter sibling |
   | `LEAVE_SCENE` | 24 | 62 | the scene enter elsewhere | seam `entered_scene` | matches `onPostEnterSceneEvent` (`params[0]` not the new scene, set 1) |
   | `LEAVE_SCENE_RANGE` | 9 | 61 | the avatar's movement out of the range | world-scene's `LeftQuestSceneRange` | matches (scene, radius; 7.2 keeps the centre in `param_str`) |
   | `LEAVE_VEHICLE` | 0 | 2 | `VehicleInteractReq` (exit) | world-gadget's exit hook, `LeaveVehicle` | recovered |
@@ -1723,21 +1723,21 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `OBTAIN_ITEM` | 271 | 57 | any item change (a pick-up, a giving, a reward) | `ContentEvent::Item` | matches (the held count set) |
   | `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | 0 | any item change | `ContentEvent::Item` | matches (a 3.4 material type code, by the amount) |
   | `OBTAIN_VARIOUS_ITEM` | 1 | 1 | any item change | `ContentEvent::Item` | matches (the `param_str` list, by the amount) |
-  | `PARENT_QUEST_STATE_EQUAL` | 0 | 16 | - | no handler | not built: a never accepted parent may or may not read as state 0 |
+  | `PARENT_QUEST_STATE_EQUAL` | 0 | 16 | none (a main finishing, failing or being canceled) | `content/quest.rs` on `ContentEvent::ParentQuestState`, refreshed at start and login from the main's record | recovered, from `QUEST_STATE_EQUAL`: `[main, state]` on the `ParentQuestState` code, a main with no record reading 0 |
   | `PRESENT_AT_SPECIFIC_SCENE` | 13 | 269 | the scene enter | seam `entered_scene` and the start refresh | recovered, from `LEAVE_SCENE` |
-  | `QUEST_CHECK_EQUAL` | 0 | 5 | - | no handler | not built: no system or sibling |
+  | `QUEST_CHECK_EQUAL` | 0 | 5 | none: no base or 7.2 request records a check result | `content/records.rs`, refresh only; `UNBUILT_QUEST_CHECK` keeps 19182 refused at accept | assumed: `[check, result]`, a check with no result reading 0, as a quest with no record reads state 0 |
   | `QUEST_VAR_EQUAL` | 38 | 55 | `QuestUpdateQuestVarReq` | `vars::on_update_quest_var`, `ContentEvent::QuestVar` | matches |
   | `QUEST_VAR_GREATER` | 3 | 1 | `QuestUpdateQuestVarReq` | the same | matches |
-  | `SCENERY_STATE_EQUAL` | 0 | 4 | - | no handler | not built: no scenery state (079) |
+  | `SCENERY_STATE_EQUAL` | 0 | 4 | none (exec `ACTIVATE_SCENERY`) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; the gate refuses a main with a step failing on `RUNNING` (71139) | assumed: `[primary, 0]` and the 7.2 client's `QuestSceneryState` code in `param_str`, a primary never activated reading `NONE`; what moves a scenery on from `RUNNING` is server data (079) |
   | `SCENE_LEVEL_TAG_EQ` | 14 | 1 | none (exec `CHANGE_LEVEL_TAG` or group Lua) | world-scene's `LevelTagChanged` | matches |
-  | `SHOP_SELL_OUT` | 0 | 5 | - | no handler | not built: no system or sibling |
+  | `SHOP_SELL_OUT` | 0 | 5 | `BuyGoodsReq` leaving every goods of the shop type at its limit | feature-shop's `ShopSoldOut`, `QuestTrigger::ShopSoldOut`, refreshed at start and login | assumed: `[shop type, 1]`, a `ShopGoodsExcelConfigData` shop type sold out |
   | `SKILL` | 0 | 3 | `EvtDoSkillSuccNotify`, an ability's skill start | seam `skill_succeeded`, `avatar_skill_started` | matches (never the normal attack) |
-  | `SPECIFIC_WIDGET_ATTACHED` | 0 | 1 | - | no handler | not built: no system or sibling |
+  | `SPECIFIC_WIDGET_ATTACHED` | 0 | 1 | `SetWidgetSlotReq` (an attach) | `content/items.rs` on `QuestTrigger::WidgetSlotsChanged`, refreshed at start and login; `UNBUILT_WIDGET_ATTACH` keeps 7011 refused at accept, as no widget config holds 220133 | assumed: `params[0]` a widget material sitting in a quick-use or attach-avatar slot |
   | `TEAM_DEAD` | 0 | 1 | `AvatarDieAnimationEndReq` on the last avatar | seam `revive.rs` `all_dead` | matches (outside a dungeon) |
-  | `TIME_VAR_PASS_REFRESH_POLICY` | 0 | 9 | - | no handler | not built: its policy ids are in no 7.2 refresh table |
+  | `TIME_VAR_PASS_REFRESH_POLICY` | 0 | 9 | none (the time var check) | `time_var.rs`, on the time var check timer | recovered `[main, key]` and a `RefreshPolicyExcelConfigData` id in `param_str`; assumed for 990210, 200004 and 200005, in no policy table, each read as one daily reset (079) |
   | `TRIGGER_FIRE` | 75 | 54 | none of its own: the group trigger the client set off | world-group's `GroupTriggerFired`, to the avatar's player | matches (the `TriggerExcelConfigData` id, `findSceneTriggerId`) |
   | `UNLOCKED_RECIPE` | 1 | 0 | `UseItemReq` on a recipe item | feature-craft's `RecipeUnlocked` | matches (the `param_str` list) |
-  | `UNLOCK_ANY_TRANS_POINT` | 0 | 4 | - | no handler | not built: a count the 7.2 export dropped decides it |
+  | `UNLOCK_ANY_TRANS_POINT` | 0 | 4 | `UnlockTransPointReq` | player-core's `unlock_point`, `ContentEvent::PointUnlocked`, refreshed at start and login | assumed: `[scene, 0]` and a `param_str` point list, set to how many listed points are unlocked; the count the 7.2 export dropped is unknown, so one point finishes it |
   | `UNLOCK_TRANS_POINT` | 28 | 23 | `UnlockTransPointReq` | player-core's `unlock_point`, `ContentEvent::PointUnlocked` | matches (scene, point) |
   | `USE_ITEM` | 3 | 2 | `UseItemReq` | player-core's `ItemUsed` | matches (`params[0]` the item, by the count) |
 
@@ -1887,3 +1887,11 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   official schedule no longer runs, so they cannot be recorded), 86 mains with a derived finding
   (12 of them on rows official holds as they are), 7 with only an accept cycle, 805 with hints
   only, and the combs B7 and B8 leave open. B8 stays built on the assumed answer to q253.
+- [12-01-2026] (12:40:42) The 11-28 touchpoint table's "not built" rows brought up to main: the
+  17 post-3.4 kinds left beside `FINISH_ANY_FOOD_COOK` have QST-59's handlers now, and
+  `ENTER_ROGUE_DUNGEON` is raised on each roguelike level entry (QST-260). Each row names its
+  producer and says whether its reading is official 3.4, recovered or assumed. Seven keep their
+  mains refused at accept until the producer exists: both Abyss war kinds,
+  `AVATAR_CAPTURE_ANIMAL`, `CALL_PLAYER_TRAIN_IN_RANGE`, `QUEST_CHECK_EQUAL`,
+  `SPECIFIC_WIDGET_ATTACHED`, and `SCENERY_STATE_EQUAL` for a step failing on `RUNNING`. The
+  three Irodori rows stay as they were. Docs only.
