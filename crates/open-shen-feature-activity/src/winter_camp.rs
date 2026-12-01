@@ -1,17 +1,22 @@
-//! Official `WinterCampActivity`: its explore, battle and race stages, snow drifts and detail.
+//! Official `WinterCampActivity`: its stages, snow drifts, snowmen and detail.
+
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::table::Cx;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
-    ActionReasonType, WinterCampActivityDetailInfo, WinterCampRaceStageInfo, WinterCampStageInfo,
+    ActionReasonType, ItemParam, WinterCampActivityDetailInfo, WinterCampRaceStageInfo,
+    WinterCampStageInfo,
 };
 use open_shen_resources::{
-    NewActivityActionType, NewActivityType, WinterCampBattleRow, WinterCampExploreRow,
-    WinterCampTables,
+    NewActivityActionType, NewActivityType, WatcherTriggerType, WinterCampBattleRow,
+    WinterCampExploreRow, WinterCampTables,
 };
-use open_shen_types::{DropId, GroupId, ItemLimitType};
+use open_shen_types::{DropId, GadgetId, GroupId, ItemId, ItemLimitType, Retcode};
 use tracing::{debug, warn};
 
 use crate::dungeon_context::opening_of_type;
@@ -21,6 +26,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{
     WinterCampBattleBin, WinterCampDetailBin, WinterCampExploreBin, WinterCampRaceBin,
+    WinterCampSnowmanBin,
 };
 use crate::record::{read_detail, write_detail};
 use crate::vintage::day_index;
@@ -198,6 +204,108 @@ pub fn race_settled(
     race.max_score = score;
     write_detail(world, player, activity, &detail);
     true
+}
+
+/// Official `isValidGroupId`: the schedule's snowman row lists the snowman gadget's group.
+pub fn check_snowman_group(
+    world: &World,
+    player: Entity,
+    group_id: GroupId,
+) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::WinterCamp);
+    let (_, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let data = &world.resource::<GameData>().0;
+    let row = data.activity().winter_camp.snowmen.get(schedule.0);
+    let listed = row.is_some_and(|row| row.group_id_list.contains(&group_id));
+
+    listed
+        .then_some(())
+        .ok_or(Retcode::WINTER_CAMP_GADGET_INVALID)
+}
+
+/// Official `onEditSnowmanCombinationReq` past its scene, entity, group and tree checks.
+pub fn edit_snowman(
+    world: &mut World,
+    player: Entity,
+    gadget_id: GadgetId,
+    used_items: &BTreeMap<ItemId, u32>,
+) -> Result<(), Retcode> {
+    let activity = opening_winter_camp(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let mut detail =
+        read_detail::<WinterCampDetailBin>(world, player, activity).unwrap_or_default();
+    check_used_item_limit(world, player, &detail, gadget_id, used_items)?;
+
+    let used_items = used_items
+        .iter()
+        .map(|(item, count)| (item.0, *count))
+        .collect();
+    let snowman = WinterCampSnowmanBin {
+        used_items,
+        ..WinterCampSnowmanBin::default()
+    };
+    detail.snowmen.insert(gadget_id.0, snowman);
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    let kind = WatcherTriggerType::WinterCampSnowmanCompleiet;
+    watcher::report_with(world, player, kind, &detail, snowman_step);
+    Ok(())
+}
+
+pub(crate) fn install_refresh(world: &mut World) {
+    let kind = WatcherTriggerType::WinterCampSnowmanCompleiet;
+    watcher::set_leaf_refresh(world, kind, snowmen_now);
+}
+
+/// Official `checkUsedItemNumLimit`: every snowman's parts held at once, this one's as edited.
+fn check_used_item_limit(
+    world: &World,
+    player: Entity,
+    detail: &WinterCampDetailBin,
+    gadget_id: GadgetId,
+    used_items: &BTreeMap<ItemId, u32>,
+) -> Result<(), Retcode> {
+    let mut needed = used_items.clone();
+    let others = detail
+        .snowmen
+        .iter()
+        .filter(|&(&other, _)| other != gadget_id.0);
+    for (_, snowman) in others {
+        for (&item, &count) in &snowman.used_items {
+            let total = needed.entry(ItemId(item)).or_default();
+            *total = total.saturating_add(count);
+        }
+    }
+
+    let held = |(&item, &count): (&ItemId, &u32)| item::count(world, player, item) >= count;
+    if !needed.iter().all(held) {
+        return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
+    }
+    Ok(())
+}
+
+/// Official `WinterCampSnowmanCompleteWatcher`: the snowmen of at least p0 parts, never lowered.
+fn snowman_step(config: &WatcherConfig, detail: &WinterCampDetailBin) -> Option<Step> {
+    let node_num = config.param(0).unwrap_or(0);
+    let size = |snowman: &&WinterCampSnowmanBin| {
+        let counts = snowman.used_items.values();
+        counts.fold(0u32, |total, &count| total.saturating_add(count))
+    };
+    let complete = detail
+        .snowmen
+        .values()
+        .filter(|snowman| size(snowman) >= node_num)
+        .count();
+
+    Some(Step::Max(u32::try_from(complete).unwrap_or(u32::MAX)))
+}
+
+/// Official `refreshProgressImpl`, over the opening winter camp's snowmen.
+fn snowmen_now(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let activity = opening_winter_camp(cx.world, cx.player)?;
+    let detail = read_detail::<WinterCampDetailBin>(cx.world, cx.player, activity)?;
+
+    snowman_step(config, &detail)
 }
 
 /// The `roll`th drop id of the group not yet given, ascending; none past their end.
@@ -496,7 +604,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     Some(Detail::WinterCampInfo(info))
 }
 
-/// Official `toClient`; no snowman has used an item, as no snowman edit is built.
+/// Official `toClient`; the taken rewards and wishes stay empty, as neither is built.
 fn detail_info(
     tables: &WinterCampTables,
     saved: &WinterCampDetailBin,
@@ -531,14 +639,33 @@ fn detail_info(
         explore_info: Some(explore_info),
         battle_info: Some(battle_info),
         race_info_list: saved.races.iter().map(race_info).collect(),
+        used_item_list: used_items(saved),
         ..WinterCampActivityDetailInfo::default()
     }
+}
+
+/// Every snowman's parts summed by item, ascending.
+fn used_items(saved: &WinterCampDetailBin) -> Vec<ItemParam> {
+    let mut summed: BTreeMap<u32, u32> = BTreeMap::new();
+    for snowman in saved.snowmen.values() {
+        for (&item_id, &count) in &snowman.used_items {
+            let total = summed.entry(item_id).or_default();
+            *total = total.saturating_add(count);
+        }
+    }
+
+    let param = |(item_id, count)| ItemParam {
+        item_id,
+        count,
+        ..ItemParam::default()
+    };
+    summed.into_iter().map(param).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{ItemCount, UnixMillis};
 
     use super::*;
     use crate::testing::*;
@@ -739,6 +866,116 @@ mod tests {
             .collect();
         assert_eq!(races, [(1, 300)]);
         assert!(!info.is_content_closed && info.used_item_list.is_empty());
+    }
+
+    fn give(harness: &mut Harness, item: ItemId, count: u32) {
+        let items = [ItemCount { item, count }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut harness.world, harness.player, &items, reason);
+        harness.settle();
+    }
+
+    fn build(
+        harness: &mut Harness,
+        gadget_id: u32,
+        parts: &[(ItemId, u32)],
+    ) -> Result<(), Retcode> {
+        let player = harness.player;
+        let used = parts.iter().copied().collect();
+        let built = edit_snowman(&mut harness.world, player, GadgetId(gadget_id), &used);
+        harness.settle();
+        built
+    }
+
+    #[test]
+    fn a_snowman_needs_the_opening_camp_and_a_group_its_schedule_lists() {
+        let harness = Harness::open(WINTER_CAMP);
+        let closed = Harness::new();
+        let check =
+            |harness: &Harness, group| check_snowman_group(&harness.world, harness.player, group);
+
+        assert_eq!(check(&harness, WINTER_SNOWMAN_GROUP), Ok(()));
+        assert_eq!(
+            check(&harness, WINTER_DRIFT_GROUP),
+            Err(Retcode::WINTER_CAMP_GADGET_INVALID)
+        );
+        assert_eq!(
+            check(&closed, WINTER_SNOWMAN_GROUP),
+            Err(Retcode::ACTIVITY_CLOSE)
+        );
+    }
+
+    #[test]
+    fn every_snowmans_parts_must_be_held_at_once() {
+        let mut harness = Harness::open(WINTER_CAMP);
+        let [snow, _] = WINTER_SNOWMAN_ITEMS;
+        give(&mut harness, snow, 2);
+
+        let first = build(&mut harness, 1, &[(snow, 2)]);
+        let second = build(&mut harness, 2, &[(snow, 1)]);
+        let rebuilt = build(&mut harness, 1, &[(snow, 1)]);
+        let second_again = build(&mut harness, 2, &[(snow, 1)]);
+
+        assert_eq!(first, Ok(()));
+        assert_eq!(second, Err(Retcode::ITEM_COUNT_NOT_ENOUGH));
+        assert_eq!((rebuilt, second_again), (Ok(()), Ok(())));
+    }
+
+    #[test]
+    fn the_detail_sums_every_snowmans_parts_by_item() {
+        let mut harness = Harness::open(WINTER_CAMP);
+        let [snow, ice] = WINTER_SNOWMAN_ITEMS;
+        give(&mut harness, snow, 3);
+        give(&mut harness, ice, 1);
+        build(&mut harness, 1, &[(snow, 1), (ice, 1)]).unwrap();
+        build(&mut harness, 2, &[(snow, 2)]).unwrap();
+        let data = harness.world.resource::<GameData>().0.clone();
+
+        let info = detail_info(&data.activity().winter_camp, &saved(&harness));
+
+        let used: Vec<_> = info
+            .used_item_list
+            .iter()
+            .map(|item| (item.item_id, item.count))
+            .collect();
+        assert_eq!(used, [(snow.0, 3), (ice.0, 1)]);
+    }
+
+    #[test]
+    fn the_snowman_watcher_counts_the_snowmen_of_at_least_its_parts() {
+        let mut harness = Harness::open(WINTER_CAMP);
+        let [snow, ice] = WINTER_SNOWMAN_ITEMS;
+        give(&mut harness, snow, 3);
+        give(&mut harness, ice, 1);
+
+        build(&mut harness, 1, &[(snow, 1)]).unwrap();
+        let one_part = harness.watcher_cur(SNOWMAN_WATCHER);
+        build(&mut harness, 1, &[(snow, 1), (ice, 1)]).unwrap();
+        let one_snowman = harness.watcher_cur(SNOWMAN_WATCHER);
+        build(&mut harness, 2, &[(snow, 2)]).unwrap();
+        let two_snowmen = harness.watcher_cur(SNOWMAN_WATCHER);
+        build(&mut harness, 2, &[(snow, 1)]).unwrap();
+
+        assert_eq!((one_part, one_snowman, two_snowmen), (0, 1, 2));
+        assert_eq!(harness.watcher_cur(SNOWMAN_WATCHER), 2);
+    }
+
+    #[test]
+    fn a_snowman_watcher_counts_the_snowmen_built_before_it_was_added() {
+        let mut harness = Harness::open(WINTER_CAMP);
+        let (player, activity) = (harness.player, ActivityId(WINTER_CAMP));
+        let mut detail = saved(&harness);
+        let parts = BTreeMap::from([(WINTER_SNOWMAN_ITEMS[0].0, 2)]);
+        let snowman = WinterCampSnowmanBin {
+            used_items: parts,
+            ..WinterCampSnowmanBin::default()
+        };
+        detail.snowmen.insert(1, snowman);
+        write_detail(&mut harness.world, player, activity, &detail);
+
+        harness.relog();
+
+        assert_eq!(harness.watcher_cur(SNOWMAN_WATCHER), 1);
     }
 
     #[test]

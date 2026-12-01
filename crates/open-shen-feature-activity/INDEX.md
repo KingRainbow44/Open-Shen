@@ -642,7 +642,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   a finished one unregistered; `explore_bundle`, `battle_bundle`, `snow_drift` (a drop picked
   among the stage group's unused ones, granted, the stage finished at its last drift),
   `battle_challenge_succeeded`, `race_settled` (a race's best score), `WinterCampReads` (a
-  group's gadgets, the explore's total), the detail, and `opening_winter_camp` for 053.
-  Snowmen, gifts, wishes and rewards are not built.
+  group's gadgets, the explore's total), `check_snowman_group` and `edit_snowman` (official
+  `onEditSnowmanCombinationReq` past the seam's checks: every snowman's parts held, the parts
+  saved, the `TRIGGER_WINTER_CAMP_SNOWMAN_COMPLEIET` watchers, refreshed on add), the detail
+  with the snowmen's used items, and `opening_winter_camp` for 053. Gifts, wishes and rewards
+  are not built.
 - `tests/pack.rs`: Real-pack tests of the 7.2 activity tables, 5049's cond group and the 7.2
   sign-in and op activity rows, run with `OPEN_SHEN_TEST_PACK`.

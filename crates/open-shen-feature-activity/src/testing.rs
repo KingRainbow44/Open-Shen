@@ -60,7 +60,8 @@ use open_shen_resources::{
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
     VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingRow, VintagePresentRow,
     VintageTraderDemand, WatcherTriggerType, WeaponRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampTables,
+    WinterCampDropGroup, WinterCampExploreRow, WinterCampRaceRow, WinterCampSnowmanRow,
+    WinterCampTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ConfigId, DungeonId, ElementType, GadgetId, GroupId, ItemCount, ItemId,
@@ -2485,6 +2486,11 @@ fn winter_camp_tables() -> WinterCampTables {
     };
     let [first_gallery, late_gallery] = WINTER_RACE_GALLERIES;
     let [first_race, late_race] = WINTER_RACE_BUNDLES;
+    let snowman = WinterCampSnowmanRow {
+        id: 1,
+        group_id_list: vec![WINTER_SNOWMAN_GROUP],
+        item_id_list: WINTER_SNOWMAN_ITEMS.map(|item| item.0).to_vec(),
+    };
     WinterCampTables {
         explores: Table::from_rows("explores", vec![explore(1, first), explore(2, second)])
             .unwrap(),
@@ -2501,6 +2507,7 @@ fn winter_camp_tables() -> WinterCampTables {
             ],
         )
         .unwrap(),
+        snowmen: Table::from_rows("snowmen", vec![snowman]).unwrap(),
     }
 }
 
@@ -3661,11 +3668,17 @@ pub(crate) fn item_tables() -> ItemTables {
             stack_limit: 9999,
             special_furniture_type: SpecialFurnitureType::Other,
         });
+    let snowman_parts = WINTER_SNOWMAN_ITEMS.map(|id| FurnitureRow {
+        id,
+        stack_limit: 9999,
+        special_furniture_type: SpecialFurnitureType::Other,
+    });
 
     ItemTables {
         materials: Table::from_rows("materials", vec![gem, quest_item, slab_buff, rowless_buff])
             .unwrap(),
-        furniture: Table::from_rows("furniture", robot_furniture.collect()).unwrap(),
+        furniture: Table::from_rows("furniture", robot_furniture.chain(snowman_parts).collect())
+            .unwrap(),
         const_values: ConstValues::from_rows("const", consts).unwrap(),
         ..ItemTables::default()
     }
