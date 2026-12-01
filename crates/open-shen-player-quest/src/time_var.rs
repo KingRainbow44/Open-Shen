@@ -107,7 +107,7 @@ pub(crate) fn time_var_pass_day(
     timed_content(cx, content, event, days_passed)
 }
 
-/// Recovered: a `RefreshPolicyExcelConfigData` id in `param_str`, else as `TIME_VAR_PASS_DAY`.
+/// Recovered: a `RefreshPolicyExcelConfigData` id in `param_str`, a missing one as one reset.
 pub(crate) fn time_var_pass_refresh_policy(
     cx: &ContentCx,
     content: &QuestContent,
@@ -223,7 +223,7 @@ fn daily_rules(world: &World) -> DailyRules {
         .unwrap_or_default()
 }
 
-/// Guessed: a policy the pack lacks reads as one daily reset, a day-four one as `time` resets.
+/// Guessed: no row is one reset, an unknown type is `time` resets, a typeless row never passes.
 fn policy_passed(world: &World, set: u32, now: u32, policy: i64) -> bool {
     let data = tables(world);
     let row = u32::try_from(policy)
