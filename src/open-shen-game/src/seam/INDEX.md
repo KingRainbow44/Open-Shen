@@ -534,7 +534,7 @@ and info hooks, and the moderation callout.
   opening into the request's `chest_drop_id`, an item landing as one owner-only `QUEST_ITEM`
   trifle that never expires; a room scene places the entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
-  parent, else answers `FAIL`.
+  parent, else answers `FAIL`, or `SUCC` when the request names no parent.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,

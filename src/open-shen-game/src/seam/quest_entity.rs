@@ -389,7 +389,7 @@ fn destroy_npc(world: &mut World, ctx: &HandlerCtx, req: QuestDestroyNpcReq) -> 
                 "{} destroys quest npc {} of {}: none",
                 ctx.uid, req.npc_id, req.parent_quest_id
             );
-            Retcode::FAIL
+            miss_retcode(MainQuestId(req.parent_quest_id))
         }
     };
 
@@ -399,6 +399,14 @@ fn destroy_npc(world: &mut World, ctx: &HandlerCtx, req: QuestDestroyNpcReq) -> 
         retcode: retcode.0,
         ..QuestDestroyNpcRsp::default()
     }
+}
+
+/// `SUCC` for a parentless miss (the 7.2 client pops up -1), else official 3.4's `FAIL`.
+fn miss_retcode(parent: MainQuestId) -> Retcode {
+    if parent.0 == 0 {
+        return Retcode::SUCC;
+    }
+    Retcode::FAIL
 }
 
 /// Official `destroyEntityWhenDisconnect`, run on a held disconnect as well as on leaving.
@@ -505,6 +513,12 @@ mod tests {
         let elsewhere = Wanted::Item(TEAR);
         assert!(!listed(&scripts, main, QuestId(35504), elsewhere));
         assert!(!listed(&scripts, MainQuestId(356), quest, elsewhere));
+    }
+
+    #[test]
+    fn a_parentless_miss_succeeds_and_a_miss_under_a_parent_still_fails() {
+        assert_eq!(miss_retcode(MainQuestId(0)), Retcode::SUCC);
+        assert_eq!(miss_retcode(MainQuestId(351)), Retcode::FAIL);
     }
 
     #[test]
