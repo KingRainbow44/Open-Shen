@@ -12,9 +12,10 @@ use open_shen_resources::{
     AvatarTables, ConstValueRow, ConstValues, GcgArenaScheduleRow, GcgArenaValueRow,
     GcgCardFaceRow, GcgCardRow, GcgChallengeRow, GcgCharRow, GcgDeckCosmeticRow, GcgDeckStorageRow,
     GcgGameRewardRow, GcgGameRow, GcgLevelRow, GcgLimits, GcgPointMotionType, GcgPveAffixRow,
-    GcgPveChallengeRow, GcgPveLevel, GcgSceneConstNpcRow, GcgSceneDistributionRow,
-    GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse, ItemUseOp, LocalTime,
-    MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table, WeaponTables,
+    GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveStageRow, GcgSceneConstNpcRow,
+    GcgSceneDistributionRow, GcgScenePointRow, GcgTables, GcgWorldLevelRow, ItemTables, ItemUse,
+    ItemUseOp, LocalTime, MaterialRow, OpenStateRow, QuestTables, ResourcePack, Table,
+    WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -46,6 +47,11 @@ pub(crate) const ARENA_SCHEDULE: u32 = 2;
 /// PvE challenge 1001 of this schedule plays game 1.
 pub(crate) const PVE_SCHEDULE: u32 = 5_143_001;
 pub(crate) const PVE_CHALLENGE: u32 = 1001;
+/// Endless Swarm stage 1001 of this schedule and puzzle stage 1002 of the next play game 1.
+pub(crate) const INFINITE_SCHEDULE: u32 = 5_148_001;
+pub(crate) const PUZZLE_SCHEDULE: u32 = 5_152_001;
+pub(crate) const INFINITE_STAGE: u32 = 1001;
+pub(crate) const PUZZLE_STAGE: u32 = 1002;
 /// The challenge of PvE affix 101.
 const PVE_ROUND_LIMIT: u32 = 16;
 
@@ -158,6 +164,9 @@ pub(crate) fn gcg_tables() -> GcgTables {
         pve_challenges: Table::from_rows("pve challenges", vec![pve_challenge()]).unwrap(),
         pve_affixes: Table::from_rows("pve affixes", pve_affixes()).unwrap(),
         challenges: Table::from_rows("challenges", vec![pve_round_limit()]).unwrap(),
+        pve_infinite_stages: stages(INFINITE_STAGE, INFINITE_SCHEDULE),
+        pve_infinite_scores: Table::from_rows("infinite scores", infinite_scores()).unwrap(),
+        pve_puzzle_stages: stages(PUZZLE_STAGE, PUZZLE_SCHEDULE),
         limits: GcgLimits {
             deck_size: 4,
             character_count: 2,
@@ -206,6 +215,30 @@ fn pve_affixes() -> Vec<GcgPveAffixRow> {
         score: 1500,
     };
     vec![challenge, skill]
+}
+
+fn stages(id: u32, schedule_id: u32) -> Table<GcgPveStageRow> {
+    let stage = GcgPveStageRow {
+        id,
+        schedule_id,
+        game_id: 1,
+    };
+    Table::from_rows("stages", vec![stage]).unwrap()
+}
+
+/// Game 1's enemy cards 3 and 4; card 2 scores in another game only.
+fn infinite_scores() -> Vec<GcgPveInfiniteScoreRow> {
+    let score = |id, game_id, card_id, score| GcgPveInfiniteScoreRow {
+        id,
+        game_id,
+        card_id,
+        score,
+    };
+    vec![
+        score(1, 1, 3, 800),
+        score(2, 1, 4, 300),
+        score(3, 9, 2, 1000),
+    ]
 }
 
 /// 7.2's row: a win in fewer than 7 rounds.

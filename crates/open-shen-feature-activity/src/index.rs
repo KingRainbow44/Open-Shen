@@ -9,6 +9,7 @@ use open_shen_resources::{
 };
 use open_shen_types::DungeonId;
 
+use crate::gcg_pve;
 use crate::ids::{ActivityCondId, ActivityId};
 
 #[derive(Resource, Debug, Default)]
@@ -31,7 +32,7 @@ impl ActivityIndex {
             for &watcher in &row.watchers {
                 index.watchers.insert(watcher, activity);
             }
-            for watcher in kind_watchers(tables, row) {
+            for watcher in kind_watchers(data, row) {
                 index.watchers.insert(watcher, activity);
             }
             for &dungeon in &row.dungeons {
@@ -86,7 +87,8 @@ impl ActivityIndex {
 }
 
 /// Official `isContainsWatcher` overrides of the kinds whose 7.2 rows list no such watcher.
-fn kind_watchers(tables: &ActivityTables, row: &NewActivityRow) -> Vec<u32> {
+fn kind_watchers(data: &ResourcePack, row: &NewActivityRow) -> Vec<u32> {
+    let tables = data.activity();
     match row.activity_type {
         TypeName::Known(NewActivityType::BounceConjuring) => {
             let chapters = tables.bounce_conjuring.chapters.iter();
@@ -100,6 +102,14 @@ fn kind_watchers(tables: &ActivityTables, row: &NewActivityRow) -> Vec<u32> {
             let own = sections.filter(|section| section.activity_id == row.activity_id);
             own.flat_map(|section| section.watcher_id_list.iter().copied())
                 .collect()
+        }
+        TypeName::Known(
+            pve @ (NewActivityType::GcgPve
+            | NewActivityType::GcgPveInfinite
+            | NewActivityType::GcgPvePuzzle),
+        ) => {
+            let rewards = gcg_pve::reward_watchers(data, pve);
+            rewards.into_iter().map(|(_, watcher)| watcher).collect()
         }
         _ => Vec::new(),
     }

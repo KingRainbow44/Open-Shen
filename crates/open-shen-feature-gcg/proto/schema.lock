@@ -79,6 +79,11 @@ message GcgProgressCompBin
 message GcgPveCompBin
   field 1 levels GcgPveLevelBin repeated
   field 2 running GcgPveRunBin implicit
+  field 3 infinite_bests GcgPveInfiniteBestBin repeated
+  field 4 puzzles_won uint32 repeated
+message GcgPveInfiniteBestBin
+  field 1 stage_id uint32 implicit
+  field 2 max_score uint32 implicit
 message GcgPveLevelBin
   field 1 level_id uint32 implicit
   field 2 max_score uint32 implicit

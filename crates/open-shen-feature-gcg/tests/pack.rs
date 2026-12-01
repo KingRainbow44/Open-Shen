@@ -109,6 +109,29 @@ fn every_7_2_pve_challenge_offers_three_levels_that_are_games_and_two_affix_list
 }
 
 #[test]
+fn every_7_2_endless_swarm_and_puzzle_stage_plays_a_game_and_each_swarm_game_scores() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let gcg = data.gcg();
+
+    assert!(!gcg.pve_infinite_stages.is_empty());
+    assert!(!gcg.pve_puzzle_stages.is_empty());
+    let stages = gcg
+        .pve_infinite_stages
+        .iter()
+        .chain(gcg.pve_puzzle_stages.iter());
+    for stage in stages {
+        assert!(gcg.games.get(stage.game_id).is_some(), "{}", stage.id);
+    }
+    for stage in gcg.pve_infinite_stages.iter() {
+        let mut scores = gcg.pve_infinite_scores.iter();
+        let scored = scores.any(|row| row.game_id == stage.game_id && row.score > 0);
+        assert!(scored, "{}", stage.id);
+    }
+}
+
+#[test]
 fn every_7_2_pve_level_and_offered_affix_scores_above_zero() {
     let Some(data) = real_pack(&[Area::Gcg]) else {
         return;

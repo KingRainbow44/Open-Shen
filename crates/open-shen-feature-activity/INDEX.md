@@ -282,7 +282,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `openDay` whose mode is built and whose match has a row; `open_mode_schedule` for the game seam.
 - `src/gcg_pve.rs`: The `GCG_PVE` kind's detail (`GCGPVEDetailInfo`): each challenge's best of
   the record's schedule from `GcgPveReads` (feature-gcg's bests, installed by the game seam);
-  `best_kept` resends the opening record after a win kept a new best.
+  `best_kept` resends the opening record after a win kept a new best; `reward_watchers`, the
+  `GCG_PVE`, `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` reward table watchers with their schedules.
 - `src/gear.rs`: The `GEAR` kind (official `GearActivity`): levels opened by the
   `OPEN_GEAR_STAGE` exec on their open day after the one before is finished, the level and
   jigsaw picture plays with official's checks, best and last times, the
@@ -318,8 +319,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   data.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
-- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter
-  and a fleur fair's section watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
+- `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter,
+  a fleur fair's section and a card game PvE kind's reward table watchers included), dungeon, cond and score reward ids to their activity, and each activity's conds (`activity_conds`, which `update_conds`
   evaluates): its `condGroupId` resolved through the cond group table (official
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
@@ -615,7 +616,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/watcher.rs`: Activity watcher progress to the client (each watcher finishes once into
   the record's finished set and is deleted there, as official, shown at its total from then on,
   an auto-grant one claimed before its one notify; `restore_finished` fills the set from a save
-  made before it) and `take_watcher_reward`; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
+  made before it) and `take_watcher_reward`; `record_watchers`, the row's watchers or a card game
+  PvE record's own schedule's reward watchers, which the record adds, lists and removes; the `EXHIBITION_ACCUMULABLE_VALUE` (with its refresh on add) and
   `EXHIBITION_REPLACEABLE_VALUE_SETTLE_NUM` reports of each exhibition write, and the
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/water_spirit.rs`: The `WATER_SPIRIT_CHALLENGE` kind (official `WaterSpiritActivity`) cut

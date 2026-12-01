@@ -183,6 +183,21 @@ pub(crate) fn report_pve_best(world: &mut World, player: Entity, challenge: u32,
     report_with(world, player, kind, &reached, pve_score_reach);
 }
 
+/// An Endless Swarm stage's kept best, counted as the `GCG_PVE` challenge's.
+pub(crate) fn report_pve_infinite_best(world: &mut World, player: Entity, stage: u32, best: u32) {
+    let (kind, reached) = (T::GcgPveInfiniteScroeReach, (stage, best));
+    report_with(world, player, kind, &reached, pve_score_reach);
+}
+
+pub(crate) fn report_pve_puzzle_win(world: &mut World, player: Entity, stage: u32) {
+    report_with(world, player, T::GcgPvePuzzleWin, &stage, puzzle_win);
+}
+
+/// Agent pick: param 0 the puzzle stage, one step per win of it.
+fn puzzle_win(config: &WatcherConfig, stage: &u32) -> Option<Step> {
+    (config.param(0) == Some(*stage)).then_some(Step::Add(1))
+}
+
 /// Agent pick, as `CrystalLinkLevelScoreReach`: param 0 the PvE challenge, param 1 the score.
 fn pve_score_reach(config: &WatcherConfig, &(challenge, best): &(u32, u32)) -> Option<Step> {
     let reached =
@@ -498,6 +513,15 @@ mod tests {
         assert_eq!(progress(&both, false), None);
         assert_eq!(progress(&any, false), Some(Step::Add(4)));
         assert_eq!(progress(&unknown, true), None);
+    }
+
+    #[test]
+    fn a_puzzle_win_steps_only_the_watchers_of_its_stage() {
+        let own = watcher(T::GcgPvePuzzleWin, ["1001", ""]);
+        let other = watcher(T::GcgPvePuzzleWin, ["1002", ""]);
+
+        assert_eq!(puzzle_win(&own, &1001), Some(Step::Add(1)));
+        assert_eq!(puzzle_win(&other, &1001), None);
     }
 
     #[test]

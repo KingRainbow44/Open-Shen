@@ -12,7 +12,7 @@ use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
 use crate::kind::{CLIENT_VERSION, client_code, kind_of};
 use crate::record::{Activities, ActivityPhase, BannerState, CondState, OpenAnim};
-use crate::watcher::watcher_info;
+use crate::watcher::{record_watchers, watcher_info};
 
 /// `None` for an activity the player holds no record of; `is_starting` is the start notify's.
 pub(crate) fn activity_info(
@@ -38,9 +38,10 @@ pub(crate) fn activity_info(
     } else {
         let watchers = &data.activity().watchers;
         let listed = (kind.listed_watchers)(world, player, activity);
+        let own = record_watchers(world, player, &data, row);
         let live = listed
             .iter()
-            .chain(&row.watchers)
+            .chain(&own)
             .filter(|&&id| watchers.get(id).is_some_and(|w| !w.is_disuse));
         live.filter_map(|&id| watcher_info(world, player, activity, id))
             .collect()

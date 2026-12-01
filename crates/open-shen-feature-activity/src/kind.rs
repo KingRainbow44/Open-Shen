@@ -216,6 +216,8 @@ mod tests {
         let later_types = [
             NewActivityType::LeyLineChallenge,
             NewActivityType::GcgPve,
+            NewActivityType::GcgPveInfinite,
+            NewActivityType::GcgPvePuzzle,
             NewActivityType::GcgFestival,
         ];
         for later in later_types {
