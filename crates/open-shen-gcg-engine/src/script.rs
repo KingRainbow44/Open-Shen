@@ -799,6 +799,9 @@ pub enum Modifier {
         /// Takes no usage.
         #[serde(default)]
         keep_usage: bool,
+        /// Usages one use takes.
+        #[serde(default = "one")]
+        usages: u8,
     },
     BeingHitDamageReduceToHalf {
         #[serde(default)]
