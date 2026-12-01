@@ -2574,3 +2574,15 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `PlayerDungeonComp::checkEnterSpecialDungeon` in `enterDungeon`), so a lone entry into a fleur
   fair dungeon meets 062's gate too (FEA-279, `feat/activity-kinds-d`). Test
   `a_lone_entry_runs_the_activity_check_of_an_activity_kind_only`, seen failing first.
+- [12-01-2026] (17:41:16) DUN-114 on `fix/world-dungeon-level-entity-configs` (build-first
+  sprint): official `DungeonScene::init` rolls the row's `levelConfigMap` (`randDungeonLevelConfigId`,
+  weighted) and `tryAddLevelConfigBeforeNotify` adds every `DungeonLevelEntityConfigData` row of
+  the picked id to the scene entity (`addInitLevelConfig`), keeping the id in
+  `level_config_id_map_` only when rows exist; effigy `initLevel` and slab `enterLoopDungeon` add
+  their level config picks the same way without keeping an id. Built as `level_config.rs`
+  (`add_rolled_level_config` at `create`, `add_level_config_set` for the tower's two ids, which
+  are now kept only when their configs were added, `add_level_configs` for the game seam's picks),
+  on world-scene's new `LevelConfigs`. Not built: official's slab entry fails on a pick whose id
+  has no rows (here it is skipped with a warning), and a restart keeps the configs and ids
+  rather than rolling again. Tests seen failing first; in-game checks on DUN-114, DUN-89's Abyss
+  check unticked.

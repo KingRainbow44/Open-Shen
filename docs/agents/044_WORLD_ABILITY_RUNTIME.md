@@ -2128,3 +2128,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `detach_avatar_ability_groups`), as the ability groups section says, for 062's activity
   ability groups (FEA-369). Each test failed on `todo!()` first. No in-game check of its own:
   FEA-369's covers it, not run.
+- [12-01-2026] (17:41:16) CMB-90 on `fix/world-dungeon-level-entity-configs` (build-first
+  sprint): the scene, team and avatar lists read every level config the scene holds (world-scene
+  `LevelConfigs`: the scene row's, then the ones 050 adds, official `findConfigLevelEntityPtrVec`),
+  and a dungeon scene takes its row's `abilities` too: the dungeon list official puts before them
+  is empty in 3.4 and absent in 7.2 (the 11-20 finding), so nothing shifts. A scene whose configs
+  change after spawn rebuilds its embryos (world-scene's `InfoHooks::level_configs_changed`). Tests seen failing first;
+  the domain check is unticked.
