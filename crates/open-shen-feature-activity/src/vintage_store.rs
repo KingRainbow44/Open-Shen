@@ -489,7 +489,7 @@ fn finish_store_play(
     Ok(())
 }
 
-/// Official `checkAndRewriteStoreOperationOnStrategy`: one op per open store, strategies used once.
+/// Official `checkAndRewriteStoreOperationOnStrategy`: one op per open store, each strategy once.
 fn check_strategies(
     market: &VintageMarketBin,
     ops: &[VintageMarketStoreOpInfo],

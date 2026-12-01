@@ -1,4 +1,4 @@
-//! Official `doEffectOnActuAttr`, `doEffectOnAimAttr`, `doEffectOnReturnCoinB` and `doEffectOnIncome`.
+//! Official's `doEffectOn*` steps of a store settle: actual attrs, aims, returned coin B, income.
 
 use std::collections::BTreeMap;
 
@@ -88,7 +88,7 @@ pub(crate) fn on_aims(
     Ok(())
 }
 
-/// `finished` the attr indexes that reached their aim; `roll(percent)` official's probability test.
+/// `finished` the attr indexes at their aim; `roll(percent)` is official's probability test.
 pub(crate) fn on_return_coin_b(
     effects: &[&VintageMarketEffect],
     finished: &[usize],
