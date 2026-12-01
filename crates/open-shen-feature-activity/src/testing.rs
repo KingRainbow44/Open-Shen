@@ -16,27 +16,27 @@ use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    ActivityCondExec, ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
-    ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
-    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
-    BlossomRefreshRow, BonusTreasureSolutionRow, BounceConjuringChapterRow,
-    BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
-    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
-    ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow,
-    ConstValueRow, ConstValues, CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow,
-    CrystalLinkTables, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
-    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
-    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
-    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
-    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionBonusRow,
-    ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow,
-    ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
-    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
-    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
-    FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables, GachaBaseRow,
-    GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow, GachaTargetType,
-    GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
+    ActivityAbilityGroupRow, ActivityCondExec, ActivityCondGroupRow, ActivityCondItem,
+    ActivityCondRow, ActivityDayExec, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
+    ActivityPushTipsRow, ActivitySaleRow, ActivityScheduleRow, ActivityTables, ActivityWatcherRow,
+    ArenaChallengeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
+    BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
+    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
+    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
+    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
+    ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues, CrystalLinkBuffRow,
+    CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables, DeliveryDayRow,
+    DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables, DungeonRow,
+    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
+    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
+    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
+    ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
+    ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
+    FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
+    FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
+    FungusRow, FungusTables, FungusTrainingDungeonRow, FurnitureRow, GachaActivityTables,
+    GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow,
+    GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
     GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
     GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow, GroupLinksBundleRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
@@ -68,12 +68,13 @@ use open_shen_types::{
     SkillId, Uid, UnixMillis, Vec3,
 };
 
+use crate::ability_group::ChangeActivityAbilityGroups;
 use crate::assist::FetchFriendBriefs;
 use crate::calendar::{RawActivityEntry, apply_calendar};
 use crate::event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached,
+    ActivityTriggerFailed, ActivityTriggerUpdated, ExhibitionAccumulated,
+    IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
 use crate::expedition_path::SendExpeditionAssist;
 use crate::group_bundle::{
@@ -99,6 +100,11 @@ pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
+/// `BANNER`'s ability group rows naming both an avatar and a group, by index.
+pub(crate) const BANNER_AVATAR: AvatarId = AvatarId(10_000_031);
+pub(crate) const BANNER_AVATAR_GROUP: &str = "ActivityAbility_Test_Avatar";
+pub(crate) const BANNER_SECOND_AVATAR: AvatarId = AvatarId(10_000_006);
+pub(crate) const BANNER_SECOND_GROUP: &str = "ActivityAbility_Test_Second";
 /// Real 5177 is a `NEW_ACTIVITY_FURNITURE_BROADCAST` holding only 1517701, which lacks `progress`.
 pub(crate) const ZERO_BANNER: u32 = 5177;
 /// The `SUMMER_TIME_2_8` whose exhibition series `exhibition.rs` recovers.
@@ -516,6 +522,15 @@ pub(crate) const SEARCH_DIG: u32 = 5021;
 /// 7.2's 5020002 open and 5020001 close of `REGION_PLAY` in one day one cond.
 pub(crate) const COND_SEARCH_PLAY: u32 = 5_021_001;
 pub(crate) const GCG_PVE: u32 = 5143;
+pub(crate) const GCG_PVE_INFINITE: u32 = 5148;
+pub(crate) const GCG_PVE_PUZZLE: u32 = 5152;
+/// Each card game PvE kind's reward watcher of a schedule 1 stage, then the one its row lists.
+pub(crate) const PVE_STAGE_WATCHER: u32 = 1_514_301;
+pub(crate) const PVE_LAST_WATCHER: u32 = 15_143_181;
+pub(crate) const INFINITE_STAGE_WATCHER: u32 = 1_514_801;
+pub(crate) const INFINITE_LAST_WATCHER: u32 = 15_148_181;
+pub(crate) const PUZZLE_STAGE_WATCHER: u32 = 1_515_201;
+pub(crate) const PUZZLE_LAST_WATCHER: u32 = 15_152_071;
 pub(crate) const LEY_LINE: u32 = 5269;
 /// Its window holds `NOW`; levels for difficulties 1, 4 and 6 only, 4 opening at 3.
 pub(crate) const LEY_LINE_SEASON: u32 = 5_269_013;
@@ -1448,6 +1463,12 @@ pub(crate) fn activity_tables() -> ActivityTables {
             progress: 1200,
             ..watcher_row(LEY_LINE_RESIN_WATCHER, "", false)
         },
+        watcher_row(PVE_STAGE_WATCHER, "", false),
+        watcher_row(PVE_LAST_WATCHER, "", false),
+        watcher_row(INFINITE_STAGE_WATCHER, "", false),
+        watcher_row(INFINITE_LAST_WATCHER, "", false),
+        watcher_row(PUZZLE_STAGE_WATCHER, "", false),
+        watcher_row(PUZZLE_LAST_WATCHER, "", false),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
         id,
@@ -1576,7 +1597,17 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_SEARCH_FINISHED, COND_PLAY_FINISHED],
         ),
         with_conds(SEARCH_DIG, NewActivityType::Dig, vec![COND_SEARCH_PLAY]),
-        kind(GCG_PVE, NewActivityType::GcgPve),
+        with_watchers(GCG_PVE, NewActivityType::GcgPve, vec![PVE_LAST_WATCHER]),
+        with_watchers(
+            GCG_PVE_INFINITE,
+            NewActivityType::GcgPveInfinite,
+            vec![INFINITE_LAST_WATCHER],
+        ),
+        with_watchers(
+            GCG_PVE_PUZZLE,
+            NewActivityType::GcgPvePuzzle,
+            vec![PUZZLE_LAST_WATCHER],
+        ),
         with_watchers(
             LEY_LINE,
             NewActivityType::LeyLineChallenge,
@@ -1872,8 +1903,26 @@ pub(crate) fn activity_tables() -> ActivityTables {
         trial_avatar: trial_avatar_tables(),
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
             .unwrap(),
+        ability_groups: Table::from_rows("ability groups", ability_groups()).unwrap(),
         ..ActivityTables::default()
     }
+}
+
+/// `BANNER`'s two named rows among its 7.2-shaped and avatarless ones, out of index order.
+fn ability_groups() -> Vec<ActivityAbilityGroupRow> {
+    let row = |index, activity_id, avatar_id, ability_group: &str| ActivityAbilityGroupRow {
+        index,
+        activity_id,
+        avatar_id: AvatarId(avatar_id),
+        ability_group: ability_group.to_owned(),
+    };
+    vec![
+        row(4, BANNER, BANNER_SECOND_AVATAR.0, BANNER_SECOND_GROUP),
+        row(1, BANNER, BANNER_AVATAR.0, BANNER_AVATAR_GROUP),
+        row(2, BANNER, 10_000_033, ""),
+        row(3, BANNER, 0, "ActivityAbility_Test_NoAvatar"),
+        row(5, OTHER + 1, 10_000_031, "ActivityAbility_Test_Elsewhere"),
+    ]
 }
 
 /// Hard map 5 opens at score 100, level 2 a day late; maps pool cards 7-9 (2, 3, 1) up to 5.
@@ -2934,6 +2983,7 @@ fn chess_tables() -> ChessTables {
         levels: Table::from_rows("chess levels", levels.collect()).unwrap(),
         schedules: Table::from_rows("chess schedules", schedules.to_vec()).unwrap(),
         previews: Table::from_rows("chess previews", vec![preview]).unwrap(),
+        cards: Table::default(),
     }
 }
 
@@ -3666,6 +3716,7 @@ pub(crate) struct Caught {
     pub flower_themes: Vec<IrodoriFlowerThemeFinished>,
     pub poetry_minimums: Vec<IrodoriPoetryMinReached>,
     pub poetry_fills: Vec<IrodoriPoetryFilled>,
+    pub accumulated: Vec<ExhibitionAccumulated>,
     pub registered: Vec<RegisterDynamicGroup>,
     pub unregistered: Vec<UnregisterDynamicGroup>,
     pub scene_tags: Vec<SetSceneTag>,
@@ -3678,6 +3729,7 @@ pub(crate) struct Caught {
     pub vintage_dividends: Vec<SendVintageDividend>,
     pub region_opens: Vec<OpenRegionSearch>,
     pub region_closes: Vec<CloseRegionSearch>,
+    pub ability_groups: Vec<ChangeActivityAbilityGroups>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
@@ -3756,6 +3808,9 @@ const CATCHER: Plugin = Plugin {
         r.on_event::<IrodoriPoetryFilled>(|world, event| {
             world.resource_mut::<Caught>().poetry_fills.push(*event)
         });
+        r.on_event::<ExhibitionAccumulated>(|world, event| {
+            world.resource_mut::<Caught>().accumulated.push(*event)
+        });
         r.on_intent(|world, intent: RegisterDynamicGroup| {
             world.resource_mut::<Caught>().registered.push(intent)
         });
@@ -3786,6 +3841,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: CloseRegionSearch| {
             world.resource_mut::<Caught>().region_closes.push(intent)
+        });
+        r.on_intent(|world, intent: ChangeActivityAbilityGroups| {
+            world.resource_mut::<Caught>().ability_groups.push(intent)
         });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();

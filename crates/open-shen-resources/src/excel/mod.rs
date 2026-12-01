@@ -61,6 +61,7 @@ pub(crate) mod region_search;
 pub(crate) mod rename;
 pub(crate) mod reunion;
 pub(crate) mod reward;
+pub(crate) mod rogue_diary;
 pub(crate) mod roguelike;
 pub(crate) mod role_combat;
 pub(crate) mod routine;

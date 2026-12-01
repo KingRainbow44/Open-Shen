@@ -736,6 +736,12 @@ fn settle_of(settle: &GcgSettle) -> Settle {
             .copied()
             .map(GcgCardId)
             .collect(),
+        defeated_opponent_cards: settle
+            .defeated_opponent_cards
+            .iter()
+            .copied()
+            .map(GcgCardId)
+            .collect(),
         winner_controller: settle.winner_controller,
         forbid_finish_challenges: settle
             .forbid_finish_challenges
@@ -1247,6 +1253,7 @@ mod tests {
             character_cards: vec![1101, 1102],
             winner_controller: 2,
             forbid_finish_challenges: vec![13],
+            defeated_opponent_cards: vec![3201, 3201],
             ..GcgSettle::default()
         };
 
@@ -1274,6 +1281,7 @@ mod tests {
                 bursts_used: 10,
             },
             character_cards: vec![GcgCardId(1101), GcgCardId(1102)],
+            defeated_opponent_cards: vec![GcgCardId(3201), GcgCardId(3201)],
             winner_controller: 2,
             forbid_finish_challenges: vec![ChallengeId(13)],
         };

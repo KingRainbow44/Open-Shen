@@ -24,8 +24,8 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::handler::{
     ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
-    UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_QUEST_CHECK,
-    UNBUILT_QUEST_POT,
+    UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_PLAYER_TRAIN,
+    UNBUILT_QUEST_CHECK, UNBUILT_QUEST_POT, UNBUILT_WIDGET_ATTACH,
 };
 use crate::lifecycle::check_state;
 use crate::notify::audience;
@@ -583,6 +583,12 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         player::achievement_state_equal,
         Some(player::achievement_state_equal_now),
     ),
+    recovered_on(
+        ACTIVITY,
+        QuestContentType::ExhibitionAccumulateGtEq,
+        activity::exhibition_accumulate_gt_eq,
+        Some(activity::exhibition_accumulate_gt_eq_now),
+    ),
     recovered(
         QuestContentType::UnlockAnyTransPoint,
         player::unlock_any_trans_point,
@@ -636,6 +642,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         player::misc_rename_complete,
         None,
     ),
+    recovered(
+        QuestContentType::EnterFeatureTagVehicle,
+        scene::enter_feature_tag_vehicle,
+        Some(scene::enter_feature_tag_vehicle_now),
+    ),
+    recovered(
+        QuestContentType::LeaveFeatureTagVehicle,
+        scene::leave_feature_tag_vehicle,
+        None,
+    ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
     recovered_on(
         UNBUILT_ABYSS_WAR_CLEAR,
@@ -661,6 +677,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     recovered(
+        QuestContentType::TimeVarPassRefreshPolicy,
+        time_var::time_var_pass_refresh_policy,
+        None,
+    ),
+    recovered(
         QuestContentType::SceneryStateEqual,
         records::scenery_state_equal,
         Some(records::scenery_state_equal_now),
@@ -676,6 +697,18 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         UNBUILT_AVATAR_CATCH,
         QuestContentType::AvatarCaptureAnimal,
         items::avatar_capture_animal,
+        None,
+    ),
+    recovered_on(
+        UNBUILT_WIDGET_ATTACH,
+        QuestContentType::SpecificWidgetAttached,
+        items::specific_widget_attached,
+        Some(items::specific_widget_attached_now),
+    ),
+    recovered_on(
+        UNBUILT_PLAYER_TRAIN,
+        QuestContentType::CallPlayerTrainInRange,
+        scene::call_player_train_in_range,
         None,
     ),
     recovered(

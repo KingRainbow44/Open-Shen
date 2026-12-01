@@ -345,6 +345,9 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-widget")]
     if r.has(open_shen_feature_widget::PLUGIN.name) && r.has(open_shen_world_gadget::PLUGIN.name) {
         widget::register(r);
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            widget::register_quest(r);
+        }
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {

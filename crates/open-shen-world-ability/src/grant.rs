@@ -13,7 +13,7 @@ use tracing::{debug, warn};
 
 use crate::exec::mixins::attach_ability;
 use crate::exec::predicates::{FeatureTags, GadgetEntityType};
-use crate::group::{GroupTarget, group_wanted};
+use crate::group::avatar_group_wanted;
 use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, Embryo, InitState, Origin, remove_ability};
 use crate::state::TalentParams;
@@ -100,8 +100,10 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
             origin: Origin::Granted,
         }));
     }
-    if let Some((player, _)) = owner_of(world, avatar) {
-        wanted.extend(group_wanted(world, player, GroupTarget::Avatars));
+    if let Some((player, _)) = owner_of(world, avatar)
+        && let Some(id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id)
+    {
+        wanted.extend(avatar_group_wanted(world, player, id));
     }
     wanted
 }
@@ -536,7 +538,7 @@ mod tests {
     use open_shen_world_scene::team::{OnField, sync_player_team};
 
     use super::*;
-    use crate::group::attach_ability_groups;
+    use crate::group::{GroupTarget, attach_ability_groups};
     use crate::instance::AbilityInstance;
     use crate::testing::{
         self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED, GUARDED,

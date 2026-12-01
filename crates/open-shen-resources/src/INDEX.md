@@ -16,6 +16,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   rows, `WeaponTables`, `ItemTables`, `SceneTables` with `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
   `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -163,7 +164,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.
-- `excel/activity.rs`: `NewActivityType` (3.4 codes, then `GcgPve` and `LeyLineChallenge` at their 7.2 codes) and
+- `excel/activity.rs`: `NewActivityType` (3.4 codes, then `GcgPve`, `GcgPveInfinite`, `GcgPvePuzzle` and `LeyLineChallenge` at their 7.2 codes) and
   `NewActivityCondType` with their 3.4 codes,
   `NewActivityRow`, `ActivityCondRow` (the 7.2 scrambled `param` key read as an alias, the
   server columns written on from `server/activity_cond_server.rs`),
@@ -186,7 +187,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level and world levels for the pick),
   `OpActivityBonusRow` (`dungeons` and `blossom_refreshes`, official's `dungeon_id_bonus_map`
   and `refresh_id_bonus_map` entries of a row)
-  `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name),
+  `ActivityAbilityGroupRow` (keyed by `index`, the server column `abilityGroup` its name, its
+  `avatarId` 0 on a row drawn by index),
   `IrodoriFlowerThemeRow` (keyed by `themeId`; its shelf gadget, unlock day and `group_id`, the
   theme id where 7.2 strips `flowerGroupId`), `IrodoriFlowerGroupRow` (keyed by `groupId`, its
   `flowerList` of `IrodoriFlowerSlot`s; 7.2 strips the list), `IrodoriMasterLevelRow` (keyed by
@@ -223,9 +225,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level rows with day and gallery), `levels_of` by day and `level_of_gallery`.
 - `excel/char_amusement.rs`: 062's and 051's `CharAmusementTables` (level, stage and overall
   rows, the overall's dungeon and level pool server-only) and `level_of_gallery`.
-- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext`, schedule with
-  `expUpLimit` and preview with `punishTime` rows), `map_of_dungeon`,
-  `max_level` and `max_day`.
+- `excel/chess.rs`: 062's `ChessTables` (map, level with `expToNext` and the card columns,
+  schedule with `expUpLimit`, preview with `punishTime` and 051's card rows with their effects),
+  `map_of_dungeon`, `max_level`, `max_day` and each level's `card_pools`, `curse_weights` and
+  `quality_weights`.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference),
   `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group) and
   `ElementCoeffs` (`ElementCoeffExcelConfigData` by level, `ElementCoeffRow::system_value`).
@@ -328,8 +331,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `InteractAction` and `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack,
   defense and their curves), `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by
   chain id (with its `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's
-  base gadget and point offsets, padding points kept so indexes match official), and `TreeDropRow`
-  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name.
+  base gadget and point offsets, padding points kept so indexes match official), `TreeDropRow`
+  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name, and `VehicleRow` (a
+  vehicle gadget's feature tag group).
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   its groups and their revise level flag, client interrupt, duration, single prepare, revive point, `param`, the four ability group
   lists); named fields only, as 7.2's
@@ -345,7 +349,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   activity challenge rows
   (`GcgPveChallengeRow`, `ActivityGCGPVEExcelConfigData`: schedule, level game ids with their
   base scores and the scrambled affix lists) and affixes (`GcgPveAffixRow`: type, param and score,
-  `ActivityGCGPVEAffixExcelConfigData`), the optional Heated Battle Mode rows (`GcgFestivalRow`,
+  `ActivityGCGPVEAffixExcelConfigData`), the optional Endless Swarm and puzzle stages
+  (`GcgPveStageRow`, schedule and game through its scrambled 7.2 key) and Endless Swarm monster
+  scores (`GcgPveInfiniteScoreRow`), the optional reward watchers of the three PvE kinds
+  (`GcgPveRewardRow`: challenge or stage and watcher), the optional Heated Battle Mode rows (`GcgFestivalRow`,
   `ActivityGCGFestivalExcelConfigData`, by schedule id; `GcgFestivalMode` also on game rows with
   `is_ignore_dice_phase` and `GcgInitHand`, the first turn, unknown values random), the
   optional tutorial level groups (`GcgGameGroupRow`, `GCGGameGroupExcelConfigData`, levels in
@@ -500,17 +507,23 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   count), every file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
+- `excel/rogue_diary.rs`: 062's `RogueDiaryTables` (dungeons with their groups and rounds, round
+  rooms and room pools on their 7.2 obfuscated keys, rooms, card weights, coin costs, the optional
+  server-only `Server/RogueDiaryCardPool.json`) and official's navigation: `next_round_and_room`,
+  `is_dungeon_final_room`, `is_round_final_room`, `pre_round_count`, `depot_cards`,
+  `sr_count_weights` and `resource_cost`.
 - `excel/roguelike.rs`: 062's `RoguelikeTables` (rogue stage with its run columns, roguelike rune
   with its use count, activity entry, shikigami with `ShikigamiUnlockCond`, rogue diary stage
-  rows, the optional server-only `Server/RoguelikeDungeonWeight.json`, and the rooms' dungeon
-  cell, sequence, cell weight, monster pool and token rows with `RogueCellType` and
+  rows with their card counts, `RogueDiaryTiredType`, trials and server `cardDepotId`, the
+  optional server-only `Server/RoguelikeDungeonWeight.json`, and the rooms' dungeon cell,
+  sequence, cell weight, monster pool and token rows with `RogueCellType` and
   `RogueMonsterDifficulty`), `default_runes`, `content_days`, `level_weights`,
-  `shikigami_max_level`, `shikigami_level`, `RogueDiaryStageRow::first_dungeon` and the room
-  lookups `dungeon_cells`, `cell`, `cell_of_group`, `dungeon_sequences`, `monster_pools` and
-  `token`; the card, curse and curse pool rows with `RoguelikeEffect`, the optional server-only
-  `Server/RoguelikeCardPool.json`, and the card lookups `card_depot_id`, `depot_cards`,
-  `card_type_odds`, `curse_pool`, `curse_weights`, `refresh_cost`, `card_of_sgv` and
-  `max_free_refreshes`.
+  `shikigami_max_level`, `shikigami_level`, `RogueDiaryStageRow`'s `first_dungeon` and
+  `dungeons`, the room lookups `dungeon_cells`, `cell`, `cell_of_group`, `dungeon_sequences`,
+  `monster_pools` and `token`; the card, curse and curse pool rows with `RoguelikeEffect`, the
+  optional server-only `Server/RoguelikeCardPool.json`, and the card lookups `card_depot_id`,
+  `depot_cards`, `card_type_odds`, `curse_pool`, `curse_weights`, `refresh_cost`, `card_of_sgv`
+  and `max_free_refreshes`.
 - `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
   difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
   `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and
@@ -616,7 +629,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
-  index slot read when a requested area needs it, accessors, `for_tests` and setters, the dangling
+  index slot read when a requested area needs it, accessors (`try_activity` and `try_gcg` for a
+  pack without them), `for_tests` and setters, the dangling
   references by field and the drop cycle count.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.

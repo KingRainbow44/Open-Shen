@@ -8,7 +8,8 @@ use open_shen_types::MainQuestId;
 
 use crate::exec::QuestExecFailures;
 use crate::gate::{
-    BlockReason, BlockReasonKind, HandlerKind, Startability, each_type, startability_with,
+    BlockReason, BlockReasonKind, HandlerKind, Startability, each_type, exhibitions_of,
+    startability_with,
 };
 use crate::handler::{Handlers, Provenance};
 
@@ -37,7 +38,7 @@ pub(crate) fn report_with(
     plugins: &[&str],
     handlers: &Handlers,
 ) -> QuestReport {
-    let tables = pack.quest();
+    let (tables, exhibitions) = (pack.quest(), exhibitions_of(pack));
     let mut report = QuestReport {
         pack_version: pack.client_version().to_owned(),
         mains: 0,
@@ -49,7 +50,7 @@ pub(crate) fn report_with(
     };
     for main in tables.mains.iter() {
         report.mains += 1;
-        match startability_with(tables, main.id, plugins, handlers) {
+        match startability_with(tables, exhibitions, main.id, plugins, handlers) {
             Startability::Startable => {
                 report.startable += 1;
                 let recovered = recovered_kinds(pack, main.id, handlers);
@@ -211,6 +212,7 @@ pub fn describe(reason: &BlockReason) -> String {
         BlockReason::NoSubQuests => "NoSubQuests".to_owned(),
         BlockReason::NoAcceptData(quest) => format!("NoAcceptData({quest})"),
         BlockReason::NoFinishData(quest) => format!("NoFinishData({quest})"),
+        BlockReason::NoExhibitionData(id) => format!("NoExhibitionData({id})"),
         BlockReason::UnknownTypeName(raw) => format!("UnknownTypeName({raw})"),
         BlockReason::Unsupported(kind) => format!("Unsupported({kind:?})"),
         BlockReason::NeedsPlugin { kind, plugin } => format!("NeedsPlugin({kind:?}, {plugin})"),

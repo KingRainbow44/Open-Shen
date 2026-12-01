@@ -18,12 +18,15 @@ and info hooks, and the moderation callout.
   `achievement_status` `WorldReads` over feature-achievement's `status_code`.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
+  The `ChangeActivityAbilityGroups` executor: world-ability's avatar filter attach or detach on
+  the uid's player.
   With player-quest too, the activity cond and schedule `WorldReads` over the records and the
   calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` as the three
-  `IRODORI_*` triggers,
+  `IRODORI_*` triggers, `ExhibitionAccumulated` and the exhibition accumulable read for
+  `EXHIBITION_ACCUMULATE_GT_EQ`,
   `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
   executor (an opening record of an activity listing the cond, then feature-activity's
   `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
@@ -308,7 +311,9 @@ and info hooks, and the moderation callout.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
   opening `NEW_ACTIVITY_GCG_PVE` record's schedule handed to feature-gcg's `duel::start_pve`;
   062's `GcgPveReads` answered from feature-gcg's `GcgPve` bests, and feature-gcg's
-  `GcgPveHooks` filled to resend the opening record's info before the settle.
+  `GcgPveHooks` filled to resend the opening record's info before the settle and, as
+  `opening_schedule`, to name the opening Endless Swarm or puzzle record's schedule for a stage
+  start.
 - `graven_innocence.rs`: With feature-activity, `GravenInnocencePhotoFinishReq` (no 7.2 command
   id): the player's current scene handed to 062's `finish_photo`.
 - `hide_and_seek.rs`: With world-play and feature-activity, official `startHideAndSeekByGm`
@@ -761,8 +766,9 @@ and info hooks, and the moderation callout.
 - `vintage.rs`: With world-play and feature-activity, the Vintage requests no client sends, run
   by the console's `vintage`: `VintageDecorateBoothReq` (official's scene, entity and tree checks
   in order around 062's booth checks, then world-gadget's `update_tree`) and
-  `VintageHuntingStartGalleryReq` (scene 3, then a reason 87 jump whose `TransferFinished` starts
-  the stage's gallery, or stops it after another jump); on a hunting `GalleryStarted` the
+  `VintageHuntingStartGalleryReq` (scene 3 and official `checkCanStartGallery`, every refusal
+  `FAIL`, then a reason 87 jump whose `TransferFinished` checks again and starts the stage's
+  gallery, or stops it after another jump); on a hunting `GalleryStarted` the
   traveller's trial (reason 12) is the team alone and the stage's bundles register, on its
   `GallerySettled` they are undone, forced, before 062's `hunting_settled`; a joining hook lends
   the trial again on a jump inside the gallery's scene.
@@ -862,7 +868,9 @@ and info hooks, and the moderation callout.
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`
   (`InCombat` added); anchor gadgets respawn on `TransferFinished` in the own world and go on
   `AnchorPointsExpired`; the login burst's `WidgetGadgetAllDataNotify` after
-  `AllWidgetDataNotify`.
+  `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
+  trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
+  world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance

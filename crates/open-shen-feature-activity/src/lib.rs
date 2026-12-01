@@ -1,5 +1,6 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
+pub mod ability_group;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
@@ -58,6 +59,7 @@ pub mod record;
 pub mod region_search;
 mod retired_page;
 pub mod rogue_diary;
+pub mod rogue_diary_run;
 pub mod roguelike;
 pub mod roguelike_card;
 pub mod roguelike_cell;
@@ -103,6 +105,7 @@ use open_shen_player_quest::event::{
 use open_shen_proto::Command;
 use open_shen_types::SceneId;
 
+pub use ability_group::{AbilityGroupChange, ChangeActivityAbilityGroups};
 pub use calendar::{
     ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar, schedule_day_index,
 };
@@ -110,8 +113,8 @@ pub use cond::set_cond_state;
 pub use dungeon_context::{ActivityDungeon, DungeonStart};
 pub use event::{
     ActivityCondChanged, ActivityPlaySettled, ActivitySettled, ActivityStarted,
-    ActivityTriggerFailed, ActivityTriggerUpdated, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached,
+    ActivityTriggerFailed, ActivityTriggerUpdated, ExhibitionAccumulated,
+    IrodoriFlowerThemeFinished, IrodoriPoetryFilled, IrodoriPoetryMinReached,
 };
 pub use ids::{ActivityCondId, ActivityId, ActivityScheduleId, ExhibitionId, ExhibitionSeriesId};
 pub use kind::{ActivityKind, ActivityKinds};

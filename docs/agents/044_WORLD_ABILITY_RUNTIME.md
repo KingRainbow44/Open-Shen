@@ -789,8 +789,34 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
   not: official `refreshAbilityOnGuardFinish` checks only the entity id, and an avatar fielded
   just before the attach (069's fishing swap) has to hear it. A team entity spawned later reads the groups in
   `init_server_entity_abilities`; an avatar entering a scene reads them in `rebuild_abilities`.
+- Avatar filter (agent, CMB-167), read against official 3.4 `addAvatarFilterAbilityGroup`,
+  `delAvatarFilterAbilityGroup`, `reloadFilterAndFillInMap` and
+  `fillTargetAbilityAndTalentVecFromMap`. A group held for an avatar id reaches only the
+  player's avatars of that id; it is kept on the player, so a team change, a scene entry and an
+  avatar fielded later read it as they read the none filter. Every 3.4 caller (Aster's
+  `initAbilityGroup`, the MP play battle join, `World::playerLeave`) passes one id and one name
+  and never `is_allow_duplicate`, so it is a set like the others and the call takes pairs.
+
+  ```rust
+  pub struct AbilityGroups { avatars, team,
+      /// Official `filter_avatar_group_map_`.
+      by_avatar: BTreeMap<AvatarId, BTreeSet<String>> }
+  impl AbilityGroups { pub fn held_for(&self, avatar_id: AvatarId) -> Option<&BTreeSet<String>>; }
+  /// Every pair, then one refresh; false when none was added (unknown or already held).
+  pub fn attach_avatar_ability_groups<'a>(world: &mut World, player: Entity,
+      groups: impl IntoIterator<Item = (AvatarId, &'a str)>) -> bool;
+  /// Every pair, then one refresh; false when none was held.
+  pub fn detach_avatar_ability_groups<'a>(world: &mut World, player: Entity,
+      groups: impl IntoIterator<Item = (AvatarId, &'a str)>) -> bool;
+  ```
+
+  An avatar's group abilities are its own id's groups in name order, then the none filter's
+  groups it does not already hold (official fills the filter set first and skips a none group
+  the set names). Tests (`group.rs`): an avatar group reaches only the avatars of its id, a later
+  avatar of that id and one that enters a scene; a held or unknown pair is refused; detaching
+  removes only that id's abilities; a name in both filters gives its abilities once.
 - Not built: `targetTalents` (dynamic talents; only `AbilityGroup_Activity_EnergyDisk` and
-  `AbilityGroup_Activity_Rogue_V2` carry them in 7.2), official's avatar, guid and feature tag
+  `AbilityGroup_Activity_Rogue_V2` carry them in 7.2), official's guid and feature tag
   filters, and `markAbilityGroupSource` (the source group id official hands to
   `AbilityGroupSourceGroup`; no 7.2 caller here reads it).
 - Tests (`group.rs`): `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`,
@@ -2097,3 +2123,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   fallback: skipped with one warning per world, or no depot group abilities. Data lines in
   `079#gallery-and-activity-ability-groups` and `079#traveler-pyro-hydro-and-cryo-ability-groups`;
   in-game checks under CMB-98 and CMB-99, blocked on that data.
+- [12-01-2026] CMB-167 on `feat/world-ability-avatar-filter-groups` (build-first sprint): the
+  avatar filter of official `PlayerAbilityGroupComp` (`attach_avatar_ability_groups`,
+  `detach_avatar_ability_groups`), as the ability groups section says, for 062's activity
+  ability groups (FEA-369). Each test failed on `todo!()` first. No in-game check of its own:
+  FEA-369's covers it, not run.

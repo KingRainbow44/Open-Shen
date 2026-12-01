@@ -151,7 +151,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
   keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one,
   then reports the best to the score watchers;
-  `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`.
+  `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`. `PveStage`
+  and `plan_stage` start an Endless Swarm or puzzle stage from `GCGStartChallengeReq`'s 7.2 level
+  types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated
+  enemy cards and keeps the stage's best, `on_puzzle_settle` keeps a won stage.
 - `src/scene.rs`: The tavern scene builder (official `GCGTavernSceneBuilder`): `TavernIds`, the
   seating pick (weighed by row id), the regulars' pick, `seat` (stand points to standing guests,
   then every point in list order), `refresh`, `seat_new_guests`, `npc_notify`
@@ -167,7 +170,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   win a character level's
   `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
-  deck) setting `GcgTavernInvite` on the seating's sit point; `GCGTCTavernInfoNotify` on tavern
+  deck) setting `GcgTavernInvite` on the sit point (`sit_point`: 8 for a "v72" or unnamed
+  `ProtocolVersion`, else the seating's); `GCGTCTavernInfoNotify` on tavern
   entry and broadcast when the character sits, stands after a tavern settle (`stand_point`) or
   leaves for another duel (`dismiss`), and with its duel flags (`is_owner_in_duel` from the
   owner's entry into the duel dungeon until they leave it, `is_last_duel_win` from the last
@@ -206,4 +210,5 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   dungeon: `CONST_VALUE_GCG_DUNGEON_ID` lists the `DUNGEON_GCG`, replay and watch dungeons, and
   both arena tables load with rows, the value row with its fail and win limits (3, 5), and every
   PvE challenge offers three levels that are game rows and two affix lists, every level and
-  offered affix scores above 0, and every affix is a skill or names a challenge row.
+  offered affix scores above 0, every affix is a skill or names a challenge row, and
+  `CONST_VALUE_GCG_TAVERN_POINT_ID` pairs the 7.2 client's tavern sit point 8 with a stand point.

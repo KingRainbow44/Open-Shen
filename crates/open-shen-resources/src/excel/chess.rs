@@ -1,4 +1,6 @@
-//! The chess activity tables behind its map unlocks, levels and content close day.
+//! The chess activity tables behind its map unlocks, levels, content close day and cards.
+
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
@@ -10,6 +12,7 @@ const MAP_EXCEL: &str = "ExcelBinOutput/ActivityChessMapExcelConfigData.json";
 const LEVEL_EXCEL: &str = "ExcelBinOutput/ActivityChessLevelExcelConfigData.json";
 const SCHEDULE_EXCEL: &str = "ExcelBinOutput/ActivityChessScheduleExcelConfigData.json";
 const PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivityChessPreviewExcelConfigData.json";
+const CARD_EXCEL: &str = "ExcelBinOutput/ActivityChessCardExcelConfigData.json";
 
 /// `ActivityChessMapExcelConfigData`; the id columns keep their upper case `ID`.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -47,6 +50,13 @@ pub struct ChessLevelRow {
     /// The monsters a chess play lets escape, official `max_escapable_monsters_`.
     #[serde(rename = "homeHP")]
     pub home_hp: u32,
+    /// The cards each offer of a player at this level holds.
+    pub card_count: u32,
+    /// The building points a refresh costs once the free refreshes are spent.
+    pub card_cost: u32,
+    /// The weights of the normal, good and perfect qualities; official refuses any other length.
+    pub fortune_list: Vec<u32>,
+    pub free_card_count: u32,
 }
 
 impl Row for ChessLevelRow {
@@ -91,12 +101,199 @@ impl Row for ChessPreviewRow {
     }
 }
 
+/// `ChessCardType`, numbered as the client's enum; a row without one is a curse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum ChessCardType {
+    #[default]
+    #[serde(rename = "CHESS_CARD_CURSE")]
+    Curse,
+    #[serde(rename = "CHESS_CARD_MECHANISM")]
+    Mechanism,
+    #[serde(rename = "CHESS_CARD_CHALLENGE")]
+    Challenge,
+    #[serde(rename = "CHESS_CARD_STRENGTHEN")]
+    Strengthen,
+}
+
+impl ChessCardType {
+    /// The number a card effect's param names the type by.
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Curse),
+            1 => Some(Self::Mechanism),
+            2 => Some(Self::Challenge),
+            3 => Some(Self::Strengthen),
+            _ => None,
+        }
+    }
+}
+
+/// `ChessCardQualityType`, numbered as the client's enum, which spells two of them wrong.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum ChessCardQuality {
+    #[default]
+    #[serde(rename = "CARD_QUALITY_NORAML")]
+    Normal,
+    #[serde(rename = "CARD_QUALITY_GOOD")]
+    Good,
+    #[serde(rename = "CARD_QUALITY_PERCECT")]
+    Perfect,
+}
+
+impl ChessCardQuality {
+    pub const ALL: [Self; 3] = [Self::Normal, Self::Good, Self::Perfect];
+
+    pub fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Normal),
+            1 => Some(Self::Good),
+            2 => Some(Self::Perfect),
+            _ => None,
+        }
+    }
+}
+
+/// `ChessCardTag`, numbered as the client's enum; a play's Lua bans cards by these numbers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ChessCardTag {
+    #[default]
+    #[serde(rename = "CARD_TAG_NONE")]
+    None = 0,
+    #[serde(rename = "CARD_TAG_WATER")]
+    Water = 1,
+    #[serde(rename = "CARD_TAG_FIRE")]
+    Fire = 2,
+    #[serde(rename = "CARD_TAG_ICE")]
+    Ice = 3,
+    #[serde(rename = "CARD_TAG_WIND")]
+    Wind = 4,
+    #[serde(rename = "CARD_TAG_ELECTRIC")]
+    Electric = 5,
+    #[serde(rename = "CARD_TAG_PHYSICS")]
+    Physics = 6,
+    #[serde(rename = "CARD_TAG_HELP")]
+    Help = 7,
+    #[serde(rename = "CARD_TAG_OTHER")]
+    Other = 8,
+}
+
+impl ChessCardTag {
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
+}
+
+/// `ChessCardEffectType`; the kinds official never built for chess read as `Unbuilt`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ChessCardEffectType {
+    #[default]
+    #[serde(rename = "CHESS_CARD_EFFECT_DEFAULT")]
+    None,
+    #[serde(rename = "CHESS_CARD_EFFECT_SET_SGV")]
+    SetSgv,
+    #[serde(rename = "CHESS_CARD_EFFECT_SET_HOME_HP")]
+    SetHomeHp,
+    #[serde(rename = "CHESS_CARD_EFFECT_MOD_KILL_POINTS")]
+    ModKillPoints,
+    #[serde(rename = "CHESS_CARD_EFFECT_KILL_GEARS")]
+    KillGears,
+    #[serde(rename = "CHESS_CARD_EFFECT_GRANT_POINTS")]
+    GrantPoints,
+    #[serde(rename = "CHESS_CARD_EFFECT_RANDOM_REMOVE")]
+    RandomRemove,
+    #[serde(rename = "CHESS_CARD_EFFECT_POINTS_ON_ROUND_END")]
+    PointsOnRoundEnd,
+    #[serde(rename = "CHESS_CARD_EFFECT_SGV_PICK_CARD_LTE")]
+    SgvPickCardLte,
+    #[serde(rename = "CHESS_CARD_EFFECT_MOD_CARD_COST")]
+    ModCardCost,
+    #[serde(rename = "CHESS_CARD_EFFECT_CARDS_TYPE_COUNT_NO_COST")]
+    CardsTypeCountNoCost,
+    #[serde(rename = "CHESS_CARD_EFFECT_MOD_CANDIDATE_CARDS")]
+    ModCandidateCards,
+    #[serde(rename = "CHESS_CARD_EFFECT_MOD_QUALITY_PROB")]
+    ModQualityProb,
+    #[serde(rename = "CHESS_CARD_EFFECT_FREE_CARD_REFRESH")]
+    FreeCardRefresh,
+    #[serde(rename = "CHESS_CARD_EFFECT_MOD_REFRESH_COST")]
+    ModRefreshCost,
+    #[serde(rename = "CHESS_CARD_EFFECT_CARDS_COUNT_STACK_SGV")]
+    CardsCountStackSgv,
+    #[serde(rename = "CHESS_CARD_EFFECT_POINTS_STACK_SGV")]
+    PointsStackSgv,
+    #[serde(rename = "CHESS_CARD_EFFECT_CARD_TYPE_STACK_SGV")]
+    CardTypeStackSgv,
+    #[serde(rename = "CHESS_CARD_EFFECT_CARD_TYPE_FORCE_CURSE")]
+    CardTypeForceCurse,
+    #[serde(other)]
+    Unbuilt,
+}
+
+/// `ChessCardTargetType`: `Gadgets` names its gadget ids, anything else every tower.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ChessCardTarget {
+    #[default]
+    #[serde(rename = "CHESS_CARD_TARGET_DEFAULT")]
+    Default,
+    #[serde(rename = "CHESS_CARD_TARGET_ALL")]
+    All,
+    #[serde(rename = "CHESS_CARD_TARGET_GADGETS")]
+    Gadgets,
+}
+
+/// One `ChessCardEffect`: `{}` is no effect, and its rounds count from the pick's round.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChessCardEffectRow {
+    pub effect_type: ChessCardEffectType,
+    pub effect_param1: i32,
+    pub effect_param2: i32,
+    pub effect_param3: i32,
+    pub effect_str_param: String,
+    pub target_type: ChessCardTarget,
+    pub target_param_list: Vec<u32>,
+    pub begin_round: u32,
+    /// 0 lasts the whole play.
+    pub active_rounds: u32,
+}
+
+/// `ActivityChessCardExcelConfigData`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChessCardRow {
+    pub id: u32,
+    pub card_type: ChessCardType,
+    pub card_quality_type: ChessCardQuality,
+    pub cost_points: u32,
+    /// The weight a curse card is drawn with when a pick attaches one.
+    pub curse_weight: u32,
+    pub need_chess_level: u32,
+    /// The copies of the card each pool of its levels holds.
+    pub card_count: u32,
+    pub is_can_attach_curse: bool,
+    /// A picked card leaves the pools for the rest of the play; any other goes back.
+    pub is_remove_on_pick: bool,
+    pub is_show_on_pick: bool,
+    pub tag: ChessCardTag,
+    pub effect: ChessCardEffectRow,
+    pub extra_effect_list: Vec<ChessCardEffectRow>,
+}
+
+impl Row for ChessCardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ChessTables {
     pub maps: Table<ChessMapRow>,
     pub levels: Table<ChessLevelRow>,
     pub schedules: Table<ChessScheduleRow>,
     pub previews: Table<ChessPreviewRow>,
+    pub cards: Table<ChessCardRow>,
 }
 
 impl ChessTables {
@@ -106,15 +303,17 @@ impl ChessTables {
             levels: super::activity::table(pack, LEVEL_EXCEL, errors),
             schedules: super::activity::table(pack, SCHEDULE_EXCEL, errors),
             previews: super::activity::table(pack, PREVIEW_EXCEL, errors),
+            cards: super::activity::table(pack, CARD_EXCEL, errors),
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 4] {
+    pub(crate) fn row_counts(&self) -> [usize; 5] {
         [
             self.maps.len(),
             self.levels.len(),
             self.schedules.len(),
             self.previews.len(),
+            self.cards.len(),
         ]
     }
 
@@ -131,6 +330,46 @@ impl ChessTables {
     /// Official `getMaxDayIndex`, 0 without rows.
     pub fn max_day(&self) -> u32 {
         self.schedules.iter().map(|row| row.day).max().unwrap_or(0)
+    }
+
+    /// Official `getNormalCardPoolMapByChessLevel`: each non-curse card's copies by quality.
+    pub fn card_pools(&self, level: u32) -> BTreeMap<ChessCardQuality, Vec<u32>> {
+        let mut pools: BTreeMap<ChessCardQuality, Vec<u32>> = BTreeMap::new();
+        let drawn = self.cards.iter().filter(|card| {
+            card.card_type != ChessCardType::Curse && card.need_chess_level <= level
+        });
+
+        for card in drawn {
+            let pool = pools.entry(card.card_quality_type).or_default();
+            let copies = usize::try_from(card.card_count).unwrap_or(usize::MAX);
+            pool.extend(std::iter::repeat_n(card.id, copies));
+        }
+
+        pools
+    }
+
+    /// Official `getCurseCardWeightMapByChessLevel`: each curse card's weight.
+    pub fn curse_weights(&self, level: u32) -> BTreeMap<u32, u32> {
+        self.cards
+            .iter()
+            .filter(|card| card.card_type == ChessCardType::Curse && card.need_chess_level <= level)
+            .map(|card| (card.id, card.curse_weight))
+            .collect()
+    }
+
+    /// Official `getQualityWeightMapByChessLevel`; `None` without three fortunes.
+    pub fn quality_weights(&self, level: u32) -> Option<BTreeMap<ChessCardQuality, u32>> {
+        let fortunes = &self.levels.get(level)?.fortune_list;
+        if fortunes.len() != ChessCardQuality::ALL.len() {
+            return None;
+        }
+
+        Some(
+            ChessCardQuality::ALL
+                .into_iter()
+                .zip(fortunes.iter().copied())
+                .collect(),
+        )
     }
 }
 
@@ -158,7 +397,27 @@ mod tests {
             levels: Table::from_rows(LEVEL_EXCEL, levels.to_vec()).unwrap(),
             schedules: Table::from_rows(SCHEDULE_EXCEL, schedules.to_vec()).unwrap(),
             previews: Table::default(),
+            cards: Table::from_rows(CARD_EXCEL, cards()).unwrap(),
         }
+    }
+
+    /// Card 1 from level 1 in twos, 2 a good one from level 3, 7 and 8 curses from 1 and 3.
+    fn cards() -> Vec<ChessCardRow> {
+        let card = |id, card_type, quality, need_chess_level, card_count| ChessCardRow {
+            id,
+            card_type,
+            card_quality_type: quality,
+            need_chess_level,
+            card_count,
+            curse_weight: id * 10,
+            ..ChessCardRow::default()
+        };
+        vec![
+            card(8, ChessCardType::Curse, ChessCardQuality::Normal, 3, 1),
+            card(1, ChessCardType::Strengthen, ChessCardQuality::Normal, 1, 2),
+            card(2, ChessCardType::Mechanism, ChessCardQuality::Good, 3, 1),
+            card(7, ChessCardType::Curse, ChessCardQuality::Normal, 1, 1),
+        ]
     }
 
     #[test]
@@ -200,6 +459,89 @@ mod tests {
         assert_eq!(level, (2, 500, 3500, 20));
         assert_eq!((schedule.day, schedule.exp_up_limit), (2, 2000));
         assert_eq!((preview.activity_id, preview.punish_time), (5037, 600));
+    }
+
+    #[test]
+    fn a_chess_card_reads_its_7_2_shape() {
+        let strengthen = r#"{"cardCount": 3, "cardNumericalModificationMode": "CARD_NUMERICAL_BASE",
+            "cardType": "CHESS_CARD_STRENGTHEN", "costPoints": 300, "curseWeight": 100,
+            "effect": {"effectParam1": 1, "effectStrParam": "SGV_AttackDamageLevel",
+            "effectType": "CHESS_CARD_EFFECT_SET_SGV", "targetParamList": [70350281],
+            "targetType": "CHESS_CARD_TARGET_GADGETS"}, "extraEffectList": [{}], "id": 1,
+            "isCanAttachCurse": true, "isShowOnPick": true, "needChessLevel": 1,
+            "tag": "CARD_TAG_WATER"}"#;
+        let mechanism = r#"{"cardCount": 1, "cardQualityType": "CARD_QUALITY_PERCECT",
+            "cardType": "CHESS_CARD_MECHANISM", "effect": {"activeRounds": 1, "beginRound": 1,
+            "effectParam1": -1000000, "effectType": "CHESS_CARD_EFFECT_MOD_KILL_POINTS"},
+            "extraEffectList": [{"effectParam1": 3, "effectParam2": 1,
+            "effectType": "CHESS_CARD_EFFECT_RANDOM_REMOVE"}], "id": 79,
+            "isRemoveOnPick": true, "needChessLevel": 8, "tag": "CARD_TAG_OTHER"}"#;
+        let curse = r#"{"cardCount": 1, "curseWeight": 100,
+            "effect": {"effectParam1": 1, "effectType": "CHESS_CARD_EFFECT_KILL_GEARS"},
+            "extraEffectList": [{}], "id": 95, "needChessLevel": 1}"#;
+
+        let strengthen: ChessCardRow = serde_json::from_str(strengthen).unwrap();
+        let mechanism: ChessCardRow = serde_json::from_str(mechanism).unwrap();
+        let curse: ChessCardRow = serde_json::from_str(curse).unwrap();
+
+        assert_eq!(strengthen.card_type, ChessCardType::Strengthen);
+        assert_eq!(strengthen.card_quality_type, ChessCardQuality::Normal);
+        assert_eq!((strengthen.cost_points, strengthen.card_count), (300, 3));
+        assert_eq!(strengthen.tag.code(), 1);
+        assert!(strengthen.is_can_attach_curse && !strengthen.is_remove_on_pick);
+        assert_eq!(strengthen.effect.effect_type, ChessCardEffectType::SetSgv);
+        assert_eq!(strengthen.effect.target_type, ChessCardTarget::Gadgets);
+        assert_eq!(strengthen.effect.target_param_list, vec![70350281]);
+        assert_eq!(
+            strengthen.extra_effect_list[0].effect_type,
+            ChessCardEffectType::None
+        );
+        assert_eq!(mechanism.card_quality_type, ChessCardQuality::Perfect);
+        let main = &mechanism.effect;
+        assert_eq!(
+            (main.begin_round, main.active_rounds, main.effect_param1),
+            (1, 1, -1000000)
+        );
+        let extra = &mechanism.extra_effect_list[0];
+        assert_eq!(extra.effect_type, ChessCardEffectType::RandomRemove);
+        assert_eq!((extra.effect_param1, extra.effect_param2), (3, 1));
+        assert_eq!(
+            (curse.card_type, curse.tag),
+            (ChessCardType::Curse, ChessCardTag::None)
+        );
+        assert_eq!(curse.effect.effect_type, ChessCardEffectType::KillGears);
+    }
+
+    #[test]
+    fn a_level_pools_its_cards_by_quality_and_weighs_its_curses_and_fortunes() {
+        let mut tables = tables();
+        let fortunes = r#"{"cardCost": 50, "cardCount": 3, "fortuneList": [88, 10, 2],
+            "freeCardCount": 3, "level": 3}"#;
+        let row: ChessLevelRow = serde_json::from_str(fortunes).unwrap();
+        assert_eq!(
+            (row.card_count, row.card_cost, row.free_card_count),
+            (3, 50, 3)
+        );
+        tables.levels = Table::from_rows(LEVEL_EXCEL, vec![row]).unwrap();
+
+        let low = tables.card_pools(1);
+        let high = tables.card_pools(3);
+
+        assert_eq!(
+            low,
+            BTreeMap::from([(ChessCardQuality::Normal, vec![1, 1])])
+        );
+        let good = high.get(&ChessCardQuality::Good);
+        assert_eq!(good, Some(&vec![2]));
+        assert_eq!(tables.curse_weights(1), BTreeMap::from([(7, 70)]));
+        assert_eq!(tables.curse_weights(3), BTreeMap::from([(7, 70), (8, 80)]));
+        let weights = BTreeMap::from([
+            (ChessCardQuality::Normal, 88),
+            (ChessCardQuality::Good, 10),
+            (ChessCardQuality::Perfect, 2),
+        ]);
+        assert_eq!(tables.quality_weights(3), Some(weights));
+        assert_eq!(tables.quality_weights(10), None);
     }
 
     #[test]

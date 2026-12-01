@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use open_shen_feature_gcg::deck::try_unlock_slots;
 use open_shen_feature_gcg::duel::DUEL_DUNGEON;
 use open_shen_feature_gcg::items::face_type;
-use open_shen_feature_gcg::model::GcgDeckSystem;
+use open_shen_feature_gcg::model::{GcgDeckSystem, GcgTavern};
+use open_shen_feature_gcg::tavern::{sit_point, stand_point};
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
@@ -75,6 +76,22 @@ fn every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists() {
 }
 
 #[test]
+fn the_7_2_const_pairs_the_7_2_clients_tavern_sit_point_with_a_stand_point() {
+    let Some(data) = real_pack(&[Area::Gcg, Area::Item]) else {
+        return;
+    };
+    let seating = data.gcg().scene_distributions.iter().next().unwrap();
+    let mut tavern = GcgTavern::default();
+    tavern.scene.distribution_id = seating.id;
+
+    let sit = sit_point(&tavern, data.gcg(), None);
+    let stand = stand_point(&data.item().const_values, sit);
+
+    assert_eq!(sit, 8);
+    assert_ne!(stand, 0, "the tavern point const pairs no stand with {sit}");
+}
+
+#[test]
 fn both_7_2_arena_tables_load_with_rows_and_the_value_row_holds_the_run_limits() {
     let Some(data) = real_pack(&[Area::Gcg]) else {
         return;
@@ -105,6 +122,29 @@ fn every_7_2_pve_challenge_offers_three_levels_that_are_games_and_two_affix_list
         assert_eq!(challenge.level_list.len(), 3, "{}", challenge.id);
         assert!(unknown.is_empty(), "{}: {unknown:?}", challenge.id);
         assert_eq!(challenge.affix_lists.len(), 2, "{}", challenge.id);
+    }
+}
+
+#[test]
+fn every_7_2_endless_swarm_and_puzzle_stage_plays_a_game_and_each_swarm_game_scores() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let gcg = data.gcg();
+
+    assert!(!gcg.pve_infinite_stages.is_empty());
+    assert!(!gcg.pve_puzzle_stages.is_empty());
+    let stages = gcg
+        .pve_infinite_stages
+        .iter()
+        .chain(gcg.pve_puzzle_stages.iter());
+    for stage in stages {
+        assert!(gcg.games.get(stage.game_id).is_some(), "{}", stage.id);
+    }
+    for stage in gcg.pve_infinite_stages.iter() {
+        let mut scores = gcg.pve_infinite_scores.iter();
+        let scored = scores.any(|row| row.game_id == stage.game_id && row.score > 0);
+        assert!(scored, "{}", stage.id);
     }
 }
 

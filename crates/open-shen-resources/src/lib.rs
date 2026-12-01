@@ -149,7 +149,9 @@ pub use excel::char_amusement::{
     CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables,
 };
 pub use excel::chess::{
-    ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables,
+    ChessCardEffectRow, ChessCardEffectType, ChessCardQuality, ChessCardRow, ChessCardTag,
+    ChessCardTarget, ChessCardType, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
+    ChessTables,
 };
 pub use excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
@@ -232,7 +234,7 @@ pub use excel::gacha_activity::{
 pub use excel::gadget::{
     GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
     GatherBundlePoint, GatherBundleRow, GatherRow, GatherSaveType, InteractAction, InteractCond,
-    TREE_TYPES, TreeDropRow,
+    TREE_TYPES, TreeDropRow, VehicleRow,
 };
 pub use excel::gallery::GalleryRow;
 pub use excel::gcg::{
@@ -244,10 +246,11 @@ pub use excel::gcg::{
     GcgGameGroupRow, GcgGameRewardRow, GcgGameRow, GcgGatedLevel, GcgInitHand, GcgLevelCond,
     GcgLevelLockRow, GcgLevelRow, GcgLimits, GcgMatchRow, GcgOtherLevelRow, GcgPickGroupRow,
     GcgPickStageRow, GcgPointMotionType, GcgProficiencyReward, GcgProficiencyRewardRow,
-    GcgPveAffixRow, GcgPveChallengeRow, GcgPveLevel, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow,
-    GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag,
-    GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
-    GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow, GcgPveLevel, GcgPveRewardRow,
+    GcgPveStageRow, GcgQuestLevelRow, GcgReactionRow, GcgRuleRow, GcgSceneConstNpcRow,
+    GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow, GcgSkillTag, GcgTables,
+    GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow,
+    GcgWorldLevelRow,
 };
 pub use excel::gear::{GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables};
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
@@ -338,13 +341,18 @@ pub use excel::reunion::{
     ReunionSignInRow, ReunionTables, ReunionWatcherRow,
 };
 pub use excel::reward::RewardRow;
+pub use excel::rogue_diary::{
+    RogueDiaryBuffType, RogueDiaryCardPoolRow, RogueDiaryCardWeightRow, RogueDiaryDungeonRow,
+    RogueDiaryResourceRow, RogueDiaryResourceType, RogueDiaryRoomPools, RogueDiaryRoomRow,
+    RogueDiaryRoundConfig, RogueDiaryRoundRoomRow, RogueDiaryTables,
+};
 pub use excel::roguelike::{
     ActivityEntryRow, CardDepot, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow,
-    RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow, RogueSequenceCell,
-    RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeCardPoolRow, RoguelikeCardRow,
-    RoguelikeCardType, RoguelikeCursePoolRow, RoguelikeCurseRow, RoguelikeDungeonWeightRow,
-    RoguelikeEffect, RoguelikeEffectType, RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables,
-    ShikigamiUnlockCond, ShikigamiUnlockType,
+    RogueDiaryTiredType, RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow,
+    RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeCardPoolRow,
+    RoguelikeCardRow, RoguelikeCardType, RoguelikeCursePoolRow, RoguelikeCurseRow,
+    RoguelikeDungeonWeightRow, RoguelikeEffect, RoguelikeEffectType, RoguelikeRuneRow,
+    RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond, ShikigamiUnlockType,
 };
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,

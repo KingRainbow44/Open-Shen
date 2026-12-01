@@ -29,7 +29,7 @@ use open_shen_world_gadget::custom_gadget::{CustomGadgetTree, update_tree};
 use open_shen_world_gadget::custom_tree::{TreeNode, TreeParts, check_tree, converts};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_play::gallery::vintage_hunting::{HuntingSettle, VintageHunting};
-use open_shen_world_play::gallery::{find, start_for, stop};
+use open_shen_world_play::gallery::{find, in_running_gallery, start_for, stop};
 use open_shen_world_play::{GalleryId, GallerySettled, GalleryStarted, SettleDetail, StopReason};
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::TransferFinished;
@@ -39,6 +39,7 @@ use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
 
+use super::irodori_master::check_can_start;
 use crate::console::args::ArgReader;
 
 const PARTS_MAX: &str = "CONST_VALUE_CUSTOM_GADGET_PARTS_MAX_NUM";
@@ -214,20 +215,7 @@ fn check_booth_tree(
 /// Official `onVintageHuntingStartGalleryReq`: the checks, then the jump with reason 87.
 fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Result<(), Retcode> {
     let start = start_hunting(world, player, stage_id)?;
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    if uid != Some(world.resource::<WorldState>().owner) {
-        return Err(Retcode::FAIL);
-    }
-    let presence = world
-        .get::<ScenePresence>(player)
-        .copied()
-        .ok_or(Retcode::FAIL)?;
-    if presence.scene_id != MAIN_SCENE {
-        return Err(Retcode::FAIL);
-    }
-    if find(world, presence.scene, GalleryId(start.gallery_id)).is_some() {
-        return Err(Retcode::FAIL);
-    }
+    check_scene(world, player, GalleryId(start.gallery_id))?;
 
     let dest = TransferDest::Point {
         scene_id: MAIN_SCENE,
@@ -237,6 +225,27 @@ fn start_hunting_gallery(world: &mut World, player: Entity, stage_id: u32) -> Re
         .map_err(|_| Retcode::FAIL)?;
     world.entity_mut(player).insert(WaitingHunt(stage_id));
     Ok(())
+}
+
+/// The owner's own world, scene 3, then official `checkCanStartGallery`'s vintage hunting branch.
+fn check_scene(world: &World, player: Entity, gallery_id: GalleryId) -> Result<(), Retcode> {
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player) != Some(&PlayerUid(owner)) {
+        return Err(Retcode::FAIL);
+    }
+    let presence = world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    if presence.scene_id != MAIN_SCENE {
+        return Err(Retcode::FAIL);
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let row = data.dungeon().galleries.get(gallery_id.0);
+    if row.is_none() || in_running_gallery(world, presence.scene, owner) {
+        return Err(Retcode::FAIL);
+    }
+
+    // Official answers `FAIL` here, not `checkCanStartGallery`'s own retcode.
+    check_can_start(world, player).map_err(|_| Retcode::FAIL)
 }
 
 /// Official `onPostEnterSceneEvent`: the hunting jump starts its gallery, another stops it.
@@ -267,6 +276,9 @@ fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
             stop(world, gallery, StopReason::OwnerLeaveScene, true);
         }
         return;
+    }
+    if let Err(retcode) = check_can_start(world, player) {
+        return debug!("hunting stage {stage_id} did not start: {retcode:?}");
     }
     match start_for(world, presence.scene, gallery_id, vec![event.uid]) {
         Ok(_) => hunting_gallery_started(world, player, stage_id),
@@ -447,10 +459,13 @@ mod tests {
 
     use open_shen_player_core::team::specified::{enter_scene, is_specified};
     use open_shen_resources::{
-        CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table, TrialAvatarRow,
+        ActivityTables, CustomConfigRow, CustomSlotRow, GadgetConfigs, GadgetRow, Table,
+        TrialAvatarRow, VintageHuntingRow,
     };
-    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_types::{ItemId, MainQuestId, QuestId, Uid, UnixMillis};
+    use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::get_or_spawn_scene;
+    use open_shen_world_scene::world::WorldMode;
 
     use super::*;
     use crate::runtime::testing::{first_team, fixture_pack};
@@ -582,27 +597,38 @@ mod tests {
     /// The minimal pack's only trial row, lending the fixture avatar.
     const TRIAL: TrialId = TrialId(1);
     const OTHER_SCENE: SceneId = SceneId(1001);
+    const OWNER: Uid = Uid(1);
+    /// The minimal pack's only gallery row, in scene 3.
+    const HUNT_GALLERY: GalleryId = GalleryId(9001);
 
-    /// The owner with its first team, holding a hunt in scene 3 that lent `TRIAL` alone.
-    fn hunting() -> (World, Entity, Guid) {
+    /// The owner alone in its big world, with its first team.
+    fn owner() -> (World, Entity) {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
+        registrar.add(open_shen_world_play::PLUGIN);
         registrar.add(crate::seam::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
-            owner: Uid(1),
+            owner: OWNER,
             kind: WorldKind::Big,
             seed: 1,
             data: Arc::new(fixture_pack()),
             now: UnixMillis(0),
         };
         let mut world = registry.new_world(&init, &|_| {}).world;
+
         let envelope = SaveEnvelope::default();
         let player = registry
-            .restore_player(&mut world, Uid(1), &envelope, WorldRole::Owner)
+            .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
             .unwrap();
         first_team(&mut world, player);
 
+        (world, player)
+    }
+
+    /// The owner with its first team, holding a hunt in scene 3 that lent `TRIAL` alone.
+    fn hunting() -> (World, Entity, Guid) {
+        let (mut world, player) = owner();
         let scene = get_or_spawn_scene(&mut world, MAIN_SCENE).unwrap();
         let grant = TrialGrant::VintageHunting;
         let guid = trial::grant(&mut world, player, TRIAL, grant, GrantMode::Force);
@@ -617,6 +643,99 @@ mod tests {
         set_scene_team(&mut world, player, &[guid]);
 
         (world, player, guid)
+    }
+
+    fn stand_in(world: &mut World, player: Entity, scene_id: SceneId) {
+        let presence = ScenePresence {
+            scene: get_or_spawn_scene(world, scene_id).unwrap(),
+            scene_id,
+            kind: SceneKind::BigWorld,
+        };
+        world.entity_mut(player).insert(presence);
+    }
+
+    #[test]
+    fn a_hunting_start_outside_scene_3_or_the_owners_solo_world_or_with_a_team_held_fails() {
+        let (mut world, player) = owner();
+        stand_in(&mut world, player, MAIN_SCENE);
+        let lead = world.get::<ActiveTeam>(player).unwrap().avatars[0];
+        let formal = world.get::<ObjectGuid>(lead).unwrap().0;
+        let set_mode = |world: &mut World, mode: WorldMode| {
+            world.resource_mut::<WorldState>().mode = mode;
+        };
+
+        let alone = check_scene(&world, player, HUNT_GALLERY);
+        set_mode(&mut world, WorldMode::Multi);
+        let in_co_op = check_scene(&world, player, HUNT_GALLERY);
+        set_mode(&mut world, WorldMode::Single);
+        let quest = TrialGrant::Quest {
+            main: MainQuestId(1),
+            quest: QuestId(101),
+        };
+        trial::grant(&mut world, player, TRIAL, quest, GrantMode::Force).unwrap();
+        let quest_trial = check_scene(&world, player, HUNT_GALLERY);
+        trial::remove(&mut world, player, TRIAL, DelNotify::Skip);
+        set_scene_team(&mut world, player, &[formal]);
+        let team_held = check_scene(&world, player, HUNT_GALLERY);
+        set_scene_team(&mut world, player, &[]);
+        stand_in(&mut world, player, OTHER_SCENE);
+        let elsewhere = check_scene(&world, player, HUNT_GALLERY);
+
+        assert_eq!(alone, Ok(()));
+        let refused = [in_co_op, quest_trial, team_held, elsewhere];
+        assert_eq!(refused, [Err(Retcode::FAIL); 4]);
+    }
+
+    #[test]
+    fn a_hunting_start_by_a_guest_in_a_running_gallery_or_without_its_gallery_row_fails() {
+        let (mut world, player) = owner();
+        stand_in(&mut world, player, MAIN_SCENE);
+        let scene = world.get::<ScenePresence>(player).unwrap().scene;
+
+        let no_row = check_scene(&world, player, GalleryId(1));
+        world.resource_mut::<WorldState>().owner = Uid(2);
+        let guest = check_scene(&world, player, HUNT_GALLERY);
+        world.resource_mut::<WorldState>().owner = OWNER;
+        start_for(&mut world, scene, HUNT_GALLERY, vec![OWNER]).unwrap();
+        let running = check_scene(&world, player, HUNT_GALLERY);
+
+        assert_eq!([no_row, guest, running], [Err(Retcode::FAIL); 3]);
+    }
+
+    #[test]
+    fn a_hunting_arrival_the_checks_refuse_starts_nothing_and_one_they_pass_starts_it() {
+        let (mut world, player) = owner();
+        let mut pack = fixture_pack();
+        let stage = VintageHuntingRow {
+            id: 1,
+            gallery_id: HUNT_GALLERY.0,
+            ..VintageHuntingRow::default()
+        };
+        pack.set_activity(ActivityTables {
+            vintage_hunts: Table::from_rows("hunts", vec![stage]).unwrap(),
+            ..ActivityTables::default()
+        });
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+        stand_in(&mut world, player, MAIN_SCENE);
+        let scene = world.get::<ScenePresence>(player).unwrap().scene;
+        let arrived = TransferFinished {
+            uid: OWNER,
+            scene_id: MAIN_SCENE,
+            reason: TransferReason::VintageHunting,
+        };
+
+        world.resource_mut::<WorldState>().mode = WorldMode::Multi;
+        world.entity_mut(player).insert(WaitingHunt(1));
+        on_transfer_finished(&mut world, &arrived);
+        let refused = find(&world, scene, HUNT_GALLERY);
+        let waiting = world.get::<WaitingHunt>(player).copied();
+        let lent = world.get::<LentHunt>(player).copied();
+        world.resource_mut::<WorldState>().mode = WorldMode::Single;
+        world.entity_mut(player).insert(WaitingHunt(1));
+        on_transfer_finished(&mut world, &arrived);
+
+        assert_eq!((refused, waiting, lent), (None, None, None));
+        assert!(find(&world, scene, HUNT_GALLERY).is_some());
     }
 
     #[test]

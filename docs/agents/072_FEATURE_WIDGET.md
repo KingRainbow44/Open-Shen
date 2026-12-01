@@ -1191,6 +1191,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   - Built on the assumed answer (2026-11-30): the layout above, 0-based p0 the material, p2 the
     capture tags, p3 the monsters, and p1, the one slot left, read as the describe ids. The human
     decision stays on FEA-195's in-game checks.
+  - Answered (human, 11-28-2026): build with this layout, as built.
 - Client recovery, partly answered (11-26 entry): the 7.2 client files the hint circle's map mark
   under the detector data's scene (4) and always passes the map layer (7), so 0 reads as a layer
   too. Which map layer an underground hint needs, and what the uint32 at 1 (copied into the mark

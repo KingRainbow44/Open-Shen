@@ -1991,6 +1991,7 @@ the feature each proves:
   on area entry. The margin would pass a point within a fixed distance of the polygon
   (`AreaPolygon::distance_xz`, about 10 m).
   - Built on this assumed answer (11-30, WLD-76) ahead of the in-game check: 10 m.
+  - No human decision rides on WLD-76's check (12-01-2026): this answer is the rule it applies.
 
 ## Progress
 

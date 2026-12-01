@@ -500,6 +500,11 @@ impl ResourcePack {
         self.gcg.as_ref().expect("gcg tables requested at startup")
     }
 
+    /// `None` in a test pack or a server that loads no card game tables.
+    pub fn try_gcg(&self) -> Option<&GcgTables> {
+        self.gcg.as_ref()
+    }
+
     pub fn widget(&self) -> &WidgetTables {
         self.widget
             .as_ref()

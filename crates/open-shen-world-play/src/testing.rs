@@ -15,15 +15,16 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AbilityTables, ActivityAbilityGroupRow, ActivityTables,
-    AvatarTables, CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
-    ChessMapRow, ChessTables, CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues,
-    DropTables, DungeonRow, DungeonTables, EntityAbility, FleurFairDungeonRow, GadgetRow,
-    GadgetTables, GalleryRow, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow,
-    HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessGearRow,
-    IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow, MonsterTables,
-    MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
-    WeaponTables,
+    AvatarTables, CharAmusementLevelRow, CharAmusementStageRow, CharAmusementTables,
+    ChessCardEffectRow, ChessCardEffectType, ChessCardQuality, ChessCardRow, ChessCardTag,
+    ChessCardTarget, ChessCardType, ChessLevelRow, ChessMapRow, ChessTables, CoinCollectLevelRow,
+    CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables, DungeonRow, DungeonTables,
+    EntityAbility, FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables, MechanicusMapPointRow,
+    MonsterTables, MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow,
+    VintageHuntingRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
@@ -130,6 +131,17 @@ pub(crate) const FLEUR_GROUPS: [&str; 2] = [
 ];
 /// Chess levels 1 and 2 start at these building points and let 20 and 25 monsters escape.
 pub(crate) const CHESS_INITIAL_BUILD: [u32; 2] = [3000, 3500];
+/// A water strengthen card, three copies at 300 points, adding 1 to `CHESS_TOWER`'s attack.
+pub(crate) const CHESS_CARD: u32 = 1;
+/// A good mechanism card out of the pools once picked, halving the refresh cost.
+pub(crate) const CHESS_REFRESH_CARD: u32 = 2;
+/// The one curse card.
+pub(crate) const CHESS_CURSE: u32 = 3;
+/// The tower gadget `CHESS_CARD` strengthens.
+pub(crate) const CHESS_TOWER: u32 = 70350281;
+/// Each chess level's offer size and refresh cost; one refresh is free.
+pub(crate) const CHESS_OFFER: usize = 3;
+pub(crate) const CHESS_REFRESH_COST: u32 = 50;
 /// A hide and seek map on group 9, its born points 902 to 905, `HIDE_GALLERY`.
 pub(crate) const HIDE_MAP: u32 = 1_001_039;
 /// Scene 3, a `GALLERY_TYPE_HIDE_AND_SEEK` row with no duration.
@@ -625,6 +637,10 @@ fn chess() -> ChessTables {
         level,
         initial_build,
         home_hp,
+        card_count: CHESS_OFFER as u32,
+        card_cost: CHESS_REFRESH_COST,
+        fortune_list: vec![100, 0, 0],
+        free_card_count: 1,
         ..ChessLevelRow::default()
     };
     let levels = vec![
@@ -634,8 +650,57 @@ fn chess() -> ChessTables {
     ChessTables {
         maps: ResourceTable::from_rows("ActivityChessMapExcelConfigData.json", vec![map]).unwrap(),
         levels: ResourceTable::from_rows("ActivityChessLevelExcelConfigData.json", levels).unwrap(),
+        cards: ResourceTable::from_rows("ActivityChessCardExcelConfigData.json", chess_cards())
+            .unwrap(),
         ..ChessTables::default()
     }
+}
+
+fn chess_cards() -> Vec<ChessCardRow> {
+    let strengthen = ChessCardRow {
+        id: CHESS_CARD,
+        card_type: ChessCardType::Strengthen,
+        cost_points: 300,
+        need_chess_level: 1,
+        card_count: 3,
+        is_can_attach_curse: true,
+        is_show_on_pick: true,
+        tag: ChessCardTag::Water,
+        effect: ChessCardEffectRow {
+            effect_type: ChessCardEffectType::SetSgv,
+            effect_param1: 1,
+            effect_str_param: "SGV_AttackDamageLevel".to_owned(),
+            target_type: ChessCardTarget::Gadgets,
+            target_param_list: vec![CHESS_TOWER],
+            ..ChessCardEffectRow::default()
+        },
+        ..ChessCardRow::default()
+    };
+    let refresh = ChessCardRow {
+        id: CHESS_REFRESH_CARD,
+        card_type: ChessCardType::Mechanism,
+        card_quality_type: ChessCardQuality::Good,
+        cost_points: 500,
+        need_chess_level: 1,
+        card_count: 1,
+        is_remove_on_pick: true,
+        is_show_on_pick: true,
+        tag: ChessCardTag::Other,
+        effect: ChessCardEffectRow {
+            effect_type: ChessCardEffectType::ModRefreshCost,
+            effect_param1: -5000,
+            ..ChessCardEffectRow::default()
+        },
+        ..ChessCardRow::default()
+    };
+    let curse = ChessCardRow {
+        id: CHESS_CURSE,
+        curse_weight: 100,
+        need_chess_level: 1,
+        card_count: 1,
+        ..ChessCardRow::default()
+    };
+    vec![strengthen, refresh, curse]
 }
 
 /// Section 1 plays `DUNGEON` with one gallery per room; section 2's second room weighs nothing.
@@ -670,6 +735,7 @@ fn activity_ability_groups() -> ResourceTable<ActivityAbilityGroupRow> {
         index,
         activity_id: FLEUR_FAIR_ACTIVITY,
         ability_group: ability_group.to_owned(),
+        ..ActivityAbilityGroupRow::default()
     };
     let rows = vec![
         row(13, FLEUR_GROUPS[0]),
@@ -769,8 +835,12 @@ fn pack() -> ResourcePack {
         name: "CONST_VALUE_CHESS_PARAMS".to_owned(),
         value: vec!["0.6".to_owned()],
     };
+    let chess_cards = ConstValueRow {
+        name: "CONST_VALUE_CHESS_CARD_CONFIG".to_owned(),
+        value: ["0.5", "0", "1:0,1:3"].map(str::to_owned).to_vec(),
+    };
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("consts", vec![chess_params]).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![chess_params, chess_cards]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_scene(scene_tables());

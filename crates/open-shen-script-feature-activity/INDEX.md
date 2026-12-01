@@ -94,8 +94,8 @@ The `activity.rs` checks need an operator `activity` calendar entry, set through
   the dungeon's pool and sets its values on the team and copies (-1 without a pool);
   `DisableRoguelikeTrapBySgv` 0, logging the key's card (no command for the trap notify); the
   three -1 outside a dungeon or without the scene owner's opening roguelike activity;
-  the diary's round and room `{}` and room finish -1, as no diary play runs, and the stage the
-  progress's (0 without one). The
+  the diary's round and room and room finish through `rogue_diary_run` (`{}` and -1 while no
+  run is loaded), and the stage the progress's (0 without one). The
   gacha, curse and trap calls answer 0 without the scene owner, as official.
 - `src/testing.rs`: Test harness: 069's group link reads placing only the dig hint group, the
   owner restored (stood in or taken out of scene 3 on
