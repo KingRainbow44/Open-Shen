@@ -87,7 +87,7 @@ impl Row for RogueDiaryRoomRow {
     }
 }
 
-/// `RogueDiaryCardWeightExcelConfigData`; keys named from official 3.4's `RogueDiaryCardWeightData`.
+/// `RogueDiaryCardWeightExcelConfigData`; keys from official 3.4's `RogueDiaryCardWeightData`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RogueDiaryCardWeightRow {
