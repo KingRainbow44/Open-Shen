@@ -295,9 +295,7 @@ fn settle_if_finished(world: &mut World, player: Entity) -> bool {
     for id in &active.mission.watchers {
         watcher::delete(world, player, watcher_id(*id));
     }
-    for id in v2_watcher_set(tables(&pack(world))) {
-        watcher::delete(world, player, v2_watcher_id(id));
-    }
+    watcher::delete_kind(world, player, WatcherKind::ReunionV2);
     world.entity_mut(player).insert(record);
     send_to(world, player, ReunionSettleNotify::default());
 
