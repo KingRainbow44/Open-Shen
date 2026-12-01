@@ -45,9 +45,9 @@ pub use exchange::on_mcoin_exchange_hcoin;
 pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
-    GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, add_mcoin, check_grant, check_loose,
-    grant, grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit,
-    loose_exceeded, room_for,
+    GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, VintageCoinCheck, add_mcoin,
+    check_grant, check_loose, grant, grant_equipment, grant_or_mail, grant_or_send_mail,
+    grant_with_stack_limit, loose_exceeded, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
@@ -158,7 +158,8 @@ pub enum AppliedVirtual {
     SlabToken,
     /// Official `FleurFairActivity::addToken`; the fleur fair kind adds them up to its cap.
     FleurFairToken,
-    /// Official `VintageActivity::addVirtualCoin`'s coins A, B and C; the vintage kind adds them.
+    /// Official `VintageActivity::isCoinTypeValid`'s four coins; the vintage kind adds them.
+    VintagePopularity,
     VintageCoinA,
     VintageCoinB,
     VintageCoinC,
@@ -168,7 +169,7 @@ pub enum AppliedVirtual {
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -178,6 +179,7 @@ impl AppliedVirtual {
         Self::ChessExp,
         Self::SlabToken,
         Self::FleurFairToken,
+        Self::VintagePopularity,
         Self::VintageCoinA,
         Self::VintageCoinB,
         Self::VintageCoinC,
@@ -195,6 +197,7 @@ impl AppliedVirtual {
             Self::ChessExp => 129,
             Self::SlabToken => 122,
             Self::FleurFairToken => 119,
+            Self::VintagePopularity => 147,
             Self::VintageCoinA => 148,
             Self::VintageCoinB => 149,
             Self::VintageCoinC => 150,
@@ -404,8 +407,9 @@ mod tests {
             class(119),
             Some(ItemClass::Applied(AppliedVirtual::FleurFairToken))
         );
-        let coins = [148, 149, 150].map(class);
+        let coins = [147, 148, 149, 150].map(class);
         let applied = [
+            AppliedVirtual::VintagePopularity,
             AppliedVirtual::VintageCoinA,
             AppliedVirtual::VintageCoinB,
             AppliedVirtual::VintageCoinC,

@@ -26,11 +26,12 @@ use crate::proto::{VintageBargainBin, VintageDetailBin, VintageDividendBin};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::vintage_store::{self, check_market, open_market};
 
-/// Official `ITEM_VIRTUAL_VINTAGE_MARKET_COIN_A`, B and C, kept on the activity, never in the bag.
+/// Official `ITEM_VIRTUAL_VINTAGE_POPULARITY` and market coins A, B and C, never in the bag.
+const POPULARITY: u32 = 147;
 pub(crate) const COIN_A: u32 = 148;
 pub(crate) const COIN_B: u32 = 149;
 pub(crate) const COIN_C: u32 = 150;
-const COINS: [u32; 3] = [COIN_A, COIN_B, COIN_C];
+const COINS: [u32; 4] = [POPULARITY, COIN_A, COIN_B, COIN_C];
 /// Official `VintageMarketDividendResult`.
 const DIVIDEND_OVER_LIMIT: u32 = 1;
 const DIVIDEND_STORE_FINISHED: u32 = 2;
@@ -118,7 +119,23 @@ pub(crate) fn on_parent_quest(world: &mut World, event: &ParentQuestStateChanged
     send_coin_info(world, player, activity);
 }
 
-/// Official `addVirtualItem`'s coins A, B and C: they land on the opening vintage.
+/// Official `checkAddVirtualItem` for items 147 to 150, run by player-core's `check_grant`.
+pub(crate) fn check_coins(
+    world: &World,
+    player: Entity,
+    item: ItemId,
+    count: u32,
+) -> Result<(), Retcode> {
+    let activity = crate::vintage::opening_vintage(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let held = coins(world, player, activity).get(&item.0).copied();
+    if held.unwrap_or(0).checked_add(count).is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// Official `addVirtualItem`'s coins; a grant nobody checked drops what `check_coins` refuses.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemsObtained { items, .. } = &event.kind else {
         return;
@@ -799,6 +816,29 @@ mod tests {
         });
         receive(&mut harness, 1);
         assert_eq!(market(&harness).dividends[&4].result, 2);
+    }
+
+    #[test]
+    fn a_coin_grant_is_refused_up_front_without_a_vintage_or_past_u32() {
+        let check = |harness: &mut Harness, coin, count| {
+            let items = [ItemCount {
+                item: ItemId(coin),
+                count,
+            }];
+            let reason = ActionReason::new(ActionReasonType::GM);
+            let player = harness.player;
+            item::check_grant(&mut harness.world, player, &items, reason)
+        };
+        let mut closed = Harness::new();
+        let mut harness = Harness::open_in(VINTAGE, store_pack());
+        edit(&mut harness, |detail| {
+            detail.coins.insert(COIN_B, u32::MAX - 1);
+        });
+
+        assert_eq!(check(&mut closed, COIN_A, 5), Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(check(&mut harness, COIN_B, 1), Ok(()));
+        assert_eq!(check(&mut harness, COIN_B, 2), Err(Retcode::FAIL));
+        assert_eq!(check(&mut harness, COIN_C, u32::MAX), Ok(()));
     }
 
     #[test]

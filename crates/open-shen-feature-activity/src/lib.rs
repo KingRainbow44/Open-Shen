@@ -77,7 +77,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_core::item::{SlabTokenCheck, SlabTokenSpend, WeaponSaleRatio};
+use open_shen_player_core::item::{
+    SlabTokenCheck, SlabTokenSpend, VintageCoinCheck, WeaponSaleRatio,
+};
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
     TalkFinished,
@@ -217,6 +219,7 @@ fn init(world: &mut World, init: &WorldInit) {
         },
         pay: slab_loop::spend_tokens,
     });
+    world.insert_resource(VintageCoinCheck(vintage_market::check_coins));
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());

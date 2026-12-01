@@ -233,6 +233,12 @@ pub fn check_grant(
             Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
                 check_slab_tokens(world, player, count)?;
             }
+            Some(ItemClass::Applied(
+                AppliedVirtual::VintagePopularity
+                | AppliedVirtual::VintageCoinA
+                | AppliedVirtual::VintageCoinB
+                | AppliedVirtual::VintageCoinC,
+            )) => check_vintage_coins(world, player, item, count)?,
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
                 if held.saturating_add(count) > stack_limit(&data, item) {
@@ -280,6 +286,21 @@ pub struct SlabTokenCheck(pub fn(&World, Entity, u32) -> Result<(), Retcode>);
 fn check_slab_tokens(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
     let check = world.get_resource::<SlabTokenCheck>();
     check.map_or(Ok(()), |check| (check.0)(world, player, count))
+}
+
+/// Official `checkAddVirtualItem`'s items 147 to 150 check; feature-activity installs it.
+#[derive(Resource, Clone, Copy)]
+pub struct VintageCoinCheck(pub fn(&World, Entity, ItemId, u32) -> Result<(), Retcode>);
+
+/// Passes when no feature installed a check.
+fn check_vintage_coins(
+    world: &World,
+    player: Entity,
+    item: ItemId,
+    count: u32,
+) -> Result<(), Retcode> {
+    let check = world.get_resource::<VintageCoinCheck>();
+    check.map_or(Ok(()), |check| (check.0)(world, player, item, count))
 }
 
 /// Pieces asked for per equipment store; official sums them saturating into the store count.
@@ -663,6 +684,7 @@ fn apply(
         | AppliedVirtual::ChessExp
         | AppliedVirtual::SlabToken
         | AppliedVirtual::FleurFairToken
+        | AppliedVirtual::VintagePopularity
         | AppliedVirtual::VintageCoinA
         | AppliedVirtual::VintageCoinB
         | AppliedVirtual::VintageCoinC
