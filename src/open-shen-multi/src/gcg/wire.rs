@@ -16,18 +16,19 @@ use open_shen_proto::game::{
     GCGMsgAddCards, GCGMsgAddDice, GCGMsgCardHenshin, GCGMsgCardUpdate, GCGMsgChangeCharacterIndex,
     GCGMsgCharDie, GCGMsgClientPerform, GCGMsgCostDice, GCGMsgCostRevise, GCGMsgDiceReroll,
     GCGMsgDiceRoll, GCGMsgDiscoverRefresh, GCGMsgDiscoverRefreshCount, GCGMsgDuelDataChange,
-    GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard,
-    GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention, GCGMsgPVEIntentionChange,
-    GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd,
-    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult,
-    GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer,
-    GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
-    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
-    GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
-    GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
-    GCGSkillPreviewPlayCardInfo, GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo,
-    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType,
-    ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGMsgElementMasteryChange, GCGMsgGameOver, GCGMsgModifyAdd, GCGMsgModifyRemove,
+    GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer, GCGMsgPVEIntention,
+    GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange,
+    GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
+    GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
+    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPVEIntention, GCGPhase,
+    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
+    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
+    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
+    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewPlayCardInfo,
+    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
+    GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair,
+    gcg_message, gcg_operation, gcg_phase_detail,
 };
 use open_shen_transport::proto::GcgDuelChallenge;
 
@@ -430,6 +431,13 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
                 controller_id: controller.wire(),
                 refresh_count: *count,
                 ..GCGMsgDiscoverRefreshCount::default()
+            })
+        }
+        Msg::ElementMasteryChange { controller, value } => {
+            Out::ElementMasteryChange(GCGMsgElementMasteryChange {
+                controller_id: controller.wire(),
+                value: *value,
+                ..GCGMsgElementMasteryChange::default()
             })
         }
     }
@@ -1363,6 +1371,23 @@ mod tests {
             reordered,
             gcg_message::Message::ChangeCharacterIndex(expected)
         );
+    }
+
+    #[test]
+    fn a_sides_element_mastery_maps_to_its_7_2_message_case() {
+        let change = Msg::ElementMasteryChange {
+            controller: Controller::B,
+            value: 16,
+        };
+
+        let sent = message(&change, &test_catalog(), 0);
+
+        let expected = GCGMsgElementMasteryChange {
+            controller_id: Controller::B.wire(),
+            value: 16,
+            ..GCGMsgElementMasteryChange::default()
+        };
+        assert_eq!(sent, gcg_message::Message::ElementMasteryChange(expected));
     }
 
     #[test]

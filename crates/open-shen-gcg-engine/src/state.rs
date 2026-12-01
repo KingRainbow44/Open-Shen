@@ -288,6 +288,8 @@ pub struct Duel {
     pub(crate) auto_actions: u32,
     /// Each side's slot from which its next actor is looked for.
     pub(crate) auto_next: [usize; 2],
+    /// Each side's Elemental Mastery as the client was last told it.
+    pub(crate) sent_mastery: [u32; 2],
 }
 
 /// A `Discover` effect's offer: the picked card is created at `place` as `ctx` would.
@@ -366,6 +368,7 @@ impl Duel {
             auto_due: false,
             auto_actions: 0,
             auto_next: [0; 2],
+            sent_mastery: [0; 2],
         };
         for field in &mut duel.fields {
             field.discover_refreshes = setup.mode.discover_refreshes;

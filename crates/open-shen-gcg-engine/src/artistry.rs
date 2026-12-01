@@ -86,7 +86,7 @@ impl Duel {
                 reason: Reason::InitOnStage,
             });
         }
-        self.write_attacks(catalog);
+        self.recalculate(catalog);
         self.auto_next = [0; 2];
         self.auto_actions = 0;
         self.current = self.first;
@@ -101,6 +101,12 @@ impl Duel {
             return;
         }
         self.hand_turn(catalog);
+    }
+
+    /// What the client shows of each side's stats, written again where they changed.
+    fn recalculate(&mut self, catalog: &CardCatalog) {
+        self.write_attacks(catalog);
+        self.write_masteries(catalog);
     }
 
     /// Official `GCG_REASON_ABC_RECALCULATE`: each living character's ATK as the client shows it.
@@ -123,6 +129,19 @@ impl Duel {
                     );
                 }
             }
+        }
+    }
+
+    /// Sends each side's Elemental Mastery that moved since the client was last told it.
+    fn write_masteries(&mut self, catalog: &CardCatalog) {
+        for controller in Controller::ALL {
+            let value = u32::try_from(self.mastery_of(catalog, controller)).unwrap_or(0);
+            if self.sent_mastery[controller.index()] == value {
+                continue;
+            }
+
+            self.sent_mastery[controller.index()] = value;
+            self.emit(Msg::ElementMasteryChange { controller, value });
         }
     }
 
@@ -169,11 +188,11 @@ impl Duel {
                 return;
             }
             self.auto_actions += 1;
-            self.write_attacks(catalog);
+            self.recalculate(catalog);
             self.auto_turn(catalog);
         }
 
-        self.write_attacks(catalog);
+        self.recalculate(catalog);
     }
 
     /// `current`'s next living character, left to right after its last actor, takes the turn.
@@ -382,6 +401,7 @@ mod tests {
     use crate::testing::{T0, TestCatalog, create, in_main, msgs, set_hp, setup};
 
     const WEAPON: u32 = 900_001;
+    const ARTIFACT: u32 = 900_002;
     const FROSTBITE: u32 = 150;
     const ATK_BASE: &str = "GCG_TOKEN_ABC_ATK_BASE";
     const ON_ACTIVE: Place = Place::Status { on: Target::Active };
@@ -728,5 +748,65 @@ mod tests {
             reason: Reason::AbcRecalculate,
         };
         assert!(msgs(&packs).contains(&&rewritten));
+    }
+
+    /// Each Elemental Mastery `side` was sent, in order.
+    fn masteries_sent(packs: &[Pack], side: Controller) -> Vec<u32> {
+        msgs(packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::ElementMasteryChange { controller, value } if *controller == side => {
+                    Some(*value)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_battle_start_sends_a_sides_mastery_that_is_not_zero() {
+        let catalog = CardCatalog::for_tests().build();
+        let (mut duel, _) = prepared(&catalog);
+        let a = duel.field(Controller::A).characters[1];
+        tokens_of(&mut duel, a).insert(TokenKey::ABC_ELEMENT_MASTERY_ADD, 8);
+
+        let packs = battle(&catalog, &mut duel);
+
+        assert_eq!(masteries_sent(&packs, Controller::A).first(), Some(&8));
+        assert!(masteries_sent(&packs, Controller::B).is_empty());
+    }
+
+    #[test]
+    fn a_battle_whose_mastery_never_moves_sends_none() {
+        let catalog = CardCatalog::for_tests().build();
+        let (mut duel, _) = prepared(&catalog);
+
+        let packs = battle(&catalog, &mut duel);
+
+        for side in Controller::ALL {
+            assert!(masteries_sent(&packs, side).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_mastery_change_during_the_battle_is_sent_for_its_side_only_when_it_moves() {
+        let gain = r#"{"name": "Test_Gain", "on_use": [
+            {"type": "CreateCard", "card": 900002,
+                "place": {"type": "Status", "on": "Character"}}]}"#;
+        let catalog = CardCatalog::for_tests()
+            .card(ARTIFACT, GcgCardType::Modify, &[], &[])
+            .row_tokens(ARTIFACT, &[("GCG_TOKEN_ABC_ELEMENT_MASTERY_ADD", 8)])
+            .skill(11011, "Test_Gain", SkillTag::Normal, &[], 1)
+            .script("Test_Gain", gain)
+            .build();
+        let (mut duel, _) = prepared(&catalog);
+
+        let packs = battle(&catalog, &mut duel);
+
+        for side in Controller::ALL {
+            let sent = masteries_sent(&packs, side);
+            assert_eq!(sent.first(), Some(&8));
+            assert!(sent.windows(2).all(|pair| pair[0] != pair[1]));
+        }
     }
 }

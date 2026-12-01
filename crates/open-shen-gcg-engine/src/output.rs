@@ -180,6 +180,11 @@ pub enum Msg {
         offered: Vec<CardGuid>,
         count: u32,
     },
+    /// A side's Elemental Mastery in Automatic Artistry (7.2 `element_mastery_change`).
+    ElementMasteryChange {
+        controller: Controller,
+        value: u32,
+    },
     AddCards {
         controller: Controller,
         zone: Zone,

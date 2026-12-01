@@ -42,7 +42,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `Pass` starts the battle), the battle's automatic turns (left to right, Burst first, fallen
   actives replaced, `AUTO_ACTIONS_MAX`), `attack_of`, a character's ATK from its and its
   attachments' `ABC_ATK_*` tokens (live, else the row's), `mastery_of`, a side's Elemental
-  Mastery, and the `Effect_ABC_Damage*` hits.
+  Mastery (sent to the client whenever it moves), and the `Effect_ABC_Damage*` hits.
 - `src/builtin.rs`: `with_builtins`, the reaction skill scripts (Melt to Quicken, 101 to 117), their
   created cards (Frozen, Crystallize, Burning Flame, Dendro Core, Catalyzing Field), rule 3's
   (121 to 137, with Catalyzing Field, Perpetual Burn, Shields, Frostbite and Dendro Core) and the
