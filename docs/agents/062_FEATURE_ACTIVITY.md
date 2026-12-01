@@ -6115,9 +6115,11 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
 
 - A row needs both a group and an avatar. Fleur fair's rows (2003) name no avatar and are drawn
   by index in its multistage play (051). The dragonspine's (3001) name a weapon and feed
-  official's guid filter (`addGuidFilterAbilityGroup`, for the weapon's holders), not built;
-  official's MP play join skips a row without an avatar the same way. No intent goes out for an
-  activity without such rows.
+  official's guid filter (`addGuidFilterAbilityGroup`, for the weapon's holders), not built.
+  Official Aster files a row without an avatar under avatar 0, which no avatar matches, so
+  skipping it changes nothing; official's MP play join (`base_scene_play_battle`) gives such a row
+  to every avatar instead, and is not this path. No intent goes out for an activity without such
+  rows.
 - `open_activity` attaches after the kind's `on_start`; each login hook pass (`on_login`, and
   `refresh_all` for a login before the first calendar) attaches before the kind's `on_login`, as
   official `onLogin` calls `initAbilityGroup` first; `settle_activity` and the drop of an open
