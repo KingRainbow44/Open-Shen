@@ -3490,3 +3490,56 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Client recovery: whether the 7.2 client wants retcode 0 for every NPC it destroys, Paimon's
     included. QST-81's Paimon check is unticked (its code changed) and carries that question as a
     note; the new popup check runs today.
+- [12-01-2026] (02:36:31) QST-59 on `feat/player-quest-post34-objectives`, build-first sprint,
+  client pass and design. The five contents left unbuilt on 11-30, plus the meanings the
+  refused producers wait on.
+  - `ENTER_FEATURE_TAG_VEHICLE` and `LEAVE_FEATURE_TAG_VEHICLE` (`content/scene.rs`, `Recovered`,
+    `Needs::Core`), recovered from the 7.2 data: the vehicle gadget holds the tag, through its
+    `VehicleExcelConfigData` row's `featureTagGroupID` (45003011 names group 30000011, tags 30010
+    and 30011; 45003021 names 30000012, tag 30012 `HOOKWALKER`). Main 75083 fixes it: 7508301
+    seats the player on 45003021, 7508304 finishes on entering tag 30011 and fails on 30012, and
+    7508306 then names 45003011 by gadget. `params[0]` the tag, never any. Enter adds 1 on
+    `QuestTrigger::EnterVehicle` whose gadget holds the tag and refreshes to 1 while one is ridden,
+    as `ENTER_VEHICLE`; leave adds 1 on `QuestTrigger::LeaveVehicle`, no refresh, as
+    `LEAVE_VEHICLE`. Resources: `GadgetTables::vehicles` (`VehicleRow`: gadget id, tag group),
+    optional.
+  - `TIME_VAR_PASS_REFRESH_POLICY` (`time_var.rs`, `Recovered`, `Needs::Core`): `[main, key]` as
+    `TIME_VAR_PASS_DAY`, `param_str` a `RefreshPolicyExcelConfigData` id; set 1 on the time var
+    check once now reaches the policy's next refresh after the second the key was set
+    (`RefreshPolicyRow::next_refresh` in the region's zone). Built on a documented guess for the
+    rest: 990210, 200004 and 200005 are in no 7.2 or 3.4 policy table and the 7.2 client has no
+    refresh type enum, so a missing id reads as one daily reset, and a `REFRESH_DAY_FOUR_INTERVAL`
+    row as `time` daily resets (990110 to 990130, beside the `DAYBEGIN` 990010 to 990030). Policy
+    1 (a 86400 second interval, 7715304's fail) is in the table.
+  - `SPECIFIC_WIDGET_ATTACHED` (`content/items.rs`, `Recovered`, needing feature-widget), a
+    documented guess: `params[0]` a widget material (220133) sits in a widget slot (quick use or
+    attach avatar), set 1 on the slot change that puts it there and refreshed at start and login,
+    as the state contents. The seam raises `QuestTrigger::WidgetSlotsChanged` on feature-widget's
+    `WidgetSlotsChanged` and installs the `widget_attached` read.
+  - `EXHIBITION_ACCUMULATE_GT_EQ` (`content/activity.rs`, `Recovered`, needing feature-activity),
+    a documented guess: `params[0]` an exhibition id, the step's progress set to its accumulable
+    value, so it finishes once that reaches the content's `count` (300 or 500); set on
+    feature-activity's new `ExhibitionAccumulated` (the seam raises
+    `QuestTrigger::ExhibitionAccumulated`) and refreshed at start and login through the new
+    `exhibition_accumulable` read. 13502001 to 13505001 are in no exhibition row the pack carries,
+    so their writes are refused and 74025 stalls there: server data (079 "Post-3.4 quest, talk and
+    watcher server types").
+  - `CALL_PLAYER_TRAIN_IN_RANGE` (`content/scene.rs`, `Recovered`, refused by the new
+    `UNBUILT_PLAYER_TRAIN`), a documented guess: `LEAVE_SCENE_RANGE`'s shape (`[3, 9]` and
+    `"[3_16407:x,y,z,rx,ry,rz]"`), adding 1 on `QuestTrigger::PlayerTrainCalled` when the player
+    calls the train inside the range. Nothing raises it: the 7.2 train (the ability action
+    `CallPlayerSnezhnayaTrain` and its gadget) is built nowhere, so 7013 and 7016 stay refused.
+  - Client pass on the refused producers (static, the maintainer-supplied 7.2 version dump):
+    - `FINISH_ANY_FOOD_COOK`: the 7.2 `PlayerCookReq` (7106) has six fields, four of them the
+      base schema's (`cook_count` 12, `assist_avatar` 6, `qte_quality` 4, `recipe_id` 8) and two
+      it lacks, 13 and 2, which Starlight's 6.5 protocol names `_cooking_gadget_group_id` and
+      `_cooking_gadget_config_id`: the pot's group and config the content's `[133601030, 30001]`
+      names. Which of 13 and 2 is the group is not settled statically. The base schema has no
+      field for either, so the producer waits on a protocol change; the content stays refused.
+    - `MISC_RENAME_COMPLETE`: `params[0]` 2 is the client's `TMP_VALUE_KEY_TYPE_LITTLE_DRILL_TMP_NAME`
+      (beside `ITEM_LIMIT_LITTLE_DRILL_RENAME` 5002), the little one 7500007 names. The request
+      that sends the name is one of several unnamed 7.2 string requests; not settled statically,
+      so it stays refused.
+  - Tests per content in its file (the param read, the event, the refresh), the vehicle row read,
+    the policy read with a missing and a day-four id, feature-activity's event on an accumulable
+    write, and the handler table entries.

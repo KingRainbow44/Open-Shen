@@ -40,12 +40,16 @@ const NPC: EntityId = EntityId::from_raw(0x1000_0002);
 const OPENING: QuestId = QuestId(35104);
 
 fn real_pack() -> Option<Arc<ResourcePack>> {
+    real_pack_with(&[])
+}
+
+fn real_pack_with(extra: &[Area]) -> Option<Arc<ResourcePack>> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
     let config = ResourcesConfig { path: pack.into() };
-    let areas = [
+    let mut areas = vec![
         Area::Avatar,
         Area::Weapon,
         Area::Item,
@@ -53,6 +57,7 @@ fn real_pack() -> Option<Arc<ResourcePack>> {
         Area::Quest,
         Area::Scene,
     ];
+    areas.extend_from_slice(extra);
     Some(Arc::new(ResourcePack::load(&config, &areas).unwrap()))
 }
 
@@ -231,6 +236,11 @@ fn main_388_is_startable() {
 /// Finishes on getting off the drillhead saurian, fails on getting off the hookwalker.
 const LEAVE_DRILLHEAD: QuestId = QuestId(7508307);
 const DRILLHEAD: GadgetId = GadgetId(45003011);
+/// Finishes on boarding a drillhead (tag 30011), fails on boarding a hookwalker (tag 30012).
+const BOARD_DRILLHEAD_TAG: QuestId = QuestId(7508304);
+/// Finishes on boarding a shamansaurus (tag 30015), as 45003051 is.
+const BOARD_SHAMANSAURUS_TAG: QuestId = QuestId(7515702);
+const SHAMANSAURUS: GadgetId = GadgetId(45003051);
 /// Finishes once schedule 5328001 has ended.
 const AFTER_SCHEDULE: QuestId = QuestId(7551201);
 /// Test main 800's step finishing once quest vars 0 to 2 all differ from 1.
@@ -275,6 +285,31 @@ fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
     assert_eq!(now(LEAVE_DRILLHEAD), QuestState::Finished);
     assert_eq!(now(AFTER_SCHEDULE), QuestState::Finished);
     assert_eq!(now(VARS_NOT_ONE), QuestState::Finished);
+}
+
+#[test]
+fn boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other() {
+    let Some(data) = real_pack_with(&[Area::Gadget, Area::Ability]) else {
+        return;
+    };
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    world.insert_resource(WorldReads::default());
+
+    for quest in [BOARD_DRILLHEAD_TAG, BOARD_SHAMANSAURUS_TAG] {
+        force_accept(&mut world, player, quest, Gate::Skip).unwrap();
+    }
+    settled(&mut world, &registry, &mut react);
+    for gadget_id in [SHAMANSAURUS, HOOKWALKER] {
+        trigger(&mut world, player, QuestTrigger::EnterVehicle { gadget_id });
+    }
+    settled(&mut world, &registry, &mut react);
+
+    let now = |quest| state(&world, player, quest);
+    assert_eq!(now(BOARD_SHAMANSAURUS_TAG), QuestState::Finished);
+    assert_eq!(now(BOARD_DRILLHEAD_TAG), QuestState::Failed);
 }
 
 #[test]

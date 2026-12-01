@@ -56,7 +56,7 @@ use crate::excel::gacha::{
 };
 use crate::excel::gadget::{
     GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
-    GatherRow, TreeDropRow,
+    GatherRow, TreeDropRow, VehicleRow,
 };
 use crate::excel::gallery::GalleryRow;
 use crate::excel::group_link::{GroupLinksBundleRewardRow, GroupLinksBundleRow};
@@ -295,6 +295,7 @@ const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
+const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
@@ -564,6 +565,8 @@ pub struct GadgetTables {
     pub fish_baits: Table<FishBaitRow>,
     /// Optional; without it no hit tree drops wood.
     pub tree_drops: Table<TreeDropRow>,
+    /// Optional; the feature tag vehicle contents read it.
+    pub vehicles: Table<VehicleRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1323,6 +1326,7 @@ impl GadgetTables {
             fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
+            vehicles: load.optional_table(VEHICLE_EXCEL),
         };
         load.finish(tables)
     }
@@ -1343,6 +1347,7 @@ impl GadgetTables {
             self.fish_stocks.len(),
             self.fish_baits.len(),
             self.tree_drops.len(),
+            self.vehicles.len(),
         ]
     }
 }

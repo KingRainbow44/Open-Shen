@@ -7,6 +7,7 @@ use tracing::warn;
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::reads::WorldReads;
+use crate::tables;
 use crate::trigger::{Entered, QuestTrigger};
 
 /// Official `GameDaySeconds` and `GameHourSeconds`: a game minute passes each real second.
@@ -79,6 +80,53 @@ pub(super) fn leave_vehicle(
         return None;
     };
     is_vehicle(content, gadget_id).then_some(Step::Add(1))
+}
+
+/// Recovered: `params[0]` a feature tag the boarded vehicle's tag group holds.
+pub(super) fn enter_feature_tag_vehicle(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::EnterVehicle { gadget_id }) = *event else {
+        return None;
+    };
+    holds_feature_tag(cx.world, content, gadget_id).then_some(Step::Add(1))
+}
+
+/// Riding a vehicle that holds the tag sets 1, as `ENTER_VEHICLE`.
+pub(super) fn enter_feature_tag_vehicle_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let gadget_id = (WorldReads::of(cx.world).cur_vehicle)(cx.world, cx.player)?;
+    holds_feature_tag(cx.world, content, gadget_id).then_some(1)
+}
+
+/// Recovered: `ENTER_FEATURE_TAG_VEHICLE`'s tag on getting off; no refresh, as `LEAVE_VEHICLE`.
+pub(super) fn leave_feature_tag_vehicle(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::LeaveVehicle { gadget_id }) = *event else {
+        return None;
+    };
+    holds_feature_tag(cx.world, content, gadget_id).then_some(Step::Add(1))
+}
+
+/// Through the gadget's `VehicleExcelConfigData` tag group; a tag of 0 or no row never holds.
+fn holds_feature_tag(world: &World, content: &QuestContent, gadget_id: GadgetId) -> bool {
+    let Some(&tag) = content.params.first() else {
+        return false;
+    };
+    let data = tables(world);
+    let (Some(gadget), Some(ability)) = (data.try_gadget(), data.try_ability()) else {
+        return false;
+    };
+    let Some(vehicle) = gadget.vehicles.get(gadget_id) else {
+        return false;
+    };
+    let tags = ability.feature_tags.tags(vehicle.feature_tag_group_id);
+
+    tag != 0 && tags.iter().any(|&held| i64::from(held) == tag)
 }
 
 fn is_vehicle(content: &QuestContent, gadget_id: GadgetId) -> bool {
@@ -330,7 +378,12 @@ pub(super) fn game_time_tick_now(cx: &ContentCx, content: &QuestContent) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{QuestContentType, TypeName};
+    use std::sync::Arc;
+
+    use open_shen_resources::{
+        AbilityTables, FeatureTagGroupRow, FeatureTagGroups, GadgetTables, QuestContentType,
+        ResourcePack, Table, TypeName, VehicleRow,
+    };
     use open_shen_types::QuestId;
 
     use super::*;
@@ -715,6 +768,95 @@ mod tests {
         assert_eq!(got(&drillhead, &boarded), None);
         let handler = crate::content::content_handler(QuestContentType::LeaveVehicle);
         assert!(handler.unwrap().refresh.is_none());
+    }
+
+    /// 45003011 a Drillhead (tags 30010, 30011), 45003021 a Hookwalker (30012), 45001001 untagged.
+    fn tagged_vehicles(harness: &mut Harness) {
+        let vehicle = |id, feature_tag_group_id| VehicleRow {
+            id: GadgetId(id),
+            feature_tag_group_id,
+        };
+        let group = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
+        let vehicles = vec![
+            vehicle(45003011, 30000011),
+            vehicle(45003021, 30000012),
+            vehicle(45001001, 0),
+        ];
+        let groups = vec![
+            group(30000011, vec![30010, 30011, 0]),
+            group(30000012, vec![30010, 30012]),
+        ];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_gadget(GadgetTables {
+            vehicles: Table::from_rows("vehicles", vehicles).unwrap(),
+            ..GadgetTables::default()
+        });
+        pack.set_ability(AbilityTables {
+            feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
+            ..AbilityTables::default()
+        });
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    #[test]
+    fn the_feature_tag_vehicle_contents_count_a_vehicle_whose_tag_group_holds_the_tag() {
+        let mut harness = Harness::new();
+        tagged_vehicles(&mut harness);
+        let enter_drillhead = content(QuestContentType::EnterFeatureTagVehicle, &[30011, 0]);
+        let leave_drillhead = content(QuestContentType::LeaveFeatureTagVehicle, &[30011, 0]);
+        let enter_none = content(QuestContentType::EnterFeatureTagVehicle, &[0, 0]);
+        let boarded = |gadget| {
+            ContentEvent::World(QuestTrigger::EnterVehicle {
+                gadget_id: GadgetId(gadget),
+            })
+        };
+        let left = |gadget| {
+            ContentEvent::World(QuestTrigger::LeaveVehicle {
+                gadget_id: GadgetId(gadget),
+            })
+        };
+
+        let enter = |content, event: &ContentEvent| {
+            enter_feature_tag_vehicle(&cx(&harness), content, event)
+        };
+        assert_eq!(
+            enter(&enter_drillhead, &boarded(45003011)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(enter(&enter_drillhead, &boarded(45003021)), None);
+        assert_eq!(enter(&enter_drillhead, &boarded(45001001)), None);
+        assert_eq!(enter(&enter_drillhead, &boarded(45009999)), None);
+        assert_eq!(enter(&enter_none, &boarded(45001001)), None);
+        assert_eq!(enter(&enter_drillhead, &left(45003011)), None);
+        let leave = |content, event: &ContentEvent| {
+            leave_feature_tag_vehicle(&cx(&harness), content, event)
+        };
+        assert_eq!(leave(&leave_drillhead, &left(45003011)), Some(Step::Add(1)));
+        assert_eq!(leave(&leave_drillhead, &left(45003021)), None);
+        assert_eq!(leave(&leave_drillhead, &boarded(45003011)), None);
+    }
+
+    #[test]
+    fn entering_a_feature_tag_vehicle_refreshes_while_one_is_ridden_and_leaving_never_does() {
+        let mut harness = Harness::new();
+        tagged_vehicles(&mut harness);
+        let drillhead = content(QuestContentType::EnterFeatureTagVehicle, &[30011, 0]);
+        let hookwalker = content(QuestContentType::EnterFeatureTagVehicle, &[30012, 0]);
+        assert_eq!(
+            enter_feature_tag_vehicle_now(&cx(&harness), &drillhead),
+            None
+        );
+
+        harness.world.insert_resource(WorldReads {
+            cur_vehicle: |_, _| Some(GadgetId(45003011)),
+            ..WorldReads::default()
+        });
+
+        let now = |content| enter_feature_tag_vehicle_now(&cx(&harness), content);
+        assert_eq!(now(&drillhead), Some(1));
+        assert_eq!(now(&hookwalker), None);
+        let leave = crate::content::content_handler(QuestContentType::LeaveFeatureTagVehicle);
+        assert!(leave.unwrap().refresh.is_none());
     }
 
     #[test]

@@ -636,6 +636,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         player::misc_rename_complete,
         None,
     ),
+    recovered(
+        QuestContentType::EnterFeatureTagVehicle,
+        scene::enter_feature_tag_vehicle,
+        Some(scene::enter_feature_tag_vehicle_now),
+    ),
+    recovered(
+        QuestContentType::LeaveFeatureTagVehicle,
+        scene::leave_feature_tag_vehicle,
+        None,
+    ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
     recovered_on(
         UNBUILT_ABYSS_WAR_CLEAR,

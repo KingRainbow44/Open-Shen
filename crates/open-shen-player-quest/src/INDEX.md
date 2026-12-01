@@ -143,7 +143,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   never resets it), `ENTER_MY_HOME_WORLD` (any home world scene of its `param_str` list,
   entered in the player's own home), `ENTER_VEHICLE` (boarding the gadget `params[0]` names,
   any when 0, or riding it at the refresh; getting off never resets it), and the recovered
-  `LEAVE_VEHICLE` (getting off that gadget, any when 0; no refresh).
+  `LEAVE_VEHICLE` (getting off that gadget, any when 0; no refresh) and
+  `ENTER_FEATURE_TAG_VEHICLE` and `LEAVE_FEATURE_TAG_VEHICLE` (the same for a vehicle whose
+  `VehicleExcelConfigData` tag group holds the tag `params[0]`).
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters with
   their points, seen endings and taken rewards, viewed, current point, the running `MainCoop`
   with its save points, confidence and vars), opening chapters by begin time, the coop conds and

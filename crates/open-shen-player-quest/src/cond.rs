@@ -383,7 +383,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 24] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 26] = [
         QuestContentType::GcgGuideProgress,
         QuestContentType::AchievementIsachieved,
         QuestContentType::EventsItemStatus,
@@ -398,6 +398,8 @@ mod tests {
         QuestContentType::QuestCheckEqual,
         QuestContentType::PresentAtSpecificScene,
         QuestContentType::MiscRenameComplete,
+        QuestContentType::EnterFeatureTagVehicle,
+        QuestContentType::LeaveFeatureTagVehicle,
         QuestContentType::LeaveVehicle,
         QuestContentType::AbyssWarLevelStateEqual,
         QuestContentType::AbyssWarLimitReigonStateEqual,
