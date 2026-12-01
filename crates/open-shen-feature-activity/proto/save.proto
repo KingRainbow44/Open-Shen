@@ -607,6 +607,8 @@ message RoguelikeStageBin {
   // The run's `RoguelikeDungeonWeightData` row and its dungeon.
   uint32 weight_id = 15;
   uint32 dungeon_id = 16;
+  // Official `is_taken_first_reward`: the stage's first pass reward was taken.
+  bool is_taken_reward = 17;
 }
 
 // `ActivityRecordBin.detail` of a rogue diary: official `RogueDiaryScheduleBin`'s part.

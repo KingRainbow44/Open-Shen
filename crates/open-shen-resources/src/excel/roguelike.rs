@@ -26,6 +26,8 @@ pub struct RogueStageRow {
     pub pre_quest_id: u32,
     /// Runes a won level of the stage unlocks.
     pub unlock_rune_list: Vec<u32>,
+    /// A `RewardExcelConfigData` id, taken once the stage is passed.
+    pub first_pass_reward_id: u32,
 }
 
 impl Row for RogueStageRow {
@@ -276,6 +278,7 @@ mod tests {
         assert_eq!((stage.max_level, stage.max_coin), (2, 1800));
         assert_eq!((stage.revise_level_id, stage.pre_quest_id), (2003, 202102));
         assert_eq!(stage.unlock_rune_list, [110]);
+        assert_eq!(stage.first_pass_reward_id, 3025101);
         assert_eq!(runes.get(101).unwrap().default_use_count, 3);
     }
 

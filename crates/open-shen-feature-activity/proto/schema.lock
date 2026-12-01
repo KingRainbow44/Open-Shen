@@ -341,6 +341,7 @@ message RoguelikeStageBin
   field 14 runes RoguelikeRuneCountBin repeated
   field 15 weight_id uint32 implicit
   field 16 dungeon_id uint32 implicit
+  field 17 is_taken_reward bool implicit
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

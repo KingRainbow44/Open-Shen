@@ -141,6 +141,7 @@ impl ItemLimitType {
     pub const HOME_EVENT_REWARD: Self = Self(1605);
     pub const HOME_FURNITURE_MAKE_RETURN: Self = Self(2008);
     pub const FISH_REWARD: Self = Self(2102);
+    pub const ACTIVITY_ROGUELIKE_DUNGEON: Self = Self(2200);
     pub const CAPTURE_REWARD: Self = Self(2300);
     pub const WINTER_CAMP_DROP: Self = Self(2302);
     pub const CAPTURE_NONE_DROP: Self = Self(2303);

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
-use open_shen_player_core::item::{self, Cost};
+use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ActionReasonType, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp, RogueAvatarInfo,
@@ -14,10 +14,11 @@ use open_shen_proto::game::{
     UpgradeRoguelikeShikigamiRsp,
 };
 use open_shen_resources::{
-    NewActivityActionType, NewActivityType, RogueStageRow, ShikigamiUnlockCond, ShikigamiUnlockType,
+    NewActivityActionType, NewActivityType, RogueStageRow, ShikigamiUnlockCond,
+    ShikigamiUnlockType, reward,
 };
-use open_shen_types::{Guid, ItemCount, ItemId, LifeState, Retcode};
-use tracing::debug;
+use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, LifeState, Retcode, RewardId};
+use tracing::{debug, warn};
 
 use crate::calendar::schedule_day_index;
 use crate::cond_exec::{CondAction, met_actions};
@@ -313,6 +314,48 @@ fn pay_shikigami(
     Ok(())
 }
 
+/// Official `takeStageFirstPassReward`: an open, passed stage's reward, once; 7.2 has no id.
+pub fn take_first_pass_reward(
+    world: &mut World,
+    player: Entity,
+    stage_id: u32,
+) -> Result<(), Retcode> {
+    let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
+        .ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    if detail.open_stages.binary_search(&stage_id).is_err() {
+        return Err(Retcode::FAIL);
+    }
+    let stage = detail
+        .stages
+        .iter_mut()
+        .find(|bin| bin.stage_id == stage_id);
+    let stage = stage.filter(|bin| bin.is_passed);
+    let stage = stage.ok_or(Retcode::ROGUELIKE_STAGE_NOT_FINISHED)?;
+    if stage.is_taken_reward {
+        return Err(Retcode::ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.activity().roguelike.stages.get(stage_id);
+    let row = row.ok_or(Retcode::FAIL)?;
+
+    let items = reward::items(&data, RewardId(row.first_pass_reward_id)).map_err(|error| {
+        warn!("roguelike stage {stage_id} reward refused, it does not resolve: {error}");
+        Retcode::FAIL
+    })?;
+    let reason = ActionReason::limited(
+        ActionReasonType::ROGUE_TAKE_FIRST_PASS_REWARD,
+        ItemLimitType::ACTIVITY_ROGUELIKE_DUNGEON,
+    );
+    item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    item::grant(world, player, &items, reason);
+    stage.is_taken_reward = true;
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
+
+    Ok(())
+}
+
 /// Official `fillActivityCoinInfo`: coins A, B and C, A emptied by every run.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
@@ -374,6 +417,7 @@ fn stage_info(bin: &RoguelikeStageBin) -> RogueStageInfo {
         is_explored: bin.is_explored,
         cached_coin_b_num: bin.cached_coin_b_num,
         cached_coin_c_num: bin.cached_coin_c_num,
+        is_taken_reward: bin.is_taken_reward,
         ..RogueStageInfo::default()
     };
     if bin.is_in_combat {
@@ -455,6 +499,7 @@ mod tests {
         };
         let stage = |stage_id| RogueStageRow {
             stage_id,
+            first_pass_reward_id: FIVE_GEMS.0,
             ..RogueStageRow::default()
         };
         let stages = vec![stage(1), stage(2)];
@@ -758,6 +803,46 @@ mod tests {
                 .as_ref()
                 .is_some_and(|team| team.avatar_list.is_empty())
         );
+    }
+
+    fn take_reward(harness: &mut Harness, stage_id: u32) -> Result<(), Retcode> {
+        let player = harness.player;
+        take_first_pass_reward(&mut harness.world, player, stage_id)
+    }
+
+    #[test]
+    fn a_passed_stages_first_pass_reward_pays_once() {
+        let mut harness = Harness::open_in(ROGUELIKE, pack());
+        open(&mut harness, 1);
+        edit_detail(&mut harness, passed_stage_one);
+        harness.sent_of::<ActivityInfoNotify>();
+
+        assert_eq!(take_reward(&mut harness, 1), Ok(()));
+        assert_eq!(harness.count(GEM), 5);
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+        assert!(roguelike_detail(&harness).stage_list[0].is_taken_reward);
+
+        let again = take_reward(&mut harness, 1);
+        assert_eq!(
+            again,
+            Err(Retcode::ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN)
+        );
+        assert_eq!(harness.count(GEM), 5);
+    }
+
+    #[test]
+    fn a_first_pass_reward_needs_the_stage_open_and_passed() {
+        let mut harness = Harness::open_in(ROGUELIKE, pack());
+        edit_detail(&mut harness, passed_stage_one);
+        assert_eq!(take_reward(&mut harness, 1), Err(Retcode::FAIL));
+
+        open(&mut harness, 2);
+        let not_passed = take_reward(&mut harness, 2);
+        assert_eq!(not_passed, Err(Retcode::ROGUELIKE_STAGE_NOT_FINISHED));
+        assert_eq!(harness.count(GEM), 0);
+
+        let mut closed = Harness::new();
+        assert_eq!(take_reward(&mut closed, 1), Err(Retcode::ACTIVITY_CLOSE));
     }
 
     #[test]
