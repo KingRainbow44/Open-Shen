@@ -452,6 +452,7 @@ mod tests {
             )
             .unwrap(),
             privileges: Table::from_rows("privileges", vec![privilege]).unwrap(),
+            ..ReunionTables::default()
         }
     }
 

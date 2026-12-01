@@ -105,8 +105,8 @@ pub enum WatcherKind {
     Global = 5,           // GlobalWatcherConfigData (this crate)
     World = 6,            // WorldWatcherConfigData (this crate)
     H5Activity = 7,       // H5ActivityWatcherExcelConfigData (062)
-    Reunion = 8,          // ReunionWatcherExcelConfigData (062)
-    ReunionV2 = 9,        // ReunionV2WatcherExcelConfigData (062)
+    Reunion = 8,          // ReunionWatcherExcelConfigData (084)
+    ReunionV2 = 9,        // ReunionV2WatcherExcelConfigData (084)
     MpPlay = 10,          // MpPlayWatcherConfigData (062)
     TrialAvatar = 11,     // TrialAvatarActivityDataExcelConfigData (062)
     Beyond = 12,          // the Beyond* watcher tables (062)
@@ -2947,3 +2947,8 @@ achievements) under the feature each proves:
   assumed answer (every row live). The reward take and the world watcher notifies (QST-292) are
   not built: the v65, v66 and v70 name translations name their messages, but their 7.2 command
   ids are not recovered. Tests seen failing on a `todo!()` stub first. Not run.
+- [12-01-2026] `WatcherKind::ReunionV2` gets its owner on `feat/feature-reunion-v2-watchers`:
+  feature-reunion adds the V2 schedule's watcher group while a reunion runs and drops every
+  `ReunionV2` watcher at the settle with the new `delete_kind` (084 "V2 watchers"), so the
+  explore percent kinds and `FINISH_CHAPTER` move those rows. Its unlock area, avatar and weapon
+  level and Beyond kinds still have no route (QST-145). Not run.
