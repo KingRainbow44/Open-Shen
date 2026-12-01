@@ -34,16 +34,36 @@ pub(crate) struct Rules {
     pub resin_per_stage: u32,
 }
 
-/// By the config name's `_Lv` digit: 2 exquisite, 3 precious, 4 and 5 luxurious; else common.
-pub(crate) fn chest_points(config: &DailyAttendanceConfig, json_name: &str) -> u32 {
-    let level = json_name
-        .rsplit_once("_Lv")
-        .and_then(|(_, level)| level.chars().next());
-    match level {
-        Some('2') => config.exquisite_chest_point,
-        Some('3') => config.precious_chest_point,
-        Some('4' | '5') => config.luxurious_chest_point,
-        _ => config.common_chest_point,
+/// An opened chest's tier, by official 3.4's chest names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChestTier {
+    Common,
+    Exquisite,
+    Precious,
+    Luxurious,
+}
+
+impl ChestTier {
+    /// The `_Lv` digit by official 3.4 names: 2-3 exquisite, 4 precious, 5 luxurious, else common.
+    pub(crate) fn of(json_name: &str) -> Self {
+        let level = json_name
+            .rsplit_once("_Lv")
+            .and_then(|(_, level)| level.chars().next());
+        match level {
+            Some('2' | '3') => Self::Exquisite,
+            Some('4') => Self::Precious,
+            Some('5') => Self::Luxurious,
+            _ => Self::Common,
+        }
+    }
+
+    pub(crate) fn points(self, config: &DailyAttendanceConfig) -> u32 {
+        match self {
+            Self::Common => config.common_chest_point,
+            Self::Exquisite => config.exquisite_chest_point,
+            Self::Precious => config.precious_chest_point,
+            Self::Luxurious => config.luxurious_chest_point,
+        }
     }
 }
 
@@ -206,24 +226,20 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_earns_by_its_level_and_one_without_a_known_level_counts_as_common() {
-        let config = DailyAttendanceConfig {
-            common_chest_point: 1,
-            exquisite_chest_point: 2,
-            precious_chest_point: 3,
-            luxurious_chest_point: 4,
-            ..DailyAttendanceConfig::default()
-        };
-        let points = |name| chest_points(&config, name);
+    fn a_chest_takes_its_level_and_one_without_a_known_level_counts_as_common() {
+        let tier = ChestTier::of;
 
-        assert_eq!(points("SceneObj_Chest_Default_Lv1"), 1);
-        assert_eq!(points("SceneObj_Chest_Locked_Lv2"), 2);
-        assert_eq!(points("SceneObj_Chest_Bramble_Lv3"), 3);
-        assert_eq!(points("SceneObj_Chest_Default_Lv4"), 4);
-        assert_eq!(points("SceneObj_Chest_Locked_Lv4_V70"), 4);
-        assert_eq!(points("SceneObj_Chest_Default_Lv5"), 4);
-        assert_eq!(points("SceneObj_Chest_Default_Lv5_UnderWater"), 4);
-        assert_eq!(points("SceneObj_Chest_Relic"), 1);
+        assert_eq!(tier("SceneObj_Chest_Default_Lv1"), ChestTier::Common);
+        assert_eq!(tier("SceneObj_Chest_Locked_Lv2"), ChestTier::Exquisite);
+        assert_eq!(tier("SceneObj_Chest_Bramble_Lv3"), ChestTier::Exquisite);
+        assert_eq!(tier("SceneObj_Chest_Default_Lv4"), ChestTier::Precious);
+        assert_eq!(tier("SceneObj_Chest_Locked_Lv4_V70"), ChestTier::Precious);
+        assert_eq!(tier("SceneObj_Chest_Default_Lv5"), ChestTier::Luxurious);
+        assert_eq!(
+            tier("SceneObj_Chest_Default_Lv5_UnderWater"),
+            ChestTier::Luxurious
+        );
+        assert_eq!(tier("SceneObj_Chest_Relic"), ChestTier::Common);
     }
 
     #[test]

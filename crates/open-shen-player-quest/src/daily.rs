@@ -43,8 +43,8 @@ use crate::trigger::accept_by_cond;
 use crate::vars::quest_global_var;
 
 pub(crate) use attendance::Attendance;
-pub use attendance::PointSource;
-use attendance::{Rules, chest_points};
+use attendance::Rules;
+pub use attendance::{ChestTier, PointSource};
 use refresh::{
     CommonPool, GenerateInput, RELATED_TAG_PROB_SCALE, conds_hold, cycle_spent, generate,
     open_cities,
@@ -1032,11 +1032,14 @@ fn source_points(data: &ResourcePack, source: PointSource) -> u32 {
     let config = &data.quest().daily.attendance;
     match source {
         PointSource::Quest => config.quest_point,
-        PointSource::Chest(gadget) => {
-            let row = data.gadget().gadgets.get(gadget);
-            chest_points(config, row.map_or("", |row| row.json_name.as_str()))
-        }
+        PointSource::Chest(gadget) => chest_tier(data, gadget).points(config),
     }
+}
+
+pub fn chest_tier(data: &ResourcePack, gadget: GadgetId) -> ChestTier {
+    let row = data.gadget().gadgets.get(gadget);
+
+    ChestTier::of(row.map_or("", |row| row.json_name.as_str()))
 }
 
 /// Resin the player spent draws stored encounter points onto today's bar.

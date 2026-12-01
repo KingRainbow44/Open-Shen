@@ -316,7 +316,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352 and the fleur fair dungeon mission count with FEA-281's section watchers included; the kinds left wait on 073's custom dungeons, the miracle ring widget, an activity score source and the 062 plays of the other battle pass kinds)
-- [ ] **QST 9.14** Encounter points (M8): QST-123 (chest tiers by the 7.2 client's chest labels and official 3.4's points per tier, 060 open question 6)
 - [ ] **FEA 10.22** Open-world activities (M8 (last)): FEA-285
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request and their detail and settle messages, a protocol change; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -479,7 +478,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
 - [ ] **QST 9.16** Story co-op (hangouts) (3 tests): QST-130, QST-131, QST-135, QST-232
-- [ ] **QST 9.14** Encounter points (1 test): QST-125
+- [ ] **QST 9.14** Encounter points (2 tests): QST-123, QST-125
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147

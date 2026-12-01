@@ -10,7 +10,7 @@ use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_player_quest::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
-use open_shen_player_quest::daily::set_by_gm;
+use open_shen_player_quest::daily::{ChestTier, chest_tier, set_by_gm};
 use open_shen_player_quest::personal_line::unlock;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::shape::{ShapeFinding, ShapeKind, Strength, shape};
@@ -2087,4 +2087,16 @@ fn first_live(world: &World, player: Entity, steps: &[QuestId]) -> Option<QuestI
     };
 
     steps.iter().find(live).copied()
+}
+
+#[test]
+fn the_lv4_chest_70211121_reads_precious() {
+    let Some(data) = real_pack_with(&[Area::Gadget]) else {
+        return;
+    };
+    let tier = |id| chest_tier(&data, GadgetId(id));
+
+    assert_eq!(tier(70211121), ChestTier::Precious);
+    assert_eq!(tier(70210031), ChestTier::Exquisite);
+    assert_eq!(tier(70211131), ChestTier::Luxurious);
 }
