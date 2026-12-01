@@ -55,6 +55,8 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::char_amusement::on_left_scene);
     r.on_event(multistage::char_amusement::on_transfer_finished);
     r.on_event(multistage::chess::on_dungeon_settled);
+    r.on_event(multistage::chess::on_entered_scene);
+    r.on_event(multistage::chess::on_monster_died);
     r.on_event(multistage::fleur_fair::on_dungeon_settled);
     r.on_event(multistage::fleur_fair::on_transfer_finished);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
@@ -68,6 +70,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(handlers::on_back_reborn);
     r.on_request(handlers::on_get_all);
     r.on_request(handlers::on_interrupt);
+    r.on_request(multistage::chess::on_pick_card_req);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -99,6 +102,9 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks
         .player_leaving
         .push(multistage::fleur_fair::on_player_leaving);
+    hooks
+        .player_leaving
+        .push(multistage::chess::on_player_leaving);
 
     let mut checks = world.resource_mut::<CandidateChecks>();
     checks.gallery_started.push(gallery::any_running);
