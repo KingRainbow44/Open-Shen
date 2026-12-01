@@ -11,8 +11,8 @@ queue-group rpcs.
 ---
 
 - `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`, the block save and delete
-  limits), `load_config` and its checks (`lanes` at most a set `max_connections`; it also takes
-  `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`, and
+  limits), `load_config` and its checks (`max_connections` above 0, `lanes` at most a set one;
+  it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`, and
   `[broker] request_timeout_ms`, capped at `max_node_hold_ms`, as `node_hold_timeout`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
   ways, the uid lookup reply with a ban's end and reason, the multi blob key and record.
