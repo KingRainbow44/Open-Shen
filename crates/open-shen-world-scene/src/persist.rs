@@ -144,6 +144,7 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             owner_location,
             tag_ops,
             weather_areas,
+            room_locked: scene.room_locked,
         };
         scenes.insert(SceneId(scene.scene_id), owned_scene);
     }
@@ -210,6 +211,7 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
         owner_location,
         tag_ops,
         weather_areas,
+        room_locked: scene.room_locked,
         ..OwnedSceneBin::default()
     }
 }
@@ -280,6 +282,7 @@ mod tests {
                     op: TagOp::Remove,
                 }],
                 weather_areas: None,
+                room_locked: true,
             },
         );
         owned.scenes.insert(
@@ -305,6 +308,7 @@ mod tests {
                     )]
                     .into(),
                 }),
+                room_locked: false,
             },
         );
         owned

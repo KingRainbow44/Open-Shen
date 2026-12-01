@@ -38,6 +38,8 @@ message OwnedSceneBin {
   reserved 4, 5, 6;
   // Absent until a weather or climate area of the scene changes.
   SceneWeatherAreasBin weather_areas = 7;
+  // Official `SceneBin.is_locked` of a room scene.
+  bool room_locked = 8;
 }
 
 message SceneWeatherAreasBin {
