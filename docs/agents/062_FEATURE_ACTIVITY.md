@@ -5155,7 +5155,7 @@ pub struct GachaTargetInfo { pub group_id: u32, pub need: u32, pub index: u32,
 // cond_exec.rs: CondAction gains
 OpenGachaStages(Vec<u32>),
 // gacha_activity.rs
-pub(crate) const KIND: ActivityKind; // on_pre_start, on_daily_refresh, cond, detail
+pub(crate) const KIND: ActivityKind; // on_pre_start, on_login, on_daily_refresh, cond, detail
 pub(crate) fn open_stages(world: &mut World, player: Entity, activity: ActivityId, stages: &[u32]);
 /// Official `checkAndUpdate`; `quick_use` the player's slotted quick-use widget.
 pub fn update_target(world: &mut World, player: Entity, target_type: GachaTargetType,
@@ -5188,6 +5188,7 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   targets, stage 1, sub stage 0. Official's unsaved `group_num_map_` (rebuilt at `init` from the
   current stage's target counts) and `scale_` (1 outside the GM) are not kept: a group's count is
   the sum of the stage's target counts whose `target_info` names that group, the same number.
+  The one case they differ, a later robot's clear, is held in the unsaved `KeptFull` (below).
 - `open_stages`, the server conds' `NEW_ACTIVITY_ACTION_OPEN_GACHA_STAGE` (5080011 to 5080014,
   stages 1 to 6), official `execAction`: every param must read (official `strVecToNumVec` fails
   the whole exec), no param is refused at parse; each stage opens; a stage with no entry stops
@@ -5207,10 +5208,10 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
 - Stage change, official `itemStageChange(created)`: below 100 the sub percent goes and it fails;
   at 100 the next stage must have an entry (else it fails), be open (else 100 goes and it fails),
   and a stage needing a finish moves only when it is tech or a robot was just made (else 100 goes
-  and it fails). After a robot the stage counts as full (official's group counts outlive the
-  robot's clear of the target counts). Moving reports `TRIGGER_GACHA_FINISH_STAGE_ID` (param 0 the stage left), takes
-  the next stage at sub stage 0, sends `GachaActivityPercentNotify` at 0, rechecks the conds and
-  sends the info.
+  and it fails). The stage reads 100 while `KeptFull` holds (below). Moving takes the next stage
+  at sub stage 0, drops `KeptFull` and saves, then reports `TRIGGER_GACHA_FINISH_STAGE_ID` (param
+  0 the stage left), so an exec the watcher leads to reads the moved stage; then
+  `GachaActivityPercentNotify` at 0, the conds rechecked and the info.
 - `create_robot`, official `calcWeightAndProduct`: the stage row and base row, a stage needing a
   finish, a tech stage only before any robot (`FAIL`), percent 100 (`FAIL`), room under
   `robot_limit` (10316 `GACHA_ACTIVITY_HAVE_ROBOT_LIMIT`). Then official's pick:
@@ -5226,7 +5227,11 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   - `finialProduct`: the first hidden robot is kept; the second is always another hidden one.
   The robot is added, made and got; the first robot counts the base row's `task_content_id`
   (7.2: 401) with `update_quest_content`, is the tech robot, rechecks the conds and sends the
-  info; a later one clears the counts of the stage and the two before it. Then
+  info; a later one clears the counts of the stage and the two before it and marks the stage
+  `KeptFull` (official's `group_num_map_` is not cleared there): until the stage moves, a reset,
+  a new record or the next login (official `init` rebuilds the map from the cleared counts), the
+  stage reads 100 and its targets count nothing, so with the next stage closed another robot can
+  be made at once, as official. Then
   `TRIGGER_GACHA_MAKE_ROBOT_NUM` (+1), `TRIGGER_GACHA_GET_ROBOT_NUM` (+1) and the stage change
   with a robot made. No robot `FAIL`.
 - `take_reward`, official `onTakeReward` (621): opening (else 860 from the handler) and base
@@ -5243,6 +5248,14 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   is below `max_convert` and any robot is held.
 - `on_daily_refresh` sends the info. Official `onLogin`'s percent notify is not sent: a login
   hook's sends are dropped, and the notify has no 7.2 command id.
+- `on_login`: a record with no saved detail was opened while 5080 ran on the base kind, which
+  skipped official `onPreStart` and dropped the `OPEN_GACHA_STAGE` execs. Official runs
+  `onPreStart` at every record's start, so the login gives it that setup, then runs the stage
+  opens of its met conds in cond order, as the start's cond check would have. A record with a
+  detail is left alone.
+- Not built here (lifecycle, every kind): official `BaseActivity::start` runs `updateAllConds`
+  before `addWatchers`; `open_activity` adds the watchers first. It matters only if a meet exec
+  reports a watcher of the same activity, which 5080's execs do not.
 - `detail`: `GachaActivityDetailInfo` with the robot counts, every stage in id order with its
   target counts, the converted counts, the got robots, the finished robot count and the tech
   robot.
@@ -5273,7 +5286,11 @@ message GachaStageBin { uint32 stage_id = 1; bool is_open = 2;
   `the_reset_clears_the_stages_from_it_to_the_current_one`,
   `the_next_stage_request_needs_a_full_stage_and_an_open_next_one`,
   `the_can_create_robot_cond_needs_a_robot_and_room_to_convert`,
-  `the_detail_lists_robots_stages_and_conversions`;
+  `the_detail_lists_robots_stages_and_conversions`,
+  `a_record_the_base_kind_opened_gets_the_start_setup_and_its_met_opens_on_login`,
+  `a_stage_its_finish_watcher_opens_stays_open_past_the_stage_change` (a pin: the watcher's
+  event is queued, so it passed with the old order too),
+  `a_later_robot_before_a_closed_stage_leaves_the_stage_full_until_logout`;
   cond_exec `each_run_exec_reads_its_params` and `an_exec_the_base_cannot_run_or_read_is_refused`
   (the new exec); player-watcher
   `the_gacha_kinds_are_leaves_the_gacha_activity_reports`.
@@ -7627,6 +7644,12 @@ most need an operator calendar entry, set through admin:
   on `todo!()` first. Not built: the trifle event (no 7.2 event carries its item), the friend
   gift, the GM commands and the `robot_guar_rate` branch (0 in 3.4). The target table is 079
   "Gacha activity targets"; the in-game checks are recorded unticked under FEA-346, not run.
+- [11-30-2026] Review fixes on `feat/feature-activity-gacha-robots` (FEA-346), main merged: the
+  stage change saves before it reports the stage watcher; a later robot keeps the stage full
+  until it moves or the next login (`KeptFull`), as official; a record opened on the base kind
+  gets the start setup and its met stage opens at login (official runs `onPreStart` at every
+  start, so not a gap). Tests seen failing first, except the watcher order pin. The login
+  percent notify and the lifecycle's watcher and cond order stay recorded gaps. Not run in-game.
 - [11-30-2026] FEA-285 part 1 on `feat/feature-activity-stub-kinds-1`, designed under "Stubbed
   kinds, part 1": the salesman reward, the echo shell kind, the spice kind (the server exec, else
   the row's open day, 079 "Spice stage opens") and the bartender order cancel, built on the base

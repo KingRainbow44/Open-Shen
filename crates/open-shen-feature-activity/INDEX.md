@@ -225,10 +225,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   too); both requests answer 10410 once the record's content is closed. The training runtime
   and round settle are not built.
 - `src/gacha_activity.rs`: The `GACHA` kind (official `GachaActivity`): every robot and stage
-  saved at pre-start, the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
+  saved at pre-start (or at login for a record opened without a detail, with its met conds'
+  stage opens), the `OPEN_GACHA_STAGE` exec, `update_target` (a gather, element or monster
   target counted with the base row's widget slotted, its tech group's task content), the stage
   change at 100 percent with `GACHA_FINISH_STAGE_ID`, `create_robot` (the guarantees and the
-  weighted pick, the first robot counting the base row's task content), `take_reward` and
+  weighted pick, the first robot counting the base row's task content, a later one leaving the
+  stage full until it moves or the next login in the unsaved `KeptFull`), `take_reward` and
   `GachaActivityTakeRewardReq` (robots to furniture up to the convert limit), `reset_stage`,
   `next_stage`, the robot watchers, `GACHA_CAN_CREATE_ROBOT`, the percent notify and the
   detail. The create, reset, next stage and element requests have no 7.2 message, so they are
