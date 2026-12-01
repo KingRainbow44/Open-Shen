@@ -859,6 +859,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         scene::enter_scene_not_dungeon,
         Some(scene::enter_scene_not_dungeon_refresh),
     ),
+    leaf(T::ElectroherculesBattleFinishLevel),
     recovered_client(T::NatlanRelationComplete),
     recovered_client(T::MusicGameBookOpen),
     recovered_client(T::MusicGameBookBeatOpen),
@@ -1201,7 +1202,10 @@ mod tests {
 
     #[test]
     fn the_gallery_settle_kinds_are_leaves_their_settles_report() {
-        for kind in [T::GalleryBuoyantCombatReachScore] {
+        for kind in [
+            T::GalleryBuoyantCombatReachScore,
+            T::ElectroherculesBattleFinishLevel,
+        ] {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }

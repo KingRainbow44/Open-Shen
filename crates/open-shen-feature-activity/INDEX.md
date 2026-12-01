@@ -168,9 +168,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   difficulty or below move. The `KINDS` entry's detail lists every V2 level row, open from its
   `dayIndex`.
 - `src/electrohercules.rs`: The `ELECTROHERCULES_BATTLE` kind (official
-  `ElectroherculesBattleActivity` without its settle): open stages in `ElectroherculesDetailBin`,
-  the stage open exec and its login catch-up, `check_stage` and `level_gallery` for the seam's
-  difficulty pick, the detail.
+  `ElectroherculesBattleActivity`): open stages and each level's fastest finish in
+  `ElectroherculesDetailBin`, the stage open exec and its login catch-up, `check_stage` and
+  `level_of` for the seam's difficulty pick, `gallery_settled` (the finish level watcher, the
+  record, `ElectroherculesBattleSettleNotify`), the detail.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`,
   `ActivityPlaySettled`, `ActivityTriggerUpdated`, `ActivityTriggerFailed`,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled`.

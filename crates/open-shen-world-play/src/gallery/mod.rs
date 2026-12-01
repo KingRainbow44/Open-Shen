@@ -7,6 +7,7 @@ pub mod buoyant_combat;
 pub mod char_amusement;
 pub mod coin_collect;
 pub mod counts;
+pub mod electrohercules;
 pub mod fall;
 pub mod flower;
 pub mod handball;
@@ -49,6 +50,7 @@ use crate::error::PlayError;
 use crate::events::{GallerySettled, GalleryStarted};
 use crate::gallery::bounce_conjuring::BounceConjuringSettle;
 use crate::gallery::coin_collect::CoinCollectResult;
+use crate::gallery::electrohercules::ElectroherculesSettle;
 use crate::gallery::kinds::{GalleryKind, ScoreUpdate};
 use crate::gallery::progress::{GalleryProgress, ProgressStep, ScoreType};
 use crate::gallery::vintage_hunting::HuntingSettle;
@@ -198,6 +200,7 @@ pub enum SettleDetail {
     CoinCollect(CoinCollectResult),
     BounceConjuring(BounceConjuringSettle),
     BuoyantCombat(BuoyantCombatGallerySettleInfo),
+    Electrohercules(ElectroherculesSettle),
     VintageHunting {
         stage_id: u32,
         settle: HuntingSettle,
@@ -212,6 +215,7 @@ impl SettleDetail {
             | Self::Balloon(_)
             | Self::Fall(_)
             | Self::CoinCollect(_)
+            | Self::Electrohercules(_)
             | Self::VintageHunting { .. } => 0,
             Self::LuminanceStone(info) => info.final_score,
             Self::BuoyantCombat(info) => info.final_score,

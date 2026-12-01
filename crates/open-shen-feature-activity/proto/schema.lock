@@ -104,6 +104,10 @@ message EffigyDetailBin
   field 1 max_scores map<uint32,uint32> repeated
 message ElectroherculesDetailBin
   field 1 open_stages uint32 repeated
+  field 2 levels map<uint32,ElectroherculesLevelBin> repeated
+message ElectroherculesLevelBin
+  field 1 is_finish bool implicit
+  field 2 min_finish_time uint32 implicit
 message ExhibitionBin
   field 1 id uint32 implicit
   field 2 replaceable uint32 implicit

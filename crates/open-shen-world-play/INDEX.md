@@ -54,6 +54,10 @@ seek, Irodori chess and mechanicus kinds.
 - `src/gallery/counts.rs`: Official `BulletGallery` and `BrokenFloorGallery`: `PlayerCounts` by
   uid, `add_hit_count` and `add_fall_count`, `GalleryBulletHitNotify` and
   `GalleryBrokenFloorFallNotify` to the scorer, `bullet_info` and `broken_floor_info`.
+- `src/gallery/electrohercules.rs`: Official `ElectroherculesBattleGallery`:
+  `ElectroherculesBattle` (stage, level and difficulty from `init_detail`, the start's scene
+  time) and the settle's `SettleDetail::Electrohercules` (`ElectroherculesSettle`, the finish
+  time rounded up) on a Lua success only.
 - `src/gallery/fall.rs`: Official `FallGallery`: `FallParam` (ball scores, score per second
   left), `Fall` and `FallPlayer` (score, catches by ball, landed, time cost), catches and the
   landing, `GalleryFallCatchNotify` to the player, `GalleryFallScoreNotify` to the players, the

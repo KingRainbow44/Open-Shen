@@ -24,6 +24,7 @@ pub use events::{
 };
 pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;
+pub use gallery::electrohercules::ElectroherculesSettle;
 pub use gallery::kinds::{
     GalleryKind, GalleryKindDef, GalleryKinds, ScoreUpdate, register_gallery_kind,
 };
@@ -83,6 +84,7 @@ fn init(world: &mut World, _: &WorldInit) {
     register_gallery_kind(world, gallery::coin_collect::DEF);
     register_gallery_kind(world, gallery::counts::BROKEN_FLOOR_DEF);
     register_gallery_kind(world, gallery::counts::BULLET_DEF);
+    register_gallery_kind(world, gallery::electrohercules::DEF);
     register_gallery_kind(world, gallery::fall::DEF);
     register_gallery_kind(world, gallery::flower::DEF);
     register_gallery_kind(world, gallery::handball::DEF);

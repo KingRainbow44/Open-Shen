@@ -544,6 +544,13 @@ message CoinCollectLevelBin {
 message ElectroherculesDetailBin {
   // Ascending stage id, each once.
   repeated uint32 open_stages = 1;
+  // Level id to its record; a level never settled is absent.
+  map<uint32, ElectroherculesLevelBin> levels = 2;
+}
+
+message ElectroherculesLevelBin {
+  bool is_finish = 1;
+  uint32 min_finish_time = 2;
 }
 
 // `ActivityRecordBin.detail` of a roguelike dungeon: official `RoguelikeDungeonScheduleBin`'s part.

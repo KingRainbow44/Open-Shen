@@ -192,8 +192,9 @@ and info hooks, and the moderation callout.
   calls 062's `effigy_v2::room_finished` for each gallery player in the room.
 - `electrohercules.rs`: With world-play and feature-activity,
   `ElectroherculesBattleSelectDifficultyReq` (official `selectGalleryDifficulty`): 062's stage
-  check, the own big world, the level's gallery prepared (world-play's `prepare_for`) and
-  `EVENT_SELECT_DIFFICULTY` raised on it; the control group's Lua starts it.
+  check, the own big world, the level's gallery prepared (world-play's `prepare_for`) with its
+  level (`init_detail`) and `EVENT_SELECT_DIFFICULTY` raised on it; the control group's Lua
+  starts it. The gallery's settle goes to the owner's activity with its own world check.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
