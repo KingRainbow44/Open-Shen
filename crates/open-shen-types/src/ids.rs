@@ -144,6 +144,7 @@ impl ItemLimitType {
     pub const CAPTURE_REWARD: Self = Self(2300);
     pub const WINTER_CAMP_DROP: Self = Self(2302);
     pub const CAPTURE_NONE_DROP: Self = Self(2303);
+    pub const ACTIVITY_GACHA: Self = Self(2700);
     pub const GIVING_TAKE_BACK: Self = Self(2800);
     pub const WOOD_EXCHANGE: Self = Self(3002);
     pub const ACTIVITY_VINTAGE: Self = Self(3102);
