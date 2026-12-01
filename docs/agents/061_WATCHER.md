@@ -80,6 +80,7 @@ crates/open-shen-player-watcher/
                     stats.rs
   src/stats.rs      the skill collector, the 1 s interval flags, records, motion times
   src/global.rs     global watchers and predicates
+  src/world_watcher.rs  world watchers: every row not disused, live from spawn
   src/push_tips.rs  PushTips, start, the all-data notify, GetPushTipsRewardReq
   src/client.rs     WatcherEventNotify, the change and all-data notifies, the ability grant
   src/persist.rs    the PersistEntry
@@ -102,7 +103,7 @@ pub enum WatcherKind {
     BattlePass = 3,       // BattlePassMissionExcelConfigData (064)
     Investigation = 4,    // InvestigationTargetConfigData (069)
     Global = 5,           // GlobalWatcherConfigData (this crate)
-    World = 6,            // WorldWatcherConfigData (062)
+    World = 6,            // WorldWatcherConfigData (this crate)
     H5Activity = 7,       // H5ActivityWatcherExcelConfigData (062)
     Reunion = 8,          // ReunionWatcherExcelConfigData (062)
     ReunionV2 = 9,        // ReunionV2WatcherExcelConfigData (062)
@@ -385,6 +386,37 @@ impl PushTips {
     /// Every held tip and its state, ascending id.
     pub fn iter(&self) -> impl Iterator<Item = (u32, PushTipsState)> + '_;
 }
+```
+
+### World watchers (`world_watcher.rs`)
+
+`WorldWatcherConfigData` (147 7.2 rows, 3 `isDisuse`) is post-3.4: neither the 3.4 server nor
+the 3.4 or 4.0 data has it, so this design follows the 7.2 data and the 7.2 messages' shapes.
+Its rows are open-world goals (offering quests, local legends, the holiday memory book):
+`FINISH_QUEST_AND` (54), `COMBAT_CONFIG_COMMON` (47), `FINISH_PARENT_QUEST_AND` (42),
+`FINISH_QUEST_OR` (2), `FINISH_DIFF_GALLERY` (1) and `COMBAT_MULTICOND_CONFIG_COMMON` (1). Every
+kind runs on the existing handlers; the combat rows name a level ability's modifier, whose
+`ServerFinishWatcherMixin` steps them through `add_raw` like any other kind.
+
+1. Owner: this crate, as for global watchers. At `PlayerPhase::Spawned` every row not
+   `isDisuse` is added as `WatcherId::new(WatcherKind::World, row id)` with its
+   `triggerConfig` and `progress` (`add_all`), so a world move re-adds them as achievements do.
+   No row has predicates; `condId` is not read (open question 3).
+2. A finished world watcher stays live: unlike a global one it is not retired, since its reward
+   is taken later (below) and the client reads its progress.
+3. Not built, client recovery: what consumes a finished world watcher. The 7.x messages are
+   `WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify` and `WorldWatcherInfoUpdateNotify`
+   (`WorldWatcherInfo`: total progress, reward taken, a gallery state map),
+   `TakeWorldWatcherRewardReq` and `TakeWorldWatcherRewardBatchReq` with their replies, refused
+   with `RETCODE_WORLD_WATCHER_REWARD_NOT_FINISHED` (14451) or `_TAKEN` (14452); the reward is the
+   row's `rewardID` under the item limit type of its `WorldWatcherRewardedGoalConfigData` group.
+   None of these messages is in the base schema, the 7.2 dump names none of them, and the reward's
+   action reason and item limit types have no base code, so the take, its saved taken flag and the
+   notifies wait on their recovery (QST-292).
+
+```rust
+/// Every row not disused, added as `WatcherKind::World`; a world move re-adds them.
+pub(crate) fn on_spawned(world: &mut World, player: Entity);
 ```
 
 ### Stat collectors and records (`stats.rs`)
@@ -922,7 +954,7 @@ then `PushTipsAllDataNotify`. Not built: `WatcherEventStageNotify` (client secti
 | `BattlePassMissionExcelConfigData` | 590 | 064 | present |
 | `InvestigationTargetConfigData` | 254 | 069 | present |
 | `H5ActivityWatcherExcelConfigData`, `ReunionWatcherExcelConfigData`, `ReunionV2WatcherExcelConfigData`, `MpPlayWatcherConfigData`, `TrialAvatarActivityDataExcelConfigData`, the `Beyond*` watcher tables | 1,005 together | 062 | present |
-| `WorldWatcherConfigData` | 147 | 062 | present (`condId`, `rewardID`) |
+| `WorldWatcherConfigData` | 147 | 061 | loaded as `WatcherTables::worlds`; `condId` and `rewardID` not read |
 
 Across these the 7.2 data uses 686 trigger types in 9,855 watcher rows: 357 types (6,445 rows)
 exist in 3.4, 329 types (3,410 rows) do not. The 3.4 code defines 383 trigger names: 368 server
@@ -956,6 +988,8 @@ Unit tests:
 - `table/quest.rs`: `finish_quest_and_counts_each_listed_quest_once`,
   `finish_quest_or_finishes_on_any_listed_quest`,
   `an_and_watcher_added_after_its_quests_finished_is_done_at_once`.
+- `world_watcher.rs`: `every_world_watcher_row_not_disused_is_live_from_spawn`,
+  `a_finish_quest_and_world_watcher_steps_once_its_quests_finish_and_stays_live`.
 - `table/item.rs`: `obtain_material_num_counts_only_the_named_materials`,
   `possess_material_num_reads_the_held_count`, `cost_material_counts_what_was_paid`,
   `obtain_reliquary_num_matches_the_rank_exactly_or_at_least`.
@@ -1196,6 +1230,9 @@ achievements) under the feature each proves:
    check.
    Answered (human, 11-28-2026): build with p0 the level, p1 the avatars, p2 the dungeons, as
    built.
+3. World watchers: what does `condId` (1001 to 1005 on 101 of the 147 rows) gate? No 7.2 table
+   holds those ids and 3.4 has no world watchers. Recommended: nothing server-side, read as the
+   client's grouping, so every row not disused is live from spawn, as built.
 
 ## Progress
 
@@ -2896,3 +2933,12 @@ achievements) under the feature each proves:
   moves only once something starts a level. Not run.
 - [12-01-2026] `IRODORI_FINISH_MASTER_STAGE` (FEA-358) on `feat/feature-activity-kinds-rest`: a
   leaf, reported by 062's master gallery settle ("Irodori master galleries"). Not run.
+- [12-01-2026] (13:33:20) World watchers on `fix/player-watcher-world-watchers` (QST-291): an
+  audit of main found `WorldWatcherConfigData` never loaded and `WatcherKind::World` never
+  added, so QST-139's "world watchers run on the engine" did not hold. Resources load the table
+  (017, same date); `world_watcher.rs` owns it ("World watchers"): every row not disused is
+  added at `Spawned` and steps through the existing handlers, a finished one stays live. 3.4 has
+  no world watchers, so the owner and the live-from-spawn rule follow the 7.2 data; `condId` is
+  open question 3, built on the assumed answer (every row live). The reward take and the world watcher
+  notifies (QST-292) are not built: their messages are in neither the base schema nor the 7.2
+  dump's names. Tests seen failing on a `todo!()` stub first. Not run.

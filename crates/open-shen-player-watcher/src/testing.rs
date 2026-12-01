@@ -25,7 +25,7 @@ use open_shen_resources::{
     MaterialRow, MonsterCategory, PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint,
     ScenePointKind, ScenePoints, SceneRow, SceneTables, Table, TransPointType, TriggerConfig,
     TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow,
-    WeaponTables, WorldAreaRow, WorldAreaType,
+    WeaponTables, WorldAreaRow, WorldAreaType, WorldWatcherRow,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, ElementType, EquipType, GadgetId, Guid, ItemCount, ItemId,
@@ -533,6 +533,21 @@ pub(crate) struct Harness {
 impl Harness {
     /// A first login with an empty save, settled, packets dropped, the burst not yet run.
     pub fn new() -> Self {
+        Self::with_pack(test_pack())
+    }
+
+    /// `new` over the test pack with `rows` as its world watcher table.
+    pub fn with_world_watchers(rows: Vec<WorldWatcherRow>) -> Self {
+        let mut pack = test_pack();
+        pack.set_watcher(WatcherTables {
+            worlds: Table::from_rows("WorldWatcherConfigData.json", rows).unwrap(),
+            ..watcher_tables()
+        });
+
+        Self::with_pack(pack)
+    }
+
+    fn with_pack(pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(TEST_PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -540,7 +555,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(pack),
             now: NOW,
         };
         let parts = registry.new_world(&init, &|_| {});
