@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use open_shen_ecs::prelude::World;
 use open_shen_resources::TalkExecType;
 use open_shen_resources::{
-    QuestCondType, QuestContent, QuestContentType, QuestExecType, QuestTables, ResourcePack,
-    SubQuestRow, TypeName,
+    ExhibitionTables, QuestCondType, QuestContent, QuestContentType, QuestExecType, QuestTables,
+    ResourcePack, SubQuestRow, TypeName,
 };
 use open_shen_types::{MainQuestId, QuestId};
 
@@ -30,6 +30,8 @@ pub enum BlockReason {
     NoAcceptData(QuestId),
     /// No finish content in the binout.
     NoFinishData(QuestId),
+    /// No `Server/PlayerExhibition.json` row for the exhibition a content waits on.
+    NoExhibitionData(u32),
     /// A type string this build cannot parse.
     UnknownTypeName(Box<str>),
     /// Neither an official nor a recovered handler.
@@ -47,6 +49,7 @@ pub enum BlockReasonKind {
     NoSubQuests,
     NoAcceptData,
     NoFinishData,
+    NoExhibitionData,
     UnknownTypeName,
     Unsupported,
     NeedsPlugin,
@@ -58,6 +61,7 @@ impl BlockReason {
             Self::NoSubQuests => BlockReasonKind::NoSubQuests,
             Self::NoAcceptData(_) => BlockReasonKind::NoAcceptData,
             Self::NoFinishData(_) => BlockReasonKind::NoFinishData,
+            Self::NoExhibitionData(_) => BlockReasonKind::NoExhibitionData,
             Self::UnknownTypeName(_) => BlockReasonKind::UnknownTypeName,
             Self::Unsupported(_) => BlockReasonKind::Unsupported,
             Self::NeedsPlugin { .. } => BlockReasonKind::NeedsPlugin,
@@ -80,12 +84,18 @@ pub enum Startability {
 }
 
 /// Uncached, for the report and the pack tests; world code reads `Startabilities`.
-pub fn startability(tables: &QuestTables, main: MainQuestId, plugins: &[&str]) -> Startability {
-    startability_with(tables, main, plugins, &Handlers::BUILT)
+pub fn startability(pack: &ResourcePack, main: MainQuestId, plugins: &[&str]) -> Startability {
+    let exhibitions = exhibitions_of(pack);
+    startability_with(pack.quest(), exhibitions, main, plugins, &Handlers::BUILT)
+}
+
+pub(crate) fn exhibitions_of(pack: &ResourcePack) -> Option<&ExhibitionTables> {
+    pack.try_activity().map(|activity| &activity.exhibition)
 }
 
 pub(crate) fn startability_with(
     tables: &QuestTables,
+    exhibitions: Option<&ExhibitionTables>,
     main: MainQuestId,
     plugins: &[&str],
     handlers: &Handlers,
@@ -97,7 +107,7 @@ pub(crate) fn startability_with(
 
     let mut reasons = BTreeSet::new();
     for row in subs.iter().filter_map(|&id| tables.subs.get(id)) {
-        check_row(row, plugins, handlers, &mut reasons);
+        check_row(row, exhibitions, plugins, handlers, &mut reasons);
     }
     let talks = tables.talk.talks_of(main).iter();
     for talk in talks.filter_map(|&id| tables.talk.talks.get(id)) {
@@ -116,6 +126,7 @@ pub(crate) fn startability_with(
 
 fn check_row(
     row: &SubQuestRow,
+    exhibitions: Option<&ExhibitionTables>,
     plugins: &[&str],
     handlers: &Handlers,
     reasons: &mut BTreeSet<BlockReason>,
@@ -138,6 +149,26 @@ fn check_row(
             plugin: UNBUILT_SCENERY_END,
         });
     }
+    for content in row.finish_cond.iter().chain(&row.fail_cond) {
+        if let Some(id) = unrecorded_exhibition(content, exhibitions) {
+            reasons.insert(BlockReason::NoExhibitionData(id));
+        }
+    }
+}
+
+/// Feature-activity refuses every write to an id with no row, so the content could never move.
+fn unrecorded_exhibition(
+    content: &QuestContent,
+    exhibitions: Option<&ExhibitionTables>,
+) -> Option<u32> {
+    if content.kind != TypeName::Known(QuestContentType::ExhibitionAccumulateGtEq) {
+        return None;
+    }
+
+    let id = u32::try_from(*content.params.first()?).ok()?;
+    let recorded = exhibitions.is_some_and(|tables| tables.exhibitions.get(id).is_some());
+
+    (!recorded).then_some(id)
 }
 
 /// Nothing here moves a scenery on from `RUNNING`, so such a step would fail at every start.
@@ -253,9 +284,10 @@ impl Startabilities {
             ..
         } = &*self.memo;
         let mut by_main = by_main.lock().unwrap_or_else(PoisonError::into_inner);
-        let found = by_main
-            .entry(main)
-            .or_insert_with(|| startability_with(self.pack.quest(), main, plugins, handlers));
+        let found = by_main.entry(main).or_insert_with(|| {
+            let exhibitions = exhibitions_of(&self.pack);
+            startability_with(self.pack.quest(), exhibitions, main, plugins, handlers)
+        });
 
         look(found)
     }
@@ -265,7 +297,8 @@ impl Startabilities {
 mod tests {
     use open_shen_ecs::prelude::GameData;
     use open_shen_resources::{
-        AcceptData, OverlaySource, QuestCond, QuestContent, QuestExec, Table,
+        AcceptData, ExhibitionKeyType, OverlaySource, PlayerExhibitionRow, QuestCond, QuestContent,
+        QuestExec, Table,
     };
 
     use super::*;
@@ -329,7 +362,7 @@ mod tests {
     };
 
     fn blocked_with(tables: &QuestTables, plugins: &[&str]) -> Vec<BlockReason> {
-        match startability_with(tables, MAIN, plugins, &TEST_HANDLERS) {
+        match startability_with(tables, None, MAIN, plugins, &TEST_HANDLERS) {
             Startability::Blocked(reasons) => reasons,
             Startability::Startable => Vec::new(),
         }
@@ -395,11 +428,11 @@ mod tests {
         };
 
         assert_eq!(
-            startability_with(&tables(vec![named]), MAIN, &[], &handlers),
+            startability_with(&tables(vec![named]), None, MAIN, &[], &handlers),
             Startability::Startable
         );
         assert_eq!(
-            startability_with(&tables(vec![placed]), MAIN, &[], &handlers),
+            startability_with(&tables(vec![placed]), None, MAIN, &[], &handlers),
             Startability::Startable
         );
     }
@@ -432,27 +465,62 @@ mod tests {
         };
 
         assert_eq!(
-            startability_with(&shop, MAIN, &[], &handlers),
+            startability_with(&shop, None, MAIN, &[], &handlers),
             needs(QuestContentType::ShopSellOut, "feature-shop")
         );
         assert_eq!(
-            startability_with(&shop, MAIN, &loaded, &handlers),
+            startability_with(&shop, None, MAIN, &loaded, &handlers),
             Startability::Startable
         );
         assert_eq!(
-            startability_with(&pot, MAIN, &loaded, &handlers),
+            startability_with(&pot, None, MAIN, &loaded, &handlers),
             needs(
                 QuestContentType::FinishAnyFoodCook,
                 "unbuilt-quest-pot-cook"
             )
         );
         assert_eq!(
-            startability_with(&widget, MAIN, &loaded, &handlers),
+            startability_with(&widget, None, MAIN, &loaded, &handlers),
             needs(
                 QuestContentType::SpecificWidgetAttached,
                 "unbuilt-widget-attach"
             )
         );
+    }
+
+    #[test]
+    fn a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main() {
+        let handlers = Handlers {
+            contents: crate::content::CONTENTS,
+            ..TEST_HANDLERS
+        };
+        let row = PlayerExhibitionRow {
+            id: 13502001,
+            series_id: 13502,
+            key_type: ExhibitionKeyType::Lua,
+            trigger_key: "Gallery".into(),
+            replaceable: 0,
+            accumulable: 0,
+            is_disuse: false,
+            param: Vec::new(),
+        };
+        let recorded = ExhibitionTables::new(vec![row], vec![], vec![], vec![]).unwrap();
+        let empty = ExhibitionTables::default();
+        let mut sub = accepted(35100, vec![]);
+        sub.finish_cond.push(QuestContent {
+            kind: TypeName::Known(QuestContentType::ExhibitionAccumulateGtEq),
+            params: vec![13502001, 0],
+            ..QuestContent::default()
+        });
+        let gallery = tables(vec![sub]);
+        let plugins = ["feature-activity"];
+        let gate =
+            |exhibitions| startability_with(&gallery, exhibitions, MAIN, &plugins, &handlers);
+        let unrecorded = Startability::Blocked(vec![BlockReason::NoExhibitionData(13502001)]);
+
+        assert_eq!(gate(None), unrecorded);
+        assert_eq!(gate(Some(&empty)), unrecorded);
+        assert_eq!(gate(Some(&recorded)), Startability::Startable);
     }
 
     #[test]
@@ -471,14 +539,14 @@ mod tests {
         let pausing = with_content(QuestContentType::SceneryStateEqual, Some(scenery("1")));
 
         assert_eq!(
-            startability_with(&running, MAIN, &[], &handlers),
+            startability_with(&running, None, MAIN, &[], &handlers),
             Startability::Blocked(vec![BlockReason::NeedsPlugin {
                 kind: HandlerKind::Content(QuestContentType::SceneryStateEqual),
                 plugin: "unbuilt-scenery-end",
             }])
         );
         assert_eq!(
-            startability_with(&pausing, MAIN, &[], &handlers),
+            startability_with(&pausing, None, MAIN, &[], &handlers),
             Startability::Startable
         );
     }
@@ -488,7 +556,7 @@ mod tests {
         let tables = tables(vec![accepted(35100, vec![])]);
 
         assert_eq!(
-            startability_with(&tables, MAIN, &[], &TEST_HANDLERS),
+            startability_with(&tables, None, MAIN, &[], &TEST_HANDLERS),
             Startability::Startable
         );
     }
@@ -521,7 +589,7 @@ mod tests {
 
         let plugins = ["feature-activity"];
         assert_eq!(
-            startability_with(&tables, MAIN, &plugins, &TEST_HANDLERS),
+            startability_with(&tables, None, MAIN, &plugins, &TEST_HANDLERS),
             Startability::Startable
         );
         assert_eq!(TEST_CONDS[0].provenance, Provenance::Recovered);
@@ -576,7 +644,13 @@ mod tests {
     #[test]
     fn a_world_reads_what_the_gate_works_out_on_every_read() {
         let world = world_over(vec![activity_quest()]);
-        let direct = startability_with(&tables(vec![activity_quest()]), MAIN, &[], &TEST_HANDLERS);
+        let direct = startability_with(
+            &tables(vec![activity_quest()]),
+            None,
+            MAIN,
+            &[],
+            &TEST_HANDLERS,
+        );
 
         let gate = Startabilities::of(&world);
 

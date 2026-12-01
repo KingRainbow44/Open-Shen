@@ -82,7 +82,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   the three `IRODORI_*` contents (set to 1 on their own event's theme id) and the recovered
   `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle)
   and the assumed `EXHIBITION_ACCUMULATE_GT_EQ` (progress set to the exhibition's accumulable
-  value, on its write or at the refresh).
+  value, on its write or at the refresh; the gate refuses its main while the id has no row).
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -298,7 +298,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one
-  on); a talk the main owns counts its finish execs. The gate holds
+  on), or waits on an exhibition the pack has no row for (`NoExhibitionData`); a talk the main
+  owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
   one pack, plugin list and handler table, shared by every world; the world paths read it.

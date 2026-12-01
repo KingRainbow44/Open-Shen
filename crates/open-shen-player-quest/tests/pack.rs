@@ -205,7 +205,7 @@ fn prologue_act_one_is_startable_trial_avatar_temples_included() {
     };
 
     for main in ACT_ONE {
-        let found = startability(data.quest(), MainQuestId(main), &[]);
+        let found = startability(&data, MainQuestId(main), &[]);
         assert_eq!(found, Startability::Startable, "main {main}");
     }
 }
@@ -217,7 +217,7 @@ fn the_later_trial_avatar_mains_are_startable() {
     };
 
     for main in LATER_TRIALS {
-        let found = startability(data.quest(), MainQuestId(main), &[]);
+        let found = startability(&data, MainQuestId(main), &[]);
         assert_eq!(found, Startability::Startable, "main {main}");
     }
 }
@@ -228,7 +228,7 @@ fn main_388_is_startable() {
         return;
     };
 
-    let found = startability(data.quest(), MainQuestId(388), &[]);
+    let found = startability(&data, MainQuestId(388), &[]);
 
     assert_eq!(found, Startability::Startable);
 }
@@ -463,7 +463,7 @@ fn the_bargain_main_is_startable() {
         return;
     };
 
-    let found = startability(data.quest(), BARGAIN_MAIN, &[]);
+    let found = startability(&data, BARGAIN_MAIN, &[]);
 
     assert_eq!(found, Startability::Startable);
 }
@@ -498,7 +498,7 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
 
     let mut open = Vec::new();
     for (main, producer) in UNBUILT_PRODUCER_MAINS {
-        let found = startability(data.quest(), MainQuestId(main), &plugins);
+        let found = startability(&data, MainQuestId(main), &plugins);
         let Startability::Blocked(reasons) = found else {
             open.push(main);
             continue;
@@ -510,6 +510,23 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
     }
 
     assert!(open.is_empty(), "not refused for their producer: {open:?}");
+}
+
+/// Waits at 7402526 on exhibition 13502001's accumulable value.
+const EXHIBITION_MAIN: MainQuestId = MainQuestId(74025);
+
+#[test]
+fn main_74025_stays_refused_while_its_exhibitions_have_no_row() {
+    let Some(data) = real_pack_with(&[Area::Activity]) else {
+        return;
+    };
+
+    let found = startability(&data, EXHIBITION_MAIN, &["feature-activity"]);
+
+    let Startability::Blocked(reasons) = found else {
+        panic!("74025 opens with no exhibition row to move it");
+    };
+    assert!(reasons.contains(&BlockReason::NoExhibitionData(13502001)));
 }
 
 #[test]
@@ -579,7 +596,7 @@ fn the_statues_of_the_seven_are_startable() {
         return;
     };
 
-    let found = startability(data.quest(), STATUES, &[]);
+    let found = startability(&data, STATUES, &[]);
 
     assert_eq!(found, Startability::Startable);
 }
@@ -701,10 +718,7 @@ fn every_ascension_waits_on_its_adventure_rank() {
     assert_eq!(named, ASCENSIONS.map(|(main, _)| main));
     for (main, level) in ASCENSIONS {
         let main = MainQuestId(main);
-        assert_eq!(
-            startability(data.quest(), main, &[]),
-            Startability::Startable
-        );
+        assert_eq!(startability(&data, main, &[]), Startability::Startable);
         let entrance = data.quest().subs_of(main)[0];
         let sub = data.quest().subs.get(entrance).unwrap();
         let accept = sub.accept.as_ref().unwrap();
