@@ -1710,6 +1710,8 @@ pub enum Count {
     Defeated,
     /// Kinds of mark, Invalidation included, on the owner's hand cards.
     HandMarkKinds,
+    /// Damage the last skill a character used dealt before shields, reactions' hits included.
+    SkillDamage,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

@@ -923,6 +923,7 @@ impl Duel {
             Count::SupportsDiscarded => field.supports_discarded as usize,
             Count::Supports => field.supports.len(),
             Count::Discards => field.round_vars.discards as usize,
+            Count::SkillDamage => self.skill_damage as usize,
             Count::Defeated => field
                 .characters
                 .iter()
@@ -2104,6 +2105,32 @@ mod tests {
 
         assert!(after_elemental);
         assert!(!holds_on(&duel, &catalog, &ctx, dealt));
+    }
+
+    #[test]
+    fn skill_damage_sums_what_the_last_skill_dealt_and_the_next_skill_starts_over() {
+        let (catalog, mut duel, ctx) = ctx_on_status(any_event());
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        let dealt = |than: i32| {
+            format!(
+                r#"{{"type": "Compare", "value": {{"count": "SkillDamage"}}, "cmp": "Eq",
+                "than": {than}}}"#
+            )
+        };
+        let attack = |skill, dice: Vec<u32>| Operation::Attack {
+            skill: SkillId(skill),
+            dice,
+        };
+
+        duel.apply(&catalog, Controller::A, attack(11012, vec![0, 1, 2]), T0)
+            .unwrap();
+        let after_elemental = holds_on(&duel, &catalog, &ctx, &dealt(3));
+        duel.apply(&catalog, Controller::B, attack(11011, vec![0, 1, 2]), T0)
+            .unwrap();
+
+        assert!(after_elemental);
+        assert!(holds_on(&duel, &catalog, &ctx, &dealt(2)));
     }
 
     #[test]
