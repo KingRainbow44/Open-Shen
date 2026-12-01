@@ -202,7 +202,7 @@ pub enum QuestTrigger {
         avatar_id: AvatarId,
         monster_id: MonsterId,
     },
-    /// Assumed: a dish cooked at a quest pot, the pot gadget's group and config; nothing raises it.
+    /// Assumed: a dish cooked at a quest pot, by the pot gadget's group and config.
     FoodCooked {
         group_id: GroupId,
         config_id: ConfigId,

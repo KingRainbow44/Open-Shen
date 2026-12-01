@@ -670,6 +670,12 @@ refill time (the official `last_refresh_time`).
   seam (032) to `player_quest::trigger(QuestTrigger::RecipeUnlocked { recipe_id })`. Leaves
   cannot subscribe to another leaf, so achievements (067) and activities (062) see crafting only
   through the watcher reports.
+- Published: `cook::FoodCooked { uid, group_id, config_id, item_id }`, once per dish line of a
+  successful `PlayerCookReq` whose `cooking_gadget_group_id` and `cooking_gadget_config_id` are
+  both set (the pot the 7.2 client cooks at), extra dishes left out; routed by the seam (032) to
+  `QuestTrigger::FoodCooked` for 059's `FINISH_ANY_FOOD_COOK`. Assumed: 3.4 has no quest pot, so
+  the per-dish reading is ours; the content's `param_str` lists dishes (108880, 108881), which
+  is what it is matched against.
 - Watcher reports (`player_watcher::report_with`, Watcher reports above): `DO_COOK`,
   `SKILLED_AT_RECIPE`, `UNLOCK_RECIPE`, `UNLOCK_SPECIFIC_RECIPE_OR`, `DO_COMPOUND`, `DO_FORGE`,
   `FORGE_WEAPON`, `DO_COMBINE`, `COMBINE_ITEM`.
@@ -1181,3 +1187,9 @@ proves:
   `cooking_gadget_config_id` 5 and `cooking_gadget_group_id` 6, the pot the 7.2 client cooks at
   (7.2 13 and 2). Map only: `cook` reads neither yet. Follow-up: produce the pot's
   `[group, config]` for 059's `FINISH_ANY_FOOD_COOK` quest content (`FoodCooked`) from them.
+- [12-01-2026] (12:17:22) On `feat/feature-craft-cook-pot-quest` (QST-59, QST-286): `cook`
+  publishes `FoodCooked` per dish line when the request names a pot (Events and intents), and the
+  seam's `craft.rs` raises it as `QuestTrigger::FoodCooked`. 059's `FINISH_ANY_FOOD_COOK` now
+  needs feature-craft instead of the unbuilt producer name, so mains 76033 and 76059 open at
+  accept. Tests seen failing on a `todo!()` stub first. In-game checks under QST-59 and QST-286,
+  not run.
