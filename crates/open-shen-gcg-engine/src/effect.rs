@@ -1090,6 +1090,16 @@ impl Duel {
                 .collect(),
             Target::LowestHp => self.lowest_hp(owner).into_iter().collect(),
             Target::Previous => self.previous_character(owner).into_iter().collect(),
+            Target::OwnCharacterWithSkill(skill) => self.fields[owner.index()]
+                .characters
+                .iter()
+                .copied()
+                .filter(|guid| {
+                    catalog
+                        .character(self.cards[guid].id)
+                        .is_some_and(|def| def.skills.contains(&skill))
+                })
+                .collect(),
             Target::OpponentPrevious => {
                 self.previous_character(owner.other()).into_iter().collect()
             }
@@ -5097,6 +5107,19 @@ mod tests {
 
         assert_eq!((wrapped, skipped), (vec![own[2]], vec![own[1]]));
         assert_eq!(duel.targets(&catalog, &ctx, Target::Previous), []);
+    }
+
+    #[test]
+    fn own_character_with_skill_names_the_owners_characters_whose_kit_holds_it() {
+        let catalog = CardCatalog::for_tests().build();
+        let duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        let ctx = ScriptCtx::new(own[0], SkillId(0));
+        let with = |skill| Target::OwnCharacterWithSkill(SkillId(skill));
+
+        assert_eq!(duel.cards[&own[1]].id, CardId(1201));
+        assert_eq!(duel.targets(&catalog, &ctx, with(12012)), [own[1]]);
+        assert_eq!(duel.targets(&catalog, &ctx, with(17012)), []);
     }
 
     #[test]

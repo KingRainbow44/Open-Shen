@@ -1511,6 +1511,8 @@ pub enum Target {
     LowestHp,
     /// The owner's living character before its active one, wrapping; none when it is alone.
     Previous,
+    /// The owner's characters whose kit holds this skill, an NPC variant's included.
+    OwnCharacterWithSkill(SkillId),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
