@@ -15,11 +15,11 @@ use open_shen_resources::{
     BlossomRefreshRow, BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow,
     ConstValues, CurveInfo, CustomConfigRow, CustomSlotRow, DropTables, DungeonChallengeRow,
-    DungeonTables, EntityAbility, EnvAnimalGatherRow, ExplorationTables, GadgetCombatProperty,
-    GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond,
-    ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterDropTagLimits,
-    MonsterMultiPlayerRow, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
+    DungeonTables, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
+    GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
+    GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
+    MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
     NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray,
     PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
     RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
@@ -76,6 +76,7 @@ pub(crate) const IN_AIR_POINT: u32 = 3011;
 pub(crate) const NEARBY_POINT: u32 = 2036;
 pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
+pub(crate) const PROJECTOR: GadgetId = GadgetId(70360275);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
 /// 7.2's Thunder Sakura seed, on chain `SAKURA_CHAIN`.
@@ -388,6 +389,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(GATHER_POINT, "GatherPoint", ""),
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
+        gadget_row(PROJECTOR, "Projector", ""),
         gadget_row(PLATFORM, "Platform", ""),
         gadget_row(QUEST_HARP, "QuestGadget", ""),
         GadgetRow {
@@ -782,7 +784,7 @@ fn monster_tables() -> MonsterTables {
         prop_type,
         prop_value,
     };
-    let mp = MonsterMultiPlayerRow {
+    let mp = EntityMultiPlayerRow {
         id: 1,
         prop_per: vec![
             mp_prop(FightProp::HpMpPercent, vec![0.5, 1.0, 1.5]),
@@ -842,7 +844,7 @@ fn monster_tables() -> MonsterTables {
             vec![curve(1), curve(TOP_CURVE_LEVEL)],
         )
         .unwrap(),
-        multi_players: ResourceTable::from_rows("MonsterMultiPlayerExcelConfigData.json", vec![mp])
+        multi_players: ResourceTable::from_rows("EntityMultiPlayerExcelConfigData.json", vec![mp])
             .unwrap(),
         env_animal_gathers: ResourceTable::from_rows(
             "EnvAnimalGatherExcelConfigData.json",
@@ -1251,6 +1253,7 @@ fn levels() -> MemberLevels {
         FLOWER,
         GATHER_POINT,
         WORKTOP,
+        PROJECTOR,
         BUTTERFLY,
         ROWLESS_BUTTERFLY,
         FIREFLY,

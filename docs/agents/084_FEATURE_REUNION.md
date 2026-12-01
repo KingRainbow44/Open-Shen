@@ -121,6 +121,10 @@ checks pass, so it is built with the `feature-reunion` cargo feature only.
   World crates may not call a feature crate, so world-gadget holds a `ReunionPrivilegeRead`
   (`PrivilegeClaim::Dungeon` with the dungeon's type, `Blossom` with the chest row's refresh
   type) that the seam installs; without it every privilege claim is `FAIL`.
+- `src/open-shen-game/src/seam/reunion_brief.rs`, built whatever the features: an
+  `on_request_fallback` for `ReunionBriefInfoReq`, which the 7.2 client sends on every Paimon menu
+  open, answering official's no-reunion reply (`SUCC`, `is_activate` false, no brief). The
+  plugin's own handler replaces it whenever `feature-reunion` is registered.
 - `src/open-shen-game/src/seam/reunion.rs`: installs `ReunionReads` (`LoginInfo`'s `Relogin`)
   and the privilege read; `interact.rs` spends a privilege claim's use with `use_privilege`
   after the grant's item notifies (official `addPrivilegeCount` after `addItemBatch`).
@@ -226,6 +230,12 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   (`checkDropBonus` for bonus source 1) is not built: the privilege's daily count (3) keeps a
   day's extra rolls below twice either cap. Whether the 7.2 page offers the claim at all stays
   client recovery on the in-game checks.
+- [12-01-2026] `feat/player-avatar-focus-anim-projector` (FEA-371): `ReunionBriefInfoReq` (4610)
+  is answered on 20945 in every build by the seam's fallback, as `reunion_brief.rs` above says,
+  so builds without `feature-reunion` no longer leave the Paimon menu's request unanswered. Tests
+  seen failing on a `todo!()` stub: game `the_stock_build_answers_the_brief_as_not_activated`;
+  `a_plugin_answering_the_brief_wins_over_the_fallback` pins the precedence. In-game check under
+  FEA-371, not run.
 - [12-01-2026] (13:40:00) `feat/feature-reunion-v2-watchers`: the V2 schedule and watcher
   tables loaded, and `WatcherKind::ReunionV2` owned by this crate ("V2 watchers"; agent picks
   listed there). Built on the assumed answer to open question 1 for everything else. Tests seen

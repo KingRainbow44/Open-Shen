@@ -126,6 +126,8 @@ pub struct DungeonEntryRow {
     pub cond_comb: LogicType,
     /// `[{}, {}]` padding on the default open rows.
     pub satisfied_cond: Vec<DungeonEntryCond>,
+    /// Official `reward_data_id`: granted when the entrance's point unlocks; 0 on most rows.
+    pub reward_data_id: RewardId,
 }
 
 impl DungeonEntryRow {
@@ -193,6 +195,20 @@ impl Row for DungeonRosterRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonRosterPool {
     pub dungeon_list: Vec<DungeonId>,
+}
+
+/// An element trial dungeon; the server reads no column past its id.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonElementChallengeRow {
+    pub dungeon_id: DungeonId,
+}
+
+impl Row for DungeonElementChallengeRow {
+    type Key = DungeonId;
+    fn key(&self) -> DungeonId {
+        self.dungeon_id
+    }
 }
 
 /// A daily domain's dungeons by weekday, keyed by the ids an entrance's `dungeonRandomList` names.

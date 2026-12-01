@@ -115,8 +115,9 @@ pub enum WatcherEvent {
         battle_world_level: u32,
         finished_watchers: BTreeSet<u32>,
     },
-    /// Official `UnlockAreaEvent`, which names no scene.
+    /// Official `UnlockAreaEvent` plus the scene, which only the 7.2 kinds read.
     AreaUnlocked {
+        scene_id: SceneId,
         area_id: u32,
     },
     /// Official `WeaponLevelupEvent`.
@@ -700,9 +701,10 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             scene_id: *scene_id,
             point_id: *point_id,
         },
-        PlayerEventKind::AreaUnlocked { area_id, .. } => {
-            WatcherEvent::AreaUnlocked { area_id: *area_id }
-        }
+        PlayerEventKind::AreaUnlocked { scene_id, area_id } => WatcherEvent::AreaUnlocked {
+            scene_id: *scene_id,
+            area_id: *area_id,
+        },
         PlayerEventKind::WeaponUpgraded {
             guid,
             old_level,

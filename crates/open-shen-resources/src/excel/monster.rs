@@ -37,7 +37,7 @@ pub struct MonsterRow {
     pub is_invisible_reset: bool,
     /// `VISION_LEVEL_SUPER` and the like; empty when absent.
     pub vision_level: String,
-    /// `MonsterMultiPlayerRow` id; 0 when co-op does not scale the monster.
+    /// `EntityMultiPlayerRow` id, official's only co-op table; 0 when co-op does not scale it.
     #[serde(rename = "mpPropID")]
     pub mp_prop_id: u32,
     pub critical: f32,
@@ -147,19 +147,22 @@ pub struct MonsterAffixRow {
     pub pre_add: bool,
 }
 
-/// Keyed by `Id`; each `PropValue` list holds one value per extra player.
+/// Keyed by `id`; each `propValueVec` holds one value per extra player.
 #[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct MonsterMultiPlayerRow {
+#[serde(default)]
+pub struct EntityMultiPlayerRow {
     pub id: u32,
+    #[serde(rename = "propPerVec")]
     pub prop_per: Vec<MultiPlayerProp>,
 }
 
-/// `{"PropType": "FIGHT_PROP_HP_MP_PERCENT", "PropValue": [0.5, 1.0, 1.5]}`.
+/// `{"propType": "FIGHT_PROP_HP_MP_PERCENT", "propValueVec": [0.5, 1.0, 1.5]}`.
 #[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[serde(default)]
 pub struct MultiPlayerProp {
+    #[serde(rename = "propType")]
     pub prop_type: FightProp,
+    #[serde(rename = "propValueVec")]
     pub prop_value: Vec<f32>,
 }
 
@@ -370,7 +373,7 @@ impl Row for MonsterAffixRow {
     }
 }
 
-impl Row for MonsterMultiPlayerRow {
+impl Row for EntityMultiPlayerRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -605,14 +608,15 @@ mod tests {
         .unwrap();
         assert_eq!(affix[0].key(), 1001);
         assert_eq!(affix[0].ability_name, ["MonsterAffix_Bash"]);
-        let multi: Vec<MonsterMultiPlayerRow> = serde_json::from_str(
-            r#"[{"ElementShield": [1.5], "EndureNum": [2], "Id": 1,
-                 "PropPer": [{"PropType": "FIGHT_PROP_HP_MP_PERCENT", "PropValue": [0.5, 1.0]}]}]"#,
+        let multi: Vec<EntityMultiPlayerRow> = serde_json::from_str(
+            r#"[{"FKOIGMICJFG": [1.25], "elementShieldPerVec": [1.5], "endureNumVec": [2],
+                 "id": 106, "propPerVec": [
+                 {"propType": "FIGHT_PROP_HP_MP_PERCENT", "propValueVec": [0.7, 1.35]}]}]"#,
         )
         .unwrap();
-        assert_eq!(multi[0].key(), 1);
+        assert_eq!(multi[0].key(), 106);
         assert_eq!(multi[0].prop_per[0].prop_type, FightProp::HpMpPercent);
-        assert_eq!(multi[0].prop_per[0].prop_value, [0.5, 1.0]);
+        assert_eq!(multi[0].prop_per[0].prop_value, [0.7, 1.35]);
     }
 
     #[test]

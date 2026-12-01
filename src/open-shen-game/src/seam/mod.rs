@@ -44,6 +44,8 @@ mod fishing;
 mod fleur_fair;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod fungus_fighter;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod fungus_training;
 #[cfg(feature = "feature-gacha")]
 pub(crate) mod gacha;
 #[cfg(all(feature = "feature-activity", feature = "feature-widget"))]
@@ -88,6 +90,7 @@ mod rand_task;
 pub(crate) mod rename_audit;
 #[cfg(feature = "feature-reunion")]
 mod reunion;
+mod reunion_brief;
 mod revive;
 #[cfg(feature = "feature-activity")]
 mod roguelike;
@@ -121,6 +124,8 @@ mod watcher;
 mod weather_lock;
 #[cfg(feature = "feature-widget")]
 mod widget;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(crate) mod winter_camp;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
@@ -153,6 +158,7 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    reunion_brief::register(r);
     weather_lock::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
         climate::register(r);
@@ -251,6 +257,7 @@ fn build(r: &mut Registrar) {
         electrohercules::register(r);
         fleur_fair::register(r);
         fungus_fighter::register(r);
+        fungus_training::register(r);
         hide_and_seek::register(r);
         irodori_chess::register(r);
         irodori_master::register(r);

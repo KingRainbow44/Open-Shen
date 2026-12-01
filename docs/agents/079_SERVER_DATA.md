@@ -1660,6 +1660,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (2203011 on groups 133220391, 133209020 and 133209022, place 32200839), the down packets that
   remove the groups' entities after the step finishes, once while the player stays in range and
   once after walking out, set against the place's other running steps, settle it.
+- [12-01-2026] Five more watcher kinds built on assumed readings (061 Progress 12-01): the two
+  `*_UNLOCK_ANY_SPECIFIC_AREA` kinds (any listed area unlocked finishes them, areas unlocked before
+  the add count), `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` (each level gained adds
+  one, none before the add) and `BEYOND_FINISH_PLAY_CNT_REACH` (one per Wonderland play finished).
+  What settles them: the reunion watcher update notifies (down) after a statue unlocks an area of
+  53046's or 53058's list, and on an account that unlocked one before the reunion starts; after a
+  character level-up of several levels at once and an exp add that gains none (53040), and the
+  same for a weapon (53043); and after a finished Wonderland stage, set against 53095 to 53097.
 
 ### Random tasks and encounter quests
 
@@ -3189,21 +3197,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) for level 1, or after a level's
     `EnterRogueDungeonNextLevel` for the next. Its `scene_id`, 47001 to 47010, maps one to one to
     `dungeon_id` 3017 to 3026 through `DungeonExcelConfigData.sceneId`.
-  - `EnterRoguelikeDungeonNotify` (down, unmapped in 7.2), usable only once its 7.2 command id is
-    recovered: sent on the same entries, with `stage_id`, `cur_level`, `dungeon_id`,
-    `dungeon_weight_config_id`, `revise_monster_level`, `refresh_cost_item_id`,
-    `refresh_cost_item_count` and `cell_info_map` (each cell's `cell_type`).
-  - `RoguelikeCardGachaNotify` (down, unmapped): `card_list` after a cell's card draw, for the
-    card pool of that cell type.
-  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down): the curse records after
-    a trap or shop curse.
+  - `DoRoguelikeDungeonCardGachaRsp` (down, 29382, mapped): `card_list` after a cell's card
+    draw, for the card pool of that cell type; the only card draw message the 7.2 client reads.
+  - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down, `ActivityInfo` 1468): the
+    stage records after each level.
+  - Not recordable: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level, refresh
+    cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
+    12-01).
 - **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` from the mapped
   `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
-  id and `revise_level_id` wait on `EnterRoguelikeDungeonNotify`'s 7.2 command id. `weight`
+  id and `revise_level_id` have no 7.2 message to come from. `weight`
   needs enough entries per stage level to estimate the split. The card pool ids stay a guess
   (only drawn cards show); the curse and gadget counts need many recordings per dungeon.
-- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; revise levels once
-  the notify is mapped; pools and counts estimates).
+- **Recoverable:** partial (the pack carries the row ids, dungeons and weights; pools and counts
+  estimates; revise levels not, as the 7.2 client has no message carrying them).
 - **Recorded:** `[11-22-2026]` plans 053 and 062, `feat/script-roguelike-rogue-diary-bindings`.
 - [11-30-2026] plan 062 (FEA-283): official 3.4 data holds the run's columns, one dungeon per
   stage level at weight 100 (stages 1 to 5, levels 1 and 2, dungeons 3017 to 3026). The pack
@@ -3244,6 +3251,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   weight rows' card pools, curse pool, `shopCurseProb` and `refreshCardCost`,
   `Server/RoguelikeCardPool.json` (1,211 rows, pools 1 to 20), the cards' four server-only
   columns, the curse pools' `weight` and the stages' `ssrMaxRandCount`.
+- [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the packets list drops
+  `EnterRoguelikeDungeonNotify` and `RoguelikeCardGachaNotify`, which the 7.2 client lacks; a
+  draw is recordable from `DoRoguelikeDungeonCardGachaRsp` (29382) and the stage records from the
+  detail, now mapped at `ActivityInfo` 1468.
 
 ### Rogue diary card pools
 
@@ -3273,6 +3284,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   will).
 - [12-01-2026] Filled: the pack carries `Server/RogueDiaryCardPool.json` (88 rows, official 3.4's
   depots 601 to 604) and stages 1 to 4's `cardDepotId`.
+- [12-01-2026] 009, `fix/proto-v72-roguelike-detail-artistry-open`: the 7.2 client has no such
+  message as `RogueDiaryRepairInfoNotify`, nor any other message holding `RogueDiaryAvatar`, so
+  the depots stay the official 3.4 rows the pack carries.
 
 ### Hide and seek skill gallery indexes
 
@@ -5679,3 +5693,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`, param 0 `4`) finishes. Built: each settled duel is one
   round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
   through a run, beside the run's phase changes and `game_over`s, settles both.
+
+### Co-op scaling row 1 attack
+
+- **Plans:** `042_WORLD_COMBAT_PROPS.md` (world-combat `props/init.rs`, resources
+  `excel/monster.rs`).
+- **Missing:** the 7.2 server's `FIGHT_PROP_ATTACK_MP_PERCENT` values of
+  `EntityMultiPlayerExcelConfigData` row 1, the row most open world monsters name. Official 3.4
+  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The next pack seeds the 3.4 values.
+- **Why server-side:** official reads its own copy of the table (`EntityMutiPlayerFixData` in
+  hk4e-sources), which the client never receives.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) of a row 1 monster (a hilichurl) while
+  alone, then `EntityFightPropUpdateNotify` (down, 23211) for it as a second, third and fourth
+  player join the world.
+- **Derivation:** `FIGHT_PROP_CUR_ATTACK` after each join over the value alone, minus 1, is the
+  row's ATK percent for that player count; one recording per count from 2 to 4.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).
+

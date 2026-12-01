@@ -1821,9 +1821,9 @@ pub struct IrodoriChessRecord {
 ```
 
 - Not built: the cards and their effects, the kill stage time, the player info and left monster
-  notifies (no 7.2 command), the foundation towers, and the record's
-  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` watcher (official
-  `triggerIrodoriChessSettleNewRecord`, a refreshable watcher over the level bests).
+  notifies (no 7.2 command) and the foundation towers. The record's
+  `TRIGGER_IRODORI_CHESS_STAGE_REACH_SCORE` report (official
+  `triggerIrodoriChessSettleNewRecord`) is 062's `chess_dungeon_settled`.
 - Tests (`irodori_chess.rs`): `init_needs_a_dungeon_with_its_map_a_lone_team_player_and_the_entry_context`,
   `building_points_add_subtract_and_answer_officials_codes`,
   `only_the_build_and_kill_stages_run`,

@@ -4,11 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_proto::game::{GetAreaExplorePointReq, GetAreaExplorePointRsp};
-use open_shen_resources::{ExplorationTables, ScenePoint, ScenePointKind, TransPointType};
-use open_shen_types::{ConfigId, GroupId, ItemId, PointId, SceneId};
+use open_shen_player_core::item::ActionReason;
+use open_shen_proto::game::{ActionReasonType, GetAreaExplorePointReq, GetAreaExplorePointRsp};
+use open_shen_resources::{
+    ExplorationTables, ResourcePack, ScenePoint, ScenePointKind, TransPointType,
+};
+use open_shen_types::{ConfigId, GroupId, ItemId, ItemLimitType, PointId, RewardId, SceneId};
 
-use crate::CityId;
+use crate::{CityId, reward};
 
 /// Official `explore_unlock_point_`, matched by name: 7.2 has no other explore const.
 const UNLOCK_POINT_CONST: &str = "CONST_VALUE_EXPLORE";
@@ -102,6 +105,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 
     on_waypoint_unlocked(world, event.player, *scene_id, *point_id);
+    grant_unlock_reward(world, event.player, *scene_id, *point_id);
 }
 
 fn on_waypoint_unlocked(world: &mut World, owner: Entity, scene: SceneId, point: PointId) {
@@ -120,6 +124,31 @@ fn on_waypoint_unlocked(world: &mut World, owner: Entity, scene: SceneId, point:
         points,
         PaidOnce::Waypoint(point),
     );
+}
+
+/// Official `Scene::onTransferPointUnlocked`'s reward: the point's own row, else its entrance's.
+fn unlock_reward(
+    data: &ResourcePack,
+    scene: SceneId,
+    point: PointId,
+) -> Option<(RewardId, ItemLimitType)> {
+    if let Some(row) = data.scene().trans_point_rewards.get((scene, point)) {
+        let reward = (row.reward_id, ItemLimitType::UNLOCK_TRANS_POINT);
+        return (row.reward_id != RewardId(0)).then_some(reward);
+    }
+    let entry = data.try_dungeon()?.entry_at(scene, point)?;
+    let reward = (entry.reward_data_id, ItemLimitType::UNLOCK_DUNGEON);
+    (entry.reward_data_id != RewardId(0)).then_some(reward)
+}
+
+/// Official `grantReward`, no bag check; player-core emits `PointUnlocked` only on a fresh unlock.
+fn grant_unlock_reward(world: &mut World, owner: Entity, scene: SceneId, point: PointId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some((reward_id, item_limit)) = unlock_reward(&data, scene, point) else {
+        return;
+    };
+    let reason = ActionReason::limited(ActionReasonType::UNLOCK_POINT_REWARD, item_limit);
+    reward::grant(world, owner, reward_id, reason);
 }
 
 /// Official `Area::onItemAdd`: the item's `ExploreExcelConfigData` exp.
@@ -246,7 +275,12 @@ fn records_owner(world: &World, player: Entity) -> Option<Entity> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ExploreAreaTotalRow, Table};
+    use open_shen_player_core::scene_progress;
+    use open_shen_proto::game::ItemAddHintNotify;
+    use open_shen_resources::{
+        DungeonEntryRow, DungeonTables, ExploreAreaTotalRow, SceneTables, Table,
+        TransPointRewardRow,
+    };
 
     use super::*;
     use crate::testing::*;
@@ -349,6 +383,60 @@ mod tests {
         assert_eq!(waypoint_points(&statue, 4), 0);
         assert_eq!(waypoint_points(&entry, 4), 0);
         assert_eq!(waypoint_points(&unrated, 4), 0);
+    }
+
+    #[test]
+    fn the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s() {
+        let row = |point, reward| TransPointRewardRow {
+            scene_id: SceneId(3),
+            point_id: PointId(point),
+            reward_id: RewardId(reward),
+        };
+        let entry = |id, point, reward| DungeonEntryRow {
+            id,
+            dungeon_entry_id: PointId(point),
+            scene_id: SceneId(3),
+            reward_data_id: RewardId(reward),
+            ..DungeonEntryRow::default()
+        };
+        let mut data = ResourcePack::for_tests("7.2.0");
+        data.set_scene(SceneTables {
+            trans_point_rewards: Table::from_rows("rewards", vec![row(6, 220310), row(7, 0)])
+                .unwrap(),
+            ..SceneTables::default()
+        });
+        let entries = vec![entry(1, 48, 220404), entry(2, 7, 220405), entry(3, 49, 0)];
+        data.set_dungeon(DungeonTables {
+            entries: Table::from_rows("entries", entries).unwrap(),
+            ..DungeonTables::default()
+        });
+        let reward = |point| unlock_reward(&data, SceneId(3), PointId(point));
+
+        let waypoint = (RewardId(220310), ItemLimitType::UNLOCK_TRANS_POINT);
+        let entrance = (RewardId(220404), ItemLimitType::UNLOCK_DUNGEON);
+        assert_eq!(reward(6), Some(waypoint));
+        assert_eq!(reward(48), Some(entrance));
+        assert_eq!(reward(7), None);
+        assert_eq!(reward(49), None);
+        assert_eq!(reward(50), None);
+    }
+
+    #[test]
+    fn unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let gems = harness.count(GEM);
+        let (scene, point) = (SceneId(CITY_SCENE), PointId(REWARD_POINT));
+
+        scene_progress::unlock_point(&mut harness.world, player, scene, point);
+        harness.settle();
+        let hints = harness.sent_of::<ItemAddHintNotify>();
+        scene_progress::unlock_point(&mut harness.world, player, scene, point);
+        harness.settle();
+
+        assert_eq!(harness.count(GEM), gems + WAYPOINT_GEMS);
+        let reason = ActionReasonType::UNLOCK_POINT_REWARD.0 as u32;
+        assert!(hints.iter().any(|hint| hint.reason == reason));
     }
 
     #[test]

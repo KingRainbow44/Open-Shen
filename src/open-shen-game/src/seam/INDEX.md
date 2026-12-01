@@ -293,6 +293,12 @@ and info hooks, and the moderation callout.
   `GALLERY_TYPE_FUNGUS_FIGHTING_CAPTURE` kind, whose score update captures the monster its
   `group_id` and `config_id` name for the gallery owner (062's `capture`, official
   `FungusFighterCaptureGallery::updatePlayerScore`).
+- `fungus_training.rs`: With world-play and feature-activity, 051's
+  `GALLERY_TYPE_FUNGUS_FIGHTING_TRAINING` kind (its score update to
+  `FungusFighterTrainingInfoNotify`) and 062's training runtime on the world: the entry's skill
+  count as a team server global value, the leave, the fungus deaths, each round's gallery settle
+  (the dungeon settle, the transfer with enter reason 88, the fungus removed) and the spawner;
+  the console's `fungustrain select`, `backup` and `clear`.
 - `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
   `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
   player-core's `ClientTimeLockChanged` to `set_client_lock`.
@@ -609,6 +615,8 @@ and info hooks, and the moderation callout.
 - `reunion.rs`: With feature-reunion, feature-reunion's `ReunionReads`: a `Relogin` login
   (`LoginInfo`) is official `isRelogin`, so the reunion only resends its activate notify; and
   world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
+- `reunion_brief.rs`: The always-built `ReunionBriefInfoReq` fallback (official's no-reunion
+  reply, `is_activate` false); feature-reunion's own handler replaces it when registered.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
@@ -914,3 +922,7 @@ and info hooks, and the moderation callout.
   the stock, the pay, state 201), `MiracleRingTakeRewardReq` (plain success), the ring's death
   hook (the tag-picked drops, the bag and ground split, `MiracleRingDropResultNotify`), and its
   destroy on the owner's combat, scene leave or 100 m leash; the three miracle ring watchers.
+- `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
+  (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
+  tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
+  `update_tree` and 062's `report_snowman_edit` (official order); the node words are `vintage.rs`'s `node_arg`.
