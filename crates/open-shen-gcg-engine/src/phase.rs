@@ -446,8 +446,9 @@ impl Duel {
             if self.outcome.is_some() {
                 return;
             }
-            // A defeat it dealt or a Discover it offered is settled before the turn opens anew.
-            if !self.die_queue.is_empty() || !self.discovers.is_empty() {
+            // A defeat, Discover, redraw or reroll it caused is settled before the turn opens anew.
+            let granted = self.pending_redraws.contains(&true) || self.pending_rerolls != [0; 2];
+            if !self.die_queue.is_empty() || !self.discovers.is_empty() || granted {
                 self.hand_turn(catalog);
                 return;
             }

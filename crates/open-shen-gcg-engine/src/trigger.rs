@@ -2222,6 +2222,28 @@ mod tests {
     }
 
     #[test]
+    fn a_reroll_granted_as_a_turn_opens_is_taken_before_that_turns_action() {
+        let body = r#""triggers": [{"point": "BeforeAction", "then": [
+            {"type": "Reroll", "times": 1}, {"type": "DestroyCard", "target": "This"}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        give_omni(&mut duel, Controller::B, 8);
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        let Awaiting::Reroll { who, .. } = duel.awaiting() else {
+            panic!("no reroll as B's turn opened: {:?}", duel.awaiting());
+        };
+        assert_eq!(who, &BTreeSet::from([Controller::B]));
+    }
+
+    #[test]
     fn event_character_is_and_event_by_character_read_the_events_character() {
         let (catalog, duel, mut ctx) = ctx_on_status(any_event());
         let a = duel.active(Controller::A).unwrap();
