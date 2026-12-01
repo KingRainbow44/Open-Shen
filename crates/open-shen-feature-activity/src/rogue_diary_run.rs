@@ -177,7 +177,7 @@ pub fn on_dungeon_loaded(world: &mut World, player: Entity) -> Result<(), Retcod
     Ok(())
 }
 
-/// Official `onLeaveScene`: a settled run's progress goes, a running one stops until reloaded.
+/// Official `onLeaveScene`; the seam owes it on logout and disconnect too, the settle isn't saved.
 pub fn on_dungeon_left(world: &mut World, player: Entity) {
     let Some(runtime) = world.entity_mut(player).take::<RogueDiaryRuntime>() else {
         return;
