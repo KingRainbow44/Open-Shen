@@ -107,6 +107,8 @@ pub struct MainQuestRow {
     pub reward_id_list: Vec<RewardId>,
     pub lua_path: Option<Box<str>>,
     pub series: u32,
+    /// Stands in for official's server-only `activity_type`, which 7.2 mains lack; 0 for none.
+    pub activity_id: u32,
     /// Server-only, from `Server/QuestVideoKey.json`; 0 is official's default too.
     #[serde(skip)]
     pub video_key: u64,
@@ -356,7 +358,7 @@ mod tests {
         let rows: Vec<MainQuestRow> = serde_json::from_str(
             r#"[{"LPNFODKFOAF": [{}], "activeMode": "PLAY_MODE_SINGLE", "id": 351,
                  "luaPath": "Actor/Quest/AQ351", "rewardIdList": [100351], "series": 1001,
-                 "chapterId": 1001},
+                 "chapterId": 1001, "activityId": 5051},
                 {"id": 347, "type": "WQ", "repeatable": true}]"#,
         )
         .unwrap();
@@ -365,6 +367,7 @@ mod tests {
         assert_eq!(rows[0].active_mode, PlayMode::Single);
         assert_eq!(rows[0].chapter_id, Some(ChapterId(1001)));
         assert_eq!(rows[0].reward_id_list, [RewardId(100351)]);
+        assert_eq!(rows[0].activity_id, 5051);
         assert_eq!(rows[1].kind, MainQuestType::World);
         assert_eq!(rows[1].active_mode, PlayMode::All);
         assert_eq!(rows[1].chapter_id, None);
