@@ -26,6 +26,7 @@ use tracing::warn;
 
 use super::chess_card::{self, CandidateCard, CardConfig, ChessCards};
 use super::chess_effect;
+use super::foundation;
 use super::{MultistagePlay, SceneMultistagePlays, notify_stage, take_ended};
 use crate::error::PlayError;
 use crate::events::ChessDungeonSettled;
@@ -132,6 +133,8 @@ pub(super) struct Outbox {
     pub picks: Vec<(Uid, ChessPickCardNotify)>,
     /// Each card taken: the picker, its pick index and the card.
     pub taken: Vec<(Uid, u32, u32)>,
+    /// The towers a `KILL_GEARS` card kills at random.
+    pub kill_gears: u32,
 }
 
 /// Official `initByParamTable`; the offers are dealt once the play is keyed.
@@ -257,7 +260,9 @@ pub(super) fn with_cards<R>(
     });
 
     world.entity_mut(play).insert(chess);
+    let kill_gears = out.kill_gears;
     send_outbox(world, play, out);
+    foundation::kill_random_gears(world, play, kill_gears);
     Some(result)
 }
 

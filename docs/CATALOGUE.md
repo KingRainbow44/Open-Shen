@@ -6432,13 +6432,16 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `SetMechanicusChallengeState` finds no card, the mechanicus gears, the info's monster list, a
     late player's points and the escape and left monster notifies (no 7.2 command id)
   - partial: `FoundationReq` (7.2 21412, answered on 20266) on a `CreateFoundations` foundation of
-    a chess or Irodori chess play, with official's checks and codes: lock and unlock, build (the
-    points spent, the gear spawned on the foundation's point with the play's tower values),
-    demolish (the gear killed, the refund back without the co-op factor) and rebuild,
-    `FoundationNotify` (27524) to the viewers and `foundation_info`; a mechanicus foundation
-    answers 860 / the rotate's turn (its checks answer, then `FAIL`), the chess cards that scale
-    costs, change the tower total or kill gears, a gear dying another way freeing its foundation,
-    `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
+    a chess or Irodori chess play, with official's checks and codes: lock and unlock (a locker
+    gone from the scene holds no lock), build (the gear spawned on the foundation's point with the
+    play's tower values, then the points spent), demolish (the gear killed, the refund back
+    without the co-op factor) and rebuild, a gear dying another way freeing its foundation (seen
+    at the foundation's next request or appear), the chess `KILL_GEARS` card, Irodori's cards
+    that add towers of a gear and refund by cost, `FoundationNotify` (27524) to the viewers and
+    `foundation_info` while the play runs; a mechanicus foundation answers 860 / the rotate's turn
+    (its checks answer, then `FAIL`), the `FoundationNotify` at a gear's death, the chess cards
+    that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2 card
+    carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
   - unit-tested: world-play `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
     `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
     `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
@@ -6459,9 +6462,16 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_foundation_without_a_tower_play_builds_nothing`,
     `a_far_avatar_or_an_unknown_gadget_is_refused`,
     `the_gadget_info_carries_the_foundation_under_a_play`,
-    `an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits`; resources
+    `an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits`,
+    `irodori_cards_raise_a_gears_limit_and_refund_by_its_cost`,
+    `a_gear_dying_another_way_frees_its_foundation_without_a_refund`,
+    `a_lock_held_by_a_player_who_left_the_scene_is_no_lock`,
+    `a_gear_that_fails_to_spawn_spends_nothing`, `a_foundation_whose_play_ended_tells_nothing`,
+    `killing_random_gears_kills_that_many_towers_and_frees_their_foundations`,
+    `a_kill_gears_card_asks_for_its_count_of_towers_on_its_pick`; resources
     `a_chess_gear_and_the_map_limit_read_their_7_2_shapes`,
-    `the_irodori_gear_costs_and_limits_read_and_7_2_leaves_them_unset`
+    `the_irodori_gear_costs_and_limits_read_and_7_2_leaves_them_unset`,
+    `an_irodori_card_reads_its_effect_and_extra_effects`
   - see also: FEA-345
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
@@ -6476,8 +6486,15 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     each answers retcode 0, the demolish gives back its refund and the rebuild swaps the tower.
   - [ ] **In-game:** in an Irodori chess dungeon (`actdungeon irodori`), place a tower; the build
     answers retcode 0 and the building points drop by official 3.4's cost.
-    - blocked: server data (079 "Irodori chess gear costs and limits": the gears' costs, refunds
-      and the maps' totals)
+    - the live pack lacks the gears' costs and refunds and the maps' totals (official 3.4 values,
+      listed for the next pack), so run this on that pack.
+  - [ ] **In-game:** in an Irodori chess dungeon, place a tower and let the monsters destroy it;
+    placing a tower on that foundation again answers retcode 0.
+  - [ ] **In-game:** enter an Irodori chess dungeon with card 46 (two more of gear 1's tower) and
+    place gear 1's tower on foundations until refused; two more builds answer retcode 0 than the
+    map's own limit allows, then the next answers 9265.
+  - [ ] **In-game:** in chess dungeon 7401 with a tower built, take the pick whose curse is card
+    95; one tower dies and its foundation takes a tower again.
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the

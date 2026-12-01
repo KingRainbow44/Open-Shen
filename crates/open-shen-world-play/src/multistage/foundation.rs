@@ -8,8 +8,12 @@ use open_shen_proto::game::{
     FoundationInfo, FoundationNotify, FoundationOpType, FoundationReq, FoundationRsp,
     FoundationStatus, SceneEntityInfo, scene_entity_info, scene_gadget_info,
 };
-use open_shen_types::{ConfigId, EntityId, GadgetId, Retcode, Uid, Vec3};
-use open_shen_world_combat::{HpOutcome, HpReason, kill};
+use open_shen_resources::{
+    IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardTarget,
+    IrodoriChessMapRow,
+};
+use open_shen_types::{ConfigId, EntityId, GadgetId, LifeState, Retcode, Uid, Vec3};
+use open_shen_world_combat::{HpOutcome, HpReason, Life, kill};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::gadget::Gadget;
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
@@ -48,6 +52,9 @@ struct Gear {
     cost: u32,
     refund: u32,
 }
+
+/// Official `MOD_REFUND_BY_COST`'s factor is in ten-thousandths.
+const REFUND_FACTOR_SCALE: i32 = 10_000;
 
 /// One request, for its check pass and then for real.
 struct Op {
@@ -127,6 +134,7 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &FoundationReq) -> Result<(
     if world.get::<Foundation>(gadget).is_none() {
         return Err(Retcode::ENTITY_NOT_EXIST);
     }
+    free_dead_gear(world, gadget);
 
     let mut op = Op {
         uid: ctx.uid,
@@ -156,7 +164,7 @@ fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<()
     if !in_scene || held.only_op_uid.is_some_and(|only| only != op.uid) {
         return Err(Retcode::GADGET_FOUNDATION_UNAUTHORIZED);
     }
-    match (kind, held.locked_by) {
+    match (kind, locker(world, op.gadget, &held)) {
         (FoundationOpType::LOCK, Some(_)) => return Err(Retcode::GADGET_FOUNDATION_DUPLICATE_LOCK),
         (FoundationOpType::LOCK, None) => {}
         (_, None) => return Err(Retcode::GADGET_FOUNDATION_NOT_LOCKED),
@@ -276,10 +284,9 @@ fn rotate(world: &World, held: &Foundation) -> Result<(), Retcode> {
     Err(Retcode::FAIL)
 }
 
-/// Official `createBuildingGadget`: the points go first, then the gear takes the point's place.
+/// Official `createBuildingGadget`, but the points go only once the gear stands on the point.
 fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<(), Retcode> {
     let cost = i32::try_from(gear.cost).map_err(|_| Retcode::FAIL)?;
-    spend(world, play, op.uid, -cost).map_err(|_| Retcode::FAIL)?;
     let point_config_id = world
         .get::<Foundation>(op.gadget)
         .ok_or(Retcode::FAIL)?
@@ -299,6 +306,10 @@ fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<
         warn!("foundation gear {} not created: {error}", gear.gadget_id);
         Retcode::FAIL
     })?;
+    if spend(world, play, op.uid, -cost).is_err() {
+        remove_gear(world, op.gadget, entity, HpReason::SubGear);
+        return Err(Retcode::FAIL);
+    }
 
     let (uid, tower_id) = (op.uid, op.tower_id);
     update(world, op.gadget, |foundation| {
@@ -312,38 +323,99 @@ fn create_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<
 
 /// Official `demolishBuildingGadget`: a gear already gone only frees the foundation.
 fn demolish_gear(world: &mut World, op: &Op, play: Entity, gear: &Gear) -> Result<(), Retcode> {
-    let current = world
+    let alive = world
         .get::<Foundation>(op.gadget)
-        .and_then(|held| held.gear);
-    let alive = current.filter(|entity| world.get::<Gadget>(*entity).is_some());
-    let point = world
-        .get::<Foundation>(op.gadget)
-        .map(|held| held.point_config_id);
-    let reset = |foundation: &mut Foundation| {
-        foundation.tower_id = 0;
-        foundation.gear = None;
-        foundation.only_op_uid = None;
-        foundation.status = FoundationStatus::INIT;
-    };
+        .and_then(|held| live_gear(world, held));
     let Some(entity) = alive else {
         update(world, op.gadget, reset);
         return Err(Retcode::FAIL);
     };
 
-    let outcome = kill(world, entity, HpReason::SubGear, None);
-    if !matches!(outcome, HpOutcome::Killed { .. }) {
-        let config = ConfigId(point.unwrap_or_default());
+    remove_gear(world, op.gadget, entity, HpReason::SubGear);
+
+    refund(world, play, op.uid, gear.refund).map_err(|_| Retcode::FAIL)
+}
+
+/// Official `randomKillGears`: `count` random towers of the play die, their foundations freed.
+pub(super) fn kill_random_gears(world: &mut World, play: Entity, count: u32) {
+    let Some(mut foundations) = world.try_query::<(Entity, &Foundation)>() else {
+        return;
+    };
+    let mut built: Vec<(u32, Entity, Entity)> = foundations
+        .iter(world)
+        .filter(|(_, held)| held.play == Some(play))
+        .filter_map(|(gadget, held)| Some((held.point_config_id, gadget, live_gear(world, held)?)))
+        .collect();
+    built.sort_unstable();
+
+    for _ in 0..count {
+        if built.is_empty() {
+            break;
+        }
+        let len = u32::try_from(built.len()).unwrap_or(u32::MAX);
+        let at = world.resource_mut::<WorldRng>().below(len) as usize;
+        let (_, gadget, gear) = built.swap_remove(at);
+        remove_gear(world, gadget, gear, HpReason::SubKillSelf);
+        broadcast(world, gadget);
+    }
+}
+
+/// Official `procFoundationOnDie`, read when next asked: a gear gone frees its foundation.
+fn free_dead_gear(world: &mut World, gadget: Entity) {
+    let dead = world
+        .get::<Foundation>(gadget)
+        .is_some_and(|held| gear_gone(world, held));
+    if dead {
+        update(world, gadget, reset);
+        broadcast(world, gadget);
+    }
+}
+
+fn gear_gone(world: &World, held: &Foundation) -> bool {
+    held.status == FoundationStatus::BUILT && live_gear(world, held).is_none()
+}
+
+/// The gear, while it still stands: a killed one waits on its despawn with `Life` dead.
+fn live_gear(world: &World, held: &Foundation) -> Option<Entity> {
+    held.gear.filter(|gear| {
+        world.get::<Gadget>(*gear).is_some()
+            && world
+                .get::<Life>(*gear)
+                .is_none_or(|life| life.state == LifeState::Alive)
+    })
+}
+
+/// Kills the gear, else removes it from its group, and frees the foundation.
+fn remove_gear(world: &mut World, gadget: Entity, gear: Entity, reason: HpReason) {
+    let killed = matches!(kill(world, gear, reason, None), HpOutcome::Killed { .. });
+    let from = world.get::<FromGroup>(gadget).copied();
+    let point = world
+        .get::<Foundation>(gadget)
+        .map(|held| ConfigId(held.point_config_id));
+    if !killed && let (Some(from), Some(point)) = (from, point) {
         remove_by_config(
             world,
-            op.group,
+            from.group,
             MemberKind::Gadget,
-            config,
+            point,
             RemoveMode::Kill,
         );
     }
-    update(world, op.gadget, reset);
 
-    refund(world, play, op.uid, gear.refund).map_err(|_| Retcode::FAIL)
+    update(world, gadget, reset);
+}
+
+fn reset(foundation: &mut Foundation) {
+    foundation.tower_id = 0;
+    foundation.gear = None;
+    foundation.only_op_uid = None;
+    foundation.status = FoundationStatus::INIT;
+}
+
+/// Official keeps the locker as a weak pointer: one gone from the scene holds no lock.
+fn locker(world: &World, gadget: Entity, held: &Foundation) -> Option<Uid> {
+    held.locked_by
+        .filter(|uid| scene_uids(world, gadget).contains(uid))
 }
 
 fn update(world: &mut World, gadget: Entity, change: impl FnOnce(&mut Foundation)) {
@@ -373,13 +445,53 @@ fn gear(world: &World, play: Entity, tower_id: u32) -> Option<Gear> {
     }
     world.get::<IrodoriChessPlay>(play)?;
     let row = data.activity().irodori_chess.gears.get(tower_id)?;
+    let cost = row.build_cost.unwrap_or(0);
+    let factor = irodori_effects(world, play, IrodoriChessCardEffectType::ModRefundByCost)
+        .map(|effect| effect.effect_param1)
+        .filter(|factor| *factor <= REFUND_FACTOR_SCALE)
+        .max();
+    let refund = match factor {
+        Some(factor) => refund_by_cost(cost, factor),
+        None => row.demolition_refund.unwrap_or(0),
+    };
     Some(Gear {
         gadget_id: row.gadget_id,
         init_level: row.init_level,
         enable_rotate: row.is_enable_rotate,
-        cost: row.build_cost.unwrap_or(0),
-        refund: row.demolition_refund.unwrap_or(0),
+        cost,
+        refund,
     })
+}
+
+/// Official `getTowerRefund` under the card, in its doubles: the cost times the factor, at most it.
+fn refund_by_cost(cost: u32, factor: i32) -> u32 {
+    let ratio = f64::from(factor) * (1.0 / f64::from(REFUND_FACTOR_SCALE));
+    let refund = f64::from(cost) * ratio;
+    refund.min(f64::from(cost)) as u32
+}
+
+/// The entry cards' effects of one kind, extras too, as official `initCardsEffect` starts them.
+fn irodori_effects(
+    world: &World,
+    play: Entity,
+    kind: IrodoriChessCardEffectType,
+) -> impl Iterator<Item = &IrodoriChessCardEffectRow> {
+    let cards = &world
+        .resource::<GameData>()
+        .0
+        .activity()
+        .irodori_chess
+        .cards;
+    let card_ids = world
+        .get::<IrodoriChessPlay>(play)
+        .map(|held| &held.context.card_ids);
+
+    card_ids
+        .into_iter()
+        .flatten()
+        .filter_map(|card_id| cards.get(*card_id))
+        .flat_map(|card| std::iter::once(&card.effect).chain(&card.extra_effect_list))
+        .filter(move |effect| effect.effect_type == kind && effect.effect_param1 > 0)
 }
 
 /// Official chess `isTowerBanned`: banned off a dungeon too; Irodori bans nothing.
@@ -411,9 +523,15 @@ fn single_limit_reached(world: &World, play: Entity, tower_id: u32, gear: &Gear)
             .map_or(0, |row| row.build_limit);
         return limit != 0 && limit <= built;
     }
-    let limit = irodori_map(world, play)
-        .and_then(|map| map.single_gear_limits.get(&tower_id).copied())
-        .unwrap_or(0);
+    let added: u32 = irodori_effects(world, play, IrodoriChessCardEffectType::AddTargetGearNum)
+        .filter(|effect| effect.target_type == IrodoriChessCardTarget::Gadgets)
+        .filter(|effect| effect.target_param_list.contains(&gear.gadget_id))
+        .map(|effect| effect.effect_param1.unsigned_abs())
+        .sum();
+    let limit = irodori_map(world, play).map_or(0, |map| {
+        let own = map.single_gear_limits.get(&tower_id).copied().unwrap_or(0);
+        own.saturating_add(added)
+    });
     built >= limit
 }
 
@@ -433,7 +551,7 @@ fn count_towers(world: &World, play: Entity, gadget_id: Option<u32>) -> u32 {
         return 0;
     };
     let gear_gadget = |held: &Foundation| {
-        let gear = world.get::<Gadget>(held.gear?)?;
+        let gear = world.get::<Gadget>(live_gear(world, held)?)?;
         Some(gear.gadget_id.0)
     };
     let counted = foundations
@@ -450,7 +568,7 @@ fn dungeon_id(world: &World, play: Entity) -> Option<u32> {
     Some(world.get::<DungeonScene>(scene)?.def.id.0)
 }
 
-fn irodori_map(world: &World, play: Entity) -> Option<&open_shen_resources::IrodoriChessMapRow> {
+fn irodori_map(world: &World, play: Entity) -> Option<&IrodoriChessMapRow> {
     let map_id = world.get::<IrodoriChessPlay>(play)?.map_id;
     world
         .resource::<GameData>()
@@ -525,10 +643,14 @@ fn scene_uids(world: &World, gadget: Entity) -> Vec<Uid> {
         .unwrap_or_default()
 }
 
-/// Official `toClient`: the builder alone once one built, else every player of the scene.
+/// Official `toClient`, nothing once the play is gone; a foundation whose gear died shows init.
 fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
-    let held = world.get::<Foundation>(gadget)?;
-    held.play?;
+    let mut held = world.get::<Foundation>(gadget)?.clone();
+    tower_play(world, &held).ok()?;
+    if gear_gone(world, &held) {
+        reset(&mut held);
+    }
+
     let uid_list = match held.only_op_uid {
         Some(uid) => vec![uid.0],
         None => scene_uids(world, gadget).iter().map(|uid| uid.0).collect(),
@@ -537,7 +659,7 @@ fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
         status: held.status,
         uid_list,
         current_building_id: held.tower_id,
-        locked_by_uid: held.locked_by.map_or(0, |uid| uid.0),
+        locked_by_uid: locker(world, gadget, &held).map_or(0, |uid| uid.0),
         ..FoundationInfo::default()
     })
 }
@@ -650,12 +772,12 @@ mod tests {
         init_play(harness, CHESS, &rounds)
     }
 
-    fn irodori_play(harness: &mut Harness) -> Entity {
+    fn irodori_play(harness: &mut Harness, card_ids: BTreeSet<u32>) -> Entity {
         harness.load_control_group();
         make_dungeon(harness, &[OWNER]);
         let scene = harness.scene();
         let context = IrodoriChessContext {
-            card_ids: BTreeSet::from([9, 7]),
+            card_ids,
             level_id: 1,
             is_hard_map: false,
         };
@@ -1004,7 +1126,7 @@ mod tests {
     #[test]
     fn an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits() {
         let mut harness = Harness::new();
-        let play = irodori_play(&mut harness);
+        let play = irodori_play(&mut harness, BTreeSet::from([9, 7]));
         let [first, second] = [0, 1].map(|index| foundation(&mut harness, index, Some(play)));
 
         let built = locked_build(&mut harness, first, 1);
@@ -1020,5 +1142,137 @@ mod tests {
         let gadget_id = harness.world.get::<Gadget>(gear).unwrap().gadget_id;
         assert_eq!(gadget_id, GadgetId(IRODORI_TOWERS[0]));
         assert!(find(&harness.world, harness.scene(), CONTROL_GROUP, 1).is_some());
+    }
+
+    #[test]
+    fn irodori_cards_raise_a_gears_limit_and_refund_by_its_cost() {
+        let mut harness = Harness::new();
+        let cards = BTreeSet::from([IRODORI_GEAR_NUM_CARD, IRODORI_REFUND_CARD]);
+        let play = irodori_play(&mut harness, cards);
+        let [first, second, third] =
+            [0, 1, 2].map(|index| foundation(&mut harness, index, Some(play)));
+
+        let built = [first, second].map(|gadget| locked_build(&mut harness, gadget, 1));
+        let over = locked_build(&mut harness, third, 1);
+        let demolished = op(&mut harness, OWNER, first, FoundationOpType::DEMOLITION, 0);
+
+        assert_eq!(built, [Retcode::SUCC; 2]);
+        assert_eq!(over, Retcode::GADGET_FOUNDATION_REACH_SINGLE_GEAR_LIMIT);
+        assert_eq!(demolished, Retcode::SUCC);
+        let points = irodori_chess::building_points(&harness.world, play);
+        assert_eq!(points, IRODORI_POINTS - 2 * IRODORI_GEAR_COST + 80);
+    }
+
+    #[test]
+    fn a_gear_dying_another_way_frees_its_foundation_without_a_refund() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadget = foundation(&mut harness, 0, Some(play));
+        locked_build(&mut harness, gadget, CHESS_GEARS[0]);
+        let scene = harness.scene();
+        let group = open_shen_world_group::find_group(&harness.world, scene, CONTROL_GROUP);
+        let point = ConfigId(MECHANICUS_POINTS[0]);
+        let (world, kind) = (&mut harness.world, MemberKind::Gadget);
+        remove_by_config(world, group.unwrap(), kind, point, RemoveMode::Kill);
+        harness.settle();
+        let after_kill = points(&harness, play);
+
+        let info = build_entity_info(&harness.world, gadget);
+        let demolished = op(&mut harness, OWNER, gadget, FoundationOpType::DEMOLITION, 0);
+        let rebuilt = op(
+            &mut harness,
+            OWNER,
+            gadget,
+            FoundationOpType::BUILD,
+            CHESS_GEARS[0],
+        );
+
+        let Some(scene_entity_info::Entity::Gadget(info)) = info.entity else {
+            panic!("not a gadget");
+        };
+        let Some(scene_gadget_info::Content::FoundationInfo(info)) = info.content else {
+            panic!("no foundation info");
+        };
+        assert_eq!(
+            (info.status, info.current_building_id),
+            (FoundationStatus::INIT, 0)
+        );
+        assert_eq!(demolished, Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);
+        assert_eq!(rebuilt, Retcode::SUCC);
+        assert_eq!(points(&harness, play), after_kill - 500);
+    }
+
+    #[test]
+    fn a_lock_held_by_a_player_who_left_the_scene_is_no_lock() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        harness.add_guest();
+        let gadget = foundation(&mut harness, 0, Some(play));
+        stand_at(&mut harness, GUEST, BORN_POINTS[0]);
+        op(&mut harness, GUEST, gadget, FoundationOpType::LOCK, 0);
+
+        harness.transfer(GUEST, OTHER_SCENE);
+        let locked = op(&mut harness, OWNER, gadget, FoundationOpType::LOCK, 0);
+
+        assert_eq!(locked, Retcode::SUCC);
+        assert_eq!(held(&harness, gadget).locked_by, Some(OWNER));
+    }
+
+    #[test]
+    fn a_gear_that_fails_to_spawn_spends_nothing() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadget = foundation(&mut harness, 0, Some(play));
+        let before = points(&harness, play);
+
+        let built = locked_build(&mut harness, gadget, CHESS_UNKNOWN_GEAR);
+
+        assert_eq!(built, Retcode::FAIL);
+        assert_eq!(points(&harness, play), before);
+        assert_eq!(held(&harness, gadget).status, FoundationStatus::INIT);
+    }
+
+    #[test]
+    fn a_foundation_whose_play_ended_tells_nothing() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadget = foundation(&mut harness, 0, Some(play));
+        multistage::end(&mut harness.world, play, true);
+        harness.settle();
+        harness.drain();
+
+        let locked = op(&mut harness, OWNER, gadget, FoundationOpType::LOCK, 0);
+
+        assert_eq!(locked, Retcode::SUCC);
+        assert!(harness.sent::<FoundationNotify>().is_empty());
+        let info = build_entity_info(&harness.world, gadget);
+        let Some(scene_entity_info::Entity::Gadget(info)) = info.entity else {
+            panic!("not a gadget");
+        };
+        assert!(info.content.is_none());
+    }
+
+    #[test]
+    fn killing_random_gears_kills_that_many_towers_and_frees_their_foundations() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadgets = [0, 1].map(|index| foundation(&mut harness, index, Some(play)));
+        for gadget in gadgets {
+            locked_build(&mut harness, gadget, CHESS_GEARS[0]);
+        }
+        harness.drain();
+
+        kill_random_gears(&mut harness.world, play, 1);
+        harness.settle();
+
+        let freed = gadgets
+            .iter()
+            .filter(|gadget| held(&harness, **gadget).status == FoundationStatus::INIT)
+            .count();
+        assert_eq!(freed, 1);
+        assert_eq!(count_towers(&harness.world, play, None), 1);
+        let notifies = harness.sent::<FoundationNotify>();
+        let info = notifies.last().unwrap().1.info.clone().unwrap();
+        assert_eq!(info.status, FoundationStatus::INIT);
     }
 }

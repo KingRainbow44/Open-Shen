@@ -21,10 +21,11 @@ use open_shen_resources::{
     CoinCollectLevelRow, CoinCollectSkillRow, ConstValueRow, ConstValues, DropTables, DungeonRow,
     DungeonTables, EntityAbility, FleurFairDungeonRow, GadgetRow, GadgetTables, GalleryRow,
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables, ItemTables,
-    MechanicusMapPointRow, MonsterTables, MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow,
-    NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow,
-    VintageHuntingMonsterRow, VintageHuntingRow, WeaponTables,
+    HideAndSeekTables, IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
+    IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables,
+    ItemTables, MechanicusMapPointRow, MonsterTables, MpPlayGroupRow, MpPlayMatchRow,
+    MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
@@ -142,6 +143,8 @@ pub(crate) const CHESS_TOWER: u32 = 70350281;
 /// Chess gears: 1 builds `CHESS_TOWER` for 500 (400 back), 4 a rotating tower once per map for
 /// 300 (100 back), 2 is banned in `DUNGEON`; the map holds `CHESS_TOWER_LIMIT` towers.
 pub(crate) const CHESS_GEARS: [u32; 3] = [1, 4, 2];
+/// A chess gear whose gadget no table knows, so it never spawns.
+pub(crate) const CHESS_UNKNOWN_GEAR: u32 = 3;
 pub(crate) const CHESS_ROTATING_TOWER: u32 = 70350284;
 pub(crate) const CHESS_TOWER_LIMIT: u32 = 2;
 /// Group 9's foundation gadgets, outside its suite, near the points 902 to 904.
@@ -149,6 +152,9 @@ pub(crate) const FOUNDATIONS: [ConfigId; 3] = [ConfigId(93), ConfigId(94), Confi
 pub(crate) const FOUNDATION_GADGET: u32 = 70350280;
 /// Irodori gear 1 costs 100 (40 back), one per map; gear 2 is not in the map's limits.
 pub(crate) const IRODORI_GEAR_COST: u32 = 100;
+/// Irodori cards: one more gear 1 tower, then a refund of 80% of the cost.
+pub(crate) const IRODORI_GEAR_NUM_CARD: u32 = 11;
+pub(crate) const IRODORI_REFUND_CARD: u32 = 12;
 /// Each chess level's offer size and refresh cost; one refresh is free.
 pub(crate) const CHESS_OFFER: usize = 3;
 pub(crate) const CHESS_REFRESH_COST: u32 = 50;
@@ -700,6 +706,7 @@ fn chess_gears() -> Vec<ChessGearRow> {
         gear(CHESS_GEARS[0], CHESS_TOWER, 500, 400),
         rotating,
         banned,
+        gear(CHESS_UNKNOWN_GEAR, 70359999, 500, 400),
     ]
 }
 
@@ -813,9 +820,34 @@ fn irodori_chess() -> IrodoriChessTables {
         ..IrodoriChessGearRow::default()
     };
     let gears = vec![gear(1, IRODORI_TOWERS[0]), gear(2, IRODORI_TOWERS[1])];
+    let card = |card_id, effect_type, effect_param1, target_param_list| IrodoriChessCardRow {
+        card_id,
+        effect: IrodoriChessCardEffectRow {
+            effect_type,
+            effect_param1,
+            target_type: IrodoriChessCardTarget::Gadgets,
+            target_param_list,
+        },
+        ..IrodoriChessCardRow::default()
+    };
+    let cards = vec![
+        card(
+            IRODORI_GEAR_NUM_CARD,
+            IrodoriChessCardEffectType::AddTargetGearNum,
+            1,
+            vec![IRODORI_TOWERS[0]],
+        ),
+        card(
+            IRODORI_REFUND_CARD,
+            IrodoriChessCardEffectType::ModRefundByCost,
+            8000,
+            Vec::new(),
+        ),
+    ];
     IrodoriChessTables {
         maps: ResourceTable::from_rows("IrodoriChessMapExcelConfigData.json", vec![map]).unwrap(),
         gears: ResourceTable::from_rows("IrodoriChessGearExcelConfigData.json", gears).unwrap(),
+        cards: ResourceTable::from_rows("IrodoriChessCardExcelConfigData.json", cards).unwrap(),
         ..IrodoriChessTables::default()
     }
 }

@@ -163,8 +163,9 @@ seek, Irodori chess and mechanicus kinds.
 - `src/multistage/foundation.rs`: Official `FoundationComp` and the chess and Irodori chess tower
   hooks: `Foundation` (point, play, status, locker, builder, tower, gear) by `attach`,
   `FoundationReq` (lock, unlock, build, demolish, rebuild, the rotate's checks) with official's
-  codes, the gear spawned on the point with the play's tower values, `FoundationNotify` and the
-  `foundation_info` entity hook.
+  codes, the gear spawned on the point with the play's tower values, a gear dying another way
+  freeing its foundation, `kill_random_gears` for the chess `KILL_GEARS` card, Irodori's entry
+  cards on the gear limits and refund, `FoundationNotify` and the `foundation_info` entity hook.
 - `src/multistage/hide_and_seek.rs`: Official `HideAndSeekMultistagePlay`, reduced: `start` (the
   map row, 2 to 4 players, the group registered for the owner and unregistered on a refusal),
   `HideAndSeekPlay` (hunter, born order, entered players, own stage, match id), `prey_uids`, `camp`,

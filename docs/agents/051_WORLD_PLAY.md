@@ -327,7 +327,10 @@ pub fn end(world: &mut World, play: Entity);
   `MULTISTAGE_PLAY_PLAYER_NOT_IN_SCENE` (9501), play not found `MULTISTAGE_PLAY_NOT_FOUND` (9502),
   no group `FAIL`; else `EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ` on the play's group with
   `param1` the play index, `param2` the raw stage type, `uid` the sender and `source_name` the
-  stage's name. The stage keeps running: the group's trigger ends it if it wants to.
+  stage's name, handled before the answer as official `Group::handleEvent`. The stage keeps
+  running: the group's trigger ends it if it wants to. Official answers `FAIL` when
+  `handleEvent` fails, which only a null event does (its `processCachedEvent` always answers 0),
+  so here the event never fails.
 - `end`: `MultistagePlayEndNotify`, emit `MultistageEnded { scene, group, play_index, kind,
   players }` (050 `PassInput::MultistageEnded`, 062 rewards); the settle detail notify
   (`MultistagePlaySettleNotify`) is composed by 062 for kinds that have one, because its contents
@@ -1516,9 +1519,9 @@ pub struct PickedCard { card_id, uid, quality, card_type, is_show_on_pick, pick_
   `SGV_PICK_CARD_LTE`, `MOD_CARD_COST`, `CARDS_TYPE_COUNT_NO_COST`, `MOD_CANDIDATE_CARDS`,
   `MOD_QUALITY_PROB`, `FREE_CARD_REFRESH`, `MOD_REFRESH_COST`, the three `*_STACK_SGV` and
   `CARD_TYPE_FORCE_CURSE`. Removing a card stops every effect of it, started or not, as official.
-  Server global values are kept per tower gadget id (0 every tower), as Irodori's; applying them
-  to the towers is 048's unbuilt foundation part, and `KILL_GEARS` (official `randomKillGears`)
-  waits on the towers too.
+  Server global values are kept per tower gadget id (0 every tower), as Irodori's; a tower built
+  after them starts with them (foundations below). `KILL_GEARS` (official `randomKillGears`)
+  kills that many of the play's towers at random once its card is added, each foundation freed.
 - Info: `chess_info` gains each player's offer, free refreshes and refresh cost, the selected
   cards (official `fillActiveCardInfoList`: active shown cards, a challenge card only in its pick
   round, with its stack) and the banned tags. A player entering the scene with no offer yet
@@ -1656,20 +1659,27 @@ pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut Scene
   echoes the entity id and op.
 - Interact check: a uid outside the scene's players, or not the builder once one built, 9251;
   every op but lock needs the foundation locked (9259) by this uid (9258), a lock needs it free
-  (9260); the gadget's group (513). Lock and unlock set and clear the locker; an op outside
+  (9260), a locker no longer in the scene holding no lock (official keeps a weak pointer to the
+  player); the gadget's group (513). Lock and unlock set and clear the locker; an op outside
   build, demolish, rebuild, rotate, lock and unlock is 9256.
 - Build: status init (9253), a play (860), the gear row (5; chess: a gear its dungeon bans is 5
   too), the gear's own limit (9265: chess `buildLimit` when not 0, Irodori the map's
   `singleGearLimits`, a gear missing there holding none), every foundation's built towers below
   the play's total (9264: chess the map's `buildGearLimit`, Irodori `allGearLimits`), the cost
-  within the player's points (9254). Then the points go, the gear spawns into the foundation's
-  group with the point's config id, position and rotation (else the foundation's own), the gear's
-  gadget and initial level and the play's server global values for that gadget, each at least 0
-  (chess: every tower's values plus the gadget's; Irodori: the gadget's); the foundation turns
+  within the player's points (9254). Then the gear spawns into the foundation's group with the
+  point's config id, position and rotation (else the foundation's own), the gear's gadget and
+  initial level and the play's server global values for that gadget, each at least 0 (chess:
+  every tower's values plus the gadget's; Irodori: the gadget's), and only once it stands do the
+  points go (official spends first, so a failed spawn would lose them); the foundation turns
   built with the tower id and the builder.
 - Demolish: status built (9255), a play (860), the current gear row (5); the gear dies
   (`HpReason::SubGear`), the foundation resets to init and the refund goes back without the
   co-op factor. A gear already gone resets the foundation and answers `FAIL`.
+- A gear that dies any other way (official `procFoundationOnDie`, every reason but
+  `CHANGE_HP_SUB_GEAR`: `DestroyIrodoriChessTower`, a monster's attack, `KILL_GEARS`) frees its
+  foundation without a refund. `KILL_GEARS` resets and tells at once; any other death is found at
+  the foundation's next request (reset and told before the checks) or appear (shown as init), as
+  no gadget death hook carries its reason.
 - Rebuild: status built (9255), a play (860), both gear rows (5), the new gear's limit unless it
   is the same gadget (9265), the total at most the limit (9264), the cost less the refund within
   the points (9254, nothing when the refund covers it); then a demolish and a build.
@@ -1677,15 +1687,19 @@ pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut Scene
   itself, official's `PlatformComp::rotateBySpeedAndAngle` over the mechanicus rotation constants,
   is not built, so a rotate past its checks answers `FAIL`, as official does for a gear with no
   platform.
-- `foundation_info` (official `toClient`, only with a play): the status, the locker, the builder
-  alone once one built else every scene player, the tower id.
-- Costs and refunds are the rows' own: the chess card effects that scale them, change the tower
-  total or kill gears are not built (chess cards above), nor Irodori's refund-by-cost card.
-  Official's GM switches that skip the distance, limits and costs are not built.
+- `foundation_info` (official `toClient`, only while the play runs): the status, the locker, the
+  builder alone once one built else every scene player, the tower id.
+- Costs and refunds are the rows' own; the chess card effects that scale them or change the tower
+  total are not built (chess cards above). Irodori's entry cards (official `initCardsEffect`, the
+  effect and its extra list): `ADD_TARGET_GEAR_NUM` (`effectParam1` above 0, target gadgets) adds
+  to the limit of each named gadget's gear, `MOD_REFUND_BY_COST` (`effectParam1` 1 to 10000, the
+  largest kept) makes the refund the cost times the factor over 10000, never above the cost.
+  `ADD_GEAR_NUM`, which raises the total, is not built: no 7.2 card carries it. Official's GM
+  switches that skip the distance, limits and costs are not built.
   `GlobalBuildingInfoNotify` has no 7.2 command id, so nothing is sent after a build or demolish.
-- Data: 7.2 strips Irodori's gear costs and total limit
-  (079#irodori-chess-gear-costs-and-limits); until the pack carries official 3.4's rows, a missing
-  cost or refund is 0 and a missing total is no limit.
+- Data: 7.2 strips Irodori's gear costs, refunds and total limit; official 3.4's values are
+  listed for the next pack. Until it carries them, a missing cost or refund is 0 and a missing
+  total is no limit.
 - Tests (`foundation.rs`) are listed under WLD-387. In-game: WLD-387.
 
 ### Fleur fair and Irodori chess kinds (053 batch 20)
@@ -2974,3 +2988,11 @@ None.
   not built), `FoundationNotify` and `foundation_info`; 017 reads the chess gears and the Irodori
   gear and map columns. Tests seen failing on `todo!()` first. In-game checks under WLD-387, not
   run.
+- [12-01-2026] Review fixes of the foundations on `feat/world-play-multistage-finish-foundation`,
+  against official 3.4 `Gadget::procFoundationOnDie`, `FoundationComp::killGear`,
+  `TowerDefensePlay::randomKillGears` and `IrodoriTowerDefensePlay` (`initCardsEffect`,
+  `getTowerLimit`, `getTowerRefund`): a gear dying another way frees its foundation, a locker gone
+  from the scene holds no lock, the points go only once the gear stands, `foundation_info` stops
+  with the play, the chess `KILL_GEARS` card kills towers, Irodori's `ADD_TARGET_GEAR_NUM` and
+  `MOD_REFUND_BY_COST` cards apply, and `MultistagePlayFinishStageReq` handles its event before
+  answering. Tests seen failing first. In-game checks under WLD-387, not run.
