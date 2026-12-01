@@ -2547,3 +2547,17 @@ feature each proves:
   element set response holds main prop shares instead), v72 maps them, and the handlers answer
   the variants instead of -1. Data stays 079 "Gameplay recommendation config".
 
+- [12-01-2026] `feat/player-core-recommendation-variants` (ACC-177): `GetGameplayRecommendationReq`'s
+  four 7.2 variants are in base and v72 (009, same date) and answered instead of -1. Official
+  3.4 has none of them, so they keep its handler's shape (agent pick): an avatar without a row
+  stays `AVATAR_ID_ERROR`, any other answer is `SUCC` and the element variants echo the element.
+  The weapon requests list the row's new `weapons` in row order (plain: `elementType` 0; element:
+  the asked element), each with its tier and `use_weapon_id` and availability left `NONE`, since
+  what decides in-bag or forgeable is unread. The set requests answer an empty list: the set
+  entry maps only `permillage`, and its set fields stay client recovery, so the pack's client
+  table `AvatarRecommendDataExcelConfigData`, which lists set ids per avatar, has no field to
+  fill. Data stays 079 "Gameplay recommendation config". Tests seen failing first on a `todo!()`
+  stub: player-core `the_set_variants_answer_succ_with_no_sets_and_echo_the_element`,
+  `the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element`; resources
+  `a_recommendation_row_reads_its_weapons_plain_and_per_element` was written with the serde row it
+  reads. In-game checks under ACC-177, not run.

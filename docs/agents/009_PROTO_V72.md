@@ -7328,3 +7328,23 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     to that slot's two cached lists, stores the cache by avatar and raises client event 2344.
     The pages reading the cache were not traced, so the pair's two uint32s and the set entry's
     lists and maps stay unnamed.
+- [12-01-2026] `feat/player-core-recommendation-variants` (protocol d4d318f to 9abc8ea, ACC-177):
+  the recommendation set and weapon messages the 12-01 sweep recovered.
+  - Base: `GetGameplayRecommendationReq` gains the dump's four variants
+    (`reliquary_set_request` 6, `element_reliquary_set_request` 7, `weapon_request` 8,
+    `element_weapon_request` 9) and their four request messages (`element_type` 1 on the element
+    ones). The set entry is the new `GameplayRecommendationReliquarySetData` (Open Shen name: the
+    7.0 dump leaves it obfuscated and 7.2's name is 3.4's main prop share) holding `permillage`
+    alone; both set responses list it as `main_prop_data_list`, the element one at a new 4 with
+    its old share list at 1 reserved. The weapon entry's `unknown_1` (5000) is renamed
+    `use_weapon_id`, the 7.0 dump's name for its only uint32.
+  - v72, in `overrides.json` with source `dump`: the set entry pairs with the dump's
+    `GameplayRecommendationReliquaryMainPropData` (`permillage` 2 by name), the set responses'
+    lists land at 4 and 10 by name, and the weapon entry's `weapon_tier`, `availability_status`
+    and `use_weapon_id` at 13, 11 and 15. The variants map by name at 802, 1929, 1901 and 989.
+    Goldens: `v72_gameplay_recommendation_req_asks_sets_at_802_and_1929_and_weapons_at_1901_and_989`,
+    `v72_gameplay_recommendation_rsp_lists_set_shares_and_weapon_entries`, both seen failing on
+    the unmapped messages.
+  - Still unmapped: the set entry's two uint32 lists (14, 6) and two maps (4, 5), the reliquary
+    responses' two-uint32 pairs (7, 9) and 9326's set lists at 2 and 8, which base lacks (which
+    of the two is the element one is unread).
