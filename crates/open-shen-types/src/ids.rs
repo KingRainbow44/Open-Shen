@@ -123,6 +123,7 @@ impl ItemLimitType {
     pub const CITY_REPUTATION_EXPLORE: Self = Self(82);
     pub const ACTIVITY_ASTER_DROP: Self = Self(85);
     pub const ACTIVITY_DRAGON_SPINE_DROP: Self = Self(87);
+    pub const ACTIVITY_EFFIGY_REWARD: Self = Self(91);
     pub const REUNION_REWARD: Self = Self(92);
     pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
     pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);
