@@ -103,7 +103,8 @@ and info hooks, and the moderation callout.
   `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
 - `chess.rs`: With world-play and feature-activity, 051's `ChessReads` from 062's
   `chess::opening_level`, `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`,
-  `ChessPlayLeft` to `chess::deal_punish`, and 071's `ChessMatchCheck` as
+  a `player_leaving` hook running `chess::deal_punish` for world-play's `leaves_running_play`
+  (inside the leave, before a logout's save snapshot), and 071's `ChessMatchCheck` as
   `chess::check_match_dungeon`.
 - `climate.rs`: With world-combat, 039's `ClimateChanged` onto player-core's four climate props
   (`CUR_CLIMATE_METER` as 100 times the meter) and the climate team buffs (official

@@ -122,8 +122,8 @@ seek, Irodori chess and mechanicus kinds.
   points (out-of-scene no-op, 9254 for too few, the co-op factor from `CONST_VALUE_CHESS_PARAMS`),
   the six value setters, the mystery and round pools, kill stage seconds, `chess_info`, the play
   kept on its scene at the end, the dungeon settle's `MultistagePlaySettleNotify` and
-  `ChessDungeonSettled` per play player with an opening chess, and `ChessPlayLeft` for a player
-  leaving a running play before its dungeon settles.
+  `ChessDungeonSettled` per play player with an opening chess, and `leaves_running_play` (a
+  leave hook's check that the player leaves a running play before its dungeon settles).
 - `src/multistage/fleur_fair.rs`: Official `FleurFairMultistagePlay` with the activity's
   `initDungeonParam`: `FleurFairReads` (the seam's opening fleur fair section), `FleurFairPlay`
   (a gallery per room and an ability group per grade drawn from the section row, energy per uid

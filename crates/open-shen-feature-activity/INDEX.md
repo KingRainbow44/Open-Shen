@@ -257,8 +257,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
 - `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry,
-  chess cards and entry, and master levels): the chess open exec through `on_exec`,
-  `open_master_levels` (the master open exec, a detail per difficulty), `equip_card`,
+  chess cards and entry, and master levels): the chess open exec through `on_exec`, the chess
+  and master opens of conds met before their execs through `on_login`, `open_master_levels` (the
+  master open exec, difficulties 1 to 3 of a level with its row), `equip_card`,
   `unequip_card` and `enter_irodori_chess` (official `checkLevelMapOpen`, the card pool and
   point cap), `edit_flower_combination` (the flower edit past its scene and tree checks: the
   held flowers of every shelf, the group's slot answer, `FlowerArrangement` and `FlowerEdit`),
