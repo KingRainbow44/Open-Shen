@@ -5018,6 +5018,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   season 4 difficulty 6's act 2 have a row for each of two levels. `Server/RoleCombatActRoll.json`
   weights two levels for each of 13 acts. Still missing: every other act's place (`actIndex`)
   and level (`levelId`), and the coin a run opens with.
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 14 act rows, adding act 1 of
+  season 4's difficulty 5 and acts 1 and 2 of the shared difficulty 8, each with its dungeon,
+  waves and entries. Still missing: every other act's place (`actIndex`) and level (`levelId`),
+  and the coin a run opens with.
 
 ### Stygian Onslaught bosses and rewards
 
