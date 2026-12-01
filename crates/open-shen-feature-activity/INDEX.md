@@ -425,13 +425,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
   stages, unlocked and equipped runes, shikigami levels, coins B and C and its own content close
   flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content
-  close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused in combat),
+  close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
   `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
   rune counts).
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
-  `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon),
-  `RoguelikeRun` (the `ActivityDungeon` context), `remember_entry`, `settle_level` (`LevelEnd`:
+  `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
+  the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`
+  (the seam's inside-a-level mark), `remember_entry`, `settle_level` (`LevelEnd`:
   official's success, failure and temporary leave), `next_level_start` with the
   `EnterRoguelikeNextLevel` intent, `trigger_rune`, `rune_left` and the run's mirror `SNAPSHOT`.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its

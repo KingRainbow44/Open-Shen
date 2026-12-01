@@ -45,13 +45,17 @@ pub struct EnterRoguelikeNextLevel {
 
 impl Intent for EnterRoguelikeNextLevel {}
 
-/// The mirrors a run fields; official passes `AVATAR_SNAPSHOT_TYPE_NONE`, the crystal link's here.
+/// Official passes `AVATAR_SNAPSHOT_TYPE_NONE`, the crystal link's kind here, so runs take this.
 pub const SNAPSHOT: SnapshotKind = SnapshotKind::ROGUE_ACTIVITY;
+
+/// Runtime only, on the player while it stands in a run's level; the game seam keeps it.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct InRoguelikeLevel;
 
 /// Official `onstage_avatar_guid_vec` and `backstage_avatar_guid_vec`: four each at most.
 const MAX_TEAM_SIDE: usize = 4;
 
-/// Official `selectAvatarAndEnterInitDungeon` up to the level 1 dungeon; the seam checks the world.
+/// Official `selectAvatarAndEnterInitDungeon` to level 1; the stage's own left run resumes instead.
 pub fn start_stage(
     world: &mut World,
     player: Entity,
@@ -68,16 +72,19 @@ pub fn start_stage(
     let data = world.resource::<GameData>().0.clone();
     let stage = data.activity().roguelike.stages.get(stage_id);
     let stage = stage.ok_or(Retcode::FAIL)?;
+    let running = detail.stages.iter().find(|bin| bin.stage_id == stage_id);
+    if let Some(running) = running.filter(|bin| bin.is_in_combat) {
+        if world.get::<InRoguelikeLevel>(player).is_some() {
+            return Err(Retcode::FAIL);
+        }
+        return resume(world, player, activity, &data, stage, running);
+    }
     check_can_start(world, player, &data, &detail, stage)?;
     check_team(world, player, onstage, backstage)?;
 
     let level = 1;
     let (weight_id, dungeon_id) = pick_dungeon(world, &data, stage_id, level)?;
-    let start_world_level = world
-        .get::<Activities>(player)
-        .and_then(|records| records.get(activity))
-        .map_or(0, |record| record.start_world_level);
-    let revise_level = revise_level(&data, stage.revise_level_id, start_world_level);
+    let world_level = start_world_level(world, player, activity);
     let run = RoguelikeRun {
         stage_id,
         level,
@@ -90,8 +97,48 @@ pub fn start_stage(
     Ok(DungeonStart {
         dungeon_id,
         context: ActivityDungeon::Roguelike(run),
-        revise_level: Some(revise_level),
+        revise_level: revise_level(&data, stage.revise_level_id, world_level),
     })
+}
+
+/// Official `resumeRoguelikeDungeon`: the saved level's dungeon, a fresh pick between two levels.
+fn resume(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    data: &ResourcePack,
+    row: &RogueStageRow,
+    stage: &RoguelikeStageBin,
+) -> Result<DungeonStart, Retcode> {
+    let (weight_id, dungeon_id) = if stage.is_entering_next_level {
+        pick_dungeon(world, data, stage.stage_id, stage.cur_level)?
+    } else {
+        (stage.weight_id, DungeonId(stage.dungeon_id))
+    };
+
+    let world_level = start_world_level(world, player, activity);
+    let run = RoguelikeRun {
+        stage_id: stage.stage_id,
+        level: stage.cur_level,
+        weight_id,
+        dungeon_id,
+        onstage: stage.onstage_guids.iter().copied().map(Guid).collect(),
+        backstage: stage.backstage_guids.iter().copied().map(Guid).collect(),
+    };
+
+    Ok(DungeonStart {
+        dungeon_id,
+        context: ActivityDungeon::Roguelike(run),
+        revise_level: revise_level(data, row.revise_level_id, world_level),
+    })
+}
+
+/// Official `calcWorldLevelLimit`, stood in for by the world level the record started at.
+fn start_world_level(world: &World, player: Entity, activity: ActivityId) -> u32 {
+    world
+        .get::<Activities>(player)
+        .and_then(|records| records.get(activity))
+        .map_or(0, |record| record.start_world_level)
 }
 
 /// Official `checkCanStartStageDungeon` past the stage row and the world.
@@ -169,13 +216,15 @@ fn pick_dungeon(
     Ok((row.id, DungeonId(row.dungeon_id)))
 }
 
-/// Official `findReviseLevel`: the grade at the world level, else the last one, else 0.
-pub(crate) fn revise_level(data: &ResourcePack, revise_level_id: u32, world_level: u32) -> u32 {
-    let grows = &data.exploration().revise_level_grows;
-    grows.get(revise_level_id).map_or(0, |row| {
-        let grade = row.grade.get(world_level as usize).or(row.grade.last());
-        grade.copied().unwrap_or(0)
-    })
+/// Official `findReviseLevel`: the world level's grade, else the last; `None` keeps the dungeon's.
+pub(crate) fn revise_level(
+    data: &ResourcePack,
+    revise_level_id: u32,
+    world_level: u32,
+) -> Option<u32> {
+    let row = data.exploration().revise_level_grows.get(revise_level_id)?;
+    let grade = row.grade.get(world_level as usize).or(row.grade.last());
+    grade.copied()
 }
 
 /// Official `selectAvatarAndEnterInitDungeon` and `enterDungeonLevel` once the level is entered.
@@ -186,7 +235,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
     let data = world.resource::<GameData>().0.clone();
     let runes = equipped_rune_counts(&data, &detail.equipped_runes);
     let stage = stage_bin(&mut detail, run.stage_id);
-    if run.level == 1 {
+    if !stage.is_in_combat {
         stage.is_in_combat = true;
         stage.is_explored = true;
         stage.onstage_guids = run.onstage.iter().map(|guid| guid.0).collect();
@@ -334,28 +383,7 @@ pub fn next_level_start(
     let row = data.activity().roguelike.stages.get(stage.stage_id);
     let row = row.ok_or(Retcode::FAIL)?;
 
-    let (stage_id, level) = (stage.stage_id, stage.cur_level);
-    let onstage = stage.onstage_guids.iter().copied().map(Guid).collect();
-    let backstage = stage.backstage_guids.iter().copied().map(Guid).collect();
-    let (weight_id, dungeon_id) = pick_dungeon(world, &data, stage_id, level)?;
-    let start_world_level = world
-        .get::<Activities>(player)
-        .and_then(|records| records.get(activity))
-        .map_or(0, |record| record.start_world_level);
-    let run = RoguelikeRun {
-        stage_id,
-        level,
-        weight_id,
-        dungeon_id,
-        onstage,
-        backstage,
-    };
-
-    Ok(Some(DungeonStart {
-        dungeon_id,
-        context: ActivityDungeon::Roguelike(run),
-        revise_level: Some(revise_level(&data, row.revise_level_id, start_world_level)),
-    }))
+    resume(world, player, activity, &data, row, stage).map(Some)
 }
 
 /// Official `triggerRoguelikeRune` in a running level: a chosen rune with uses left loses one.
@@ -549,7 +577,7 @@ mod tests {
         let start = start(&mut harness, 1, &guids[..2]).unwrap();
 
         assert_eq!(start.dungeon_id, DungeonId(3017));
-        assert_eq!(start.revise_level, Some(0));
+        assert_eq!(start.revise_level, None);
         let ActivityDungeon::Roguelike(run) = start.context else {
             panic!("not a roguelike start");
         };
@@ -591,7 +619,7 @@ mod tests {
         enter(&mut harness, &first);
 
         let busy = Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS);
-        assert_eq!(start(&mut harness, 1, team), busy);
+        assert_eq!(start(&mut harness, 3, team), busy);
 
         let mut harness = self::harness().0;
         pass_stage_one(&mut harness, team);
@@ -685,6 +713,43 @@ mod tests {
         assert!(!lost.is_in_combat && !lost.is_passed);
         assert_eq!(lost.max_passed_level, 0);
         assert!(start(&mut harness, 1, &guids[..1]).is_ok());
+    }
+
+    #[test]
+    fn starting_the_left_stage_resumes_its_level_and_keeps_the_runs_records() {
+        let (mut harness, guids) = harness();
+        let player = harness.player;
+        equip_runes(&mut harness.world, player, &[101]).unwrap();
+        let first = start(&mut harness, 1, &guids[..2]).unwrap();
+        let run = enter(&mut harness, &first);
+        trigger_rune(&mut harness.world, player, 101).unwrap();
+        settle(&mut harness, &run, LevelEnd::Left);
+
+        let resumed = start(&mut harness, 1, &guids[2..3]).unwrap();
+        let run = enter(&mut harness, &resumed);
+        assert_eq!(resumed.dungeon_id, DungeonId(3017));
+        assert_eq!((run.level, run.onstage.clone()), (1, guids[..2].to_vec()));
+        assert_eq!(rune_left(&harness.world, player, 101), 1);
+        let kept = stage(&harness, 1);
+        assert!(kept.is_in_combat && !kept.has_temp_leaved);
+
+        settle(&mut harness, &run, LevelEnd::Won);
+        let between = start(&mut harness, 1, &guids[..1]).unwrap();
+        assert_eq!(between.dungeon_id, DungeonId(3020));
+        let run = enter(&mut harness, &between);
+        assert_eq!((run.level, run.onstage), (2, guids[..2].to_vec()));
+    }
+
+    #[test]
+    fn a_player_inside_a_level_cannot_resume_its_stage() {
+        let (mut harness, guids) = harness();
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        enter(&mut harness, &first);
+
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(InRoguelikeLevel);
+
+        assert_eq!(start(&mut harness, 1, &guids[..1]), Err(Retcode::FAIL));
     }
 
     #[test]

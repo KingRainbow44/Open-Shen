@@ -27,7 +27,7 @@ use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{RoguelikeDetailBin, RoguelikeStageBin};
 use crate::record::{Activities, read_detail, write_detail};
-use crate::roguelike_run::revise_level;
+use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, revise_level};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_start,
@@ -35,6 +35,7 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_exec,
     detail,
     coins,
+    lends: Some(SNAPSHOT),
     ..ActivityKind::base(NewActivityType::RoguelikeDungeon)
 };
 
@@ -142,7 +143,7 @@ pub(crate) fn open_stage(world: &mut World, player: Entity, activity: ActivityId
     send_info(world, player, activity);
 }
 
-/// Official `equipRoguelikeRune`.
+/// Official `equipRoguelikeRune`, refused inside a level but not for a left run (agent pick).
 pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(), Retcode> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
@@ -150,7 +151,7 @@ pub fn equip_runes(world: &mut World, player: Entity, runes: &[u32]) -> Result<(
     if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
-    if is_in_combat(&detail) {
+    if world.get::<InRoguelikeLevel>(player).is_some() {
         return Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS);
     }
     if runes.len() > MAX_EQUIPPED_RUNES {
@@ -193,11 +194,6 @@ pub(crate) fn on_equip_rune(
     }
 }
 
-/// Official `isInCombat`: any stage with a run, a temporary leave included.
-fn is_in_combat(detail: &RoguelikeDetailBin) -> bool {
-    detail.stages.iter().any(|stage| stage.is_in_combat)
-}
-
 /// Official `upgradeRoguelikeShikigami` by one level; the reply carries the new level.
 pub fn upgrade_shikigami(
     world: &mut World,
@@ -211,7 +207,7 @@ pub fn upgrade_shikigami(
     if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
-    if is_in_combat(&detail) {
+    if world.get::<InRoguelikeLevel>(player).is_some() {
         return Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS);
     }
     let data = world.resource::<GameData>().0.clone();
@@ -337,8 +333,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         }
         info.stage_id = row.stage_id;
         info.is_open = saved.open_stages.binary_search(&row.stage_id).is_ok();
-        info.revise_monster_level =
-            revise_level(&data, row.revise_level_id, record.start_world_level);
+        let level = revise_level(&data, row.revise_level_id, record.start_world_level);
+        info.revise_monster_level = level.unwrap_or(0);
         info
     };
     let shikigami = |(&id, &level): (&u32, &u32)| RoguelikeShikigamiRecord {
@@ -422,6 +418,8 @@ fn team_info(world: &World, player: Entity, bin: &RoguelikeStageBin) -> RogueSho
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::avatar::mirror::{self, MirrorAvatar};
+    use open_shen_player_core::basic::guid::next_guid;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
@@ -727,22 +725,28 @@ mod tests {
     }
 
     #[test]
-    fn a_run_in_combat_refuses_the_shikigami_and_the_rune_equip() {
+    fn only_a_player_inside_a_level_is_refused_the_shikigami_and_the_rune_equip() {
         let mut harness = Harness::open_in(ROGUELIKE, shikigami_pack());
         edit_detail(&mut harness, |detail| {
             detail.coin_b = 1000;
             detail.stages = vec![RoguelikeStageBin {
                 stage_id: 1,
                 is_in_combat: true,
+                has_temp_leaved: true,
                 cur_level: 1,
                 ..RoguelikeStageBin::default()
             }];
         });
 
+        assert_eq!(upgrade(&mut harness, 1, 1), Ok(1));
+        assert_eq!(equip(&mut harness, &[101]), Ok(()));
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(InRoguelikeLevel);
+
         let busy = Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS);
-        assert_eq!(upgrade(&mut harness, 1, 1), busy);
+        assert_eq!(upgrade(&mut harness, 1, 2), busy);
         assert_eq!(
-            equip(&mut harness, &[101]),
+            equip(&mut harness, &[102]),
             Err(Retcode::ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS)
         );
         let stage = &roguelike_detail(&harness).stage_list[0];
@@ -754,5 +758,22 @@ mod tests {
                 .as_ref()
                 .is_some_and(|team| team.avatar_list.is_empty())
         );
+    }
+
+    #[test]
+    fn the_activitys_settle_takes_back_its_runs_team_copies() {
+        let mut harness = Harness::open_in(ROGUELIKE, pack());
+        let player = harness.player;
+        let guid = next_guid(&mut harness.world, player).unwrap();
+        let lent = spawn_object(&mut harness.world, player, guid).unwrap();
+        let copy = MirrorAvatar {
+            kind: SNAPSHOT,
+            source: Guid(1),
+        };
+        harness.world.entity_mut(lent).insert(copy);
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+
+        assert!(mirror::mirrors(&harness.world, player).is_empty());
     }
 }
