@@ -46,6 +46,8 @@ use crate::{arena, pick, scene, tavern, unlock, watchers};
 pub const DUEL_DUNGEON: DungeonId = DungeonId(2162);
 const PROFICIENCY_LIMIT: &str = "CONST_VALUE_GCG_CARD_PROFICIENCY_LIMIT";
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
+/// Off until the 7.2 client is read for 188 and its fields; only the export gives them (009).
+const SEND_INFINITE_SETTLE: bool = false;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum StartError {
@@ -1069,8 +1071,9 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
             pve::on_settle(world, player, settle).map(SettleDetail::PveActivitySettle)
         }
         Some(BusinessType::PveInfinite) if ends_active => {
-            pve::on_infinite_settle(world, player, settle)
-                .map(SettleDetail::PveInfiniteActivitySettle)
+            let detail = pve::on_infinite_settle(world, player, settle);
+            let detail = detail.filter(|_| SEND_INFINITE_SETTLE);
+            detail.map(SettleDetail::PveInfiniteActivitySettle)
         }
         Some(BusinessType::PvePuzzle) if ends_active => {
             pve::on_puzzle_settle(world, player, settle);
@@ -2711,14 +2714,13 @@ pub(crate) mod tests {
         assert_eq!(infinite_best(&harness), None);
     }
 
-    fn infinite_settle(score: u32, is_new_record: bool) -> Option<SettleDetail> {
-        let settle = GCGPveInfiniteActivitySettle {
+    fn infinite_settle(score: u32, is_new_record: bool) -> Option<GCGPveInfiniteActivitySettle> {
+        Some(GCGPveInfiniteActivitySettle {
             level_id: INFINITE_STAGE,
             score,
             is_new_record,
             ..GCGPveInfiniteActivitySettle::default()
-        };
-        Some(SettleDetail::PveInfiniteActivitySettle(settle))
+        })
     }
 
     #[test]
@@ -2730,8 +2732,8 @@ pub(crate) mod tests {
         for defeated in [&[4][..], &[3, 4, 3], &[3], &[]] {
             running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
             let settle = stage_settle(infinite, false, defeated);
-            apply_settle(&mut harness.world, UID, &settle);
-            details.extend(settle_details(&mut harness));
+            let player = harness.player;
+            details.push(pve::on_infinite_settle(&mut harness.world, player, &settle));
         }
 
         let expected = [
@@ -2741,6 +2743,17 @@ pub(crate) mod tests {
             infinite_settle(0, false),
         ];
         assert_eq!(details, expected);
+    }
+
+    #[test]
+    fn an_endless_swarm_settle_notify_carries_no_detail_until_188_is_checked() {
+        let mut harness = Harness::new();
+        running_stage(&mut harness, LEVEL_PVE_INFINITE, INFINITE_STAGE);
+
+        let settle = stage_settle(BusinessType::PveInfinite, false, &[4]);
+        apply_settle(&mut harness.world, UID, &settle);
+
+        assert_eq!(settle_details(&mut harness), [None]);
     }
 
     /// Stands in for the seam's resend, naming the kind whose record it resends.
