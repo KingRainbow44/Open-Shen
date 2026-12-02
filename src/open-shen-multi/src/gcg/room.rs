@@ -792,7 +792,6 @@ fn op_retcode(error: &OpError) -> Retcode {
     }
 }
 
-/// The card ids of the characters defeated at the end; Endless Swarm scores the AI seat's.
 fn stats_bin(outcome: &Outcome, controller: Controller) -> GcgDuelStats {
     let stats = &outcome.stats[controller.index()];
     GcgDuelStats {
