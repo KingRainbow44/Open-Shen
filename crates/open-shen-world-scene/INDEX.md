@@ -150,9 +150,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered, left and hidden,
   the full entry's per-avatar rows, `player_leaving`, `leaving`, `leaving_with`, scene `despawning`, `may_enter`,
-  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations`, `team_changed` and `team_updated` hooks), `build_entity_info`
+  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations`, `team_changed`, `team_updated` and `level_configs_changed` hooks), `build_entity_info`
   (with the 7.2 int motion on avatar, monster, NPC, vehicle and item appears), `ShownLook` and the avatar costume notify,
-  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations`, `team_changed` and `team_updated` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
+  `joining`, `joined`, `dungeon_id`, `movable`, `scene_locations`, `team_changed`, `team_updated` and `level_configs_changed` hooks), `build_entity_info`, `ShownLook` and the avatar costume and trace effect notifies,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes without a team change, a depot or promote change, in
   `ResonanceResend` so embryo grants run first),
@@ -167,6 +167,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/kind.rs`: `SceneKind` with its `sight` mode and `is_player_scene`, `SceneLifetime`, the scene
   kind markers.
 - `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
+- `src/level_config.rs`: `LevelConfigs` on a scene (official `level_config_name_vec_`: the scene
+  row's level entity config, then each one added), `add_level_config`, `reset_level_configs` and
+  the names `SceneDataNotify` lists.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move (a 7.2 `LAND_SPEED` landing, which has no position, and the

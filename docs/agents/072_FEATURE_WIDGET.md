@@ -89,7 +89,8 @@ pub enum WidgetKind {
     AbilityGroupGenerator, AttachAbilityGroup, UseAttachAbilityTrigger, ThunderBirdFeather,
     WeatherWizard, Background, FireworksLauncher,
     Activity,          // activity gacha, aranara controller, coin collect, dig scanner, rock
-                       // board, miracle ring, water sprite: stub-only (human ruling)
+                       // board, miracle ring, water sprite: stub-only (human ruling), a quick
+                       // use is refused; the miracle ring runs through its own requests (below)
 }
 pub fn kind_of(config: &WidgetConfigTable, material: ItemId) -> Option<WidgetKind>;
 ```
@@ -122,7 +123,7 @@ them while each is built.
 | `WeatherWizard` | shield value | its ability group with the attach-avatar slot, as the generator it extends (official `WidgetWeatherWizard`); while slotted, `SetTeamGlobalValue` sets `levelSGVKey` to the `gadgetChainId` chain's level when slotted, on that chain's level change and after a scene entry (which also sends `WidgetWeatherWizardDataNotify`); a quick use answers `FAIL` | 3 |
 | `Background` | active flag | `AttachAbilityGroup` while active | 3 |
 | `FireworksLauncher` | reform data, schemes | `SpawnGadget` per launch | 3 |
-| `Activity` | none | none: `QuickUseWidgetRsp { WIDGET_NOT_ACTIVE }` | stub |
+| `Activity` | none | none: `QuickUseWidgetRsp { WIDGET_NOT_ACTIVE }`; the miracle ring runs through `UseMiracleRingReq` instead (The miracle ring) | stub |
 
 ### Config (`config.rs`)
 
@@ -665,6 +666,61 @@ The 7.2 `QuickUseWidgetReq.material_id` (1591) is not read: the 7.2 client fills
 ability-driven quick use beside a client or new detector param, and official 3.4's request has
 no material to match it to (Open questions).
 
+### The miracle ring (`miracle_ring.rs`, `src/open-shen-game/src/seam/widget/miracle_ring.rs`)
+
+Official `PlayerMiracleRingComp` and the gadget's `MiracleRingComp`. Official 3.4 has no widget
+class for it: the client sends its own three requests, so the kind stays `Activity` for a quick
+use.
+
+```rust
+pub struct MiracleRing {              // component; saved: last_take_reward_s, delivered
+    pub last_take_reward_s: u32,
+    pub delivered: BTreeMap<MiracleTag, u32>,
+    pub placed: Option<PlacedRing>,   // unsaved, as official resets it at login
+    pub last_use_s: u32,              // unsaved, official `last_use_time_`
+}
+pub struct RingRules { material, gadget, use_cd, combat_reach_m, reward_cd_s, deliver_value,
+                       drop_count, random_drop_prob, add_pack }
+pub fn check_use(..) / check_place(..) / check_retract(..) / check_deliver(..)
+pub fn value_delivery(pack, rules, weapons: &[Result<ItemId, Retcode>], items) -> Result<Delivery, Retcode>
+pub fn roll_drop(pack, rules, delivered, &mut WorldRng) -> Option<DropId>
+pub fn check_food_equip(pack, item, kind: ItemType, locked) -> Result<ItemId, Retcode>
+pub fn split_reward(pack, items, add_pack, room: impl Fn(ItemId) -> u32) -> Result<Reward, Retcode>
+```
+
+- Data: the widget row of class `ConfigWidgetToyMiracleRing` (material, `createGadgetId`,
+  `cdGroup`, `combatDestroyDistance`), the `CONST_VALUE_MIRACLE_RING_*` rows, 017's
+  `MiracleRingExcelConfigData` (value and tags by item) and `MiracleRingDropExcelConfigData`
+  (a tag's drop, slot 0), all in the 7.2 pack.
+- `UseMiracleRingReq`: `check_use` (open state 1407, row, avatar, scene, no dungeon, the ring's
+  own last use plus its group's success time `ITEM_IN_COOLDOWN`, the reward cooldown
+  `MIRACLE_RING_CD`), then op 1 places (`check_place`: a placed ring, the avatar, 20 m, a fighting
+  avatar within `combatDestroyDistance` `WIDGET_IN_COMBAT`; spawned at state 201 when tags wait)
+  and op 2 retracts silently; both stamp the last use and send the material's
+  `WidgetCoolDownNotify` (`normal_cool_down_data_list`, never the group's).
+- `MiracleRingDeliverItemReq`: the gadget (`ENTITY_NOT_EXIST`), `check_deliver`, the guids in
+  `check_food_equip` (twice, unowned or not a weapon or reliquary `FAIL`, locked
+  `EQUIP_IS_LOCKED`, a weapon with an `enhanceRule` `FAIL`; a reliquary fails at its value
+  lookup), `value_delivery` (an item
+  without a real tag `FAIL`, a zero count `FAIL`, under the deliver value 9201, at or past it plus
+  the largest value 9205), the stock checks, then the pay, the tags (only those with a drop), the
+  data notify and state 201.
+- The ring's death (`GadgetDieHooks`): open state, own ring, delivered tags (9204), then
+  `drop_count` rolls of `roll_drop` and 054's `roll_drop` under `ITEM_LIMIT_MIRACLE_RING_REWARD`;
+  `split_reward` with 055's `room_for` (an item other than a weapon, reliquary, virtual item or
+  material fails the whole reward; the add pack list's materials always enter the bag), the rest
+  dropped as trifles at the ring; the reward time and empty tags. Always
+  `MiracleRingDropResultNotify` and the data notify.
+- The ring goes with `MiracleRingDestroyNotify` on its owner's avatar entering combat, the owner
+  losing sight of it (official `onExitPlayerView`, 040's `ViewHooks::exited`), the owner leaving
+  its scene (also when the scene took the gadget first), and the 60 s leash check past 100 m. A
+  ring that dies while not the one placed leaves the placed ring alone.
+- `MiracleRingTakeRewardReq`: plain success, as official.
+- Watchers: `PLACE_MIRACLE_RING`, `MIRACLE_RING_DELIVER_ITEM`, `MIRACLE_RING_TAKE_REWARD`, one
+  each, through 061's leaf entries.
+- Tests: every pure check, the value and tag count, the roll and split, the notify and the save
+  round trip; the seam's spawn, death and destroy are in-game checks (FEA-372).
+
 ### The game seam (`src/open-shen-game/src/seam/widget.rs`)
 
 Registered with feature-widget and world-gadget. Handlers (each answers its Rsp with the retcode):
@@ -1175,6 +1231,10 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
 - [x] `persist.rs` with a round trip; login notifies; in-game items; full gate.
 - [x] Add the retcodes used here to 003's `retcodes!` list.
 - [x] Register `PLUGIN` in the game's stock plugins behind the `feature-widget` Cargo feature.
+- [ ] Client recovery: the 7.2 `MiracleRingDataNotify` in the maintainer-supplied 7.2 version
+  dump has no `miracle_ring_cd` field (3.4 has it), so the reward cooldown `data_notify` fills
+  never reaches the 7.2 client. Find where the 7.2 client takes that cooldown from, if the
+  in-game run shows a wrong one (FEA-372).
 
 ## Open questions
 
@@ -1652,6 +1712,24 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   order gained two world tests and the charge test an energy-before-config case. FEA-204 carries a
   `partial:` tag for what raises the energy and the widget's ability group, and its first two
   in-game checks wait on that prerequisite. Tests for the search seen failing first.
+- [12-01-2026] (17:40:00) The miracle ring (FEA-372) built on `feat/feature-activity-miracle-ring`
+  as designed under "The miracle ring", from official 3.4's `player_miracle_ring_comp.cpp`,
+  `miracle_ring_handler.cpp` and the gadget's `miracle_ring_comp.cpp`. Its quick use stays
+  refused under the kind table's human ruling; the ring runs through its own requests. 017 reads the two miracle ring excels and the row's
+  `createGadgetId`, 003 gains the 9201 to 9208 retcodes, `EQUIP_IS_LOCKED` and
+  `ITEM_LIMIT_MIRACLE_RING_REWARD`, the save part is `feature-widget/miracle-ring`. Not built:
+  the weapon `isCanFood` check (no 7.2 row values a weapon) and the extra drop roll official makes
+  only for the ground drop's params. Tests seen failing on `todo!()` stubs first. In-game checks
+  under FEA-372, not run.
+- [12-01-2026] (18:26:32) Miracle ring review fixes on `feat/feature-activity-miracle-ring`: the
+  owner losing sight of the ring takes it (official `onExitPlayerView`, through 040's
+  `ViewHooks::exited`); leaving a scene that despawned the gadget first still clears the placed
+  ring; a dying ring that is not the one placed leaves it alone; `check_food_equip` adds official's
+  pre-value guid order (lock, then a weapon's `isCanFood`, a reliquary reaching its value lookup);
+  `split_reward` fails the whole reward on an item type other than weapon, reliquary, virtual or
+  material, and applies the add pack list to materials only. Official's worn check stays in the
+  stock check after the value (`checkSubItemBatch`). Tests for the split and guid check seen
+  failing on `todo!()` first. In-game checks under FEA-372, not run.
 - [12-01-2026] Widget active check (`WidgetActiveExcelConfigData`, FEA-321 reworked), design:
   official 3.4 `commonCheckWidgetBeforeUse` ends in `WidgetBase::checkIsWidgetActive`, answering
   `WIDGET_NOT_ACTIVE` (1587): a `Resident` widget (`businessType`, absent is resident) always

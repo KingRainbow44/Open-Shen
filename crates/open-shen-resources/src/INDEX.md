@@ -127,7 +127,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
   `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
-  `isEnterCodex`, the bonfire's `combatDestroyDistance`, the quick hit tree's `hitRadius`,
+  `isEnterCodex`, the bonfire's and miracle ring's `combatDestroyDistance`, the ring's
+  `createGadgetId`, the quick hit tree's `hitRadius`,
   `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and
   optional `quickUseCostEnergy`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
@@ -262,10 +263,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   (seeded by the pack) and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
   `isDynamicLevel`, day enter count, enter cost, first pass reward, serial, the scrambled
-  `forbid_mp_type`, `is_story` for the
+  `forbid_mp_type`, the `levelConfigMap` weights, `is_story` for the
   plot, quest and big world mirror types), `DungeonEntryRow`
   (the entrance point, its type, a trial entry's weekly boss dungeons, the handbook flag and the
   explore conditions, `DungeonEntryCond`, with their `condComb`, and the unlock `rewardDataId`),
+  `DungeonLevelEntityRow` (`DungeonLevelEntityConfigData`, a level config id's config names),
   `DungeonPassRow` with its padded `DungeonPassCond`s, `DungeonSerialRow` (boss chest claims and
   resin), `DailyDungeonRow` (a daily domain's dungeons by weekday, 7.2's Saturday read from
   `CHGDPBMNDEF`), `DungeonRosterRow` (rotating pools from `openTimeStr` every `cycleTime`
@@ -465,6 +467,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   aliases), and `DraftRow`
   with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
   (padding dropped).
+- `excel/miracle_ring.rs`: `MiracleRingRow` (`MiracleRingExcelConfigData`: an item's
+  `miracleValue` and its real `MiracleTag`s), `MiracleRingDropRow` (a tag's drop, slot 0) and
+  `MiracleTag` with its 3.4 code, read into `ItemTables` when present.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `controller` (the trimmed
@@ -804,9 +809,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and `keep_whole_hangouts` keeps only the rows of the coop series' mains (`hangout_mains`)
   whose every step has one.
 - `server/recommendation.rs`: `GameplayRecommendationRow` (`avatarId`, `skills`, `reliquaries`,
-  `elementReliquaries`) with `RecommendedSkills`, `RecommendedMainProps` and `MainPropShare`, a
-  row of the optional `Server/GameplayRecommendation.json` (official 3.4
-  `GameplayRecommendationAvatarConfig`).
+  `elementReliquaries`, the 7.2 `weapons`) with `RecommendedSkills`, `RecommendedMainProps`,
+  `MainPropShare` and `RecommendedWeapon`, a row of the optional
+  `Server/GameplayRecommendation.json` (official 3.4 `GameplayRecommendationAvatarConfig`).
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as

@@ -24,6 +24,7 @@ use crate::def::{DungeonDef, DungeonKind, ForbidMp, Involve};
 use crate::error::DungeonError;
 use crate::events::DungeonLeft;
 use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset, start};
+use crate::level_config::keep_dropped_level_configs;
 use crate::revive::revives_left;
 use crate::settle::{DungeonOutcome, FailReason, settle};
 use crate::tower::TowerRun;
@@ -390,6 +391,7 @@ fn drop_unused(world: &mut World, scene: Entity) {
         .iter(world)
         .any(|entering| entering.dest.scene_id == scene_id);
     if heading || !players_in_scene(world, scene).is_empty() {
+        keep_dropped_level_configs(world, scene);
         world
             .entity_mut(scene)
             .remove::<(DungeonScene, SceneDungeonType)>();
@@ -715,11 +717,13 @@ pub(crate) fn team_dead(world: &World, player: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
     use open_shen_proto::game::PlayerEnterSceneNotify;
     use open_shen_world_scene::enter::{EnterState, jump_in_place};
     use open_shen_world_scene::info::InfoHooks;
+    use open_shen_world_scene::level_config::LevelConfigs;
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
@@ -728,6 +732,29 @@ mod tests {
     use crate::events::DungeonStarted;
     use crate::pass::PassInput;
     use crate::testing::*;
+
+    #[derive(Resource, Default)]
+    struct LevelConfigChanges(u32);
+
+    fn count_level_config_change(world: &mut World, _: Entity) {
+        world.resource_mut::<LevelConfigChanges>().0 += 1;
+    }
+
+    /// `dungeon` created again on the scene a refused `LEVELLED` entry left behind.
+    fn recreate_on_kept_scene(harness: &mut Harness, dungeon: DungeonId) -> Vec<String> {
+        harness.enter(OWNER, LEVELLED);
+        let scene = harness.dungeon_scene().unwrap();
+        drop_unused(&mut harness.world, scene);
+        let world = &mut harness.world;
+        world.init_resource::<LevelConfigChanges>();
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.level_configs_changed.push(count_level_config_change);
+
+        let def = DungeonDef::resolve(world.resource::<GameData>(), dungeon).unwrap();
+        create(world, scene, def, OWNER, None);
+
+        world.get::<LevelConfigs>(scene).unwrap().0.clone()
+    }
 
     fn plan(harness: &Harness, dungeon_id: DungeonId) -> EnterPlan {
         EnterPlan {
@@ -1533,5 +1560,27 @@ mod tests {
         .unwrap();
 
         assert_eq!(harness.entering(OWNER).unwrap().dest.scene_id, BIG_WORLD);
+    }
+
+    #[test]
+    fn a_dungeon_created_again_on_its_kept_scene_keeps_its_level_configs() {
+        let mut harness = Harness::new();
+
+        let held = recreate_on_kept_scene(&mut harness, LEVELLED);
+
+        assert_eq!(held, [FIRE_LEVEL, WATER_LEVEL]);
+        assert_eq!(harness.world.resource::<LevelConfigChanges>().0, 0);
+        let kept = &harness.instance().level_config_ids;
+        assert_eq!(kept, &BTreeMap::from([(3, LEVEL_SET)]));
+    }
+
+    #[test]
+    fn another_dungeon_on_a_kept_scene_starts_from_the_rows_config() {
+        let mut harness = Harness::new();
+
+        let held = recreate_on_kept_scene(&mut harness, FIGHT);
+
+        assert!(held.is_empty());
+        assert!(harness.instance().level_config_ids.is_empty());
     }
 }

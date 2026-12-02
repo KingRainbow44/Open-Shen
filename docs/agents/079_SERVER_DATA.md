@@ -3894,6 +3894,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   asked element for the travelers), from the same rows. Still missing: the artifact sets and
   weapons (7.2 recommends both; official 3.4 holds neither), and the reliquary responses'
   7.2-only list of two uint32s per entry; a recording of 9326 per avatar would settle all three.
+- `[12-01-2026]` `feat/player-core-recommendation-variants`: the rows gain `weapons`
+  (`elementType`, 0 for the plain list, `useWeaponId`, `weaponTier`), which answer the 7.2 weapon
+  requests (1901, and 989 for the asked element) in row order; the set requests (802, 1929)
+  answer no sets, since the set entry's fields past `permillage` are unread (client recovery).
+  Still missing: each avatar's weapons and sets (per element for the travelers).
 
 ### GCG tavern character quests
 

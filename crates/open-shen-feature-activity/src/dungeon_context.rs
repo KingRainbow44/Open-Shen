@@ -505,6 +505,25 @@ pub fn slab_loop_limit_time(tables: &ActivityTables, conditions: &[u32]) -> i64 
     0
 }
 
+/// Official effigy `initLevel` and slab `enterLoopDungeon`: the picks' level config ids, in order.
+pub fn level_config_ids(tables: &ActivityTables, context: &ActivityDungeon) -> Vec<u32> {
+    match context {
+        ActivityDungeon::Effigy { conditions, .. } => conditions
+            .iter()
+            .filter_map(|id| tables.effigy.conditions.get(*id))
+            .filter(|row| row.condition_type == EffigyConditionType::LevelConfig)
+            .map(|row| row.condition_param1)
+            .collect(),
+        ActivityDungeon::SlabLoop { conditions, .. } => conditions
+            .iter()
+            .filter_map(|id| tables.slab.loop_conditions.get(*id))
+            .filter(|row| row.condition_type == SlabConditionType::Config)
+            .map(|row| row.condition_param1)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// A one-off dungeon's reward, else the camp group's.
 pub fn slab_camp_reward(
     tables: &ActivityTables,
@@ -757,6 +776,26 @@ mod tests {
         assert_eq!(affixes, expected);
         assert_eq!(effigy_monster_level(&tables, CHALLENGE, PRIMER), Some(29));
         assert_eq!(effigy_monster_level(&tables, CHALLENGE, 4), None);
+    }
+
+    #[test]
+    fn only_effigy_and_slab_level_config_picks_name_level_config_ids() {
+        let tables = activity_tables();
+        let effigy = ActivityDungeon::Effigy {
+            challenge_id: CHALLENGE,
+            difficulty: PRIMER,
+            conditions: vec![TIME_300, LEVEL_EASED, 404],
+        };
+        let slab = ActivityDungeon::SlabLoop {
+            dungeon_index: 1,
+            difficulty: 1,
+            conditions: vec![SLAB_CONFIG_B, SLAB_LIMIT, SLAB_CONFIG_A],
+        };
+
+        assert_eq!(level_config_ids(&tables, &effigy), [1330]);
+        assert_eq!(level_config_ids(&tables, &slab), [1402, 1401]);
+        let other = ActivityDungeon::CharAmusement { stage_id: 1 };
+        assert!(level_config_ids(&tables, &other).is_empty());
     }
 
     #[test]

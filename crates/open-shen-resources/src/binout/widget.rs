@@ -64,8 +64,10 @@ pub struct WidgetRow {
     pub lasting_time_s: u32,
     pub max_count_in_scene: u32,
     pub max_count_by_player: u32,
-    /// The bonfire's: a fight starting this close takes the world's bonfires away.
+    /// The bonfire's and miracle ring's: a fight this close takes them away.
     pub combat_destroy_distance: f32,
+    /// The miracle ring's gadget.
+    pub create_gadget_id: GadgetId,
     pub invalid_scene_ids: Vec<SceneId>,
     pub ability_group_name: String,
     /// What an attach ability group widget's quick use toggles.

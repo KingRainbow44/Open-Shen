@@ -41,7 +41,8 @@ use crate::excel::craft::{
 };
 use crate::excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryRow,
-    DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow, check_prev_dungeons,
+    DungeonLevelEntityRow, DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow,
+    check_prev_dungeons,
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
@@ -76,6 +77,7 @@ use crate::excel::matching::{
     DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow, MpPlayMatchRow,
     MpPlayScoreRow,
 };
+use crate::excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, CaptureTagsRow, EntityMultiPlayerRow, EnvAnimalGatherRow,
     EnvAnimalWeightRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
@@ -357,6 +359,7 @@ const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
+const DUNGEON_LEVEL_ENTITY_EXCEL: &str = "ExcelBinOutput/DungeonLevelEntityConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const DUNGEON_SERIAL_EXCEL: &str = "ExcelBinOutput/DungeonSerialConfigData.json";
 const DUNGEON_ROSTER_EXCEL: &str = "ExcelBinOutput/DungeonRosterConfigData.json";
@@ -440,6 +443,8 @@ const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
+const MIRACLE_RING_EXCEL: &str = "ExcelBinOutput/MiracleRingExcelConfigData.json";
+const MIRACLE_RING_DROP_EXCEL: &str = "ExcelBinOutput/MiracleRingDropExcelConfigData.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
 const OUTPUT_CONTROL_LIMIT_OVERLAY: &str = "Server/OutputControlLimit.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
@@ -536,6 +541,9 @@ pub struct ItemTables {
     pub material_deletes: Table<MaterialDeleteRow>,
     /// Official item output caps, from the optional server overlays; empty caps nothing.
     pub item_limits: ItemLimits,
+    /// What each item delivered to the miracle ring is worth; absent loads empty.
+    pub miracle_rings: Table<MiracleRingRow>,
+    pub miracle_ring_drops: Table<MiracleRingDropRow>,
 }
 
 #[derive(Debug, Default)]
@@ -616,6 +624,8 @@ pub struct DungeonTables {
     pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
+    /// Official `dungeon_level_config_map`: each level config id's configs in file order.
+    pub level_entities: MultiTable<DungeonLevelEntityRow>,
     pub passes: Table<DungeonPassRow>,
     pub serials: Table<DungeonSerialRow>,
     pub rosters: Table<DungeonRosterRow>,
@@ -1218,6 +1228,8 @@ impl ItemTables {
             share_cds: load.read_table(SHARE_CD_EXCEL),
             material_deletes,
             item_limits,
+            miracle_rings: load.optional_table(MIRACLE_RING_EXCEL),
+            miracle_ring_drops: load.optional_table(MIRACLE_RING_DROP_EXCEL),
         };
         load.finish(tables)
     }
@@ -1891,6 +1903,10 @@ impl DungeonTables {
             dailies: load.read_table(DAILY_DUNGEON_EXCEL),
             dungeons,
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
+            level_entities: MultiTable::from_rows(
+                DUNGEON_LEVEL_ENTITY_EXCEL,
+                load.optional_rows(DUNGEON_LEVEL_ENTITY_EXCEL),
+            ),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             serials: load.read_table(DUNGEON_SERIAL_EXCEL),
             rosters: load.read_table(DUNGEON_ROSTER_EXCEL),

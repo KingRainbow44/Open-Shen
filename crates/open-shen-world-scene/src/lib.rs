@@ -17,6 +17,7 @@ pub mod ids;
 pub mod info;
 pub mod invoke;
 pub mod kind;
+pub mod level_config;
 pub mod location;
 pub mod movement;
 pub mod peer;

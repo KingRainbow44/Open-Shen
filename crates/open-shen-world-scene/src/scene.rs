@@ -13,6 +13,7 @@ use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, InScene};
 use crate::info::{InfoHooks, ServerEntity, run_spawned_hooks};
 use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneLifetime, SceneRoom};
+use crate::level_config::init_level_configs;
 use crate::peer::Peer;
 use crate::tags::{SceneTagOp, take_instance_tags};
 use crate::time;
@@ -166,6 +167,7 @@ pub fn get_or_spawn_scene_of_kind(
     }
     init_scene_weather(world, scene_id);
     time::sync_clocks(world);
+    init_level_configs(world, scene);
     run_spawned_hooks(world, scene, ServerEntity::Scene);
     Ok(scene)
 }

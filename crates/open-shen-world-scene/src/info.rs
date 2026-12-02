@@ -60,6 +60,8 @@ pub struct InfoHooks {
     pub team_changed: Vec<fn(&mut World)>,
     /// Run right after that update is queued, or after the entry burst that may carry it.
     pub team_updated: Vec<fn(&mut World)>,
+    /// Run on a scene whose level entity configs changed after its spawn.
+    pub level_configs_changed: Vec<fn(&mut World, Entity)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
