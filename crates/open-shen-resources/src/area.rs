@@ -50,8 +50,9 @@ use crate::excel::exploration::{
     CityLevelupRow, DungeonMapAreaRow, ExploreAreaTotalRow, ExploreMaterialRow,
     InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MichiaeAntiErosionRow,
     MichiaeErosionAreaRow, MonsterCategory, OfferingLevelRow, OfferingOpenStateRow,
-    OfferingVersionRow, ReputationCityRow, ReputationEntranceRow, ReputationExploreRow,
-    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
+    OfferingPariRow, OfferingVersionRow, ReputationCityRow, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ReviseLevelGrowRow,
 };
 use crate::excel::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gacha::{
@@ -272,6 +273,7 @@ const MICHIAE_ANTI_EROSION_EXCEL: &str = "ExcelBinOutput/MichiaeAntiErosionExcel
 const MICHIAE_EROSION_AREA_EXCEL: &str = "ExcelBinOutput/MichiaeErosionAreaExcelConfigData.json";
 const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
 const OFFERING_OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OfferingOpenStateConfigData.json";
+const OFFERING_PARI_EXCEL: &str = "ExcelBinOutput/OfferingPariExcelConfigData.json";
 const OFFERING_VERSION_EXCEL: &str = "ExcelBinOutput/OfferingVersionExcelConfigData.json";
 const REPUTATION_CITY_EXCEL: &str = "ExcelBinOutput/ReputationCityExcelConfigData.json";
 const REPUTATION_LEVEL_EXCEL: &str = "ExcelBinOutput/ReputationLevelExcelConfigData.json";
@@ -811,6 +813,8 @@ pub struct ExplorationTables {
     /// Keyed by offering and level.
     pub offering_levels: Table<OfferingLevelRow>,
     pub offering_open_states: Table<OfferingOpenStateRow>,
+    /// Optional, as no other table needs it.
+    pub offering_paris: Table<OfferingPariRow>,
     pub offering_versions: Table<OfferingVersionRow>,
     pub tribes: Table<TribeRow>,
     /// Keyed by tribe and level.
@@ -1835,6 +1839,7 @@ impl ExplorationTables {
             michiae_erosion_areas: load.optional_table(MICHIAE_EROSION_AREA_EXCEL),
             offering_levels: load.read_table(OFFERING_LEVEL_EXCEL),
             offering_open_states: load.read_table(OFFERING_OPEN_STATE_EXCEL),
+            offering_paris: load.optional_table(OFFERING_PARI_EXCEL),
             offering_versions: load.read_table(OFFERING_VERSION_EXCEL),
             tribes: load.read_table(TRIBE_EXCEL),
             tribe_levels: load.read_table(TRIBE_LEVEL_EXCEL),
@@ -1892,6 +1897,7 @@ impl ExplorationTables {
             self.michiae_erosion_areas.len(),
             self.offering_levels.len(),
             self.offering_open_states.len(),
+            self.offering_paris.len(),
             self.offering_versions.len(),
             self.tribes.len(),
             self.tribe_levels.len(),

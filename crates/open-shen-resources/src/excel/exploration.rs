@@ -537,6 +537,29 @@ impl Row for OfferingVersionRow {
     }
 }
 
+/// `OfferingPariExcelConfigData`: where an offering's pari search looks, and when it opens.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OfferingPariRow {
+    pub offering_id: u32,
+    pub finish_reward: RewardId,
+    pub hint_gadget_id_list: Vec<GadgetId>,
+    pub hint_group_id_list: Vec<GroupId>,
+    pub hint_position_offset: f32,
+    #[serde(rename = "hintRedius")]
+    pub hint_radius: f32,
+    /// Hint gadgets got before the search opens.
+    pub open_hint_gadget_limit: u32,
+}
+
+impl Row for OfferingPariRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.offering_id
+    }
+}
+
 /// `OfferingOpenStateConfigData`: who may offer, and how the level cap is read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1132,6 +1155,30 @@ mod tests {
         );
         assert_eq!(limit("ITEM_LIMIT_SILONG"), ItemLimitType::NONE);
         assert_eq!(read("{}").item_limit, ItemLimitType::NONE);
+    }
+
+    #[test]
+    fn an_offering_pari_row_reads_its_7_2_keys_and_the_radius_typo() {
+        let row: OfferingPariRow = serde_json::from_str(
+            r#"{"finishReward": 313007, "hintGadgetIdList": [70500000, 70350496],
+                "hintGroupIdList": [133316044, 133316047], "hintPositionOffset": 50.0,
+                "hintRedius": 80.0, "offeringId": 6, "openHintGadgetLimit": 30,
+                "totalRewardPreviewID": 33394}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.key(), 6);
+        assert_eq!(row.finish_reward, RewardId(313007));
+        assert_eq!(
+            row.hint_gadget_id_list,
+            [GadgetId(70500000), GadgetId(70350496)]
+        );
+        assert_eq!(
+            row.hint_group_id_list,
+            [GroupId(133316044), GroupId(133316047)]
+        );
+        assert_eq!((row.hint_position_offset, row.hint_radius), (50.0, 80.0));
+        assert_eq!(row.open_hint_gadget_limit, 30);
     }
 
     #[test]
