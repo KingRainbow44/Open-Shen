@@ -409,7 +409,11 @@ Host and guest pools, each `tick` (official `MatchPoolBase::processMatchTeamVec`
 (`MatchUnitBase`'s default).
 
 Team pools: general teams form from the row's min player count (`updateMatchTeam`) up to its max
-(`isFull`) and confirm within `confirmTime` as it stands, 0 included (`GeneralMatchTeam`). The
+(`isFull`) and confirm within `confirmTime` as it stands, 0 included (`GeneralMatchTeam`). A
+general team keeps the params its units share (official `addMatchUnit`: a team with params takes
+only a unit sharing one, a team without takes any and stays without) and draws one at its
+confirm (`onMatchSucc`), sent as `MatchTeamConfirm.param`, 0 without; each member carries its
+`hide_and_seek_hider_count` for 071's hunter pick. The
 card game pool copies the official `gcg_match_pool` and `gcg_match_team`: it pairs two
 one-player units (071 adds the player alone) and confirms within 60 s
 (`GCGMatchTeam::refreshConfirm`). `TeamConfirm` carries both members' profiles, from which 071
@@ -450,7 +454,7 @@ message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2;       // 074's due
                        bool pick = 4; uint32 business_type = 5; }    // business 0: MATCH
 message AddMatchUnitReq { MatchKindBin kind = 1; uint32 target_id = 2;  // dungeon, mp play or match id
                           repeated MatchPlayerInfo players = 3; bool wants_host = 4;
-                          GcgMatchDeck gcg = 5; }
+                          GcgMatchDeck gcg = 5; repeated uint32 params = 6; }
 message AddMatchUnitRsp { int32 retcode = 1; uint64 estimate_ms = 2; }
 message RemoveMatchUnitReq { uint32 uid = 1; MatchRemoveReason reason = 2; }
 message RemoveMatchUnitRsp { int32 retcode = 1; }
@@ -1621,3 +1625,8 @@ each proves:
 - [11-30-2026] Review fixes on `feat/gcg-engine-reactions-pve`: a room's first round challenge
   update waits for the first round change, as official `onRoundChange`, instead of riding the
   start broadcast (074 "In-duel challenges"). Test seen failing first.
+- [12-02-2026] (04:12:11) On `feat/feature-match-general-match-start` (071, FEA-382): general
+  teams keep their units' shared params and draw one at the confirm, as official
+  `GeneralMatchTeam::addMatchUnit` and `onMatchSucc`; `AddMatchUnitReq.params`,
+  `MatchTeamConfirm.param` and `MatchPlayerInfo.hide_and_seek_hider_count` added. Tests seen
+  failing on a stub first.

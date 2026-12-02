@@ -5899,3 +5899,43 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   with and without nine stars, floor 12 with and without nine stars, floor 10.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 070, `feat/feature-tower-skip-floor` (DUN-115).
+
+### General match limit lists
+
+- **Plans:** `071_FEATURE_MATCH.md` "Start and cancel" (game `seam/hide_and_seek.rs`
+  `check_general_match`).
+- **Missing:** `MatchExcelConfigData`'s `match_limit_list`, the limits (hide and seek maps) a
+  general match's unit may be drawn on. Official `checkGeneralMatch` refuses a start meeting none
+  (`MP_MATCH_LIMIT`) and `sendAddMatchUnitReq` sends the met ones as the unit's params. The 7.2
+  rows carry no such column, so the hide and seek check reads the opening activity's
+  `mapList` instead; for activity 5111 that is the official 3.4 list of match 1001.
+- **Why server-side:** the client never checks a match's limits; only the server's start does.
+- **Packets:** `PlayerMatchInfoNotify` (down, 29576) after `PlayerStartMatchReq` (up,
+  20106) for match 1001 with a hide and seek activity open, from an account that meets every map
+  cond; `PlayerMatchSuccNotify` (down, 20579) of a formed team.
+- **Derivation:** the info notify's `match_param_list` is the unit's met limits, so an account
+  meeting every cond lists the whole limit list; the success notify's
+  `general_match_info.match_param` is one drawn limit. One recording per activity schedule.
+- **Recoverable:** full.
+- **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-general-match-start` (FEA-382).
+
+### Hide and seek play open and map unlock execs
+
+- **Plans:** `071_FEATURE_MATCH.md` "Start and cancel", `062_FEATURE_ACTIVITY.md` (feature-activity
+  `hide_and_seek.rs`).
+- **Missing:** the hide and seek activities' `NewActivityExec` rows for
+  `NEW_ACTIVITY_ACTION_OPEN_HIDE_AND_SEEK`, `CLOSE_HIDE_AND_SEEK` and
+  `UNLOCK_HIDE_AND_SEEK_MAP`. Official `canStartHideAndSeek` refuses a general match start while
+  the play is not opened (`MP_MATCH_PLAY_NOT_OPEN`) and `isMeetMatchLimit` skips a map no exec
+  unlocked. Without the rows the play counts as open and every map of the activity as unlocked
+  for as long as the activity is opening.
+- **Why server-side:** activity execs live in the server's cond tables; the client only shows
+  their effect.
+- **Packets:** `GetActivityInfoRsp` (down, 26746) or `ActivityInfoNotify` (down, 3191) of the
+  hide and seek activity, each day of its schedule; `PlayerStartMatchRsp` (down, 21663) to a start of match
+  1001 before and after the play opens.
+- **Derivation:** the detail's `unlock_map_list` (4) per day gives which cond unlocks which map;
+  the start's retcode (1241 or 0) per day gives when the play opens and closes. One recording per
+  schedule day.
+- **Recoverable:** full.
+- **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-general-match-start` (FEA-382).
