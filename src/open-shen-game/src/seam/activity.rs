@@ -15,9 +15,9 @@ use open_shen_feature_activity::treasure_map::{self, TreasureReads};
 use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
     AbilityGroupChange, ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId,
-    ActivitySettled, ActivityTriggerFailed, ActivityTriggerUpdated, ChangeActivityAbilityGroups,
-    ExhibitionAccumulated, ExhibitionId, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached, exhibition, set_cond_state,
+    ActivitySettled, ActivityStarted, ActivityTriggerFailed, ActivityTriggerUpdated,
+    ChangeActivityAbilityGroups, ExhibitionAccumulated, ExhibitionId, IrodoriFlowerThemeFinished,
+    IrodoriPoetryFilled, IrodoriPoetryMinReached, exhibition, set_cond_state,
 };
 use open_shen_feature_activity::{SendVintageDividend, receive_dividend};
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
@@ -306,8 +306,9 @@ fn worktop_pos(world: &mut World, group: GroupId, gadget: GadgetId) -> Option<Ve
     Some(worktop.pos)
 }
 
-/// The quest crossing: activity reads, trigger counts, the cond state exec, settle accepts.
+/// The quest crossing: activity reads, trigger counts, cond state exec, open and settle accepts.
 pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(activity_started);
     r.on_event(activity_settled);
     r.on_event(activity_trigger_updated);
     r.on_event(activity_trigger_failed);
@@ -392,6 +393,14 @@ fn schedule_ended(world: &World, schedule: u32) -> bool {
     let now = world.resource::<WallClock>().now();
     let calendar = world.resource::<ActivityCalendar>();
     calendar.schedule_ended(ActivityScheduleId(schedule), now)
+}
+
+/// Official `refreshActivity`: an open re-runs the `PERSONAL_LINE_UNLOCK` accepts, login's too.
+fn activity_started(world: &mut World, event: &ActivityStarted) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::ActivityStarted);
 }
 
 /// Official `refreshActivity`: a settle re-runs the `ACTIVITY_END` accepts.
