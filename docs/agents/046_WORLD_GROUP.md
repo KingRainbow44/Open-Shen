@@ -485,12 +485,16 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
    the cond is opening and has it met). Official checks the forbid entries before the
    `ACTIVE_GROUP` ones and falls back to `activity_id == 0`, and 3.4 loads every block group with
    `activity_id` 0 (`loadAllSceneScript` passes 0), so `ACTIVE_GROUP` never changes the verdict
-   and is not read. `rely_start_world_level_limit_activity_id` (`BlockGroupEntry::activity_id`)
-   is not a load rule: official reads it only for the monsters' world level limit (049). Built:
-   `ActivityGroupGate { forbidding: HashMap<GroupId, Vec<u32>>, cond_met: fn(&World, Entity, u32)
-   -> bool }` in `load.rs`, filled by `forbidding_conds(rows)` and inserted by the game seam when
-   062 is on; absent, nothing is forbidden. Like every rule here it is read at the next reload:
-   official reloads nothing when a cond changes.
+   and is not read. Official keeps one check set per cond across both kinds, so a group named
+   again in the same cond's meet execs is a config error and only its first mention counts.
+   `rely_start_world_level_limit_activity_id` (`BlockGroupEntry::activity_id`) is not a load
+   rule: official reads it only for the monsters' world level limit (049). Dropping it matters
+   only for a group without `dynamic_load`, as rule 4 returns before this one; the 7.2 pack's
+   carriers all have `dynamic_load`. Built: `ActivityGroupGate { forbidding: HashMap<GroupId,
+   Vec<u32>>, cond_met: fn(&World, Entity, u32) -> bool }` in `load.rs`, filled by
+   `forbidding_conds(rows)` and inserted by the game seam when 062 is on; absent, nothing is
+   forbidden. Like every rule here it is read at the next reload: official reloads nothing when a
+   cond changes.
 
 Replacement is not a validity rule (official `isGroupValid` never reads it): the reload drops a
 valid group from `wanted` while a group replacing it is valid or loaded (`dynamic.rs`).
@@ -1724,7 +1728,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `groups_out_of_range_unload_after_the_delay`,
   `a_group_with_a_world_level_limit_activity_still_loads`,
   `a_group_a_met_cond_of_the_owner_forbids_does_not_load`,
+  `a_met_cond_of_a_guest_does_not_forbid`,
   `only_a_forbid_group_meet_exec_holds_a_group_back`,
+  `a_group_named_again_in_one_cond_keeps_its_first_mention`,
   `unload_passes_respect_the_per_pass_cap`,
   `a_load_that_picks_another_suite_cleans_the_saved_state`,
   `a_target_inside_the_refresh_period_keeps_the_saved_suite_and_its_last_refresh`,
@@ -2690,8 +2696,13 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   keyed by the official `GatherSaveType` value (`feat/world-gather-drops-misc`).
 - [12-02-2026] (08:10:00) Validity rule 8 checked against official 3.4 `isGroupValid` and
   `rewriteGroupAction` (`fix/feature-activity-group-gating`): a group carrying
-  `rely_start_world_level_limit_activity_id` no longer stays unloaded, as official loads it (that
-  key only feeds the monsters' world level limit), and a group a met cond's `FORBID_GROUP` meet
-  exec names no longer loads for that scene owner (`ActivityGroupGate`, filled by the game seam
-  when 062 is on). `ACTIVE_GROUP` cannot change official's verdict and stays unread. In-game:
-  WLD-110.
+  `rely_start_world_level_limit_activity_id` and no `dynamic_load` no longer stays unloaded, as
+  official loads it (that key only feeds the monsters' world level limit), and a group a met
+  cond's `FORBID_GROUP` meet exec names no longer loads for that scene owner (`ActivityGroupGate`,
+  filled by the game seam when 062 is on). `ACTIVE_GROUP` cannot change official's verdict and
+  stays unread. In-game: WLD-110.
+- [12-02-2026] (08:40:00) Review of `fix/feature-activity-group-gating`: a group named again in
+  one cond's meet execs counts once, as official's per cond check set; a guest's met cond never
+  forbids (owner only); the rely change only reaches groups without `dynamic_load`. WLD-110's
+  in-game check now meets cond 500103 through quest 4091101's exec, as its default state is
+  false.

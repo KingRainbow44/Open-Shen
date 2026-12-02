@@ -438,7 +438,9 @@ continues. Any other type is logged once per type at `debug!`, a param a type ca
 
 `FORBID_GROUP` still runs nothing here: official reads it at group load instead (046's validity
 rule 8), through `ActivityGroupGate`, which the game seam fills from the meet execs and answers
-with this crate's met conds. `ACTIVE_GROUP` never changes that verdict in 3.4.
+with this crate's met conds. `ACTIVE_GROUP` never changes that verdict in 3.4. The seam builds
+the gate's map once per world at init, like the other world-init readers here, so a pack swap
+reaches it only at the next world init (a restart).
 
 Dynamic groups are runtime only (046), so official `onRefresh` replays the `refreshAction` types
 (`LOAD_`, `UNLOAD_` and `DELAY_UNLOAD_DYNAMIC_GROUP` here) of every met cond, then every expired
@@ -9656,5 +9658,5 @@ most need an operator calendar entry, set through admin:
 - [12-02-2026] (08:10:00) On `fix/feature-activity-group-gating`, against official 3.4
   `execAction`, `isGroupValid` and `rewriteGroupAction`: `FORBID_GROUP` and `ACTIVE_GROUP` stay
   log-only as execs; a met `FORBID_GROUP` meet exec now holds its groups back at load (046 rule 8),
-  and a group's `rely_start_world_level_limit_activity_id` no longer keeps it unloaded. In-game:
-  WLD-110.
+  and a group's `rely_start_world_level_limit_activity_id` no longer keeps it unloaded (only
+  groups without `dynamic_load` were held back by it). In-game: WLD-110.

@@ -2915,17 +2915,21 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   of co-op and `GROUP_LOAD_MULTI` only in co-op, groups outside their life cycle do not load, and
   a group a `FORBID_GROUP` meet exec names does not load while that cond is met for the scene
   owner (official `isGroupValid` over `rewriteGroupAction`'s `cond_mmap`; `ACTIVE_GROUP` never
-  changes the verdict in 3.4). A group with `rely_start_world_level_limit_activity_id` loads, as
-  official only reads that key for its monsters' world level limit.
+  changes the verdict in 3.4; a group named again in one cond counts once). A group with
+  `rely_start_world_level_limit_activity_id` loads, as official only reads that key for its
+  monsters' world level limit.
   - unit-tested: world-group `a_single_load_group_loads_only_out_of_coop`,
     `a_multi_load_group_loads_only_in_coop`, `a_group_with_a_world_level_limit_activity_still_loads`,
     `a_group_a_met_cond_of_the_owner_forbids_does_not_load`,
-    `only_a_forbid_group_meet_exec_holds_a_group_back`,
+    `a_met_cond_of_a_guest_does_not_forbid`, `only_a_forbid_group_meet_exec_holds_a_group_back`,
+    `a_group_named_again_in_one_cond_keeps_its_first_mention`,
     `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`
-    and relog, so Crucible cond 500103 (whose meet exec forbids group 133003151) is met;
-    `tp 2349 284 -1731 3`: the server log never loads group 133003151. Walk away and back after
-    `open-shen-cli activity calendar remove activity 5001001` and a relog; it loads.
+    and relog so Crucible 5001 is open. Cond 500103 (whose meet exec forbids group 133003151)
+    defaults to false, so `quest accept 4091101 --force` and `quest finish 4091101` (its finish
+    exec `ACTIVE_ACTIVITY_COND_STATE` 5001 500103); `tp 2349 284 -1731 3`: the server log never
+    loads group 133003151. `quest accept 4091103 --force` and `quest finish 4091103` (its
+    `INACTIVE_ACTIVITY_COND_STATE` exec), walk away and back; it loads.
   - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
     back; the server log shows it never loading while the world is in co-op.
