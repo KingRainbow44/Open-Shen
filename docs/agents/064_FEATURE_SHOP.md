@@ -142,17 +142,23 @@ Rules, from `ShopGoodsExcelConfigData` fields:
 - `Hidden` outside `beginTime..endTime` (strings `YYYY-MM-DD hh:mm:ss`, region local time; absent
   means unbounded), below `minShowLevel`, or with a precondition this crate cannot evaluate.
 - `Buyable` needs `minPlayerLevel <= level <= maxPlayerLevel` and the precondition. Evaluated
-  here: none, `SHOP_PRECONDITION_QUEST_FINISH`, `SHOP_PRECONDITION_QUEST_FINISH_ANY`. Every other
-  precondition (home level 1,138 rows, card game level 988, the rest under 40 each) reads another
-  leaf and hides the goods. When those leaves exist, the game seeds a small fact component for
-  this crate (032 mechanism 6), so the shop never depends on another leaf; each precondition is
-  evaluated from that component as it lands.
+  here: none, `SHOP_PRECONDITION_QUEST_FINISH`, `_ALL`, `_ANY`, and `SHOP_PRECONDITION_HOME_LEVEL`
+  (the trust rank at least `preconditionParam`, official `checkPreconditionSatisfy`; the realm
+  depot's goods). The trust rank comes through `HomeReads { level }` (032 mechanism 8), which the
+  game installs over `HomeSnapshot::level` when the home feature is in; without it the rank reads
+  0. Every other precondition (card game level 988 rows, the rest under 40 each) reads another
+  leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
   boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
   cycle than now's, which only a clock rewind leaves, also counts: it holds through its own cycle
   (`still_counts`), the later clock rule.
 - `buyLimit` 0 or absent is `Unlimited`; `isBuyOnce` forces a limit of 1 with no refresh.
-- `limitStrategyList` entries (all of them home level gated in 7.2) are not applied.
+- `limitStrategyList` applies to the realm depot (shop type 1048) only, as official
+  `changeBuyLimitByLimitCondition`: each strategy whose cond holds (a cond other than
+  `SHOP_PRECONDITION_HOME_LEVEL` always holds; that one needs the trust rank at least
+  `limitCondParam`) raises the limit to `limitNum` if higher. 7.2 scrambles `limitNum`
+  (`PNPPNFOPPIJ`); official 3.4's realm depot rows match it by value. `GoodsView::buy_limit`
+  carries the result, which `GetShopReq` shows and `check_buy` counts against.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
   `Shop.next_refresh_time`; goods keep their own cycles.
 
@@ -1450,3 +1456,16 @@ recharge) under the feature each proves:
   `unknown_02` (7.2 12, the same field as the notifies' `unknown_02`, now mapped at 10 and 8) and
   `unknown_03` (15), 009 same date. Nothing sets either until 079 "Battle pass reward plans" says
   when official does.
+- [12-01-2026] `feat/feature-shop-limit-strategy-discount` (FEA-373, FEA-374): the realm depot's
+  `SHOP_PRECONDITION_HOME_LEVEL` goods and limit strategies, as official `checkPreconditionSatisfy`
+  and `changeBuyLimitByLimitCondition` (design under "Shop: goods and limits"). 017 reads
+  `preconditionParam` and `limitStrategyList` (the scrambled `limitNum` by its 7.2 key); the game
+  installs `HomeReads` from the home feature's trust rank. Before this every realm depot goods
+  was hidden as an unknown precondition. Tests seen failing first: feature-shop
+  `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`,
+  `a_limit_strategy_outside_the_realm_depot_is_not_applied`,
+  `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`,
+  `a_home_level_precondition_needs_the_trust_rank`,
+  `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`;
+  resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`. In-game
+  checks under FEA-373 and FEA-374, not run.

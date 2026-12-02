@@ -68,14 +68,16 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `check_buy` (official `checkBuyGoods` order; goods of an activity sheet not open are `FAIL`) and
   `apply_buy` (pay, grant, record, the purchase to the shop watchers, `ShopSoldOut` once the buy
   leaves every goods of the type at its limit, and the save request); `is_sold_out`.
-- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest preconditions and the
-  activity sheet's display, the bought count of the current cycle and what is left.
+- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest and trust rank preconditions
+  and the activity sheet's display, the bought count of the current cycle, the buy limit after the
+  realm depot's limit strategies and what is left.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
   `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
   only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
-- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor and
-  `free_recharge`, on by default, which the game's preset sets from `[game.shop]`).
+- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord`, `ShopRules` (the rotation anchor and
+  `free_recharge`, on by default, which the game's preset sets from `[game.shop]`) and
+  `HomeReads` (the trust rank, which the game installs).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `still_counts`
   (a purchase in a later cycle holds), `next_refresh` and the day, week and wall clock helpers.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
