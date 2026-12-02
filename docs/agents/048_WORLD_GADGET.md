@@ -4164,3 +4164,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   gather extras is removed; the 2073 point's grant and drop hint carry the phlogiston again.
   Test seen failing first: game `a_gather_uses_its_phlogiston_extra_on_gain_and_grants_its_item`.
   In-game check under WLD-416, not run.
+- [12-02-2026] `feat/player-core-phlogiston-team-sgv` (WLD-416): the 7.2 phlogiston bar reads
+  the team entity's `SGV_PlayerTeam_Phlogiston`, not prop 10054 (055's dated entry), so the 2073
+  point's phlogiston now shows on the bar through the game seam's mirror (ACC-305). WLD-416's
+  in-game check no longer waits on client recovery.

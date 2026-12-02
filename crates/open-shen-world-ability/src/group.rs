@@ -244,7 +244,7 @@ fn avatars_of(world: &World, player: Entity) -> Vec<Entity> {
         .collect()
 }
 
-pub(crate) fn teams_of(world: &World, player: Entity) -> Vec<Entity> {
+pub fn teams_of(world: &World, player: Entity) -> Vec<Entity> {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Vec::new();
     };
