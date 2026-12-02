@@ -2383,6 +2383,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
         ("AreaLevelOverrideMixin", (1, 0)),
+        ("AttachAbilityStateResistance", (790, 0)),
         ("AttackByEnergy", (19, 0)),
         ("AvatarCombatMixin", (46, 0)),
         ("AvatarShareCDSkillStart", (52, 0)),
