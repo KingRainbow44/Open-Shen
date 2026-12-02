@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::prop;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_types::Uid;
+use open_shen_world_ability::group::teams_of;
 use open_shen_world_ability::values::{seed_server_global_values, set_server_global_value};
 use open_shen_world_scene::info::{InfoHooks, ServerEntity};
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -33,11 +33,8 @@ fn prop_changed(world: &mut World, event: &PlayerEvent) {
     let Some(key) = team_key(world) else {
         return;
     };
-    let Some(uid) = world.get::<PlayerUid>(event.player).map(|uid| uid.0) else {
-        return;
-    };
 
-    for team in teams_of(world, uid) {
+    for team in teams_of(world, event.player) {
         set_server_global_value(world, team, &key, new as f32);
     }
 }
@@ -67,24 +64,13 @@ fn team_key(world: &World) -> Option<String> {
     data.item().const_values.get(TEAM_SGV_KEY)?.first().cloned()
 }
 
-fn teams_of(world: &World, uid: Uid) -> Vec<Entity> {
-    let Some(mut teams) = world.try_query::<(Entity, &TeamEntity)>() else {
-        return Vec::new();
-    };
-    teams
-        .iter(world)
-        .filter(|(_, team)| team.owner == uid)
-        .map(|(team, _)| team)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use open_shen_player_core::basic::set_prop;
     use open_shen_resources::{ConstValueRow, ConstValues, ItemTables, ResourcePack, key_hash};
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{Uid, UnixMillis};
     use open_shen_world_ability::ServerGlobalValues;
 
     use super::*;

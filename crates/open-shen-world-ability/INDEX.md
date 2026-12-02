@@ -142,7 +142,8 @@ authorities read.
   `detach_avatar_ability_groups`, which change (avatar id, name) pairs an avatar of that id
   alone holds, its own ahead of the none filter's, then reconcile the player's synced avatars
   or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify`
-  for a changed, initialised entity in a scene; a name the pack lacks warns once per world.
+  for a changed, initialised entity in a scene; a name the pack lacks warns once per world;
+  `teams_of`, a player's team entities (the game seam's phlogiston mirror reads it too).
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps (200 for a `securityLevel` BOSS monster); each dispatches, finishes init and
