@@ -629,6 +629,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         Some(player::login_refresh),
     ),
     server(T::CostMaterial, On::ItemsLost, item::cost_listed, None),
+    leaf(T::DeliverItemToSalesman),
     server(T::UseItem, On::ItemUsed, item::use_listed, None),
     server(
         T::AccumulateDailyLogin,
@@ -1355,6 +1356,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn deliver_item_to_salesman_is_a_leaf_the_salesman_delivery_reports() {
+        let mode = handler(T::DeliverItemToSalesman).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
