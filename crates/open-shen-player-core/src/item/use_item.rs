@@ -462,7 +462,6 @@ fn add_chain_levels(world: &mut World, player: Entity, item_use: &ItemUse, count
     set_chain_level(world, player, chain_id, raised, ChainNotify::Send);
 }
 
-/// Official `useItemMakeGadget` gives up on a param 0 that is no number.
 /// Official `internalUseItem`: param 0 is the extra prop id; a bad one is logged and skipped.
 fn add_extra_props(
     world: &mut World,
@@ -487,6 +486,7 @@ fn add_extra_props(
     }
 }
 
+/// Official `useItemMakeGadget` gives up on a param 0 that is no number.
 fn made_gadget(item_use: &ItemUse) -> Option<ItemEffect> {
     let gadget_id = item_use.use_param.first()?.parse().ok()?;
     Some(ItemEffect::MakeGadget {
