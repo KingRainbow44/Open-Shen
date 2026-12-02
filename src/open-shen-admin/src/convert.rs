@@ -76,6 +76,7 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
             sender: mail.sender.clone(),
             items: mail.items.iter().map(item).collect(),
             expire_days: mail.expire_days,
+            item_limit_type: mail.item_limit_type,
             ..SendMailOp::default()
         }),
         Api::Godmode(godmode) => admin_op::Op::Godmode(GodmodeOp {
@@ -424,6 +425,7 @@ pub fn global_mail(request: &v1::SendGlobalMailRequest) -> SendGlobalMailReq {
             sender: mail.sender.clone(),
             items: mail.items.iter().map(item).collect(),
             expire_days: mail.expire_days,
+            item_limit_type: mail.item_limit_type,
             ..SendMailOp::default()
         })
     });
@@ -624,6 +626,7 @@ mod tests {
             sender: "Ops".to_owned(),
             items: vec![stack(202, 10)],
             expire_days: 7,
+            item_limit_type: 7,
         };
         let teleport = v1::Teleport {
             scene_id: 3,
@@ -716,7 +719,7 @@ mod tests {
                     );
                     assert_eq!(mail.sender, "Ops");
                     assert_eq!(mail.items, [item(202, 10)]);
-                    assert_eq!(mail.expire_days, 7);
+                    assert_eq!((mail.expire_days, mail.item_limit_type), (7, 7));
                 }
                 (Api::Godmode(_), admin_op::Op::Godmode(godmode)) => assert!(godmode.on),
                 (Api::UnlockMap(_), admin_op::Op::UnlockMap(_)) => {}
@@ -1064,6 +1067,7 @@ mod tests {
                 sender: "Ops".to_owned(),
                 items: vec![stack(201, 300)],
                 expire_days: 30,
+                item_limit_type: 7,
             }),
             begin_at_ms: 1,
             end_at_ms: 2,
@@ -1085,7 +1089,7 @@ mod tests {
             ("Patch", "Ops")
         );
         assert_eq!(body.items[0].item, Some(item(201, 300)));
-        assert_eq!(body.expire_days, 30);
+        assert_eq!((body.expire_days, body.item_limit_type), (30, 7));
     }
 
     #[test]

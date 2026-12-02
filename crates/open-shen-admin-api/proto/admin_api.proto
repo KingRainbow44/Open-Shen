@@ -250,6 +250,7 @@ message SendMail {
   string sender = 3;
   repeated ItemStack items = 4;
   uint32 expire_days = 5;
+  uint32 item_limit_type = 6;
 }
 
 message Godmode {
