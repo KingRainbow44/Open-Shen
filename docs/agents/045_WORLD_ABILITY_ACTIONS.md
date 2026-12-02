@@ -835,9 +835,9 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
     the operating bar's class returns 2).
   - While operating, the bar reads the operated entity's own phlogiston (0x14D380950: the
     operated id's entity, read by 0x14A9E41A0 with kind `Self`).
-  - The mixin checks no authority and no player (12-02 r99): its add (slot 45 of the runtime
-    mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated id on
-    whichever client applies the modifier, so the operator is the player whose client applies it.
+  - The mixin's own add checks no authority and no player (12-02 r99): it (slot 45 of the
+    runtime mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated
+    id whenever it runs; the MP ability plugin decides on which client it runs (next bullet).
   - Only the saurian's authority client operates (12-02 r100). `OperateEntityMixin`'s config
     (0x14EE4DA30, slot 8 of the config mixin base) declares `MixinMPBehavior` `AuthorityOnly`.
     The MP ability plugin builds every mixin through the config's `MPCreateInstancedMixin`
@@ -849,8 +849,8 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
     their operated id. A non-authority client that adds the modifier itself applies it the same
     way and sends no invoke (0x14A5D2880); only the authority client's add (0x1534D1AC0) is
     reported. So the client that reports `AbilityMetaModifierChange` `ADDED` is always the one
-    operating, and `added_by` is the operator. A player operates a saurian only while their
-    client holds its authority.
+    operating, and `added_by` is the operator. Only the client holding a saurian's authority
+    when the modifier is added operates it.
 - Design: world-ability's `AppliedModifier` gains `added_by: Option<Uid>`, the player whose
   `AbilityMetaModifierChange` added it. Resources gains `MixinKind::OperateEntity` (no params).
   World-gadget `operate.rs` registers its hooks:
