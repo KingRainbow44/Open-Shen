@@ -380,7 +380,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   war states);
   `video_key_text`, the key as the decimal text 7.2 reads.
 - `occupancy.rs`: `Occupancy` (official `occupied_npc_map_` and its place twin: `register`,
-  `unregister`, `is_npc_held_by_other`, `all_npcs_free_for`) and `waiting_order`, the order in which
+  `unregister`, `is_npc_occupied`, `all_npcs_free_for`), `NpcFacts` and `NpcSpot` (the NPC rows,
+  positions and conflict distance the caller supplies) and `waiting_order`, the order in which
   unstarted `Waiting` steps take a freed exclusive NPC or place (official
   `internalUnregisterResource`).
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,

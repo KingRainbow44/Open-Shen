@@ -1,20 +1,40 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_types::{MainQuestId, NpcId, QuestId};
+use open_shen_types::{MainQuestId, NpcId, QuestId, SceneId, Vec3};
+
+use crate::random::plane_distance;
 
 /// Official `occupied_npc_map_` and its place twin: which started steps hold each NPC or place.
 #[derive(Debug, Default)]
 pub struct Occupancy {
-    npcs: BTreeMap<NpcId, BTreeSet<QuestId>>,
+    npcs: BTreeMap<NpcId, BTreeMap<QuestId, MainQuestId>>,
     places: BTreeMap<u32, BTreeSet<QuestId>>,
+}
+
+/// Where a step stands an NPC, official `getNpcConfigPostion`'s `ScenePosition`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NpcSpot {
+    pub scene: SceneId,
+    pub root: u32,
+    pub pos: Vec3,
+}
+
+/// The rest of what official `getNpcOccupiedQuest` reads; player-quest loads none of it.
+pub struct NpcFacts<'a> {
+    /// `NpcExcelConfigData.isDaily`.
+    pub is_daily: &'a dyn Fn(NpcId) -> bool,
+    /// Official `getNpcConfigPostion`; empty when unknown, which leaves the NPC free.
+    pub spots: &'a dyn Fn(NpcId, QuestId) -> Vec<NpcSpot>,
+    /// `CONST_VALUE_NPC_CONFLICT_DISTANCE`, compared to the plane distance.
+    pub conflict_distance: f32,
 }
 
 impl Occupancy {
     /// Official `registerOccupiedNpc` and `registerOccupiedPlace` for one step.
-    pub fn register(&mut self, quest: QuestId, npcs: &[NpcId], places: &[u32]) {
+    pub fn register(&mut self, quest: QuestId, main: MainQuestId, npcs: &[NpcId], places: &[u32]) {
         for npc in npcs {
-            self.npcs.entry(*npc).or_default().insert(quest);
+            self.npcs.entry(*npc).or_default().insert(quest, main);
         }
 
         for place in places {
@@ -28,7 +48,7 @@ impl Occupancy {
 
         for npc in npcs {
             if let Some(holders) = self.npcs.get_mut(npc) {
-                held |= holders.remove(&quest);
+                held |= holders.remove(&quest).is_some();
             }
         }
 
@@ -41,20 +61,61 @@ impl Occupancy {
         held
     }
 
-    /// Official `isNpcOccupied(npc, quest)`: held by a step other than `quest`.
-    pub fn is_npc_held_by_other(&self, npc: NpcId, quest: QuestId) -> bool {
-        self.npcs
-            .get(&npc)
-            .is_some_and(|holders| holders.iter().any(|holder| *holder != quest))
+    /// Official `isNpcOccupied(npc, quest)`: held by another main, daily or standing near ours.
+    pub fn is_npc_occupied(
+        &self,
+        npc: NpcId,
+        quest: QuestId,
+        main: MainQuestId,
+        facts: &NpcFacts,
+    ) -> bool {
+        let Some(holders) = self.npcs.get(&npc) else {
+            return false;
+        };
+
+        let spots = (facts.spots)(npc, quest);
+        if spots.is_empty() {
+            return false;
+        }
+
+        holders
+            .iter()
+            .filter(|(_, holder_main)| **holder_main != main)
+            .any(|(holder, _)| {
+                (facts.is_daily)(npc)
+                    || any_near(
+                        &spots,
+                        &(facts.spots)(npc, *holder),
+                        facts.conflict_distance,
+                    )
+            })
     }
 
     /// Official `checkIsQuestNpcAllAvailable` over a step's exclusive and shared NPCs.
-    pub fn all_npcs_free_for(&self, quest: QuestId, npcs: &[NpcId], shared: &[NpcId]) -> bool {
+    pub fn all_npcs_free_for(
+        &self,
+        quest: QuestId,
+        main: MainQuestId,
+        npcs: &[NpcId],
+        shared: &[NpcId],
+        facts: &NpcFacts,
+    ) -> bool {
         !npcs
             .iter()
             .chain(shared)
-            .any(|npc| self.is_npc_held_by_other(*npc, quest))
+            .any(|npc| self.is_npc_occupied(*npc, quest, main, facts))
     }
+}
+
+fn any_near(spots: &[NpcSpot], held: &[NpcSpot], conflict_distance: f32) -> bool {
+    held.iter().any(|other| {
+        spots.iter().any(|spot| {
+            spot.scene.0 != 0
+                && spot.scene == other.scene
+                && spot.root == other.root
+                && plane_distance(spot.pos, other.pos) < conflict_distance
+        })
+    })
 }
 
 /// An unstarted step waiting on a freed NPC or place, as official's candidate set sees it.
@@ -107,22 +168,113 @@ mod tests {
         steps.iter().map(|step| step.quest.0).collect()
     }
 
+    fn spot(scene: u32, root: u32, x: f32) -> NpcSpot {
+        NpcSpot {
+            scene: SceneId(scene),
+            root,
+            pos: Vec3::new(x, 50.0, 0.0),
+        }
+    }
+
+    fn occupied(
+        occupancy: &Occupancy,
+        daily: bool,
+        asker: Vec<NpcSpot>,
+        held: Vec<NpcSpot>,
+    ) -> bool {
+        let spots = |_: NpcId, quest: QuestId| {
+            if quest == QuestId(2) {
+                asker.clone()
+            } else {
+                held.clone()
+            }
+        };
+        let facts = NpcFacts {
+            is_daily: &|_| daily,
+            spots: &spots,
+            conflict_distance: 10.0,
+        };
+
+        occupancy.is_npc_occupied(NpcId(100), QuestId(2), MainQuestId(20), &facts)
+    }
+
     #[test]
-    fn a_registered_npc_is_held_for_every_other_step_until_unregistered() {
+    fn a_registered_npc_is_occupied_for_another_main_until_unregistered() {
+        let mut occupancy = Occupancy::default();
+        let near = || vec![spot(3, 1, 0.0)];
+
+        occupancy.register(QuestId(1), MainQuestId(10), &[NpcId(100)], &[7]);
+
+        assert!(occupied(&occupancy, false, near(), near()));
+        assert!(occupancy.unregister(QuestId(1), &[NpcId(100)], &[7]));
+        assert!(!occupied(&occupancy, false, near(), near()));
+        assert!(!occupancy.unregister(QuestId(1), &[NpcId(100)], &[7]));
+    }
+
+    #[test]
+    fn a_step_of_the_same_main_never_occupies_the_npc() {
+        let mut occupancy = Occupancy::default();
+        let near = || vec![spot(3, 1, 0.0)];
+
+        occupancy.register(QuestId(1), MainQuestId(20), &[NpcId(100)], &[]);
+
+        assert!(!occupied(&occupancy, true, near(), near()));
+    }
+
+    #[test]
+    fn a_daily_npc_is_occupied_anywhere_once_the_asker_has_a_spot() {
         let mut occupancy = Occupancy::default();
 
-        occupancy.register(QuestId(1), &[NpcId(100)], &[7]);
+        occupancy.register(QuestId(1), MainQuestId(10), &[NpcId(100)], &[]);
 
-        assert!(occupancy.is_npc_held_by_other(NpcId(100), QuestId(2)));
-        assert!(!occupancy.is_npc_held_by_other(NpcId(100), QuestId(1)));
-        assert!(!occupancy.is_npc_held_by_other(NpcId(101), QuestId(2)));
-        assert!(!occupancy.all_npcs_free_for(QuestId(2), &[], &[NpcId(100)]));
-        assert!(occupancy.all_npcs_free_for(QuestId(1), &[NpcId(100)], &[]));
+        assert!(occupied(&occupancy, true, vec![spot(3, 1, 0.0)], vec![]));
+        assert!(!occupied(&occupancy, true, vec![], vec![spot(3, 1, 0.0)]));
+    }
 
-        assert!(occupancy.unregister(QuestId(1), &[NpcId(100)], &[7]));
+    #[test]
+    fn another_npc_is_occupied_only_in_the_same_scene_and_root_under_the_distance() {
+        let mut occupancy = Occupancy::default();
+        let asker = || vec![spot(0, 1, 0.0), spot(3, 1, 0.0)];
 
-        assert!(!occupancy.is_npc_held_by_other(NpcId(100), QuestId(2)));
-        assert!(!occupancy.unregister(QuestId(1), &[NpcId(100)], &[7]));
+        occupancy.register(QuestId(1), MainQuestId(10), &[NpcId(100)], &[]);
+
+        assert!(occupied(
+            &occupancy,
+            false,
+            asker(),
+            vec![spot(5, 1, 0.0), spot(3, 1, 9.9)]
+        ));
+        assert!(!occupied(
+            &occupancy,
+            false,
+            asker(),
+            vec![spot(3, 1, 10.0)]
+        ));
+        assert!(!occupied(&occupancy, false, asker(), vec![spot(3, 2, 0.0)]));
+        assert!(!occupied(&occupancy, false, asker(), vec![spot(4, 1, 0.0)]));
+        assert!(!occupied(&occupancy, false, asker(), vec![spot(0, 1, 0.0)]));
+        assert!(!occupied(&occupancy, false, asker(), vec![]));
+    }
+
+    #[test]
+    fn all_npcs_free_checks_the_exclusive_and_the_shared_list() {
+        let mut occupancy = Occupancy::default();
+        let near = |_: NpcId, _: QuestId| vec![spot(3, 1, 0.0)];
+        let facts = NpcFacts {
+            is_daily: &|_| false,
+            spots: &near,
+            conflict_distance: 10.0,
+        };
+
+        occupancy.register(QuestId(1), MainQuestId(10), &[NpcId(100)], &[]);
+
+        let free = |npcs: &[NpcId], shared: &[NpcId]| {
+            occupancy.all_npcs_free_for(QuestId(2), MainQuestId(20), npcs, shared, &facts)
+        };
+
+        assert!(!free(&[NpcId(101), NpcId(100)], &[]));
+        assert!(!free(&[], &[NpcId(100)]));
+        assert!(free(&[NpcId(101)], &[NpcId(102)]));
     }
 
     #[test]
