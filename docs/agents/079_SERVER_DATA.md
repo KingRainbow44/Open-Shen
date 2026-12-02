@@ -771,6 +771,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,242 entries in 1,852 groups
   (1,801 in scene 3): 1,038 give a chest whose script has no drop its tag, and 1,204 name a chest
   its group script lacks.
+- [12-02-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,246 entries in 1,854 groups
+  (1,805 in scene 3): 1,039 give a chest whose script has no drop its tag, and 1,207 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -3965,6 +3968,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and artifact domain 5025 their base scores (387 dungeons).
 - [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 168
   and talent domain 4691 their base scores (389 dungeons).
+- [12-02-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives Abyss chamber 3666,
+  talent domain 4457 and artifact domain 4705 their base scores (392 dungeons).
 
 ### Encounter point amounts
 
