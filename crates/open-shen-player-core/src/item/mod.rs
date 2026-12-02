@@ -46,9 +46,10 @@ pub use exchange::on_mcoin_exchange_hcoin;
 pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
-    AsterCurrencyCheck, GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, VintageCoinCheck,
-    add_mcoin, check_drop_loose, check_grant, check_loose, grant, grant_equipment, grant_or_mail,
-    grant_or_send_mail, grant_with_stack_limit, loose_exceeded, room_for,
+    AsterCurrencyCheck, GrantOrMail, GrantReport, ObtainedItem, RoguelikeCoinGrant, SlabTokenCheck,
+    VintageCoinCheck, add_mcoin, check_drop_loose, check_grant, check_loose, grant,
+    grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit, loose_exceeded,
+    room_for,
 };
 pub use guarantee::{GuaranteeCount, MainPropGuarantees};
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
