@@ -499,8 +499,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
 - `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
-  `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
-  `checkDb*Config`, rows ended at load dropped (062).
+  `OpActivityRow`, `BonusActivityRow`, and the sign-in, op activity and bonus activity schedule
+  overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load
+  dropped (062).
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
@@ -712,6 +713,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the
   row of `Server/OpActivitySchedule.json`, whose `activityId` is an `opActivityId`.
+- `server/bonus_activity_schedule.rs`: `BonusActivityScheduleRow`, a row of the optional
+  `Server/BonusActivitySchedule.json` (`bonusActivityId`, `beginTime`, `endTime` in UTC).
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

@@ -10,6 +10,7 @@ use crate::excel::{UnknownField, item_counts, warn_unknown};
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
 use crate::server::activity_schedule::ActivityScheduleRow;
+use crate::server::bonus_activity_schedule::BonusActivityScheduleRow;
 use crate::server::sign_in_schedule::SignInScheduleRow;
 use crate::table::{MultiTable, Row, Table};
 
@@ -18,8 +19,17 @@ const SIGN_IN_DAY_EXCEL: &str = "ExcelBinOutput/SignInDayExcelConfigData.json";
 const OP_ACTIVITY_EXCEL: &str = "ExcelBinOutput/OpActivityExcelConfigData.json";
 const SIGN_IN_SCHEDULE_OVERLAY: &str = "Server/SignInSchedule.json";
 const OP_ACTIVITY_SCHEDULE_OVERLAY: &str = "Server/OpActivitySchedule.json";
+const BONUS_ACTIVITY_EXCEL: &str = "ExcelBinOutput/BonusActivityExcelConfigData.json";
+const BONUS_ACTIVITY_SCHEDULE_OVERLAY: &str = "Server/BonusActivitySchedule.json";
 
 const SIGN_IN_COND_UNKNOWN: &[UnknownField<SignInCondRow>] = &[("condList.type", |row| {
+    row.cond_list
+        .iter()
+        .filter(|cond| cond.kind.known().is_none())
+        .count()
+})];
+
+const BONUS_ACTIVITY_UNKNOWN: &[UnknownField<BonusActivityRow>] = &[("condList.type", |row| {
     row.cond_list
         .iter()
         .filter(|cond| cond.kind.known().is_none())
@@ -105,6 +115,23 @@ impl Row for OpActivityRow {
     }
 }
 
+/// `BonusActivityExcelConfigData`, a bonus activity and the sign-in conds that open it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BonusActivityRow {
+    pub id: u32,
+    #[serde(deserialize_with = "drop_padding")]
+    pub cond_list: Vec<SignInCond>,
+}
+
+impl Row for BonusActivityRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct OpActivityTables {
     /// Empty when the pack has no `Server/SignInSchedule.json`.
@@ -115,6 +142,9 @@ pub struct OpActivityTables {
     /// By `ConfigId`, each config's days in file order.
     pub sign_in_days: MultiTable<SignInDayRow>,
     pub op_activities: Table<OpActivityRow>,
+    /// Empty without `Server/BonusActivitySchedule.json`; official 3.4 has no such windows.
+    pub bonus_activity_schedules: Table<BonusActivityScheduleRow>,
+    pub bonus_activities: Table<BonusActivityRow>,
 }
 
 impl OpActivityTables {
@@ -127,6 +157,12 @@ impl OpActivityTables {
             SIGN_IN_COND_UNKNOWN,
         );
         let op_activities = super::activity::table(pack, OP_ACTIVITY_EXCEL, errors);
+        let bonus_activities = super::activity::table(pack, BONUS_ACTIVITY_EXCEL, errors);
+        warn_unknown(
+            BONUS_ACTIVITY_EXCEL,
+            bonus_activities.iter().as_slice(),
+            BONUS_ACTIVITY_UNKNOWN,
+        );
         let sign_in_days = read_rows(pack, SIGN_IN_DAY_EXCEL, Presence::Optional)
             .map(|rows| MultiTable::from_rows(SIGN_IN_DAY_EXCEL, rows))
             .unwrap_or_else(|error| {
@@ -155,6 +191,20 @@ impl OpActivityTables {
                     errors.push(error);
                     Table::default()
                 });
+        let bonus_activity_schedules =
+            read_rows(pack, BONUS_ACTIVITY_SCHEDULE_OVERLAY, Presence::Optional)
+                .and_then(|rows| {
+                    check_bonus_activity_schedules(
+                        BONUS_ACTIVITY_SCHEDULE_OVERLAY,
+                        rows,
+                        &bonus_activities,
+                        now,
+                    )
+                })
+                .unwrap_or_else(|error| {
+                    errors.push(error);
+                    Table::default()
+                });
 
         Self {
             sign_in_schedules,
@@ -162,16 +212,20 @@ impl OpActivityTables {
             sign_in_conds,
             sign_in_days,
             op_activities,
+            bonus_activity_schedules,
+            bonus_activities,
         }
     }
 
-    pub(crate) fn row_counts(&self) -> [usize; 5] {
+    pub(crate) fn row_counts(&self) -> [usize; 7] {
         [
             self.sign_in_schedules.len(),
             self.op_activity_schedules.len(),
             self.sign_in_conds.len(),
             self.sign_in_days.len(),
             self.op_activities.len(),
+            self.bonus_activity_schedules.len(),
+            self.bonus_activities.len(),
         ]
     }
 }
@@ -232,6 +286,28 @@ fn check_op_activity_schedules(
     Ok(drop_ended(path, &all, |row| row.end_time, now))
 }
 
+/// Checked as the op activity schedules; one row per bonus activity leaves nothing to overlap.
+fn check_bonus_activity_schedules(
+    path: &str,
+    rows: Vec<BonusActivityScheduleRow>,
+    bonus_activities: &Table<BonusActivityRow>,
+    now: UnixMillis,
+) -> Result<Table<BonusActivityScheduleRow>, PackError> {
+    for (row, schedule) in rows.iter().enumerate() {
+        check_window(path, row, schedule.begin_time, schedule.end_time)?;
+        let id = schedule.bonus_activity_id;
+        if now < schedule.end_time && !bonus_activities.contains(id) {
+            let message = format!("bonus activity {id} has no excel row");
+            let path = path.to_owned();
+            return Err(PackError::Invalid { path, row, message });
+        }
+    }
+
+    let all = Table::from_rows(path, rows)?;
+
+    Ok(drop_ended(path, &all, |row| row.end_time, now))
+}
+
 fn drop_ended<R: Row + Clone>(
     path: &str,
     all: &Table<R>,
@@ -273,6 +349,7 @@ mod tests {
 
     const SIGN_IN: &str = "Server/SignInSchedule.json";
     const OP: &str = "Server/OpActivitySchedule.json";
+    const BONUS: &str = "Server/BonusActivitySchedule.json";
     const BEFORE_ALL: UnixMillis = UnixMillis(0);
     const LOAD_AT: UnixMillis = UnixMillis(250);
 
@@ -473,6 +550,92 @@ mod tests {
             matches!(empty, PackError::Invalid { row: 3, .. }),
             "{empty}"
         );
+    }
+
+    fn bonus(bonus_activity_id: u32, begin: u64, end: u64) -> BonusActivityScheduleRow {
+        BonusActivityScheduleRow {
+            bonus_activity_id,
+            begin_time: UnixMillis(begin),
+            end_time: UnixMillis(end),
+        }
+    }
+
+    fn bonus_activities() -> Table<BonusActivityRow> {
+        let row = |id| BonusActivityRow {
+            id,
+            ..BonusActivityRow::default()
+        };
+        Table::from_rows("bonus", vec![row(50_001), row(50_002)]).unwrap()
+    }
+
+    #[test]
+    fn bonus_activity_schedules_load_keyed_by_bonus_activity_and_may_be_empty() {
+        let rows = vec![bonus(50_002, 100, 200), bonus(50_001, 100, 200)];
+        let bonuses = bonus_activities();
+
+        let table = check_bonus_activity_schedules(BONUS, rows, &bonuses, BEFORE_ALL).unwrap();
+        let empty = check_bonus_activity_schedules(BONUS, Vec::new(), &bonuses, BEFORE_ALL);
+
+        let ids: Vec<u32> = table.iter().map(|row| row.bonus_activity_id).collect();
+        assert_eq!(ids, [50_001, 50_002]);
+        assert!(empty.unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_bonus_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load() {
+        let twice = vec![bonus(50_001, 100, 200), bonus(50_001, 300, 400)];
+        let empty = vec![bonus(50_001, 100, 200), bonus(50_002, 200, 200)];
+        let bonuses = bonus_activities();
+
+        let twice = check_bonus_activity_schedules(BONUS, twice, &bonuses, BEFORE_ALL);
+        let empty = check_bonus_activity_schedules(BONUS, empty, &bonuses, BEFORE_ALL);
+
+        let (twice, empty) = (twice.unwrap_err(), empty.unwrap_err());
+        assert!(matches!(twice, PackError::DuplicateKey { .. }), "{twice}");
+        assert!(
+            matches!(empty, PackError::Invalid { row: 1, .. }),
+            "{empty}"
+        );
+    }
+
+    #[test]
+    fn a_bonus_activity_schedule_naming_an_unknown_bonus_activity_fails_the_load_unless_ended() {
+        let rows = vec![
+            bonus(50_004, 100, LOAD_AT.0),
+            bonus(50_001, 100, 400),
+            bonus(50_005, 100, 400),
+        ];
+        let bonuses = bonus_activities();
+
+        let ended = check_bonus_activity_schedules(BONUS, rows[..2].to_vec(), &bonuses, LOAD_AT);
+        let error = check_bonus_activity_schedules(BONUS, rows, &bonuses, LOAD_AT).unwrap_err();
+
+        let ids: Vec<u32> = ended
+            .unwrap()
+            .iter()
+            .map(|row| row.bonus_activity_id)
+            .collect();
+        assert_eq!(ids, [50_001]);
+        assert!(
+            matches!(error, PackError::Invalid { row: 2, .. }),
+            "{error}"
+        );
+        assert!(error.to_string().contains("50005"), "{error}");
+    }
+
+    #[test]
+    fn a_bonus_activity_row_reads_its_conds_without_padding() {
+        let json = r#"{"bonusActivityId": 1, "condList": [{"paramList": [10, 0],
+            "type": "SIGN_IN_COND_PLAYER_LEVEL"}, {"paramList": [0, 0]}], "id": 50001,
+            "progress": 1, "watcherId": 50001}"#;
+
+        let row: BonusActivityRow = serde_json::from_str(json).unwrap();
+
+        let level = SignInCond {
+            kind: TypeName::Known(SignInCondType::PlayerLevel),
+            param_list: vec![10, 0],
+        };
+        assert_eq!((row.id, row.cond_list), (50_001, vec![level]));
     }
 
     #[test]

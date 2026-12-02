@@ -82,3 +82,29 @@ fn the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level() {
     assert_eq!(unknown.count(), 0);
     assert_eq!(short.count(), 6);
 }
+
+#[test]
+fn the_7_2_bonus_activity_rows_load_and_gate_only_on_player_level_10() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let bonuses = &data.activity().op.bonus_activities;
+    let levels: Vec<(u32, Vec<u32>)> = bonuses
+        .iter()
+        .map(|row| {
+            let params = row.cond_list.iter().map(|cond| cond.param_list[0]);
+            (row.id, params.collect())
+        })
+        .collect();
+
+    assert_eq!(
+        levels,
+        [(50_001, vec![10]), (50_002, vec![10]), (50_003, vec![10])]
+    );
+    assert!(
+        bonuses
+            .iter()
+            .flat_map(|row| &row.cond_list)
+            .all(|cond| cond.kind.known().is_some())
+    );
+}

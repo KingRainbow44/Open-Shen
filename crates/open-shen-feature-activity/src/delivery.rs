@@ -395,6 +395,7 @@ mod tests {
 
         harness.world.insert_resource(ActivityRules {
             retired_page_stand_in: false,
+            ..ActivityRules::default()
         });
         assert!(start_steps(&harness.world, player, every).is_empty());
 

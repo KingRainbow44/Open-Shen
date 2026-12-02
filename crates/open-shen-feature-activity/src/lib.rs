@@ -6,6 +6,7 @@ pub mod assist;
 pub mod aster;
 pub mod bartender;
 mod blessing;
+mod bonus;
 pub mod bounce_conjuring;
 pub mod buoyant_combat;
 pub mod calendar;
@@ -135,6 +136,8 @@ use crate::index::ActivityIndex;
 pub struct ActivityRules {
     /// 7.2 compatibility, looser than official: the server reports plots behind retired pages.
     pub retired_page_stand_in: bool,
+    /// Stricter than official: a bonus activity opens only in its `BonusActivitySchedule` window.
+    pub bonus_activity_windows: bool,
 }
 
 /// On: the 7.2 client cannot open those pages, so their quests stall without the stand-in.
@@ -142,6 +145,7 @@ impl Default for ActivityRules {
     fn default() -> Self {
         Self {
             retired_page_stand_in: true,
+            bonus_activity_windows: false,
         }
     }
 }

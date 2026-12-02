@@ -13,14 +13,14 @@ use open_shen_proto::game::{
 };
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    OpActivityTables, SignInCondType, SignInDayRow, SignInScheduleRow, TypeName,
+    OpActivityTables, SignInCond, SignInCondType, SignInDayRow, SignInScheduleRow, TypeName,
 };
 use open_shen_types::{ItemLimitType, Retcode, UnixMillis};
 
 use crate::info::secs;
 use crate::op::{is_open, same_day};
 use crate::proto::{SignInRecordBin, SignInsCompBin};
-use crate::send_to;
+use crate::{bonus, send_to};
 
 /// Official `OpActivityTagBriefInfo.op_activity_type` of a sign-in; 2 is a bonus activity.
 const SIGN_IN_TAG: u32 = 1;
@@ -47,30 +47,34 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_request(on_sign_in_info);
     r.on_request(on_get_sign_in_reward);
-    r.login_notify(RANK_SIGN_IN, notify_sign_in_tags);
+    r.login_notify(RANK_SIGN_IN, notify_tags);
 }
 
 /// Official `onLogin`; the burst sends the tags.
 fn on_login(world: &mut World, player: Entity) {
     refresh(world, player);
+    bonus::refresh(world, player);
 }
 
-/// Official `onDailyRefresh`, and `onPlayerLevelupEvent`'s sign-in half.
+/// Official `onDailyRefresh`, and `onPlayerLevelupEvent`'s sign-in and bonus half.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let player = event.player;
     let changed = match event.kind {
-        PlayerEventKind::DailyRefresh { .. } => refresh(world, event.player),
-        PlayerEventKind::LevelUp { .. } => update(world, event.player, sign_in_all),
+        PlayerEventKind::DailyRefresh { .. } => refresh(world, player),
+        PlayerEventKind::LevelUp { .. } => {
+            update(world, player, sign_in_all) | bonus::refresh(world, player)
+        }
         _ => return,
     };
     if changed {
-        notify_sign_in_tags(world, event.player);
+        notify_tags(world, player);
     }
 }
 
 /// Official `checkRefreshScheduleAndTryNotify`, run by the 60 s timer and before a claim.
 pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
-    if refresh(world, player) {
-        notify_sign_in_tags(world, player);
+    if refresh(world, player) | bonus::refresh(world, player) {
+        notify_tags(world, player);
     }
 }
 
@@ -163,13 +167,15 @@ fn auto_sign_in(
 }
 
 /// Official `notifyAllOpActivityTagBriefInfo`, sent even when nothing is open.
-fn notify_sign_in_tags(world: &mut World, player: Entity) {
+pub(crate) fn notify_tags(world: &mut World, player: Entity) {
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
     let data = world.resource::<GameData>().0.clone();
     let sign_ins = world.get::<SignIns>(player).cloned().unwrap_or_default();
 
+    let mut tags = sign_in_tags(&data.activity().op, &sign_ins, level);
+    tags.extend(bonus::bonus_tags(world, player));
     let notify = OpActivityStateNotify {
-        opened_op_activity_info_list: sign_in_tags(&data.activity().op, &sign_ins, level),
+        opened_op_activity_info_list: tags,
         ..OpActivityStateNotify::default()
     };
     send_to(world, player, notify);
@@ -242,7 +248,7 @@ fn claim(world: &mut World, player: Entity, schedule_id: u32, day: u32) -> Resul
     world.entity_mut(player).insert(sign_ins);
     item::grant(world, player, &day_row.reward_item_list, reason);
     if all_claimed {
-        notify_sign_in_tags(world, player);
+        notify_tags(world, player);
     }
 
     Ok(())
@@ -379,8 +385,12 @@ fn conds_hold(tables: &OpActivityTables, config_id: u32, level: u32) -> bool {
     let Some(row) = tables.sign_in_conds.get(config_id) else {
         return false;
     };
+    conds_met(&row.cond_list, level)
+}
 
-    row.cond_list.iter().all(|cond| {
+/// Official `isOpenCondSatisfied` over a cond list, sign-in's and a bonus activity's alike.
+pub(crate) fn conds_met(conds: &[SignInCond], level: u32) -> bool {
+    conds.iter().all(|cond| {
         let Some(&param) = cond.param_list.first() else {
             return false;
         };

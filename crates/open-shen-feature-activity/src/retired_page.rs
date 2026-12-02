@@ -97,6 +97,7 @@ mod tests {
         let mut harness = open_delivery();
         harness.world.insert_resource(ActivityRules {
             retired_page_stand_in: false,
+            ..ActivityRules::default()
         });
         let page = |talk: u32| retired_page(&harness.world, harness.player, TalkId(talk));
 

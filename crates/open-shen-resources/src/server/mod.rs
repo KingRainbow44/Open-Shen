@@ -3,6 +3,7 @@ pub(crate) mod activity_cond_server;
 pub(crate) mod activity_exec;
 pub(crate) mod activity_item_limit;
 pub(crate) mod activity_schedule;
+pub(crate) mod bonus_activity_schedule;
 pub(crate) mod chest_drop;
 pub(crate) mod chest_drop_fix;
 pub(crate) mod coop_point_end;

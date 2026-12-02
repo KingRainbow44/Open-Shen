@@ -718,6 +718,9 @@ overrides them (Open questions).
 // Server/OpActivitySchedule.json, key scheduleId; activityId is the opActivityId
 { "scheduleId": 201001, "activityId": 201,
   "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
+// Server/BonusActivitySchedule.json, key bonusActivityId, a BonusActivityExcelConfigData id
+{ "bonusActivityId": 50001,
+  "beginTime": "2026-01-01T00:00:00Z", "endTime": "2026-02-01T00:00:00Z" }
 ```
 
 ```rust
@@ -728,7 +731,13 @@ pub struct OpActivityTables {
     pub sign_in_conds: Table<SignInCondRow>,      // SignInCondExcelConfigData
     pub sign_in_days: MultiTable<SignInDayRow>,   // SignInDayExcelConfigData by ConfigId
     pub op_activities: Table<OpActivityRow>,      // OpActivityExcelConfigData, bonusValue
+    pub bonus_activity_schedules: Table<BonusActivityScheduleRow>, // read behind the switch
+    pub bonus_activities: Table<BonusActivityRow>, // BonusActivityExcelConfigData, condList
 }
+// feature-activity bonus.rs: official BONUS_ACTIVITY_STATE_UNFINISHED, runtime only
+#[derive(Component)] pub(crate) struct OpenBonuses(BTreeSet<u32>);
+pub(crate) fn refresh(world: &mut World, player: Entity) -> bool;
+pub(crate) fn bonus_tags(world: &World, player: Entity) -> Vec<OpActivityTagBriefInfo>;
 // feature-activity sign_in.rs: official SignInRecord, by schedule id
 pub(crate) struct SignInRecord { sign_in_count: u32, last_sign_in: UnixMillis, reward_days: Vec<u32> }
 #[derive(Component)] pub(crate) struct SignIns(BTreeMap<u32, SignInRecord>);
@@ -768,8 +777,20 @@ Rules (official 3.4, agent reading):
   last sign-in is now. A new record (last sign-in 0) signs at once.
 - `OpActivityStateNotify` (20380) in the login burst at rank 2700, sent even when empty: one tag
   `{config_id, op_activity_type: 1, has_reward}` per record whose schedule row exists and whose
-  conds hold, `has_reward` while fewer days are claimed than signed. Bonus activity tags (type 2)
-  and `finished_bonus_activity_id_list` stay empty.
+  conds hold, `has_reward` while fewer days are claimed than signed, then one bonus activity tag
+  `{config_id: id, op_activity_type: 2, has_reward: false}` per open bonus activity.
+  `finished_bonus_activity_id_list` stays empty.
+- Bonus activities (official `checkAndAddNewBonusActivity`, `checkAndOpenBonusActivity` and
+  `checkRevertBonusActivity`): a `BonusActivityExcelConfigData` row whose conds hold (the sign-in
+  cond rules above) is open, official `BONUS_ACTIVITY_STATE_UNFINISHED`, and closes again when
+  they stop holding. Official keeps a saved record per row; with no progress built the open set
+  is runtime only, recomputed at login (no notify; the burst sends the tags), a level up and on
+  the 60 s timer, which resend the tags on a change. Official 3.4 gives bonus activities no
+  window; `[game.activity] bonus_activity_windows`, off by default as stricter than official,
+  also requires an open `Server/BonusActivitySchedule.json` row (018), checked at load as the op
+  activity schedules less the overlap check (an unknown id fails only while its row has not
+  ended). Not built: the watchers that finish one (`triggerConfig`, `watcherId`), so no tag has
+  a reward, its claim (`GetBonusActivityRewardReq` has no 7.2 type) and the finished list.
 - `SignInInfoReq` (official `getCurOrNextSignInInfo`, records as they stand): with any record,
   each whose conds hold (official `scheduleRecordToClient`: the record's count, last sign-in in
   seconds and claimed days, the window, the days, `is_cond_satisfied`); with none, every schedule
@@ -832,7 +853,7 @@ Rules (official 3.4, agent reading):
   `OP_ACTIVITY_NOT_OPEN`.
 - `GetOpActivityInfoReq` (base command 1927, no 7.2 cmd id) answers the data notify's list
   without a refresh first, as official `getCurOpActivityInfo`.
-- Not built: bonus activities, login reward mails,
+- Not built: bonus activity progress and claims, login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
 - Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
@@ -7489,9 +7510,11 @@ most need an operator calendar entry, set through admin:
     and checks, `SignInInfoRsp` and `OpActivityDataNotify` from them (FEA-364).
   - [x] Sign-in records, auto sign-in and claims; op activity bonus counts and the double drops
     of 050's statues and 069's blossom chests; the 60 s refresh timer (Operation activities).
-  - [ ] Bonus activities (Operation activities, Not built). Blocked: `BonusActivityInfoReq` and
-    `GetBonusActivityRewardReq` have no 7.2 command id (client recovery, FEA-242), and their
-    schedules are server data (079 "Sign-in, bonus and op activity schedules").
+  - [x] Bonus activity open state and tags, and the optional `Server/BonusActivitySchedule`
+    windows behind `[game.activity] bonus_activity_windows` (Operation activities, FEA-243).
+  - [ ] Bonus activity progress and claims (Operation activities, Not built). Blocked:
+    `BonusActivityInfoReq` and `GetBonusActivityRewardReq` have no 7.2 command id (client
+    recovery, FEA-242); the watchers that finish one have no owner yet.
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -9293,3 +9316,11 @@ most need an operator calendar entry, set through admin:
 - [12-02-2026] FEA-380 on `feat/feature-match-mp-play-open`: `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`
   are read (resources) and run on every activity as official `execAction`, asking the seam with
   `ToggleMpPlay` (`mp_play.rs`), as the cond exec section now says. Tests seen failing first.
+- [12-02-2026] On `feat/resources-fish-drop-bonus-schedule` (FEA-243, FEA-364): bonus activities
+  open as official 3.4: each `BonusActivityExcelConfigData` row whose conds hold, its tag (type 2)
+  in `OpActivityStateNotify` ("Operation activities", `bonus.rs`). The optional
+  `Server/BonusActivitySchedule.json` loads with official's schedule checks; official 3.4 gives
+  bonus activities no window, so its rows gate them only behind `[game.activity]
+  bonus_activity_windows`, off by default (stricter than official). Progress, claims and the
+  finished list are not built. Tests seen failing on `todo!()` first; in-game check under
+  FEA-243, not run.

@@ -2148,6 +2148,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   game reads them, with no operator override. Both ship empty: still missing are every official
   window, past schedules (which cannot be recorded), the bonus activity windows and the login
   reward entries.
+- [12-02-2026] Bonus activity windows: the optional `Server/BonusActivitySchedule.json`,
+  `{"bonusActivityId", "beginTime", "endTime"}` keyed by `bonusActivityId` (a
+  `BonusActivityExcelConfigData` id), RFC 3339 UTC, checked as `Server/OpActivitySchedule.json`
+  less the overlap check (018, 062 "Operation activities"). A row's window bounds the span its
+  activity is listed in, taken as given. Official 3.4 gives bonus activities no window (each row
+  opens once its conds hold), so the game reads the rows only behind `[game.activity]
+  bonus_activity_windows`, off by default. Still missing: every official sign-in and op activity
+  window, past schedules and the login reward entries.
 
 ### Gacha banners and pools
 
