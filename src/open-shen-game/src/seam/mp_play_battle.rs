@@ -486,13 +486,13 @@ pub(super) fn take_reward(
         owner_items: ItemLimit::MpPlay(reason.item_limit),
     };
     let items = super::interact::reward_items(world, player, &roll)?;
-    if let Some(Ok(token)) = token {
-        pay(world, token);
-    }
     let taken = with_record(world, owner, play_id, |record| record.take_reward(uid));
     if taken != Some(true) {
         warn!("mp play {play_id}: {uid} took a reward it was not owed");
         return Err(Retcode::FAIL);
+    }
+    if let Some(Ok(token)) = token {
+        pay(world, token);
     }
     // Official adds the whole roll to the bag when it fits and drops all of it otherwise.
     if check_grant(world, player, &items, reason).is_ok() {
