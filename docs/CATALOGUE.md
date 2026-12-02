@@ -2744,6 +2744,15 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   - [x] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
     2343; it is answered once by `PathfindingLeaveSceneRsp` on 2359 with retcode 0 and not repeated
     every 3 s.
+- [x] **WLD-412** `ToTheMoonAddObstacleReq` (6159) is answered on `ToTheMoonAddObstacleRsp` (6133)
+  with its `query_id`, retcode 0 and an empty `DynamicNodes`, as official's success reply with no
+  voxel nav data to add the obstacle to.
+  - partial: answered / the obstacle is not kept, as no flyer nav data is loaded (WLD-105)
+  - unit-tested: game `an_added_obstacle_echoes_its_query_with_no_dynamic_nodes`
+  - see also: WLD-105, PRO-31
+  - [ ] **In-game:** play until the gate trace shows `ToTheMoonAddObstacleReq` on 6159; each one
+    is answered once by `ToTheMoonAddObstacleRsp` on 6133 with the same `query_id` and retcode 0,
+    and flying monsters nearby keep chasing the avatar.
 
 ## 3. World: groups and scripts
 Crates: world-group (all but `challenge/`), lua, script, script-world-gadget. Plans: 019, 046, 053. Milestones: M2, M3, M5, M6, M7, M8.
@@ -11713,6 +11722,11 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - unit-tested: game `the_stock_build_answers_the_brief_as_not_activated`, `a_plugin_answering_the_brief_wins_over_the_fallback`
   - see also: FUT-13, PRO-21
   - [ ] **In-game:** on the stock build (no `feature-reunion`), log in and open the Paimon menu; the gate trace shows `ReunionBriefInfoReq` (4610) answered by `ReunionBriefInfoRsp` on 20945 with `retcode` 0 and `is_activate` false, and no Stellar Reunion icon shows.
+- [x] **FEA-373** Web event red dot: `SetH5ActivityRedDotTimestampReq` (4759) stores the client's timestamp unchecked, as official, in the `feature-activity/h5-activities` save part, kept across relogs. No reply goes out: neither schema gives `SetH5ActivityRedDotTimestampRsp` a command id, and `GetAllH5ActivityInfoReq`, whose reply carries the stored timestamp back, has none either.
+  - unit-tested: feature-activity `a_set_red_dot_timestamp_is_kept_across_a_relog`, `a_later_red_dot_timestamp_replaces_the_kept_one_even_when_older`, `h5_activities_part_matches_the_golden_bytes`
+  - partial: the stored timestamp / its replies (`SetH5ActivityRedDotTimestampRsp`, `GetAllH5ActivityInfoRsp`) and the web event list itself (official `PlayerH5ActivityComp`'s schedules, `H5ActivityIdsNotify`)
+  - [ ] **In-game:** open the events menu and its web event tab so the client sends `SetH5ActivityRedDotTimestampReq` (4759), relog and open it again; the server log shows each 4759 handled, not unhandled, and the client shows no error. The red dot after the relog proves nothing yet, as no reply sends the stored timestamp back.
+    - blocked: client recovery (the 7.2 ids of `SetH5ActivityRedDotTimestampRsp` and `GetAllH5ActivityInfoReq`)
 - [x] **FEA-364** Sign-in and op activity schedules come from the pack (`Server/SignInSchedule`, `Server/OpActivitySchedule`, pack format 2.18), checked at load as official. Each player keeps a sign-in record per open schedule (`feature-activity/sign-ins`): signed in once a reset day at login, the daily refresh, a level up or the 60 s timer while the next day has a row and the conds hold; `GetSignInRewardReq` (7846) claims a signed day's rewards (`SIGN_IN_RECORD_NOT_FOUND` 1506 without a record, `NOT_FOUND_CONFIG` without the day's row, `FAIL` unsigned, `SIGN_IN_REWARDED` 1510 claimed) and answers the record. `SignInInfoRsp` lists the records whose conds hold with their signed and claimed days (with no record, the next schedules), and `OpActivityDataNotify` (1348, login burst rank 4900) lists an op activity record per open schedule with the bonus count left today (`feature-activity/op-activities`), re-sent at the daily refresh, a level up and a window edge.
   - unit-tested: resources `a_sign_in_schedule_row_reads_its_window_as_utc_instants`, `a_sign_in_schedule_row_refuses_a_zone_less_time_or_an_unknown_field`, `sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `a_sign_in_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `a_sign_in_schedule_naming_a_config_without_conds_fails_the_load`, `op_activity_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `an_op_activity_schedule_naming_an_unknown_activity_fails_the_load`, `two_overlapping_schedules_of_one_op_activity_fail_the_load`, `a_sign_in_schedule_ended_by_the_load_is_dropped_before_its_config_is_checked`, `an_ended_sign_in_schedule_still_fails_on_a_bad_window_or_a_repeated_id`, `an_op_activity_schedule_ended_by_the_load_skips_the_activity_and_overlap_checks`, `sign_in_rows_read_their_conds_and_day_rewards_without_padding`, `an_op_activity_row_reads_its_bonus_value_and_bonuses`; feature-activity `an_open_schedule_gains_a_record_and_a_closed_one_loses_its_own`, `a_record_signs_in_once_per_reset_day`, `a_clock_moved_back_a_day_signs_nothing_new`, `no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet`, `a_claim_of_an_unsigned_or_already_claimed_day_is_refused`, `a_claim_without_a_record_or_a_day_row_is_refused`, `an_open_sign_in_lists_its_window_record_and_each_day_reward_in_day_order`, `with_records_only_those_whose_conds_hold_are_listed`, `with_no_record_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`, `a_level_cond_without_params_is_unmet`, `logging_in_signs_day_one_and_claiming_it_adds_its_reward`, `the_daily_refresh_signs_the_next_day_and_resends_the_tags`, `a_level_up_meeting_the_cond_signs_in_and_resends_the_tags`, `sign_ins_survive_a_relog`, `sign_ins_part_matches_the_golden_bytes`, `an_open_schedule_of_a_known_activity_gains_a_record_and_a_new_day_resets_its_count`, `an_open_op_activity_lists_its_window_and_the_bonus_count_left`, `an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing`, `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`, `op_activity_records_survive_a_relog`, `op_activities_part_matches_the_golden_bytes`, `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`
   - partial: the tables, their checks, sign-in records, auto sign-in, claims, op activity bonus counts and the mid-session re-sends / the quest, parent quest, avatar level and avatar count sign-in conds (no 7.2 row uses one) and their events, operator overrides (062 Open questions), the table rows; the unmapped 7.2 `OpActivityInfo` list at 4 (PRO-128)
@@ -13016,6 +13030,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     the cutscene's end, the trial is gone, the team is back, the group unloads and the next
     `ActivityInfoNotify` shows the best time and difficulty 2 unlocked once difficulty 1 is won.
     - blocked: client recovery (`IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` have no 7.2 command id)
+- [ ] **FEA-374** Brick breaker (3.x limited event): `SingleStartBrickBreakerReq` (5980) checks the chosen avatars and skills and starts the world or dungeon level, as official `BrickBreakerActivity`.
+  - blocked: client recovery (`SingleStartBrickBreakerRsp` has no 7.2 command id; the 7.2 request maps only `is_dungeon`, not `chosen_skill_list`, `chosen_avatar_list` or `level_id`)
+  - blocked: prerequisite (a limited 3.x event the 7.2 client sends this for only while one is scheduled)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -14801,6 +14818,8 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - unit-tested: client `protect_stub_head_decrements_the_neighbours_syscall_number`, `a_head_is_unhooked_while_its_stub_prefix_is_intact`, `a_neighbour_that_is_not_a_stub_gives_no_head`
   - [ ] **In-game:** on native Windows, start the patched client; the log shows `NtProtectVirtualMemory` left alone or rebuilt and `patched: 9 hooks`.
 - [x] **PLT-12** The patch logs to `open-shen-patch.log` beside the executable (and a console with `console = "shown"`), naming the keys used, the origin and every installed hook.
+- [ ] **PLT-312** `CheckSegmentCRCReq` (8753): the client's code segment checksums, compared as official 3.4 does, a mismatch only logged.
+  - blocked: prerequisite (the client sends it only after `CheckSegmentCRCNotify` (5951), which Open Shen never sends)
 
 ### 14.2 Keys and crypto
 Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.

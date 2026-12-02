@@ -1030,3 +1030,8 @@ message OpActivityRecordBin {
   uint64 last_refresh_ms = 3;
   uint32 bonus_drops = 4;
 }
+
+// The `feature-activity/h5-activities` part; modelled on the official `PlayerH5ActivityCompBin`.
+message H5ActivitiesCompBin {
+  uint32 client_red_dot_timestamp = 1;
+}

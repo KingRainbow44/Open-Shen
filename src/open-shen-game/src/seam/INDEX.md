@@ -529,7 +529,8 @@ and info hooks, and the moderation callout.
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
   answered, once official's type and destination checks pass, with a straight line from the
   source to the first destination (`079#scene-nav-data`); the 7.2 `ToTheMoonQueryPathReq`
-  option `FIRST_CAN_GO` goes to the first of `destination_pos_list`.
+  option `FIRST_CAN_GO` goes to the first of `destination_pos_list`; `ToTheMoonAddObstacleReq`,
+  answered with its `query_id`, retcode 0 and no dynamic nodes, as no nav data keeps obstacles.
 - `quest.rs`: Quest routes when player-quest is registered: the `Login` hook taking a pending
   rewind move of the own world, a big-world one as the return location, a room one as the saved
   scene at the point (`SavedPresence.cur_scene` and the room's owner location), `WorldReads` (location, the owner's
