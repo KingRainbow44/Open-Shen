@@ -501,8 +501,7 @@ Crates: player-core (`item/limits.rs`, `item/grant.rs`, `item/notify.rs`), game 
   - see also: PRO-66
   - [ ] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit, or a lower `[game.player.bag] relics` soft limit), open a chest that can drop an artifact; the full-bag notice shows and nothing is picked up.
   - [ ] **In-game:** with the weapon bag at its soft limit, open a chest whose drop is only Mora and a weapon; nothing from the chest is picked up. With weapon room, the same chest's Mora and weapon reach the bag.
-  - [ ] **In-game:** once a world pickup calls `check_loose`, fill the weapon bag to its soft limit and open a chest that drops a weapon; the client shows its full bag notice and nothing from the chest is picked up.
-    - waiting: build (world pickups, drop gadgets and chests, checked through `check_loose`)
+  - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 1, hard = 2000 }` (any held weapon fills it), restart, `tp 1927 219 -1130 3` and open exquisite chest 370001 of group 133001370 (drop tag `解谜中级蒙德`, a weapon in 9 of 10 rolls); a roll holding a weapon shows the client's full bag notice, nothing from the chest is picked up and the chest stays closed. Reset the limit, restart, and the chest opens.
 - [x] **ACC-96** The bag-full notice names the items that did not fit.
   - unblocked: both item lists recovered (`CheckAddItemExceedLimitNotify` 9 and 5), nothing left to build
   - see also: PRO-66
