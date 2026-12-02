@@ -1383,13 +1383,15 @@ enum ScenePlayAction {
 /// Official GM `SCENEPLAY`; `open` runs its `CREATE`, `ACTIVATE` and `OPEN` together.
 #[cfg(feature = "world-play")]
 fn scene_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use crate::seam::scene_play::{battle_by_gm, close_by_gm, open_by_gm};
+    use crate::seam::scene_play::{OpenEvent, battle_by_gm, close_by_gm, open_by_gm};
 
     let line = match scene_play_arg(args)? {
-        ScenePlayAction::Open(play_id) => {
-            open_by_gm(world, player, play_id)?;
-            format!("opened scene play {play_id}")
-        }
+        ScenePlayAction::Open(play_id) => match open_by_gm(world, player, play_id)? {
+            OpenEvent::Raised => format!("opened scene play {play_id}"),
+            OpenEvent::Deferred => format!(
+                "opened scene play {play_id}; its open event waits for the main world scene"
+            ),
+        },
         ScenePlayAction::Close(play_id) => {
             close_by_gm(world, player, play_id)?;
             format!("closed scene play {play_id}")

@@ -1,5 +1,7 @@
 //! Official `PlayerScenePlayComp` over world-play's battles: its groups, battles and GM commands.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::mp_play::{ScenePlayChange, ScenePlayOpened, ToggleScenePlay};
@@ -19,6 +21,7 @@ use open_shen_world_play::ScenePlayBattleToggled;
 use open_shen_world_play::scene_play::{
     self, BattleEnd, BattleKind, BattleState, ScenePlayBattles, ScenePlayRef,
 };
+use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
@@ -37,9 +40,21 @@ pub(crate) enum GmBattle {
     Progress(u32),
 }
 
+/// Whether an open told its activate groups now or waits for the main world scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpenEvent {
+    Raised,
+    Deferred,
+}
+
+/// Opens whose `EVENT_SCENE_MP_PLAY_OPEN` waits for the main world scene, official's always there.
+#[derive(Component, Default)]
+struct DeferredOpens(BTreeSet<u32>);
+
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(enable_direct);
     r.on_event(battle_toggled);
+    r.on_event(raise_deferred_opens);
     r.on_player(PlayerPhase::Login, reload_groups);
     r.on_player(PlayerPhase::Leaving, interrupt_owned);
 }
@@ -122,7 +137,10 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
     }
     if own_world(world, uid) {
         load(world, uid, &entry.group_list, entry.revise_id);
-        raise_open(world, uid, play, &entry.activate_group_list);
+        match scene_entity(world, MAIN_WORLD_SCENE) {
+            Some(scene) => raise_open(world, scene, uid, play, &entry.activate_group_list),
+            None => defer_open(world, player, play_id),
+        }
     }
 
     notify_scene_plays(world, player);
@@ -154,12 +172,14 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
     Ok(())
 }
 
-/// Official `notifyScenePlayOpenEvent`; no main world scene loaded tells no group.
-fn raise_open(world: &mut World, uid: Uid, play: ScenePlayRef, activate_groups: &[GroupId]) {
-    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
-        return;
-    };
-
+/// Official `notifyScenePlayOpenEvent` on the main world scene.
+fn raise_open(
+    world: &mut World,
+    scene: Entity,
+    uid: Uid,
+    play: ScenePlayRef,
+    activate_groups: &[GroupId],
+) {
     let evt = ScriptEvent {
         param1: play.play_type.into(),
         param2: play.play_id.into(),
@@ -174,6 +194,40 @@ fn raise_open(world: &mut World, uid: Uid, play: ScenePlayRef, activate_groups: 
                 evt.clone(),
             );
             raise_now(world, event);
+        }
+    }
+}
+
+fn defer_open(world: &mut World, player: Entity, play_id: u32) {
+    let mut player = world.entity_mut(player);
+    if let Some(mut deferred) = player.get_mut::<DeferredOpens>() {
+        deferred.0.insert(play_id);
+    } else {
+        player.insert(DeferredOpens(BTreeSet::from([play_id])));
+    }
+}
+
+/// The owner's deferred opens told once the main world scene is up, a play closed since skipped.
+fn raise_deferred_opens(world: &mut World, event: &SceneInitFinished) {
+    if event.scene_id != MAIN_WORLD_SCENE || !own_world(world, event.uid) {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
+        return;
+    };
+    let Some(deferred) = world.entity_mut(player).take::<DeferredOpens>() else {
+        return;
+    };
+
+    for play_id in deferred.0 {
+        let Some(play) = open_play(world, player, play_id) else {
+            continue;
+        };
+        if let Some(entry) = entry(world, play.entry_id) {
+            raise_open(world, scene, event.uid, play, &entry.activate_group_list);
         }
     }
 }
@@ -302,11 +356,19 @@ fn interrupt_owned(world: &mut World, player: Entity) {
 }
 
 /// Official GM `SCENEPLAY CREATE`, `ACTIVATE` and `OPEN` in one.
-pub(crate) fn open_by_gm(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
+pub(crate) fn open_by_gm(
+    world: &mut World,
+    player: Entity,
+    play_id: u32,
+) -> Result<OpenEvent, String> {
     own_player(world, player)?;
     activate(world, player, play_id)?;
+    open(world, player, play_id)?;
 
-    open(world, player, play_id)
+    match scene_entity(world, MAIN_WORLD_SCENE) {
+        Some(_) => Ok(OpenEvent::Raised),
+        None => Ok(OpenEvent::Deferred),
+    }
 }
 
 /// Official GM `SCENEPLAY CLOSE`.
@@ -425,8 +487,26 @@ pub(super) fn unload(world: &mut World, uid: Uid, groups: &[GroupId]) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_group::event::{GroupEvent, GroupEventHooks};
+    use open_shen_world_scene::scene::get_or_spawn_scene;
+
     use super::*;
     use crate::seam::mp_play::tests::{ACTIVATE_GROUP, BARE_PLAY, GROUP, PLAY, holds, world};
+
+    #[derive(Resource, Default)]
+    struct OpenEvents(u32);
+
+    fn count_open_events(world: &mut World, group: GroupId, event: &GroupEvent) {
+        if group == ACTIVATE_GROUP && event.kind == EventType::SceneMpPlayOpen {
+            world.resource_mut::<OpenEvents>().0 += 1;
+        }
+    }
+
+    fn watch_open_events(world: &mut World) {
+        world.init_resource::<OpenEvents>();
+        let mut hooks = world.resource_mut::<GroupEventHooks>();
+        hooks.0.push(count_open_events);
+    }
 
     /// The phase code and the closed flag of `play_id`'s record.
     fn record(world: &World, player: Entity, play_id: u32) -> Option<(u32, bool)> {
@@ -517,7 +597,7 @@ mod tests {
     fn the_gm_open_activates_and_opens_and_is_refused_for_a_guest() {
         let (mut world, host, guest) = world();
 
-        open_by_gm(&mut world, host, PLAY).unwrap();
+        let by_host = open_by_gm(&mut world, host, PLAY);
         let by_guest = open_by_gm(&mut world, guest, PLAY);
 
         assert_eq!(
@@ -525,7 +605,58 @@ mod tests {
             Some((PlayPhase::Open.code(), false))
         );
         assert_eq!(loaded(&world), (true, true));
+        assert_eq!(by_host, Ok(OpenEvent::Deferred));
         assert!(by_guest.is_err());
         assert_eq!(record(&world, guest, PLAY), None);
+    }
+
+    #[test]
+    fn an_open_before_the_main_world_scene_tells_its_activate_groups_once_it_is_up() {
+        let (mut world, host, _) = world();
+        watch_open_events(&mut world);
+        activate(&mut world, host, PLAY).unwrap();
+
+        open(&mut world, host, PLAY).unwrap();
+        let before = world.resource::<OpenEvents>().0;
+        get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+        let init = SceneInitFinished {
+            uid: Uid(1),
+            scene_id: MAIN_WORLD_SCENE,
+        };
+        raise_deferred_opens(&mut world, &init);
+        raise_deferred_opens(&mut world, &init);
+
+        assert_eq!(before, 0);
+        assert_eq!(world.resource::<OpenEvents>().0, 1);
+    }
+
+    #[test]
+    fn a_deferred_open_closed_before_the_main_world_scene_tells_no_group() {
+        let (mut world, host, _) = world();
+        watch_open_events(&mut world);
+        activate(&mut world, host, PLAY).unwrap();
+        open(&mut world, host, PLAY).unwrap();
+
+        close(&mut world, host, PLAY).unwrap();
+        get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+        let init = SceneInitFinished {
+            uid: Uid(1),
+            scene_id: MAIN_WORLD_SCENE,
+        };
+        raise_deferred_opens(&mut world, &init);
+
+        assert_eq!(world.resource::<OpenEvents>().0, 0);
+    }
+
+    #[test]
+    fn an_open_with_the_main_world_scene_up_tells_its_activate_groups_at_once() {
+        let (mut world, host, _) = world();
+        watch_open_events(&mut world);
+        get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+
+        let by_gm = open_by_gm(&mut world, host, PLAY);
+
+        assert_eq!(by_gm, Ok(OpenEvent::Raised));
+        assert_eq!(world.resource::<OpenEvents>().0, 1);
     }
 }

@@ -723,7 +723,10 @@ and info hooks, and the moderation callout.
   relogin and a disabled entry skip it), the logout
   interrupt, `activate`, `open` and `close` (official `activateScenePlay`, `openScenePlay` and
   `closeScenePlay`; outside the own world only the record changes) for feature-activity's
-  `ToggleScenePlay` and the GM `open_by_gm` and `close_by_gm`, and `battle_by_gm` (`GmBattle`).
+  `ToggleScenePlay` (an open answered with `ScenePlayOpened`) and the GM `open_by_gm` and
+  `close_by_gm`, and `battle_by_gm` (`GmBattle`); an open before the main world scene exists
+  raises its `EVENT_SCENE_MP_PLAY_OPEN` on the owner's next `SceneInitFinished` there, which
+  `open_by_gm` reports as `OpenEvent::Deferred`.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
