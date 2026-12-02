@@ -79,10 +79,11 @@ pub enum TransferReason {
     IrodoriMaster,
     ForceQuitScene,
     FungusFighter,
+    MpPlay,
 }
 
 impl TransferReason {
-    const ALL: [Self; 37] = [
+    const ALL: [Self; 38] = [
         Self::Login,
         Self::DungeonReviveOnWaypoint,
         Self::DungeonEnter,
@@ -120,6 +121,7 @@ impl TransferReason {
         Self::IrodoriMaster,
         Self::ForceQuitScene,
         Self::FungusFighter,
+        Self::MpPlay,
     ];
 
     pub const fn code(self) -> u32 {
@@ -161,6 +163,7 @@ impl TransferReason {
             Self::IrodoriMaster => EnterReason::IRODORI_MASTER_TRANSFER,
             Self::ForceQuitScene => EnterReason::FORCE_QUIT_SCENE,
             Self::FungusFighter => EnterReason::FUNGUS_FIGHTER_TRANSFER,
+            Self::MpPlay => EnterReason::MP_PLAY,
         };
         reason.0 as u32
     }
