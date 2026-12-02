@@ -112,7 +112,9 @@ fn update(world: &mut World, player: Entity, check: Check) -> bool {
             _ => {}
         }
     }
-    world.entity_mut(player).insert(records.clone());
+    if world.get::<BonusActivities>(player) != Some(&records) {
+        world.entity_mut(player).insert(records.clone());
+    }
 
     for (&id, &state) in &records.0 {
         let Some(row) = tables.bonus_activities.get(id) else {
