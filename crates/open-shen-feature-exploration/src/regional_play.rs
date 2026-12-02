@@ -17,6 +17,12 @@ use crate::{offering, send_to};
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
+/// Slot 0 taken as the erosion cap, our pick after the death zone's 100/10 pair.
+pub const DIRTY_WATER_PARAM: &str = "CONST_VALUE_DIRTY_WATER_PARAM";
+
+/// No 7.2 table holds it; the client's fatigue abilities treat 100 as full.
+const MOON_FATIGUE_MAX: f32 = 100.0;
+
 /// The light stone's energy cap while it sits on the action panel, read from feature-widget.
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
@@ -292,7 +298,9 @@ fn reset_guest_vars(world: &mut World, player: Entity, play: &RegionalPlayConfig
             let own = plays.and_then(|plays| plays.vars.get(&energy).copied());
             vec![(energy, own.unwrap_or(0.0))]
         }
-        RegionalPlayType::DeathZone => Vec::new(),
+        RegionalPlayType::DeathZone
+        | RegionalPlayType::DirtyWater
+        | RegionalPlayType::MoonFatigue => Vec::new(),
     };
 
     for (var, value) in defaults {
@@ -331,6 +339,11 @@ fn max_value(
         RegionalPlayVarType::DeathZoneBaseErosion | RegionalPlayVarType::DeathZoneExtraErosion => {
             0.0
         }
+        RegionalPlayVarType::DirtyWaterErosion => {
+            let limit = data.item().const_values.u32_at(DIRTY_WATER_PARAM, 0);
+            limit.unwrap_or(0) as f32
+        }
+        RegionalPlayVarType::MoonFatigueValue => MOON_FATIGUE_MAX,
     }
 }
 
@@ -381,6 +394,8 @@ const fn wire_type(play_type: RegionalPlayType) -> u32 {
         RegionalPlayType::MichiaeMatsuri => RegionalPlayVarType::MichiaeMatsuriDarkPressure,
         RegionalPlayType::LightStone => RegionalPlayVarType::LightStoneEnergy,
         RegionalPlayType::DeathZone => RegionalPlayVarType::DeathZoneBaseErosion,
+        RegionalPlayType::DirtyWater => RegionalPlayVarType::DirtyWaterErosion,
+        RegionalPlayType::MoonFatigue => RegionalPlayVarType::MoonFatigueValue,
     };
     first.id()
 }
@@ -392,12 +407,14 @@ mod tests {
     use super::*;
     use crate::testing::{
         CRYSTAL_DRAIN_ITEM, Harness, LIGHT_STONE_ENERGY_ITEM, LIGHT_STONE_SCENE, MICHIAE_OFFERING,
-        MICHIAE_SCENE, NEWER_VAR_ITEM, NO_AMOUNT_ITEM,
+        MICHIAE_SCENE, MOON_FATIGUE_ITEM, NO_AMOUNT_ITEM, UNKNOWN_VAR_ITEM,
     };
 
     const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
     const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
     const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
+    const DIRTY_WATER: RegionalPlayVarType = RegionalPlayVarType::DirtyWaterErosion;
+    const MOON_FATIGUE: RegionalPlayVarType = RegionalPlayVarType::MoonFatigueValue;
 
     fn enter_as(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
         let mut attached = None;
@@ -586,6 +603,33 @@ mod tests {
     }
 
     #[test]
+    fn the_newer_plays_store_their_vars_in_range_and_sync_them() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        let held = [("DirtyWater".to_owned(), 0), ("MoonFatigue".to_owned(), 0)];
+        let plays = RegionalPlays {
+            plays: held.into(),
+            ..RegionalPlays::default()
+        };
+        world.entity_mut(player).insert(plays);
+
+        add_var(world, player, DIRTY_WATER, 3.0).unwrap();
+        set_var(world, player, MOON_FATIGUE, 140.0).unwrap();
+        add_var(world, player, DIRTY_WATER, 120.0).unwrap();
+
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let synced = notifies
+            .iter()
+            .map(|notify| (notify.play_type, var_list(notify)));
+        let expected = [
+            (4100, vec![(4100, 3.0)]),
+            (6700, vec![(6700, 100.0)]),
+            (4100, vec![(4100, 100.0)]),
+        ];
+        assert_eq!(synced.collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
     fn the_light_stone_energy_is_locked_until_the_widget_is_slotted() {
         let mut harness = Harness::new();
         let (world, player) = (&mut harness.world, harness.player);
@@ -642,18 +686,38 @@ mod tests {
     }
 
     #[test]
-    fn an_item_naming_a_newer_var_or_no_amount_changes_nothing() {
+    fn an_item_naming_an_unknown_var_or_no_amount_changes_nothing() {
         let mut harness = Harness::new();
         enter(&mut harness, LIGHT_STONE_SCENE);
         harness
             .world
             .insert_resource(LightStoneLimit(|_, _| Some(5.0)));
 
-        harness.give(NEWER_VAR_ITEM, 1);
+        harness.give(UNKNOWN_VAR_ITEM, 1);
         harness.give(NO_AMOUNT_ITEM, 1);
 
         assert_eq!(var_value(&harness.world, harness.player, ENERGY), 0.0);
         assert_eq!(harness.count(NO_AMOUNT_ITEM), 0);
+    }
+
+    #[test]
+    fn a_newer_var_item_adds_only_while_its_play_is_held() {
+        let mut harness = Harness::new();
+
+        harness.give(MOON_FATIGUE_ITEM, 1);
+        let unheld = var_value(&harness.world, harness.player, MOON_FATIGUE);
+        let plays = RegionalPlays {
+            plays: [("MoonFatigue".to_owned(), 0)].into(),
+            ..RegionalPlays::default()
+        };
+        harness.world.entity_mut(harness.player).insert(plays);
+        harness.give(MOON_FATIGUE_ITEM, 1);
+
+        assert_eq!(unheld, 0.0);
+        assert_eq!(
+            var_value(&harness.world, harness.player, MOON_FATIGUE),
+            60.0
+        );
     }
 
     #[test]
