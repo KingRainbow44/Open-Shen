@@ -481,8 +481,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `playType` as official's `MpPlayType` code), `MpPlayGroupRow` (a scene play entry: activate and
   open groups, the born, reborn, safe and reward points under their 7.2 keys in 3.4's column
   order, the area, the Crucible page's target, prepare times, costs and one `MpPlayReward` per
-  world level; `holds_group`, `notify_groups`, `reward_for`, `target`; `abilityGroupList`), `MpPlayAbilityGroupRow` (an ability group
-  row's index, its server-only `abilityGroupName` and avatar, 0 for all), `MpPlayWatcherRow`
+  world level; `holds_group`, `notify_groups`, `reward_for`, `target`; `abilityGroupList`),
+  `MpPlayAbilityGroupRow` (an ability group row's index, its server-only `abilityGroupName` and
+  avatar, 0 for all), `MpPlayWatcherRow`
   (`MpPlayWatcherConfigData`: the play, trigger, target, `priority` and `isDisuse`),
   `MpPlayScoreRow` keyed by play type code,
   `MatchPunishRow` keyed by force quit count,
