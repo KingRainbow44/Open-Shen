@@ -43,7 +43,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   and `force_forecast` on that many of its forecasts,
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
-  `group_link`, only for a target in its own world; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target;
+  `group_link`, only for a target in its own world; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target, and `widget catch <monster_id>` emits world-ability's `AvatarCaptureRequested` from the current avatar at the nearest such monster in view;
   `train call` is custom, emitting world-ability's `PlayerTrainCalled` for the target;
   `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
   `gcg week <guest_id...>` (with feature-gcg) is custom, 074's `week::pin_guests`, a test hook
