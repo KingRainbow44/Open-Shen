@@ -356,7 +356,7 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// Official `PlayerRegionalPlayComp::onEnterScene`: the scene's bound play starts.
+/// Official `PlayerRegionalPlayComp::onEnterScene`: the bound play, then the death zone resume.
 fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
@@ -367,6 +367,12 @@ fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFin
         attach_ability_groups(world, player, ability_target(groups.holder), names);
     };
     regional_play::enter_scene(world, player, event.scene_id, attach);
+
+    let kind = world.get::<ScenePresence>(player).map(|at| at.kind);
+    if matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
+        let level = death_zone_play::resume(world, player, attach);
+        set_erosion_level(world, player, event.scene_id, level);
+    }
 }
 
 /// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
@@ -456,11 +462,13 @@ fn check_polygon(world: &mut World, fired: Fired) {
         None => last.zone,
     };
 
-    run_death_zone_play(world, player, scene, zone, zone != last.zone);
-    if zone == last.zone {
-        return;
+    if zone != last.zone {
+        notify_death_zone(world, player, zone);
     }
+    run_death_zone_play(world, player, scene, zone);
+}
 
+fn notify_death_zone(world: &mut World, player: Entity, zone: u32) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -492,13 +500,7 @@ fn recheck_polygon(
 }
 
 /// Official `DeathZoneRegionalPlay`'s one second timer rides the polygon check's.
-fn run_death_zone_play(
-    world: &mut World,
-    player: Entity,
-    scene: SceneId,
-    zone: u32,
-    changed: bool,
-) {
+fn run_death_zone_play(world: &mut World, player: Entity, scene: SceneId, zone: u32) {
     let attach = |world: &mut World, groups: PlayGroups| {
         let names = groups.names.iter().map(String::as_str);
         attach_ability_groups(world, player, ability_target(groups.holder), names);
@@ -507,14 +509,31 @@ fn run_death_zone_play(
         let names = groups.names.iter().map(String::as_str);
         detach_ability_groups(world, player, ability_target(groups.holder), names);
     };
-    let Some(level) = death_zone_play::on_check(world, player, zone, changed, attach, detach)
-    else {
+    let level = death_zone_play::on_check(world, player, zone, attach, detach);
+    set_erosion_level(world, player, scene, level);
+}
+
+/// Official `PlayerAvatarComp::rebornTeam` runs `onRebornTeam` before the revive transfer.
+pub(super) fn death_zone_on_reborn_team(world: &mut World, player: Entity) {
+    let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
         return;
     };
+    let detach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        detach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    let level = death_zone_play::on_reborn_team(world, player, detach);
+    set_erosion_level(world, player, scene, level);
+}
 
+fn set_erosion_level(world: &mut World, player: Entity, scene: SceneId, level: Option<f32>) {
+    let Some(level) = level else {
+        return;
+    };
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
+
     let team = scene_entity(world, scene).and_then(|scene| team_entity(world, uid, scene));
     let Some(team) = team else {
         debug!("{uid} has no team entity for the death zone erosion level");

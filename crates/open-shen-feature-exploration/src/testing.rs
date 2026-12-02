@@ -30,11 +30,11 @@ use open_shen_resources::{
     AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
     CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, CityTotalRewardRow, ConstValueRow,
-    ConstValues, CountRange, DeathZoneConfig, DonationRow, DropEntry, DropRow, DropTables,
-    EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow, GadgetChainRow,
-    GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow,
-    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
-    HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
+    ConstValues, CountRange, DeathRegionLevelRow, DeathZoneConfig, DonationRow, DropEntry, DropRow,
+    DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
+    GadgetChainRow, GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow,
+    GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
+    HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
     HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
     InvestigationRow, InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, ItemUse,
     ItemUseOp, LogicType, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
@@ -1211,6 +1211,13 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
         ..DeathZoneConfig::default()
     };
     tables.death_zones = Table::from_rows("death zones", vec![open, closed]).unwrap();
+
+    let outside = DeathRegionLevelRow {
+        death_zone_level: 0,
+        base_erosion: 0.0,
+        erosion_rate: -30.0,
+    };
+    tables.death_region_levels = Table::from_rows("death region levels", vec![outside]).unwrap();
 }
 
 pub(crate) const MICHIAE_SCENE: SceneId = SceneId(7);
@@ -1273,7 +1280,10 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
     let death_zone = RegionalPlayConfig {
         var_list: vec![
             var(DeathZoneBaseErosion, 0.0),
-            var(DeathZoneExtraErosion, 0.0),
+            RegionalPlayVar {
+                is_can_be_reset_after_respawn: true,
+                ..var(DeathZoneExtraErosion, 0.0)
+            },
         ],
         ..play(RegionalPlayType::DeathZone, 0, "DeathZone_AbilityGroup")
     };

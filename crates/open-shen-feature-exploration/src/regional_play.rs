@@ -174,6 +174,9 @@ pub fn leave_scene(
     let held = world
         .get_mut::<RegionalPlays>(player)
         .map(|mut plays| std::mem::take(&mut plays.plays));
+    world
+        .entity_mut(player)
+        .remove::<death_zone_play::Outside>();
 
     for name in held.unwrap_or_default().keys() {
         let Some(play) = data.exploration().regional_plays.get(name) else {
