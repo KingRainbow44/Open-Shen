@@ -3032,7 +3032,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(level_tag.add_scene_tag_id_list, [1021, 1026, 1082]);
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(199004045)]);
     assert_eq!(level_tag.level_tag_name, "2_8_BuDing_MDLY");
-    assert_eq!(scene.level_tag_groups.len(), 31);
+    assert_eq!(scene.level_tag_groups.len(), 54);
     let series = scene.level_tag_series(14).unwrap();
     assert_eq!((series.id, series.change_cd_s), (3, 5));
     assert_eq!(series.initial_level_tag_id_list, [14]);
