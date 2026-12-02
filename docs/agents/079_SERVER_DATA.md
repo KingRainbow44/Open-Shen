@@ -3312,9 +3312,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   while the four gallery `ScriptLib` calls still answer 0.
 - **Why server-side:** official resolves each name through the server's ability group configs
   (`JsonConfigMgr::findAbilityGroupConfig` in hk4e-sources) and sends the client only the
-  resulting abilities; the 7.2 client's `BinOutput/AbilityGroup` set in the pack holds 69 files
-  and none of these names. `unknown` whether another 7.2 client file holds them: search the
-  client's ability group data for one missing name to settle it.
+  resulting abilities; the pack's `BinOutput/AbilityGroup` holds 71 files (the server group file
+  `AbilityGroup_Other_Server.json` among them) and none of these names. `unknown` whether another
+  7.2 client file holds them: search the client's ability group data for one missing name to
+  settle it.
 - **Packets:**
   - `GalleryStartNotify` (down, 21594) and `GalleryStopNotify` (down, 20042): the `gallery_id`
     whose row's lists were just added or removed.
@@ -3353,6 +3354,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   defined. Counted as the distinct non-empty names across the four lists of every
   `GalleryExcelConfigData` row, against every entry with an `abilityGroupTargetType` in any
   `BinOutput/AbilityGroup` file of the pack (the set `AbilityGroupTable` loads).
+- [12-02-2026] FEA-246 needs none of these names: the pack defines all 14 room skill groups
+  `EffigyChallengeV2SkillExcelConfigData` names, and its V2 galleries list no ability groups. The
+  five `ActivityAbility_EffigyChallenge_V5*` names (`ActivityAbility_EffigyChallenge_V5` and
+  `_AssistBuff_Level1` to `_Level4`) are listed only by the V5 galleries 77400 to 77403, and none
+  is defined.
 
 ### Char amusement overall server fields
 

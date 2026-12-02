@@ -527,14 +527,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code, plus official 3.4's `OPEN_BORED`; `TypeName`, a known variant or the raw
   string.
+- `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
+  `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
+  `genRandTaskIdByContentType` (`task_of_content`).
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
   `RandomQuestCond` and `RandomQuestContent`), `RandomTemplateRow` with `RandomQuestElem`, and
   `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
-- `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
-  `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
-  `genRandTaskIdByContentType` (`task_of_content`).
 - `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
   from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play
   key and level the watcher rows name.

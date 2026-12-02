@@ -124,12 +124,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `obtain_total.rs`: Official `checkAndModifyTotalObtainCountAndModifyItemCount`: `ObtainTotals`
   (all ever obtained of each `globalItemLimit` material or weapon) and the cut both output
   filters start with, counted on a grant, not on a drop.
-- `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
-  materials, slab tokens (item 122, through feature-activity's `SlabTokenSpend`) and Aster
-  credit and token (109 and 110, through its `AsterCurrencySpend`; a short
-  material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry batches),
-  `check_equipment_cost` for weapons and artifacts (owned, unlocked, not worn, named once; `pay`
-  despawns them), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
 - `output_limit.rs`: Official item output caps: `ItemLimitRecords` and `ItemLimitRecord` (the
   per limit type counts since the last refresh, capped keys only, none for a type capping
   nothing), `check_output_limit` (official
@@ -140,6 +134,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts, then `limit_drop`, official `checkOutputLimitAndModifyItemParamsOnDrop`, the total
   obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
   daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
+- `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
+  materials, slab tokens (item 122, through feature-activity's `SlabTokenSpend`) and Aster
+  credit and token (109 and 110, through its `AsterCurrencySpend`; a short
+  material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry batches),
+  `check_equipment_cost` for weapons and artifacts (owned, unlocked, not worn, named once; `pay`
+  despawns them), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns, the currency debt, the main stat guarantee counts, the expiry batches, the owed delete returns, the
   item limit counts, the drop row, limit type and reward counts and the obtain totals; trial gear

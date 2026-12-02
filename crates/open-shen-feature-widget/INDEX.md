@@ -78,13 +78,13 @@ and fireworks.
   `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a
   disagreement has no kind), `bonfire` (the bonfire row, official
   `findWidgetConfig<ConfigWidgetToyBonfire>`), `hit_tree` (the quick hit tree row), `unresolved`.
+- `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
+  the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/light_stone.rs`: The light stone (official `WidgetLightStone`): `level` (its gadget
   chain's), `cd_group` and `energy_limit` by level, `slotted_energy_limit` (the cap while on the
   action panel, the seam's `LightStoneLimit`), `check_charge` (open level, own world, truncated
   energy against the cost, level in range), `settle_search` over the seam's `SkyCrystalFound`
   (the hint kept, dropped or stored, the Rsp's `SkyCrystalDetectorQuickUseResult`).
-- `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
-  the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
 - `src/miracle_ring.rs`: The miracle ring (official `PlayerMiracleRingComp`): `MiracleRing` (saved
   reward time and delivered tags, the unsaved placed ring and last use), `RingRules`, `check_use`,
   `check_place`, `check_retract`, `check_deliver`, `check_food_equip`, `value_delivery`,

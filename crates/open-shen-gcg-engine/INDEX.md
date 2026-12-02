@@ -78,13 +78,13 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   in place, one `CardHenshin` each; a Nightsoul point change raises `NightsoulSpent` or
   `NightsoulGained`; a `Revive` puts the mode's character statuses back on the character.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`, `AiError`.
+- `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
+  `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/intention.rs`: PvE intentions from a seat's `PlannedIntention`s: each round's living
   characters' skills after both rolls (`PveIntentionInfo`), a character living since then given
   its row as its side's turn opens, and a used intended skill, or the rest of a defeated or
   attack-blocked character, taken off (`PveIntentionChange`); the monster seat (a seat with a
   plan), whose attacks and switches pay no dice.
-- `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
-  `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions with `HitRevision`
   (being-hit ones only on a hit from the other side), element shells, skill, card and switch cost
