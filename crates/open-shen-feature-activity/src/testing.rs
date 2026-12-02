@@ -49,12 +49,12 @@ use open_shen_resources::{
     LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
     MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
     NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
-    QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
-    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
-    SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow,
-    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
-    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabLoopRewardRow,
-    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
+    QualityType, QuestTables, RankedMatchTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
+    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
     SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
@@ -4049,6 +4049,16 @@ impl Harness {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables {
             h5,
+            ..activity_tables()
+        });
+        Self::restored_in(&SaveEnvelope::default(), pack)
+    }
+
+    /// `new`, with `ranked_match` for the pack's ranked match level tables.
+    pub(crate) fn with_ranked_match(ranked_match: RankedMatchTables) -> Self {
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            ranked_match,
             ..activity_tables()
         });
         Self::restored_in(&SaveEnvelope::default(), pack)

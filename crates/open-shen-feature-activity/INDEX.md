@@ -476,7 +476,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/play_level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
   play level watcher kinds on assumed readings (play, level, then the kind's check or the
-  `FINISH_ACTIVITY_PLAY_LEVEL` cond expression); no play on main calls it yet.
+  `FINISH_ACTIVITY_PLAY_LEVEL` cond expression); `ranked_match_settled`, the ranked match level a
+  settled gallery names reporting that play and level.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/push_tips.rs`: `record`, official `tryRecordActivityPushTips`: an opening activity's tip
   recorded once, then its `ActivityInfoNotify` listing every recorded tip as `START`.
