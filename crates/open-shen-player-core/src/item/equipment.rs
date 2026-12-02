@@ -8,7 +8,7 @@ use open_shen_resources::WeaponRow;
 use open_shen_types::{Guid, ItemId};
 use tracing::warn;
 
-use super::guarantee::MainPropGuarantees;
+use super::guarantee::{self, MainPropGuarantees};
 use super::notify::queue_change;
 use super::pay::owned_equipment;
 use super::relic;
@@ -171,9 +171,11 @@ fn spawn_reliquary(
     let mut below = |bound| rng.below(bound);
     let (main_prop, append_props) = relic::roll_new(&data, row, &mut guarantees, &mut below)
         .ok_or(ItemError::Unrollable(item_id))?;
-    world.entity_mut(player).insert(guarantees);
     let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
     let entity = spawn_object(world, player, guid)?;
+    if guarantee::guarantee_depot(data.item(), row).is_some() {
+        world.entity_mut(player).insert(guarantees);
+    }
     let relic = Reliquary {
         item_id,
         level,
@@ -546,6 +548,17 @@ mod tests {
         assert_eq!(world.get::<EquipSummary>(relic).unwrap().level, 5);
         assert_eq!(super::super::limits::weapon_count(world, player), 0);
         assert_eq!(super::super::limits::relic_count(world, player), 0);
+    }
+
+    #[test]
+    fn an_artifact_of_a_set_without_a_guarantee_depot_saves_no_guarantee_counts() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let init = EquipInit::NEW_RELIQUARY;
+
+        spawn_equipment(&mut harness.world, player, RELIC, init).unwrap();
+
+        assert!(harness.world.get::<MainPropGuarantees>(player).is_none());
     }
 
     #[test]
