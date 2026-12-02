@@ -8,6 +8,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{SceneRoute, SnezhnayaTrainTrackRow};
 use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_ability::PlayerTrainCalled;
+use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
@@ -214,16 +215,16 @@ fn move_train(world: &mut World, train: Entity, state: SnezhnayaTrainState) {
         held.state = state.clone();
     }
 
+    let viewers = viewers_of(world, train);
+    if viewers.is_empty() {
+        return;
+    }
     let notify = SnezhnayaTrainStateNotify {
         train_state: Some(state),
         entity_id: at.id.raw(),
         ..SnezhnayaTrainStateNotify::default()
     };
-    let scene = Recipient::Scene {
-        scene: at.scene,
-        except: None,
-    };
-    send(world, scene, notify);
+    send(world, Recipient::Players(viewers), notify);
 }
 
 /// The overall row's train at the call's route place, else at the caller's current avatar.
@@ -294,6 +295,8 @@ mod tests {
     use open_shen_resources::RouteWaypoint;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    /// Past the train's remote vision range from `AT`.
+    const FAR: Vec3 = Vec3::new(1900.0, 0.0, 1900.0);
     const NOW_MS: u64 = 1_700_000_000_000;
     /// The test track's two curves.
     const LINE_CAP: usize = 2;
@@ -526,8 +529,11 @@ mod tests {
     }
 
     #[test]
-    fn a_second_call_moves_the_same_train_and_tells_the_scene() {
+    fn a_second_call_moves_the_same_train_and_tells_those_who_see_it() {
         let mut harness = entered();
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(GUEST, scene, FAR);
         call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
         harness.sent::<SnezhnayaTrainStateNotify>();
 
@@ -539,9 +545,10 @@ mod tests {
         };
         assert_eq!(held.state.route_progress, 0.75);
         let sent = harness.sent::<SnezhnayaTrainStateNotify>();
-        let [(Recipient::Scene { .. }, notify)] = &sent[..] else {
-            panic!("one notify to the scene: {sent:?}");
+        let [(Recipient::Players(viewers), notify)] = &sent[..] else {
+            panic!("one notify to the train's viewers: {sent:?}");
         };
+        assert_eq!(viewers, &[OWNER]);
         assert_eq!(notify.entity_id, harness.entity_id(*train).raw());
         assert_eq!(notify.train_state.as_ref(), Some(&held.state));
     }
