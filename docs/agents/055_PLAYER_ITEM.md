@@ -2416,3 +2416,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   only once the artifact holds its guid and entity, and only for one whose set and slot have a
   guarantee depot. Test seen failing first: player-core
   `an_artifact_of_a_set_without_a_guarantee_depot_saves_no_guarantee_counts`.
+- [12-02-2026] `feat/player-core-world-pickup-loose-check` (ACC-95): nothing left to build. World
+  pickups already take `check_loose` in the seam: chests (`act`), blossom and boss chests and
+  statues (official `checkFrontLooseGrantDropItems`), monster drops, hit trees, capture nets and
+  fish pools; trifle pickups check strictly, as official `TrifleComp::interact`'s `checkAddItem`.
+  ACC-95's weapon chest check now names its config, place and chest, and leaves the waiting list.
