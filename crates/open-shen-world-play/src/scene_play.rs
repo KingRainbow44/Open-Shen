@@ -702,10 +702,12 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let staying = world.resource::<PlayerIndex>().len().saturating_sub(1);
 
     for (scene, play_id, kind, state) in watching_battles(world) {
-        if kind == BattleKind::Direct && staying > 1 && state.is_running() {
-            if let Err(error) = interrupt(world, scene, play_id) {
-                debug!("scene play {play_id}: interrupt on {uid} leaving failed: {error}");
-            }
+        if kind == BattleKind::Direct
+            && staying > 1
+            && state.is_running()
+            && let Err(error) = interrupt(world, scene, play_id)
+        {
+            debug!("scene play {play_id}: interrupt on {uid} leaving failed: {error}");
         }
 
         let joined = battle(world, scene, play_id).is_some_and(|held| held.joined.contains(&uid));
