@@ -7623,3 +7623,23 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     not reached: 26325 (a list of the store op info at 12) and 21520 (one at 9) are the store
     request candidates, seven unmapped commands hold two uint32 lists for the fungus training
     pick, and 29054, 33 and 6388 (a stage id alone) for the hunting start and camp finish.
+- [12-01-2026] (22:50:16) `fix/proto-v72-client-recovery-batch-b2`, a third static pass over
+  the 7.2 client (protocol f0f3b5c to 4c4c8ec).
+  - Corrected: 4540 is `SalesmanDeliverItemReq` (`schedule_id` 2), not the special reward
+    request; `SalesmanTakeSpecialRewardReq` is 9914 (`schedule_id` 3). The salesman detail's
+    fields sit in the export's order (the map at 0x18, `day_index` at 0x38, where the page reads
+    it). 9914's only sender (0x14ED92450) is called from a salesman talk method (0x1533C1160) only
+    while the detail's 8 (0x30) is at least its 10 (0x24) and its bool 9 (0x2C) is clear, the
+    bool the 7781 handler sets; otherwise the talk shows the reward preview at 3 (0x3C). 4540's
+    click (0x14CA37860) belongs to the page whose refresh lists the day's items and keys its state
+    on bool 1 (0x2D), the bool the 29329 handler (`SalesmanDeliverItemRsp`) sets. 7781 stays the
+    special reward reply. Base gives `SalesmanDeliverItemReq` command 2008.
+  - Mapped: `GetAuthSalesmanInfoReq` is 7738 (`schedule_id` 13), sent at the end of that page's
+    refresh, and `GetAuthSalesmanInfoRsp` 9824 (`schedule_id` 7, `day_reward_id` 9, `retcode` 3):
+    its handler (0x14ED2EAA0) raises client event 807 with the reward, which the page shows; the
+    reward's token is the detail's 15, the dump's pairing for `day_reward_id`. Base gives them
+    commands 2009 and 2010. Official 3.4 answers it from `SalesmanMpActivity`, the 1205 kind the
+    page reads. Goldens `v72_salesman_special_reward_takes_the_schedule_at_3_on_9914_and_7_on_7781`,
+    `v72_salesman_deliver_takes_the_schedule_at_2_on_4540_and_2_on_29329` and
+    `v72_auth_salesman_info_takes_the_schedule_at_13_on_7738_and_the_reward_at_9_on_9824`, seen
+    failing first.
