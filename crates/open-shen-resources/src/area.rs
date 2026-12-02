@@ -20,7 +20,7 @@ use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::climate_area::ClimateAreaTypes;
 use crate::climate_config::{ClimateConfig, read_climate};
-use crate::common_polygon::CommonPolygons;
+use crate::common_polygon::{CommonPolygons, SceneOpenArea};
 use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::achievement::{
@@ -98,10 +98,10 @@ use crate::excel::role_combat::{
 };
 use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
-    CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapLayerFloorRow,
-    MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow, TeamResonanceRow,
-    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
-    WorldLevelRow,
+    AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow,
+    TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow,
+    WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
 use crate::excel::tower::{
@@ -324,6 +324,7 @@ const EQUIP_AFFIX_EXCEL: &str = "ExcelBinOutput/EquipAffixExcelConfigData.json";
 const RELIQUARY_POWERUP_EXCEL: &str = "ExcelBinOutput/ReliquaryPowerupExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
+const WORLD_EXCEL: &str = "ExcelBinOutput/WorldExcelConfigData.json";
 const TRANS_POINT_REWARD_EXCEL: &str = "ExcelBinOutput/TransPointRewardConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
@@ -419,6 +420,7 @@ const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
 const CLIMATE_AREA_SUFFIX: &str = "_climate_areas.json";
 const COMMON_POLYGON_SUFFIX: &str = "_common_polygons.json";
+const OPEN_AREA_SUFFIX: &str = "_open_area.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 pub const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
@@ -817,6 +819,8 @@ pub struct SceneTables {
     /// Official `ConfigFishpondScenePoint` local entities, by scene and local entity id.
     pub fishpond_points: HashMap<(SceneId, u32), FishpondPoint>,
     pub world_areas: Table<WorldAreaRow>,
+    /// Optional: without it the player world's main scene falls back to scene 3.
+    pub worlds: Table<WorldRow>,
     /// Optional, as no other table needs it.
     pub trans_point_rewards: Table<TransPointRewardRow>,
     pub scene_tags: Table<SceneTagRow>,
@@ -856,6 +860,8 @@ pub struct SceneTables {
     pub climate: ClimateConfig,
     /// Empty when the pack has no `Scripts/Scene`.
     pub common_polygons: HashMap<SceneId, CommonPolygons>,
+    /// Only scenes with a `scene<N>_open_area.json`; the 7.2 pack has none.
+    pub open_areas: HashMap<SceneId, SceneOpenArea>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
@@ -1993,6 +1999,7 @@ impl SceneTables {
         let world_area_rows: Vec<WorldAreaRow> = load.rows(WORLD_AREA_EXCEL);
         warn_unknown(WORLD_AREA_EXCEL, &world_area_rows, WORLD_AREA_UNKNOWN);
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
+        let worlds = load.optional_table(WORLD_EXCEL);
         let trans_point_rewards = load.optional_table(TRANS_POINT_REWARD_EXCEL);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
@@ -2064,6 +2071,7 @@ impl SceneTables {
         }
         let climate_areas = scene_files(&mut load, CLIMATE_AREA_SUFFIX);
         let common_polygons = scene_files(&mut load, COMMON_POLYGON_SUFFIX);
+        let open_areas = scene_files(&mut load, OPEN_AREA_SUFFIX);
         let climate = read_climate(pack).unwrap_or_else(|error| {
             load.errors.push(error);
             ClimateConfig::default()
@@ -2080,6 +2088,7 @@ impl SceneTables {
             points,
             fishpond_points,
             world_areas,
+            worlds,
             trans_point_rewards,
             scene_tags,
             level_tags,
@@ -2103,6 +2112,7 @@ impl SceneTables {
             climate_areas,
             climate,
             common_polygons,
+            open_areas,
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
@@ -2142,6 +2152,7 @@ impl SceneTables {
             self.scenes.len(),
             points,
             self.world_areas.len(),
+            self.worlds.len(),
             self.trans_point_rewards.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
@@ -2160,6 +2171,7 @@ impl SceneTables {
             zones,
             climate_areas,
             common_polygons,
+            self.open_areas.len(),
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
@@ -2215,6 +2227,26 @@ impl SceneTables {
             .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area)?;
 
         Some(row.scene_id)
+    }
+
+    /// Official `findFirstLevelWorldAreaConfig`, keyed by `areaID1` alone.
+    pub fn first_level_area(&self, area_id: u32) -> Option<&WorldAreaRow> {
+        self.world_areas
+            .iter()
+            .find(|row| row.area_type == WorldAreaType::Level1 && row.area_id1 == area_id)
+    }
+
+    /// Official `getTerrainType` of a level 2 area; `None` without its row.
+    pub fn terrain_type(&self, level2_area_id: u32) -> AreaTerrainType {
+        self.world_areas
+            .iter()
+            .find(|row| row.area_type == WorldAreaType::Level2 && row.area_id2 == level2_area_id)
+            .map_or(AreaTerrainType::None, |row| row.terrain_type)
+    }
+
+    /// Official `findWorldExcelConfig` then its `main_scene_id`.
+    pub fn main_scene_of(&self, world_id: u32) -> Option<SceneId> {
+        self.worlds.get(world_id).map(|row| row.main_scene_id)
     }
 
     /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
@@ -2374,6 +2406,38 @@ mod tests {
         ];
         assert_eq!(codes.map(MonsterCategory::code), [1, 2, 3]);
         assert_eq!(MonsterCategory::Unknown.code(), 0);
+    }
+
+    #[test]
+    fn area_rows_are_found_by_level_and_worlds_by_id() {
+        let tables = SceneTables {
+            world_areas: Table::from_rows(
+                "areas",
+                parse(
+                    r#"[{"id": 1100, "sceneID": 3, "areaType": "LEVEL_1", "areaID1": 1,
+                         "towerPointId": 7},
+                        {"id": 1101, "sceneID": 3, "areaType": "LEVEL_2", "areaID1": 1,
+                         "areaID2": 1, "terrainType": "AREA_TERRAIN_CITY"},
+                        {"id": 1102, "sceneID": 3, "areaType": "LEVEL_2", "areaID1": 1,
+                         "areaID2": 2, "terrainType": "AREA_TERRAIN_OUTDOOR"}]"#,
+                ),
+            )
+            .unwrap(),
+            worlds: Table::from_rows(
+                "worlds",
+                parse(r#"[{"id": 1, "mainSceneId": 3}, {"id": 2, "mainSceneId": 2001}]"#),
+            )
+            .unwrap(),
+            ..SceneTables::default()
+        };
+
+        assert_eq!(tables.first_level_area(1).map(|row| row.id), Some(1100));
+        assert!(tables.first_level_area(2).is_none());
+        assert_eq!(tables.terrain_type(1), AreaTerrainType::City);
+        assert_eq!(tables.terrain_type(2), AreaTerrainType::Outdoor);
+        assert_eq!(tables.terrain_type(3), AreaTerrainType::None);
+        assert_eq!(tables.main_scene_of(2), Some(SceneId(2001)));
+        assert_eq!(tables.main_scene_of(9), None);
     }
 
     #[test]

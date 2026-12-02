@@ -24,6 +24,8 @@ pub struct SceneRow {
     pub max_specified_avatar_num: u32,
     /// Set on two 7.2 rows only.
     pub mp_type: SceneMpType,
+    /// A trans point of the scene, where official `checkUnexpectedPos` puts a lost avatar.
+    pub safe_point: PointId,
 }
 
 impl SceneRow {
@@ -50,6 +52,36 @@ pub struct WorldAreaRow {
     pub team_ability_group_list: Vec<String>,
     #[serde(rename = "avatarAbilityList", alias = "JFJEALIKFLN")]
     pub avatar_ability_group_list: Vec<String>,
+    /// The statue's `TOWER` point on a level 1 area; official `onSpringUseReq` heals at it.
+    pub tower_point_id: PointId,
+    /// On level 2 rows; official `getTerrainType` reads it for the bored play.
+    pub terrain_type: AreaTerrainType,
+}
+
+/// Official `AreaTerrainType`; a row without one reads `None`, as official's 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum AreaTerrainType {
+    #[default]
+    #[serde(skip)]
+    None,
+    #[serde(rename = "AREA_TERRAIN_CITY")]
+    City,
+    #[serde(rename = "AREA_TERRAIN_OUTDOOR")]
+    Outdoor,
+    #[serde(other)]
+    Unknown,
+}
+
+/// `WorldExcelConfigData`: a world kind's main scene and the scenes it holds besides.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorldRow {
+    pub id: u32,
+    pub main_scene_id: SceneId,
+    pub sub_scene_id_vec: Vec<SceneId>,
+    /// `WORLD_PLAYER`, `WORLD_HOME` and the like.
+    #[serde(rename = "type")]
+    pub world_type: String,
 }
 
 /// `TransPointRewardConfigData`: what unlocking a waypoint grants, keyed by scene and point.
@@ -474,6 +506,13 @@ impl Row for SceneRow {
     }
 }
 
+impl Row for WorldRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 impl Row for WorldAreaRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -626,6 +665,55 @@ mod tests {
         );
         assert!(rows[1].team_ability_group_list.is_empty());
         assert!(rows[1].avatar_ability_group_list.is_empty());
+    }
+
+    #[test]
+    fn a_world_area_row_reads_its_statue_point_and_terrain() {
+        let rows: Vec<WorldAreaRow> = serde_json::from_str(
+            r#"[{"areaID1": 1, "areaType": "LEVEL_1", "id": 1100, "sceneID": 3, "towerPointId": 7},
+                {"areaID1": 1, "areaID2": 2, "id": 1102, "terrainType": "AREA_TERRAIN_CITY"},
+                {"id": 1103, "terrainType": "AREA_TERRAIN_OUTDOOR"},
+                {"id": 1104, "terrainType": "AREA_TERRAIN_SKY"}]"#,
+        )
+        .unwrap();
+        let terrains = rows.iter().map(|row| row.terrain_type).collect::<Vec<_>>();
+
+        assert_eq!(rows[0].tower_point_id, PointId(7));
+        assert_eq!(rows[1].tower_point_id, PointId(0));
+        assert_eq!(
+            terrains,
+            [
+                AreaTerrainType::None,
+                AreaTerrainType::City,
+                AreaTerrainType::Outdoor,
+                AreaTerrainType::Unknown
+            ]
+        );
+    }
+
+    #[test]
+    fn a_world_row_reads_its_main_scene_and_sub_scenes() {
+        let rows: Vec<WorldRow> = serde_json::from_str(
+            r#"[{"id": 1, "mainSceneId": 3, "subSceneIdVec": [1004, 1008], "type": "WORLD_PLAYER"},
+                {"id": 4, "mainSceneId": 47507, "type": "WORLD_BEYOND"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].main_scene_id, SceneId(3));
+        assert_eq!(rows[0].sub_scene_id_vec, [SceneId(1004), SceneId(1008)]);
+        assert_eq!(rows[0].world_type, "WORLD_PLAYER");
+        assert!(rows[1].sub_scene_id_vec.is_empty());
+    }
+
+    #[test]
+    fn a_scene_row_reads_its_safe_point() {
+        let rows: Vec<SceneRow> = serde_json::from_str(
+            r#"[{"id": 3, "safePoint": 15, "type": "SCENE_WORLD"}, {"id": 4}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].safe_point, PointId(15));
+        assert_eq!(rows[1].safe_point, PointId(0));
     }
 
     #[test]

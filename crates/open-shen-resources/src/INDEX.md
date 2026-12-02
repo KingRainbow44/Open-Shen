@@ -15,7 +15,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   merged into `fetters` as official, the optional rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   `WatcherTables` (with the world watcher rows), `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
-  rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
+  rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), the optional `WorldExcelConfigData` (`worlds`), `open_areas`, `first_level_area` (official `findFirstLevelWorldAreaConfig`), `terrain_type` (official `getTerrainType`), `main_scene_of` (official `findWorldExcelConfig`'s main scene), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
   `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
   `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
@@ -108,7 +108,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
-  `forbidSimpleUnlock`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `forbidSimpleUnlock`, a statue's `maxSpringVolume`, `isForbidAvatarRevive` and
+  `isForbidAvatarAutoUseSpring`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`, whose `ConfigFishpondScenePoint` local entities
   (`entities`) split off as `FishpondPoint`s into `SceneTables::fishpond_points`.
@@ -151,7 +152,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   area buffs by `JsonClimateType` code, read into `SceneTables::climate`; absent loads empty.
 - `common_polygon.rs`: `CommonPolygons` from `Scripts/Scene/<N>/scene<N>_common_polygons.json`
   (official `ConfigCommonPolygon`: `CommonPolygon` with `PolygonKind` and its height border, and
-  `contains`), read into `SceneTables::common_polygons`.
+  `contains`), read into `SceneTables::common_polygons`; `SceneOpenArea` from
+  `scene<N>_open_area.json` (official `isInSceneOpenArea`), read into `SceneTables::open_areas`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
   (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`, the animal zone's
@@ -554,10 +556,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/salvage.rs`: 062's `SalvageTables`: Lantern Rite salvage stage rows (the scrambled
   challenge list read as an alias) and challenge rows, `SalvagePlayType` with its 3.4 code.
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
-  `levelEntityConfig`,
+  `levelEntityConfig`, `safePoint`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
-  `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
-  `WorldAreaType`, `CityRow` (`CityConfigData`), `TransPointRewardRow`
+  `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists,
+  `towerPointId` and `terrainType`), `WorldAreaType`, `AreaTerrainType`, `WorldRow`
+  (`WorldExcelConfigData`), `CityRow` (`CityConfigData`), `TransPointRewardRow`
   (`TransPointRewardConfigData`, keyed by scene and point, with its groups and unlock areas),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
