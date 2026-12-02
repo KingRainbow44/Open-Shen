@@ -27,6 +27,7 @@ mod kill_self;
 pub mod monster;
 pub mod npc;
 pub mod persist;
+mod phlogiston_ball;
 pub mod platform;
 pub mod play;
 pub mod projector;
@@ -351,6 +352,13 @@ fn init(world: &mut World, _: &WorldInit) {
     };
     executors
         .mixin(MixinKind::ServerFinishWatcher, finish_watcher)
+        .expect("one executor per ability mixin kind");
+    let ball_pick = MixinHooks {
+        on_invoke: Some(phlogiston_ball::pick_ball),
+        ..MixinHooks::default()
+    };
+    executors
+        .mixin(MixinKind::HumanDragonCollabPickPhlogistonBall, ball_pick)
         .expect("one executor per ability mixin kind");
 }
 

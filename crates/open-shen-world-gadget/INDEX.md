@@ -298,6 +298,9 @@ monster weapons and the monster death pipeline.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide
   monsters are not saved.
+- `src/phlogiston_ball.rs`: 7.2's `HumanDragonCollabPickPhlogistonBallMixin` invoke (argument
+  136, registered in `lib.rs`): the sender's own phlogiston ball trifle is taken and the saurian it
+  drives refilled by the ball item's `ITEM_USE_ADD_PHLOGISTON` param (045, ACC-306).
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start` (`StartPlatform`'s, emitting
   `PlatformStarted` for a stopped platform), `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`
@@ -452,7 +455,8 @@ monster weapons and the monster death pipeline.
   goes through `VehicleExitHooks`, inline), the block's team buff while seated, vehicle stamina
   (`change_stamina`, `proc_stamina`, `set_motion`; world-combat's `VehicleStaminaHooks` and an
   `ENTITY_MOVE` route), `VehicleKilled` (official `VehicleKilledEvent`) and the
-  `ScenePlayerLocationNotify` `vehicle_loc_list`. No distance or cooldown check: the
+  `ScenePlayerLocationNotify` `vehicle_loc_list`, `add_phlogiston` (a ball pick's refill, capped
+  at `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` or 50). No distance or cooldown check: the
   `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
 - `src/vehicle_save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
   the world owner's vehicles in player scenes but its `QuestVehicle`s, gadget id and pose, kept in
