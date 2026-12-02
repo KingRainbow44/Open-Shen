@@ -650,8 +650,9 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
   3001203 and 5020010 meet once plays 3 and 4 are activated and open them; the pass after the
   open expires them, closing play 3 through 3001203's expire exec (062 "Scene mp play activated
   cond").
-- Not built: 7.2's day execs (`Server/NewActivityExec.json`: 2001 and 3001 close on day 15, 5020
-  activates on day 1), which no reader runs.
+- 7.2's day execs (`Server/NewActivityExec.json`: 2001 and 3001 close on day 15, 5020 activates
+  on day 1) need no reader: each is a meet exec of a `DAYS_GREAT_EQUAL` cond (2001304, 3001105,
+  5020001) the cond pass already runs on that day (062 "7.2 day execs").
 - Tests: the three execs read their play id and refuse a missing one; each asks the seam; the
   water spirit holds, replaces and closes its scene play; the seam's activate, open and close
   move the phase, load and unload the two group lists, refuse out of order and only record
