@@ -397,6 +397,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the server-only
   `isDefaultActivate` false unless `server/group_link_default.rs` sets it) and
   `GroupLinksBundleRewardRow` (`dropID`).
+- `excel/h5_activity.rs`: 062's `H5ActivityTables` (`ActivityTables::h5`): `H5ActivityRow` with
+  its watcher ids, `H5ActivityWatcherRow`, `H5ActivityCond`, and `H5ActivityScheduleRow` from the
+  optional `Server/H5ActivitySchedule.json`, all checked as official 3.4 loads them.
 - `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
   the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index),
   `basic_of_activity`, `default_skill` (official `getDefaultSkillConfigId`) and

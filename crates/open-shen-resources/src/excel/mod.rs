@@ -37,6 +37,7 @@ pub(crate) mod gear;
 pub(crate) mod giving;
 pub(crate) mod graven_innocence;
 pub(crate) mod group_link;
+pub(crate) mod h5_activity;
 pub(crate) mod hide_and_seek;
 pub(crate) mod holy_soil;
 pub(crate) mod home;
