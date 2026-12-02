@@ -141,8 +141,9 @@ recovered from the 7.2 data (069). `classify` reads those ids from the pack's `T
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
 all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
-`ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_AVATAR_TRACE`, `ITEM_USE_UNLOCK_CODEX` or one of
-the four `ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
+`ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_AVATAR_TRACE`, `ITEM_USE_UNLOCK_CODEX`,
+`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` (on the `ChooseAvatar` avatar) or one of the four
+`ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
 one with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
 `grant` reports it unknown, rather than storing what official applies.
 
@@ -2411,3 +2412,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_roll_no_guarantee_row_names_leaves_the_counts_alone`,
   `only_a_five_star_of_a_guaranteed_set_and_main_depot_is_guaranteed`,
   `main_prop_guarantees_round_trip`. In-game check under ACC-121, not run.
+- [12-01-2026] `feat/player-core-main-prop-guarantee` review fix (ACC-121): the counts are saved
+  only once the artifact holds its guid and entity, and only for one whose set and slot have a
+  guarantee depot. Test seen failing first: player-core
+  `an_artifact_of_a_set_without_a_guarantee_depot_saves_no_guarantee_counts`.

@@ -5852,15 +5852,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `056_PLAYER_AVATAR.md` (player-core `avatar/extra_prop.rs`).
 - **Missing:** `AvatarExtraPropExcelConfigData` rows 1002, 1003 and 1004, which the 7.2 items
   121273, 121274 and 121275 add (`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` on the player's avatar).
-  The 7.2 table holds only 1001 (3 base ATK, at most once), the one official 3.4 row. Using one of
-  the three items today takes it and adds nothing, as official does for an unknown id.
+  The 7.2 table holds only 1001 (3 base ATK, at most once), the one official 3.4 row. The three
+  items are used on gain; gaining one today uses it up and adds nothing, as official does for an
+  unknown id.
 - **Why server-side:** unknown: the client table lacks the rows its own items name, so either the
   client table is trimmed or the rows live only in the server's excel. A 7.2 client file holding
   them would settle it.
-- **Packets:** `UseItemReq` (up) and `UseItemRsp` (down) for one of the three items, then the
-  `AvatarFightPropUpdateNotify` (down) of the player's avatar that follows; the item used again
-  until the notify stops.
-- **Derivation:** each fight prop the notify raises over its value before, divided by the uses so
+- **Packets:** the packet that grants one of the three items (its `ItemAddHintNotify`, down, or
+  the reward naming it), then the `AvatarFightPropUpdateNotify` (down) of the player's avatar that
+  follows; the item gained again until the notify stops.
+- **Derivation:** each fight prop the notify raises over its value before, divided by the gains so
   far and truncated as official, is a prop and its value per use; the use after which nothing
   rises gives `maxCount`. One recording per item.
 - **Recoverable:** full.

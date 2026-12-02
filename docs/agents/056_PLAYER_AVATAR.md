@@ -2614,3 +2614,11 @@ feature each proves:
   `extra_props_round_trip_and_rebuild_the_extra_source`; resources
   `an_extra_prop_row_reads_its_props_and_cap_under_the_scrambled_keys`. In-game checks under
   ACC-299, not run.
+- [12-01-2026] `feat/player-core-main-prop-guarantee` review fixes (ACC-299, ACC-173): the
+  `useOnGain` extra prop items (7.2's 121273 to 121275) are used up on gain on the `ChooseAvatar`
+  avatar, as official `autoUseItem`; with no such avatar official keeps them in the bag, here
+  they are reported used and add nothing (no born screen skips it). A mirror copies the source's
+  `AvatarExtraProps` and rebuilds its `Extra` source, as official `ExtraPropComp::toSnapshot`.
+  Tests seen failing first: player-core
+  `a_use_on_gain_extra_prop_item_raises_the_hero_s_extra_props_and_stores_nothing`,
+  `a_snapshot_carries_the_source_s_extra_props`.
