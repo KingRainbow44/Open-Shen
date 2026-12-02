@@ -2589,3 +2589,12 @@ feature each proves:
   `a_recommendation_row_reads_its_weapons_plain_and_per_element` was written with the serde row it
   reads. Which screen sends the 1901/989 weapon variants is unread (client recovery), so the
   weapons check names the page by its request. In-game checks under ACC-177, not run.
+- [12-01-2026] `feat/player-core-main-prop-guarantee` (ACC-172): a trial avatar whose row names
+  no `specifiedCostumeId` wears its avatar's `AvatarReplaceCostumeExcelConfigData` costume, as
+  official `initTrialAvatarDefaultWearCostume` does on every server (it has no internal server
+  check); without a row it keeps the default outfit. The table is read optionally. The formal
+  avatar's `isDomesticWearByDefault` wear stays unbuilt: official runs it on internal servers
+  only. Test seen failing first: player-core
+  `a_trial_wears_its_rows_costume_else_its_avatars_replace_costume_else_the_default` (renamed from
+  `a_trial_wears_its_rows_specified_costume_and_otherwise_the_default`). In-game check under
+  ACC-172, not run.
