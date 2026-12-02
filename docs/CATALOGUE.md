@@ -4795,7 +4795,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     around it, only adventure and character exp and the `autoEnterBag` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
-    `max_split_count`, plus one piece holding the rest.
+    `max_split_count` (30 by default), plus one piece holding the rest.
   - [x] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - [x] **WLD-253** Walking over a trifle picks it into the bag with no distance check; drops left
   lying vanish after 600 s.
@@ -4815,8 +4815,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - `autoEnterBag` is read from the pack's material column (format 2.12, seeded by the pack tool
     from the official 3.4 values and the 8 later materials the official 4.0 values mark, human
     answer 2026-11-26; false on other later materials), `Server/DropMaterial.json` only on a pack
-    without it; `max_split_count` defaults to the recorded official 30 (079 "Drop landing and
-    spread constants")
+    without it; `max_split_count` defaults to 30, from 7.2 behaviour, as official 3.4's value is
+    not in its decompile (079 "Drop landing and spread constants")
   - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
     scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
     material excel) go straight to the bag with a drop hint and leave no trifle.

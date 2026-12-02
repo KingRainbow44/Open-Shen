@@ -930,15 +930,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `048_WORLD_GADGET.md`, `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`,
   `Server/DropMaterial.json`, `[game.world.drop]`).
-- **Missing:** `MAX_SPLIT_COUNT` (10 today, agent); the range of `getDropSurroundPlayers` (owners
-  are the killer or the world owner today); `KillDropSightRange`. The material `autoEnterBag`
-  flag is not here: the pack seeds its column (018, format 2.12).
+- **Missing:** official 3.4's `MAX_SPLIT_COUNT` (30 today, from 7.2 behaviour); the range of
+  `getDropSurroundPlayers` (owners are the killer or the world owner today);
+  `KillDropSightRange`. The material `autoEnterBag` flag is not here: the pack seeds its column
+  (018, format 2.12).
 - **Why server-side:** server code constants.
 - **Packets:** trifles in `SceneEntityAppearNotify` (down, 4469) after a kill or chest, counted
   per item line; in co-op between two clients the recorder runs, which client receives the
   trifles and `ItemAddHintNotify` (down, 5662), with each client's avatar position from
   `SceneEntityMoveNotify` (down, 1647).
-- **Derivation:** the largest trifle count for one split material line gives `MAX_SPLIT_COUNT`;
+- **Derivation:** the largest trifle count for one split material line gives `MAX_SPLIT_COUNT`,
+  counted per drop line: one appear notify can carry several drops of one item, and skill
+  particles are not split drops;
   the farthest of the recorder's co-op clients still given a share bounds the surround range.
   Tens of split drops, a few co-op kills at growing distances.
 - **Recoverable:** full for `MAX_SPLIT_COUNT`; the ranges partial.
@@ -961,10 +964,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Our stand-ins (killer and engaged players, killer else world owner, every scene player) stay
   until the range lands. The recording above settles the candidate: a co-op sharer past 100 or a
   non-sharer inside it rules it out.
-- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): `MAX_SPLIT_COUNT` is 30. Recorded split
-  lines land as one trifle per piece up to 26 pieces, and a line of 35 energy particles landed as
-  31 trifles, 30 single pieces and one holding the rest. `[game.world.drop] max_split_count`
-  defaults to 30; the surround range stays open.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): `[game.world.drop] max_split_count`
+  defaults to 30, from 7.2 behaviour: a split line longer than 30 lands as 30 single pieces and
+  one holding the rest. Official 3.4's value stays unread (a function-local static the decompile
+  never shows); the surround range stays open.
 
 ### Item output limits
 

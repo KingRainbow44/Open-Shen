@@ -219,7 +219,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
 | `[game.world]` | `area_polygon_check = false`, `check_unexpected_pos = false` (039's safe point jump, official `is_check_unexpected_pos`), `strict_point_scene = false`, `strict_force_sync = false`, `strict_projector_owner = false` (048's `ProjectorRules`, stricter than official), `world_spawns = false`, `climate_meter = true` (039's climate meter, official, on since 045 resists it) | 039, 040, 041, 048, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
-| `[game.world.drop]` | `max_split_count = 30` (official `MAX_SPLIT_COUNT`, recorded) | 048 |
+| `[game.world.drop]` | `max_split_count = 30` (official `MAX_SPLIT_COUNT`, from 7.2 behaviour) | 048 |
 | `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, the period of a gather row with no save type) | 048 |
 | `[game.world.interact_log]` | `interval_ms = 60000`, `limit = 1`, `min_count = 1` (048's `InteractLogLimit`, no official values in 3.4) | 048 |
 | `[game.combat]` | `check_hit_sender = false`, `max_hit_damage` unset, `recompute_damage = false`, `abyss_kill_limbo_monster = true` | 043, 042 |
