@@ -658,6 +658,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (activity token spend: a priced avatar pick counts and takes item 190): FEA-339 (test)
+- [ ] build (the death zone play's start and timer, FEA-176): FEA-398 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)

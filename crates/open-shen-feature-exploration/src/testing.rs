@@ -72,7 +72,7 @@ use crate::hunting::HuntingReads;
 use crate::offering::{OfferingRecord, Offerings};
 use crate::region_search::RegionSearchReads;
 use crate::regional_play::{DARK_PRESSURE_MAX, DIRTY_WATER_PARAM};
-use crate::{city, investigation, offering, reputation};
+use crate::{city, death_zone, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -1694,6 +1694,10 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: DIRTY_WATER_PARAM.into(),
         value: ["100", "821", "", "", "", ""].map(String::from).to_vec(),
     };
+    let death_zone = ConstValueRow {
+        name: death_zone::EROSION_LIMIT.into(),
+        value: ["100", "10", "", "", "", ""].map(String::from).to_vec(),
+    };
     let natlan = ConstValueRow {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM_V2".into(),
         value: [DONATIONS_PER_WEEK, BOUNTY_WEEKLY_CAP]
@@ -1704,7 +1708,15 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         materials: Table::from_rows("materials", materials).unwrap(),
         const_values: ConstValues::from_rows(
             "consts",
-            vec![history, revise, routine, dark_pressure, dirty_water, natlan],
+            vec![
+                history,
+                revise,
+                routine,
+                dark_pressure,
+                dirty_water,
+                death_zone,
+                natlan,
+            ],
         )
         .unwrap(),
         item_limits: item_limits(),

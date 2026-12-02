@@ -1704,9 +1704,11 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   `crystalEnergyMaxLimit` at the player's level of the play's `offeringID` (official 3.4 and the
   7.2 pack: 300 to level 2, then 330, 360 and 390), `DirtyWaterErosion` (4100)
   `CONST_VALUE_DIRTY_WATER_PARAM` slot 0 (100; the slot is an agent pick after official's
-  `CONST_VALUE_DEATH_ZONE_PARAM`), `MoonFatigueValue` (6700) 100 (a guess: the 7.2 client's
-  fatigue abilities treat 100 as full). A guest in another's world reads and writes
-  its own map (`mp_var_map_`); an add of 0 is refused.
+  `CONST_VALUE_DEATH_ZONE_PARAM`), the death zone's `DeathZoneBaseErosion` (3000) and
+  `DeathZoneExtraErosion` (3001) through `death_zone::erosion_var_max` over
+  `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 and the held base, `MoonFatigueValue` (6700) 100 (a
+  guess: the 7.2 client's fatigue abilities treat 100 as full). A guest in another's world reads
+  and writes its own map (`mp_var_map_`); an add of 0 is refused.
 - `set_dark_pressure_level`: the last play, still held, must be Michiae Matsuri's and the level a
   `MichiaeErosionAreaExcelConfigData` area.
 - The light stone's energy: official `isVarCanBeModified` and `getMaxVarValue` read
@@ -1729,12 +1731,13 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
 Not built:
 
 - The death zone play: started on entering an open zone's polygon (`onChangePolygon`,
-  `checkCanCreateRegionalPlay`), with a delayed end and erosion from
-  `DeathRegionLevelExcelConfigData` and `CONST_VALUE_DEATH_ZONE_PARAM` (100 and 10, read as the
-  erosion limit and the erosion per level: 10 as the limit would sit below every level's base).
-  Client recovery for it, done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base
-  erosion as `BHLAHIJIGCB` and its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3:
-  0/-30, 20/0, 40/0, 40/1). `ExplorationTables::death_region_levels` loads them (FEA-398).
+  `checkCanCreateRegionalPlay`), with a delayed end, its timer and its play SGVs
+  (`updateErosionSGV`). The erosion math under it is built (below); the limit is
+  `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 (100), and slot 1 (10) is the erosion per level
+  (`getDeathZonePerLevelErosion`, the step of `updateErosionSGV`). Client recovery for it,
+  done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base erosion as `BHLAHIJIGCB` and
+  its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3: 0/-30, 20/0, 40/0, 40/1).
+  `ExplorationTables::death_region_levels` loads them (FEA-398).
 - The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
   `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
   `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
@@ -1792,8 +1795,8 @@ pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify;
   joining the world (`notifyWorldAndOwnerData`). 7.2 maps the notify (6911).
 
 Not built: the death zone play official starts or tells on a switch (`tryStartDeathZone`,
-`onDeathZoneStatusChange`), which needs the regional play config; `level`, read only by the
-plays.
+`onDeathZoneStatusChange`), which needs the regional play config; the play reads `level`
+through the erosion math below.
 Tests: `the_owner_starts_with_each_zone_at_its_default`,
 `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`,
 `a_guest_in_the_owners_world_is_not_seeded`,
@@ -1802,6 +1805,49 @@ Tests: `the_owner_starts_with_each_zone_at_its_default`,
 `the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`,
 `death_zones_round_trip` (`persist.rs`), and the seam's
 `a_guest_hears_the_owners_death_zones_on_joining_and_on_each_scene_init`.
+
+### `death_zone`: the death zone play's erosion
+
+[12-02-2026] The erosion math, over 017's `death_region_levels`
+(`DeathRegionLevelExcelConfigData`, level 0 a row), as plain functions the play will call:
+
+```rust
+pub const BASE_EROSION_VAR: u32 = 3000;
+pub const EXTRA_EROSION_VAR: u32 = 3001;
+pub struct Erosion { pub base: f32, pub rate: f32 }
+pub fn erosion_config(zones: &Table<DeathZoneConfig>, levels: &Table<DeathRegionLevelRow>,
+    zone_id: u32) -> Option<Erosion>;
+pub fn erosion_var_max(var: u32, base: f32, limit: f32) -> f32;
+pub fn base_erosion_update(config_base: f32, base: f32, extra: f32, limit: f32)
+    -> Option<(f32, f32)>;
+pub fn extra_erosion_tick(rate: f32, base: f32, extra: f32, limit: f32, stopped: bool) -> f32;
+```
+
+- `erosion_config`, official `getDeathZoneErosionConfig`: the zone's `level` row; `None` for a
+  zone the config lacks or a level without a row.
+- `erosion_var_max`, official `getMaxVarValue`: var 3000 up to the limit, var 3001 up to what the
+  base leaves under it (0 when the base is over it), any other var 0; both vars bottom out at 0.
+- `base_erosion_update`, official `updateBaseErosionVar` past its lookups: when the zone's base
+  differs from the held one, the base is set and the extra cut to `limit - base` if the two pass
+  the limit.
+- `extra_erosion_tick`, official `updateExtraErosionVarOnTimer` past its lookups: a positive rate
+  adds to the extra up to its max unless the play stopped adding (`is_stop_add_extra_erosion`); a
+  negative one wears it off to 0, stopped or not. Official takes the rate of the player's zone in
+  its region and of the play's `defaultConfigId` level outside it.
+
+[12-02-2026] The play's var maximums are wired: `regional_play`'s `set_var` and `add_var` clamp
+the two erosion vars through `erosion_var_max`, with `EROSION_LIMIT`
+(`CONST_VALUE_DEATH_ZONE_PARAM`) slot 0 as the limit and the held base var as the base.
+
+Not built: the death zone play official starts or tells on a switch (`tryStartDeathZone`,
+`onDeathZoneStatusChange`, `onChangePolygon` past `polygon_at`), its timer calling
+`base_erosion_update` and `extra_erosion_tick`, and its erosion SGVs (`updateErosionSGV`).
+Tests: `erosion_config_reads_the_zones_level_row`,
+`the_extra_var_tops_out_at_what_the_base_leaves_under_the_limit`,
+`a_new_base_cuts_the_extra_to_stay_under_the_limit`,
+`the_timer_grows_the_extra_to_its_max_and_wears_it_off_to_0`; 017's
+`death_region_levels_read_the_scrambled_7_2_keys_level_0_included`;
+`regional_play`'s `the_death_zone_extra_erosion_tops_out_at_what_the_base_leaves`.
 
 ### `death_zone`: zones matched from the client polygons
 
