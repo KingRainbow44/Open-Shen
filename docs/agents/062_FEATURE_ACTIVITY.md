@@ -9233,3 +9233,13 @@ most need an operator calendar entry, set through admin:
   for it, the held part limit, the saved parts, the detail's used items and the snowman watcher.
   Tests failed on `todo!()` or the dropped report first. In-game checks under FEA-358 and
   FEA-343, not run.
+- [12-01-2026] FEA-373 on `feat/game-to-the-moon-obstacle-h5-red-dot`: `h5_activity.rs` keeps official
+  `PlayerH5ActivityComp`'s client red dot timestamp. `SetH5ActivityRedDotTimestampReq` (4759)
+  stores it unchecked as `H5RedDot` in the new `feature-activity/h5-activities` part
+  (`H5ActivitiesCompBin`, official `PlayerH5ActivityCompBin`). It is taken with `on_notify`:
+  `SetH5ActivityRedDotTimestampRsp` has a command id in neither schema, and
+  `GetAllH5ActivityInfoReq`, whose reply returns the timestamp, has none either, so nothing reads
+  it back yet. The web event list (official schedules, `H5ActivityIdsNotify`) is not built. Tests
+  failed on `todo!()` first. In-game check under FEA-373, blocked on client recovery of those
+  ids. Brick breaker's `SingleStartBrickBreakerReq` is recorded unbuilt as FEA-374 (no 7.2 reply
+  id, a limited 3.x event).

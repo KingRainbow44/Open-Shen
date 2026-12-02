@@ -54,6 +54,7 @@ use crate::persist::SavedGadgets;
 use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
+use crate::projector::Screen;
 use crate::reward::GeneralReward;
 use crate::route::Pose;
 use crate::trifle::Trifle;
@@ -457,6 +458,10 @@ fn insert_kind(
         GadgetType::Vehicle => {
             world.entity_mut(entity).insert(Vehicle::default());
         }
+        GadgetType::Screen => {
+            let screen = Screen::for_script(world, entity, script);
+            world.entity_mut(entity).insert(screen);
+        }
         GadgetType::FishPool => crate::fish_pool::attach(world, entity, script),
         GadgetType::CustomGadget => crate::custom_gadget::attach(world, entity, gadget_id),
         _ => {}
@@ -681,6 +686,8 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             shell_id: shell.voice_id,
             ..EchoShellInfo::default()
         }))
+    } else if let Some(screen) = world.get::<Screen>(entity) {
+        Some(scene_gadget_info::Content::ScreenInfo(screen.info()))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {
             scene_gadget_info::Content::Worktop(WorktopInfo {

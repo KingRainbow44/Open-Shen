@@ -6,12 +6,14 @@ mod hit_tree;
 #[cfg(feature = "feature-exploration")]
 mod light_stone;
 mod miracle_ring;
+mod place;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
+use open_shen_feature_widget::active::WidgetPlaceRead;
 use open_shen_feature_widget::anchor::{AnchorOp, anchor_config, on_anchor_op};
 use open_shen_feature_widget::attach_group;
 use open_shen_feature_widget::config::AbilityScope;
@@ -71,6 +73,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(vehicle_entered);
     r.on_event(transfer_finished);
     r.login_notify(RANK_WIDGET, notify_all_gadget_data);
+    r.init_world(|world, _| world.insert_resource(WidgetPlaceRead(place::widget_place)));
     #[cfg(feature = "feature-exploration")]
     r.init_world(|world, _| {
         use open_shen_feature_exploration::regional_play::LightStoneLimit;

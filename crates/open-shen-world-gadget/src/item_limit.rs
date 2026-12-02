@@ -1,9 +1,11 @@
 //! The item limit type a gadget's or a monster's drop counts under.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ChestDrops, MonsterDropTagLimits};
+use open_shen_resources::{ChestDrops, MonsterDropTagLimits, MonsterTables};
 use open_shen_types::{DropId, ItemLimitType};
 use open_shen_world_scene::kind::SceneDungeon;
+
+use crate::monster::Monster;
 
 /// What spawned a gadget, as official `getGadgetItemLimitType` reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,27 @@ pub(crate) fn monster_limit(
     }
 }
 
+/// Official `getCurrentMonsterDropTag` at the death: a tagged poly drop type takes its overload's.
+pub(crate) fn death_drop(
+    tables: &MonsterTables,
+    monster: &Monster,
+    value: impl FnOnce(&str) -> Option<f32>,
+) -> (Option<String>, ItemLimitType) {
+    let held = (monster.drop_tag.clone(), monster.drop_limit);
+    if monster.drop_tag.as_deref().is_none_or(str::is_empty) {
+        return held;
+    }
+    let Some(tag) = tables.poly_drop_tag(monster.monster_id, value) else {
+        return held;
+    };
+
+    let limit = match monster.drop {
+        Some(_) => monster.drop_limit,
+        None => tables.drop_tag_limits.get(tag),
+    };
+    (Some(tag.to_owned()), limit)
+}
+
 /// Official `getSceneItemLimitType`.
 fn scene_limit(is_oneoff: bool, dungeon: bool) -> ItemLimitType {
     match (dungeon, is_oneoff) {
@@ -73,9 +96,14 @@ pub(crate) fn in_dungeon(world: &World, scene: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{ChestDropRow, MonsterRelationshipRow};
+    use open_shen_proto::game::MonsterBornType;
+    use open_shen_resources::{
+        ChestDropRow, MonsterPolyDrops, MonsterRelOverloadRow, MonsterRelationshipRow,
+    };
+    use open_shen_types::MonsterId;
 
     use super::*;
+    use crate::monster::MonsterKind;
 
     const SCRIPT: SpawnedBy = SpawnedBy::Script { is_oneoff: false };
     const ONEOFF_SCRIPT: SpawnedBy = SpawnedBy::Script { is_oneoff: true };
@@ -95,6 +123,7 @@ mod tests {
         let row = MonsterRelationshipRow {
             tag_str: "slime".into(),
             monster_rarity: "MONSTER_RARITY_SMALL_MONSTER".into(),
+            ..MonsterRelationshipRow::default()
         };
         MonsterDropTagLimits::from_rows("relationships", vec![row]).unwrap()
     }
@@ -179,5 +208,105 @@ mod tests {
         assert_eq!(limit(Some("slime")), ItemLimitType::SMALL_MONSTER_DIE);
         assert_eq!(limit(Some("unlisted")), ItemLimitType::NONE);
         assert_eq!(limit(None), ItemLimitType::NONE);
+    }
+
+    const FUNGUS: MonsterId = MonsterId(26090101);
+
+    fn fungus_tables() -> MonsterTables {
+        let relationships: Vec<MonsterRelationshipRow> = serde_json::from_str(
+            r#"[{"LOLEANKNHEC": true, "id": 60901, "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER",
+                 "tagStr": "蕈兽"}]"#,
+        )
+        .unwrap();
+        let overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(
+            r#"[{"FMFBICLMFGM": "MONSTER_POLY_DROP_GV", "PMBGKPBBFKO": "_MONSTER_FUNGUSSTATE_",
+                 "id": 60901, "LHLKAEFEFNK": [{"OIMJONFKJDG": "异化蕈兽",
+                 "monsterRarity": "MONSTER_RARITY_ELITE_MONSTER", "paramList": [1, 2]}]}]"#,
+        )
+        .unwrap();
+        let poly_drops = MonsterPolyDrops::from_rows("rel", &relationships, &overloads).unwrap();
+        let mut drop_tag_limits = MonsterDropTagLimits::from_rows("rel", relationships).unwrap();
+        drop_tag_limits
+            .add_overloads("overload", &overloads)
+            .unwrap();
+
+        MonsterTables {
+            poly_drops,
+            drop_tag_limits,
+            ..MonsterTables::default()
+        }
+    }
+
+    fn monster(monster_id: MonsterId, drop: Option<DropId>, drop_tag: Option<&str>) -> Monster {
+        Monster {
+            monster_id,
+            kind: MonsterKind::Ordinary,
+            born: MonsterBornType::DEFAULT,
+            level: 1,
+            pose_id: 0,
+            init_pose_id: 0,
+            affixes: Vec::new(),
+            is_elite: false,
+            title_id: 0,
+            special_name_id: 0,
+            ai_config_id: 0,
+            drop,
+            drop_tag: drop_tag.map(str::to_owned),
+            drop_limit: ItemLimitType::SMALL_MONSTER_DIE,
+            weapons: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_tagged_poly_drop_monster_dies_with_the_tag_and_limit_its_value_picks() {
+        let tables = fungus_tables();
+        let fungus = monster(FUNGUS, None, Some("蕈兽"));
+
+        let picked = death_drop(&tables, &fungus, |_| Some(2.0));
+        let unset = death_drop(&tables, &fungus, |_| None);
+
+        assert_eq!(
+            picked,
+            (
+                Some("异化蕈兽".to_owned()),
+                ItemLimitType::ELITE_MONSTER_DIE
+            )
+        );
+        assert_eq!(
+            unset,
+            (Some("蕈兽".to_owned()), ItemLimitType::SMALL_MONSTER_DIE)
+        );
+    }
+
+    #[test]
+    fn a_poly_drop_monster_with_a_drop_id_keeps_its_spawn_limit() {
+        let tables = fungus_tables();
+        let fungus = monster(FUNGUS, Some(DropId(1)), Some("蕈兽"));
+
+        let died = death_drop(&tables, &fungus, |_| Some(1.0));
+
+        assert_eq!(
+            died,
+            (
+                Some("异化蕈兽".to_owned()),
+                ItemLimitType::SMALL_MONSTER_DIE
+            )
+        );
+    }
+
+    #[test]
+    fn an_untagged_or_plain_monster_keeps_its_spawn_tag_and_limit() {
+        let tables = fungus_tables();
+        let untagged = monster(FUNGUS, None, None);
+        let plain = monster(MonsterId(21010101), None, Some("丘丘人"));
+
+        let untagged = death_drop(&tables, &untagged, |_| Some(1.0));
+        let plain = death_drop(&tables, &plain, |_| Some(1.0));
+
+        assert_eq!(untagged, (None, ItemLimitType::SMALL_MONSTER_DIE));
+        assert_eq!(
+            plain,
+            (Some("丘丘人".to_owned()), ItemLimitType::SMALL_MONSTER_DIE)
+        );
     }
 }

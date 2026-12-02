@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_proto::game as wire;
 use open_shen_resources::{QuestCond, QuestCondType, QuestContent, TalkExec, TalkExecType};
-use open_shen_types::{ConfigId, EntityId, GroupId, MainQuestId, QuestId, Retcode, TalkId};
+use open_shen_types::{ConfigId, EntityId, GroupId, MainQuestId, NpcId, QuestId, Retcode, TalkId};
 use tracing::{debug, warn};
 
 use crate::cond::CondCx;
@@ -182,6 +182,34 @@ pub(crate) fn on_npc_talk(
         entity_id: req.entity_id,
         cur_talk_id: req.talk_id,
         npc_entity_id: req.npc_entity_id,
+        ..Default::default()
+    }
+}
+
+/// Official `onMeetNpcReq` and `tryAddFisrtMetNpc`: an NPC's first meeting is recorded once.
+pub(crate) fn on_meet_npc(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::MeetNpcReq,
+) -> wire::MeetNpcRsp {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(npc) = data.npc().npcs.get(NpcId(req.npc_id)) else {
+        debug!("{} met npc {}, which has no row", ctx.uid, req.npc_id);
+        return wire::MeetNpcRsp {
+            retcode: Retcode::NOT_FOUND_CONFIG.0,
+            ..Default::default()
+        };
+    };
+
+    let first_met_id = npc.first_met_id;
+    let book = world.get_mut::<TalkBook>(ctx.player);
+    let added =
+        first_met_id != 0 && book.is_some_and(|mut book| book.met_npcs.insert(first_met_id));
+    let retcode = if added { Retcode::SUCC } else { Retcode::FAIL };
+
+    wire::MeetNpcRsp {
+        retcode: retcode.0,
+        npc_first_met_id: first_met_id,
         ..Default::default()
     }
 }
@@ -527,9 +555,10 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        Harness, MAIN, NPC, QUEST, TALK_ANY, TALK_BAD, TALK_BLOCKED_MAIN, TALK_FINISH, TALK_GADGET,
-        TALK_LOOSE_GADGET, TALK_NEXT, TALK_QUEST_VAR, TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED,
-        TALKED_INTO, UID, kinds, of, test_tables,
+        Harness, MAIN, MET_NPC, MET_NPC_FIRST_MET, NPC, QUEST, TALK_ANY, TALK_BAD,
+        TALK_BLOCKED_MAIN, TALK_FINISH, TALK_GADGET, TALK_LOOSE_GADGET, TALK_NEXT, TALK_QUEST_VAR,
+        TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED, TALKED_INTO, UID, UNMET_NPC, kinds, of,
+        test_tables,
     };
     use crate::vars::{quest_global_var, quest_var};
 
@@ -783,6 +812,56 @@ mod tests {
             global
         );
         assert_eq!(current(&harness), None);
+    }
+
+    fn meet(harness: &mut Harness, npc: NpcId) -> wire::MeetNpcRsp {
+        let req = wire::MeetNpcReq {
+            npc_id: npc.0,
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+        on_meet_npc(&mut harness.world, &ctx, req)
+    }
+
+    fn met(harness: &Harness) -> BTreeSet<u32> {
+        let book = harness.world.get::<TalkBook>(harness.player).unwrap();
+        book.met_npcs.clone()
+    }
+
+    #[test]
+    fn meeting_an_npc_records_its_first_meeting_once() {
+        let mut harness = Harness::new();
+
+        let first = meet(&mut harness, MET_NPC);
+        let again = meet(&mut harness, MET_NPC);
+
+        assert_eq!(
+            (first.retcode, first.npc_first_met_id),
+            (Retcode::SUCC.0, MET_NPC_FIRST_MET)
+        );
+        assert_eq!(
+            (again.retcode, again.npc_first_met_id),
+            (Retcode::FAIL.0, MET_NPC_FIRST_MET)
+        );
+        assert_eq!(met(&harness), BTreeSet::from([MET_NPC_FIRST_MET]));
+    }
+
+    #[test]
+    fn meeting_an_npc_without_a_first_meeting_or_a_row_records_nothing() {
+        let mut harness = Harness::new();
+
+        let unmet = meet(&mut harness, UNMET_NPC);
+        let unknown = meet(&mut harness, NpcId(9));
+
+        assert_eq!(
+            (unmet.retcode, unmet.npc_first_met_id),
+            (Retcode::FAIL.0, 0)
+        );
+        assert_eq!(
+            (unknown.retcode, unknown.npc_first_met_id),
+            (Retcode::NOT_FOUND_CONFIG.0, 0)
+        );
+        assert!(met(&harness).is_empty());
     }
 
     #[test]

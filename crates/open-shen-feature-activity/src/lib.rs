@@ -37,6 +37,7 @@ pub mod gcg_pve;
 pub mod gear;
 pub mod graven_innocence;
 pub mod group_bundle;
+mod h5_activity;
 mod handlers;
 pub mod hide_and_seek;
 pub mod ids;
@@ -241,6 +242,7 @@ fn build(r: &mut Registrar) {
     r.on_request(expedition_path::on_assist_list_req);
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
+    h5_activity::register(r);
     op::register(r);
     sign_in::register(r);
     stubs::register_stubs(r);

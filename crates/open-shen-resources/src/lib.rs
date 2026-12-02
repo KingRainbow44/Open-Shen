@@ -87,7 +87,8 @@ pub use binout::scene_route::{
 };
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::widget::{
-    CdGroupRow, HealMaterials, WidgetGadgetRow, WidgetOccupyTag, WidgetRow, WidgetTables,
+    CdGroupRow, HealMaterials, WidgetActive, WidgetBusinessType, WidgetGadgetRow, WidgetOccupyTag,
+    WidgetRow, WidgetTables,
 };
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use climate_area::{ClimateAreaShape, ClimateAreaTypes, json_climate_type_code};
@@ -312,8 +313,9 @@ pub use excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow, MiracleTag};
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EntityMultiPlayerRow,
     EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow,
-    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
-    MonsterSpecialNameRow, MultiPlayerProp,
+    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterPolyDrops,
+    MonsterRelOverloadRow, MonsterRelationshipRow, MonsterRow, MonsterSpecialNameRow,
+    MultiPlayerProp, PolyMonsterDrop,
 };
 pub use excel::npc::NpcRow;
 pub use excel::op_activity::{

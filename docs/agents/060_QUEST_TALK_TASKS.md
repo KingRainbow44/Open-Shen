@@ -766,9 +766,9 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
     `BARGAIN_FAIL` set to 1 and emits `BargainFinished`. `GetBargainDataReq` (404, 405, snapshot)
     and `GetAllActivatedBargainDataReq` (started ones). Official holds no item check before an
     offer; `ITEM_LESS_THAN_BARGAIN` is not built.
-  - The maintainer-supplied 7.2 version dump maps none of `MeetNpcReq`, `ItemGivingReq`,
+  - The maintainer-supplied 7.2 version dump maps none of `ItemGivingReq`,
     `BargainOfferPriceReq`, `GetAllActivatedBargainDataReq`; the handlers are registered and wait on
-    their recovery.
+    their recovery. `MeetNpcReq` is recovered: 7.2 cmd 25332, `npc_id` at field 8.
   - Post-3.4 talk execs: none recovered. Talk finish execs run on the server, so the 7.2 client holds
     only their names; `NOTIFY_GROUP_LUA_TALK_FINISH` (55 uses, a group list) needs a group event
     3.4 lacks and none of the 18 of its 41 groups the pack ships handles one; `UNLOCK_EVENTS_ITEM`
@@ -1594,3 +1594,16 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   amounts only `_Lv3` chests change points (200 to 100). The eight chests official 3.4 names off
   their digit are listed under Earning as a known gap. Points per tier keep the defaults
   (`079#encounter-point-amounts`). In-game check under QST-123 reworded, not run.
+- [12-01-2026] First-met NPCs (`NpcFirstMetExcelConfigData`, QST-294), design: official 3.4
+  `onMeetNpcReq` reads the NPC row's `firstMetId`, puts it in `MeetNpcRsp`, and
+  `tryAddFisrtMetNpc` records it in the met set the burst's `MetNpcIdListNotify` lists: `SUCC` the
+  first time, `FAIL` for 0 or one already met; an NPC with no row is `NOT_FOUND_CONFIG`. Official
+  `checkConfig` fails the load when an NPC names a first meeting the table lacks. The table's
+  `subQuestIdList` feeds only official's data version upgrades for accounts from before 1.4 and
+  2.1 (`checkAndModifyMetNpcIdSet`), which no Open Shen save needs. Resources: `NpcRow::first_met_id`,
+  `NpcFirstMetRow`, `check_first_mets`; player-quest: `talk::on_meet_npc`. Unit tests for the
+  rows, the load check and the handler; the 7.2 client's `MeetNpcReq` id is not in the protocol
+  map, so the in-game check waits on client recovery. Tests seen failing first; not run in game.
+- [12-01-2026] (19:58:00) `MeetNpcReq` is recovered on the protocol repository (7.2 cmd 25332,
+  `npc_id` at field 8), so QST-294's in-game check drops its client recovery blocker; it runs once
+  the protocol pointer carrying the mapping reaches this branch. Not run in game.

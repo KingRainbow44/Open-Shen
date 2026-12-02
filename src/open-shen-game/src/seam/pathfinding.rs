@@ -2,11 +2,11 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    PathfindingEnterSceneReq, PathfindingEnterSceneRsp, PathfindingLeaveSceneReq,
-    PathfindingLeaveSceneRsp, QueryPathReq, QueryPathRsp, Retcode, ToTheMoonEnterSceneReq,
-    ToTheMoonEnterSceneRsp, ToTheMoonLeaveSceneReq, ToTheMoonLeaveSceneRsp, ToTheMoonQueryPathReq,
-    ToTheMoonQueryPathRsp, query_path_req, query_path_rsp, to_the_moon_query_path_req,
-    to_the_moon_query_path_rsp,
+    DynamicNodes, PathfindingEnterSceneReq, PathfindingEnterSceneRsp, PathfindingLeaveSceneReq,
+    PathfindingLeaveSceneRsp, QueryPathReq, QueryPathRsp, Retcode, ToTheMoonAddObstacleReq,
+    ToTheMoonAddObstacleRsp, ToTheMoonEnterSceneReq, ToTheMoonEnterSceneRsp,
+    ToTheMoonLeaveSceneReq, ToTheMoonLeaveSceneRsp, ToTheMoonQueryPathReq, ToTheMoonQueryPathRsp,
+    query_path_req, query_path_rsp, to_the_moon_query_path_req, to_the_moon_query_path_rsp,
 };
 
 pub(super) fn register(r: &mut Registrar) {
@@ -16,6 +16,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(to_the_moon_leave_scene);
     r.on_request(query_path);
     r.on_request(to_the_moon_query_path);
+    r.on_request(to_the_moon_add_obstacle);
 }
 
 /// Official loads the scene's nav mesh first; with none here, only its success reply is kept.
@@ -78,6 +79,14 @@ fn to_the_moon_query_path(
     straight_to_the_moon_query_path(req)
 }
 
+fn to_the_moon_add_obstacle(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: ToTheMoonAddObstacleReq,
+) -> ToTheMoonAddObstacleRsp {
+    add_obstacle_without_nav_data(req)
+}
+
 /// A straight line to the first destination; official walks the scene nav mesh, which we lack.
 fn straight_query_path(req: QueryPathReq) -> QueryPathRsp {
     let mut rsp = QueryPathRsp {
@@ -134,6 +143,16 @@ fn straight_to_the_moon_query_path(req: ToTheMoonQueryPathReq) -> ToTheMoonQuery
     rsp.retcode = Retcode::SUCC.0;
     rsp.query_status = to_the_moon_query_path_rsp::PathStatusType::SUCC;
     rsp
+}
+
+/// Official adds it to the voxel nav data and lists the player's dynamic nodes; we hold neither.
+fn add_obstacle_without_nav_data(req: ToTheMoonAddObstacleReq) -> ToTheMoonAddObstacleRsp {
+    ToTheMoonAddObstacleRsp {
+        query_id: req.query_id,
+        retcode: Retcode::SUCC.0,
+        dynamic_nodes: Some(DynamicNodes::default()),
+        ..ToTheMoonAddObstacleRsp::default()
+    }
 }
 
 #[cfg(test)]
@@ -322,5 +341,21 @@ mod tests {
             to_the_moon_query_path_rsp::PathStatusType::FAIL
         );
         assert!(rsp.corners.is_empty());
+    }
+
+    #[test]
+    fn an_added_obstacle_echoes_its_query_with_no_dynamic_nodes() {
+        let req = ToTheMoonAddObstacleReq {
+            scene_id: 3,
+            query_id: 14,
+            use_edge: true,
+            ..ToTheMoonAddObstacleReq::default()
+        };
+
+        let rsp = add_obstacle_without_nav_data(req);
+
+        assert_eq!(rsp.query_id, 14);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.dynamic_nodes, Some(DynamicNodes::default()));
     }
 }

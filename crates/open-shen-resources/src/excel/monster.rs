@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, ItemId, ItemLimitType, MonsterId};
 use serde::{Deserialize, Deserializer};
@@ -170,8 +170,136 @@ pub struct MultiPlayerProp {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MonsterRelationshipRow {
+    /// A monster type id, digits 2 to 6 of a monster id.
+    pub id: u32,
     pub tag_str: String,
     pub monster_rarity: String,
+    /// Official `is_poly_drop`: the type's drop tag comes from its overload row.
+    #[serde(rename = "LOLEANKNHEC")]
+    pub is_poly_drop: bool,
+}
+
+/// `{"id": 60901, "FMFBICLMFGM": "MONSTER_POLY_DROP_GV", "PMBGKPBBFKO": "_MONSTER_FUNGUSSTATE_"}`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MonsterRelOverloadRow {
+    /// The monster type id, as `MonsterRelationshipRow::id`.
+    pub id: u32,
+    #[serde(rename = "FMFBICLMFGM")]
+    pub listen_type: String,
+    /// The ability value whose integer part picks the drop.
+    #[serde(rename = "PMBGKPBBFKO")]
+    pub listen_key: String,
+    #[serde(rename = "LHLKAEFEFNK")]
+    pub drops: Vec<PolyMonsterDrop>,
+}
+
+/// `{"OIMJONFKJDG": "异化蕈兽", "monsterRarity": "MONSTER_RARITY_ELITE_MONSTER", "paramList": [1]}`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PolyMonsterDrop {
+    #[serde(rename = "OIMJONFKJDG")]
+    pub drop_tag: String,
+    #[serde(rename = "monsterRarity")]
+    pub monster_rarity: String,
+    #[serde(rename = "paramList")]
+    pub params: Vec<u32>,
+}
+
+/// The only listen type official 3.4 reads; any other keeps the relationship's tag.
+const LISTEN_GLOBAL_VALUE: &str = "MONSTER_POLY_DROP_GV";
+
+#[derive(Debug)]
+struct PolyDrop {
+    own_tag: String,
+    overload: MonsterRelOverloadRow,
+}
+
+/// The poly drop monster types, by type id.
+#[derive(Debug, Default)]
+pub struct MonsterPolyDrops(HashMap<u32, PolyDrop>);
+
+impl MonsterPolyDrops {
+    /// Official `checkMonsterRelationshipExcelConfig`: a poly type without an overload row fails.
+    pub fn from_rows(
+        path: &str,
+        relationships: &[MonsterRelationshipRow],
+        overloads: &[MonsterRelOverloadRow],
+    ) -> Result<Self, PackError> {
+        let mut drops = HashMap::new();
+        for (row, relationship) in relationships.iter().enumerate() {
+            if !relationship.is_poly_drop {
+                continue;
+            }
+            let type_id = relationship.id;
+            let Some(overload) = overloads.iter().find(|overload| overload.id == type_id) else {
+                return Err(PackError::Invalid {
+                    path: path.to_owned(),
+                    row,
+                    message: format!("poly drop type {type_id} has no overload row"),
+                });
+            };
+            let drop = PolyDrop {
+                own_tag: relationship.tag_str.clone(),
+                overload: overload.clone(),
+            };
+            drops.insert(type_id, drop);
+        }
+
+        Ok(Self(drops))
+    }
+
+    /// Official `checkMonsterRelOverloadExcelConfig`: a row needs its type, `GV` and unique params.
+    pub fn check_overloads(
+        path: &str,
+        relationships: &[MonsterRelationshipRow],
+        overloads: &[MonsterRelOverloadRow],
+    ) -> Result<(), PackError> {
+        for (row, overload) in overloads.iter().enumerate() {
+            let type_id = overload.id;
+            let known = relationships
+                .iter()
+                .any(|relationship| relationship.id == type_id);
+            let mut params = HashSet::new();
+            let mut listed = overload.drops.iter().flat_map(|drop| &drop.params);
+            let unique = listed.all(|param| params.insert(param));
+
+            let fault = if !known {
+                "has no relationship row"
+            } else if overload.listen_type != LISTEN_GLOBAL_VALUE {
+                "has another listen type"
+            } else if !unique {
+                "lists a value twice"
+            } else {
+                continue;
+            };
+
+            return Err(PackError::Invalid {
+                path: path.to_owned(),
+                row,
+                message: format!("overload type {type_id} {fault}"),
+            });
+        }
+
+        Ok(())
+    }
+
+    /// Official `getOverloadMonsterDropTag`; `None` for a type without a poly drop.
+    pub fn drop_tag(&self, type_id: u32, value: impl FnOnce(&str) -> Option<f32>) -> Option<&str> {
+        let poly = self.0.get(&type_id)?;
+        let overload = &poly.overload;
+        if overload.listen_type != LISTEN_GLOBAL_VALUE {
+            return Some(&poly.own_tag);
+        }
+
+        // Official casts the float to an int before matching the lists.
+        let listened = value(&overload.listen_key).map(|value| value as i32 as u32);
+        let picked = listened.and_then(|listened| {
+            let mut drops = overload.drops.iter();
+            drops.find(|drop| drop.params.contains(&listened))
+        });
+        Some(picked.map_or(poly.own_tag.as_str(), |drop| drop.drop_tag.as_str()))
+    }
 }
 
 /// Official `drop_tag_item_limit_type_map_`: each monster drop tag's limit type, by its rarity.
@@ -181,20 +309,48 @@ pub struct MonsterDropTagLimits(HashMap<String, ItemLimitType>);
 impl MonsterDropTagLimits {
     /// Official `rewriteMonsterRelationshpExcelConfig`: a tag given two limit types fails.
     pub fn from_rows(path: &str, rows: Vec<MonsterRelationshipRow>) -> Result<Self, PackError> {
-        let mut limits = HashMap::new();
+        let mut limits = Self::default();
         for (row, relationship) in rows.into_iter().enumerate() {
             let limit = rarity_limit(&relationship.monster_rarity);
-            let held = *limits.entry(relationship.tag_str.clone()).or_insert(limit);
-            if held != limit {
-                return Err(PackError::Invalid {
-                    path: path.to_owned(),
-                    row,
-                    message: format!("drop tag {} has two rarities", relationship.tag_str),
-                });
+            limits.insert(path, row, &relationship.tag_str, limit)?;
+        }
+
+        Ok(limits)
+    }
+
+    /// Official `rewriteMonsterRelOverloadExcelConfig`: an overload tag given two types fails.
+    pub fn add_overloads(
+        &mut self,
+        path: &str,
+        overloads: &[MonsterRelOverloadRow],
+    ) -> Result<(), PackError> {
+        for (row, overload) in overloads.iter().enumerate() {
+            for drop in &overload.drops {
+                let limit = rarity_limit(&drop.monster_rarity);
+                self.insert(path, row, &drop.drop_tag, limit)?;
             }
         }
 
-        Ok(Self(limits))
+        Ok(())
+    }
+
+    fn insert(
+        &mut self,
+        path: &str,
+        row: usize,
+        tag: &str,
+        limit: ItemLimitType,
+    ) -> Result<(), PackError> {
+        let held = *self.0.entry(tag.to_owned()).or_insert(limit);
+        if held != limit {
+            return Err(PackError::Invalid {
+                path: path.to_owned(),
+                row,
+                message: format!("drop tag {tag} has two rarities"),
+            });
+        }
+
+        Ok(())
     }
 
     /// Official `getItemLimitTypeByMonsterDropTag`; an unknown tag is none.
@@ -624,6 +780,7 @@ mod tests {
         let row = |tag: &str, rarity: &str| MonsterRelationshipRow {
             tag_str: tag.to_owned(),
             monster_rarity: rarity.to_owned(),
+            ..MonsterRelationshipRow::default()
         };
         let rows = vec![
             row("small", "MONSTER_RARITY_SMALL_MONSTER"),
@@ -658,6 +815,130 @@ mod tests {
 
         assert!(
             matches!(error, PackError::Invalid { row: 1, .. }),
+            "{error}"
+        );
+    }
+
+    const FUNGUS: &str = r#"[{"FMFBICLMFGM": "MONSTER_POLY_DROP_GV", "LHLKAEFEFNK": [
+        {"OIMJONFKJDG": "蕈兽", "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER", "paramList": [0]},
+        {"OIMJONFKJDG": "异化蕈兽", "monsterRarity": "MONSTER_RARITY_ELITE_MONSTER",
+         "paramList": [1]},
+        {"OIMJONFKJDG": "异化蕈兽", "monsterRarity": "MONSTER_RARITY_ELITE_MONSTER",
+         "paramList": [2]}],
+        "PMBGKPBBFKO": "_MONSTER_FUNGUSSTATE_", "id": 60901}]"#;
+
+    fn fungus_relationship() -> Vec<MonsterRelationshipRow> {
+        serde_json::from_str(
+            r#"[{"AIFFJKKGJMP": "(test)", "LOLEANKNHEC": true, "id": 60901,
+                 "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER", "tagStr": "蕈兽"},
+                {"id": 101, "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER", "tagStr": "史莱姆"}]"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_relationship_and_overload_rows_read_their_obfuscated_keys() {
+        let relationships = fungus_relationship();
+        let overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+
+        assert_eq!(
+            (relationships[0].id, relationships[0].is_poly_drop),
+            (60901, true)
+        );
+        assert!(!relationships[1].is_poly_drop);
+        let fungus = &overloads[0];
+        assert_eq!(fungus.id, 60901);
+        assert_eq!(fungus.listen_type, "MONSTER_POLY_DROP_GV");
+        assert_eq!(fungus.listen_key, "_MONSTER_FUNGUSSTATE_");
+        let elite = &fungus.drops[1];
+        assert_eq!(elite.drop_tag, "异化蕈兽");
+        assert_eq!(elite.monster_rarity, "MONSTER_RARITY_ELITE_MONSTER");
+        assert_eq!(elite.params, [1]);
+    }
+
+    #[test]
+    fn a_poly_type_takes_the_tag_listing_its_value_else_its_own_tag() {
+        let overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+        let drops = MonsterPolyDrops::from_rows("rel", &fungus_relationship(), &overloads).unwrap();
+        let reading = |value: Option<f32>| {
+            move |key: &str| {
+                assert_eq!(key, "_MONSTER_FUNGUSSTATE_");
+                value
+            }
+        };
+
+        assert_eq!(drops.drop_tag(60901, reading(Some(1.0))), Some("异化蕈兽"));
+        assert_eq!(drops.drop_tag(60901, reading(Some(2.9))), Some("异化蕈兽"));
+        assert_eq!(drops.drop_tag(60901, reading(Some(0.0))), Some("蕈兽"));
+        assert_eq!(drops.drop_tag(60901, reading(Some(7.0))), Some("蕈兽"));
+        assert_eq!(drops.drop_tag(60901, reading(None)), Some("蕈兽"));
+        assert_eq!(drops.drop_tag(101, reading(Some(1.0))), None);
+    }
+
+    #[test]
+    fn another_listen_type_keeps_the_relationship_s_own_tag() {
+        let mut overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+        overloads[0].listen_type = "MONSTER_POLY_DROP_NONE".to_owned();
+        let drops = MonsterPolyDrops::from_rows("rel", &fungus_relationship(), &overloads).unwrap();
+
+        assert_eq!(drops.drop_tag(60901, |_| Some(1.0)), Some("蕈兽"));
+    }
+
+    #[test]
+    fn a_poly_type_without_an_overload_row_fails_naming_its_row() {
+        let error = MonsterPolyDrops::from_rows("rel", &fungus_relationship(), &[]).unwrap_err();
+
+        assert!(
+            matches!(error, PackError::Invalid { row: 0, .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_fungus_overload_rows_pass_the_check() {
+        let overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+
+        MonsterPolyDrops::check_overloads("overload", &fungus_relationship(), &overloads).unwrap();
+    }
+
+    #[test]
+    fn an_overload_row_without_its_type_another_listen_type_or_a_repeated_param_fails() {
+        let fungus: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+        let mut stray = fungus[0].clone();
+        stray.id = 60999;
+        let mut listen = fungus[0].clone();
+        listen.listen_type = "MONSTER_POLY_DROP_NONE".to_owned();
+        let mut repeated = fungus[0].clone();
+        repeated.drops[2].params = vec![2, 0];
+
+        for broken in [stray, listen, repeated] {
+            let overloads = [fungus[0].clone(), broken];
+
+            let checked =
+                MonsterPolyDrops::check_overloads("overload", &fungus_relationship(), &overloads);
+
+            let error = checked.unwrap_err();
+            assert!(
+                matches!(error, PackError::Invalid { row: 1, .. }),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_overload_tag_takes_its_rarity_s_limit_type_and_a_clash_fails() {
+        let overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+        let mut limits = MonsterDropTagLimits::from_rows("rel", fungus_relationship()).unwrap();
+
+        limits.add_overloads("overload", &overloads).unwrap();
+
+        assert_eq!(limits.get("蕈兽"), ItemLimitType::SMALL_MONSTER_DIE);
+        assert_eq!(limits.get("异化蕈兽"), ItemLimitType::ELITE_MONSTER_DIE);
+        let mut clash = overloads.clone();
+        clash[0].drops[0].monster_rarity = "MONSTER_RARITY_BOSS_MONSTER".to_owned();
+        let error = limits.add_overloads("overload", &clash).unwrap_err();
+        assert!(
+            matches!(error, PackError::Invalid { row: 0, .. }),
             "{error}"
         );
     }
