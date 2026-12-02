@@ -7,6 +7,7 @@ use open_shen_world_gadget::{
     GadgetSpawn, Interactable, MonsterSpawn, NpcSpawn, spawn_gadget, spawn_monster, spawn_npc,
 };
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_scene::ids::sort_by_entity_id;
 use tracing::debug;
 
 use crate::arrangement::{Pose, SceneArrangement};
@@ -52,11 +53,12 @@ pub fn respawn(world: &mut World, scene_id: SceneId) {
 
 fn despawn_home_spawned(world: &mut World, scene_id: SceneId) {
     let mut spawned = world.query::<(Entity, &HomeSpawned)>();
-    let entities: Vec<Entity> = spawned
+    let mut entities: Vec<Entity> = spawned
         .iter(world)
         .filter(|(_, spawned)| spawned.scene_id == scene_id)
         .map(|(entity, _)| entity)
         .collect();
+    sort_by_entity_id(world, &mut entities);
     let vision = VisionContext {
         kind: VisionType::MISS,
         param: 0,
