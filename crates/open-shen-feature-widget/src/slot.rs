@@ -127,15 +127,21 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     }
 
     let mut entity = world.entity_mut(player);
-    let mut slots = entity.entry::<WidgetSlots>().or_default().into_mut();
+    let mut slots = entity.entry::<WidgetSlots>().or_default().get().clone();
     let changes = set_slot(&mut slots, &data, &config, req.op);
-    active::arm(world, player);
-
-    let after = slot_list(world, player, &data);
+    // Official order per tag: occupy, check, notify; a two-slot widget flips between its notifies.
     for &change in &changes {
+        if let Some(mut slots) = world.get_mut::<WidgetSlots>(player) {
+            let attached = change.op == WidgetSlotOp::ATTACH;
+            *slots.slot_mut(change.tag) = attached.then_some(change.material);
+        }
+        active::arm(world, player);
+
         let is_active = active::shown_active(world, player, &data, change.material);
         send_to(world, player, change_notify(change, is_active));
     }
+
+    let after = slot_list(world, player, &data);
 
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return Retcode::SUCC;

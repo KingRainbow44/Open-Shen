@@ -205,7 +205,7 @@ mod tests {
 
     use super::*;
     use crate::slot::set_slot_req;
-    use crate::testing::{CRYSTAL, CRYSTAL_SCENE, Harness};
+    use crate::testing::{BOTH_SLOTS_CRYSTAL, CRYSTAL, CRYSTAL_SCENE, Harness};
 
     const GALLERY: u32 = 28019;
     const REGION: (GroupId, ConfigId) = (GroupId(133315035), ConfigId(35001));
@@ -434,5 +434,35 @@ mod tests {
 
         let flipped = flips(harness.sent());
         assert_eq!(flipped, [(WidgetSlotTag::QUICK_USE, CRYSTAL.0, true)]);
+    }
+
+    fn slot_or_flip(packet: Packet) -> Option<(&'static str, bool)> {
+        match WidgetSlotChangeNotify::try_from(packet.clone()) {
+            Ok(notify) => Some(("slot", notify.slot?.is_active)),
+            Err(_) => WidgetActiveChangeNotify::try_from(packet)
+                .ok()
+                .map(|_| ("flip", true)),
+        }
+    }
+
+    #[test]
+    fn a_two_slot_activity_widget_flips_between_its_two_slot_notifies() {
+        let mut harness = Harness::new();
+        harness
+            .world
+            .insert_resource(WidgetPlaceRead(at_current_scene));
+        move_to(&mut harness, CRYSTAL_SCENE);
+        harness.give(BOTH_SLOTS_CRYSTAL, 1);
+        let req = SetWidgetSlotReq {
+            material_id: BOTH_SLOTS_CRYSTAL.0,
+            op: WidgetSlotOp::ATTACH,
+            ..SetWidgetSlotReq::default()
+        };
+
+        set_slot_req(&mut harness.world, harness.player, &req);
+        let sent = harness.sent();
+
+        let order: Vec<_> = sent.into_iter().filter_map(slot_or_flip).collect();
+        assert_eq!(order, [("slot", false), ("flip", true), ("slot", true)]);
     }
 }
