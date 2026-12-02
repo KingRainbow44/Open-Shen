@@ -200,8 +200,7 @@ pub(crate) fn claim_item_use(world: &mut World, _: &WorldInit) {
     claim_use_op(world, ItemUseOp::AddRegionalPlayVar);
 }
 
-/// Official `internalUseItem`'s `ITEM_USE_ADD_REGIONAL_PLAY_VAR`; the item is used, so a bad
-/// param only logs.
+/// Official `ITEM_USE_ADD_REGIONAL_PLAY_VAR` use: the item is already gone, so a bad param logs.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let PlayerEventKind::ItemUsed { item, count } = event.kind else {
         return;
