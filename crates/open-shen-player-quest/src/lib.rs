@@ -126,6 +126,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(handlers::on_get_game_time_locked_quest_list);
     registrar.on_notify(abyss_war::on_start_level);
     registrar.on_notify(abyss_war::on_set_limit_region);
+    registrar.on_request(abyss_war::on_account);
     registrar.on_request(rename::on_rename_avatar);
     registrar.on_request(daily::on_filter_city);
     registrar.on_request(daily::on_take_attendance_reward);

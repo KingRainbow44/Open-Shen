@@ -10,9 +10,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 - `abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a level
   with a level row to state 3, assumed), `on_set_limit_region` (`QuestAbyssWarSetLimitRegionReq`,
-  a region a level row names to state 3, assumed; 0 does nothing), and `QuestAbyssWarDataNotify`
-  with both state lists whole, in the login burst (`notify_all`) and after each level or region
-  write (`notify_changed`).
+  a region a level row names to state 3, assumed; 0 does nothing), `on_account`
+  (`QuestAbyssWarAccountReq`, the account values in `QuestAbyssWarAccountRsp`), and
+  `QuestAbyssWarDataNotify` with the state and account lists whole, in the login burst
+  (`notify_all`) and after each write (`notify_changed`).
 - `accept_text.rs`: Accept rows for steps with no accept row from text facts (the client's
   successor links, the wiki's requirement): a main's first step waits on each named main's single
   `finishParent` step and the named adventure rank, a shown step right after a shown step on that
@@ -214,8 +215,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `open_shen_game_quest_exec_failures_total` counter.
 - `exec/abyss_war.rs`: The assumed Abyss war execs on `ExecState`: `SET_ABYSS_WAR_LEVEL_STATE`
   (a `,` list of levels, then a state), `SET_ABYSS_WAR_LIMIT_REGION_STATE`,
-  `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends; the four-param form logged and
-  skipped), `CLEAR_ABYSS_WAR_DATA` and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` (nothing).
+  `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends, then the notify; the four-param
+  form logged and skipped), `CLEAR_ABYSS_WAR_DATA` and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE`
+  (the notify).
 - `exec/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
   dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
   `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), the weather exec asking for
