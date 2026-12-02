@@ -99,12 +99,14 @@ fn refresh(world: &mut World, _: Fired) {
         return;
     };
     let mut roots = world.query::<(Entity, &SceneRoot)>();
-    let scenes: Vec<Entity> = roots
+    let mut scenes: Vec<(SceneId, Entity)> = roots
         .iter(world)
         .filter(|(_, root)| root.kind == SceneKind::BigWorld)
-        .map(|(scene, _)| scene)
+        .map(|(scene, root)| (root.id, scene))
         .collect();
-    for scene in scenes {
+    // Each scene draws from the one world RNG, so the draws follow this order.
+    scenes.sort_unstable();
+    for (_, scene) in scenes {
         refresh_scene(world, &rules, scene);
     }
 }
