@@ -1594,9 +1594,10 @@ enum MpPlayAction {
 /// Official GM `MPPLAY` `OPEN`, `CLOSE`, `CLEAR` and `MATCH`.
 #[cfg(feature = "world-play")]
 fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    use open_shen_feature_match::mp_play_battle::{clear_by_gm, force_match_by_gm};
+    use open_shen_feature_match::mp_play_battle::force_match_by_gm;
 
     use crate::seam::mp_play::{close, open};
+    use crate::seam::mp_play_battle::clear_by_gm;
 
     let line = match mp_play_arg(args)? {
         MpPlayAction::Open(play_id) => {

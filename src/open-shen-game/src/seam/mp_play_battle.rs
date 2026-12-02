@@ -502,6 +502,13 @@ pub(super) fn reward_info(record: &PlayRecord, resin: u32) -> MpPlayRewardInfo {
     }
 }
 
+/// Official `clearByGm`; each dropped play takes its timers and reward gadget with it.
+pub(crate) fn clear_by_gm(world: &mut World, player: Entity) {
+    for cleared in open_shen_feature_match::mp_play_battle::clear_by_gm(world, player) {
+        release(world, Some(cleared));
+    }
+}
+
 /// Cancels a clear's timers and takes its reward gadget away, official `destroyRewardGadget`.
 fn release(world: &mut World, cleared: Option<Cleared>) {
     let Some(cleared) = cleared else {
