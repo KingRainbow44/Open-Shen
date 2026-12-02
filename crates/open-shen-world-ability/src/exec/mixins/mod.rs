@@ -25,7 +25,9 @@ use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, S
 use open_shen_world_combat::CreatureDied;
 use tracing::debug;
 
-use crate::exec::actions::modify_skill_cd_by_modifier_count;
+use crate::exec::actions::{
+    ResistanceContext, detach_resistances, modify_skill_cd_by_modifier_count,
+};
 use crate::exec::{ExecCtx, Executors, MixinFn, MixinHooks, eval_with};
 use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
@@ -196,8 +198,9 @@ pub(crate) fn attach_ability(world: &mut World, holder: Entity, id: InstancedAbi
     }
 }
 
-/// Official `removeMixins` for an ability instance still held by `holder`.
+/// Official `ActorAbility::detach` for an instance still held: its mixins and resistances go.
 pub(crate) fn detach_ability(world: &mut World, holder: Entity, id: InstancedAbilityId) {
+    detach_resistances(world, holder, ResistanceContext::Ability(id));
     let Some(config) = instance_config(world, holder, id) else {
         return;
     };

@@ -10,7 +10,7 @@ use std::mem;
 use std::sync::Arc;
 
 use open_shen_types::AbilityHash;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tracing::debug;
 
@@ -22,6 +22,7 @@ use crate::binout::global_combat::{
 };
 use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
+use crate::excel::ability::{AbilityOverrideRow, SpecialOverrides, StateResistanceRow};
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
 use crate::excel::combat::{
     AttackAttenuationRow, AttackAttenuations, ElementCoeffRow, ElementCoeffs, LevelSuppress,
@@ -30,6 +31,7 @@ use crate::excel::combat::{
 use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 use crate::json::{read_dir, read_json};
 use crate::pack::{Depth, PackDir, join};
+use crate::table::Table;
 
 const ABILITY_DIR: &str = "BinOutput/Ability";
 const AVATAR_CONFIG_DIR: &str = "BinOutput/Avatar";
@@ -40,6 +42,9 @@ const FEATURE_TAG_GROUP_EXCEL: &str = "ExcelBinOutput/FeatureTagGroupExcelConfig
 const LEVEL_SUPPRESS_EXCEL: &str = "ExcelBinOutput/LevelSuppressExcelConfigData.json";
 const ATTACK_ATTENUATION_EXCEL: &str = "ExcelBinOutput/AttackAttenuationExcelConfigData.json";
 const ELEMENT_COEFF_EXCEL: &str = "ExcelBinOutput/ElementCoeffExcelConfigData.json";
+const STATE_RESISTANCE_EXCEL: &str =
+    "ExcelBinOutput/AbilityStateResistanceByIDExcelConfigData.json";
+const ABILITY_OVERRIDE_EXCEL: &str = "ExcelBinOutput/AbilityOverrideExcelConfigData.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -61,6 +66,9 @@ pub struct AbilityTables {
     pub level_suppress: LevelSuppress,
     pub attenuations: AttackAttenuations,
     pub element_coeffs: ElementCoeffs,
+    /// By `resistanceListID`.
+    pub state_resistances: Table<StateResistanceRow>,
+    pub special_overrides: SpecialOverrides,
 }
 
 impl AbilityTables {
@@ -156,6 +164,24 @@ impl AbilityTables {
             }
         }
 
+        let mut state_resistances = Table::default();
+        if pack.exists(STATE_RESISTANCE_EXCEL) {
+            let rows = read_json::<Vec<StateResistanceRow>>(pack, STATE_RESISTANCE_EXCEL);
+            match rows.and_then(|rows| Table::from_rows(STATE_RESISTANCE_EXCEL, rows)) {
+                Ok(table) => state_resistances = table,
+                Err(error) => errors.push(error),
+            }
+        }
+
+        let mut special_overrides = SpecialOverrides::default();
+        if pack.exists(ABILITY_OVERRIDE_EXCEL) {
+            let rows = read_json::<Vec<AbilityOverrideRow>>(pack, ABILITY_OVERRIDE_EXCEL);
+            match rows.and_then(|rows| SpecialOverrides::from_rows(ABILITY_OVERRIDE_EXCEL, rows)) {
+                Ok(table) => special_overrides = table,
+                Err(error) => errors.push(error),
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -172,6 +198,8 @@ impl AbilityTables {
             level_suppress,
             attenuations,
             element_coeffs,
+            state_resistances,
+            special_overrides,
         })
     }
 
@@ -390,6 +418,20 @@ impl AbilityState {
             _ => Self::Other(AbilityHash::of(name)),
         }
     }
+}
+
+/// A state name list; `None` entries are dropped, as official leaves empty columns out.
+pub(crate) fn ability_states<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<AbilityState>, D::Error> {
+    let names = Vec::<String>::deserialize(deserializer)?;
+    let states = names
+        .iter()
+        .filter(|name| name.as_str() != "None")
+        .map(|name| AbilityState::from_name(name))
+        .collect();
+
+    Ok(states)
 }
 
 #[derive(Clone, Debug, PartialEq)]

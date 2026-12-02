@@ -450,13 +450,14 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
     effects
 }
 
-/// Official `refreshServerTalentOverrideMap`; the client map stays empty, avatars have no owner.
+/// Official `refreshServerTalentOverrideMap`: the talent change, then the excel override value.
 fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId]) {
-    let Some(granted) = world.get::<GrantedTalents>(entity) else {
-        return;
-    };
     let data = world.resource::<GameData>().0.clone();
-    let specials = talent_effects(&data, granted).specials;
+    let specials = world
+        .get::<GrantedTalents>(entity)
+        .map(|granted| talent_effects(&data, granted).specials)
+        .unwrap_or_default();
+    let overrides = &data.ability().special_overrides;
 
     let Some(mut abilities) = world.get_mut::<Abilities>(entity) else {
         return;
@@ -467,11 +468,18 @@ fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbili
         };
         let config = instance.config.clone();
         for (key, value) in &config.specials {
-            let Some(change) = specials.get(&(config.hash, *key)) else {
+            let change = specials.get(&(config.hash, *key));
+            let added = overrides.get(config.hash, *key);
+            if change.is_none() && added.is_none() {
                 continue;
-            };
-            let modified = (1.0 + change.ratio) * (value + change.delta);
-            instance.server_overrides.set(*key, modified);
+            }
+
+            let changed = change.map_or(*value, |change| {
+                (1.0 + change.ratio) * (value + change.delta)
+            });
+            instance
+                .server_overrides
+                .set(*key, changed + added.unwrap_or(0.0));
         }
     }
 }
@@ -542,7 +550,9 @@ mod tests {
 
     use open_shen_proto::Packet;
     use open_shen_proto::game::{AbilityChangeNotify, AbilityControlBlock, VisionType};
-    use open_shen_resources::{AvatarTables, OpenConfigTable};
+    use open_shen_resources::{
+        AbilityOverrideRow, AbilityTables, AvatarTables, OpenConfigTable, SpecialOverrides,
+    };
     use open_shen_types::{EntityCategory, Vec3};
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
@@ -564,8 +574,12 @@ mod tests {
 
     const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
 
-    /// `Test_Guarded` holds `LimboHPRatio` 0.25; A gives 0.25 and 0.5, B 0.5 and 0.5.
     fn open_configs(harness: &mut Harness) {
+        open_configs_with(harness, testing::ability_tables());
+    }
+
+    /// `Test_Guarded` holds `LimboHPRatio` 0.25; A gives 0.25 and 0.5, B 0.5 and 0.5.
+    fn open_configs_with(harness: &mut Harness, ability: AbilityTables) {
         let modify =
             |ability: &str, special: &str, delta: &str, ratio: &str| TalentMixin::ModifyAbility {
                 ability_name: ability.to_owned(),
@@ -609,6 +623,7 @@ mod tests {
             open_configs: OpenConfigTable::from_files(vec![file.into_iter().collect()]),
             ..AvatarTables::default()
         });
+        pack.set_ability(ability);
         harness.world.insert_resource(GameData(Arc::new(pack)));
     }
 
@@ -632,6 +647,14 @@ mod tests {
         talents: Vec<GrantedTalent>,
     ) -> Entity {
         open_configs(harness);
+        spawn_avatar(harness, abilities, talents)
+    }
+
+    fn spawn_avatar(
+        harness: &mut Harness,
+        abilities: Vec<AbilityHash>,
+        talents: Vec<GrantedTalent>,
+    ) -> Entity {
         let avatar = harness
             .world
             .spawn((GrantedAbilities::default(), GrantedTalents::default()))
@@ -669,6 +692,49 @@ mod tests {
         assert!(guarded.overrides.is_empty(), "the client map stays empty");
         let sword = instance(&harness, avatar, SWORD);
         assert!(sword.overrides.is_empty() && sword.server_overrides.is_empty());
+    }
+
+    /// An `AbilityOverrideExcelConfigData` row adding 0.5 to `Test_Guarded`'s `LimboHPRatio`.
+    fn limbo_override() -> AbilityTables {
+        let row = AbilityOverrideRow {
+            ability_name: "Test_Guarded".to_owned(),
+            param_name_list: vec!["LimboHPRatio".to_owned()],
+            param_value_list: vec![0.5],
+        };
+        AbilityTables {
+            special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
+            ..testing::ability_tables()
+        }
+    }
+
+    #[test]
+    fn an_ability_override_row_adds_after_the_talent_change() {
+        let mut harness = Harness::new();
+        open_configs_with(&mut harness, limbo_override());
+        let talents = vec![talent("Talent_A", &[0.25, 0.5])];
+
+        let avatar = spawn_avatar(&mut harness, vec![GUARDED, SWORD], talents);
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(1.25));
+        assert_eq!(guarded.server_overrides.get(key_hash("BuffRatio")), None);
+        assert!(guarded.overrides.is_empty());
+    }
+
+    #[test]
+    fn an_ability_override_row_seeds_an_entity_without_talents() {
+        let mut harness = Harness::new();
+        open_configs_with(&mut harness, limbo_override());
+        let entity = harness.world.spawn_empty().id();
+
+        reconcile(
+            &mut harness.world,
+            entity,
+            &[Wanted::named("Test_Guarded", "Default", Origin::Config)],
+        );
+
+        let guarded = instance(&harness, entity, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(0.75));
     }
 
     #[test]

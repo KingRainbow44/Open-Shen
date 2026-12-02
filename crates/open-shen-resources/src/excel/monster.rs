@@ -37,6 +37,8 @@ pub struct MonsterRow {
     pub is_invisible_reset: bool,
     /// `VISION_LEVEL_SUPER` and the like; empty when absent.
     pub vision_level: String,
+    /// `BOSS` or `ELITE`; empty when absent.
+    pub security_level: String,
     /// `EntityMultiPlayerRow` id, official's only co-op table; 0 when co-op does not scale it.
     #[serde(rename = "mpPropID")]
     pub mp_prop_id: u32,
