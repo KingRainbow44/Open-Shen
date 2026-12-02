@@ -382,8 +382,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `afterQuestOpProcessed`), `guarded`, `is_queued`, `is_accept_queued`, `is_remove_queued`, the
   official `QuestOperator` queue and guard, with official's 1,000,000 op drain cap (cleared and
   logged past it, where official asserts) and a warning once a drain passes 10,000.
-- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars and
-  the last dungeon settles (a
+- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
+  chapters accepted into while pre-open and the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.
 - `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
@@ -455,7 +455,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
   step whose finish exec lends one as a mirror team, a
-  step accepted by the Lua notify key `42`, one while the current avatar is wind, a city level, an Aranara and a schedule end step, a
+  step accepted by the Lua notify key `42`, a
+  `PERSONAL_LINE_UNLOCK` step in a main of the activity-linked chapter, one while the current avatar is wind, a city level, an Aranara and a schedule end step, a
   rewind entrance with a step whose fail exec rolls back to it, 70 parallel entrances on one
   quest's finish, two map layers in the city's area, a take-back gadget giving, quest 398's
   progress counter shape (a counter live
@@ -487,7 +488,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `PRESENT_AT_SPECIFIC_SCENE` accepts; a region enter only `PLAYER_ENTER_REGION` accepts, for a
   region an accept cond names; a city level re-checks `CITY_LEVEL_EQUAL_GREATER` accepts before its
   content update, an Aranara state only `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change
-  only `CUR_CLIMATE` accepts, an activity settle only `ACTIVITY_END` accepts, an exp overflow only
+  only `CUR_CLIMATE` accepts, an activity open only `PERSONAL_LINE_UNLOCK` accepts (official
+  `refreshActivity`), an activity settle only `ACTIVITY_END` accepts, an exp overflow only
   `GCG_EXP_OVERFLOW` accepts), `lua_notify` (official `onLuaNotifyQuest`: the content update, then
   the `LUA_NOTIFY` accepts while the key is held as a number), `finish_plot` (the client's
   `FINISH_PLOT` report, for a server stand-in), `accept_by_cond` (official `tryAcceptQuestByCond`),

@@ -1887,9 +1887,13 @@ its permission node).
     `pre_open_chapters` after the quest is placed, before it starts (official
     `tryRecordChapterPreOpenByQuestId`); the set is saved (`QuestCompBin.pre_open_chapters` 6).
     `PERSONAL_LINE_UNLOCK` holds for an unlocked line or a pre-open chapter of the step's main.
-    Unit tests in `chapter.rs`, `personal_line.rs` and `persist.rs`; in-game check under QST-296.
+    Official `refreshActivity` ends with the `PERSONAL_LINE_UNLOCK` accepts, so the game seam
+    turns feature-activity's `ActivityStarted` into `QuestTrigger::ActivityStarted`, which re-runs
+    them. Official runs the quest login before the activity one, and so do the plugins: a record the
+    login refresh opens reaches the quest through that same event, after the quest's login pass.
+    Unit tests in `chapter.rs`, `personal_line.rs` and `persist.rs`; in-game checks under QST-296.
   - Quest resource collections (QST-295): `QuestResCollectionExcelConfigData` loads its `id`
-    (official reads no other column), `MainQuestRow` gains `res_id`, and `QuestTables` indexes the
+    (official also loads `is_forbid_delete`, which no code uses), `MainQuestRow` gains `res_id`, and `QuestTables` indexes the
     mains of each collection (official `parent_quest_res_collection_map`).
     `api::finished_res_collections` is official `getAllFinishQuestResCollection`: a collection
     whose mains have each finished once; one no main names never is. Unit tests in `api.rs` and a
@@ -1898,6 +1902,8 @@ its permission node).
     a dbgate column and the gate's lookup (029, 027).
   - `RandomQuestRow.exclusive_npc_priority` loads (QST-297). Official copies it onto the random
     step's config and reads it only in `internalUnregisterResource`'s order of the steps waiting
-    on a freed exclusive NPC (lower first). Not built: exclusive NPC and place occupancy is not
-    built, and no 7.2 or 3.4 random step row carries its `exclusiveNpcList` (079 "Random tasks
-    and encounter quests", dated line).
+    on a freed exclusive NPC (lower first). Not built: exclusive NPC and place occupancy. The
+    steps' `exclusiveNpcList` and `sharedNpcList` are missing from the 7.2 rows; official 3.4 data
+    holds them (the shared list empty on every step) and they will be seeded into the pack, so
+    QST-297 waits on the occupancy code only (079 "Random tasks and encounter quests", dated
+    line).

@@ -20,16 +20,17 @@ and info hooks, and the moderation callout.
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   The `ChangeActivityAbilityGroups` executor: world-ability's avatar filter attach or detach on
   the uid's player. The `LockRoomScene` executor: world-scene's `set_room_locked`.
-  With player-quest too, the activity cond and schedule `WorldReads` over the records and the
-  calendar (a schedule the calendar lacks has ended once a calendar arrived), the
+  With player-quest too, the activity cond, schedule and open `WorldReads` over the records and
+  the calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
   `ActivityTriggerFailed` as the `ACTIVITY_TRIGGER_FAILED` trigger,
   `IrodoriFlowerThemeFinished`, `IrodoriPoetryMinReached` and `IrodoriPoetryFilled` as the three
   `IRODORI_*` triggers, `ExhibitionAccumulated` and the exhibition accumulable read for
   `EXHIBITION_ACCUMULATE_GT_EQ`,
-  `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the `SetActivityCondState`
-  executor (an opening record of an activity listing the cond, then feature-activity's
-  `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
+  `ActivityStarted` as the `PERSONAL_LINE_UNLOCK` accept retry (at login too, after the quest's
+  own login pass), `ActivitySettled` as the `ACTIVITY_END` accept trigger, and the
+  `SetActivityCondState` executor (an opening record of an activity listing the cond, then
+  feature-activity's `set_cond_state`). The treasure map's `TreasureReads` (a group's first worktop gadget from its
   block script) and `ChallengeFinished` routed to each player's `on_challenge_finished`, and to the world owner's
   Graven Innocence camps. A sprint
   boat `ChallengeMarked` to the world owner's `summer_time::sprint_boat_marked`.

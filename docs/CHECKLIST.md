@@ -320,7 +320,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-321 (official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
-- [ ] **QST 9.1** The quest lifecycle (M5): QST-297 (exclusive NPC and place occupancy; no random step row carries its `exclusiveNpcList`)
+- [ ] **QST 9.1** The quest lifecycle (M5): QST-297 (exclusive NPC and place occupancy)
 - [ ] **QST 9.2** The quest log, variables and quest notifies (M5): QST-295 (the finished resource collections into `GetPlayerTokenRsp`: a dbgate column the game writes on save, the gate's lookup)
 
 
@@ -469,7 +469,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (6 tests): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (6 tests): DUN-68, DUN-69, DUN-70, DUN-72
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, rollback (12 tests): QST-3, QST-4, QST-8, QST-10, QST-13, QST-18, QST-16
-- [ ] **QST 9.2** The quest log, variables and quest notifies (9 tests): QST-19, QST-20, QST-22, QST-27, QST-28, QST-29, QST-296
+- [ ] **QST 9.2** The quest log, variables and quest notifies (10 tests): QST-19, QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (25 tests): QST-61, QST-62, QST-217, QST-290, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223, QST-222, QST-77
