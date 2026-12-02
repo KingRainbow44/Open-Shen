@@ -1150,6 +1150,7 @@ pub enum MixinKind {
     FieldEntityCountChange,
     GlobalMainShield,
     GlobalSubShield,
+    HumanDragonCollabPickPhlogistonBall,
     LimitHpDebtsByTag,
     ModifyBeHitDamage,
     ModifyDamage,
@@ -1173,7 +1174,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 30] = [
+    pub const SERVER: [Self; 31] = [
         Self::AreaLevelOverride,
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
@@ -1187,6 +1188,7 @@ impl MixinKind {
         Self::FieldEntityCountChange,
         Self::GlobalMainShield,
         Self::GlobalSubShield,
+        Self::HumanDragonCollabPickPhlogistonBall,
         Self::LimitHpDebtsByTag,
         Self::ModifyBeHitDamage,
         Self::ModifyDamage,
@@ -1228,6 +1230,7 @@ impl MixinKind {
             Self::FieldEntityCountChange => "FieldEntityCountChangeMixin",
             Self::GlobalMainShield => "GlobalMainShieldMixin",
             Self::GlobalSubShield => "GlobalSubShieldMixin",
+            Self::HumanDragonCollabPickPhlogistonBall => "HumanDragonCollabPickPhlogistonBallMixin",
             Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
             Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
             Self::ModifyDamage => "ModifyDamageMixin",
@@ -1558,6 +1561,7 @@ impl MixinParams {
             | MixinKind::Debug
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
+            | MixinKind::HumanDragonCollabPickPhlogistonBall
             | MixinKind::ModifyDamageCount
             | MixinKind::MonsterDefend
             | MixinKind::MoveState
@@ -2673,6 +2677,10 @@ mod tests {
             ("ScenePropSyncMixin", MixinKind::ScenePropSync),
             ("MoveStateMixin", MixinKind::MoveState),
             ("WindSeedSpawnerMixin", MixinKind::WindSeedSpawner),
+            (
+                "HumanDragonCollabPickPhlogistonBallMixin",
+                MixinKind::HumanDragonCollabPickPhlogistonBall,
+            ),
         ] {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
             assert_eq!(parsed, (kind, MixinParams::None));

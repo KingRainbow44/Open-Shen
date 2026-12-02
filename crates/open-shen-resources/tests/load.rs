@@ -2462,6 +2462,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("GlobalMainShieldMixin", (50, 0)),
         ("GlobalSubShieldMixin", (45, 0)),
         ("HealHP", (749, 0)),
+        ("HumanDragonCollabPickPhlogistonBallMixin", (2, 0)),
         ("KillSelf", (5_409, 0)),
         ("KillServerGadget", (158, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
