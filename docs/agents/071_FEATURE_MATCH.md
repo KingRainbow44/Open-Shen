@@ -254,7 +254,14 @@ unmet; official `getMeetMatchLimit` over the row's `match_limit_list`, server-on
 [079](079_SERVER_DATA.md#general-match-limit-lists); the activity's `mapList` stands in).
 `canStartHideAndSeek` and `isMeetMatchLimit`'s unlocked maps read server-only execs
 ([079](079_SERVER_DATA.md#hide-and-seek-play-open-and-map-unlock-execs)): the play counts as open
-and every map unlocked while the activity is opening. Island party (official: the opening
+and every map unlocked while the activity is opening. It knows `MATCH_SUB_TYPE_BOUNCE_CONJURING`
+(official's case: the opening bounce conjuring activity (`ACTIVITY_CLOSE`), exactly one param
+(`FAIL`), an open chapter (`isChapterOpen`, `FAIL`; a chapter with no row reads open time 0, so it
+opens with the activity, as official) and `MATCH_SUB_TYPE_CHAR_AMUSEMENT` (official's case: the
+opening char amusement activity (`ACTIVITY_CLOSE`), exactly one param (`FAIL`), a stage open by
+its day (`isOpenByStageId`, `FAIL`), the player in a scene (`NOT_IN_WORLD_SCENE`) and not in a
+dungeon (`MATCH_INCORRECT_SCENE`)); both send the client's params, unlimited, the dispatch living
+in the game's `seam/matched_play.rs`. Island party (official: the opening
 activity, a scene, one param naming an open stage) is not built: no island party activity kind
 exists here. Multi keeps a general team to units sharing a param and draws one at its confirm
 (official `GeneralMatchTeam::addMatchUnit` and `onMatchSucc`); the draw comes back on
@@ -282,8 +289,10 @@ guests can enter; a card game start leaves it unchanged. Every match end (`Remov
 do an agreed guest leaving for its host and a formed general team, which end without a stop.
 
 General matching is offered: every 7.2 general match starts an activity minigame. Hide and seek
-(match 1001) starts its play on the drawn map (official `onGeneralMatchSucc`, below); the other
-sub types are refused at the start, as no activity kind here opens their play.
+(match 1001) starts its play on the drawn map and char amusement (1004) enters the drawn stage
+(official `onGeneralMatchSucc`, below); bounce conjuring (1002) starts nothing, as official's
+default case, the team playing a run in the host's world as any other; the other sub types are
+refused at the start, as no activity kind here opens their play.
 
 `PlayerStartMatchReq` is registered with `on_notify` and answered at once, as official
 `onPlayerStartMatchReq` answers before `startMatch` calls multi: the response echoes the request's
@@ -402,9 +411,9 @@ host in alone.
   player: it pushes `PreApproveGuests` for the other members, then `StartMatchedPlay { host,
   target, members }`, executed by the seam; the others only get the result notify. Official
   `onGeneralMatchSucc` starts the play of the row's `matchSubType`, and only logs when the row is
-  missing or the activity is not open, sending nothing; every 7.2 sub type is an activity
-  minigame (stub-only, refused at the start), so the executor only logs too, with no stop
-  notify. A card game team needs nothing here: multi creates the duel, and the game
+  missing or the activity is not open, sending nothing; the executor starts hide and seek's play
+  and char amusement's dungeon, does nothing for bounce conjuring (official's default case) and
+  only logs the rest, with no stop notify. A card game team needs nothing here: multi creates the duel, and the game
   glue hands it to 074's `duel::on_match_formed`, which takes the players to the table (037).
 
 ### Punishment (`punish.rs`)
@@ -452,8 +461,8 @@ game calls it for each official caller built here:
   `MATCH_SUB_TYPE_BOUNCE_CONJURING` (7.2's 1002), which official `onStart` takes;
 - char amusement, `CharAmusementMultistagePlay::onLeaveScene`'s `doMatchPunish`: a play with a
   match id bans its leaver while its team keeps another uid. The match id comes from the dungeon
-  context, which only `onGeneralMatchSucc`'s char amusement case fills; that start is not built,
-  so every play here has 0 and bans nobody.
+  context, which only `onGeneralMatchSucc`'s char amusement case fills (see "Matched char
+  amusement" below); a draft or GM entry keeps 0 and bans nobody.
 
 The two scene leaves are world-scene `player_leaving` hooks in the game seam, as the chess punish,
 so a logout's ban lands before the save snapshot. A host's dissolve keeps official `onLogout`'s
@@ -469,11 +478,25 @@ snapshot fails and that re-enters the player (`LeaveAborted`) keeps the ban, and
 retried extract runs the scene hooks twice, so bounce conjuring can ban twice; both need a failed
 save. Not built: the island party galleries (down hill, raft, sail) and
 `IslandPartyMatchGallerySceneTransferAwaiter`, as no island party gallery starts here;
-`SceneTransferGuardComp::tryPunishQuitPlayer`, as no play here starts a transfer guard (033, MP-7);
-and hide and seek's settle ban `doPlayerDisappearPunish` (a player still disconnected at the
-settle, or one whose running away time passes the activity's first and repeat thresholds, banned
-once per threshold up to four times), whose running away time is kept in the hide and seek activity
-save (`HideAndSeekScheduleBin.disappear_time`), which has no field here. `punish`, below
+`SceneTransferGuardComp::tryPunishQuitPlayer`, as no play here starts a transfer guard (033, MP-7).
+
+Hide and seek's settle ban, official `doPlayerDisappearPunish`, is built. A matched play
+(`is_record_score_`) keeps official's `seek_start_time_` (set as the seek stage starts),
+`player_disconnect_map_` (a play player's disconnect time, the game's `on_disconnect` calling
+world-play's `hide_and_seek::on_disconnect`) and `player_disappear_map_` (official
+`updatePlayerDisappear` at each re-entry: the seconds since the later of the disconnect and the
+seek start, nothing before the seek, the disconnect cleared either way). The seek stage's
+successful end (official `settleHideAndSeek(..., true)`) emits `HideAndSeekDisappeared` with each
+play player standing in the play's scene and not yet banned: `Disconnected` when still
+disconnected, else `Away { secs }` when it missed any seek time. The game seam bans a disconnected
+player once; for one away it adds the seconds to its own activity's saved rest
+(`HideAndSeekDetailBin.disappear_time`, official `HideAndSeekScheduleBin.disappear_time`) and
+bans once each time the total passes `firstPunishDisappearTime`, taking `repeatPunishDisappearTime`
+off after each, at most four times (then the rest is forgotten), and saves what is left. Only an
+activity with `isPunishDisappear` bans: the 7.2 rows lack the three server-only columns, so the
+official 3.4 rows stand in (5111: 180 s and 120 s; 5023: off), the gap kept in
+[079](079_SERVER_DATA.md#hide-and-seek-disappear-punish). Not built: official's `leave_uid_set_`
+skip, so a player who left the world and came back to a running play still counts its time. `punish`, below
 `force_quit`: `refresh` first, `times += 1`, `end = max(end, now) + punishTime` of the row with
 `times`, or of the last row when `times` is past the table. `refresh`, official
 `refreshMatchPunish`: each daily reset crossed since `last_refresh` (054's boundary) forgives
@@ -972,7 +995,7 @@ game team goes to 074's table, never through `StartMatchedPlay`.
 - `StartMatchedPlay`: `seam/matched_play.rs` runs official `PlayerScenePlayComp::onMatchSucc` for
   an mp play target (051's "Scene play battles": an open scene play of a host in its own world
   with no battle gets a Match battle) and only logs anything else, as official does for a play
-  that is not open; every general match's play is a stub-only activity. For an mp play target
+  that is not open. For an mp play target
   it first runs official `PlayerMpPlayComp::onMatchSucc` (the jump below), as official
   `onHostUnitMatchSucc` calls both. `JumpMpPlay` runs `seam/mp_play_battle.rs`'s jump.
   with no battle gets a Match battle) and official `onGeneralMatchSucc`'s hide and seek case for
@@ -981,9 +1004,22 @@ game team goes to 074's table, never through `StartMatchedPlay`.
   for the hider counts: the world owner (`MP_NOT_IN_MY_WORLD`), the map's conds, a map unlock
   read in the map's own scene (`getMapMatchLimitIndexVec`, `HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN`),
   the hunter the first member with the most hider plays, then `initHideAndSeekPlay` on the team,
-  `HideAndSeekStart::match_id` kept on the play. Official's
+  `HideAndSeekStart::match_id` kept on the play. Official `onGeneralMatchSucc`'s char amusement
+  case for `MATCH_SUB_TYPE_CHAR_AMUSEMENT` ("Matched char amusement" below), nothing for
+  `MATCH_SUB_TYPE_BOUNCE_CONJURING` (official's default case). Official's
   `checkMpModeAvailability` first is not built. Anything else only logs, as official does for a
-  play that is not open. The game's executor fills each `MatchPlayer`'s
+  play that is not open.
+- Matched char amusement, official `onGeneralMatchSucc`'s char amusement case: on the host, the
+  stage's dungeon by 062's `start_char_amusement` (official `createActivityDungeon`'s checks), the
+  world turned multiplayer without a jump (official `setIsInMpMode`), then the host alone enters
+  from where it stands (point 0, so leaving returns there; official `setQuitPosRot`) with the
+  matched uids as the new instance's `DungeonScene::team` (official `setTeamUidSet`), so the
+  context's trial avatar slots cover the whole team, and the context keeps the match id. Each
+  matched guest then joins through official `joinPlayerScene`'s char amusement branch in
+  `coop/admit.rs`: a host in or bound for a dungeon holding a `CharAmusementContext` takes a
+  listed guest inside it (`TransferDest::Dungeon` at the dungeon's own start, agent pick) and
+  refuses anyone else with `MP_CUR_WORLD_NOT_ENTERABLE`. Official's match join check
+  (`checkMpSceneEnterable(0)`) still refuses a guest once the stage's play runs, as official. The game's executor fills each `MatchPlayer`'s
   `hide_and_seek_hider_count` (official `fillMatchPlayer`) on a start and a sync.
 - `JumpMpPlay` and the mp play battle (`seam/mp_play_battle.rs`, "Mp play battle" above): the
   jump, the 5 s count timer and the prepare countdown on the owner, the notifies and group
@@ -1561,3 +1597,15 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   first and no guest it sends home, a shutdown or lost-save host leave bans no guest, a dissolve's
   guest counts as a logout for hide and seek, and only `TEAM_BACK` maps to `BACK_MY_WORLD`.
   Tests seen failing first. In-game checks added under FEA-388 and FEA-389, not run.
+- [12-02-2026] FEA-388 to FEA-390, FEA-393 and FEA-394 on `feat/feature-match-matched-starts`,
+  against official 3.4 `PlayerMatchComp::checkGeneralMatch` and `onGeneralMatchSucc`,
+  `PlayerSceneComp::joinPlayerScene`, `BounceConjuringActivity::isChapterOpen`,
+  `CharAmusementActivity::isOpenByStageId` and `HideAndSeekMultistagePlay::onPlayerDisconnect`,
+  `updatePlayerDisappear` and `doPlayerDisappearPunish`: the bounce conjuring and char amusement
+  general match checks, the matched char amusement entry and its teammates' join, and the hide
+  and seek settle ban, as the text above now says. Official `onGeneralMatchSucc` has no bounce
+  conjuring case: its success starts nothing, and the run's gallery takes the match row as before,
+  so FEA-389 bans once the start passes. The settle ban's columns are server-only; the official
+  3.4 rows stand in ([079](079_SERVER_DATA.md#hide-and-seek-disappear-punish)). Tests seen
+  failing on `todo!()` stubs first. In-game checks recorded under FEA-388, FEA-393 and FEA-394,
+  FEA-389's and FEA-390's unblocked; none run.

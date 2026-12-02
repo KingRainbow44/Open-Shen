@@ -346,6 +346,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Dated lines under the server group Lua, pari search hint gadget, regional play,
   fish catch drop, Snezhnaya frigid and Stygian Onslaught entries: what the live pack now holds,
   and the pack rule for on-demand groups (`docs/wave78-unblocks`).
+- [12-02-2026] The hide and seek disappear punish entry (071, `feat/feature-match-matched-starts`):
+  the 7.2 rows lack its three columns, the official 3.4 rows stand in.
 
 ## Entries
 
@@ -6313,3 +6315,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   for weights.
 - **Recoverable:** partial, as for [Drop trees](#drop-trees).
 - **Recorded:** `[12-02-2026]` plan 055, `feat/player-core-gain-chest-phlogiston` (ACC-303).
+
+### Hide and seek disappear punish
+
+- **Plans:** `071_FEATURE_MATCH.md` (feature-activity `hide_and_seek.rs`'s `DISAPPEAR_RULES`,
+  read by the game's `seam/hide_and_seek.rs` at a matched seek's settle).
+- **Missing:** official `ActivityHideandSeekData`'s `is_punish_disappear`,
+  `first_punish_disappear_time` and `repeat_punish_disappear_time` columns, which
+  `doPlayerDisappearPunish` reads. Today the official 3.4 rows stand in as a code table (5111 on,
+  180 s and 120 s; 5023 off), so any later hide and seek activity never bans a disappearance.
+- **Why server-side:** the 7.2 client's `ActivityHideAndSeekBasicConfigData` rows carry none of
+  the three columns; only the server's activity table holds them.
+- **Packets:** for a matched round of an activity with no 3.4 row:
+  - `PlayerStartMatchRsp` (down, 20106) for a hide and seek matching start after the round, its
+    `punish_end_time`, from a player who disconnected mid-seek for a measured time and came back
+    before the settle, or one still disconnected at the settle.
+  - `HideAndSeekSettleNotify` (down, unmapped in 7.2) for the settle time the seek ended.
+- **Derivation:** no ban for a player still disconnected at the settle means the activity's
+  `is_punish_disappear` is off. Otherwise the ban count after a return (the
+  `MatchPunishExcelConfigData` row whose `punishTime` the ban length matches) brackets the first
+  threshold: the missed seconds are the return time minus the later of the disconnect and the seek
+  start. Two or three rounds with different missed times settle the first and repeat thresholds.
+- **Recoverable:** full for 5023 and 5111 (the 3.4 rows); full for a later activity, a few rounds
+  each.
+- **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-matched-starts`.

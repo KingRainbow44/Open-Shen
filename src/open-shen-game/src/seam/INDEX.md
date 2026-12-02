@@ -117,7 +117,10 @@ and info hooks, and the moderation callout.
   `set_scene_team` (`set_entry_team` on entry), the last level's others recalled; lent on `CharAmusementTeamSwitch` (a slot
   once) and on joining the context's scene (after `specified::enter_scene`, the lent ones again
   or the current level's); all recalled on `LeftScene`. With feature-activity, a won
-  `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time.
+  `CharAmusementEnded` goes to 062's `char_amusement::finish_stage` with its cost time, and
+  official `checkGeneralMatch`'s and `onGeneralMatchSucc`'s char amusement cases
+  (`check_general_match`; `start_by_match`: the world multiplayer, the host into the stage's
+  dungeon with the matched team, the context keeping the match id).
 - `chess.rs`: With world-play and feature-activity, 051's `ChessReads` from 062's
   `chess::opening_level`, `ChessDungeonSettled` to 062's `chess::on_dungeon_settle`,
   a `player_leaving` hook running `chess::deal_punish` for world-play's `leaves_running_play`
@@ -346,8 +349,9 @@ and info hooks, and the moderation callout.
   world owner's running play's match id; official `startHideAndSeekByMatch`
   (`start_hide_and_seek_by_match`: the world owner, the map's conds, the team's first player with
   the most hider plays as hunter, the play keeping the match id; `world_team` for the GM twin) and
-  071's `ActivityMatchCheck` as official `checkGeneralMatch`'s hide and seek case (the opening
-  activity's maps whose conds hold as the unit's params).
+  official `checkGeneralMatch`'s hide and seek case (the opening activity's maps whose conds hold
+  as the unit's params), and `HideAndSeekDisappeared` banned through 071's `force_quit` (once
+  when disconnected, by 062's `count_away` when back).
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option (`set_enter_option`) into the loaded home world or
@@ -505,7 +509,10 @@ and info hooks, and the moderation callout.
   `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target jumps the
   host's open mp play (`mp_play_battle.rs`), then goes to `scene_play.rs`'s `on_match_succ`, and
   with feature-activity a hide and seek general match to `hide_and_seek.rs`'s matched start on the
-  drawn map; anything else only logs, as official for a play that is not open.
+  drawn map, a char amusement one to `char_amusement.rs`'s `start_by_match`, a bounce conjuring
+  one to nothing (official's default case); anything else only logs, as official for a play that
+  is not open. With feature-activity, 071's `ActivityMatchCheck` (official `checkGeneralMatch`'s
+  switch: hide and seek, bounce conjuring and char amusement, any other sub type closed).
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its
