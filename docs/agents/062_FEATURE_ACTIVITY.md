@@ -8108,9 +8108,9 @@ most need an operator calendar entry, set through admin:
     windows behind `[game.activity] bonus_activity_windows` (Operation activities, FEA-243).
   - [x] Bonus activity watchers, added on open and deleted on close (Operation activities,
     FEA-243).
-  - [ ] A finished bonus activity and its claim (Operation activities, Not built). Blocked:
-    `BonusActivityInfoReq` and `GetBonusActivityRewardReq` have no 7.2 command id (client
-    recovery, FEA-242), so a finished one's reward could not be claimed.
+  - [x] A finished bonus activity and its claim (Operation activities, FEA-243). The 7.2 client
+    sends `BonusActivityInfoReq` on 27856 and `GetBonusActivityRewardReq` on 4668 (client
+    recovery, 12-02 entry).
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -10004,3 +10004,8 @@ most need an operator calendar entry, set through admin:
   activity's (5024). The tests were written against `todo!()` stubs, but the run deadline cut the
   failing run, so they were first run against the implementation. In-game checks under FEA-243
   and FEA-339, not run.
+- [12-02-2026] (21:20:37) Client recovery: the 7.2 client's bonus activity module sends
+  `BonusActivityInfoReq` on 27856 (no fields) and `GetBonusActivityRewardReq` on 4668 with
+  `bonus_activity_id` at 3 and a second uint32 at 1 that base has no field for; both are mapped
+  in the protocol's 7.2 overrides, so the existing handlers answer a 7.2 claim. In-game check
+  under FEA-243, not run.
