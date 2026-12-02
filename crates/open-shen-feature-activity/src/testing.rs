@@ -88,7 +88,7 @@ use crate::group_bundle::{
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
 use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
-use crate::mp_play::{ToggleMpPlay, ToggleScenePlay};
+use crate::mp_play::{ScenePlayReads, ToggleMpPlay, ToggleScenePlay};
 use crate::record::{Activities, ActivityRecord};
 use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
 use crate::vintage_market::SendVintageDividend;
@@ -530,6 +530,10 @@ pub(crate) const COND_PLAY_FINISHED: u32 = 5_020_008;
 pub(crate) const SEARCH_DIG: u32 = 5021;
 /// 7.2's 5020002 open and 5020001 close of `REGION_PLAY` in one day one cond.
 pub(crate) const COND_SEARCH_PLAY: u32 = 5_021_001;
+/// 7.2's 3001203 alone: opens `SCENE_PLAY` while it is activated, closes it on expiry.
+pub(crate) const DRAGONSPINE: u32 = 3001;
+pub(crate) const SCENE_PLAY: u32 = 3;
+pub(crate) const COND_SCENE_PLAY_OPEN: u32 = 3_001_203;
 pub(crate) const GCG_PVE: u32 = 5143;
 pub(crate) const GCG_PVE_INFINITE: u32 = 5148;
 pub(crate) const GCG_PVE_PUZZLE: u32 = 5152;
@@ -1324,6 +1328,25 @@ pub(crate) fn activity_tables() -> ActivityTables {
                 vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
             )
         },
+        ActivityCondRow {
+            meet_exec: vec![cond_exec(
+                NewActivityActionType::OpenSceneMpPlay,
+                SCENE_PLAY,
+                None,
+            )],
+            expire_exec: vec![cond_exec(
+                NewActivityActionType::CloseSceneMpPlay,
+                SCENE_PLAY,
+                None,
+            )],
+            ..cond(
+                COND_SCENE_PLAY_OPEN,
+                vec![cond_item(
+                    NewActivityCondType::SceneMpPlayActivated,
+                    &[&SCENE_PLAY.to_string()],
+                )],
+            )
+        },
         cond(
             SALVAGE_UNLOCK_CONDS[0],
             vec![cond_item(
@@ -1649,6 +1672,11 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![COND_SEARCH_FINISHED, COND_PLAY_FINISHED],
         ),
         with_conds(SEARCH_DIG, NewActivityType::Dig, vec![COND_SEARCH_PLAY]),
+        with_conds(
+            DRAGONSPINE,
+            NewActivityType::Dragonspine,
+            vec![COND_SCENE_PLAY_OPEN],
+        ),
         with_watchers(GCG_PVE, NewActivityType::GcgPve, vec![PVE_LAST_WATCHER]),
         with_watchers(
             GCG_PVE_INFINITE,
@@ -3855,6 +3883,8 @@ pub(crate) struct Caught {
     /// What `RegionSearchFinishReads` answers, standing in for 069's plays.
     pub finished_plays: BTreeSet<u32>,
     pub finished_searches: BTreeSet<(u32, u32)>,
+    /// What `ScenePlayReads` answers, standing in for 071's records.
+    pub activated_scene_plays: BTreeSet<u32>,
 }
 
 fn group_bundle_reads() -> GroupBundleReads {
@@ -3887,6 +3917,15 @@ fn region_search_finish_reads() -> RegionSearchFinishReads {
     }
 }
 
+fn scene_play_reads() -> ScenePlayReads {
+    ScenePlayReads {
+        activated: |world, _, play_id| {
+            let activated = &world.resource::<Caught>().activated_scene_plays;
+            activated.contains(&play_id)
+        },
+    }
+}
+
 const CATCHER: Plugin = Plugin {
     name: "test-activity-catcher",
     api: 1,
@@ -3895,6 +3934,7 @@ const CATCHER: Plugin = Plugin {
             world.insert_resource(Caught::default());
             world.insert_resource(group_bundle_reads());
             world.insert_resource(region_search_finish_reads());
+            world.insert_resource(scene_play_reads());
             world.insert_resource(WinterCampReads {
                 group_gadgets: |_, group| {
                     (group == WINTER_DRIFT_GROUP).then_some(WINTER_DRIFT_GADGETS)

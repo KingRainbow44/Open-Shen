@@ -23,6 +23,7 @@ use crate::group_bundle;
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::index::ActivityIndex;
 use crate::kind::kind_of;
+use crate::mp_play::scene_play_reads;
 use crate::record::{Activities, ActivityRecord, CondActive, CondState};
 use crate::region_search;
 use crate::sale;
@@ -51,6 +52,8 @@ pub struct CondCtx<'a> {
     /// 069's plays: official `isPlayFinish`, then `isRegionSearchFinish` of a play's search.
     pub play_finished: &'a dyn Fn(u32) -> bool,
     pub search_finished: &'a dyn Fn(u32, u32) -> bool,
+    /// 071's scene play of the id, still in its activated phase.
+    pub scene_play_activated: &'a dyn Fn(u32) -> bool,
 }
 
 impl CondCtx<'_> {
@@ -125,6 +128,10 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
         TypeName::Known(Cond::FinishRegionSearch) => {
             let play = first.and_then(|play| u32::try_from(play).ok());
             play.is_some_and(|play| (ctx.play_finished)(play))
+        }
+        TypeName::Known(Cond::SceneMpPlayActivated) => {
+            let play = first.and_then(|play| u32::try_from(play).ok());
+            play.is_some_and(|play| (ctx.scene_play_activated)(play))
         }
         TypeName::Unknown(name) => match &**name {
             NOT_TAKE_ALL_WATCHER => !all_ids(&|id| record.taken_watchers.contains(&id)),
@@ -370,6 +377,8 @@ pub(crate) fn with_ctx<R>(
     let finished = region_search::finish_reads(world);
     let play_finished = |play: u32| (finished.play)(world, player, play);
     let search_finished = |play: u32, search: u32| (finished.search)(world, player, play, search);
+    let activated = scene_play_reads(world).activated;
+    let scene_play_activated = |play: u32| activated(world, player, play);
     let ctx = CondCtx {
         now: world.resource::<WallClock>().now(),
         rules: *world.resource::<DailyRules>(),
@@ -381,6 +390,7 @@ pub(crate) fn with_ctx<R>(
         bundle_finished: &bundle_finished,
         play_finished: &play_finished,
         search_finished: &search_finished,
+        scene_play_activated: &scene_play_activated,
     };
 
     read(&ctx)
@@ -430,10 +440,12 @@ mod tests {
 
     use super::*;
     use crate::ids::ActivityScheduleId;
+    use crate::mp_play::ScenePlayChange;
     use crate::record::ActivityPhase;
     use crate::testing::{
-        COND_DIG_BUNDLE, COND_ISLAND, COND_SEARCH_FINISHED, Caught, DIG_BUNDLE, GROUPED_DIG,
-        Harness, REGION_PLAY, REGION_SEARCH, SUMMER, UID, WATER_SPIRIT,
+        COND_DIG_BUNDLE, COND_ISLAND, COND_SCENE_PLAY_OPEN, COND_SEARCH_FINISHED, Caught,
+        DIG_BUNDLE, DRAGONSPINE, GROUPED_DIG, Harness, REGION_PLAY, REGION_SEARCH, SCENE_PLAY,
+        SUMMER, UID, WATER_SPIRIT,
     };
 
     /// The world a guest visits.
@@ -447,6 +459,7 @@ mod tests {
     const FINISHED_BUNDLE: u32 = 50_490_401;
     const FINISHED_PLAY: u32 = 1001;
     const FINISHED_SEARCH: u32 = 10_010_101;
+    const ACTIVATED_SCENE_PLAY: u32 = 3;
 
     fn item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
         named(TypeName::Known(cond_type), params)
@@ -480,6 +493,7 @@ mod tests {
             bundle_finished: &|bundle| bundle == FINISHED_BUNDLE,
             play_finished: &|play| play == FINISHED_PLAY,
             search_finished: &|play, search| (play, search) == (FINISHED_PLAY, FINISHED_SEARCH),
+            scene_play_activated: &|play| play == ACTIVATED_SCENE_PLAY,
         };
         eval_item(item, &ctx)
     }
@@ -509,6 +523,7 @@ mod tests {
             bundle_finished: &|_| false,
             play_finished: &|_| false,
             search_finished: &|_, _| false,
+            scene_play_activated: &|_| false,
         };
         eval_group(row, &ctx, &|_| None)
     }
@@ -630,6 +645,17 @@ mod tests {
     }
 
     #[test]
+    fn scene_mp_play_activated_reads_only_a_play_still_activated() {
+        let cond = NewActivityCondType::SceneMpPlayActivated;
+        let activated = |params: &[&str]| eval(&item(cond, params));
+
+        assert_eq!(activated(&[&ACTIVATED_SCENE_PLAY.to_string()]), Some(true));
+        assert_eq!(activated(&["4"]), Some(false));
+        assert_eq!(activated(&["play"]), Some(false));
+        assert_eq!(activated(&[]), Some(false));
+    }
+
+    #[test]
     fn an_unknown_cond_type_asks_the_kind_and_defaults_to_false() {
         let salvage = item(NewActivityCondType::FinishSalvageStage, &["1"]);
         let later = named(
@@ -649,6 +675,7 @@ mod tests {
             bundle_finished: &|_| false,
             play_finished: &|_| false,
             search_finished: &|_, _| false,
+            scene_play_activated: &|_| false,
         };
 
         assert_eq!(eval(&salvage), None);
@@ -729,6 +756,7 @@ mod tests {
                 bundle_finished: &|_| false,
                 play_finished: &|_| false,
                 search_finished: &|_, _| false,
+                scene_play_activated: &|_| false,
             };
             eval_group(&chess, &ctx, &|_| None)
         };
@@ -825,6 +853,62 @@ mod tests {
 
         let expired = harness.record(WATER_SPIRIT).conds_in(CondState::Expired);
         assert_eq!(expired, [COND_SEARCH_FINISHED]);
+    }
+
+    fn set_scene_play_activated(harness: &mut Harness, activated: bool) {
+        let mut caught = harness.world.resource_mut::<Caught>();
+        if activated {
+            caught.activated_scene_plays.insert(SCENE_PLAY);
+        } else {
+            caught.activated_scene_plays.remove(&SCENE_PLAY);
+        }
+    }
+
+    fn scene_play_changes(harness: &Harness) -> Vec<(u32, ScenePlayChange)> {
+        let toggles = harness.caught().scene_plays.iter();
+        toggles
+            .map(|toggle| (toggle.play_id, toggle.change))
+            .collect()
+    }
+
+    #[test]
+    fn an_activated_scene_play_meets_its_cond_which_expires_once_the_play_moves_on() {
+        let mut harness = Harness::open(DRAGONSPINE);
+        let met = |harness: &Harness| harness.record(DRAGONSPINE).conds_in(CondState::Met);
+        let before = met(&harness);
+
+        set_scene_play_activated(&mut harness, true);
+        recheck(&mut harness);
+        let activated = (met(&harness), scene_play_changes(&harness));
+        set_scene_play_activated(&mut harness, false);
+        recheck(&mut harness);
+
+        assert!(before.is_empty());
+        let opened = vec![(SCENE_PLAY, ScenePlayChange::Open)];
+        assert_eq!(activated, (vec![COND_SCENE_PLAY_OPEN], opened));
+        let expired = harness.record(DRAGONSPINE).conds_in(CondState::Expired);
+        assert_eq!(expired, [COND_SCENE_PLAY_OPEN]);
+        assert_eq!(
+            scene_play_changes(&harness),
+            [
+                (SCENE_PLAY, ScenePlayChange::Open),
+                (SCENE_PLAY, ScenePlayChange::Close)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_activity_ending_expires_a_met_scene_play_cond_and_closes_its_play() {
+        let mut harness = Harness::open(DRAGONSPINE);
+        set_scene_play_activated(&mut harness, true);
+        recheck(&mut harness);
+
+        harness.apply_next(Vec::new());
+
+        let expired = harness.record(DRAGONSPINE).conds_in(CondState::Expired);
+        assert_eq!(expired, [COND_SCENE_PLAY_OPEN]);
+        let changes = scene_play_changes(&harness);
+        assert_eq!(changes.last(), Some(&(SCENE_PLAY, ScenePlayChange::Close)));
     }
 
     #[test]
