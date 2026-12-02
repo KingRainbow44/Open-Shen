@@ -229,7 +229,7 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "mail",
             aliases: &[],
-            usage: "mail <title> <body> [item_id:count...]",
+            usage: "mail <title> <body> [item_id:count...] [--item-limit-type <type>]",
             summary: "send a mail with up to 10 attachments",
             node: Some("command.mail"),
             target: TargetRule::Player,
@@ -1957,6 +1957,7 @@ fn announce(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError
 
 /// Attachments are ids only, `202:1000`; the sender is left blank, as the CLI leaves it.
 fn mail(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let item_limit_type = args.option_u32("item-limit-type")?.unwrap_or_default();
     let title = args.word("title")?.to_owned();
     let content = args.word("body")?.to_owned();
     let attachments = args.rest();
@@ -1971,6 +1972,7 @@ fn mail(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
         title,
         content,
         items,
+        item_limit_type,
         ..SendMailOp::default()
     })))
 }
@@ -2508,6 +2510,33 @@ mod tests {
             })
         );
         assert_eq!(parse(mail, "t"), Err(ArgError::Missing("body")));
+    }
+
+    #[test]
+    fn mail_takes_an_item_limit_type_wherever_it_stands() {
+        let sent = |item_limit_type| {
+            Ok(admin_op::Op::SendMail(SendMailOp {
+                title: "t".to_owned(),
+                content: "b".to_owned(),
+                items: vec![
+                    ItemCount {
+                        item: ItemId(204),
+                        count: 300,
+                    }
+                    .into(),
+                ],
+                item_limit_type,
+                ..SendMailOp::default()
+            }))
+        };
+
+        assert_eq!(parse(mail, "t b 204:300"), sent(0));
+        assert_eq!(parse(mail, "--item-limit-type 7 t b 204:300"), sent(7));
+        assert_eq!(parse(mail, "t b 204:300 --item-limit-type 7"), sent(7));
+        assert_eq!(
+            parse(mail, "t b --item-limit-type"),
+            Err(ArgError::Missing("item-limit-type"))
+        );
     }
 
     fn account(line: &str) -> Result<AccountCall, ArgError> {

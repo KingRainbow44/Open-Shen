@@ -81,7 +81,8 @@ message SendMailOp {
   string content = 2;
   string sender = 3;
   repeated open_shen.common.ItemCount items = 4;
-  uint32 expire_days = 5;   // 0: multi's default
+  uint32 expire_days = 5;     // 0: multi's default
+  uint32 item_limit_type = 6; // 0: none, as official muip mails
 }
 
 message CustomOp {

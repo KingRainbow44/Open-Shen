@@ -669,3 +669,17 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   mails, game `a_named_overflow_mail_takes_its_rows_expiry_and_star`;
   `a_birthday_mail_replayed_before_its_year_is_saved_carries_the_same_key` passed empty against
   the stub, so it now asserts one mail first, and passes with the implementation.
+- [12-02-2026] (02:32:32) `feat/feature-mail-item-limit-type` (FEA-72's capped claim check): a
+  mail sent by hand can carry an item limit type, as official 3.4's GM `ADD_MAIL` (`doAddMail`)
+  sets any `MailBin.item_limit_type` from its JSON. Admin's `SendMail` and the admin op
+  `SendMailOp` take `item_limit_type` (6), which `text_mail` stores as `MailBody.item_limit_type`
+  (admin's global mails too); the CLI's `player mail` takes `--item-limit-type <type>`, and the
+  game console's `mail` `--item-limit-type <type>` anywhere on the line. Left out it is 0, none,
+  as official's MUIP mails; official GM `MAIL` (`gmMail`) stamps type 1, `ITEM_LIMIT_UNLIMITED`,
+  instead, which ours does not copy. The claim under the type is FEA-72's; its in-game check, recorded there,
+  is not run. Tests seen failing first: transport `a_text_mail_keeps_the_ops_item_limit_type`, admin
+  `every_run_op_variant_converts_to_the_internal_op` and
+  `a_global_mail_carries_its_window_and_text_body`, game
+  `mail_takes_an_item_limit_type_wherever_it_stands` and
+  `a_valued_flag_is_read_wherever_it_stands_and_needs_its_value`; cli
+  `a_mail_takes_an_item_limit_type_and_none_when_left_out` only failed to compile before its field.

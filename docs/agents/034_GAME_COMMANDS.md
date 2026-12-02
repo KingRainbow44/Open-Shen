@@ -245,7 +245,7 @@ pub enum CommandError {
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
-| `mail` | | `mail <title> <body> [item_id:count...]` | `command.mail` | Player | `SendMail` | multi (036) |
+| `mail` | | `mail <title> <body> [item_id:count...] [--item-limit-type <type>]` | `command.mail` | Player | `SendMail` | multi (036) |
 | `recharge` | | `recharge mcoin\|card <config_id> \| recharge battle-pass` | `command.recharge` | Online | `GrantProduct` | 064 |
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
@@ -1688,3 +1688,7 @@ None.
   `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned` and
   `hp_takes_one_percent_from_1_to_100`, seen failing on a `todo!()` stub first. In-game checks
   under ACC-302 and CMB-134, not run.
+- [12-02-2026] (02:32:32) `feat/feature-mail-item-limit-type`: `mail` takes
+  `--item-limit-type <type>` anywhere on the line (`ArgReader::option_u32`), stored on the mail
+  so its claim counts under that type, none when left out (065's entry of this date). Test:
+  `mail_takes_an_item_limit_type_wherever_it_stands`. In-game check under FEA-72, not run.

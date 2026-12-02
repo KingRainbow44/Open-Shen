@@ -177,6 +177,9 @@ pub enum PlayerCommand {
         expire_days: u32,
         #[arg(long, default_value = "")]
         sender: String,
+        /// The item limit type the claim counts under; 0, none, as official muip mails.
+        #[arg(long, default_value_t = 0)]
+        item_limit_type: u32,
     },
     Recharge {
         uid: u32,
@@ -702,6 +705,24 @@ mod tests {
         assert_eq!(items, expected);
         assert!(parse_item("202").is_err());
         assert!(parse_item("202:x").is_err());
+    }
+
+    #[test]
+    fn a_mail_takes_an_item_limit_type_and_none_when_left_out() {
+        let limit_of = |extra: &[&str]| {
+            let mail = ["player", "mail", "100000001", "Hi", "Welcome"];
+            let args: Vec<&str> = mail.iter().chain(extra).copied().collect();
+            let Command::Player(PlayerCommand::Mail {
+                item_limit_type, ..
+            }) = parse(&args).command
+            else {
+                panic!("not a mail");
+            };
+            item_limit_type
+        };
+
+        assert_eq!(limit_of(&[]), 0);
+        assert_eq!(limit_of(&["--item-limit-type", "7"]), 7);
     }
 
     #[test]
