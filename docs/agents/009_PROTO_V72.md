@@ -7643,3 +7643,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_salesman_deliver_takes_the_schedule_at_2_on_4540_and_2_on_29329` and
     `v72_auth_salesman_info_takes_the_schedule_at_13_on_7738_and_the_reward_at_9_on_9824`, seen
     failing first.
+  - Absent from 7.2, by trace: `TakeAsterSpecialRewardReq` (FEA-285). None of the 31 functions
+    that test `ActivityInfo` for the Aster detail (case 1143) calls an activity module request
+    sender, and none of the unmapped schedule-only requests that have a sender (27467, 25370,
+    20151, 27449, 23401) is sent from one of them; 22928 and 25480 have no sender. 8338, the one
+    unmapped reply holding only a schedule and a retcode, raises client event 1709 and touches no
+    detail; the event's taker (0x151E91AF0) is a list component that clears its waiting flag.

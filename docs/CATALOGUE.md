@@ -13072,7 +13072,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with Aster 2001 open and its preview row's watchers finished, send
     `TakeAsterSpecialRewardReq` with its schedule; the reply answers 0 and the reward arrives,
     and a second request answers 878.
-    - waiting: client recovery (IDA: `TakeAsterSpecialRewardReq` has no command id in either schema)
+    - blocked: prerequisite (the 7.2 client sends no `TakeAsterSpecialRewardReq`: no reader of the
+      Aster detail calls an activity request sender, and 8338's handler only raises a list
+      component's done event, 009 12-01 third pass)
   - [ ] **In-game:** with the bartender activity 5062 scheduled and level 1 unlocked, start it
     from the bar; the reply carries 180 seconds and the level's orders. Serve each order; every
     delivery but the last sends `BartenderLevelProgressNotify` with the running score, the last

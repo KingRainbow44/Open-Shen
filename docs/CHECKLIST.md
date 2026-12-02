@@ -581,6 +581,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (the 7.2 client has no `RogueCellUpdateNotify`, 009 12-02): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no `EchoShellTakeRewardReq`, `AsterMiscInfoNotify` or `BartenderStartLevelReq`, 009 12-02): FEA-285 (test)
+- [ ] prerequisite (the 7.2 client sends no `TakeAsterSpecialRewardReq`, 009 12-01 third pass): FEA-285 (test)
 - [ ] prerequisite (the gear plays: the 7.2 client has neither start request nor the gear finish, 009 12-02): FEA-286 (test)
 - [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
@@ -673,7 +674,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: `SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
 - [ ] client recovery (IDA: the 7.2 command id of the effigy V2 entry request, built on the base schema, q369 assumed): FEA-246
 - [ ] client recovery (IDA: the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
-- [ ] client recovery (IDA: `TakeAsterSpecialRewardReq` has no command id in either schema): FEA-285 (test)
 - [ ] client recovery (IDA: the fungus training runtime's three requests have no 7.2 command id): FEA-267 (test)
 - [ ] client recovery (IDA: the gacha activity's create robot, reset, next stage and element requests have no 7.2 message): FEA-346 (test)
 - [ ] client recovery (IDA: `GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
