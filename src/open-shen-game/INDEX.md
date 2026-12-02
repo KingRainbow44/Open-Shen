@@ -111,7 +111,7 @@ The game server: world tasks, login and save, offline operations.
   feature-shop's `ShopRules`, with `feature-craft` `[game.craft]` as feature-craft's `CookRules`,
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`), `[game.player.teams]` as
-  player-core's `TeamLimits`, with `feature-gacha` `[game.gacha]` as feature-gacha's
+  player-core's `TeamLimits`, `[game.player] official_cooldown_restore` as its `CooldownRestore`, with `feature-gacha` `[game.gacha]` as feature-gacha's
   `GachaRules`, with `feature-activity` `[game.activity]` as feature-activity's
   `ActivityRules`, with `feature-gcg` `[game.gcg]` as feature-gcg's `MatchRules`, with
   `world-home` `[game.home] leave_room_at_main_house` as world-home's `HomeSceneConfig`,

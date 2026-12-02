@@ -5456,9 +5456,10 @@ the diary start is reachable only on the base schema.
   official `calcWorldLevelLimit`), else its last grade; with no grow row the dungeon row's own
   level stays and the detail shows 0. The dungeon scene keeps the run as
   `ActivityDungeon::Roguelike`.
-- The v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields, only its command id 9347, so a
-  7.2 client's entry reads as stage 0 and is refused (`FAIL`, no stage row). Its stage and team
-  fields are client recovery (017); until then no run starts from a 7.2 client.
+- The v72 `RoguelikeSelectAvatarAndEnterDungeonReq` maps no field, only its command id 9347, so a
+  7.2 client's entry reads as stage 0 and is refused (`FAIL`, no stage row). The 7.2 message holds
+  an unnamed uint32 at 7 (likely the stage) and two uint64 lists at 12 and 8 (009 12-01); which
+  list is onstage is client recovery, and until v72 maps them no run starts from a 7.2 client.
 - Left run (q378, banked and assumed; agent pick): official keeps a cancelled level's stage in
   combat for `RogueResumeDungeonReq` or `RoguelikeGiveUpReq`, and neither has a 7.2 command id.
   A 9347 for that stage resumes it instead of refusing it, as official `resumeRoguelikeDungeon`
@@ -9243,3 +9244,11 @@ most need an operator calendar entry, set through admin:
   failed on `todo!()` first. In-game check under FEA-373, blocked on client recovery of those
   ids. Brick breaker's `SingleStartBrickBreakerReq` is recorded unbuilt as FEA-374 (no 7.2 reply
   id, a limited 3.x event).
+- [12-01-2026] FEA-343, FEA-358 and FEA-373 on `fix/proto-v72-client-recovery-batch-1`, static
+  analysis of the 7.2 client (009 12-01). Its custom gadget edit sender builds a request only for
+  the furniture, flower, island mountain, cat cafe, fairy tale and adventurer statue types: no
+  snowman or Irodori flower request exists, so those checks are blocked on a prerequisite (28663
+  is the adventurer statue's, 23830 the island mountain's). No 7.2 code builds
+  `SetH5ActivityRedDotTimestampReq` (4759); `GetAllH5ActivityInfoReq` and
+  `SetH5ActivityRedDotTimestampRsp` get base commands 2004 and 2005 (the assumed answer, as the
+  world watcher messages got), so the red dot handler stays as built.

@@ -79,7 +79,7 @@ pub(crate) const TIP: u32 = 7101;
 /// No watcher starts these; one of `OTHER_ITEM` each, through `REWARD`.
 pub(crate) const REWARD_TIP: u32 = 7102;
 pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
-const REWARD: RewardId = RewardId(710_001);
+pub(crate) const REWARD: RewardId = RewardId(710_001);
 /// Bow user with feature tag `BOW_TAG`; `SWORDSMAN` has none and is a main character. Both `FIRE`.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);

@@ -104,6 +104,8 @@ impl PropSources {
 pub enum AbilitySource {
     SkillDepot,
     Talent,
+    /// Another field avatar's team proud skills, official `team_talent_map_`.
+    TeamTalent,
     EquipAffix,
     TeamResonance,
     Trial,

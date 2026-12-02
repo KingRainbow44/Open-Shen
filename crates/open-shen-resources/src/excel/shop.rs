@@ -19,6 +19,7 @@ const SHOP_GOODS_EXCEL: &str = "ExcelBinOutput/ShopGoodsExcelConfigData.json";
 const SHOPMALL_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ShopmallEntranceExcelConfigData.json";
 const SHOPMALL_RECOMMEND_EXCEL: &str = "ExcelBinOutput/ShopmallRecommendConfigData.json";
 const SHOP_ROTATE_EXCEL: &str = "ExcelBinOutput/ShopRotateExcelConfigData.json";
+const SHOP_SPECIAL_KEYS_EXCEL: &str = "ExcelBinOutput/ShopSpecialKeysDataExcelConfigData.json";
 const BATTLE_PASS_SCHEDULE_EXCEL: &str = "ExcelBinOutput/BattlePassScheduleExcelConfigData.json";
 const BATTLE_PASS_LEVEL_EXCEL: &str = "ExcelBinOutput/BattlePassLevelExcelConfigData.json";
 const BATTLE_PASS_MISSION_EXCEL: &str = "ExcelBinOutput/BattlePassMissionExcelConfigData.json";
@@ -290,8 +291,22 @@ pub enum ShopPrecondition {
     QuestFinishAll,
     #[serde(rename = "SHOP_PRECONDITION_QUEST_FINISH_ANY")]
     QuestFinishAny,
+    /// The trust rank at least the param, which a realm depot read installs.
+    #[serde(rename = "SHOP_PRECONDITION_HOME_LEVEL")]
+    HomeLevel,
     #[serde(other)]
     Other,
+}
+
+/// Official `LimitStrategy`: `limit_num` replaces a lower buy limit once its cond holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LimitStrategy {
+    pub limit_cond_type: ShopPrecondition,
+    pub limit_cond_param: u32,
+    /// 7.2 scrambles the key; it is the strategy's only unknown one, as 3.4 has no 1048 rows.
+    #[serde(alias = "PNPPNFOPPIJ")]
+    pub limit_num: u32,
 }
 
 /// `ShopExcelConfigData`, keyed by shop type code; a name without a known code is dropped.
@@ -307,6 +322,10 @@ pub struct ShopRow {
     pub refresh_type: ShopRefreshType,
     pub refresh_param: u32,
     pub city_id: u32,
+    /// The city's reputation level from which `scoin_discount_rate` applies; 0 is never.
+    pub city_discount_level: u32,
+    /// Percent of the Mora price charged; 0 or past 99 charges it whole.
+    pub scoin_discount_rate: u32,
 }
 
 impl Row for ShopRow {
@@ -340,6 +359,8 @@ pub struct ShopGoodsRow {
     pub min_player_level: u32,
     pub max_player_level: u32,
     pub precondition: ShopPrecondition,
+    /// The trust rank of `HomeLevel`.
+    pub precondition_param: u32,
     /// Slot 0 holds the quest ids, `"1200608,7218505"`.
     pub precondition_param_list: Vec<String>,
     pub refresh_type: ShopRefreshType,
@@ -347,6 +368,10 @@ pub struct ShopGoodsRow {
     /// 0 is not rotating.
     pub rotate_id: u32,
     pub secondary_sheet_id: u32,
+    /// Read only for the realm depot, as official `changeBuyLimitByLimitCondition`.
+    pub limit_strategy_list: Vec<LimitStrategy>,
+    /// Goods of one group close together once one is bought; 0 is none.
+    pub choose_one_group_id: u32,
 }
 
 impl Row for ShopGoodsRow {
@@ -431,6 +456,24 @@ impl Row for ShopRotateRow {
 
     fn key(&self) -> u32 {
         self.rotate_id
+    }
+}
+
+/// The most one buy of a goods may take, which the client's count picker stops at.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopSpecialKeysRow {
+    pub goods_id: u32,
+    /// 7.2 scrambles the key; official 3.4's rows match it by value.
+    #[serde(alias = "MLLJAOFLIBO")]
+    pub single_limit: u32,
+}
+
+impl Row for ShopSpecialKeysRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.goods_id
     }
 }
 
@@ -746,6 +789,7 @@ pub struct ShopTables {
     pub mall_entrances: Table<ShopmallEntranceRow>,
     pub mall_recommends: Table<ShopmallRecommendRow>,
     pub rotates: MultiTable<ShopRotateRow>,
+    pub special_keys: Table<ShopSpecialKeysRow>,
     pub battle_pass_schedules: Table<BattlePassScheduleRow>,
     pub battle_pass_levels: Table<BattlePassLevelRow>,
     pub battle_pass_missions: Table<BattlePassMissionRow>,
@@ -771,6 +815,7 @@ impl ShopTables {
                 SHOP_ROTATE_EXCEL,
                 rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
             ),
+            special_keys: table(pack, SHOP_SPECIAL_KEYS_EXCEL, &mut errors),
             battle_pass_schedules: schedules(pack, &battle_pass_levels, &mut errors),
             battle_pass_levels,
             battle_pass_missions: table(pack, BATTLE_PASS_MISSION_EXCEL, &mut errors),
@@ -802,6 +847,7 @@ impl ShopTables {
             self.mall_entrances.len(),
             self.mall_recommends.len(),
             self.rotates.len(),
+            self.special_keys.len(),
             self.battle_pass_schedules.len(),
             self.battle_pass_levels.len(),
             self.battle_pass_missions.len(),
@@ -986,6 +1032,17 @@ mod tests {
     }
 
     #[test]
+    fn a_city_shop_row_reads_its_reputation_discount() {
+        let json = r#"{"cityDiscountLevel": 4, "cityId": 1, "scoinDiscountRate": 90,
+            "shopId": 203, "shopType": "SHOP_TYPE_GROCERY"}"#;
+
+        let row: ShopRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.city_id, 1);
+        assert_eq!((row.city_discount_level, row.scoin_discount_rate), (4, 90));
+    }
+
+    #[test]
     fn an_activity_shop_row_reads_its_shop_type_as_a_code() {
         let json = r#"{"scheduleId": 2001001, "sheetList": [1, 2],
             "shopType": "SHOP_TYPE_ACTIVITY_ASTER"}"#;
@@ -1148,13 +1205,43 @@ mod tests {
     #[test]
     fn a_goods_row_without_times_or_precondition_is_unbounded_and_open() {
         let json = r#"{"goodsId": 1002001, "shopType": 20005, "itemId": 101, "itemCount": 1,
-            "precondition": "SHOP_PRECONDITION_HOME_LEVEL"}"#;
+            "precondition": "SHOP_PRECONDITION_GCG_LEVEL"}"#;
 
         let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.begin_time, row.end_time), (None, None));
         assert_eq!(row.precondition, ShopPrecondition::Other);
         assert_eq!(row.refresh_type, ShopRefreshType::None);
+    }
+
+    #[test]
+    fn a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num() {
+        let json = r#"{"buyLimit": 5, "goodsId": 213201, "shopType": 1048,
+            "limitStrategyList": [{"PNPPNFOPPIJ": 10, "limitCondParam": 10,
+                "limitCondType": "SHOP_PRECONDITION_HOME_LEVEL"}],
+            "precondition": "SHOP_PRECONDITION_HOME_LEVEL", "preconditionParam": 1}"#;
+
+        let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
+
+        let raised = LimitStrategy {
+            limit_cond_type: ShopPrecondition::HomeLevel,
+            limit_cond_param: 10,
+            limit_num: 10,
+        };
+        assert_eq!(row.limit_strategy_list, [raised]);
+        assert_eq!(
+            (row.precondition, row.precondition_param),
+            (ShopPrecondition::HomeLevel, 1)
+        );
+    }
+
+    #[test]
+    fn a_7_2_special_keys_row_reads_its_scrambled_single_limit() {
+        let json = r#"{"MLLJAOFLIBO": 300, "goodsId": 201013}"#;
+
+        let row: ShopSpecialKeysRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.goods_id, row.single_limit), (201013, 300));
     }
 
     #[test]

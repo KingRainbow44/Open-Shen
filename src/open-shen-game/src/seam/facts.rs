@@ -7,7 +7,7 @@ use open_shen_player_core::scene_progress::{
     ScenePoints, SceneProgress, map_layer_group_scenes, map_layer_scenes,
 };
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
-use open_shen_player_core::team::resonance;
+use open_shen_player_core::team::{resonance, talents};
 use open_shen_types::{SceneId, Uid};
 use open_shen_world_ability::sync_field_grants;
 use open_shen_world_scene::area::SceneUnlockFacts;
@@ -138,10 +138,11 @@ fn refresh_field_avatars(world: &mut World) {
     }
 }
 
-/// Official `onSceneTeamChange`: the resonances, then the field's grants, before the update.
+/// Official `onSceneTeamChange`: the resonances and team passives, then the field's grants.
 fn rebuild_resonances(world: &mut World) {
     refresh_field_avatars(world);
     resonance::rebuild(world);
+    talents::rebuild(world);
     let field = world.resource::<FieldAvatars>().0.clone();
     sync_field_grants(world, &field);
 }
