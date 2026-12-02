@@ -373,6 +373,10 @@ pub use excel::role_combat::{
 pub use excel::routine::{
     RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
 };
+pub use excel::salesman::{
+    SalesmanDailyRow, SalesmanObtainMethod, SalesmanRewardType, SalesmanRow, SalesmanSpecialReward,
+    SalesmanTables,
+};
 pub use excel::salvage::{SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables};
 pub use excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,

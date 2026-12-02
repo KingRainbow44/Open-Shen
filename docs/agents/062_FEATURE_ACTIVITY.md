@@ -6162,6 +6162,100 @@ pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, loc
 - Not built: the stat logs (log output), the climate meter half (part 1), the photo reminders
   (no command id) and official base activity's skipped suite refresh in a locked room.
 
+### Salesman MP kind (`salesman_mp.rs`, agent, FEA-285 and QST-181, build-first sprint)
+
+Read against official 3.4 `SalesmanMpActivity` (`toClient`, `onLogin`, `onStart`, `onRefresh`,
+`checkCondIsMeet`, `recordSalesmanTalkOnTalkFinish`, `deliverItemToSalesman`,
+`takeSpecialReward`, `getDayIndexByCurrentTime`, `refreshDayIndexByCurrentTime`,
+`updateNormalReward`, `randNewNormalReward`, `getOwnerCurRewardId`, `getCurRewardId`,
+`tryUpdateStatus`), `ActivityHandler`'s `onSalesmanDeliverItemReq`,
+`onSalesmanTakeSpecialRewardReq` and `onGetAuthSalesmanInfoReq`,
+`PlayerActivityComp::onCompleteTalkEvent`, `ActivitySalesmanExcelConfigMgr::findDailyConfig`
+and `PlayerWatcherComp::triggerDeliverItemToSalesman`. The 7.2 client sends the three requests
+on 4540, 9914 and 7738 (009, 12-01 third pass); all three leave `stubs.rs`. Activity 5012
+(`NEW_ACTIVITY_SALESMAN_MP`) is the one 7.2 kind row; `SalesmanTakeRewardReq` keeps its
+official empty answer.
+
+```rust
+// excel/salesman.rs (resources), in ActivityTables::salesman
+pub struct SalesmanRow { pub schedule_id: u32, pub daily_config_id_list: Vec<u32>,
+    pub normal_reward_id_list: Vec<u32>, pub special_reward: SalesmanSpecialReward } // by schedule
+pub struct SalesmanSpecialReward { pub id: u32, pub obtain_method: SalesmanObtainMethod,
+    pub obtain_param: String, pub preview_id: u32, pub reward_type: SalesmanRewardType }
+pub enum SalesmanObtainMethod { DayProbability /* default */, DayAccumulation }
+pub enum SalesmanRewardType { Reward /* default */, Material, Drop }
+pub struct SalesmanDailyRow { pub daily_config_id: u32, pub cost_item_list: Vec<ItemCount> }
+impl SalesmanTables {
+    /// Official `findDailyConfig`: the `day_index`th (from 1) daily id of the schedule's row.
+    pub fn daily(&self, schedule_id: u32, day_index: u32) -> Option<&SalesmanDailyRow>;
+}
+impl SalesmanSpecialReward {
+    /// Official `strToNum` of `obtain_param`: the delivered days the reward needs.
+    pub fn day_count(&self) -> Option<u32>;
+}
+
+// salesman_mp.rs (feature-activity)
+pub(crate) const KIND: ActivityKind; // on_start, on_login, on_daily_refresh, cond, detail
+fn pick_normal_reward(listed: &[u32], drawn: &[u32], below: &mut dyn FnMut(u32) -> u32)
+    -> Option<u32>;                    // official randNewNormalReward
+pub fn deliver_item(world: &mut World, player: Entity, schedule_id: u32) -> Result<(), Retcode>;
+pub fn take_special_reward(world: &mut World, player: Entity, schedule_id: u32)
+    -> Result<(), Retcode>;
+pub fn auth_reward(world: &mut World, player: Entity, schedule_id: u32) -> Result<u32, Retcode>;
+pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished);
+```
+
+- State: `SalesmanMpDetailBin`, official `SalesmanMpScheduleBin` (status, day index, last
+  delivered day, the special reward flag, the drawn normal rewards, the obtained normal, special
+  material, special reward and special drop lists, finished talks, the delivered days); the
+  deliver count is the delivered days' length, as official `fromScheduleBin`.
+- Day: the schedule's reset days from its begin, from 1, and 0 past the row's daily ids
+  (`getDayIndexByCurrentTime`). On start, login and the daily refresh a later day sets status
+  `UNSTARTED`, puts the opening animation back to pending and draws one more normal reward, at
+  random among the row's not yet drawn (`randNewNormalReward`; none left draws nothing). The
+  daily refresh then rechecks the conds and sends the info, as official `onRefresh`. Official
+  `beforeGetActivityInfoReq` is empty for this kind, so `GetActivityInfoReq` refreshes nothing.
+- Requests: the schedule's activity must be a salesman MP record the player holds (else
+  `NOT_FOUND_CONFIG`) and opening (else `ACTIVITY_CLOSE`); the reply echoes the schedule always.
+  - Deliver: day 0 is `ACTIVITY_CLOSE`, a day already delivered `SALESMAN_ALREADY_DELIVERED`,
+    as many deliveries as days `FAIL`; the owner's current reward (below; 0 is `FAIL`), the
+    day's daily row (none is `NOT_FOUND_CONFIG`), the cost check and the reward's grant check,
+    in that order; then the cost is paid, the reward granted (the kind's item limit), the day
+    added to the delivered days, status `DELIVERED`, the reward kept as obtained, the info sent,
+    the conds rechecked and `DELIVER_ITEM_TO_SALESMAN` adds 1 (a player-watcher leaf).
+  - Special reward: no row answers 0 with nothing done (official); day 0 is `ACTIVITY_CLOSE`;
+    more deliveries than days, an obtain method other than day accumulation, an unreadable
+    param, fewer deliveries than it, the flag already set, and a guest whose world owner lacks
+    the opening activity all answer `FAIL`. Official swaps the reward types: `Material` grants
+    the id as a reward id, `Reward` adds one item of the id, `Drop` rolls the drop at the
+    player's level, each checked first and kept in its obtained list; the flag is set and the
+    info sent. The drop's check is player-core's `check_drop_loose` (official
+    `checkFrontLooseGrantDropItems`, every item it could give), so a full store refuses before
+    the roll counts against the drop's limits.
+  - Auth info: the current reward (`day_reward_id`) of the world owner's opening record of the
+    activity, else the player's own; a guest whose world owner is not in the world is `FAIL`.
+    Either way the player's own status goes from `UNSTARTED` to `STARTED` with its info and
+    conds (`tryUpdateStatus`).
+- Conds (the kind hook): `SALESMAN_CAN_DELIVER` while the last delivered day is below today,
+  `SALESMAN_CAN_GET_REWARD` while fewer normal rewards were obtained than deliveries,
+  `FINISH_TALK` and `NOT_FINISH_TALK` on the record's finished talks (an empty param holds
+  nothing). A finished talk is kept by every opening salesman MP record, at most 100, and
+  rechecks its conds. As official `start`, the start checks the conds before `onStart` draws
+  the first day, so they hold from the next check (a login, a refresh, a request).
+- Detail: status, day index, deliver count, the last drawn normal reward as `day_reward_id`, the
+  special reward's preview id, its day count as `cond_day_count`, the flag, and
+  `is_today_has_delivered` while the last delivered day is today. No row, an unreadable param or
+  no drawn reward leaves the detail out (official `toClient` fails).
+- 7.2: the client's detail maps only the reward map, `day_index` and `status` (protocol);
+  the deliver count, day reward, preview, day count and both flags it reads (009, 12-01 third
+  pass) are not mapped, so the page sees them unset until the protocol maps them.
+- Tests (unit): the table reads and `daily`, `day_count`; the day draw (`pick_normal_reward`),
+  the day refresh, every refusal of the three requests in official order, a delivery's pay,
+  grant, state and watcher, the special reward per type, the auth reward from the owner and the
+  player, the conds and the talk record. In-game (FEA-285, QST-181): the page's delivery, the
+  special reward after five days, the auth reward as a guest, the battle pass mission.
+- Not built: the stat logs (log output) and official `logGetActivityReward`.
+
 ### Trial avatar activity (`trial_avatar.rs`, agent, FEA-362)
 
 Read against official 3.4 `TrialAvatarActivity` (`toClient`, `onStart`, `receiveFirstPassReward`,
@@ -6809,8 +6903,8 @@ All `on_request`, so notifies precede the response (020).
   skipped; the 7.2 client sends the request with every open id of each
   `ActivityScheduleInfoNotify` and rebuilds its list from the response, so an id left out leaves
   its Events menu. Official runs the per-kind `beforeGetActivityInfoReq` hook on each record
-  first; only the salesman and salesman MP kinds override it (they refresh the day index). Not
-  built: the hook goes on `ActivityKind` with those kinds.
+  first; only the salesman kind overrides it (it refreshes the day index; salesman MP's override
+  is empty). Not built: the hook goes on `ActivityKind` with the salesman kind.
 - `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`: above. The 7.2 client sends the
   take-all on 7388 only from the Film Festival page (activity type 4300).
@@ -6819,7 +6913,8 @@ All `on_request`, so notifies precede the response (020).
   it on 1920 and reads `Played` back from `ActivityInfo` field 10 (009 open question 8). 7.2's
   `ActivityInfo` has no `is_banner_cleared`; official keeps the cleared banner on the server
   (`tryNotifyBanner` skips a cleared one). Not built: official delivery and salesman clear the
-  played opening on their day refresh, so their opening plays again each day.
+  played opening on their day refresh, so their opening plays again each day; salesman MP does
+  ("Salesman MP kind").
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
 - `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
@@ -9391,3 +9486,13 @@ most need an operator calendar entry, set through admin:
   watchers' progress and re-adds them with it, as official, so a schedule opening in another's
   closed tail no longer loses progress; a record whose schedule left the pack takes its watchers
   with it; a loaded record takes its event from the schedule row. Tests failed first.
+- [12-02-2026] FEA-285 and QST-181 on `feat/feature-activity-salesman-requests`: the salesman MP
+  kind is built as the "Salesman MP kind" section says (resources `excel/salesman.rs`,
+  feature-activity `salesman_mp.rs`, player-watcher's `DELIVER_ITEM_TO_SALESMAN` leaf, types'
+  `SALESMAN_ALREADY_DELIVERED`); the three salesman requests leave `stubs.rs`. Tests seen failing
+  first. The 7.2 detail fields beyond `status`, `day_index` and the reward map stay unmapped in
+  the protocol, so the special reward check waits on that mapping (CHECKLIST, client recovery).
+- [12-02-2026] Review fixes on `feat/feature-activity-salesman-requests`: the special drop checks
+  the bag on every item the drop could give before the roll counts (player-core
+  `check_drop_loose`, official `checkFrontLooseGrantDropItems`), and the daily refresh rechecks
+  the conds before the info, as official `onRefresh`. Tests seen failing first.

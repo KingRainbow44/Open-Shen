@@ -4169,6 +4169,24 @@ impl Harness {
         self.login();
     }
 
+    /// A guest with an empty save in the owner's world, logged in.
+    pub(crate) fn add_guest(&mut self, uid: Uid) -> Entity {
+        let guest = self
+            .registry
+            .restore_player(
+                &mut self.world,
+                uid,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, guest);
+        self.settle();
+
+        guest
+    }
+
     pub(crate) fn ctx(&self) -> HandlerCtx {
         HandlerCtx {
             uid: UID,

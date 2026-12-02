@@ -51,7 +51,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `TakeMaterialDeleteReturnReq` handler (`MaterialDeleteReturnNotify`; seed returns never
   granted), and `delete_info` for the bag.
 - `grant.rs`: `grant`, `check_grant`, `check_loose` (its sets with no notify from
-  `loose_exceeded`), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type) and
+  `loose_exceeded`), `check_drop_loose` (official `checkFrontLooseGrantDropItems`: `check_loose`
+  on every item a drop could give, before the roll), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type) and
   `grant_or_send_mail` (official `grantRewardsOrSendMail`, the caller's mail id on it),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs

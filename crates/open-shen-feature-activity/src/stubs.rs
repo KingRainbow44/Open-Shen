@@ -13,14 +13,12 @@ use open_shen_proto::game::{
     CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
     FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
-    FleurFairReplayMiniGameRsp, GetAuthSalesmanInfoReq, GetAuthSalesmanInfoRsp,
-    RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SalesmanDeliverItemReq, SalesmanDeliverItemRsp,
-    SalesmanTakeSpecialRewardReq, SalesmanTakeSpecialRewardRsp, SeaLampContributeItemReq,
-    SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
-    SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq,
-    SelectAsterMidDifficultyRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
-    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
-    SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    FleurFairReplayMiniGameRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
+    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
+    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
+    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, StartArenaChallengeLevelReq,
+    StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp,
+    SumoSwitchTeamReq, SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -62,11 +60,8 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
-    GetAuthSalesmanInfoReq => GetAuthSalesmanInfoRsp,
     // The game seam answers it only with world-dungeon; this covers the builds without.
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
-    SalesmanDeliverItemReq => SalesmanDeliverItemRsp,
-    SalesmanTakeSpecialRewardReq => SalesmanTakeSpecialRewardRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
     SeaLampTakeContributionRewardReq => SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
@@ -97,7 +92,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last twenty-four are the game seam's: dungeon starts, plays, the arena, rewards, picks.
-    const HANDLED: [&str; 69] = [
+    const HANDLED: [&str; 72] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -127,10 +122,13 @@ mod tests {
         "GearActivityFinishPlayPictureReq",
         "GetActivityInfoReq",
         "GetActivityScheduleReq",
+        "GetAuthSalesmanInfoReq",
         "GetExpeditionAssistInfoListReq",
         "LanternRiteDoFireworksReformReq",
         "LeyLineChallengeSetReliquaryReq",
+        "SalesmanDeliverItemReq",
         "SalesmanTakeRewardReq",
+        "SalesmanTakeSpecialRewardReq",
         "SelectEffigyChallengeConditionReq",
         "SpiceActivityFinishMakeSpiceReq",
         "StartRogueDiaryPlayReq",
