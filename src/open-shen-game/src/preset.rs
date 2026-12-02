@@ -24,6 +24,7 @@ use open_shen_world_dungeon::DungeonConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::projector::ProjectorRules;
+use open_shen_world_gadget::snezhnaya_train::SnezhnayaTrainRules;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::dynamic::{PatternScripts, load_pattern_scripts};
@@ -68,6 +69,7 @@ pub struct WorldPreset {
     drop: DropConfig,
     interact_log: InteractLogLimit,
     projector: ProjectorRules,
+    snezhnaya_train: SnezhnayaTrainRules,
     /// `None` only in tests; a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
     region: RegionId,
@@ -170,6 +172,9 @@ impl WorldPreset {
             },
             projector: ProjectorRules {
                 owner_only: game.world.strict_projector_owner,
+            },
+            snezhnaya_train: SnezhnayaTrainRules {
+                station_state: game.world.station_train_state,
             },
             scripts: None,
             region: RegionId(game.region_id),
@@ -313,6 +318,7 @@ impl WorldPreset {
         world.insert_resource(self.drop);
         world.insert_resource(self.interact_log);
         world.insert_resource(self.projector);
+        world.insert_resource(self.snezhnaya_train);
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
@@ -866,6 +872,16 @@ mod tests {
             (Duration::from_secs(2), 3, 1)
         );
         assert!(resource::<ProjectorRules>(&preset).owner_only);
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_station_train_switch() {
+        let off = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        let game = sections("[world]\nstation_train_state = true\n");
+        let on = WorldPreset::without_vision(&game, SceneLayouts::default());
+
+        assert!(!resource::<SnezhnayaTrainRules>(&off).station_state);
+        assert!(resource::<SnezhnayaTrainRules>(&on).station_state);
     }
 
     #[test]

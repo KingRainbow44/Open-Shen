@@ -106,6 +106,7 @@ use crate::excel::scene::{
     WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
+use crate::excel::snezhnaya_train::SnezhnayaTrainTables;
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow, TowerSkipFloorRow,
 };
@@ -313,6 +314,9 @@ const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.js
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
 const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
+const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
+const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
+const TRAIN_CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
@@ -616,6 +620,7 @@ pub struct GadgetTables {
     pub tree_drops: Table<TreeDropRow>,
     /// Optional; the feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
+    pub snezhnaya_trains: SnezhnayaTrainTables,
 }
 
 #[derive(Debug, Default)]
@@ -1424,6 +1429,11 @@ impl GadgetTables {
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
             vehicles: load.optional_table(VEHICLE_EXCEL),
+            snezhnaya_trains: SnezhnayaTrainTables {
+                overall: load.optional_table(TRAIN_OVERALL_EXCEL),
+                tracks: load.optional_table(TRAIN_TRACK_EXCEL),
+                curves: load.optional_table(TRAIN_CURVE_EXCEL),
+            },
         };
         load.finish(tables)
     }
@@ -1446,6 +1456,9 @@ impl GadgetTables {
             self.fish_baits.len(),
             self.tree_drops.len(),
             self.vehicles.len(),
+            self.snezhnaya_trains.overall.len(),
+            self.snezhnaya_trains.tracks.len(),
+            self.snezhnaya_trains.curves.len(),
         ]
     }
 }

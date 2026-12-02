@@ -7826,3 +7826,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     reader have it; the five without are 4759, `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, a
     12-01 prerequisite), `IrodoriMasterStartGalleryReq` (2142), `SingleStartBrickBreakerReq` and
     `PlayerLogoutReq`, sent with its reason left at 0. The reply keeps no sender to place it by.
+- [12-02-2026] `feat/world-gadget-snezhnaya-train` (CMB-173): invoke argument 78. The 7.2 dump's
+  argument enum names 78 `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN`, and its class
+  `AbilityActionCallPlayerSnezhnayaTrain` (IHKOJINHLJG) holds only the train state at 4 (instance
+  offset 0x18). Base gains the argument and its body (state at 1); `readers.json` ties 78 to the
+  class and `overrides.json` maps the state, and the regenerated tree passes `--check`. Golden
+  test `v72_call_player_snezhnaya_train_reads_the_train_state_at_4_on_78`, seen failing first.

@@ -400,6 +400,9 @@ pub use excel::shop::{
     ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow,
     ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
 };
+pub use excel::snezhnaya_train::{
+    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
+};
 pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{

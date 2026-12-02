@@ -394,7 +394,7 @@ Actions:
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
-| `CallPlayerSnezhnayaTrain` | 1 | S3 | ability, then seam | post-3.4, no official handler; the 7.2 call trigger gadget's `CallingTrain` modifier runs it on `CurLocalAvatar` (argument `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` 78, body the 7.2 train state); emit `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke, nothing for any other target, which the seam raises as the quest's `PlayerTrainCalled`; the train gadget is not moved (`actions/train.rs`) |
+| `CallPlayerSnezhnayaTrain` | 1 | S3 | ability, then seam | post-3.4, no official handler; the 7.2 call trigger gadget's `CallingTrain` modifier runs it on `CurLocalAvatar` (argument `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` 78, body the 7.2 train state); emit `PlayerTrainCalled { uid, state }` with the body's state for the target avatar's player when that player sent the invoke, nothing for any other target, which the seam raises as the quest's `PlayerTrainCalled` and world-gadget answers by bringing the player's train ("Snezhnaya trains"; `actions/train.rs`) |
 | `CaptureAnimalByAvatar` | 1 | S3 | ability, then seam | post-3.4, no official handler; Linnea's aimed shot arrow (`Bullet_Linnea_ShootArrow_Special`) runs it at the animal its shape picked (`target` `Other`), its tags in the unnamed `IICNFAPHEGO` (1001 to 1003); emit `AvatarCaptureRequested { uid, avatar: AvatarId, target, capture_tags }` when the invoke's entity is the sender's avatar or owned by it and names a target other than itself, which 072's seam settles as a net's catch (`actions/capture.rs`); the arrow's second site aims at the gadgets 73045051 and 73045146, which the seam ignores as no monster; if the 7.2 client does not send it as an ability invoke, only the GM `widget catch` reaches it |
 | `ChangePhlogiston` | 212 | S3 | ability, then seam | post-3.4, no official handler; 7.2's one-shot phlogiston change (Mualani, Ifa, Chasca, the saurians): emit `PhlogistonChanged` for the invoke's player as 055's `ChangePhlogistonMixin` tick does (ACC-305), `By(-value)` under `Cost`, `By(value)` under `Add`, `To(value)` under `Set`, none for target `Vehicle` (`actions/phlogiston.rs`); the 7.2 client sends every run as an `ONLY_SERVER` entry with no argument or payload (009 12-02 r94) |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
@@ -694,6 +694,68 @@ outlines:
   world-ability (attach on entering, removal on leaving, the height band, another scene, no
   double with an area group, a one-pass hand-off each way, the scene change drop). In-game: WLD-417's checks.
 
+### Snezhnaya trains
+
+Post-3.4, so official 3.4 has nothing; this follows the 7.2 pack and client (009 12-02 r93 for
+the state's fields) and assumed answers where only the server knows (079 "Snezhnaya train
+calls").
+
+- Resources, `excel/snezhnaya_train.rs`, `GadgetTables::snezhnaya_trains`, each table optional:
+  `SnezhnayaTrainOverallExcelConfigData`'s player train gadget (`BGMHJLBLCMI`, 73094085, the
+  only column read), `SnezhnayaTrainTrackExcelConfigData` (a station train's `gadgetId`,
+  `sceneId`, `speed` and curve ids `BPGBCFOKNJA`) and `SnezhnayaTrackToCurveConfigData` (a
+  curve's route ids, the comma list `FOBELMAOAFE`; a bad id fails the load). `player_train()`,
+  `track_of(scene, gadget)` and `route_lines(track)`: one line per curve in the track's order,
+  none when a curve is missing. Two readings are assumed, not recovered: `FOBELMAOAFE` as one
+  route line of the state (a line could equally be the whole track chain, or take in the single
+  route columns `BDHCHLGODGH` and `HLIFGDIHGPG`), and `BGMHJLBLCMI` (73094085,
+  `PlayerTrain_01`) as the called train over `LDONOBINDEA` (73144055, `PlayerTrain_02`, which a
+  quest group places).
+- World-gadget, `snezhnaya_train.rs`: `SnezhnayaTrain { state, caller }` on a train gadget, sent
+  whole in `SceneGadgetInfo.snezhnaya_train_state`. State fields 8 to 10 stay unmapped and 0.
+  - With `[game.world] station_train_state` on (`SnezhnayaTrainRules`, off by default), a
+    `CurveMoveGadget` whose id is a track's, in that track's scene, spawns with the track's
+    state: its route lines, the first route of the first line at point 0, progress 0, the
+    track's speed, stopped, `start_time` the spawn. Off, it spawns with no state at its Lua
+    position. The pack places 73094006 at six stations and 73144074 at two, so if the client
+    places a train by its state, every copy would stand on one spot; CMB-173's station check
+    settles it. Which columns give a station train's start is also unrecovered (`MAHAAOCELOE`
+    and `BMAGONPJENE` stay unread).
+  - A call is world-ability's `PlayerTrainCalled` with a state: the ability action's body, or
+    world-gadget's handler of `SnezhnayaTrainCallReq` (24039), which emits it for the sender only
+    when the call passes the checks below, so the quest's train call (059) moves on either
+    (assumed) but not on a refused request. The GM `train call` carries no state and moves no
+    train.
+  - A call keeps the client's route, point, progress (capped at 1), speed and lines, with
+    `start_time` the server's unix ms and `is_started` false: the train stands at the call point
+    (assumed). Lines past one per curve of the caller's scene's tracks are cut. Refused with a
+    debug line: a caller in no scene, a scene with no track in the pack (a domain), a speed or
+    progress that is not finite or is negative, a route on none of the kept lines.
+  - The call place is the pack's scene route (the point, toward the next by the progress), or
+    the caller's current avatar when the pack lacks the route. The caller's own train in the
+    scene takes the state and moves its server position there, so the vision pass shows it
+    where it was called, its state in the appear; its viewers get `SnezhnayaTrainStateNotify`
+    (27003) with its entity id. With none, the overall row's gadget spawns there, its appear
+    carrying the state. One train per caller and scene, not saved; it despawns when its caller
+    leaves the scene (a scene change, a logout or leaving co-op), as a client gadget does.
+  - The server moves the train only on a call. If the 7.2 client sends no move for the train
+    while it runs, a ride further than its remote vision range from the call point drops it
+    from the server's view (CMB-173's riding check).
+- Client recovery: the pack carries no scene route of the train lines (the 3712 and 3721 route
+  ids are absent from `BinOutput/LevelDesign/Routes`), which the 7.2 client looks up itself
+  (0x150A5AC40); the clock the train apply (0x14C807870) counts `start_time` on; whether that
+  apply places a train by its state; what a route line holds (the `FOBELMAOAFE` reading above);
+  and which overall column is the called train.
+- Not built: the server moving the train entity along its route (the client runs it from the
+  state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
+  rest) and the other overall columns.
+- Tests: resources (the row shapes, a bad route id, the lookups); world-ability (the action's
+  body); world-gadget (the call state, its refusals and line cap, the station state and its
+  switch, the route place, the spawn, the move with its position and viewers, a move out of
+  sight, one train per caller, the despawn on leaving, the 24039 handler and its refusal, no
+  train in a domain, a station train's appear); game (the switch in the preset). In-game:
+  CMB-173's checks.
+
 ### Skill cooldowns
 
 Official 3.4 `Skill` and `SkillComp` (hk4e-sources `gameserver/src/skill/`), with the 7.2 pack's
@@ -856,7 +918,9 @@ cooldowns", 056's `AvatarBin.equip_affix_cds`).
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
   (defined here, `exec/actions/item.rs`; seam to 055), `AbilityLuaCall` (defined here, 053).
 - Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`),
-  `PlayerTrainCalled { uid }` (`exec/actions/train.rs`; the game seam raises the quest trigger),
+  `PlayerTrainCalled { uid, state }` (`exec/actions/train.rs`; the game seam raises the quest
+  trigger, world-gadget brings the train when `state` is set; world-gadget's 24039 handler emits
+  it too),
   `AvatarCaptureRequested { uid, avatar: AvatarId, target, capture_tags }`
   (`exec/actions/capture.rs`; 072's seam settles the catch).
 - Events emitted: world-gadget's `WatcherProgressAdded { uid, watcher_id }` (this plan's
@@ -1710,6 +1774,9 @@ side) under the feature each proves:
   `craft.rs`); `ability_cook` refuses until 068 recovers the 7.2 rule.
 - [x] S3 `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` (`actions/train.rs`), raised by
   the game seam as the quest's train call (059's `CALL_PLAYER_TRAIN_IN_RANGE`).
+- [x] The Snezhnaya train gadget ("Snezhnaya trains"): its state in the appear, the call request
+  24039 and the action's body bringing the caller's train, the 27003 state notify
+  (world-gadget `snezhnaya_train.rs`, resources `excel/snezhnaya_train.rs`).
 - [x] S3 `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested` (`actions/capture.rs`), which
   072's seam settles as Linnea's own catch (FEA-385, 059's `AVATAR_CAPTURE_ANIMAL`).
 - [x] S3 `ChangePhlogiston` emitting `PhlogistonChanged` (`actions/phlogiston.rs`), which the
@@ -3506,3 +3573,37 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     answers it is server behaviour (079 "Server group, block and scene Lua").
   - `AbilityActionCallPlayerSnezhnayaTrain` carries the same state at 4; base has no message for
     it yet, so CMB-173 still reads no body.
+- [12-02-2026] Build-first sprint, `feat/world-gadget-snezhnaya-train` (CMB-173 follow-up),
+  "Snezhnaya trains", built on the assumed answers 079 "Snezhnaya train calls" lists: the call
+  stops the train at the call point, 24039 also counts as the quest's train call, a station train
+  stands at its track's start.
+  - Protocol: base gains `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` (78) with its body
+    `AbilityActionCallPlayerSnezhnayaTrain` (the train state at 1); the 7.2 mapping puts the state
+    at 4 (the dump's IHKOJINHLJG, read off the 7.2 dump's argument enum), so CMB-173 now reads it.
+  - `PlayerTrainCalled` gains `state`; world-gadget answers it and handles 24039.
+  - Tests: protocol `v72_call_player_snezhnaya_train_reads_the_train_state_at_4_on_78`;
+    resources `the_rows_read_their_7_2_shapes`, `a_curve_with_a_bad_route_id_fails_to_read`,
+    `the_player_train_is_the_overall_rows_gadget`,
+    `a_track_is_found_by_its_gadget_in_its_own_scene_only`,
+    `a_tracks_route_lines_follow_its_curve_order`,
+    `a_track_naming_a_missing_curve_has_no_route_lines`; world-ability
+    `a_train_call_carries_the_invokes_train_state`; world-gadget's thirteen `snezhnaya_train.rs`
+    tests; each seen failing first.
+- [12-02-2026] Snezhnaya train review fixes (`feat/world-gadget-snezhnaya-train`): the station
+  state moves behind `[game.world] station_train_state`, off by default, until CMB-173's station
+  check shows whether the client places a train by it; a moved train's server position follows
+  the call, its 27003 goes to its viewers only, it despawns when its caller leaves the scene; a
+  call with a negative speed or progress, in a scene with no track, or whose route falls on no
+  line kept under the scene's curve count is refused, and a refused 24039 no longer counts as
+  the quest's train call; `FOBELMAOAFE` as route lines and 73094085 as the called train are
+  marked assumed.
+  - Tests: world-gadget `a_call_past_the_end_of_its_leg_stands_at_the_end`,
+    `a_call_with_a_negative_speed_or_progress_is_refused`,
+    `a_call_keeps_no_more_route_lines_than_the_cap`,
+    `a_call_in_a_scene_no_train_runs_in_brings_no_train`,
+    `only_a_call_request_that_brings_a_train_counts_as_a_train_call`,
+    `a_second_call_moves_the_same_train_and_tells_those_who_see_it`,
+    `a_second_call_out_of_the_trains_sight_brings_it_into_the_callers`,
+    `a_callers_train_leaves_the_scene_with_them_and_no_one_elses_does`,
+    `a_station_train_spawns_with_no_state_unless_station_train_state_is_on`; game
+    `a_preset_world_carries_the_station_train_switch`; each seen failing first but the game one.

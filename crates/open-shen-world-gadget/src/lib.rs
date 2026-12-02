@@ -37,6 +37,7 @@ mod riders;
 mod rotation;
 mod route;
 mod scene_env_animal;
+pub mod snezhnaya_train;
 pub mod state;
 pub mod subfield;
 mod system_value;
@@ -137,6 +138,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(client::on_destroy_server);
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
+    r.on_notify(snezhnaya_train::on_call);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(blossom_chest::on_clock_rewound);
     r.on_event(boss_chest::on_clock_rewound);
@@ -148,8 +150,10 @@ fn build(r: &mut Registrar) {
     r.on_event(vehicle::on_creature_died);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
+    r.on_event(snezhnaya_train::on_train_called);
     r.on_event(client::on_owner_died);
     r.on_event(client::on_left_scene);
+    r.on_event(snezhnaya_train::on_left_scene);
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
@@ -261,6 +265,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<reward_point::RewardPoints>();
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<projector::ProjectorRules>();
+    world.init_resource::<snezhnaya_train::SnezhnayaTrainRules>();
     world.init_resource::<trifle::DropConfig>();
     world.init_resource::<death::GadgetDieHooks>();
     world.init_resource::<monster::death::MonsterDieHooks>();

@@ -655,7 +655,7 @@ fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
 
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
 
-    emit(world, PlayerTrainCalled { uid });
+    emit(world, PlayerTrainCalled { uid, state: None });
 
     Ok(vec![format!("called the train of {uid}")])
 }

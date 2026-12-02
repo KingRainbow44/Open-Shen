@@ -77,6 +77,7 @@ pub(crate) mod scene;
 pub(crate) mod scenery;
 pub(crate) mod server_message;
 pub(crate) mod shop;
+pub(crate) mod snezhnaya_train;
 pub(crate) mod spice;
 pub(crate) mod talk;
 pub(crate) mod tower;
