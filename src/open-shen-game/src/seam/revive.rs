@@ -24,7 +24,7 @@ use open_shen_world_scene::enter::{
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::team::on_field;
+use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::debug;
 
@@ -153,11 +153,11 @@ fn cancel_mp_revive(world: &mut World, player: Entity) {
     cancel(world, timer);
 }
 
-/// Official `rebornTeam`, unless a heal or revive item stood the team up during the wait.
+/// Official `rebornTeam`, unless the current avatar stood up; a statue only revives the others.
 fn mp_revive(world: &mut World, fired: Fired) {
     let player = fired.owner;
     world.entity_mut(player).remove::<PendingMpRevive>();
-    let standing = on_field(world, player).into_iter().any(|avatar| {
+    let standing = current_avatar(world, player).is_some_and(|avatar| {
         world
             .get::<Life>(avatar)
             .is_some_and(|life| life.state == LifeState::Alive)
@@ -291,11 +291,12 @@ mod tests {
         PostEnterSceneReq, SceneInitFinishReq,
     };
     use open_shen_types::{AvatarId, Guid, SceneId, Vec3};
-    use open_shen_world_combat::{HpReason, ReviveRules, kill};
+    use open_shen_world_combat::{HpReason, ReviveHp, ReviveRules, kill, revive};
     use open_shen_world_scene::enter::{
         Arrival, ArrivalFrom, Entering, LoginEnter, LoginEnterKind, begin_arrival,
         begin_login_enter,
     };
+    use open_shen_world_scene::team::on_field;
     use open_shen_world_scene::world::set_mode;
 
     use super::*;
@@ -541,6 +542,29 @@ mod tests {
         let current = world.get::<ActiveTeam>(host).unwrap().current;
         assert!(share.contains(&current));
         assert!(share.iter().all(|avatar| alive(&world, *avatar)));
+    }
+
+    #[test]
+    fn a_co_op_wipe_whose_other_avatar_a_statue_revived_still_revives_the_team() {
+        let (mut world, _, host, team) = host_joined_by_a_guest(&[PYRO, HYDRO, ELECTRO]);
+        let share = on_field(&world, host);
+        let current = world.get::<ActiveTeam>(host).unwrap().current;
+        let other = *share.iter().find(|&&avatar| avatar != current).unwrap();
+        assert_eq!(share.len(), 2);
+        assert!(team.contains(&other));
+
+        for avatar in &share {
+            kill(&mut world, *avatar, HpReason::SubMonster, None);
+        }
+        assert_eq!(all_dead(&mut world, host, HOST), Retcode::SUCC);
+        revive(&mut world, other, ReviveHp::Ratio(0.5), HpReason::AddStatue).unwrap();
+        world
+            .resource_mut::<WallClock>()
+            .set(NOW.saturating_add(MP_REVIVE_WAIT));
+        fire_due(&mut world, &mut |_| {});
+
+        let reason = world.get::<Entering>(host).map(|entering| entering.reason);
+        assert_eq!(reason, Some(TransferReason::Revival));
     }
 
     #[test]
