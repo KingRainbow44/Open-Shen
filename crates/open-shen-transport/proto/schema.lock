@@ -485,6 +485,7 @@ message GetPlayerUidRsp
   field 3 created bool implicit
   field 4 banned_until_ms uint64 implicit
   field 5 ban_reason string implicit
+  field 6 finish_collection_id_list uint32 repeated
 message GetShowAvatarsReq
   field 1 uid uint32 implicit
 message GetShowAvatarsRsp
