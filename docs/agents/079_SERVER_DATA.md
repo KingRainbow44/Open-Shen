@@ -358,6 +358,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   7.2 source; the effigy V5 ability groups closed as a limited event's (`docs/wave81-cleanups`).
 - [12-02-2026] The Snezhnaya train calls entry (045, `feat/world-gadget-snezhnaya-train`): the
   official call answer and a station train's start state.
+- [12-02-2026] Snezhnaya train calls: the `start_time` clock struck, recovered from the 7.2
+  client (`feat/proto-v72-batch-r95`).
 
 ## Entries
 
@@ -6521,3 +6523,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   calls from different call points settle it.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 045, `feat/world-gadget-snezhnaya-train` (CMB-173).
+- `[12-02-2026]` `feat/proto-v72-batch-r95`: the clock is no longer missing; the 7.2 client
+  counts `start_time` on the scene time in ms (045 "Snezhnaya trains"), which calls now send.
+  The rest stands.

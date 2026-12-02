@@ -717,9 +717,9 @@ calls").
     `CurveMoveGadget` whose id is a track's, in that track's scene, spawns with the track's
     state: its route lines, the first route of the first line at point 0, progress 0, the
     track's speed, stopped, `start_time` the spawn. Off, it spawns with no state at its Lua
-    position. The pack places 73094006 at six stations and 73144074 at two, so if the client
-    places a train by its state, every copy would stand on one spot; CMB-173's station check
-    settles it. Which columns give a station train's start is also unrecovered (`MAHAAOCELOE`
+    position. The pack places 73094006 at six stations and 73144074 at two, and the 7.2 client
+    places a train by its state (client recovery below), so with the switch on every copy would
+    stand on its track's first curve point; CMB-173's station check shows it. Which columns give a station train's start is also unrecovered (`MAHAAOCELOE`
     and `BMAGONPJENE` stay unread).
   - A call is world-ability's `PlayerTrainCalled` with a state: the ability action's body, or
     world-gadget's handler of `SnezhnayaTrainCallReq` (24039), which emits it for the sender only
@@ -727,12 +727,15 @@ calls").
     (assumed) but not on a refused request. The GM `train call` carries no state and moves no
     train.
   - A call keeps the client's route, point, progress (capped at 1), speed and lines, with
-    `start_time` the server's unix ms and `is_started` false: the train stands at the call point
-    (assumed). Lines past one per curve of the caller's scene's tracks are cut. Refused with a
+    `start_time` the scene's clock in ms (the scene time `SceneTimeNotify` carries, which the
+    7.2 train apply counts it on) and `is_started` false: the train stands at the call point
+    (assumed). A station train's `start_time` is the same clock. Lines past one per curve of the caller's scene's tracks are cut. Refused with a
     debug line: a caller in no scene, a scene with no track in the pack (a domain), a speed or
     progress that is not finite or is negative, a route on none of the kept lines.
   - The call place is the pack's scene route (the point, toward the next by the progress), or
-    the caller's current avatar when the pack lacks the route. The caller's own train in the
+    the caller's current avatar when the pack lacks the route. The 7.2 client reads the id as a
+    curve, not a scene route (client recovery below), so the route lookup only stands in until
+    the curves are in the pack. The caller's own train in the
     scene takes the state and moves its server position there, so the vision pass shows it
     where it was called, its state in the appear; its viewers get `SnezhnayaTrainStateNotify`
     (27003) with its entity id. With none, the overall row's gadget spawns there, its appear
@@ -741,11 +744,24 @@ calls").
   - The server moves the train only on a call. If the 7.2 client sends no move for the train
     while it runs, a ride further than its remote vision range from the call point drops it
     from the server's view (CMB-173's riding check).
-- Client recovery: the pack carries no scene route of the train lines (the 3712 and 3721 route
-  ids are absent from `BinOutput/LevelDesign/Routes`), which the 7.2 client looks up itself
-  (0x150A5AC40); the clock the train apply (0x14C807870) counts `start_time` on; whether that
-  apply places a train by its state; what a route line holds (the `FOBELMAOAFE` reading above);
-  and which overall column is the called train.
+- Client recovery (static read of the 7.2 client, 12-02):
+  - A state's `route_id` is a curve id: the train apply (0x14C807870) loads the
+    `MoleMole.Config.ConfigCurve` of that id (0x150A5AC40, the curve containers' id map at
+    0x153563070), takes `point_index` as its point and `route_progress`, clamped to 0..1, as the
+    way to the next, and places the train there (0x153593A70). So the client does place a train
+    by its state.
+  - The curves sit in the client's LevelDesign curve files, several per scene: a `sceneId` and a
+    list of `ConfigCurve`, each with its id in `_groupID` (block number times 100000 plus an
+    index, the shape of the ids `FOBELMAOAFE`, `HLIFGDIHGPG` and `BDHCHLGODGH` name) and its
+    `_points`, each a `pos`, three more vectors (likely the curve handles and a normal) and a
+    float. The pack's source has no curve of blocks 3712, 3713 and 3721, so the train curves
+    still have to be extracted from the 7.2 client's assets; a converter then writes each
+    curve's points under its id. Scene routes share the numbering without being curves
+    (AstaPS's Routes hold an unrelated three-point route 371200008), so they are no substitute.
+  - `start_time` counts on the scene time: the apply takes the client's clock (0x14E6A16D0), which
+    the `SceneTimeNotify` handler (0x1507E0AB0) sets from `scene_time`, in ms, not unix ms.
+  - Unrecovered: what a route line holds (the `FOBELMAOAFE` reading above) and which overall
+    column is the called train.
 - Not built: the server moving the train entity along its route (the client runs it from the
   state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
@@ -3607,3 +3623,8 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_callers_train_leaves_the_scene_with_them_and_no_one_elses_does`,
     `a_station_train_spawns_with_no_state_unless_station_train_state_is_on`; game
     `a_preset_world_carries_the_station_train_switch`; each seen failing first but the game one.
+- [12-02-2026] Snezhnaya train client recovery (`feat/proto-v72-batch-r95`, static read of the
+  7.2 client): a state's route is a `ConfigCurve` id the client places the train on, from the
+  client's LevelDesign curve files, which the pack's source lacks for blocks 3712, 3713 and 3721;
+  `start_time` counts on the scene time, so calls and station trains now send the scene clock.
+  - Tests: world-gadget `a_called_trains_start_time_is_the_scene_time`, seen failing first.
