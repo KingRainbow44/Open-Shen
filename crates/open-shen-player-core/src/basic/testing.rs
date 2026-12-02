@@ -278,6 +278,8 @@ pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
 /// Made up, as 7.2's 101963: `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` of `EXTRA_PROP` on the hero.
 pub(crate) const EXTRA_PROP_ITEM: ItemId = ItemId(900_320);
+/// Made up, as 7.2's 121273: `EXTRA_PROP_ITEM` used on gain.
+pub(crate) const EXTRA_PROP_GAIN_ITEM: ItemId = ItemId(900_321);
 /// Made up: 3 base ATK per use, at most 2 uses.
 pub(crate) const EXTRA_PROP: u32 = 1001;
 /// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
@@ -969,6 +971,16 @@ fn material_rows() -> Vec<MaterialRow> {
                 ItemUseOp::AddAvatarExtraProperty,
                 &["1001"],
                 5,
+            )
+        },
+        MaterialRow {
+            use_target: ItemUseTarget::PlayerAvatar,
+            use_on_gain: true,
+            ..usable(
+                EXTRA_PROP_GAIN_ITEM,
+                ItemUseOp::AddAvatarExtraProperty,
+                &["1001"],
+                1,
             )
         },
         MaterialRow {

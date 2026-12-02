@@ -812,6 +812,14 @@ fn use_on_gain(
                 }
                 None => warn!("item {item} names no avatar; no talent material added"),
             },
+            ItemUseOp::AddAvatarExtraProperty => {
+                let hero = avatar::choose_avatar(world, player)
+                    .and_then(|guid| avatar::by_guid(world, player, guid));
+                match (first_param, hero) {
+                    (Some(id), Some(hero)) => avatar::add_extra_prop(world, hero, id, used),
+                    _ => warn!("item {item}: no extra prop id or chosen avatar; nothing added"),
+                }
+            }
             _ => {}
         }
     }
@@ -1004,18 +1012,18 @@ mod tests {
     use open_shen_types::ItemLimitType;
 
     use super::*;
-    use crate::avatar::{AddNotify, AvatarCore, by_id, obtain};
+    use crate::avatar::{AddNotify, AvatarCore, AvatarExtraProps, by_id, obtain};
     use crate::basic::born::set_born_data;
     use crate::basic::guid::GuidSeq;
     use crate::basic::profile::Profile;
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, GCG_CARD,
-        Harness, ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR,
-        OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT,
-        STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC,
-        VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, EXTRA_PROP,
+        EXTRA_PROP_GAIN_ITEM, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LUMINE,
+        NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE,
+        PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
+        TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -2159,6 +2167,21 @@ mod tests {
             count: 1_000,
         };
         assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_use_on_gain_extra_prop_item_raises_the_hero_s_extra_props_and_stores_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+
+        let report = give(&mut harness, &[(EXTRA_PROP_GAIN_ITEM, 1)]);
+
+        assert_eq!(obtained(&report), [(EXTRA_PROP_GAIN_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, EXTRA_PROP_GAIN_ITEM), 0);
+        let hero = by_id(&harness.world, player, AETHER).unwrap();
+        let extra = harness.world.get::<AvatarExtraProps>(hero).unwrap();
+        assert_eq!(extra.0, [(EXTRA_PROP, 1)].into());
     }
 
     #[test]

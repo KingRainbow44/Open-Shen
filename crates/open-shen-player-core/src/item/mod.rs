@@ -127,7 +127,7 @@ pub enum ItemClass {
 }
 
 /// The `useOnGain` ops; the codex, card game, dungeon and slab run theirs on `ItemUsed`.
-const ON_GAIN_OPS: [ItemUseOp; 16] = [
+const ON_GAIN_OPS: [ItemUseOp; 17] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -137,6 +137,7 @@ const ON_GAIN_OPS: [ItemUseOp; 16] = [
     ItemUseOp::GainCostume,
     ItemUseOp::GainFlycloak,
     ItemUseOp::GainAvatarTalentMaterial,
+    ItemUseOp::AddAvatarExtraProperty,
     ItemUseOp::UnlockCodex,
     ItemUseOp::GainGcgCard,
     ItemUseOp::GainGcgCardFace,
