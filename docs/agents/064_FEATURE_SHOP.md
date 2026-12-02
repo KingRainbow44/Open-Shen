@@ -1456,7 +1456,7 @@ recharge) under the feature each proves:
   `unknown_02` (7.2 12, the same field as the notifies' `unknown_02`, now mapped at 10 and 8) and
   `unknown_03` (15), 009 same date. Nothing sets either until 079 "Battle pass reward plans" says
   when official does.
-- [12-01-2026] `feat/feature-shop-limit-strategy-discount` (FEA-373, FEA-374): the realm depot's
+- [12-01-2026] `feat/feature-shop-limit-strategy-discount` (FEA-375, FEA-376): the realm depot's
   `SHOP_PRECONDITION_HOME_LEVEL` goods and limit strategies, as official `checkPreconditionSatisfy`
   and `changeBuyLimitByLimitCondition` (design under "Shop: goods and limits"). 017 reads
   `preconditionParam` and `limitStrategyList` (the scrambled `limitNum` by its 7.2 key); the game
@@ -1468,4 +1468,4 @@ recharge) under the feature each proves:
   `a_home_level_precondition_needs_the_trust_rank`,
   `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`;
   resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`. In-game
-  checks under FEA-373 and FEA-374, not run.
+  checks under FEA-375 and FEA-376, not run.
