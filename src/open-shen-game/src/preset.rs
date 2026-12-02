@@ -526,6 +526,7 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
         strict_point_scene: section.strict_point_scene,
         strict_force_sync: section.strict_force_sync,
         climate_meter: section.climate_meter,
+        check_unexpected_pos: section.check_unexpected_pos,
         speed_check: SpeedCheckConfig {
             enforce: section.speed_check.enforce,
             kick: section.speed_check.kick,
