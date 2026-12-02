@@ -830,7 +830,10 @@ and info hooks, and the moderation callout.
   each settled player standing in the gallery's scene as `COIN_COLLECT_RESULT_REACH` (p0 the
   level, p1 the most ms, p2 the least coins), and a `ScenePlayBattleSettled` to each settled
   player as `ScenePlayBattleSettled` (its uid values) and, on a win, `ScenePlayBattleSettleResult`
-  (the owner's world level, no finished mp play watcher). Each hater also gets `WeeklyBossKilled` with the boss's group and config,
+  (the owner's world level, the play's mp play watchers the player held finished). Installs
+  world-play's `BattleWatchers`: a join removes each of the play's `MpPlayWatcherConfigData`
+  watchers the player holds (and a dormant save) and adds them afresh as `MpPlay` watchers, an
+  exit deletes them without a notify, and the settle reads the finished ones. Each hater also gets `WeeklyBossKilled` with the boss's group and config,
   then `KilledWithoutVehicle` when it rides no vehicle. The
   watcher stats: `AvatarSkillStarted` (energy when it is the current depot's `energySkill`),
   `CreatureDamaged` on an avatar and `AvatarFellHurt` (hurt), a critical `CreatureDamaged` on a
