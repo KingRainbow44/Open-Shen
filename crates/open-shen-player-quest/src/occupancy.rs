@@ -156,6 +156,15 @@ mod tests {
     }
 
     #[test]
+    fn an_other_mains_npc_exclusive_step_outranks_an_own_main_step_without_one() {
+        let mut own = waiting(10, 5);
+        own.npc_exclusive = false;
+        let other = waiting(20, 4);
+
+        assert_eq!(order(5, vec![own, other]), [20, 10]);
+    }
+
+    #[test]
     fn equal_priorities_go_by_accept_time_then_quest_id() {
         let mut late = waiting(1, 1);
         late.accept_time_secs = 200;
