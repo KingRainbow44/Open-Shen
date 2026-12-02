@@ -42,8 +42,8 @@ authorities read.
   top owner avatar (`cook.rs`), `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` for the
   target avatar's player (`train.rs`), `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested`
   for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), 7.2's
-  `ChangePhlogiston` emitting `PhlogistonChanged` by its `value` for the mixin tick's player, none
-  on target `Vehicle` (`phlogiston.rs`), skill
+  `ChangePhlogiston` emitting `PhlogistonChanged` by its `value` for the mixin tick's player,
+  `VehiclePhlogistonChanged` for its holder on target `Vehicle` (`phlogiston.rs`), skill
   cooldowns (`cooldown.rs`): the cooldown `AvatarSkillStart` queues into the avatar's
   `SkillCooldowns`, changed by the granted talents' `ModifySkillCD`, `ModifyAvatarSkillCD`, and
   `AvatarShareCDSkillStart` and `ClearShareCD` over
@@ -94,7 +94,8 @@ authorities read.
   `ResistSnezhnayaFrigidMixin` and `SnezhnayaFrigidMixin` on the player's `FrigidMeter`, shown as
   the team entity's `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`, the highest-priority site
   per tick window acting (`frigid.rs`), 7.2's `ChangePhlogistonMixin` ticks emitting
-  `PhlogistonChanged` for the frigid tick's player, none on target `Vehicle` (`phlogiston.rs`),
+  `PhlogistonChanged` for the frigid tick's player, `VehiclePhlogistonChanged` for its holder on
+  target `Vehicle` (`phlogiston.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   kept only for their recover info (`recover.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official

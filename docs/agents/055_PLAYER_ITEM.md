@@ -2577,3 +2577,20 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_player_vehicle_appears_owned_with_its_config_stamina`. Proto-v72
   `v72_vehicle_info_carries_the_phlogiston_at_5` passed once base had the field, as the shared
   type keeps base numbering. In-game check under ACC-305, not run.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): only a vehicle that spends its own bar
+  holds one. World-gadget's `PhlogistonVehicles`, built once per world from the pack, lists the
+  excel type `Vehicle` gadgets whose config abilities hold a `ChangePhlogistonMixin` or
+  `ChangePhlogiston` site on target `Vehicle` (the collaboration drillheads in 7.2).
+  `Vehicle::cur_phlogiston` is `None` on every other vehicle, which keeps 0 on the wire as before
+  and ignores changes; a listed one, player or group, starts at the limit (the same guess, 079
+  "Vehicle phlogiston start value"). Boarding a holder now tells the new driver its value, so a
+  driver who takes over a drained saurian does not wait for the next change. Tests seen failing
+  first: world-gadget `a_vehicle_holding_no_phlogiston_takes_no_change`,
+  `only_a_vehicle_target_phlogiston_site_marks_its_vehicle`,
+  `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
+  `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
+  `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
+  `boarding_tells_the_new_driver_its_vehicles_phlogiston_only_if_it_holds_some`.
+  `a_player_vehicle_appears_owned_with_its_config_stamina` is back to no phlogiston on the skiff.
+  The pack test `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not`
+  went in with the lookup and passed against the live pack.

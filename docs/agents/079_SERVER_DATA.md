@@ -6494,12 +6494,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Vehicle phlogiston start value
 
-- **Plans:** `055_PLAYER_ITEM.md` (world-gadget `vehicle.rs`: `create_player_vehicle`,
+- **Plans:** `055_PLAYER_ITEM.md` (world-gadget `vehicle.rs`: `start_phlogiston`,
   `Vehicle::cur_phlogiston`), ACC-305.
 - **Missing:** the phlogiston a Natlan saurian vehicle holds when it is made, and whether official
   refills it on its own. The limit is client data (`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50);
-  the start value and any refill are the server's. Today a player vehicle starts at the limit and
-  only its `Vehicle` target sites move it.
+  the start value and any refill are the server's. Today a vehicle whose config abilities hold a
+  `Vehicle` target site starts at the limit and only those sites move it.
 - **Why server-side:** the server makes the vehicle and owns its value; the client only shows
   what the server sends.
 - **Packets:** riding a collaboration drillhead saurian (gadget 45003012, 45003013 or 45003015):

@@ -644,9 +644,11 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   under `Set`, clamped to 0..the limit; the prop is the exact value rounded up and the team entity
   shows the exact value, never below 0. A `ChangePhlogiston` action site invoked moves it by its
   `value` the same way. Target `Vehicle` moves the holding vehicle's own phlogiston instead
-  (`Vehicle::cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50; a player
-  vehicle starts at the limit), told to its driver alone in `VehiclePhlogistonNotify` and shown in
-  the vehicle's appear (`VehicleInfo.cur_phlogiston`); a tick that moves nothing, or whose amount
+  (`Vehicle::cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50; only a
+  vehicle whose config abilities hold a `Vehicle` target site holds one, player or group, and it
+  starts at the limit; every other vehicle shows 0 as before), told to its driver alone in
+  `VehiclePhlogistonNotify` on boarding and on each change, and shown in the vehicle's appear
+  (`VehicleInfo.cur_phlogiston`); a tick that moves nothing, or whose amount
   is not finite, sends nothing. `speed` reads the global values the client sets on the caster.
   - crates: world-ability (`exec/mixins/phlogiston.rs`, `exec/actions/phlogiston.rs`), game (seam
     `phlogiston.rs`), world-gadget (`vehicle.rs`), resources
@@ -665,9 +667,14 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `a_vehicle_target_action_moves_its_holders_phlogiston_not_a_players`; world-gadget
     `vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value`,
     `a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value`,
-    `a_player_vehicle_starts_with_its_phlogiston_at_the_limit`,
-    `a_vehicle_phlogiston_change_moves_only_its_vehicles_value`,
+    `a_vehicle_holding_no_phlogiston_takes_no_change`,
+    `only_a_vehicle_target_phlogiston_site_marks_its_vehicle`,
+    `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
+    `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
+    `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
     `a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves`,
+    `boarding_tells_the_new_driver_its_vehicles_phlogiston_only_if_it_holds_some`,
+    `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not` (pack),
     `a_player_vehicle_appears_owned_with_its_config_stamina`,
     `vehicle_limits_read_each_getter_from_its_slot`; proto-v72
     `v72_vehicle_phlogiston_notify_is_24894_with_the_entity_at_4_and_the_value_at_5`,
