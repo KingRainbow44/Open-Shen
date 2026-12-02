@@ -344,6 +344,7 @@ pub use excel::random_quest::{
     QuestElemSample, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
     RandomQuestElem, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow, RandomTemplateRow,
 };
+pub use excel::ranked_match::{RankedMatchLevelRow, RankedMatchTables};
 pub use excel::region_search::{
     RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
     RegionSearchRegionRow, RegionSearchRow,
