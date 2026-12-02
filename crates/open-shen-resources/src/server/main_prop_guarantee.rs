@@ -113,7 +113,8 @@ mod tests {
     #[test]
     fn an_unknown_main_prop_or_a_range_without_two_ends_fails_naming_the_row() {
         let unknown = serde_json::from_str(
-            r#"[{"mainPropId": 19999, "baseGuaranteeCount": 5, "baseGuaranteeCountRange": [1, 2]}]"#,
+            r#"[{"mainPropId": 19999, "baseGuaranteeCount": 5,
+                 "baseGuaranteeCountRange": [1, 2]}]"#,
         )
         .unwrap();
         let error = main_prop_guarantees(PATH, &main_props(), unknown).unwrap_err();
