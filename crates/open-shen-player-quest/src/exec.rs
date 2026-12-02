@@ -452,6 +452,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         abyss_war::set_abyss_war_limit_region_state,
     ),
     recovered(
+        QuestExecType::FinishAbyssWarAccountPerformance,
+        abyss_war::finish_abyss_war_account_performance,
+    ),
+    recovered(
         QuestExecType::ClearAbyssWarData,
         abyss_war::clear_abyss_war_data,
     ),
