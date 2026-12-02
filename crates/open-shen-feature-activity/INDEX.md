@@ -39,7 +39,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
   finished quests), the salesman MP's `SalesmanMpDetailBin` (day, status, drawn and obtained
-  rewards, delivered days, finished talks, the special reward flag), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
+  rewards, delivered days, finished talks, the special reward flag), the rogue diary's
+  `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
   `RogueDiaryProgressBin` (rooms, cards, team, run avatars, tiredness, repair drawn, coins, time),
   `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's
   `RoguelikeDetailBin` with its `RoguelikeStageBin` runs, `RoguelikeRuneCountBin` rune counts,

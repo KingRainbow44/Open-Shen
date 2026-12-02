@@ -6213,8 +6213,8 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished);
   (`getDayIndexByCurrentTime`). On start, login and the daily refresh a later day sets status
   `UNSTARTED`, puts the opening animation back to pending and draws one more normal reward, at
   random among the row's not yet drawn (`randNewNormalReward`; none left draws nothing). The
-  daily refresh sends the info, as official `onRefresh`. Official `beforeGetActivityInfoReq` is
-  empty for this kind, so `GetActivityInfoReq` refreshes nothing.
+  daily refresh then rechecks the conds and sends the info, as official `onRefresh`. Official
+  `beforeGetActivityInfoReq` is empty for this kind, so `GetActivityInfoReq` refreshes nothing.
 - Requests: the schedule's activity must be a salesman MP record the player holds (else
   `NOT_FOUND_CONFIG`) and opening (else `ACTIVITY_CLOSE`); the reply echoes the schedule always.
   - Deliver: day 0 is `ACTIVITY_CLOSE`, a day already delivered `SALESMAN_ALREADY_DELIVERED`,
@@ -6229,7 +6229,9 @@ pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished);
     the opening activity all answer `FAIL`. Official swaps the reward types: `Material` grants
     the id as a reward id, `Reward` adds one item of the id, `Drop` rolls the drop at the
     player's level, each checked first and kept in its obtained list; the flag is set and the
-    info sent.
+    info sent. The drop's check is player-core's `check_drop_loose` (official
+    `checkFrontLooseGrantDropItems`, every item it could give), so a full store refuses before
+    the roll counts against the drop's limits.
   - Auth info: the current reward (`day_reward_id`) of the world owner's opening record of the
     activity, else the player's own; a guest whose world owner is not in the world is `FAIL`.
     Either way the player's own status goes from `UNSTARTED` to `STARTED` with its info and
@@ -9392,3 +9394,7 @@ most need an operator calendar entry, set through admin:
   `SALESMAN_ALREADY_DELIVERED`); the three salesman requests leave `stubs.rs`. Tests seen failing
   first. The 7.2 detail fields beyond `status`, `day_index` and the reward map stay unmapped in
   the protocol, so the special reward check waits on that mapping (CHECKLIST, client recovery).
+- [12-02-2026] Review fixes on `feat/feature-activity-salesman-requests`: the special drop checks
+  the bag on every item the drop could give before the roll counts (player-core
+  `check_drop_loose`, official `checkFrontLooseGrantDropItems`), and the daily refresh rechecks
+  the conds before the info, as official `onRefresh`. Tests seen failing first.
