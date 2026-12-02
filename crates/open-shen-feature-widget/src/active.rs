@@ -421,10 +421,14 @@ mod tests {
         move_to(&mut harness, CRYSTAL_SCENE);
         harness.advance_secs(1);
         harness.sent();
-        harness
+        let old = harness
             .world
             .entity_mut(harness.player)
-            .remove::<ActiveChecks>();
+            .take::<ActiveChecks>()
+            .and_then(|checks| checks.timer);
+        if let Some(old) = old {
+            cancel(&mut harness.world, old);
+        }
 
         harness.spawned();
 
