@@ -9997,8 +9997,8 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
 - [x] **FEA-379** Goods with a `ShopSpecialKeysDataExcelConfigData` row carry its `singleLimit`, capped by what a limited goods has left, as `ShopGoods.single_limit` (official `fillShopGoodsData`); the client stops its count picker there. Official checks no buy against it.
   - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `a_single_limit_past_an_overbought_limit_is_the_rows`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
   - see also: PRO-120 (`single_limit` at 1983)
-  - [ ] **In-game:** open Marjorie's souvenir shop (shop 1002) and pick goods 201013; the count
-    picker stops at 300 even with more Mora on hand.
+  - [ ] **In-game:** with quest 7415801 finished, open shop 1103 and pick goods 603002 (buy limit
+    2, single limit 2); the count picker stops at 2. Buy one and reopen the shop; it stops at 1.
 - [x] **FEA-378** A city shop with `cityDiscountLevel` and `scoinDiscountRate` (Mondstadt's, Liyue's, Inazuma's, Sumeru's and Fontaine's grocers and restaurants) sells its Mora goods at the rate once the city's reputation reaches that level, rounded down to a multiple of 5 and whole when the cut leaves 5 or less (official `getShopScoinDiscountRate` and `getDiscountScoin`); `GetShopReq` shows the discounted price and `BuyGoodsReq` compares and charges it.
   - unit-tested: feature-shop `the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5`, `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`, `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources `a_city_shop_row_reads_its_reputation_discount`
   - crates: feature-shop, feature-exploration (the `CityReputationLevel` cond)
