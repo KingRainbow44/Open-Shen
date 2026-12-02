@@ -529,7 +529,7 @@ fn game_hour(world: &World, _: Entity) -> Option<u32> {
 }
 
 /// Official chases end on any scene leave and resume only in the owner's main scene.
-fn avatar_pos(world: &World, player: Entity) -> Option<Vec3> {
+pub(super) fn avatar_pos(world: &World, player: Entity) -> Option<Vec3> {
     let facts = WorldFacts::of(world, player);
     let main_scene = world.get_resource::<WorldState>()?.main_scene;
     if !facts.in_own_world || main_scene != Some(facts.scene_id) {
