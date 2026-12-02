@@ -6,6 +6,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ScenePlayInfo, ScenePlayInfoListNotify};
 use open_shen_types::Uid;
 
+use crate::match_state::{MatchState, MatchTarget, RemoveReason};
+use crate::request::CancelMatch;
+
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlayRecords {
     /// Keyed by mp play id.
@@ -81,6 +84,69 @@ pub fn on_play_closed(world: &mut World, player: Entity, kind: PlayKind, id: u32
     }
 }
 
+/// Why official `openMpPlay` or `closeMpPlay` answers -1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPlayRefusal {
+    /// The open mp play of the same type, which has to close first.
+    TypeStillOpen(u32),
+    NoSuchPlay,
+}
+
+/// Official `PlayerMpPlayComp::openMpPlay`: a closed play of the same type gives way to it.
+pub fn open_mp_play(
+    world: &mut World,
+    player: Entity,
+    play_id: u32,
+    record: PlayRecord,
+) -> Result<(), MpPlayRefusal> {
+    let mut entity = world.entity_mut(player);
+    let mut records = entity.entry::<PlayRecords>().or_default().into_mut();
+    let same_type = records
+        .mp_plays
+        .iter()
+        .find(|(_, held)| held.play_type == record.play_type)
+        .map(|(&held_id, held)| (held_id, held.closed));
+    if let Some((held_id, closed)) = same_type {
+        if !closed {
+            return Err(MpPlayRefusal::TypeStillOpen(held_id));
+        }
+        records.mp_plays.remove(&held_id);
+    }
+
+    records.mp_plays.insert(play_id, record);
+    Ok(())
+}
+
+/// Official `closeMpPlay`: the closed play's entry, or `None` when it was closed already.
+pub fn close_mp_play(
+    world: &mut World,
+    player: Entity,
+    play_id: u32,
+) -> Result<Option<u32>, MpPlayRefusal> {
+    let mut records = world
+        .get_mut::<PlayRecords>(player)
+        .ok_or(MpPlayRefusal::NoSuchPlay)?;
+    let record = records
+        .mp_plays
+        .get_mut(&play_id)
+        .ok_or(MpPlayRefusal::NoSuchPlay)?;
+    if record.closed {
+        return Ok(None);
+    }
+    record.closed = true;
+    let entry_id = record.entry_id;
+
+    let target = world.get::<MatchState>(player).and_then(MatchState::target);
+    if target == Some(MatchTarget::MpPlay(play_id))
+        && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player)
+    {
+        let reason = RemoveReason::Cancelled;
+        request(world, CancelMatch { uid, reason });
+    }
+
+    Ok(Some(entry_id))
+}
+
 /// Official `PlayerScenePlayComp::notifyAllData`, sent even when it lists nothing.
 pub fn notify_scene_plays(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -139,6 +205,102 @@ mod tests {
         assert!(records.scene_plays[&9].closed);
         assert_eq!(records.scene_plays[&9].entry_id, 3);
         assert!(records.mp_plays.is_empty());
+    }
+
+    fn mp_play_of_type(play_type: u32) -> PlayRecord {
+        PlayRecord {
+            entry_id: 4,
+            play_type,
+            ..PlayRecord::default()
+        }
+    }
+
+    fn mp_plays(harness: &Harness) -> BTreeMap<u32, PlayRecord> {
+        let records = harness.world.get::<PlayRecords>(harness.host);
+        records
+            .map(|records| records.mp_plays.clone())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn an_mp_play_opens_unless_one_of_its_type_is_still_open() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+
+        let opened = open_mp_play(&mut harness.world, host, 1, mp_play_of_type(1));
+        let again = open_mp_play(&mut harness.world, host, 1, mp_play_of_type(1));
+        let same_type = open_mp_play(&mut harness.world, host, 5, mp_play_of_type(1));
+        let other_type = open_mp_play(&mut harness.world, host, 2, mp_play_of_type(2));
+
+        assert_eq!(opened, Ok(()));
+        assert_eq!(again, Err(MpPlayRefusal::TypeStillOpen(1)));
+        assert_eq!(same_type, Err(MpPlayRefusal::TypeStillOpen(1)));
+        assert_eq!(other_type, Ok(()));
+        let plays = mp_plays(&harness);
+        assert_eq!(plays.keys().copied().collect::<Vec<_>>(), [1, 2]);
+        assert!(plays.values().all(|record| !record.closed));
+    }
+
+    #[test]
+    fn a_closed_mp_play_of_the_type_gives_way_to_the_new_one() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        let owed = PlayRecord {
+            closed: true,
+            reward_remaining: vec![HOST],
+            ..mp_play_of_type(1)
+        };
+        harness.world.entity_mut(host).insert(PlayRecords {
+            mp_plays: BTreeMap::from([(1, owed)]),
+            ..PlayRecords::default()
+        });
+
+        let opened = open_mp_play(&mut harness.world, host, 5, mp_play_of_type(1));
+
+        assert_eq!(opened, Ok(()));
+        assert_eq!(
+            mp_plays(&harness),
+            BTreeMap::from([(5, mp_play_of_type(1))])
+        );
+    }
+
+    #[test]
+    fn closing_an_mp_play_keeps_it_marked_and_cancels_only_its_own_match() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        open_mp_play(&mut harness.world, host, 1, mp_play_of_type(1)).unwrap();
+        open_mp_play(&mut harness.world, host, 2, mp_play_of_type(2)).unwrap();
+        harness.set_state(queued_for(MatchTarget::MpPlay(2)));
+
+        let first = close_mp_play(&mut harness.world, host, 1);
+        harness.settle();
+        assert_eq!(first, Ok(Some(4)));
+        assert!(harness.captured().cancels.is_empty());
+
+        let second = close_mp_play(&mut harness.world, host, 2);
+        harness.settle();
+        assert_eq!(second, Ok(Some(4)));
+        let cancels = harness.captured().cancels;
+        assert_eq!(cancels.len(), 1);
+        assert_eq!(cancels[0].reason, RemoveReason::Cancelled);
+        assert!(mp_plays(&harness).values().all(|record| record.closed));
+    }
+
+    #[test]
+    fn closing_an_unknown_mp_play_is_refused_and_a_closed_one_changes_nothing() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        open_mp_play(&mut harness.world, host, 1, mp_play_of_type(1)).unwrap();
+        close_mp_play(&mut harness.world, host, 1).unwrap();
+        harness.set_state(queued_for(MatchTarget::MpPlay(1)));
+
+        let unknown = close_mp_play(&mut harness.world, host, 9);
+        let closed = close_mp_play(&mut harness.world, host, 1);
+        harness.settle();
+
+        assert_eq!(unknown, Err(MpPlayRefusal::NoSuchPlay));
+        assert_eq!(closed, Ok(None));
+        assert!(harness.captured().cancels.is_empty());
     }
 
     #[test]
