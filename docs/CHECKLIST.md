@@ -328,11 +328,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (207 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-303
+- [ ] **Batch 1** Co-op / second client (208 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-303, FEA-285
 - [ ] **Batch 2** Fresh account (22 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174, QST-281, QST-294
 - [ ] **Batch 3** Needs a pack edit (55 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237
 - [ ] **Batch 4** Needs time shift / reset (46 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101, FEA-173
-- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (123 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343
+- [ ] **Batch 5** Activity calendar entries (open-shen-cli activity calendar set, one per check) (126 tests): DUN-8, FEA-8, FEA-248, FEA-259, WLD-242, FEA-10, FEA-41, FEA-354, FEA-233, FEA-236, FEA-251, FEA-264, FEA-265, FEA-269, FEA-349, FEA-356, PRO-302, QST-58, FEA-271, FEA-272, FEA-344, FEA-263, QST-273, PRO-185, DUN-113, PRO-131, QST-277, FEA-345, FEA-363, WLD-341, FEA-366, FEA-365, PRO-308, FUT-12, FEA-336, FEA-337, PLT-175, GCG-103, ACC-101, GCG-106, FEA-272, FEA-287, FEA-288, FEA-289, FEA-253, FEA-286, FEA-340, FEA-173, FEA-358, FEA-279, FEA-280, FEA-342, FEA-284, FEA-334, FEA-255, WLD-343, WLD-388, WLD-389, FEA-346, FEA-283, PRO-159, PRO-320, FEA-369, GCG-65, FEA-267, FEA-343, FEA-285
 - [ ] **Batch 6** Serenitea Pot (own realm) (31 tests): WLD-333, WLD-174, HOM-7, HOM-19, HOM-8, HOM-28, HOM-34, HOM-37, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-73, HOM-83, HOM-84, PRO-135, PRO-138, PRO-171, PRO-139, HOM-77, HOM-57
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-41, GCG-82, PRO-140, PRO-141, FEA-38, PRO-297 (GCG-41's two older-client checks need a pre-7.2 client)
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
@@ -500,7 +500,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (5 tests): FEA-218, FEA-330
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
-- [ ] **FEA 10.22** Open-world activities (28 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365, FEA-285
+- [ ] **FEA 10.22** Open-world activities (31 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365, FEA-285
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
@@ -771,7 +771,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Aster mission rewards"): FEA-285 (test)
 - [ ] server data (079 "Avatar rename mails"): ACC-175
 - [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test), GCG-65 (test)
-- [ ] server data (079 "Bartender formula unlocks", the bar room's `sceneId` from official 3.4 data): FEA-285 (test)
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Blossom day offset"): FEA-128
@@ -779,10 +778,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Card game card count limits"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,032 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,038 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 75 of the 114 points newer than 3.4): QST-232, QST-134 (test)
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 70 of the 114 points newer than 3.4): QST-232, QST-134 (test)
 - [ ] server data (079 "Crystal link level opens and difficulties"): FEA-255
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
@@ -798,7 +797,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Exhibition keys, series and displays"): FEA-345 (test)
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
-- [ ] server data (079 "Fish catch drops"): FEA-318
+- [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
