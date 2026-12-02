@@ -34,12 +34,14 @@ const TIMER_HORIZON: Duration = Duration::from_secs(86_400);
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5RedDot(pub u32);
 
-/// Official `H5Activity`; each watcher's progress stays in the watcher part.
+/// Official `H5Activity`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct H5Activity {
     pub activity_id: u32,
     pub last_refresh: UnixMillis,
     pub finished: BTreeSet<u32>,
+    /// Official `h5_activity_watcher_progress_map_`: a dropped watcher comes back at it.
+    pub progress: BTreeMap<u32, u32>,
 }
 
 /// Official `h5_activity_map_`, by schedule id.
@@ -156,10 +158,10 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WatcherOp {
     Delete(u32),
-    Add(u32),
+    Add { id: u32, cur: u32 },
 }
 
-/// Official `H5Activity::refreshH5Activity`; `watcher::add` skips a watcher already live.
+/// Official `H5Activity::refreshH5Activity`; `watcher::add_from` skips a watcher already live.
 fn refresh_record(
     inputs: &CondInputs,
     tables: &H5ActivityTables,
@@ -194,9 +196,11 @@ fn refresh_record(
         }
         if starts_over {
             record.finished.remove(&id);
+            record.progress.remove(&id);
         }
         if holds && !record.finished.contains(&id) {
-            ops.push(WatcherOp::Add(id));
+            let cur = record.progress.get(&id).copied().unwrap_or(0);
+            ops.push(WatcherOp::Add { id, cur });
         }
     }
 
@@ -210,15 +214,16 @@ fn apply(world: &mut World, player: Entity, tables: &H5ActivityTables, ops: &[Wa
         }
     }
 
-    let adds = ops.iter().filter_map(|op| match *op {
-        WatcherOp::Add(id) => tables.watchers.get(id),
-        WatcherOp::Delete(_) => None,
-    });
-    let adds = adds.map(|row| {
+    for op in ops {
+        let WatcherOp::Add { id, cur } = *op else {
+            continue;
+        };
+        let Some(row) = tables.watchers.get(id) else {
+            continue;
+        };
         let config = WatcherConfig::new(&row.trigger_config, row.progress);
-        (h5_watcher(row.id), config)
-    });
-    watcher::add_all(world, player, adds.collect::<Vec<_>>());
+        watcher::add_from(world, player, h5_watcher(id), &config, cur);
+    }
 }
 
 /// Official `refresh_h5_activity_timer_`, at the next begin, end or content close.
@@ -317,13 +322,13 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let Some(mut records) = world.get::<H5Activities>(player).cloned() else {
+    let Some(held) = world.get::<H5Activities>(player).cloned() else {
         return;
     };
     let now = world.resource::<WallClock>().now();
 
+    let mut records = held.clone();
     let mut delete = false;
-    let mut finished = false;
     let owners = records
         .0
         .iter_mut()
@@ -336,19 +341,23 @@ fn on_progressed(world: &mut World, event: &WatcherProgressed) {
             delete = true;
             continue;
         }
-        if record.finished.contains(&row.id) || event.status != WatcherStatus::Finished {
+        if record.finished.contains(&row.id) {
+            continue;
+        }
+        if event.status != WatcherStatus::Finished {
+            record.progress.insert(row.id, event.cur);
             continue;
         }
         info!(
             "web event {} schedule {schedule_id} finished watcher {}",
             row.h5_activity_id, row.id
         );
+        record.progress.remove(&row.id);
         record.finished.insert(row.id);
         delete = true;
-        finished = true;
     }
 
-    if finished {
+    if records != held {
         world.entity_mut(player).insert(records);
     }
     if delete {
@@ -452,6 +461,11 @@ fn to_bin(red_dot: H5RedDot, records: &H5Activities) -> H5ActivitiesCompBin {
             activity_id: record.activity_id,
             last_refresh_ms: record.last_refresh.0,
             finished_watchers: record.finished.iter().copied().collect(),
+            watcher_progress: record
+                .progress
+                .iter()
+                .map(|(&id, &cur)| (id, cur))
+                .collect(),
             ..H5ActivityBin::default()
         });
     H5ActivitiesCompBin {
@@ -467,6 +481,7 @@ fn from_bin(bin: H5ActivitiesCompBin) -> (H5RedDot, H5Activities) {
             activity_id: activity.activity_id,
             last_refresh: UnixMillis(activity.last_refresh_ms),
             finished: activity.finished_watchers.into_iter().collect(),
+            progress: activity.watcher_progress.into_iter().collect(),
         };
         (activity.schedule_id, record)
     });
@@ -490,7 +505,8 @@ mod tests {
     use crate::testing::*;
 
     const GOLDEN: &[u8] =
-        b"\x08\xd2\x09\x12\x11\x08\x91\x94\x3d\x10\xea\x07\x18\x80\xe4\x9c\xf4\x9e\x34\x22\x01\x05";
+        b"\x08\xd2\x09\x12\x17\x08\x91\x94\x3d\x10\xea\x07\x18\x80\xe4\x9c\xf4\x9e\x34\
+        \x22\x01\x05\x2a\x04\x08\x06\x10\x01";
     const EVENT: u32 = 1002;
     const SCHEDULE: u32 = 1_002_001;
     /// Daily, from the first day.
@@ -768,6 +784,7 @@ mod tests {
             activity_id: EVENT,
             last_refresh: NOW,
             finished: BTreeSet::from([5]),
+            progress: BTreeMap::from([(6, 1)]),
         };
         let records = H5Activities(BTreeMap::from([(SCHEDULE, record)]));
         let mut bytes = Vec::new();
@@ -776,6 +793,44 @@ mod tests {
         assert_eq!(bytes, GOLDEN);
         let decoded = from_bin(H5ActivitiesCompBin::decode(GOLDEN).unwrap());
         assert_eq!(decoded, (H5RedDot(1234), records));
+    }
+
+    #[test]
+    fn a_watcher_of_a_schedule_opening_in_another_s_closed_tail_finishes_across_refreshes() {
+        let closed = BEGIN.0 + HOUR_MS;
+        let end = NOW.0 + 7 * DAY_MS;
+        let tail = schedule(BEGIN.0, end, closed);
+        let open = H5ActivityScheduleRow {
+            schedule_id: SCHEDULE + 1,
+            ..schedule(closed, end, end)
+        };
+        let mut h5 = tables(10, vec![tail, open]);
+        let three_steps = H5ActivityWatcherRow {
+            progress: 3,
+            ..watcher_row(ONCE, false, 1)
+        };
+        let watchers = vec![
+            watcher_row(DAILY, true, 1),
+            three_steps,
+            watcher_row(LATER, false, 2),
+        ];
+        h5.watchers = Table::from_rows("watchers", watchers).unwrap();
+        let mut harness = Harness::with_h5(h5);
+
+        gacha(&mut harness);
+        let dropped = live(&harness, ONCE);
+        harness.set_level(31);
+        let first = live(&harness, ONCE);
+        gacha(&mut harness);
+        harness.relog();
+        let second = live(&harness, ONCE);
+        gacha(&mut harness);
+
+        assert_eq!((dropped, first, second), (None, Some(1), Some(2)));
+        let record = &records(&harness).0[&(SCHEDULE + 1)];
+        assert!(record.finished.contains(&ONCE));
+        assert!(!record.progress.contains_key(&ONCE));
+        assert_eq!(live(&harness, ONCE), None);
     }
 
     #[test]

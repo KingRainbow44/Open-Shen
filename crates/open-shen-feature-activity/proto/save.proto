@@ -1037,10 +1037,11 @@ message H5ActivitiesCompBin {
   repeated H5ActivityBin activities = 2;
 }
 
-// Official `H5ActivityBin` without the watcher progress, which the watcher part keeps.
+// Official `H5ActivityBin`.
 message H5ActivityBin {
   uint32 schedule_id = 1;
   uint32 activity_id = 2;
   uint64 last_refresh_ms = 3;
   repeated uint32 finished_watchers = 4;
+  map<uint32, uint32> watcher_progress = 5;
 }
