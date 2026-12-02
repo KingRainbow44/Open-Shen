@@ -837,7 +837,7 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
     operated id's entity, read by 0x14A9E41A0 with kind `Self`).
   - The mixin checks no authority and no player (12-02 r99): its add (slot 45 of the runtime
     mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated id on
-    whichever client applies the modifier, so the operator is the client that applies it.
+    whichever client applies the modifier, so the operator is the player whose client applies it.
   - Unrecovered: whether a modifier applied from a remote peer's invoke also runs its mixins on
     the other clients, and so whether the reporting client (the saurian's authority peer) is
     always the one operating. Until then `added_by` stands for the operator.
