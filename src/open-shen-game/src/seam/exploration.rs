@@ -39,10 +39,13 @@ use open_shen_proto::game::{
     InvestigationMonster, InvestigationMonsterBasicInfo, InvestigationMonsterInfo,
     InvestigationMonsterUpdateNotify, PlayerDeathZoneNotify, Vector, WeeklyBossResinDiscountInfo,
 };
-use open_shen_resources::{ExplorationTables, HuntingPointType, InvestigationMonsterRow};
+use open_shen_resources::{
+    ExplorationTables, HuntingPointType, InvestigationMonsterRow, RegionalPlayVarType,
+};
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_ability::{
-    GroupTarget as AbilityTarget, attach_ability_groups, detach_ability_groups,
+    GroupTarget as AbilityTarget, RegionalPlayVarHooks, attach_ability_groups,
+    detach_ability_groups,
 };
 use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
@@ -111,6 +114,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(regional_plays_on_scene_init_finished);
     r.on_event(regional_plays_on_left_scene);
     r.on_player(PlayerPhase::Leaving, end_regional_plays);
+    r.init_world(|world, _| world.insert_resource(REGIONAL_PLAY_VARS));
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
@@ -377,6 +381,24 @@ fn end_regional_plays(world: &mut World, player: Entity) {
         detach_ability_groups(world, player, ability_target(groups.holder), names);
     };
     regional_play::leave_scene(world, player, detach);
+}
+
+const REGIONAL_PLAY_VARS: RegionalPlayVarHooks = RegionalPlayVarHooks {
+    set: set_regional_play_var,
+    add: add_regional_play_var,
+};
+
+/// Official's ability handlers drop the comp's retcode, so a refusal only logs.
+fn set_regional_play_var(world: &mut World, player: Entity, var: RegionalPlayVarType, value: f32) {
+    if let Err(refused) = regional_play::set_var(world, player, var, value) {
+        debug!("ability set of regional play var {var:?} to {value} refused: {refused:?}");
+    }
+}
+
+fn add_regional_play_var(world: &mut World, player: Entity, var: RegionalPlayVarType, amount: f32) {
+    if let Err(refused) = regional_play::add_var(world, player, var, amount) {
+        debug!("ability add of {amount} to regional play var {var:?} refused: {refused:?}");
+    }
 }
 
 fn ability_target(holder: GroupHolder) -> AbilityTarget {
