@@ -573,9 +573,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (official `key_to_message_map`, a key on two rows fails), read into
   `SceneTables::server_messages`; absent loads empty.
 - `excel/shop.rs`: `ShopTables` (`Area::Shop`): `ShopRow` keyed by shop type code (official
-  `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
-  optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
-  `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
+  `ShopType` and shop open state names to codes, unknown names dropped; the city reputation
+  discount), `ShopGoodsRow` with its optional window, the trust rank precondition, the pick-one
+  group and its `LimitStrategy` list (scrambled `limit_num` by alias), `ShopSpecialKeysRow` (the
+  scrambled single buy limit by alias), `ShopmallEntranceRow` (the mall tabs),
+  `ShopmallRecommendRow` with its `RecommendCond`s (the recommend tab, scrambled param by alias),
+  `ShopRotateRow` with
   `rotate_list`, the battle pass schedule (its scrambled cycle point cap and extra product
   points by alias, the extra reward, the server-only `reward_plan` from
   `server/reward_plan.rs`), level (level 0 kept, the scrambled reward plan band), mission and

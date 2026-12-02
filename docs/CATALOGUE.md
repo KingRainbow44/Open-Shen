@@ -9944,13 +9944,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
     on sale match the official rotation for the current month from the 2020-10-01 anchor.
   - [ ] **In-game:** set `[game.shop] rotate_anchor = "2020-09-01T04:00:01+08:00"`, restart, open Paimon's Bargains; the monthly characters on sale are the pair the default rotation shows next month.
-- [x] **FEA-36** `BuyGoodsReq` checks in official `checkBuyGoods` order (shop, time, level, remaining count, the client's cost), then pays, grants, records the count and saves; a refused buy charges nothing. Item and Mora prices both reach the 7.2 client (the Mora purchase at Blanche's shop 1004 is PRO-120's ticked check).
-  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
-  - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
+- [x] **FEA-36** `BuyGoodsReq` checks in official `checkBuyGoods` order (shop, level, the sold item, time, count, remaining count, precondition, the client's prices), then pays, grants, records the count and saves; a refused buy charges nothing. Item and Mora prices both reach the 7.2 client (the Mora purchase at Blanche's shop 1004 is PRO-120's ticked check).
+  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `the_buy_count_and_limit_answer_before_a_failed_precondition`, `a_failed_precondition_answers_before_a_price_mismatch`, `a_sold_item_mismatch_answers_before_the_goods_window`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
+  - [ ] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
-  - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
+  - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
     limit and nothing is charged.
-  - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
+  - [ ] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
@@ -9991,6 +9991,34 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: resources `the_7_2_client_s_shop_types_carry_its_codes`
   - [ ] **In-game:** talk to the NPC Macuahuitl and open the shop (shop 712); the gate trace shows
     `GetShopReq` with shop type 1125 answered with its goods, where before it was refused.
+- [x] **FEA-375** Realm depot goods (shop type 1048) gated by `SHOP_PRECONDITION_HOME_LEVEL` are listed, and sold once the owner's trust rank reaches the row's `preconditionParam`; below it they show but cannot be bought (official `checkPreconditionSatisfy`). Without the home feature the trust rank reads 0.
+  - unit-tested: feature-shop `a_home_level_precondition_needs_the_trust_rank`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
+  - crates: feature-shop, game (`seam/shop.rs`, the trust rank read)
+  - [ ] **In-game:** at trust rank 1, talk to Tubby in the realm and open the Realm Depot; its goods
+    (the furnishing blueprints and materials of shop 1048) are listed with prices, and a goods
+    gated at rank 8 shows but buying it is refused.
+- [x] **FEA-376** A realm depot goods' buy limit rises to its limit strategy's `limitNum` once the trust rank reaches the strategy's `limitCondParam` (official `changeBuyLimitByLimitCondition`, the realm depot only); `GetShopReq` shows the raised limit and `BuyGoodsReq` allows it.
+  - unit-tested: feature-shop `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`, `a_limit_strategy_outside_the_realm_depot_is_not_applied`, `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
+  - crates: feature-shop, game (`seam/shop.rs`, the trust rank read)
+  - [ ] **In-game:** at trust rank 9, open the Realm Depot; goods 213202 shows a daily limit of 3.
+    Reach trust rank 10 and reopen it; the limit shows 20,
+    and buying 4 in one day succeeds.
+- [x] **FEA-379** Goods with a `ShopSpecialKeysDataExcelConfigData` row carry its `singleLimit`, capped by what a limited goods has left, as `ShopGoods.single_limit` (official `fillShopGoodsData`); the client stops its count picker there. Official checks no buy against it.
+  - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `a_single_limit_past_an_overbought_limit_is_the_rows`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
+  - see also: PRO-120 (`single_limit` at 1983)
+  - [ ] **In-game:** with quest 7415801 finished, open shop 1103 and pick goods 603002 (buy limit
+    2, single limit 2); the count picker stops at 2. Buy one and reopen the shop; it stops at 1.
+- [x] **FEA-378** A city shop with `cityDiscountLevel` and `scoinDiscountRate` (Mondstadt's, Liyue's, Inazuma's, Sumeru's and Fontaine's grocers and restaurants) sells its Mora goods at the rate once the city's reputation reaches that level, rounded down to a multiple of 5 and whole when the cut leaves 5 or less (official `getShopScoinDiscountRate` and `getDiscountScoin`); `GetShopReq` shows the discounted price and `BuyGoodsReq` compares and charges it.
+  - unit-tested: feature-shop `the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5`, `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`, `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources `a_city_shop_row_reads_its_reputation_discount`
+  - crates: feature-shop, feature-exploration (the `CityReputationLevel` cond)
+  - [ ] **In-game:** with Mondstadt reputation below level 4, open Blanche's general goods (shop
+    1004) and note a Mora price; raise Mondstadt reputation to level 4 and reopen it; the price
+    shows 90 percent of it, rounded down to a multiple of 5, and buying one takes that much Mora.
+- [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, shown or not, as official `fillNChooseOneGoodsData`.
+  - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest`
+  - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open, buy one of
+    goods 1003105 to 1003110; `BuyGoodsRsp` lists all six, and the other five show sold out.
+    - blocked: prerequisite (their precondition `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` reads a treasure hunt region this crate has no read for, so the six stay hidden)
 
 ### 10.3 Battle pass
 Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (missions). Plans: 064, 036, 035, 061. Milestone: M8.
