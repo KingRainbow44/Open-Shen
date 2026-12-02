@@ -13,7 +13,7 @@ use super::expire::{DeleteReturns, MaterialDeletes};
 use super::guarantee::{GuaranteeCount, MainPropGuarantees};
 use super::obtain_total::ObtainTotals;
 use super::output_limit::{ItemLimitRecord, ItemLimitRecords};
-use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
+use super::stacks::{ActivityCoins, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{
     ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, GuaranteeDepotBin, ItemCompBin,
     ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, ReliquaryBin, StackBin, WeaponBin,
@@ -33,6 +33,7 @@ fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<ItemStacks>(cx)
         || changed_on_root::<ItemHistory>(cx)
         || changed_on_root::<CurrencyDebt>(cx)
+        || changed_on_root::<ActivityCoins>(cx)
         || changed_on_root::<ItemCooldowns>(cx)
         || changed_on_root::<MaterialDeletes>(cx)
         || changed_on_root::<DeleteReturns>(cx)
@@ -109,6 +110,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<MainPropGuarantees>()
             .map(guarantees_to_bin)
             .unwrap_or_default(),
+        activity_coins: root
+            .get::<ActivityCoins>()
+            .map(|coins| coins.0.iter().map(|(item, held)| (item.0, *held)).collect())
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -145,6 +150,12 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     if !totals.0.is_empty() {
         root.insert(totals);
+    }
+    if !bin.activity_coins.is_empty() {
+        let coins = bin.activity_coins.into_iter();
+        root.insert(ActivityCoins(
+            coins.map(|(item, held)| (ItemId(item), held)).collect(),
+        ));
     }
     if !bin.guarantee_depots.is_empty() {
         root.insert(guarantees_from_bin(bin.guarantee_depots));
@@ -784,6 +795,24 @@ mod tests {
         assert_eq!(
             restored.world.get::<CurrencyDebt>(restored.player),
             Some(&owed)
+        );
+    }
+
+    #[test]
+    fn activity_coins_round_trip() {
+        let mut harness = Harness::spawned();
+        let coins = ActivityCoins([(ItemId(190), 12), (ItemId(115), 3)].into());
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(coins.clone());
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        assert_eq!(
+            restored.world.get::<ActivityCoins>(restored.player),
+            Some(&coins)
         );
     }
 

@@ -584,18 +584,24 @@ fn stage_bin(detail: &mut RoguelikeDetailBin, stage_id: u32) -> &mut RoguelikeSt
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        NewActivityRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow, RoguelikeTables, Table,
-        TypeName,
+        AvatarSelectionRow, NewActivityRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow,
+        RoguelikeTables, Table, TypeName,
     };
+    use open_shen_types::ItemId;
 
     use super::*;
+    use crate::avatar_selection::select_avatar_card;
     use crate::dungeon_context::entered;
+    use crate::ids::ActivityCondId;
+    use crate::record::CondState;
     use crate::roguelike::{equip_runes, open_stage};
     use crate::testing::*;
 
     const ROGUELIKE: u32 = 2008;
     const STORY_QUEST: u32 = 4_002_017;
     const UNLOCKED_RUNE: u32 = 110;
+    const PICK_COND: u32 = 2_008_001;
+    const COIN_C: ItemId = ItemId(134);
 
     fn pack() -> ResourcePack {
         let mut tables = activity_tables();
@@ -643,6 +649,15 @@ mod tests {
             weights: Table::from_rows("weights", weights).unwrap(),
             ..RoguelikeTables::default()
         };
+        let pick = AvatarSelectionRow {
+            schedule_id: 1,
+            cond_id: PICK_COND,
+            avatar_reward_list: vec![FIVE_GEMS],
+            cost_item_id_list: vec![COIN_C],
+            cost_item_num_list: vec![60],
+            ..AvatarSelectionRow::default()
+        };
+        tables.avatar_selections = Table::from_rows("selections", vec![pick]).unwrap();
 
         let mut pack = test_pack();
         pack.set_activity(tables);
@@ -918,6 +933,42 @@ mod tests {
         let detail = read_detail::<RoguelikeDetailBin>(&harness.world, harness.player, activity);
         let detail = detail.unwrap_or_default();
         (detail.coin_b, detail.coin_c)
+    }
+
+    fn earn_coin_c(harness: &mut Harness, team: &[Guid], coin_c: u32) {
+        let first = start(harness, 1, team).unwrap();
+        let run = enter(harness, &first);
+        cache_coins(harness, 0, coin_c);
+        settle(harness, &run, LevelEnd::Left);
+        give_up_stage(harness, 1).unwrap();
+    }
+
+    fn pick_card(harness: &mut Harness) -> Retcode {
+        let (player, activity) = (harness.player, ActivityId(ROGUELIKE));
+        let picked = select_avatar_card(&mut harness.world, player, activity, FIVE_GEMS.0);
+        harness.settle();
+
+        picked
+    }
+
+    #[test]
+    fn a_pick_priced_in_coin_c_pays_from_the_coin_c_runs_earned() {
+        let (mut harness, guids) = harness();
+        let mut activities = harness.world.get_mut::<Activities>(harness.player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(ROGUELIKE)).unwrap();
+        record
+            .conds
+            .insert(ActivityCondId(PICK_COND), CondState::Met);
+        earn_coin_c(&mut harness, &guids[..1], 40);
+        let short = pick_card(&mut harness);
+        earn_coin_c(&mut harness, &guids[..1], 60);
+
+        let picked = pick_card(&mut harness);
+
+        assert_eq!(short, Retcode::ITEM_COUNT_NOT_ENOUGH);
+        assert_eq!(picked, Retcode::SUCC);
+        assert_eq!(held_coins(&harness).1, 40);
+        assert_eq!(harness.count(GEM), 5);
     }
 
     #[test]
