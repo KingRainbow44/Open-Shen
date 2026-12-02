@@ -12337,6 +12337,9 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
       7.2 client's virtual item lookup reads 190 from activity type 6303's, and its pick pages
       send no priced pick while that count is short, 062 "Handlers")
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2008001 2008 <yesterday> <a week on>` and relog, then claim a mail carrying item 134 (`open-shen-cli player mail <uid> Coin --item 134:60`) and open the roguelike page; the gate trace shows `ActivityCoinInfoNotify` with 134 raised by 60 and the page's coin C count matches. Then pick a character priced in coin C on that page: `ActivitySelectAvatarCardRsp` answers retcode 0 and coin C drops by the price. With no roguelike open, the same mail's claim is refused and the mail keeps its attachment.
+    - waiting: client recovery (what fills the 7.2 client's held count of 134: its virtual item
+      lookup reads 134 from the held items, not an activity's `activity_coin_map`, and its pick
+      pages send no priced pick while that count is short, 062 "Handlers")
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
   - unit-tested: feature-activity `a_recorded_push_tip_rides_the_activity_info_as_started`, `a_push_tip_is_recorded_once`, `an_unknown_push_tip_or_one_of_a_closed_activity_is_refused`; script-feature-activity `try_record_activity_push_tips_answers_0_once_and_minus_one_after`, `try_record_activity_push_tips_is_minus_one_for_an_unknown_tip_or_a_closed_activity`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2014001 2014
