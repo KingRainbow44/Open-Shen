@@ -15,7 +15,7 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1176 mapped, 35 partial, 127 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1180 mapped, 34 partial, 124 missing for 7.2.
 
 ## How to use
 
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1251 | 39 | 126 |
-| **Distinct messages** | 1338 | 1180 | 33 | 125 |
+| **All rows** | 1416 | 1251 | 40 | 125 |
+| **Distinct messages** | 1338 | 1180 | 34 | 124 |
 
 ## open-shen-game
 
