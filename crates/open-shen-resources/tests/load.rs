@@ -2094,7 +2094,11 @@ fn the_real_pack_names_the_player_train_and_every_station_trains_route_lines() {
     assert!(!trains.tracks.is_empty());
     for track in trains.tracks.iter() {
         let lines = trains.route_lines(track).unwrap();
-        assert!(lines.iter().all(|line| !line.is_empty()), "track {}", track.id);
+        assert!(
+            lines.iter().all(|line| !line.is_empty()),
+            "track {}",
+            track.id
+        );
     }
     let station = trains.track_of(SceneId(3), GadgetId(73094006));
     assert_eq!(station.map(|track| track.speed), Some(16.0));
