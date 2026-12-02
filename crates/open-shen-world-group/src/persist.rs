@@ -440,6 +440,7 @@ mod tests {
     use super::*;
     use crate::api::{is_group_dead, set_group_dead};
     use crate::load::{UnloadReason, unload_group};
+    use crate::spawn::RemoveMode;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
 
@@ -706,6 +707,57 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         assert!(!dead);
         let group = harness.load(scene, 7);
         assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn a_suite_change_leaves_its_members_to_come_back_on_reload() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::suite::go_to_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
+        unload(&mut harness, group);
+        let group = harness.load(scene, 7);
+        crate::suite::go_to_suite(&mut harness.world, group, 1).unwrap();
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn a_script_removal_keeps_a_current_suite_member_dead_but_not_an_extra_one() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        for config in [1, 2] {
+            let removed = crate::api::remove_by_config(
+                &mut harness.world,
+                group,
+                MemberKind::Monster,
+                ConfigId(config),
+                RemoveMode::Silent,
+            );
+            assert!(removed);
+        }
+        harness.settle();
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+        assert!(!records.dead.contains(&(MemberKind::Monster, ConfigId(2))));
+        unload(&mut harness, group);
+        let group = harness.load(scene, 7);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
     }
 
     #[test]
