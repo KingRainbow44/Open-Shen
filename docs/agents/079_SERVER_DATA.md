@@ -3222,6 +3222,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   before (CMB-98 built on it). A gallery listing two missing names (93002 to 93008:
   `DynamicAbility_Team_AbilityGroup_ForbidIdle` with `AbilityGroup_PhotoGraphV72_WarmSource_Team`)
   needs a second gallery naming one of them alone to split its three abilities.
+- [12-02-2026] CMB-97, CMB-98: the pack's server group file defines 12 more groups, the area
+  group `DynamicAbility_IceCreature_V7_2_Team` and 11 gallery names:
+  `AbilityGroup_PhotoGraphV72_WarmSource_Team`, `AbilityGroup_V5_0_NatlanTourParkour`,
+  `Ability_Scene_5_0_ArcLight_Challenge`, `ActivityAbility_WQ_Ending_5_5_Stage1_AvatarBuff`,
+  `ActivityAbility_WQ_Ending_5_5_Stage2_AvatarBuff`, `DynamicAbility_Bannish_Widget`,
+  `DynamicAbility_EnergyChallenge_7_0_Team`, `DynamicAbility_Team_AbilityGroup_ForbidIdle`,
+  `DynamicAbility_YZTD_Boss_Stage_2`, `LevelAbility_V5_2_Flamingo_WindZoneCreateForbid` and
+  `TeamAbility_Natsaurus_Tribe_Visa`. 348 of the 575 gallery names stay undefined. Both names
+  galleries 93001 to 93010 list are now defined, so their pair needs no split. No
+  `ActivityAbility_EffigyChallenge_V5_*` group is defined yet (FEA-246) (`docs/wave77-unblocks`).
 
 ### Char amusement overall server fields
 

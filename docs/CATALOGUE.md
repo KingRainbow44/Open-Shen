@@ -6106,7 +6106,7 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     `del_gallery_ability_group_takes_the_indexed_group_off`,
     `the_team_variants_reach_the_team_list`,
     `gallery_ability_group_calls_answer_minus_one_for_a_missing_or_stopped_gallery_or_a_bad_index`
-  - waiting: server data (079 "Gallery and activity ability groups")
+  - waiting: server data (079 "Gallery and activity ability groups": the 348 gallery names the pack does not define)
   - blocked: server data (079 "Activity group loading execs": a limited event that never reruns)
   - [ ] **In-game:** waits on activity-loaded dynamic groups (046's `GroupReason` has no activity
     reason): with Windblume's balloon gallery 1001 of group 133003788 started (scene 3,
@@ -7576,11 +7576,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - unit-tested: world-ability `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`, `attaching_a_team_group_adds_its_abilities_to_the_team_entity`, `an_unknown_or_held_group_is_refused`, `a_team_group_change_tells_the_team_owner`, `detaching_removes_the_abilities_and_notifies_only_the_owner`, `a_list_of_groups_refreshes_each_avatar_once`, `a_team_entity_spawned_later_holds_the_team_groups`, `a_group_attached_after_a_swap_reaches_the_avatar_that_joined`
   - see also: DUN-74
   - [ ] **In-game:** start a gallery whose `teamAbilityGroupList` names a group the pack defines; the team entity gets the group's abilities while it runs, and they go when it stops.
-    - waiting: server data (079 "Gallery and activity ability groups")
 - [x] **CMB-98** Gallery and activity ability groups the pack does not define resolve to their abilities.
-  - partial: every group file in the pack's `BinOutput/AbilityGroup` loads, so a group its server group file defines (42 gallery names, from the next pack) resolves as any other / 364 of the 575 gallery names are still defined nowhere and are skipped with one warning per world (079)
+  - partial: every group file in the pack's `BinOutput/AbilityGroup` loads, so a group the pack defines (227 of the 575 gallery names) resolves as any other / the other 348 gallery names are still defined nowhere and are skipped with one warning per world (079)
   - [ ] **In-game:** with the gate trace on, start a ley line challenge's prepare stage (gallery 83301); the team entity's `AbilityChangeNotify` adds `ActivityAbility_LeyLineChallenge_Skill_Forbidden` at the start and drops it at the stop, and the server log has no "ability group ... is not in the pack" warning for `ActivityAbility_LeyLineChallenge_Skill_Forbidden_TeamAbility`.
-    - waiting: server data (079 "Gallery and activity ability groups")
 - [x] **CMB-167** Avatar filter ability groups: `attach_avatar_ability_groups` and `detach_avatar_ability_groups` give a group to the player's avatars of one avatar id only, kept on the player so a team change, a scene entry and an avatar fielded later hold it; a held or unknown pair is refused, and a group the none filter also holds gives its abilities once (official 3.4 `addAvatarFilterAbilityGroup`).
   - unit-tested: world-ability `an_avatar_group_reaches_only_the_avatars_of_its_id`, `an_avatar_group_survives_the_avatars_scene_entry`, `a_held_or_unknown_avatar_group_is_refused`, `detaching_an_avatar_group_removes_only_that_ids_abilities`, `a_group_held_by_both_filters_gives_its_abilities_once`
   - see also: FEA-369 (its only caller; its in-game check covers this)

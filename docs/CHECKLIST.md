@@ -446,7 +446,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
-- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (13 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169
+- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (15 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
 - [ ] **CMB 7.18** Ability actions and values (6 tests): CMB-104, CMB-105, CMB-106, CMB-111, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (5 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
@@ -775,7 +775,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
-- [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98 (test), FEA-246, CMB-97 (test)
+- [ ] server data (079 "Gallery and activity ability groups", the 348 of the 575 gallery names the pack does not define): WLD-331, FEA-246
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
