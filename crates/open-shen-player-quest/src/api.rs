@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn a_resource_collection_is_finished_once_each_of_its_mains_finished_once() {
-        let mut harness = Harness::new();
+        let harness = Harness::new();
         let finished = |harness: &Harness| finished_res_collections(&harness.world, harness.player);
         let fresh = finished(&harness);
 
