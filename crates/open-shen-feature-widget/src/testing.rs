@@ -73,6 +73,8 @@ pub(crate) const RING: ItemId = ItemId(220021);
 /// An activity widget, active only in its own scene `CRYSTAL_SCENE`.
 pub(crate) const CRYSTAL: ItemId = ItemId(220049);
 pub(crate) const CRYSTAL_SCENE: SceneId = SceneId(7);
+/// `CRYSTAL` again, taking both slots.
+pub(crate) const BOTH_SLOTS_CRYSTAL: ItemId = ItemId(220076);
 pub(crate) const SCAN_CAMERA: ItemId = ItemId(220062);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
@@ -247,6 +249,15 @@ fn widget_tables() -> WidgetTables {
         business_type: WidgetBusinessType::Activity,
         ..row(CRYSTAL, "ConfigWidgetToyCrystal", 24, &[ActionPanel])
     };
+    let both_slots_crystal = WidgetRow {
+        business_type: WidgetBusinessType::Activity,
+        ..row(
+            BOTH_SLOTS_CRYSTAL,
+            "ConfigWidgetToyCrystal",
+            24,
+            &[ActionPanel, FlyAttach],
+        )
+    };
     let unresolved = WidgetRow {
         legacy_type: None,
         ..row(UNRESOLVED, "", 12, &[ActionPanel])
@@ -313,6 +324,7 @@ fn widget_tables() -> WidgetTables {
         both,
         ring,
         crystal,
+        both_slots_crystal,
         unresolved,
         waypoint,
         buff_toy,
@@ -334,7 +346,8 @@ fn widget_tables() -> WidgetTables {
         scenes: [CRYSTAL_SCENE].into(),
         ..WidgetActive::default()
     };
-    tables.actives.insert(CRYSTAL, crystal_active);
+    tables.actives.insert(CRYSTAL, crystal_active.clone());
+    tables.actives.insert(BOTH_SLOTS_CRYSTAL, crystal_active);
     let group = |success_s, fail_s| CdGroupRow {
         success_s,
         fail_s,
