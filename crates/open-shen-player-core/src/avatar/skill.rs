@@ -416,11 +416,11 @@ pub fn extra_levels(
 
 /// `extra_levels` of the avatar's current depot, its team talents included.
 pub(crate) fn extra_levels_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32> {
-    let data = world.resource::<GameData>().0.clone();
-    let tables = data.avatar();
     let Some(depots) = world.get::<AvatarDepots>(avatar) else {
         return BTreeMap::new();
     };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
     let (Some(row), Some(state)) = (
         tables.skill_depots.get(depots.current),
         depots.current_state(),
@@ -434,14 +434,14 @@ pub(crate) fn extra_levels_of(world: &World, avatar: Entity) -> BTreeMap<u32, u3
 
 /// The avatar's `talentIndex` totals, team talents included; empty with no current depot.
 pub(crate) fn extra_index_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32> {
-    let data = world.resource::<GameData>().0.clone();
-    let tables = data.avatar();
     let Some(state) = world
         .get::<AvatarDepots>(avatar)
         .and_then(AvatarDepots::current_state)
     else {
         return BTreeMap::new();
     };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
 
     let team = props::team_granted(world, avatar);
     extra_by_index(tables, &extra_configs(tables, state, &team))
