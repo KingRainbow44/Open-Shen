@@ -110,7 +110,8 @@ fn init(world: &mut World, _: &WorldInit) {
         .push(multistage::foundation::foundation_content);
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
-    hooks.leaving.push(seal::on_leaving);
+    // Ahead of world-group's hook, which unlists the seal before the end trigger reads it.
+    hooks.leaving.insert(0, seal::on_leaving);
     hooks
         .player_leaving
         .push(multistage::fleur_fair::on_player_leaving);
