@@ -958,8 +958,9 @@ state of the crates they call.
 
 Sent through 058's builders: `QuestProgressUpdateNotify` (one per quest per update),
 `QuestUpdateQuestVarNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestTimeVarNotify`. Handled
-here: `QuestRenameAvatarReq` (`rename.rs`) and the 7.2 `QuestAbyssWarStartLevelReq` (`abyss_war.rs`,
-answered by `QuestAbyssWarDataNotify`, also sent at login).
+here: `QuestRenameAvatarReq` (`rename.rs`) and the 7.2 `QuestAbyssWarStartLevelReq` and
+`QuestAbyssWarSetLimitRegionReq` (`abyss_war.rs`, answered by `QuestAbyssWarDataNotify`, also sent
+at login).
 
 ## Data
 
@@ -3674,3 +3675,25 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     gate test's level and region cases, seen failing on `todo!()` or with the send removed first;
     resources `an_abyss_war_level_reads_its_level_id`. In-game checks under QST-77 and QST-286,
     not run.
+- [12-02-2026] On `feat/player-quest-abyss-war-region-start` (QST-59, QST-77, QST-286): the Abyss
+  war limit regions start in play, built on the assumed answer to 079 "Post-3.4 quest, talk and
+  watcher server types" (12-02 lines). No official 3.4 code has the Abyss war.
+  - `abyss_war::on_set_limit_region` handles `QuestAbyssWarSetLimitRegionReq` (1708, 009 12-02),
+    which the 7.2 map sends with a running level's region: a region some
+    `QuestAbyssWarLevelExcelConfigData` row names (resources' `limit_region_id`, the 7.2 column
+    `BCHJNHHBKMN`) goes to state 3 through `set_abyss_war_state`, whatever its state and with no
+    check that its level runs. A region already at 3 is left alone with no notify, so a map that
+    resends 1708 on each 29802 cannot loop. A region at 4 goes back to 3, as steps wait on 3
+    after an exec set 4. The watcher's 0 and a region no row names do nothing; nothing answers
+    but the notify.
+  - Every region a step of 5011 to 5013 waits on is a level row's region, so the region path is
+    complete: `UNBUILT_ABYSS_WAR_REGION_START` is gone and the region content needs no plugin.
+  - Tests: `a_running_level_s_region_the_map_sends_starts_and_finishes_the_step_waiting_on_it`,
+    `the_watcher_s_zero_and_a_region_no_level_names_start_nothing` (seen failing on `todo!()`),
+    `a_region_already_started_is_not_written_or_sent_again` (seen failing before the check),
+    the gate test's region case, resources `an_abyss_war_level_reads_its_limit_region` and, on a
+    real pack, `the_abyss_war_mains_need_no_plugin` (seen failing on the old gate). In-game check
+    under QST-286, not run.
+  - Two execs the mains now reach have no handler and are skipped with a warning:
+    `CLEAR_FEATURE_TAG_VEHICLE` (501249) and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` (501308).
+    Neither blocks a step server-side; both stay queued.

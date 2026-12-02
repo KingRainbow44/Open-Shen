@@ -231,6 +231,8 @@ pub(crate) const ABYSS_LEVEL_QUEST: QuestId = QuestId(98601);
 pub(crate) const ABYSS_REGION_QUEST: QuestId = QuestId(98602);
 /// The level `ABYSS_LEVEL_QUEST` waits on, with a `QuestAbyssWarLevelExcelConfigData` row.
 pub(crate) const ABYSS_LEVEL: u32 = 10;
+/// The region `ABYSS_REGION_QUEST` waits on, named by `ABYSS_LEVEL`'s row.
+pub(crate) const ABYSS_REGION: u32 = 20238015;
 const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
@@ -788,7 +790,7 @@ pub(crate) fn test_tables() -> QuestTables {
     );
     abyss_region.finish_cond = vec![content(
         QuestContentType::AbyssWarLimitReigonStateEqual,
-        &[20238015, 3],
+        &[i64::from(ABYSS_REGION), 3],
     )];
     subs.extend([abyss_level, abyss_region]);
     let mut rename = sub(
@@ -966,8 +968,11 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.sub_sceneries = Table::from_rows("sub sceneries", test_sub_sceneries()).unwrap();
     tables.holy_soil_regions = Table::from_rows("holy soil", test_holy_soil()).unwrap();
     tables.places = Table::from_rows("places", test_places()).unwrap();
-    let level = |level_id| AbyssWarLevelRow { level_id };
-    let levels = vec![level(1), level(ABYSS_LEVEL)];
+    let level = |level_id, limit_region_id| AbyssWarLevelRow {
+        level_id,
+        limit_region_id,
+    };
+    let levels = vec![level(1, 0), level(ABYSS_LEVEL, ABYSS_REGION)];
     tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
     add_random(&mut tables);
     tables

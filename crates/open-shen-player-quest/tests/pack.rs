@@ -469,8 +469,7 @@ fn the_bargain_main_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 7] = [
-    (5011, "unbuilt-abyss-war-region-start"),
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 6] = [
     (7011, "unbuilt-widget-attach"),
     (7013, "unbuilt-train-call-gadget"),
     (7016, "unbuilt-train-call-gadget"),
@@ -509,6 +508,26 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
     }
 
     assert!(open.is_empty(), "not refused for their producer: {open:?}");
+}
+
+/// The Abyss war mains, whose steps wait on levels and limit regions the 7.2 map starts.
+const ABYSS_WAR_MAINS: [MainQuestId; 3] = [MainQuestId(5011), MainQuestId(5012), MainQuestId(5013)];
+
+#[test]
+fn the_abyss_war_mains_need_no_plugin() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    for main in ABYSS_WAR_MAINS {
+        let found = startability(&data, main, &[]);
+
+        let Startability::Blocked(reasons) = found else {
+            continue;
+        };
+        let needs_plugin = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { .. });
+        assert!(!reasons.iter().any(needs_plugin), "{main:?}: {reasons:?}");
+    }
 }
 
 /// 76033 (The Chef's Tale) and 76059 wait on dishes cooked at pot 30001 of group 133601030.

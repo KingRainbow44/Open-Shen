@@ -1,7 +1,8 @@
-//! The 7.2 Abyss war map: its level start request and the level and region states it reads.
+//! The 7.2 Abyss war map: its level and region requests and the states it reads.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
+use open_shen_resources::AbyssWarLevelRow;
 use open_shen_types::Uid;
 use tracing::debug;
 
@@ -26,6 +27,42 @@ pub(crate) fn on_start_level(
         ctx.player,
         AbyssWarMap::Level,
         &[level],
+        ABYSS_WAR_STARTED,
+    );
+}
+
+/// What the 7.2 in-level watcher sends once the avatar has stayed outside every region for 5 s.
+const NO_LIMIT_REGION: u32 = 0;
+
+/// The 7.2 map sends a running level's region; agent: any region a level row names starts.
+pub(crate) fn on_set_limit_region(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::QuestAbyssWarSetLimitRegionReq,
+) {
+    let region = req.limit_region_id;
+    if region == NO_LIMIT_REGION {
+        return;
+    }
+
+    let tables = tables(world);
+    let named = |level: &AbyssWarLevelRow| level.limit_region_id == region;
+    if !tables.quest().abyss_war_levels.iter().any(named) {
+        debug!("Abyss war limit region {region} is no level's, not started");
+        return;
+    }
+
+    let held = world.get::<ExecState>(ctx.player);
+    let started = held.and_then(|state| state.abyss_war.regions.get(&region));
+    if started == Some(&ABYSS_WAR_STARTED) {
+        return;
+    }
+
+    set_abyss_war_state(
+        world,
+        ctx.player,
+        AbyssWarMap::LimitRegion,
+        &[region],
         ABYSS_WAR_STARTED,
     );
 }
@@ -86,7 +123,9 @@ mod tests {
     use crate::notify::Refreshing;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{ABYSS_LEVEL, ABYSS_LEVEL_QUEST, Harness, of};
+    use crate::testing::{
+        ABYSS_LEVEL, ABYSS_LEVEL_QUEST, ABYSS_REGION, ABYSS_REGION_QUEST, Harness, of,
+    };
 
     const FINISHED: u32 = 4;
 
@@ -98,6 +137,24 @@ mod tests {
         };
         on_start_level(&mut harness.world, &ctx, req);
         harness.settle();
+    }
+
+    fn set_region(harness: &mut Harness, limit_region_id: u32) {
+        let ctx = harness.ctx();
+        let req = wire::QuestAbyssWarSetLimitRegionReq {
+            limit_region_id,
+            ..Default::default()
+        };
+        on_set_limit_region(&mut harness.world, &ctx, req);
+        harness.settle();
+    }
+
+    fn regions(harness: &Harness) -> BTreeMap<u32, u32> {
+        harness
+            .world
+            .get::<ExecState>(harness.player)
+            .map(|state| state.abyss_war.regions.clone())
+            .unwrap_or_default()
     }
 
     fn levels(harness: &Harness) -> BTreeMap<u32, u32> {
@@ -151,6 +208,55 @@ mod tests {
 
         assert!(unlisted.is_empty());
         assert_eq!(levels(&harness), BTreeMap::from([(ABYSS_LEVEL, 3)]));
+    }
+
+    #[test]
+    fn a_running_level_s_region_the_map_sends_starts_and_finishes_the_step_waiting_on_it() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: ABYSS_REGION_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        harness.sent();
+
+        set_region(&mut harness, ABYSS_REGION);
+
+        let state = api::state(&harness.world, harness.player, ABYSS_REGION_QUEST);
+        assert_eq!(state, QuestState::Finished);
+        assert_eq!(regions(&harness), BTreeMap::from([(ABYSS_REGION, 3)]));
+        let sent: Vec<wire::QuestAbyssWarDataNotify> = of(&harness.sent());
+        let start = wire::QuestAbyssWarLimitRegionStatus::START;
+        let region = wire::QuestAbyssWarLimitRegionInfo {
+            limit_region_id: ABYSS_REGION,
+            state: start,
+            ..Default::default()
+        };
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].limit_region_info_list, [region]);
+    }
+
+    #[test]
+    fn a_region_already_started_is_not_written_or_sent_again() {
+        let mut harness = Harness::new();
+        set_region(&mut harness, ABYSS_REGION);
+        harness.sent();
+
+        set_region(&mut harness, ABYSS_REGION);
+
+        assert!(harness.sent().is_empty());
+        assert_eq!(regions(&harness), BTreeMap::from([(ABYSS_REGION, 3)]));
+    }
+
+    #[test]
+    fn the_watcher_s_zero_and_a_region_no_level_names_start_nothing() {
+        let mut harness = Harness::new();
+
+        set_region(&mut harness, 0);
+        set_region(&mut harness, 999);
+
+        assert!(regions(&harness).is_empty());
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

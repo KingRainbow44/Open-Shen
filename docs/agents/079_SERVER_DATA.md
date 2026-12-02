@@ -1803,6 +1803,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   starts level 10 again after 501130 finishes it), with no quest check, and sends
   `QuestAbyssWarDataNotify` (29802) at login and on each level or region write. Still missing:
   whether official checks the level's quest or state first, and what 1708 does with the region.
+- [12-02-2026] The client half of 1708 (009 12-02): `QuestAbyssWarSetLimitRegionReq` carries the
+  running level's region, and 0 once the avatar has stayed outside every watched region for 5 s;
+  entering one sends 9393. Every region 5011 to 5013 wait on is a level row's region. Built on the
+  assumed answer (059 12-02): the server starts every region a `QuestAbyssWarLevelExcelConfigData`
+  row names, whatever its state, and ignores 0 and 9393. Still missing: whether official checks
+  that the region's level runs, and what 0 and 9393 make it do; the same packets settle it.
+- [12-02-2026] What the missing running-level check above costs (059 12-02): levels 17 and 22
+  both name region 20238015, and no exec or step ends level 17. Once 501225 (5012) sets the
+  region to 4, picking level 17 on the map before 5013 starts sends 1708 and puts it back at 3,
+  so 501302 (5013, waiting on it at 3) finishes at accept, before level 22 runs. A recording of 1708 for a region
+  at 4 whose first level still runs settles whether official checks the level.
 - [12-02-2026] When the server adds the Beyond handbook's watchers
   (`BeyondHandbookWatcherExcelConfigData`, 073 "Beyond handbook watchers", QST-148). Built as every
   row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a
