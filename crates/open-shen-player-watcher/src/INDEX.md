@@ -83,8 +83,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   adds the world watchers, the `Login` hook that starts the stats timer.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`; the upgrade
-  counters, the interact counts and the records ride along (an older save loads none of the last
-  two).
+  counters, the interact counts, the records and the taken world watchers ride along (an older
+  save loads none of the last three).
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips` (`state`), `start` (official `internalAddPushTips`
   and its change notify), `read_finish` (official `onPushTipsReadFinish`: a held tip not
@@ -264,3 +264,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   artifact set with an off-set circlet, worn through player-core's `wear` and `takeoff`.
 - `world_watcher.rs`: `on_spawned`, the owner of 7.2's `WorldWatcherConfigData`: every row not
   disused is a `World` watcher from spawn, and a finished one stays live.
+  `WorldWatcherAllDataNotify` in the login burst, `UpdateWorldWatcherNotify` on a change once the
+  burst ran, `take` and its `TakeWorldWatcherRewardReq` and batch request (all or nothing: every
+  row known, not disused, finished, not taken and listed once, the rewards paid under
+  `WORLD_WATCHER`, then one update notify; the response echoes the id or list).
