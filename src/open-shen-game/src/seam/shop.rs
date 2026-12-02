@@ -73,6 +73,8 @@ mod home {
     pub(super) const READS: HomeReads = HomeReads { level };
 
     fn level(world: &World, player: Entity) -> u32 {
-        HomeSnapshot::of(world, player).level()
+        world
+            .get::<HomeSnapshot>(player)
+            .map_or(1, HomeSnapshot::level)
     }
 }
