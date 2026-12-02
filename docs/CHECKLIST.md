@@ -318,6 +318,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays of the other battle pass kinds)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-398 (the death zone play that reads the erosion levels, with FEA-176)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-321 (official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -329,7 +330,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (235 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-302, WLD-303, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45
+- [ ] **Batch 1** Co-op / second client (237 tests): ACC-20, ACC-250, ACC-30, ACC-44, ACC-69, ACC-73, ACC-186, WLD-78, WLD-110, WLD-168, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-267, WLD-276, WLD-281, WLD-285, WLD-308, WLD-309, WLD-320, CMB-22, CMB-77, CMB-78, CMB-80, CMB-152, CMB-96, CMB-104, CMB-106, CMB-113, DUN-84, DUN-29, QST-84, QST-129, QST-130, QST-133, QST-168, QST-171, FEA-47, FEA-88, FEA-135, FEA-161, FEA-165, FEA-208, FEA-219, HOM-23, HOM-34, HOM-43, HOM-55, HOM-61, HOM-64, HOM-65, HOM-66, HOM-69, HOM-82, GCG-37, GCG-42, GCG-45, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, PRO-145, PRO-158, ACC-271, WLD-310, CMB-163, DUN-111, WLD-261, GCG-44, ACC-42, WLD-323, GCG-41, QST-16, WLD-69, WLD-405, WLD-404, WLD-406, PRO-203, MP-4, MP-5, MP-62, MP-63, MP-64, MP-66, MP-8, MP-12, MP-17, MP-19, MP-22, MP-23, MP-24, MP-25, MP-26, MP-58, MP-71, MP-37, MP-38, MP-39, MP-40, MP-67, MP-42, PLT-153, GCG-54, WLD-70, GCG-102, WLD-408, WLD-14, CMB-136, DUN-48, QST-14, HOM-42, CMB-166, HOM-77, PRO-315, WLD-49, WLD-72, WLD-258, MP-27, GCG-106, GCG-107, QST-166, QST-222, GCG-108, FEA-174, FEA-176, GCG-104, GCG-109, GCG-110, GCG-111, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-302, WLD-303, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, WLD-418, HOM-109
 - [ ] **Batch 2** Fresh account (23 tests): ACC-89, ACC-169, WLD-95, WLD-375, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, FEA-327, PLT-246, PLT-133, PLT-141, PLT-224, PRO-154, PRO-17, FEA-174, QST-281, QST-294, CMB-172
 - [ ] **Batch 3** Needs a pack edit (78 tests): WLD-87, WLD-117, WLD-190, WLD-296, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-285, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, DUN-96, WLD-397, QST-283, QST-287, QST-288, QST-289, DUN-21, ACC-175, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-254, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318
 - [ ] **Batch 4** Needs time shift / reset (47 tests): ACC-86, ACC-205, ACC-206, ACC-240, WLD-173, WLD-177, WLD-178, WLD-238, WLD-288, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-128, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-37, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, QST-14, PLT-138, PLT-35, ACC-175, FUT-11, FUT-12, ACC-101, FEA-173
@@ -428,8 +429,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
 - [ ] **WLD 5.3** Monster death and drops (11 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320, WLD-411
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
-- [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334
-- [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387
+- [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-328, WLD-334, WLD-418
+- [ ] **WLD 6.3** Multistage plays (11 tests): WLD-345, WLD-387, WLD-419
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **WLD 6.5** Scene play battles (9 tests): WLD-352, WLD-413
 - [ ] **CMB 7.1** Fight properties and the attributes page (4 tests): CMB-1, CMB-3, CMB-7, CMB-9
@@ -479,7 +480,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
-- [ ] **QST 9.16** Story co-op (hangouts) (5 tests): QST-130, QST-131, QST-135, QST-232, QST-134
+- [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-131, QST-135, QST-232, QST-134, QST-298
 - [ ] **QST 9.14** Encounter points (2 tests): QST-123, QST-125
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
@@ -503,8 +504,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (14 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
 - [ ] **FEA 10.22** Open-world activities (31 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365, FEA-285
+- [ ] **HOM 11.1** Unlocking the pot and choosing the first realm (1 test): HOM-110
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
+- [ ] **HOM 11.7** Companions, animals and the teapot spirit (1 test): HOM-109
 - [ ] **HOM 11.8** Gardening (2 tests): HOM-46, HOM-50
+- [ ] **HOM 11.10** Picture frames and custom furniture (1 test): HOM-111
 - [ ] **HOM 11.12** Visitors (1 test): HOM-90
 - [ ] **HOM 11.13** Blueprints (two accounts) (2 tests): HOM-76
 - [ ] **HOM 11.15** Home galleries and group records (8 tests): HOM-81

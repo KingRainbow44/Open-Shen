@@ -498,7 +498,12 @@ For a live scene, from its arrangement:
 - Animals: each `PlacedAnimal` spawns the `monsterID` of its `HomeworldAnimalExcelConfigData`
   row as a non-hostile monster (049).
 - The teapot spirit: gadget `djinnGadgetId` of the owner's home level row at `djinn_pos`.
-- Server gadgets: rows of `HomeWorldServerGadgetExcelConfigData` whose furniture is deployed.
+- Server gadgets: each deployed piece of special type `ServerGadget` spawns the `serverGadgetId`
+  of its `HomeWorldServerGadgetExcelConfigData` row at the piece's pose, after the animals and the
+  crops, as official `refreshArrangement` runs `refreshAllServerGadget` (`fillServerGadgetInfo`
+  keeps one per piece). A piece without a row, or a row of gadget 0, spawns nothing. 7.2 scrambles
+  the table's keys; they read by value shape against 3.4's `furnitureId` and `serverGadgetId`
+  (HOM-109).
 - No limited shop merchant: official 3.4 spawns no entity for it, and the 7.2 client builds the
   merchant itself from `HomeLimitedShopInfo`'s pose while its server time is from
   `next_guest_open_time` to `next_close_time` (`shop.rs`, L18-4, L19-11).
@@ -926,6 +931,14 @@ pub fn custom_info(world: &World) -> HomeCustomFurnitureInfoNotify;
   types `Fish` and `CustomNodeFurnitrue`); the repair is what bounds parts by owned items.
 - `HomeCustomFurnitureInfoNotify` after scene init lists every entry of the current module with
   `used_sub_furniture_count_map`, the module's needed part counts.
+- `HomeUpdatePictureFrameInfoReq` is a seam handler too (the owner's hangout pictures and gender),
+  in official `onHomeUpdatePictureFrameInfoReq`'s order: the owner in the own home, a frame of the
+  current module (`HOME_FURNITURE_GUID_ERROR`), then 060's `check_picture` (official
+  `checkPictureValid`): a picture with no `CoopCGExcelConfigData` row fails, a `CG_MALE` or
+  `CG_FEMALE` one needs a born traveller of that gender
+  (`HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR`), and a locked one is refused
+  (`HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK`). Picture 0 has no row, so it fails as official
+  (HOM-111).
 
 ### Visitors and permissions (`visitors.rs`)
 
@@ -2545,3 +2558,7 @@ None.
   override lists takes its listed position for its followers even when the script has no such
   member, as official copies any `entity_override_param_map` entry. One world-group test seen
   failing before the change.
+- [12-02-2026] (18:48:00) On `feat/world-home-play-table-readers`: server gadget furnishings spawn
+  their `HomeWorldServerGadgetExcelConfigData` gadget (HOM-109), and `HomeUpdatePictureFrameInfoReq`
+  moves to the seam to check the picture against the owner's hangout pictures and gender
+  (HOM-111). Tests seen failing first. Not run in game.
