@@ -1014,6 +1014,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   guarantee runs; until a table carries it the guarantee is not built (055's progress line).
   `ReliquaryMainStatWeight`, `ReliquarySubStatWeight` and `ReliquaryPowerupWeight` in the same pack
   are read as before.
+- [12-01-2026] The guarantee is built (055, ACC-121) and reads the set's depot from a
+  `guaranteeDepotId` column on `ReliquarySetExcelConfigData`. Official 3.4's `ReliquarySetData`
+  names it for its domain sets (14001 to 14004 and 15002 to 15028: of each domain's two sets the
+  lower id is depot 1, the higher depot 2), so the
+  pack tool can seed those; the 7.2 sets newer than 3.4 (15029 on) have no official value and stay
+  0, unguaranteed. Packets: `StoreItemChangeNotify` (down, 7608) for each 5 star artifact a player
+  gains from one domain pair's sets, with its `main_prop_id`. Derivation: a forced main stat shows
+  as a main prop coming up right as its miss run reaches the row's count range; which sets share
+  one run of misses gives each set's depot. Recoverable: partial: the depots, from long runs.
 
 ### Strongbox output pools
 

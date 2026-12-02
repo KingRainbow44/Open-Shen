@@ -1069,8 +1069,9 @@ chest that can drop it stays closed rather than losing it (agent, as for `useOnG
 prop the append depot has at least `min(appendPropNum, 4)` groups with a weighted row of another
 type; past four sub stats, fewer than four of those groups lack an `upgradeWeight` row of another
 type, so any four drawn can be upgraded. Official
-`PlayerItemComp::generateReliquaryMainPropId`'s per-set main prop guarantee reads server-only
-`ReliquaryMainPropGuaranteeExcelConfig` rows no source has, and is not built.
+`PlayerItemComp::generateReliquaryMainPropId`'s per-set main prop guarantee is built in
+`item/guarantee.rs` on the pack's `Server/ReliquaryMainPropGuarantee.json` and the sets' 3.4-seeded
+`guaranteeDepotId` (the 12-01-2026 progress entry, `079#artifact-stat-weights`).
 
 `below(n)` returns a uniform value in `0..n`; the caller passes `|n| world_rng.below(n)`, as 017's
 `drop::roll` does, so tests script exact draws. A weighted pick walks main props in id order
@@ -2387,3 +2388,26 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   a 3.4 row is checked against its source type and counts; rewards newer than 3.4 have no row (079
   "Item output limits"). ACC-101's Hachi check needs no pack edit now, and its Adventure Rank 2
   check edits one row.
+- [12-01-2026] `feat/player-core-main-prop-guarantee` (ACC-121): the main stat guarantee is built
+  as the 11-24 entry's official rule. Resources reads `Server/ReliquaryMainPropGuarantee.json`
+  into `ItemTables::main_prop_guarantees` (each row's depot its main prop's, the count range
+  `ceil(range * base)`; an unknown main prop or a range without two ends fails the load) and
+  `ReliquarySetRow::guarantee_depot_id` from a `guaranteeDepotId` column. Every new artifact goes
+  through `guarantee::main_prop` after its plain main roll, whatever gave it (drop, strongbox,
+  reward, grant), as official `Reliquary::init` does on first create; the counts sit on the player
+  as `MainPropGuarantees` and are saved in `ItemCompBin.guarantee_depots` (15). Official's
+  `ReliquaryGuarantee` feature switch is an operator kill switch, open by default, and is not
+  built. Data: official 3.4's `ReliquarySetData` names the depot (1 or 2) of each 3.4 domain set;
+  the 7.2 set table has no such column, so until the pack seeds it from 3.4 every set reads 0
+  and no artifact is guaranteed; sets newer than 3.4 have no official value (079 "Artifact stat
+  weights"). Tests seen failing first on `todo!()` stubs: resources
+  `each_count_end_is_the_base_times_its_range_end_rounded_up`,
+  `an_unknown_main_prop_or_a_range_without_two_ends_fails_naming_the_row`; player-core
+  `a_first_guaranteed_drop_starts_every_count_and_keeps_the_roll`,
+  `a_main_prop_missed_its_guarantee_count_times_replaces_the_roll_and_starts_over`,
+  `the_most_overdue_then_the_larger_count_then_the_lower_id_is_forced`,
+  `a_due_main_prop_of_another_slot_only_counts_another_miss`,
+  `a_count_outside_its_rows_range_restarts_at_one_miss`,
+  `a_roll_no_guarantee_row_names_leaves_the_counts_alone`,
+  `only_a_five_star_of_a_guaranteed_set_and_main_depot_is_guaranteed`,
+  `main_prop_guarantees_round_trip`. In-game check under ACC-121, not run.
