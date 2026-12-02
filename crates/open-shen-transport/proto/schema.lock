@@ -1057,6 +1057,7 @@ message SendMailOp
   field 3 sender string implicit
   field 4 items open_shen.common.ItemCount repeated
   field 5 expire_days uint32 implicit
+  field 6 item_limit_type uint32 implicit
 message SendMailReq
   field 1 to_uid uint32 implicit
   field 2 mail open_shen.common.MailBody implicit

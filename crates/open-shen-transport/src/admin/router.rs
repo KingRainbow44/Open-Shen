@@ -1679,6 +1679,7 @@ pub fn text_mail(op: &SendMailOp) -> MailBody {
         content: Some(mail_body::Content::Text(text)),
         items: items.collect(),
         expire_days: op.expire_days,
+        item_limit_type: op.item_limit_type,
         ..MailBody::default()
     }
 }
@@ -3403,6 +3404,16 @@ mod tests {
             player,
             Err(AdminError::NotFound("player 100000001".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_text_mail_keeps_the_ops_item_limit_type() {
+        let op = SendMailOp {
+            item_limit_type: 7,
+            ..SendMailOp::default()
+        };
+
+        assert_eq!(text_mail(&op).item_limit_type, 7);
     }
 
     fn global_mail(created_before_ms: u64) -> SendGlobalMailReq {
