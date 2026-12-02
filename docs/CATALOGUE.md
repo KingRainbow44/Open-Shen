@@ -11601,7 +11601,8 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** `tp -644 135 3750 3` into an open Sumeru death zone (scene 3); the client
     gets a `RegionalPlayInfoNotify` for the death zone play with `DeathZoneBaseErosion` (3000)
     at the zone level's base and `DeathZoneExtraErosion` (3001) growing each tick up to 100
-    minus the base. blocked: the death zone play's start and timer are not built (FEA-176)
+    minus the base.
+    - waiting: build (the death zone play's start and timer, FEA-176)
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
 
