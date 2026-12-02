@@ -525,6 +525,21 @@ message CharAmusementDetailBin {
   map<uint32, uint32> finish_times = 1;
 }
 
+// `ActivityRecordBin.detail` of a Crucible; official `CrucibleScheduleBin`, its best battle.
+message CrucibleDetailBin {
+  uint32 cost_time = 1;
+  uint32 battle_world_level = 2;
+  repeated CrucibleBattleUidBin uids = 3;
+}
+
+// Official `CrucibleBattleUidBin` without the online id; the head image as `ProfilePictureBin`.
+message CrucibleBattleUidBin {
+  uint32 uid = 1;
+  string nickname = 2;
+  uint32 avatar_id = 3;
+  uint32 costume_id = 4;
+}
+
 // `ActivityRecordBin.detail` of a water spirit; official `WaterSpiritScheduleBin`'s plays alone.
 message WaterSpiritDetailBin {
   uint32 region_search_play_id = 1;

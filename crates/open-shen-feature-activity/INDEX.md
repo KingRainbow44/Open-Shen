@@ -51,7 +51,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   indexes), the Stygian Onslaught's `LeyLineDetailBin` with its `LeyLineClearBin` and
   `LeyLineTeamBin` (best clear per season and difficulty) and the picked artifact domain, the
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
-  bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
+  bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the Crucible's
+  `CrucibleDetailBin` and `CrucibleBattleUidBin` (the best battle and its players), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
   `OpActivityRecordBin`, the web events' `H5ActivitiesCompBin` and `H5ActivityBin`; pinned by
   `proto/schema.lock`.
@@ -162,6 +163,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   point interaction, mist trial level opens, and a kind's own execs through its `on_exec`); the
   login replays only the met conds' dynamic groups. Other types are logged once and not run.
   `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped.
+- `src/crucible.rs`: The `CRUCIBLE` kind (official `CrucibleActivity`): `CrucibleSettle` and
+  `battle_settled` (the best won battle by world level, then cost time, with its players' names
+  and head images in `CrucibleDetailBin`), the detail with the Crucible play's target.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
   schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
   execs or else the row's `openDay` (079) at start, login and daily refresh, the login's recall of
@@ -470,7 +474,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
 - `src/mp_play.rs`: `ToggleMpPlay` and `MpPlayChange`, the `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`
   intent, and `ToggleScenePlay` and `ScenePlayChange`, the three scene mp play execs' intent, which
-  the seam runs on 071's play records, answering an open that went through with `ScenePlayOpened`.
+  the seam runs on 071's play records, answering an open that went through with `ScenePlayOpened`;
+  `ScenePlayReads` and `MpPlayReads` (an mp play's target), the seam's reads of those records.
 - `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
   schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer

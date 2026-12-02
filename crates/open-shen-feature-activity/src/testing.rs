@@ -510,6 +510,7 @@ pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
 pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
 /// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
 pub(crate) const BOUNCE: u32 = 5032;
+pub(crate) const CRUCIBLE: u32 = 5001;
 /// Chapter 1's, open from day 1.
 pub(crate) const BOUNCE_GALLERY: u32 = 7006;
 /// Chapter 2's, open from day 3.
@@ -1673,6 +1674,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             vec![CRYSTAL_LEVEL_WATCHER, CRYSTAL_TOTAL_WATCHER],
         ),
         kind(BOUNCE, NewActivityType::BounceConjuring),
+        kind(CRUCIBLE, NewActivityType::Crucible),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_AUTO_BATTLE_CARD, NewActivityType::GcgAutoBattleCard),
         with_conds(
