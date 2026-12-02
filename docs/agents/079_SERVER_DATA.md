@@ -5916,6 +5916,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   id in it, so `H5ActivityIdsNotify`'s map (schedule id to event id) or the client's tab for the
   link names them. One recording per schedule while it runs; past schedules cannot be recorded.
 - **Recoverable:** partial: the 7.2 command and field numbers for the ids are unrecovered, and
-  the link seen is only the one the region's server picked (official sends `url_cn` on an
+  a recording gives only the link the region's server picked (official sends `url_cn` on an
   internal server, `url_os` otherwise).
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-h5-events` (FEA-381).
