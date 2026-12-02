@@ -20,10 +20,11 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
   world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
   `kill_monster` for one without HP), `energy` (field
-  team full, special energy gauges included) and `serverbuff add <buff_id>` (player-core's
+  team full, special energy gauges included), `hp <percent>` (each living field avatar set to
+  that percent of its max HP) and `serverbuff add <buff_id>` (player-core's
   `AddServerBuff` intent pushed for the current avatar, with the buff row's own time).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `serverbuff`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
   `leveltag`, `dungeon`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,

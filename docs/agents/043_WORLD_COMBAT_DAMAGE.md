@@ -483,7 +483,10 @@ The rest is the existing all-dead flow: the client's `AvatarDieAnimationEndReq`,
 `after_die_animation`'s `AllDead`, then the seam's `all_dead`, which finds the team revivable
 when an avatar is above the no-hurt cut, and `reborn_team` sends it to 041's
 `revive_destination` for `DRAWN` (the last valid position), where the entry revive cuts 10% HP
-and tops stamina up.
+and tops stamina up. A team with every avatar at or under the cut is not revivable (official
+`procAfterAvatarDie` then `notifyAllAvatarDie`): the client gets `WorldPlayerDieNotify` with
+`DRAWN`, its revive request skips the last valid position for the nearest unlocked point, and
+the entry revive, with no avatar left alive by the cut, revives all at the hurt percent.
 
 ### Element bookkeeping (`element.rs`)
 
@@ -1898,3 +1901,10 @@ None.
   `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits` and
   `a_team_area_level_override_leaves_the_defender_shield_alone`, seen failing first. CMB-28's
   Zhongli and Noelle checks are unticked for the change.
+- [12-02-2026] Drowning a team at or under the no-hurt cut (CMB-134) checked against official
+  3.4: `allAvatarDie(PLAYER_DIE_DRAWN)` keeps HP, `procAfterAvatarDie` outside a dungeon calls
+  `rebornTeam` only when `isRevivableAfterAllDead` (an avatar above the cut by more than 0.01),
+  else `notifyAllAvatarDie`; `findRebornPositionRotation` takes the last valid position only
+  for a revivable no-hurt death. The existing flow already matches, so nothing changes here; to
+  make the check runnable, 034 adds the console's `hp <percent>` (ACC-302), and CMB-134's check
+  now names it.

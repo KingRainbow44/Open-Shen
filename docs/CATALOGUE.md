@@ -1261,6 +1261,10 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full, the current avatar's burst castable at once.
   - [x] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type `energy @<uid>`; Skirk's Serpent's Subtlety shows 100 and Mavuika's Fighting Spirit 200, and the current one's burst is castable at once.
+- [x] **ACC-302** `hp <percent>` sets each living field avatar to that percent of its max HP (at least 1); the dead and the bench are untouched, and a percent outside 1 to 100 is refused.
+  - unit-tested: game `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`, `hp_takes_one_percent_from_1_to_100`
+  - see also: CMB-134
+  - [ ] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -7192,8 +7196,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
   - unit-tested: world-combat `an_entry_with_no_field_avatars_marks_no_all_died_entry`, `an_entry_after_a_no_hurt_death_takes_the_cut_and_revives_those_left_with_hp`
   - [x] **In-game:** drown with a full-HP team; after the loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
   - [x] **In-game:** drown with a full-HP team and log out before the revive screen; after logging back in every avatar stands a tenth of its max HP down, not at a third of max.
-  - [ ] **In-game:** once drowning kills the whole team, unlock a waypoint, bring every avatar to a tenth of its max HP or less and drown the team near it; the team revives at that waypoint.
-    - waiting: build (drowning that kills a team at or under the drown cut, once official is confirmed)
+  - [ ] **In-game:** with a waypoint unlocked near deep water, type `hp 5 @<uid>` on stdin (the reply says `set <n> avatars to 5% of their max HP`), then swim out until stamina runs out and drown; the revive screen shows (official `isRevivableAfterAllDead` fails, so `notifyAllAvatarDie`), and pressing revive loads the team at the nearest unlocked waypoint or statue, not at the shore, each avatar at about a third of its max HP.
 - [x] **CMB-135** An entry revive with a dead current avatar tops stamina up to the hurt revive percent.
   - unit-tested: world-combat `an_entry_with_a_dead_current_avatar_tops_stamina_up_to_the_hurt_revive_percent`, `an_entry_leaves_stamina_above_the_floor_or_with_a_living_current_avatar`
   - [x] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina wheel is about a third full, not empty.

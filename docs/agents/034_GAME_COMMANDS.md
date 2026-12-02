@@ -136,7 +136,7 @@ src/open-shen-game/src/console/
   stdin.rs      run_stdin
   serve.rs      R.game.{id}.admin.command, R.game.{id}.admin.run, R.game.server.announce
   exec.rs       exec: AdminOp on a player entity, dispatch to owning crates
-  combat.rs     the custom killall, energy and serverbuff commands
+  combat.rs     the custom killall, energy, hp and serverbuff commands
   scene.rs      the custom suite, leveltag and dungeon commands
   time.rs       the time command's parser into a Clock op
   commands.rs   the stock CommandSpec list and their parsers
@@ -240,6 +240,7 @@ pub enum CommandError {
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
+| `hp` | | `hp <percent>` | `command.hp` | Online | custom | 042, 043 |
 | `serverbuff` | | `serverbuff add <buff_id>` | `command.serverbuff` | Online | custom | 054's intent, 043 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
@@ -364,6 +365,13 @@ the current avatar only;
 filling every field avatar is an agent pick from the request. Not built: the infinite flag that
 keeps it full, and official `ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
 Potion activity, not to avatar energy.
+
+`hp <percent>` (1 to 100) sets each living field avatar of the target to that percent of its max
+HP through 042's `set_hp_ratio` (never below 1 HP), replying `set <n> avatars to <p>% of their
+max HP`; a dead avatar stays down and the bench is untouched. Official GM `HP [avatar_id]
+<delta>` changes one avatar's HP by a flat delta through `Creature::changeCurHp`; this command
+exists to bring a whole team under 043's no-hurt revive cut (CMB-134), so it has no official
+twin, and the flat-delta form is not built.
 
 `serverbuff add <buff_id>` pushes player-core's `AddServerBuff` intent (054) for the target's
 current avatar with `secs` 0, so the seam's executor (032) runs 043's `add_server_buff`
@@ -999,6 +1007,8 @@ Unit tests:
   `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`,
   `energy_fills_every_field_avatar_and_leaves_the_bench`,
   `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`,
+  `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`,
+  `hp_takes_one_percent_from_1_to_100`,
   `serverbuff_add_pushes_add_server_buff_for_the_current_avatar`,
   `serverbuff_takes_add_and_one_buff_id`, `serverbuff_without_a_current_avatar_is_refused`.
 - `time.rs`: `time_set_takes_an_rfc_3339_instant_after_1970`,
@@ -1089,6 +1099,8 @@ feature each proves:
 - [x] `combat.rs`: `energy` also fills a special energy gauge (045), with its test.
 - [x] `combat.rs`: the stock `serverbuff add` custom command over 054's `AddServerBuff` intent,
   with its tests.
+- [x] `combat.rs`: the stock `hp <percent>` custom command over 042's `set_hp_ratio`, with its
+  tests.
 - [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
 - [x] `time.rs`: parser tests with `todo!()` bodies, watch them fail, then the `time` command
   over 035's `AdminOp::Clock`.
@@ -1669,3 +1681,9 @@ None.
   `Start`) through player-quest's `set_abyss_war_state`, moving the steps that wait on it (059),
   and replies `started Abyss war <Level|LimitRegion> <id>`. Test:
   `abysswar_takes_start_a_map_and_one_id`. In-game checks under QST-59 and QST-286, not run.
+- [12-02-2026] Design, for CMB-134's drown check on `feat/world-combat-drown-team-kill`: new stock
+  `hp <percent>` (node `command.hp`, Online, custom, ACC-302), each living field avatar set to
+  that percent of its max HP through 042's `set_hp_ratio`; see "Stock commands". Tests
+  `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned` and
+  `hp_takes_one_percent_from_1_to_100`, seen failing on a `todo!()` stub first. In-game checks
+  under ACC-302 and CMB-134, not run.

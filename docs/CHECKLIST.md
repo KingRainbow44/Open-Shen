@@ -379,7 +379,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-203, ACC-204, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
-- [ ] **ACC 1.41** World and combat commands (3 tests): ACC-223, ACC-230, ACC-301
+- [ ] **ACC 1.41** World and combat commands (4 tests): ACC-223, ACC-230, ACC-301, ACC-302
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (4 tests): ACC-236, ACC-275, ACC-239, ACC-294
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
@@ -435,7 +435,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14
 - [ ] **CMB 7.4** Server damage recompute (3 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-35, CMB-36, CMB-39, CMB-40
-- [ ] **CMB 7.6** Team death, revive and drowning (7 tests): CMB-41, CMB-42, CMB-170, CMB-172
+- [ ] **CMB 7.6** Team death, revive and drowning (8 tests): CMB-41, CMB-42, CMB-170, CMB-172, CMB-134
 - [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
 - [ ] **CMB 7.8** Elemental energy and special gauges (2 tests): CMB-51, CMB-53
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
@@ -653,7 +653,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a Beyond handbook watcher owner adding the 6111 and 6113 watchers): QST-148 (test)
 - [ ] build (admin's and the console's `mail` taking an item limit type): FEA-72 (test)
-- [ ] build (drowning that kills a team at or under the drown cut, once official is confirmed): CMB-134 (test)
+
 - [ ] build (sending `CheckSegmentCRCNotify` (5951) at login): PLT-312
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
