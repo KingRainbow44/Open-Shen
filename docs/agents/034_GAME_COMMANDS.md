@@ -136,7 +136,7 @@ src/open-shen-game/src/console/
   stdin.rs      run_stdin
   serve.rs      R.game.{id}.admin.command, R.game.{id}.admin.run, R.game.server.announce
   exec.rs       exec: AdminOp on a player entity, dispatch to owning crates
-  combat.rs     the custom killall and energy commands
+  combat.rs     the custom killall, energy and serverbuff commands
   scene.rs      the custom suite, leveltag and dungeon commands
   time.rs       the time command's parser into a Clock op
   commands.rs   the stock CommandSpec list and their parsers
@@ -240,6 +240,7 @@ pub enum CommandError {
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
+| `serverbuff` | | `serverbuff add <buff_id>` | `command.serverbuff` | Online | custom | 054's intent, 043 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
@@ -360,6 +361,15 @@ the current avatar only;
 filling every field avatar is an agent pick from the request. Not built: the infinite flag that
 keeps it full, and official `ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
 Potion activity, not to avatar energy.
+
+`serverbuff add <buff_id>` pushes player-core's `AddServerBuff` intent (054) for the target's
+current avatar with `secs` 0, so the seam's executor (032) runs 043's `add_server_buff`
+(official `PlayerAvatarComp::addServerBuff`): an avatar row lands on the current avatar, a team
+row on the team, the row's own time applies. It replies `pushed server buff <id> for avatar
+<guid>`; the executor's refusal of a row of no type or an unknown id only logs, as an intent
+carries no reply. No current avatar is refused. Official GM `BUFF ADD` and `BUFF ADDTEAM` call
+`BuffComp::addBuff` and `PlayerAvatarComp::addTeamBuff` straight, not `addServerBuff`; this
+command exists to reach the intent path, so it has no official twin.
 
 ```rust
 /// Which monsters `killall` kills.
@@ -887,7 +897,8 @@ None. `TargetMemory`, `RemoteCommands` and the console's remembered target are r
 ## Events and intents
 
 - Executes 066's `ContactMessage` intent (mechanism 2).
-- Pushes nothing; the work each op does raises the owning crate's own events.
+- Pushes 054's `AddServerBuff` (`serverbuff add`); otherwise the work each op does raises the
+  owning crate's own events.
 
 ## Packets
 
@@ -984,7 +995,9 @@ Unit tests:
   `killall_outside_a_scene_is_refused`,
   `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`,
   `energy_fills_every_field_avatar_and_leaves_the_bench`,
-  `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`.
+  `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`,
+  `serverbuff_add_pushes_add_server_buff_for_the_current_avatar`,
+  `serverbuff_takes_add_and_one_buff_id`, `serverbuff_without_a_current_avatar_is_refused`.
 - `time.rs`: `time_set_takes_an_rfc_3339_instant_after_1970`,
   `time_shift_sums_day_hour_minute_and_second_groups`,
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
@@ -1071,6 +1084,8 @@ feature each proves:
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 - [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
 - [x] `combat.rs`: `energy` also fills a special energy gauge (045), with its test.
+- [x] `combat.rs`: the stock `serverbuff add` custom command over 054's `AddServerBuff` intent,
+  with its tests.
 - [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
 - [x] `time.rs`: parser tests with `todo!()` bodies, watch them fail, then the `time` command
   over 035's `AdminOp::Clock`.
@@ -1625,3 +1640,8 @@ None.
   (the score set outright, no watcher moved) is not built.
   `activity_parses_score_and_setscorelimit_and_refuses_a_bad_line` covers the parser. In-game
   checks under FEA-228, FEA-234 and FEA-363, not run.
+- [12-01-2026] `serverbuff add <buff_id>` (node `command.serverbuff`, Online, custom, CMB-164):
+  pushes player-core's `AddServerBuff` for the target's current avatar with the row's own time,
+  so the seam's executor runs 043's `add_server_buff` (official
+  `PlayerAvatarComp::addServerBuff`); see "Stock commands". Tests in "Tests" (`combat.rs`). The
+  in-game check under CMB-164, not run.

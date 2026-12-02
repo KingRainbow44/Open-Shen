@@ -19,12 +19,13 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `combat.rs`: Custom `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
   or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
   world-combat's `kill`, under `SUB_KILL_SELF` past limbo with `force`, or world-gadget's
-  `kill_monster` for one without HP) and `energy` (field
-  team full, special energy gauges included).
+  `kill_monster` for one without HP), `energy` (field
+  team full, special energy gauges included) and `serverbuff add <buff_id>` (player-core's
+  `AddServerBuff` intent pushed for the current avatar, with the buff row's own time).
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `kick`, `list`,
-  `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`,
-  `dailytask`, `daily`, `permission`,
+  `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `serverbuff`,
+  `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
+  `leveltag`, `dungeon`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
   `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `sceneplay`, `hideandseek`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   `home`, `actdungeon`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `hideandseek`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live

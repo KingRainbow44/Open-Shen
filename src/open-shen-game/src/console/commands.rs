@@ -179,6 +179,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(combat::energy),
         },
         CommandSpec {
+            name: "serverbuff",
+            aliases: &[],
+            usage: "serverbuff add <buff_id>",
+            summary: "put a server buff on the current avatar, or the team for a team buff",
+            node: Some("command.serverbuff"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(combat::server_buff),
+        },
+        CommandSpec {
             name: "kick",
             aliases: &[],
             usage: "kick",

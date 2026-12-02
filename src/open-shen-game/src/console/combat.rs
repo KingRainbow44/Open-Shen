@@ -1,6 +1,7 @@
-//! The custom `killall` and `energy` commands.
+//! The custom `killall`, `energy` and `serverbuff` commands.
 
-use open_shen_ecs::prelude::{Entity, World};
+use open_shen_ecs::prelude::{Entity, ObjectGuid, SignalQueue, World};
+use open_shen_player_core::intent::AddServerBuff;
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::GroupId;
 use open_shen_world_combat::{
@@ -15,6 +16,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
 const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
+const SERVER_BUFF_USAGE: &str = "usage: serverbuff add <buff_id>";
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +126,37 @@ pub(super) fn energy(
     }
 
     Ok(vec![format!("filled the energy of {} avatars", team.len())])
+}
+
+/// Pushes player-core's `AddServerBuff` for the current avatar, as official `addServerBuff` buffs.
+pub(super) fn server_buff(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let buff_id = match args {
+        [action, id] if action.eq_ignore_ascii_case("add") => id.parse().ok(),
+        _ => None,
+    };
+    let buff_id = buff_id.ok_or(SERVER_BUFF_USAGE)?;
+
+    let avatar = current_avatar(world, player).ok_or("the player has no current avatar")?;
+    let guid = world
+        .get::<ObjectGuid>(avatar)
+        .ok_or("the current avatar has no guid")?
+        .0;
+
+    // 0 takes the buff row's own time.
+    let intent = AddServerBuff {
+        avatar: guid,
+        buff_id,
+        secs: 0.0,
+    };
+    world.resource_mut::<SignalQueue>().intent(intent);
+
+    Ok(vec![format!(
+        "pushed server buff {buff_id} for avatar {guid}"
+    )])
 }
 
 #[cfg(test)]
@@ -473,6 +506,75 @@ mod tests {
             (died[0].reason, died[0].killer),
             (HpReason::SubKillSelf, Some(UID))
         );
+    }
+
+    /// Every `AddServerBuff` waiting in the queue, as (avatar, buff, seconds).
+    fn server_buffs(world: &mut World) -> Vec<(Guid, u32, f32)> {
+        #[derive(Resource, Default)]
+        struct Seen(Vec<(Guid, u32, f32)>);
+
+        fn record(world: &mut World, intent: AddServerBuff) {
+            let seen = (intent.avatar, intent.buff_id, intent.secs);
+            world.resource_mut::<Seen>().0.push(seen);
+        }
+
+        let mut registrar = Registrar::new();
+        registrar.add(Plugin {
+            name: "server buffs",
+            api: PLUGIN_API,
+            build: |r| r.on_intent(record),
+        });
+        let registry = registrar.finish().unwrap();
+        world.init_resource::<Seen>();
+
+        let limits = SettleLimits::default();
+        settle(world, registry.routes(), &mut Schedule::default(), limits);
+        world.remove_resource::<Seen>().unwrap().0
+    }
+
+    #[test]
+    fn serverbuff_add_pushes_add_server_buff_for_the_current_avatar() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        avatar(&mut world, player, scene, 2, Some(1));
+
+        let pushed = server_buff(&mut world, player, &args(&["ADD", "500301"]));
+
+        let guid = Guid::new(UID, 1);
+        assert_eq!(
+            pushed,
+            Ok(vec![format!("pushed server buff 500301 for avatar {guid}")])
+        );
+        assert_eq!(server_buffs(&mut world), [(guid, 500301, 0.0)]);
+    }
+
+    #[test]
+    fn serverbuff_takes_add_and_one_buff_id() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        let usage = Err("usage: serverbuff add <buff_id>".to_owned());
+
+        for line in [
+            &[][..],
+            &["add"],
+            &["del", "500301"],
+            &["add", "buff"],
+            &["add", "1", "2"],
+        ] {
+            assert_eq!(server_buff(&mut world, player, &args(line)), usage);
+        }
+        assert!(server_buffs(&mut world).is_empty());
+    }
+
+    #[test]
+    fn serverbuff_without_a_current_avatar_is_refused() {
+        let (mut world, player, scene) = world();
+        avatar(&mut world, player, scene, 1, Some(0));
+
+        let refused = server_buff(&mut world, player, &args(&["add", "500301"]));
+
+        assert_eq!(refused, Err("the player has no current avatar".to_owned()));
+        assert!(server_buffs(&mut world).is_empty());
     }
 
     #[test]
