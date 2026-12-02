@@ -365,6 +365,8 @@ pub struct ShopGoodsRow {
     pub secondary_sheet_id: u32,
     /// Read only for the realm depot, as official `changeBuyLimitByLimitCondition`.
     pub limit_strategy_list: Vec<LimitStrategy>,
+    /// Goods of one group close together once one is bought; 0 is none.
+    pub choose_one_group_id: u32,
 }
 
 impl Row for ShopGoodsRow {
