@@ -242,7 +242,7 @@ pub fn roll(
         .collect())
 }
 
-fn is_item(pack: &ResourcePack, id: u32) -> bool {
+pub(crate) fn is_item(pack: &ResourcePack, id: u32) -> bool {
     let item = pack.item();
     item.materials.contains(ItemId(id))
         || item.reliquaries.contains(ItemId(id))

@@ -222,6 +222,7 @@ impl WorldPreset {
             #[cfg(feature = "feature-activity")]
             activity_rules: open_shen_feature_activity::ActivityRules {
                 retired_page_stand_in: game.activity.retired_page_stand_in,
+                bonus_activity_windows: game.activity.bonus_activity_windows,
             },
             #[cfg(feature = "feature-shop")]
             shop: open_shen_feature_shop::ShopRules {

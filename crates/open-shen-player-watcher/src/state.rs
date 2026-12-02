@@ -24,10 +24,11 @@ pub enum WatcherKind {
     MpPlay = 10,
     TrialAvatar = 11,
     Beyond = 12,
+    BonusActivity = 13,
 }
 
 impl WatcherKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Achievement,
         Self::Activity,
         Self::BattlePass,
@@ -40,6 +41,7 @@ impl WatcherKind {
         Self::MpPlay,
         Self::TrialAvatar,
         Self::Beyond,
+        Self::BonusActivity,
     ];
 
     pub const fn code(self) -> u32 {

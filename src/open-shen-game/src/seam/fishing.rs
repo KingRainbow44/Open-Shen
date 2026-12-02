@@ -17,7 +17,7 @@ use open_shen_proto::game::{
     FishBiteReq, FishBiteRsp, FishCastRodReq, FishCastRodRsp, ItemParam, StartFishingReq,
     StartFishingRsp,
 };
-use open_shen_resources::{ResourcePack, reward};
+use open_shen_resources::{FishDropRow, ResourcePack, reward};
 use open_shen_types::{
     DropId, EntityId, Guid, ItemCount, ItemId, ItemLimitType, LifeState, Retcode, Vec3,
 };
@@ -362,6 +362,8 @@ enum NoPay {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CatchPay {
     reward: Vec<ItemCount>,
+    /// The pack's stand-in for the fish's drops, only when its row lists no drop id.
+    fish_drop: Option<FishDropRow>,
     drop_ids: Vec<DropId>,
     city: CityId,
 }
@@ -399,6 +401,8 @@ fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
             NoPay::BagLimit
         })?,
     };
+    let fish_drop = tables.fish_drops.get(fish.id);
+    let fish_drop = fish_drop.filter(|_| fish.drop_id_list.is_empty()).cloned();
     let drop_ids = fish
         .drop_id_list
         .iter()
@@ -409,6 +413,7 @@ fn catch_pay(data: &ResourcePack, catch: &Catch) -> Result<CatchPay, NoPay> {
 
     Ok(CatchPay {
         reward,
+        fish_drop,
         drop_ids,
         city: CityId(pool.city_id),
     })
@@ -422,6 +427,11 @@ fn pay_catch(world: &mut World, player: Entity, catch: &Catch) -> Result<Paid, N
     item::check_grant(world, player, &pay.reward, reason).map_err(|_| NoPay::BagLimit)?;
 
     let mut drops = Vec::new();
+    if let Some(row) = &pay.fish_drop {
+        let rolled = roll_fish_drop(world, player, row, reason.item_limit);
+        item::check_loose(world, player, &rolled, reason).map_err(|_| NoPay::BagLimit)?;
+        drops.extend(rolled);
+    }
     for &drop_id in &pay.drop_ids {
         let rolled = roll(world, player, drop_id, reason.item_limit);
         item::check_loose(world, player, &rolled, reason).map_err(|_| NoPay::BagLimit)?;
@@ -473,6 +483,38 @@ fn roll(
     })
 }
 
+/// The fish's `Server/FishDrop.json` lines, cut by the output limits as a rolled drop is.
+fn roll_fish_drop(
+    world: &mut World,
+    player: Entity,
+    row: &FishDropRow,
+    limit: ItemLimitType,
+) -> Vec<ItemCount> {
+    let rolled = {
+        let mut rng = world.resource_mut::<WorldRng>();
+        fish_drop_items(row, &mut |bound| rng.below(bound))
+    };
+
+    item::limit_drop(world, player, &rolled, limit)
+}
+
+/// Each line drops on its share of the row's catches, `min` to `max` of the item.
+fn fish_drop_items(row: &FishDropRow, below: &mut impl FnMut(u32) -> u32) -> Vec<ItemCount> {
+    let mut items = Vec::new();
+    for line in &row.drop_items {
+        if below(row.catches) >= line.catches {
+            continue;
+        }
+        let count = line.min + below(line.max - line.min + 1);
+        items.push(ItemCount {
+            item: line.item_id,
+            count,
+        });
+    }
+
+    items
+}
+
 fn params(items: &[ItemCount]) -> Vec<ItemParam> {
     items
         .iter()
@@ -510,7 +552,9 @@ mod tests {
     use open_shen_player_core::avatar::trial::{self, GrantMode, TrialGrant};
     use open_shen_player_core::avatar::{AddNotify, ChooseAvatar, TrialId, by_id, obtain};
     use open_shen_proto::Packet;
-    use open_shen_resources::{DropTables, FishPoolRow, FishRow, GadgetTables, RewardRow, Table};
+    use open_shen_resources::{
+        DropTables, FishDropItem, FishPoolRow, FishRow, GadgetTables, RewardRow, Table,
+    };
     use open_shen_types::{AbilityHash, AvatarId, RewardId};
     use open_shen_world_ability::{GroupTarget, attach_ability_groups};
     use open_shen_world_scene::ids::InScene;
@@ -547,8 +591,12 @@ mod tests {
         }
     }
 
-    /// Pool `POOL` with a padding drop before its own; `REWARD` lists item 100 twice.
     fn pack(fish: FishRow) -> ResourcePack {
+        pack_with(fish, Vec::new())
+    }
+
+    /// Pool `POOL` with a padding drop before its own; `REWARD` lists item 100 twice.
+    fn pack_with(fish: FishRow, fish_drops: Vec<FishDropRow>) -> ResourcePack {
         let pool = FishPoolRow {
             id: POOL,
             city_id: CITY,
@@ -564,6 +612,7 @@ mod tests {
         pack.set_gadget(GadgetTables {
             fish_pools: Table::from_rows("FishPoolExcelConfigData.json", vec![pool]).unwrap(),
             fish: Table::from_rows("FishExcelConfigData.json", vec![fish]).unwrap(),
+            fish_drops: Table::from_rows("Server/FishDrop.json", fish_drops).unwrap(),
             ..GadgetTables::default()
         });
         pack.set_drops(DropTables {
@@ -671,10 +720,60 @@ mod tests {
 
         let expected = CatchPay {
             reward: vec![line(100, 3), line(202, 50)],
+            fish_drop: None,
             drop_ids: vec![FISH_DROP, POOL_DROP],
             city: CityId(CITY),
         };
         assert_eq!(pay, Ok(expected));
+    }
+
+    /// Fish `FISH`'s `Server/FishDrop.json` row: item 300 on all 4 catches, 301 on 1 of them.
+    fn fish_drop() -> FishDropRow {
+        let item = |item_id, catches, min, max| FishDropItem {
+            list: 6,
+            item_id: ItemId(item_id),
+            catches,
+            min,
+            max,
+        };
+        FishDropRow {
+            fish_id: FISH,
+            catches: 4,
+            drop_items: vec![item(300, 4, 2, 2), item(301, 1, 1, 3)],
+        }
+    }
+
+    #[test]
+    fn a_fish_drop_row_stands_in_only_for_an_empty_drop_list() {
+        let listed = pack_with(fish(REWARD), vec![fish_drop()]);
+        let unlisted = FishRow {
+            drop_id_list: Vec::new(),
+            ..fish(REWARD)
+        };
+        let unlisted = pack_with(unlisted, vec![fish_drop()]);
+
+        let listed = catch_pay(&listed, &catch(FISH)).unwrap();
+        let unlisted = catch_pay(&unlisted, &catch(FISH)).unwrap();
+
+        assert_eq!(listed.fish_drop, None);
+        assert_eq!(unlisted.fish_drop, Some(fish_drop()));
+        assert_eq!(unlisted.drop_ids, [POOL_DROP]);
+    }
+
+    #[test]
+    fn a_fish_drop_line_drops_on_its_share_with_a_count_in_its_range() {
+        let roll = |draws: &[u32]| {
+            let mut draws = draws.iter().copied();
+            let mut below = |bound: u32| {
+                let draw = draws.next().expect("a draw for every roll");
+                assert!(draw < bound, "draw {draw} out of {bound}");
+                draw
+            };
+            fish_drop_items(&fish_drop(), &mut below)
+        };
+
+        assert_eq!(roll(&[3, 0, 0, 2]), [line(300, 2), line(301, 3)]);
+        assert_eq!(roll(&[0, 0, 1]), [line(300, 2)]);
     }
 
     #[test]

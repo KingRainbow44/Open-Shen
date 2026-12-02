@@ -449,6 +449,8 @@ pub struct ActivitySection {
     /// 7.2-client stand-in, looser than official: plots behind pages the client lacks.
     #[serde(alias = "delivery_plot_stand_in")]
     pub retired_page_stand_in: bool,
+    /// Stricter than official 3.4: bonus activities open only in `Server/BonusActivitySchedule`.
+    pub bonus_activity_windows: bool,
 }
 
 /// On: without it the 7.2 client leaves activity 5006 and other retired-page quests stalled.
@@ -456,6 +458,7 @@ impl Default for ActivitySection {
     fn default() -> Self {
         Self {
             retired_page_stand_in: true,
+            bonus_activity_windows: false,
         }
     }
 }
@@ -1034,6 +1037,14 @@ mod tests {
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert!(game.home.leave_room_at_main_house);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
+    }
+
+    #[test]
+    fn bonus_activity_windows_are_off_by_default_and_on_by_their_key() {
+        let on = load("[game.activity]\nbonus_activity_windows = true\n").unwrap();
+
+        assert!(!ActivitySection::default().bonus_activity_windows);
+        assert!(on.game.activity.bonus_activity_windows);
     }
 
     #[test]

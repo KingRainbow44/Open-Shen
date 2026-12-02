@@ -318,7 +318,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fish.rs`: 048's and 069's fishing rows, read into `GadgetTables` (`fish_pools`,
   `fish`, `fish_stocks`, `fish_baits`, every file optional): `FishPoolRow` with `FishStockLimit`,
   `FishRow` (`is_furniture`), `FishStockRow`, `FishStockType` (`code`, official 3.4's values) and
-  `FishBaitRow` with `feature_for` (official `findFishBaitFeature`).
+  `FishBaitRow` with `feature_for` (official `findFishBaitFeature`); the optional
+  `Server/FishDrop.json` loads beside them as `fish_drops` (`server/fish_drop.rs`).
 - `excel/fleur_fair.rs`: `FleurFairDungeonRow`, the sections of a fleur fair activity (dungeon,
   open day, watchers, initial energy and its limit), with official's two server columns when a pack carries them
   (`galleryWeights` per room, `abilityGroups` per energy grade); pools that do not match the
@@ -502,8 +503,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
 - `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
-  `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
-  `checkDb*Config`, rows ended at load dropped (062).
+  `OpActivityRow`, `BonusActivityRow`, and the sign-in, op activity and bonus activity schedule
+  overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load
+  dropped (062); a bonus window ending at its begin loads, one naming an unknown id only warns.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
@@ -652,7 +654,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
-  `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
+  `is_item`, `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
   lines: an item once, else `max_drop_item_map`, the most of each item one roll gives), and
   `cycles`, the ids that close a loop, walked through chest materials like official.
 - `formula/gcg_pick.rs`: Card game pick drafts shared by feature-gcg and multi: `find_rule`
@@ -674,8 +676,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, accessors (`try_activity` and `try_gcg` for a
-  pack without them), `for_tests` and setters, the dangling
-  references by field and the drop cycle count.
+  pack without them), `for_tests` and setters, the fish drop item check once its areas load, the
+  dangling references by field and the drop cycle count.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
@@ -718,6 +720,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the
   row of `Server/OpActivitySchedule.json`, whose `activityId` is an `opActivityId`.
+- `server/bonus_activity_schedule.rs`: `BonusActivityScheduleRow`, a row of the optional
+  `Server/BonusActivitySchedule.json` (`bonusActivityId`, `beginTime`, `endTime` in UTC).
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
@@ -764,6 +768,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `checkLuaWriteExhibition` writer check and the mist trial server keys
   (`ExhibitionServerTrigger`: ids by dungeon and trigger, a reaction count id's reactions; a row
   without its dungeon or reactions fails the load); read as `ActivityTables::exhibition`.
+- `server/fish_drop.rs`: `FishDropRow` and `FishDropItem`, the optional `Server/FishDrop.json`
+  (a fish's drops past its reward row, its `dropIdList` stand-in); an unknown, repeated or 3.4
+  fish, or a line outside its row's catches or with a bad count range, fails the load, and
+  `check_fish_drop_items`, run once the drop and item areas load, fails an unknown item or one a
+  pool stocking the fish can drop.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.

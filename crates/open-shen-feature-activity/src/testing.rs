@@ -1067,6 +1067,7 @@ pub(crate) fn op_tables(
         sign_in_conds: Table::from_rows("conds", conds).unwrap(),
         sign_in_days: MultiTable::from_rows("days", days),
         op_activities: Table::from_rows("activities", vec![activity(201), activity(202)]).unwrap(),
+        ..OpActivityTables::default()
     }
 }
 

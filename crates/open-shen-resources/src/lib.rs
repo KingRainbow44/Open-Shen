@@ -325,7 +325,8 @@ pub use excel::monster::{
 };
 pub use excel::npc::NpcRow;
 pub use excel::op_activity::{
-    OpActivityRow, OpActivityTables, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    BonusActivityRow, OpActivityRow, OpActivityTables, SignInCond, SignInCondRow, SignInCondType,
+    SignInDayRow,
 };
 pub use excel::personal_line::PersonalLineRow;
 pub use excel::player::{
@@ -445,6 +446,7 @@ pub use server::activity_cond_server::{ActivityCondDefaultState, ActivityCondExe
 pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::activity_item_limit::ActivityItemLimits;
 pub use server::activity_schedule::ActivityScheduleRow;
+pub use server::bonus_activity_schedule::BonusActivityScheduleRow;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;
@@ -462,6 +464,7 @@ pub use server::exhibition::{
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
     ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables, PlayerExhibitionRow,
 };
+pub use server::fish_drop::{FishDropItem, FishDropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow};
 pub use server::gcg_card_limit::GcgCardLimitRow;

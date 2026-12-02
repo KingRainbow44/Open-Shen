@@ -96,3 +96,29 @@ fn the_7_2_web_event_rows_load_and_list_their_watchers() {
     assert_eq!(watchers(1002), (5_002_001..=5_002_007).collect::<Vec<_>>());
     assert!(watchers(1003).contains(&5_003_020));
 }
+
+#[test]
+fn the_7_2_bonus_activity_rows_load_and_gate_only_on_player_level_10() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let bonuses = &data.activity().op.bonus_activities;
+    let levels: Vec<(u32, Vec<u32>)> = bonuses
+        .iter()
+        .map(|row| {
+            let params = row.cond_list.iter().map(|cond| cond.param_list[0]);
+            (row.id, params.collect())
+        })
+        .collect();
+
+    assert_eq!(
+        levels,
+        [(50_001, vec![10]), (50_002, vec![10]), (50_003, vec![10])]
+    );
+    assert!(
+        bonuses
+            .iter()
+            .flat_map(|row| &row.cond_list)
+            .all(|cond| cond.kind.known().is_some())
+    );
+}

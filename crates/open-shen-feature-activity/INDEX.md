@@ -87,6 +87,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
   gives a picture, so the accept finds none and answers -1, echoing the sender and index.
+- `src/bonus.rs`: Bonus activities open to the player (`OpenBonuses`, runtime only, official
+  `BONUS_ACTIVITY_STATE_UNFINISHED`: conds met, and with `bonus_activity_windows` an open
+  `Server/BonusActivitySchedule` window), each holding its row as a `BonusActivity` watcher until it
+  closes, and their `OpActivityStateNotify` tags.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -559,8 +563,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `SlabTokenSpend`.
 - `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
   the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
-  auto sign-in at login, the daily refresh, a level up and the refresh timer,
-  `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` and `SignInInfoReq`.
+  auto sign-in at login, the daily refresh, the refresh timer and official
+  `checkIsAnyOpActivityCanOpenAndNotify`'s events (level up, quest and parent quest finish, avatar
+  level up, new avatar), which also re-check the bonus activities,
+  `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` (and `bonus.rs`'s tags)
+  and `SignInInfoReq`.
 - `src/spice.rs`: The `SPICE` kind (official `SpiceActivity`): stages opened by the
   `OPEN_SPICE_STAGE` exec, else on the row's open day (079), and `finish_make_spice`
   (`SpiceActivityFinishMakeSpiceReq`: materials for a spice, the two make watchers); the detail.
