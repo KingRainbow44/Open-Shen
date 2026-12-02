@@ -7526,3 +7526,32 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     const value lookups are called with about 150 ids, 230 (the card param) among them, never
     229, so the client does not read the rotation slots; 079 "Mechanicus rotation slots" stays
     server data (WLD-387).
+- [12-02-2026] `docs/blocker-rule-reword`, the catalogue's client recovery lines under the
+  blocker rule (human, 12-02): a line the 7.2 client can still answer waits on its method (IDA, a
+  runtime read of the 7.2 client, the version dump); a line it cannot answer is a prerequisite.
+  A census of the export by the rule of the 11-27 (19:35:17) entry settles these as absent:
+  - `IrodoriFillPoetryReq` and `IrodoriScanEntityReq` (QST-286): the poetry theme data sits only in
+    `IrodoriPoetryData` and in one command-less class of `IrodoriScanEntityRsp`'s shape, and no
+    class has `IrodoriFillPoetryRsp`'s shape (theme and retcode).
+  - `EchoShellTakeRewardReq` (FEA-285): the dump names its reply without a `CmdId`.
+  - `BartenderStartLevelReq` (FEA-285): the one class of its reply's shape (order list, time,
+    retcode, level id) has no `CmdId`.
+  - `AsterMiscInfoNotify` (FEA-285): the credit and token are `AsterActivityDetailInfo` 6 and 7,
+    held by the detail alone, so the credit rides the next activity info.
+  - `RogueCellUpdateNotify` (FEA-283): the cell id's name is held only by three command-less
+    classes, none with the dungeon id, and no `RogueCellInfo` class exists.
+  - `GearActivityFinishPlayGearReq` (FEA-286): its class and its gear column class have no
+    `CmdId` and nothing holds them; with the start requests both gear plays are absent.
+  - `ChessManualRefreshCardsReq` (WLD-388): unreachable, as no chess run starts (12-01 entry).
+  - The winter camp gift, wish and accept requests (FEA-343): their data shapes sit only in
+    command-less classes.
+  - `ExpeditionStartReq` and its reply (PRO-182, FEA-259): their classes have no `CmdId`.
+  - Weaker, so their lines wait on an IDA confirm: `GalleryBalloonScoreNotify` (no class holds the
+    gallery id beside a map), `GalleryFallScoreNotify` (no class of `FallPlayerBrief`'s shape) and
+    `GalleryBrokenFloorFallNotify` (the two unmapped commands holding the gallery id and one
+    uint32, 21511 and 3525, carry the end time) (WLD-344, PRO-184); `FungusCultivateReq` (PRO-176:
+    no class of its reply's shape, retcode, the new record flag and one uint32).
+  - Not client data after all: `GCGMsgCardHenshin` is in the dump (GCG-81, nothing to recover); the
+    Automatic Artistry battle's phase changes, skill pick and action cap, what
+    `CALL_PLAYER_TRAIN_IN_RANGE` and `SPECIFIC_WIDGET_ATTACHED` count and the Theater's Moon and Star
+    reaction tally are server behaviour (079); the Wonderland play messages wait on those plays.
