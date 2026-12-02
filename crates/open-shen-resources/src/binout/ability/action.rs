@@ -37,6 +37,7 @@ pub enum ActionKind {
     AttackByEnergy,
     AvatarShareCdSkillStart,
     AvatarSkillStart,
+    CallPlayerSnezhnayaTrain,
     ChangeEnviroWeather,
     ChangeGadgetState,
     ChangeTag,
@@ -93,7 +94,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 57] = [
+    pub const SERVER: [Self; 58] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
@@ -101,6 +102,7 @@ impl ActionKind {
         Self::AttackByEnergy,
         Self::AvatarShareCdSkillStart,
         Self::AvatarSkillStart,
+        Self::CallPlayerSnezhnayaTrain,
         Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
         Self::ChangeTag,
@@ -169,6 +171,7 @@ impl ActionKind {
             Self::AttackByEnergy => "AttackByEnergy",
             Self::AvatarShareCdSkillStart => "AvatarShareCDSkillStart",
             Self::AvatarSkillStart => "AvatarSkillStart",
+            Self::CallPlayerSnezhnayaTrain => "CallPlayerSnezhnayaTrain",
             Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::ChangeTag => "ChangeTag",
@@ -1073,6 +1076,7 @@ impl ActionParams {
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
+            | ActionKind::CallPlayerSnezhnayaTrain
             | ActionKind::ResetClimateMeter
             | ActionKind::Other => {
                 return Self::None;
@@ -2177,6 +2181,15 @@ mod tests {
             (ActionKind::UseItem, ActionParams::UseItem(expected))
         );
         assert_eq!(cook, (ActionKind::RequestEscoffierFood, ActionParams::None));
+    }
+
+    #[test]
+    fn the_train_call_action_is_a_server_kind_with_no_fields() {
+        let object = object(r#"{ "$type": "CallPlayerSnezhnayaTrain" }"#);
+        let kind = ActionKind::from_type("CallPlayerSnezhnayaTrain");
+
+        assert_eq!(kind, ActionKind::CallPlayerSnezhnayaTrain);
+        assert_eq!(ActionParams::parse(kind, &object), ActionParams::None);
     }
 
     #[test]
