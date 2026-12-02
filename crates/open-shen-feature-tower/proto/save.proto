@@ -46,6 +46,7 @@ message MonthlySummaryBin {
   FightSummaryBin combat = 5;
   bool interacted = 6;
   uint32 full_star_floor_index = 7;
+  uint32 skip_to_floor_index = 8;
 }
 
 message FightSummaryBin {

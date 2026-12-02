@@ -285,6 +285,7 @@ pub fn skip_floor_index(tables: &TowerTables, full_star_floor_index: u32) -> u32
 pub fn skipped_floors(lineup: &[TowerFloorId], entrance: &[TowerFloorId], skip_index: u32)
     -> Vec<TowerFloorId>;
 pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option<TowerScheduleId>;
+pub fn skip_answer(records: &TowerRecords, visit: &FirstVisit) -> (TowerSkipFloorState, u32);
 ```
 
 Official `trySkipFloorAndGrantReward`, run by `TowerAllDataReq` with `is_interact` while
@@ -309,10 +310,19 @@ Official `trySkipFloorAndGrantReward`, run by `TowerAllDataReq` with `is_interac
    (`chamber_reward`) is granted or mailed under `TOWER_SKIP_FLOOR_REWARD` with the floor's
    item limit. The running period's summary counts the skipped floors' stars and its best
    floor, as official sums the floor records at period end. The answer carries
-   `skip_to_floor_index` (the next floor index), the items actually granted or mailed as
-   `skip_floor_granted_reward_item_map` and `skip_floor_state` `HAS_REWARD`; later answers carry
-   none of them. Official 3.4 loads the table and never reads it, so this step and its outputs
-   are built on the 3.4 skeleton (079 "Spiral Abyss floor skip").
+   `skip_to_floor_index` (the last floor index skipped, the row's `cur_level_index`, as 7.2
+   sends it), the items actually granted or mailed as `skip_floor_granted_reward_item_map` and
+   `skip_floor_state` `HAS_REWARD`. The index is saved on the running period's summary
+   (`skip_to_floor_index`), and every later answer of that period carries it with
+   `TAKEN_REWARD` and no items. While the tower is open, an answer of a period with no skip says
+   `CAN_NOT_SKIP`; only a closed tower answers `NONE`. Official 3.4 loads the table and never
+   reads it, so the grant is built on the 3.4 skeleton; 7.2 answers list no items in the map
+   (079 "Spiral Abyss floor skip"). An answer before the period's first visit says
+   `CAN_NOT_SKIP` even with a skip pending (7.2's answer there is open, 079). A period skipped
+   under a save from before field 8 answers `CAN_NOT_SKIP` until it ends (accepted). A clock
+   set back into a skipped period keeps its summary's index while its rollover drops the
+   skipped floors' records, so it answers `TAKEN_REWARD` over empty floors (accepted, admin
+   clock only).
 4. The last summary's `commemorativeReward`, when set, is granted or mailed under
    `TOWER_COMMEMORATIVE_REWARD` and `TOWER_MONTHLY`, and named in `commemorative_reward_id`.
 
@@ -566,7 +576,7 @@ message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 
 message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
                             uint32 best_level_index = 3; uint32 total_stars = 4;
                             FightSummaryBin combat = 5; bool interacted = 6;
-                            uint32 full_star_floor_index = 7; }
+                            uint32 full_star_floor_index = 7; uint32 skip_to_floor_index = 8; }
 message TowerProgressBin { uint32 floor_id = 1; uint32 level_index = 2; repeated TeamBin teams = 3;
                            repeated uint32 buffs = 4; reserved 5; uint32 state = 6;
                            bool reset_pending = 7; repeated AvatarStateBin mirror_avatars = 8; }
@@ -606,7 +616,8 @@ Sent: `TowerBriefDataNotify` at login (031 burst, rank 2600) and on schedule cha
 `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`, and the `TowerLevelEndNotify`
 the seam puts in `DungeonSettleNotify`. Not sent here: `TowerLevelStarCondNotify`, `TowerMiddleLevelChangeTeamNotify` (050).
 `TowerDailyRewardProgressChangeNotify` is never sent. `skip_floor_state` is `HAS_REWARD` on the
-first visit that skips floors, else `NONE` (First visit).
+first visit that skips floors, `TAKEN_REWARD` on that period's later answers, `CAN_NOT_SKIP` in a
+period with no skip and `NONE` only while the tower is closed (First visit).
 
 ## Data
 
@@ -689,6 +700,10 @@ Unit tests:
   `a_skip_grants_each_skipped_levels_first_pass_reward`,
   `a_full_star_floor_the_table_does_not_name_skips_nothing`,
   `a_summary_is_read_by_one_first_visit_only`,
+  `a_later_answer_of_a_skipped_period_sends_taken_reward_and_the_floor`,
+  `a_later_answer_of_a_period_without_a_skip_sends_can_not_skip`,
+  `the_answer_reads_the_running_periods_skip_not_the_last_ones`,
+  `a_look_before_the_periods_first_visit_sends_can_not_skip`,
   `the_first_visit_grants_the_last_periods_commemorative_reward`,
   `a_last_period_without_its_schedule_row_fails_one_first_visit`,
   `a_best_floor_short_of_full_stars_skips_nothing`,
@@ -703,8 +718,8 @@ Unit tests:
   `the_7_2_skip_rows_skip_floor_9_after_floor_11_and_floors_9_and_10_after_floor_12`,
   `the_7_2_schedules_switch_the_floor_skip_on_from_96`; resources `excel/tower.rs`
   `a_7_2_schedule_row_reads_its_floor_skip_switch`.
-- `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers, `interacted` and
-  `full_star_floor_index` included),
+- `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers, `interacted`,
+  `full_star_floor_index` and `skip_to_floor_index` included),
   `a_saved_in_level_run_loads_as_teams_chosen`, `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
@@ -1062,3 +1077,21 @@ each proves:
     `composeSettleInfoOnFinishLevel` does.
   - Agent pick: a closed tower's first visit also defers the commemorative reward to the next
     period's first visit.
+- [12-02-2026] (05:30:37) `fix/feature-tower-skip-answer`, DUN-115: the skip answer as 7.2
+  sends it (First visit above).
+  - The row pick is 7.2 behaviour: the last period's highest floor at nine stars picks the row
+    (floor 11 full: row 11; floor 12 full: row 12; floor 12 reached with floor 11 short of nine
+    stars: no skip).
+  - `skip_to_floor_index` is the row's `cur_level_index` itself (row 11: 9, row 12: 10), no
+    longer that plus one.
+  - `skip_floor_state` is `CAN_NOT_SKIP` for a period with no skip, `HAS_REWARD` on the answer
+    that grants and `TAKEN_REWARD` with the saved index on every later answer of the period;
+    `NONE` is kept for a closed tower. `MonthlySummary` gained `skip_to_floor_index` (save
+    field 8).
+  - 7.2 answers list no items in `skip_floor_granted_reward_item_map`, the granting one
+    included; the grant stays on the 3.4 skeleton until it is known whether 7.2 grants them
+    (079 "Spiral Abyss floor skip").
+- [12-02-2026] (05:54:28) `fix/feature-tower-skip-answer`, DUN-115 review fixes: the save block
+  names field 8, two tests pin the answer to the running period's summary and to an answer
+  before the first visit, and the old-save and clock-rewind edges are recorded as accepted
+  (First visit above).
