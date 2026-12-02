@@ -7036,13 +7036,15 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
 - [x] **WLD-391** A seal battle is lost when its time runs out, the first second nobody stands inside
   a kill-monster seal's ring, when the starter leaves the scene, or at once when the seal despawns;
   the ring and timer go and the seal stays closed. Setting the clock back mid-battle keeps the
-  battle the time it had left.
+  battle the time it had left. A seal leaving the scene handles `EVENT_SEAL_BATTLE_END` at once
+  (official `onBeforeLeaveScene`), so the end trigger's condition still finds it in its group.
   - unit-tested: world-play `a_seal_battle_is_lost_when_time_runs_out`,
     `a_clock_set_back_keeps_a_seal_battle_its_remaining_time`,
     `a_kill_monster_seal_is_lost_the_first_second_nobody_stands_inside`,
     `the_starter_leaving_the_scene_loses_the_battle`,
     `a_seal_battle_is_lost_at_once_when_its_gadget_despawns`,
-    `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`
+    `a_seal_leaving_the_scene_ends_its_battle_for_its_viewers_before_the_disappear`,
+    `a_seal_end_trigger_condition_still_finds_the_leaving_seal_in_its_group`
   - [x] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
     `tp 1564 254 -1641 3`) and walk out of the 18 m ring; the battle is lost within a second, the
     ring and timer go and the seal stays closed.
@@ -7050,6 +7052,12 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     of group 133001106, `tp 1564 254 -1641 3`), stay in the ring without killing and type
     `time reset` after ten seconds; the timer keeps counting down from where it was, not from a
     day more, and the battle is lost when it reaches zero.
+  - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
+    `tp 1564 254 -1641 3`) and take the seal out of the scene mid-battle outside a Lua call; the
+    end notify arrives before the seal disappears, and its `SEAL_BATTLE_END_103` trigger still
+    runs: the wave group 133001275 refreshes and the worktop option returns two seconds later.
+    - blocked: prerequisite (no 7.2 group or console command removes a seal mid-battle outside
+      Lua)
 - [x] **WLD-392** A team wipe of a starter alone in the scene loses the seal battle (official
   `TeamDeadEvent`).
   - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
