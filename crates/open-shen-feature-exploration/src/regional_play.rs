@@ -407,7 +407,7 @@ mod tests {
     use super::*;
     use crate::testing::{
         CRYSTAL_DRAIN_ITEM, Harness, LIGHT_STONE_ENERGY_ITEM, LIGHT_STONE_SCENE, MICHIAE_OFFERING,
-        MICHIAE_SCENE, NEWER_VAR_ITEM, NO_AMOUNT_ITEM,
+        MICHIAE_SCENE, MOON_FATIGUE_ITEM, NO_AMOUNT_ITEM, UNKNOWN_VAR_ITEM,
     };
 
     const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
@@ -686,18 +686,38 @@ mod tests {
     }
 
     #[test]
-    fn an_item_naming_a_newer_var_or_no_amount_changes_nothing() {
+    fn an_item_naming_an_unknown_var_or_no_amount_changes_nothing() {
         let mut harness = Harness::new();
         enter(&mut harness, LIGHT_STONE_SCENE);
         harness
             .world
             .insert_resource(LightStoneLimit(|_, _| Some(5.0)));
 
-        harness.give(NEWER_VAR_ITEM, 1);
+        harness.give(UNKNOWN_VAR_ITEM, 1);
         harness.give(NO_AMOUNT_ITEM, 1);
 
         assert_eq!(var_value(&harness.world, harness.player, ENERGY), 0.0);
         assert_eq!(harness.count(NO_AMOUNT_ITEM), 0);
+    }
+
+    #[test]
+    fn a_newer_var_item_adds_only_while_its_play_is_held() {
+        let mut harness = Harness::new();
+
+        harness.give(MOON_FATIGUE_ITEM, 1);
+        let unheld = var_value(&harness.world, harness.player, MOON_FATIGUE);
+        let plays = RegionalPlays {
+            plays: [("MoonFatigue".to_owned(), 0)].into(),
+            ..RegionalPlays::default()
+        };
+        harness.world.entity_mut(harness.player).insert(plays);
+        harness.give(MOON_FATIGUE_ITEM, 1);
+
+        assert_eq!(unheld, 0.0);
+        assert_eq!(
+            var_value(&harness.world, harness.player, MOON_FATIGUE),
+            60.0
+        );
     }
 
     #[test]

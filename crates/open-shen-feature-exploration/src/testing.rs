@@ -1197,9 +1197,11 @@ pub(crate) const MICHIAE_OFFERING: u32 = 4;
 pub(crate) const LIGHT_STONE_ENERGY_ITEM: ItemId = ItemId(101_713);
 /// A made-up item taking 50 off Michiae's crystal on gain.
 pub(crate) const CRYSTAL_DRAIN_ITEM: ItemId = ItemId(900_501);
-/// Made-up items whose regional play var op names a 7.2 var, or lacks its amount.
-pub(crate) const NEWER_VAR_ITEM: ItemId = ItemId(900_502);
+/// Made-up items whose regional play var op names an unknown var, or lacks its amount.
+pub(crate) const UNKNOWN_VAR_ITEM: ItemId = ItemId(900_502);
 pub(crate) const NO_AMOUNT_ITEM: ItemId = ItemId(900_503);
+/// A made-up item adding 60 to 7.2's `MoonFatigueValue` on gain.
+pub(crate) const MOON_FATIGUE_ITEM: ItemId = ItemId(900_504);
 
 fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayConfig {
     RegionalPlayConfig {
@@ -1644,7 +1646,8 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         widget,
         var_item(LIGHT_STONE_ENERGY_ITEM, &["LightStoneEnergy", "1", ""]),
         var_item(CRYSTAL_DRAIN_ITEM, &["MichiaeMatsuriCrystalEnergy", "-50"]),
-        var_item(NEWER_VAR_ITEM, &["MoonFatigueValue", "60"]),
+        var_item(UNKNOWN_VAR_ITEM, &["Unknown", "60"]),
+        var_item(MOON_FATIGUE_ITEM, &["MoonFatigueValue", "60"]),
         var_item(NO_AMOUNT_ITEM, &["LightStoneEnergy"]),
     ];
     let history = ConstValueRow {
