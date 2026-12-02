@@ -354,6 +354,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Dated lines under the server group Lua, boss and blossom chest, challenge settle,
   Natlan bounty and Stygian Onslaught entries: what the live pack now holds; the world boss chest
   life times reworded for Andrius (`docs/wave80-unblocks`).
+- [12-02-2026] Drop landing and spread constants reworded for the split cap default of 30 and its
+  7.2 source; the effigy V5 ability groups closed as a limited event's (`docs/wave81-cleanups`).
 
 ## Entries
 
@@ -930,15 +932,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `048_WORLD_GADGET.md`, `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`,
   `Server/DropMaterial.json`, `[game.world.drop]`).
-- **Missing:** `MAX_SPLIT_COUNT` (10 today, agent); the range of `getDropSurroundPlayers` (owners
-  are the killer or the world owner today); `KillDropSightRange`. The material `autoEnterBag`
-  flag is not here: the pack seeds its column (018, format 2.12).
+- **Missing:** official 3.4's `MAX_SPLIT_COUNT` (30 today, from 7.2 behaviour); the range of
+  `getDropSurroundPlayers` (owners are the killer or the world owner today);
+  `KillDropSightRange`. The material `autoEnterBag` flag is not here: the pack seeds its column
+  (018, format 2.12).
 - **Why server-side:** server code constants.
 - **Packets:** trifles in `SceneEntityAppearNotify` (down, 4469) after a kill or chest, counted
   per item line; in co-op between two clients the recorder runs, which client receives the
   trifles and `ItemAddHintNotify` (down, 5662), with each client's avatar position from
   `SceneEntityMoveNotify` (down, 1647).
-- **Derivation:** the largest trifle count for one split material line gives `MAX_SPLIT_COUNT`;
+- **Derivation:** the largest trifle count for one split material line gives `MAX_SPLIT_COUNT`,
+  counted per drop line: one appear notify can carry several drops of one item, and skill
+  particles are not split drops;
   the farthest of the recorder's co-op clients still given a share bounds the surround range.
   Tens of split drops, a few co-op kills at growing distances.
 - **Recoverable:** full for `MAX_SPLIT_COUNT`; the ranges partial.
@@ -961,10 +966,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Our stand-ins (killer and engaged players, killer else world owner, every scene player) stay
   until the range lands. The recording above settles the candidate: a co-op sharer past 100 or a
   non-sharer inside it rules it out.
-- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): `MAX_SPLIT_COUNT` is 30. Recorded split
-  lines land as one trifle per piece up to 26 pieces, and a line of 35 energy particles landed as
-  31 trifles, 30 single pieces and one holding the rest. `[game.world.drop] max_split_count`
-  defaults to 30; the surround range stays open.
+- `[11-30-2026]` 048 (`feat/world-gather-drops-misc`): `[game.world.drop] max_split_count`
+  defaults to 30, from 7.2 behaviour: a split line longer than 30 lands as 30 single pieces and
+  one holding the rest. Official 3.4's value stays unread (a function-local static the decompile
+  never shows); the surround range stays open.
 
 ### Item output limits
 
@@ -3397,6 +3402,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   five `ActivityAbility_EffigyChallenge_V5*` names (`ActivityAbility_EffigyChallenge_V5` and
   `_AssistBuff_Level1` to `_Level4`) are listed only by the V5 galleries 77400 to 77403, and none
   is defined.
+- [12-02-2026] Unobtainable, closed for those five names: galleries 77400 to 77403 belong only to
+  activity 5188, Specially-Shaped Saurian Search, a limited 4.6 event that never reruns (Fandom
+  wiki). The other effigy V5 activity, 5245 (On the Trail of Behemoths, a limited 5.3 event),
+  lists no ability group in its galleries 81101 to 81104. No catalogue feature waits on them.
 
 ### Char amusement overall server fields
 

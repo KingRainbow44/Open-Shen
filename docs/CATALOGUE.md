@@ -4795,7 +4795,7 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
     around it, only adventure and character exp and the `autoEnterBag` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
-    `max_split_count`, plus one piece holding the rest.
+    `max_split_count` (30 by default), plus one piece holding the rest.
   - [x] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - [x] **WLD-253** Walking over a trifle picks it into the bag with no distance check; drops left
   lying vanish after 600 s.
@@ -4815,8 +4815,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - `autoEnterBag` is read from the pack's material column (format 2.12, seeded by the pack tool
     from the official 3.4 values and the 8 later materials the official 4.0 values mark, human
     answer 2026-11-26; false on other later materials), `Server/DropMaterial.json` only on a pack
-    without it; `max_split_count` defaults to the recorded official 30 (079 "Drop landing and
-    spread constants")
+    without it; `max_split_count` defaults to 30, from 7.2 behaviour, as official 3.4's value is
+    not in its decompile (079 "Drop landing and spread constants")
   - [ ] **In-game:** on a pack of format 2.12 or later, open the level 21 common Mondstadt chest at
     scene 3 group 133007023 config 344; its 3 Anemo Sigils (305, `autoEnterBag` true in the
     material excel) go straight to the bag with a drop hint and leave no trifle.
@@ -13328,9 +13328,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `BartenderGetFormulaReq` as a command, 009 12-01)
     - blocked: prerequisite (the 7.2 `BartenderCompleteOrderReq`, 1054, carries the order's quest
       and parent quest but no materials; its 7.2 handling is unknown, 009 12-01 batch A)
-  - [ ] **In-game:** on a pack carrying the formula unlock columns, with the bartender activity
-    5062 scheduled, log in; `bartender_info` lists formulas 1005, 1016 and 1022 unlocked. Accept
-    quest 7050301; the next `ActivityInfoNotify` adds formula 1006.
+  - [ ] **In-game:** with the bartender activity 5062 scheduled (the pack carries official 3.4's
+    formula unlock columns for every formula but 1023 and 1024), log in; `bartender_info` lists
+    formulas 1005, 1016 and 1022 unlocked. Accept quest 7050301; the next `ActivityInfoNotify`
+    adds formula 1006.
   - [ ] **In-game:** with buoyant combat 5030 scheduled, start the first day's gallery at level
     1 and kill its monsters until it ends; `BuoyantCombatSettleNotify` carries the final score
     with `is_new_record`, and the next `buoyant_combat_info` shows that day's best. A lower

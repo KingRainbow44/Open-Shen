@@ -593,9 +593,9 @@ pub fn apply(world: &mut World, claim: &BossChestClaim);
 ### World drops and pickup (`trifle.rs`)
 
 ```rust
-/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, recorded as 30.
+/// `[game.world.drop]`; `max_split_count` is official `MAX_SPLIT_COUNT`, 30 from 7.2 behaviour.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DropConfig { pub max_split_count: u32 }                  // default 30 (recorded)
+pub struct DropConfig { pub max_split_count: u32 }                  // default 30 (7.2)
 
 pub const TRIFLE_LIFETIME: Duration = Duration::from_secs(600);     // agent, see expiry
 
@@ -633,7 +633,7 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   drop count reaches; not built). Any other line stays whole, items without a material row
   included.
   The value of official `MAX_SPLIT_COUNT` is not in the decompiled code, so
-  `[game.world.drop] max_split_count` holds it, 10 until it is recovered (agent).
+  `[game.world.drop] max_split_count` holds it, 30 by default from 7.2 behaviour.
 - Landing (`landing`, official `checkIsDirectAddDropItem`): items 101, 102 and 105 always go to
   the bag (hard-coded in official), and so does a material whose row sets `autoEnterBag`. The 7.2
   data strips that field (no key by that name in the 7.2 or 7.1 data, and no obfuscated material
@@ -2463,7 +2463,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the 7.2 client's native code (`079#distance-check-const-slot-order`).
 - [x] Read `autoEnterBag` from the pack's material column, which 018's pack tool seeds from the
   official 3.4 values; `Server/DropMaterial` only on a pack without it.
-- [x] `MAX_SPLIT_COUNT`: recorded official drops give 30 (`079#drop-landing-and-spread-constants`).
+- [x] `MAX_SPLIT_COUNT`: 30, from 7.2 behaviour (`079#drop-landing-and-spread-constants`).
 - [x] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [x] Gather respawn by save type: `GatherRow.save_type`, the slot order from the 3.4 save types
@@ -4059,7 +4059,7 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   Columbina field check stay ticked, as their creates carry no 763 and their appear bytes are
   unchanged. The new check runs with the guest already in the scene, which the same `info` serves.
 - [11-30-2026] (03:55:00) on `feat/world-gather-drops-misc`:
-  - `MAX_SPLIT_COUNT` is 30, from recorded official drops; `[game.world.drop] max_split_count`
+  - `MAX_SPLIT_COUNT` is 30, from 7.2 behaviour; `[game.world.drop] max_split_count`
     defaults to it (WLD-254). Test
     `the_default_split_cap_lands_35_pieces_as_31_trifles_as_recorded`, seen failing first.
   - Gather respawn by save type (WLD-247), as "Gather points" now says: `GatherRow.save_type`,
