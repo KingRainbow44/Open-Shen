@@ -68,6 +68,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (`FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE`, called by the seam after its feed). Both
   level checks read official `isWatcherFinished` over the record, a live finished level counting
   while its own progress event is queued.
+- `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
+  `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
+  `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
 - `src/aster.rs`: The `ASTER` kind (official `AsterActivity` without its ability groups):
   `OPEN_ASTER_PHASE` and `CLOSE_ASTER_CONTENT` with their login catch-up, `AsterDetailBin`, the
   little stages and their timer, the phase watchers, credit and token (`check_currency`,
@@ -75,9 +78,6 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
   `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
-- `src/assist.rs`: `FriendBrief` and `ShownAvatar` (a friend's showcase as an assist reads it),
-  `FetchFriendBriefs`, the intent the game answers from multi's briefs (friends only), and
-  `on_friend_briefs`, which finishes the waiting slab assist save or expedition start.
 - `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity`): the material, story,
   level and develop module unlock execs in `BartenderDetailBin`, the story tasks a parent quest
   finishes, the default and quest formula unlocks,
@@ -551,6 +551,13 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and official GM `SETSCORELIMIT`, on an opening record), `take_score_reward` and
   `take_all_score_rewards` (paid under the activity type's reward item limit type, official
   `getRewardItemLimitType`).
+- `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
+  the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
+  auto sign-in at login, the daily refresh, the refresh timer and official
+  `checkIsAnyOpActivityCanOpenAndNotify`'s events (level up, quest and parent quest finish, avatar
+  level up, new avatar), which also re-check the bonus activities,
+  `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` (and `bonus.rs`'s tags)
+  and `SignInInfoReq`.
 - `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
   bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
   requests), the assist save over the friends' briefs (four friends at most, a cap official
@@ -566,13 +573,6 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `useOnGain` materials and tokens from item 122, which `check_tokens` refuses up front for
   player-core's `check_grant`; `check_spend` and `spend_tokens` back player-core's
   `SlabTokenSpend`.
-- `src/sign_in.rs`: Sign-in schedules from the pack and `SignIns` (official `SignInRecord`s,
-  the `feature-activity/sign-ins` save part): a record per open schedule, the once-a-reset-day
-  auto sign-in at login, the daily refresh, the refresh timer and official
-  `checkIsAnyOpActivityCanOpenAndNotify`'s events (level up, quest and parent quest finish, avatar
-  level up, new avatar), which also re-check the bonus activities,
-  `GetSignInRewardReq` claims, `OpActivityStateNotify` with `has_reward` (and `bonus.rs`'s tags)
-  and `SignInInfoReq`.
 - `src/spice.rs`: The `SPICE` kind (official `SpiceActivity`): stages opened by the
   `OPEN_SPICE_STAGE` exec, else on the row's open day (079), and `finish_make_spice`
   (`SpiceActivityFinishMakeSpiceReq`: materials for a spice, the two make watchers); the detail.

@@ -68,11 +68,11 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
+- `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
+  `Current` on the session pad, inbound too from the first frame that opens under it.
 - `src/session/cmd_frequency.rs`: `CmdWindows` and `Verdict`, official's per-command limits: a
   window per named command, discard inside it, log, discard or disconnect when the next frame
   judges it.
-- `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
-  `Current` on the session pad, inbound too from the first frame that opens under it.
 - `src/session/detect.rs`: `detect_version`: the first frame under each candidate version, the
   signed ticket verified for this region (its client version text kept), the cmd id fallback.
 - `src/session/frame.rs`: The client frame codec (`0x4567`, cmd id, head and body lengths,

@@ -14,10 +14,10 @@ deduction pages, the quest notifies and the quest save part.
 - `examples/quest_accept_from_text.rs`: Prints the pack's accept cycles and shape summary and the
   text rules' calibration, and writes the `Inferred` overlay rows `accept_text::infer` trusts,
   from a pack and a text facts JSON.
-- `examples/quest_accept_text_facts.json`: The text facts of the 7.2 pack (client successor links,
-  wiki requirements and previous parts, as main ids and ranks) and the calibration mains.
 - `examples/quest_accept_shape.rs`: Writes `docs/wiki/missing-resources/quest-accept-shape.md`,
   the shape findings by main quest type.
+- `examples/quest_accept_text_facts.json`: The text facts of the 7.2 pack (client successor links,
+  wiki requirements and previous parts, as main ids and ranks) and the calibration mains.
 - `examples/quest_chain_check.rs`: Walks every main with `chain::ChainCheck` and writes
   `docs/wiki/missing-resources/quest-chain-check.md` (stalls by reason, the 3.4 stalls, touchpoint
   totals, global vars group Lua writes, broken execs) and the per-step JSON to the path it is given.
