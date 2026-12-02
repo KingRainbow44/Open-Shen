@@ -6575,3 +6575,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   item counts as gained. Two picks, one with the value near its limit, settle the cap too.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 045, `feat/proto-v72-batch-r95` (ACC-306).
+
+### Photo positions of later photo activities
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Login banner and the rerun kinds" (feature-activity
+  `photo.rs`).
+- **Missing:** how the photo positions of the photo activities newer than 3.4 (5201, 5205, 5279,
+  5285, 5350) open, and whether those activities close their content and unload their bundles at
+  settle as official 3.4's `PhotoActivity` does. Official 3.4 opens a position only through a
+  cond's `NEW_ACTIVITY_ACTION_OPEN_PHOTO_POS_ID` meet exec. Today an activity none of whose conds
+  carries that exec runs as the base: no positions, no `PhotoActivityDetailInfo`, nothing at
+  settle.
+- **Why server-side:** the cond execs and the activity's server code; the 7.2 client's
+  `ActivityPhotographPosExcelConfigData` gives each position's bundle, `openDay` and watcher only.
+- **Packets:** on each day of a recorded 5350 schedule (or another of the five):
+  - `ActivityInfoNotify` (down, 3191) and `GetActivityInfoRsp` (down, 26746) for the activity:
+    `ActivityInfo.photo_info` (7.2 field 40), `PhotoActivityDetailInfo.photo_pos_data_list`
+    (field 9) entries' `pos_id` (13), `is_open` (4) and `open_time` (11), and
+    `is_content_closed` (10).
+  - `ActivityCondStateChangeNotify` (down, 26073): the conds met just before a position's
+    `is_open` turns true.
+  - `GroupLinkChangeNotify` (down, 22695) and `GroupLinkDeleteNotify` (down, 24562) around the
+    schedule's end: whether the positions' bundles unload at settle.
+- **Derivation:** no `photo_info` at all means the activity sends no photo detail. Otherwise the
+  first notify with a position's `is_open` true, against the cond meets before it and its row's
+  `openDay`, gives its opening (a cond exec, the open day, or open from the start). One login per
+  day of a schedule.
+- **Recoverable:** full for a schedule live while recording; the others only by their shape.
+- **Recorded:** `[12-02-2026]` plan 062, `feat/feature-activity-banner-and-reruns` (FEA-397).

@@ -404,9 +404,14 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 #[derive(Component, Debug)]
 pub(crate) struct LoggingIn;
 
+/// On a player whose login hook ran before the world's first calendar, until its burst.
+#[derive(Component, Debug)]
+pub(crate) struct BannersAtBurst;
+
 /// A world's calendar lands after its first login; `refresh_all` runs the hooks then.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
     if world.resource::<ActivityCalendar>().revision().is_none() {
+        world.entity_mut(player).insert(BannersAtBurst);
         return;
     }
 
@@ -452,6 +457,19 @@ fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
             ability_group::attach(world, player, activity);
         }
         (kind.on_login)(world, player, activity);
+        cond_exec::resend_banner(world, player, activity);
+    }
+}
+
+/// From the burst: resends what the login hook's dropped sends or `BannersAtBurst` held back.
+pub(crate) fn notify_login_banners(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<BannersAtBurst>();
+    if world.resource::<ActivityCalendar>().revision().is_none() {
+        return;
+    }
+
+    for (activity, _) in opening_kinds(world, player, &[]) {
+        cond_exec::resend_banner(world, player, activity);
     }
 }
 

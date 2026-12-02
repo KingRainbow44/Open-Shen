@@ -2828,6 +2828,7 @@ fn music_info() -> MusicInfoRow {
     MusicInfoRow {
         music_id: 1,
         level_id: vec![1, 2, 3, 0],
+        ..MusicInfoRow::default()
     }
 }
 
@@ -4144,7 +4145,8 @@ impl Harness {
         Self::restored_in(envelope, test_pack())
     }
 
-    fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
+    /// `restored`, on `pack`.
+    pub(crate) fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(CATCHER);
@@ -4175,6 +4177,7 @@ impl Harness {
             30,
         );
         harness.login();
+        harness.burst();
         harness.sent();
         harness
     }
@@ -4214,6 +4217,7 @@ impl Harness {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);
         crate::ley_line::notify_page_lists(&mut self.world, self.player);
+        crate::lifecycle::notify_login_banners(&mut self.world, self.player);
         self.settle();
 
         self.sent()
@@ -4409,6 +4413,13 @@ impl Harness {
             .get(ActivityId(activity))
             .cloned()
             .expect("a record of the activity")
+    }
+
+    /// The record as a save from before its kind kept a detail holds it.
+    pub(crate) fn clear_detail(&mut self, activity: u32) {
+        let mut activities = self.world.get_mut::<Activities>(self.player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(activity)).unwrap();
+        record.detail.clear();
     }
 
     pub(crate) fn records(&self) -> Activities {

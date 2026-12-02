@@ -160,12 +160,16 @@ activity records, open and per-activity conds, activity watchers and score rewar
   search opens and closes, the mp play opens and closes (`ToggleMpPlay`), the notify mail once
   per schedule with the schedule's end, group suite refreshes, scene point hiding, world scene
   locks, bundle unregisters, givings, cond default edits, scene tag lists, the banner, transfer
-  point interaction, mist trial level opens, and a kind's own execs through its `on_exec`); the
+  point interaction, mist trial level opens, the sumo stage opens, the photo position opens and
+  closes, the music unlocks, and a kind's own execs through its `on_exec`); the
   login replays only the met conds' dynamic groups. Other types are logged once and not run.
-  `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped.
 - `src/crucible.rs`: The `CRUCIBLE` kind (official `CrucibleActivity`): `CrucibleSettle` and
   `battle_settled` (the best won battle by world level, then cost time, with its players' names
   and head images in `CrucibleDetailBin`), the detail with the Crucible play's target.
+  `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped;
+  `resend_banner` (official `checkAndTryNotifyBanner`) the banner of a met or expired cond, held
+  back while the player is `BannersAtBurst`; `any_meet` whether a cond of the activity meets with
+  an exec of a kind.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
   schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
   execs or else the row's `openDay` (079) at start, login and daily refresh, the login's recall of
@@ -442,7 +446,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
   after its finished info is held for the burst, and one cut short by a removal, or settled by
   a begin moved past now, reopens afresh;
-  each opening record's kind gets its login and daily refresh hook after the refresh, its
+  each opening record's kind gets its login and daily refresh hook after the refresh, then its
+  banner resent (`notify_login_banners` from the burst, as the login hook's sends are dropped, and
+  a login hook before the first calendar marks the player `BannersAtBurst` until then), its
   ability groups attached ahead of the login hook (`ability_group.rs`, also on open; detached on
   settle and on an open record's drop); a login
   before the world's first calendar runs its login hooks when that calendar lands; both replay
@@ -476,6 +482,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   intent, and `ToggleScenePlay` and `ScenePlayChange`, the three scene mp play execs' intent, which
   the seam runs on 071's play records, answering an open that went through with `ScenePlayOpened`;
   `ScenePlayReads` and `MpPlayReads` (an mp play's target), the seam's reads of those records.
+- `src/music_game.rs`: The `MUSIC_GAME` kind (official `MusicGameActivity` without its plays and
+  UGC): `unlock_music` for the `UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY` exec (each level of the
+  song unlocked), a finished watcher stepping its song's easier one, the
+  `FINISH_MUSIC_GAME_ALL_LEVEL` cond once every listed song's first watcher finished (never with
+  none listed), a record opened before the kind unlocking its met conds' songs at login, and the
+  detail's records.
 - `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
   schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer
@@ -484,6 +496,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `over_double_limit` (official `checkDropBonus`'s 698) and `use_op_bonus` (the extra rolls
   counted, `OpActivityUpdateNotify`); `GetOpActivityInfoReq` answers the data notify's list;
   the bonus activity requests answer not open.
+- `src/photo.rs`: The `PHOTO` kind (official `PhotoActivity` without its view and finish
+  requests): positions laid out at start (those whose watchers the row lists), opened and their
+  held bundles unloaded by `change_positions` (`PhotoChange`), the `FINISH_PHOTO_POS_ID` cond,
+  the content close at settle and the detail with each position's open time and center; a record
+  opened before the kind laid out at login with its met opens; an activity none of whose conds
+  opens a position (5350) runs as the base.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/play_level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
@@ -598,6 +616,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `sprint_boat_marked` keeps a race's gather count, scores a won race, raises its
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
   race with the content closed flag and close time. Signals and stages are not built.
+- `src/sumo.rs`: The `SUMO` kind (official `SumoActivity` without its teams, dungeons and
+  galleries): the schedule's stages laid out closed at start, `open_stage` for the
+  `OPEN_SUMO_STAGE` exec, a record opened before the kind laid out at login with its met opens,
+  and the detail with each stage's open time.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons (an attack
   training dungeon of three rounds and a defend one), the
@@ -612,6 +634,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.
+- `src/transfer_point.rs`: Official `disable_transfer_point_interaction_set_`: `change` (the
+  `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` execs and their notify) and `disabled_in` (the
+  pairs the cond notify and `GetActivityInfoRsp` list).
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`): at start each
   region's spot groups drawn with their tier's tokens, one bonus solution per bonus spot and the
   fragment shares; the active region's groups registered at its revise level, tokens (item 114
@@ -627,9 +652,6 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the game seam): a listed chest of the earliest open region not yet done is recorded, and its
   last one finishes the region, moves `TREASURE_SEELIE_DONE_REGION` and rechecks the conds.
   Coins, orbs and the detail are not built.
-- `src/transfer_point.rs`: Official `disable_transfer_point_interaction_set_`: `change` (the
-  `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` execs and their notify) and `disabled_in` (the
-  pairs the cond notify and `GetActivityInfoRsp` list).
 - `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
   lists each index of the schedule row with its reward and passed and received flags;
   `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`

@@ -332,6 +332,7 @@ pub use excel::op_activity::{
     SignInDayRow,
 };
 pub use excel::personal_line::PersonalLineRow;
+pub use excel::photo::{PhotoPosRow, PhotoTables};
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
@@ -404,6 +405,7 @@ pub use excel::snezhnaya_train::{
     SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
 };
 pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
+pub use excel::sumo::{SumoStageRow, SumoTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,

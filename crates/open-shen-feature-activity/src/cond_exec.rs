@@ -38,8 +38,11 @@ use crate::index::ActivityIndex;
 use crate::info::send_info;
 use crate::irodori;
 use crate::kind::kind_of;
+use crate::lifecycle::BannersAtBurst;
 use crate::mist_trial;
 use crate::mp_play::{self, MpPlayChange, ScenePlayChange, ToggleMpPlay};
+use crate::music_game;
+use crate::photo::{self, PhotoChange};
 use crate::record::{Activities, BannerState, CondActive, CondState};
 use crate::region_search;
 use crate::rogue_diary;
@@ -48,6 +51,7 @@ use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::send_to;
 use crate::spice;
+use crate::sumo;
 use crate::transfer_point::{self, Interaction};
 use crate::vintage;
 use crate::vintage_booth;
@@ -106,6 +110,12 @@ pub(crate) enum CondAction {
     OpenRogueDiaryStage(u32),
     /// `ActivityMistTrialLevelDataExcelConfigData` ids.
     OpenMistTrialLevels(Vec<u32>),
+    /// An `ActivitySumoStageExcelConfigData` id.
+    OpenSumoStage(u32),
+    /// `ActivityPhotographPosExcelConfigData` ids.
+    PhotoPositions(Vec<u32>, PhotoChange),
+    /// A `MusicInfoConfigData` id.
+    UnlockMusic(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     Aster(AsterExec),
@@ -278,6 +288,10 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
         Action::OpenMistTrialDungeonChallenge => CondAction::OpenMistTrialLevels(readable(params)?),
+        Action::OpenSumoStage => CondAction::OpenSumoStage(nth(params, 0)?),
+        Action::OpenPhotoPosId => CondAction::PhotoPositions(listed(params)?, PhotoChange::Open),
+        Action::ClosePhotoPosId => CondAction::PhotoPositions(listed(params)?, PhotoChange::Close),
+        Action::UnlockMusicByMusicGameActivity => CondAction::UnlockMusic(nth(params, 0)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -586,6 +600,21 @@ pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
+/// Whether a meet exec of any of the activity's conds is one `keep` picks.
+pub(crate) fn any_meet(world: &World, activity: ActivityId, keep: fn(&CondAction) -> bool) -> bool {
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let index = world.resource::<ActivityIndex>();
+    let rows = index
+        .activity_conds(activity)
+        .iter()
+        .filter_map(|cond| conds.get(cond.0));
+    let mut actions = rows
+        .flat_map(|row| &row.meet_exec)
+        .filter_map(|exec| parse(exec).ok());
+
+    actions.any(|action| keep(&action))
+}
+
 fn run_planned(
     world: &mut World,
     player: Entity,
@@ -661,6 +690,11 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             irodori::open_master_levels(world, player, activity, &levels)
         }
         CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
+        CondAction::OpenSumoStage(stage) => sumo::open_stage(world, player, activity, stage),
+        CondAction::PhotoPositions(positions, change) => {
+            photo::change_positions(world, player, activity, &positions, change)
+        }
+        CondAction::UnlockMusic(music) => music_game::unlock_music(world, player, activity, music),
         CondAction::OpenCoinCollectLevel(level) => {
             coin_collect::open_level(world, player, activity, level)
         }
@@ -762,7 +796,7 @@ fn set_world_scene(world: &mut World, player: Entity, scene: SceneId, lock: Poin
 }
 
 /// Official checks `isGroupBundleRegistered` before each unregister.
-fn unregister_bundles(
+pub(crate) fn unregister_bundles(
     world: &mut World,
     uid: Uid,
     player: Entity,
@@ -783,7 +817,7 @@ fn unregister_bundles(
     }
 }
 
-fn unregister_activity_bundles(
+pub(crate) fn unregister_activity_bundles(
     world: &mut World,
     uid: Uid,
     player: Entity,
@@ -877,6 +911,10 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = record.filter(|record| record.banner != BannerState::Cleared) else {
         return;
     };
+    // The burst resends it, after the player data.
+    if world.get::<BannersAtBurst>(player).is_some() {
+        return;
+    }
 
     let notify = ActivityBannerNotify {
         activity_id: activity.0,
@@ -884,6 +922,32 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
         ..ActivityBannerNotify::default()
     };
     send_to(world, player, notify);
+}
+
+/// Official `checkAndTryNotifyBanner`: resent for a met or expired cond whose list carries it.
+pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return;
+    };
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let banner = TypeName::Known(NewActivityActionType::ActivityBannerNotify);
+    let sends_banner =
+        |execs: &[ActivityCondExec]| execs.iter().any(|exec| exec.exec_type == banner);
+    let due = record.conds.iter().any(|(cond, state)| {
+        let row = conds.get(cond.0);
+        row.is_some_and(|row| match state {
+            CondState::Met => sends_banner(&row.meet_exec),
+            CondState::Expired => sends_banner(&row.expire_exec),
+            CondState::Unmet => false,
+        })
+    });
+
+    if due {
+        notify_banner(world, player, activity);
+    }
 }
 
 /// Official `commonCloseContent`: once per schedule, the kind's hook, then the info.
@@ -1014,7 +1078,9 @@ mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_proto::game::{ActivityCondStateChangeNotify, ActivityInfoNotify};
-    use open_shen_resources::{NewActivityActionType as Action, NewActivityCondType, TypeName};
+    use open_shen_resources::{
+        NewActivityActionType as Action, NewActivityCondType, ResourcePack, TypeName,
+    };
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -1238,6 +1304,22 @@ mod tests {
                 CondAction::OpenSpiceStages(vec![2, 3]),
             ),
             (
+                exec(Action::OpenSumoStage, &["4"]),
+                CondAction::OpenSumoStage(4),
+            ),
+            (
+                exec(Action::OpenPhotoPosId, &["15", "16"]),
+                CondAction::PhotoPositions(vec![15, 16], PhotoChange::Open),
+            ),
+            (
+                exec(Action::ClosePhotoPosId, &["15"]),
+                CondAction::PhotoPositions(vec![15], PhotoChange::Close),
+            ),
+            (
+                exec(Action::UnlockMusicByMusicGameActivity, &["3"]),
+                CondAction::UnlockMusic(3),
+            ),
+            (
                 exec(Action::OpenRegionSearch, &["1001"]),
                 CondAction::OpenRegionSearch(1001),
             ),
@@ -1431,7 +1513,7 @@ mod tests {
     fn an_exec_the_base_cannot_run_or_read_is_refused() {
         let refusals = [
             (
-                unknown("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE", &["1"]),
+                unknown("NEW_ACTIVITY_ACTION_OPEN_DRAGON_SPINE_PHASE", &["1"]),
                 ExecError::Unsupported,
             ),
             (exec(Action::ActivateSale, &[]), ExecError::BadParams),
@@ -1442,6 +1524,12 @@ mod tests {
                 ExecError::BadParams,
             ),
             (exec(Action::OpenGearStage, &[]), ExecError::BadParams),
+            (exec(Action::OpenSumoStage, &["one"]), ExecError::BadParams),
+            (
+                exec(Action::OpenPhotoPosId, &["15", "x"]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::ClosePhotoPosId, &[]), ExecError::BadParams),
             (
                 exec(Action::VintageOpenMarketShop, &[]),
                 ExecError::BadParams,
@@ -1978,5 +2066,115 @@ mod tests {
         };
         assert_eq!(first, [expected]);
         assert!(harness.sent_of::<ActivityBannerNotify>().is_empty());
+    }
+
+    /// Meets on day one and sends the banner.
+    const BANNER_MEET: u32 = 5_073_021;
+    /// Meets on day one; its expire list sends the banner.
+    const BANNER_EXPIRE: u32 = 5_073_022;
+
+    fn banner_pack() -> ResourcePack {
+        let day_one = |cond_id, meet_exec, expire_exec| ActivityCondRow {
+            cond_id,
+            items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+            meet_exec,
+            expire_exec,
+            ..ActivityCondRow::default()
+        };
+        let banner = || vec![exec(Action::ActivityBannerNotify, &[])];
+        let mut tables = activity_tables();
+        add_cond(
+            &mut tables,
+            OTHER,
+            day_one(BANNER_MEET, banner(), Vec::new()),
+        );
+        add_cond(
+            &mut tables,
+            OTHER,
+            day_one(BANNER_EXPIRE, Vec::new(), banner()),
+        );
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+
+        pack
+    }
+
+    fn banner_harness() -> Harness {
+        Harness::open_in(OTHER, banner_pack())
+    }
+
+    fn set_cond(harness: &mut Harness, cond: u32, state: CondState) {
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(OTHER)).unwrap();
+        record.conds.insert(ActivityCondId(cond), state);
+    }
+
+    fn burst_banners(harness: &mut Harness) -> Vec<ActivityBannerNotify> {
+        let sent = harness.burst().into_iter();
+        sent.filter_map(|packet| ActivityBannerNotify::try_from(packet).ok())
+            .collect()
+    }
+
+    #[test]
+    fn the_login_burst_resends_the_banner_of_a_met_cond_carrying_it() {
+        let mut harness = banner_harness();
+
+        let banners = burst_banners(&mut harness);
+
+        let expected = ActivityBannerNotify {
+            activity_id: OTHER,
+            schedule_id: 1,
+            ..ActivityBannerNotify::default()
+        };
+        assert_eq!(
+            harness.record(OTHER).conds_in(CondState::Met),
+            [BANNER_MEET, BANNER_EXPIRE]
+        );
+        assert_eq!(banners, [expected]);
+    }
+
+    #[test]
+    fn an_expired_cond_resends_the_banner_only_through_its_expire_list() {
+        let mut harness = banner_harness();
+        set_cond(&mut harness, BANNER_MEET, CondState::Expired);
+        set_cond(&mut harness, BANNER_EXPIRE, CondState::Unmet);
+        let none = burst_banners(&mut harness);
+
+        set_cond(&mut harness, BANNER_EXPIRE, CondState::Expired);
+        let one = burst_banners(&mut harness);
+
+        assert!(none.is_empty());
+        assert_eq!(one.len(), 1);
+    }
+
+    #[test]
+    fn a_cleared_banner_is_not_resent_at_login() {
+        let mut harness = banner_harness();
+        let player = harness.player;
+        let uncleared = burst_banners(&mut harness);
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        activities
+            .records
+            .get_mut(&ActivityId(OTHER))
+            .unwrap()
+            .banner = BannerState::Cleared;
+
+        assert_eq!(uncleared.len(), 1);
+        assert!(burst_banners(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_calendar_landing_between_the_login_hook_and_the_burst_sends_one_banner() {
+        let mut harness = Harness::restored_in(&SaveEnvelope::default(), banner_pack());
+        // A login hook whose burst waits, as on the born screen.
+        harness.login();
+
+        harness.apply_next(vec![month(1, OTHER)]);
+        let at_calendar = harness.sent_of::<ActivityBannerNotify>();
+        let at_burst = burst_banners(&mut harness);
+
+        assert!(at_calendar.is_empty());
+        assert_eq!(at_burst.len(), 1);
     }
 }

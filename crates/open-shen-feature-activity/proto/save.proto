@@ -1091,3 +1091,43 @@ message H5ActivityBin {
   repeated uint32 finished_watchers = 4;
   map<uint32, uint32> watcher_progress = 5;
 }
+
+// `ActivityRecordBin.detail` of a music game; official `MusicGameScheduleBin` without its UGC.
+message MusicGameDetailBin {
+  // Music basic id (one difficulty of a song) to its record.
+  map<uint32, MusicGameRecordBin> records = 1;
+  // Official `is_finish_all_cond_level_`.
+  bool all_cond_levels_finished = 2;
+}
+
+message MusicGameRecordBin {
+  uint32 max_score = 1;
+  uint32 max_combo = 2;
+  bool is_unlock = 3;
+}
+
+// `ActivityRecordBin.detail` of a sumo activity; official `SumoScheduleBin`.
+message SumoDetailBin {
+  map<uint32, SumoStageBin> stages = 1;
+  uint32 difficulty_id = 2;
+  uint32 last_stage_id = 3;
+}
+
+// Official `SumoStageBin` without its teams.
+message SumoStageBin {
+  uint32 max_score = 1;
+  bool is_open = 2;
+}
+
+// `ActivityRecordBin.detail` of a photo activity; official `PhotoScheduleBin`.
+message PhotoDetailBin {
+  map<uint32, PhotoPosBin> positions = 1;
+  bool is_content_closed = 2;
+}
+
+// Official `PhotoPosBin`, keyed by its position id.
+message PhotoPosBin {
+  bool is_open = 1;
+  bool is_view = 2;
+  bool is_finish = 3;
+}

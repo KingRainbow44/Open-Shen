@@ -36,6 +36,7 @@ use crate::excel::irodori::IrodoriPoetryTables;
 use crate::excel::irodori_chess::IrodoriChessTables;
 use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
+use crate::excel::photo::PhotoTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::ranked_match::RankedMatchTables;
@@ -45,6 +46,7 @@ use crate::excel::roguelike::RoguelikeTables;
 use crate::excel::salesman::SalesmanTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::spice::SpiceTables;
+use crate::excel::sumo::SumoTables;
 use crate::excel::treasure_map::TreasureMapTables;
 use crate::excel::trial_avatar_activity::TrialAvatarActivityTables;
 use crate::excel::vintage_market::VintageMarketTables;
@@ -1444,6 +1446,8 @@ pub struct ActivityTables {
     pub delivery: DeliveryTables,
     pub echo_shell: EchoShellTables,
     pub spice: SpiceTables,
+    pub sumo: SumoTables,
+    pub photo: PhotoTables,
     pub trial_avatar: TrialAvatarActivityTables,
     pub op: OpActivityTables,
     pub h5: H5ActivityTables,
@@ -1572,6 +1576,8 @@ impl ActivityTables {
             delivery: DeliveryTables::load(pack, &mut errors),
             echo_shell: EchoShellTables::load(pack, &mut errors),
             spice: SpiceTables::load(pack, &mut errors),
+            sumo: SumoTables::load(pack, &mut errors),
+            photo: PhotoTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
             op: OpActivityTables::load(pack, &mut errors),
             h5: H5ActivityTables::load(pack, &mut errors),
@@ -1677,6 +1683,8 @@ impl ActivityTables {
         counts.extend(self.delivery.row_counts());
         counts.extend(self.echo_shell.row_counts());
         counts.extend(self.spice.row_counts());
+        counts.extend(self.sumo.row_counts());
+        counts.extend(self.photo.row_counts());
         counts.extend(self.trial_avatar.row_counts());
         counts.extend(self.vintage_market.row_counts());
         counts.extend(self.op.row_counts());

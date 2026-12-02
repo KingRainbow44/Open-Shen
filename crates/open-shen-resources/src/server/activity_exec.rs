@@ -99,6 +99,10 @@ pub enum NewActivityActionType {
     DisableTransferPointInteraction,
     EnableTransferPointInteraction,
     OpenMistTrialDungeonChallenge,
+    OpenSumoStage,
+    OpenPhotoPosId,
+    ClosePhotoPosId,
+    UnlockMusicByMusicGameActivity,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -231,6 +235,12 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_MIST_TRIAL_DUNGEON_CHALLENGE" => {
                 Self::OpenMistTrialDungeonChallenge
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE" => Self::OpenSumoStage,
+            "NEW_ACTIVITY_ACTION_OPEN_PHOTO_POS_ID" => Self::OpenPhotoPosId,
+            "NEW_ACTIVITY_ACTION_CLOSE_PHOTO_POS_ID" => Self::ClosePhotoPosId,
+            "NEW_ACTIVITY_ACTION_UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY" => {
+                Self::UnlockMusicByMusicGameActivity
             }
             _ => return None,
         };
@@ -511,7 +521,19 @@ mod tests {
             read("NEW_ACTIVITY_ACTION_ENABLE_TRANSFER_POINT_INTERACTION"),
             Some(NewActivityActionType::EnableTransferPointInteraction)
         );
-        assert_eq!(read("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE"), None);
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE"),
+            Some(NewActivityActionType::OpenSumoStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_PHOTO_POS_ID"),
+            Some(NewActivityActionType::ClosePhotoPosId)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY"),
+            Some(NewActivityActionType::UnlockMusicByMusicGameActivity)
+        );
+        assert_eq!(read("NEW_ACTIVITY_ACTION_OPEN_DRAGON_SPINE_PHASE"), None);
     }
 
     #[test]
