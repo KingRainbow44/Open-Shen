@@ -287,6 +287,10 @@ monster weapons and the monster death pipeline.
   players and the killer in the scene.
 - `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
   and the `SceneNpcInfo` hook, which reads the room from the room sight.
+- `src/operate.rs`: 7.2's `OperateEntityMixin` hooks: the player whose invoke added its modifier
+  (`AppliedModifier::added_by`) becomes the entity's `Operator`, one entity per player, told a
+  vehicle's own phlogiston; the remove, the player's leaving and a despawn end it; `operating`
+  (045 "Operated entities", ACC-306).
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
   state, worktop options, platform, blossom chest, boss chest, custom gadget tree): persistent gadgets, chests and blossom chests
   per group, saved from live
@@ -300,7 +304,7 @@ monster weapons and the monster death pipeline.
   monsters are not saved.
 - `src/phlogiston_ball.rs`: 7.2's `HumanDragonCollabPickPhlogistonBallMixin` invoke (argument
   136, registered in `lib.rs`): the sender's own trifle of the mixin's ball gadget is taken and the
-  saurian it drives refilled by the ball item's `ITEM_USE_ADD_PHLOGISTON` param (045, ACC-306).
+  saurian it drives, else operates, refilled by the ball item's `ITEM_USE_ADD_PHLOGISTON` param (045, ACC-306).
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start` (`StartPlatform`'s, emitting
   `PlatformStarted` for a stopped platform), `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`

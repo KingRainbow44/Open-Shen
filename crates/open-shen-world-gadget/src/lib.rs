@@ -26,6 +26,7 @@ mod item_limit;
 mod kill_self;
 pub mod monster;
 pub mod npc;
+pub mod operate;
 pub mod persist;
 mod phlogiston_ball;
 pub mod platform;
@@ -214,6 +215,7 @@ fn init(world: &mut World, _: &WorldInit) {
     info_hooks.avatar_hidden.push(client::on_avatar_hidden);
     info_hooks.avatar_hidden.push(vehicle::exit_on_far_transfer);
     info_hooks.player_leaving.push(vehicle::on_leaving);
+    info_hooks.player_leaving.push(operate::on_leaving);
     info_hooks.player_leaving.push(fish_pool::on_player_leaving);
     info_hooks.leaving.push(vehicle::exit_all);
     info_hooks.leaving.push(fish_pool::on_leaving);
@@ -361,6 +363,9 @@ fn init(world: &mut World, _: &WorldInit) {
     };
     executors
         .mixin(MixinKind::HumanDragonCollabPickPhlogistonBall, ball_pick)
+        .expect("one executor per ability mixin kind");
+    executors
+        .mixin(MixinKind::OperateEntity, operate::HOOKS)
         .expect("one executor per ability mixin kind");
 }
 
