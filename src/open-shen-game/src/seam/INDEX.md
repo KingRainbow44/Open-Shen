@@ -931,8 +931,9 @@ and info hooks, and the moderation callout.
   destroy on the owner's combat, view exit (040's `ViewHooks`), scene leave or 100 m leash; the
   three miracle ring watchers.
 - `widget/place.rs`: `widget_place`, the player's place official `checkIsWidgetActive` reads:
-  own scene, scene, the city of the current level 1 area, the scene's running galleries (with
-  world-play) and the regions holding the current avatar.
+  own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
+  `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
+  current avatar.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then

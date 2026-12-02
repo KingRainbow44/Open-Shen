@@ -4,10 +4,9 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_widget::active::WidgetPlace;
-use open_shen_types::{ConfigId, GroupId};
+use open_shen_types::{ConfigId, GroupId, SceneId};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::region::RegionMembers;
-use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
@@ -20,22 +19,30 @@ pub(super) fn widget_place(world: &World, player: Entity) -> Option<WidgetPlace>
     Some(WidgetPlace {
         own_scene: world.resource::<WorldState>().owner == uid,
         scene: presence.scene_id,
-        city: city(world, player),
+        city: city(world, player, presence.scene_id),
         started_galleries: started_galleries(world, presence.scene),
         regions: regions(world, player),
     })
 }
 
 /// Official `getCurCityId`: the city listing the current level 1 area, else 0.
-fn city(world: &World, player: Entity) -> u32 {
-    let Some(area) = world.get::<CurrentArea>(player) else {
+#[cfg(feature = "feature-exploration")]
+fn city(world: &World, player: Entity, scene: SceneId) -> u32 {
+    use open_shen_feature_exploration::city::city_of_area;
+    use open_shen_world_scene::area::CurrentArea;
+
+    let current = world.get::<CurrentArea>(player);
+    let Some(area) = current.filter(|area| area.scene == scene) else {
         return 0;
     };
-    let data = world.resource::<GameData>().0.clone();
-    let mut cities = data.scene().cities.iter();
-    cities
-        .find(|city| city.area_id_vec.contains(&area.level1.0))
-        .map_or(0, |city| city.city_id)
+
+    let data = &world.resource::<GameData>().0;
+    city_of_area(data, area.level1.0).map_or(0, |city| city.0)
+}
+
+#[cfg(not(feature = "feature-exploration"))]
+fn city(_: &World, _: Entity, _: SceneId) -> u32 {
+    0
 }
 
 /// Official `player_in_region_set_`: the regions holding the current avatar.
