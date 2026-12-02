@@ -462,7 +462,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.11** Reward tree (statue) claims (3 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
-- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (8 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56
+- [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (11 tests): DUN-52, DUN-53, DUN-54, DUN-102, DUN-55, DUN-56, DUN-115
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (7 tests): DUN-57, DUN-58, DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (6 tests): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (6 tests): DUN-68, DUN-69, DUN-70, DUN-72
@@ -561,7 +561,6 @@ queued: builds, client recovery by method, then server data.
 
 ### Blocked
 
-- [ ] client recovery (the `skip_floor_state` the Abyss skip notice needs): DUN-115 (test)
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
@@ -812,7 +811,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
-- [ ] server data (079 "Spiral Abyss floor skip"): DUN-115 (test)
+- [ ] server data (079 "Spiral Abyss floor skip": whether 7.2 grants the skipped chambers' rewards): DUN-115 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Subfield drops"): ACC-101
