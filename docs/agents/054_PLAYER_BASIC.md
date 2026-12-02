@@ -480,7 +480,8 @@ hundredths, `CurClimateType`, `CurClimateAreaId`, `CurClimateAreaClimateType`) a
 032's seam from 039's `ClimateMeter` through `set_prop`, and read back at login to restore it
 (official saves the meter and type in `PlayerBasicCompBin`). The spring and `RoleCombatCoin`
 props are `Feature` props with no writer yet, sent as 0; 055's on-gain `ITEM_USE_ADD_PHLOGISTON`
-writes `CurPhlogiston`, capped at the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`.
+writes `CurPhlogiston`, capped at the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`, and the
+game seam mirrors it onto the team entity's `SGV_PlayerTeam_Phlogiston`, which the 7.2 bar reads.
 
 Bounds (`bounds`, after Starlight (kitkat-multiverse)): `PlayerLevel` 1 to 60, `WorldLevel` and
 `WorldLevelLimit` 0 to 9 (the 7.2 `WorldLevelExcelConfigData` has levels 1 to 9),

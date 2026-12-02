@@ -628,12 +628,26 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT` (100); 3.4 has no phlogiston, so the const is the source.
   - unit-tested: player-core
     `a_gained_phlogiston_item_adds_its_param_times_the_count_up_to_the_limit`
-  - see also: WLD-416
+  - see also: WLD-416, ACC-305
   - [ ] **In-game:** in Natlan, run `give 120961 2` then `give 120961 5`; the item never shows in
-    the bag, the first `PlayerPropNotify` sets prop 10054 to 40 and the second to 100, and the
-    phlogiston bar fills to match.
-    - waiting: client recovery (static read of the 7.2 phlogiston bar: whether it reads prop
-      10054 or the team SGV `SGV_PlayerTeam_Phlogiston`, and the prop's unit)
+    the bag, the first `PlayerPropNotify` sets prop 10054 to 40 and the second to 100, each with
+    a `ServerGlobalValueChangeNotify` setting the team entity's `SGV_PlayerTeam_Phlogiston` to the
+    same value, and the phlogiston bar fills to match (ACC-305).
+- [x] **ACC-305** The phlogiston bar: the 7.2 bar reads the team entity's server global value
+  named by `CONST_VALUE_PLAYER_PHLOGISTON_TEAM_SGV_KEY` (`SGV_PlayerTeam_Phlogiston`), not prop
+  10054, in the prop's units (its limit is `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`). Each change of
+  prop 10054 sets that value on the owner's team entity (`ServerGlobalValueChangeNotify`), and a
+  new team entity starts with the held prop in its `team_ability_info`; without the const row
+  nothing is shown.
+  - crates: game (seam `phlogiston.rs`)
+  - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
+    `a_new_team_entity_starts_with_the_held_phlogiston`
+  - partial: the bar's value / the ability side that spends it (`ChangePhlogiston` and
+    `ChangePhlogistonMixin` on target `Team`) is not built, so Natlan skills never drain it
+  - see also: ACC-304, WLD-416
+  - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
+    another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
+    `SGV_PlayerTeam_Phlogiston` at 40 and the phlogiston bar shows 40 of 100.
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.
@@ -4660,7 +4674,7 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     `a_gather_uses_its_phlogiston_extra_on_gain_and_grants_its_item`
   - partial: a row's extra items, stored or used on gain / a multi-state row's extras by gadget
     state are not read (7.2's one multi-state row has none)
-  - see also: FEA-204, ACC-304
+  - see also: FEA-204, ACC-304, ACC-305
   - [ ] **In-game:** in the Chasm's underground (scene 6) with the Lumenstone Adjuvant (220048) on
     the quick-use slot and its light stone energy below its level's limit, pick a sky crystal
     (gather point type 4012); one sky crystal item (107016) lands in the bag, the next
@@ -4668,10 +4682,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
     and the `DropHintNotify` lists 101713 then 107016.
   - [ ] **In-game:** pick a gather point of type 2073 (gadget 70540083); one item 101244 lands in
     the bag, the point disappears, no item 120961 lands in the bag, `PlayerPropNotify` raises
-    prop 10054 (`CUR_PHLOGISTON`) by 20 up to 100, and the `DropHintNotify` lists 120961 then
+    prop 10054 (`CUR_PHLOGISTON`) by 20 up to 100 and the team entity's
+    `SGV_PlayerTeam_Phlogiston` with it (ACC-305), and the `DropHintNotify` lists 120961 then
     101244.
-    - waiting: client recovery (static read of the 7.2 phlogiston bar: whether it reads prop
-      10054 or the team SGV `SGV_PlayerTeam_Phlogiston`, and the prop's unit)
 - [x] **WLD-245** A gather row's interact flags (init disabled) and a forbid-guest point refuse as
   official.
   - unit-tested: world-gadget `a_gather_row_with_init_disable_interact_starts_disabled`,

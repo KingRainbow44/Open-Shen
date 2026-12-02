@@ -397,7 +397,8 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    cycle stops where official has no cap); `ITEM_USE_ADD_PHLOGISTON` adds param 0 times the used count to
    the `CurPhlogiston` prop, never past the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT` (100;
    0 without the row, so nothing is added), as 3.4 has no phlogiston: the 7.2 const is the
-   source, the multiply by the count follows the energy ops), and
+   source, the multiply by the count follows the energy ops; the game seam's `phlogiston.rs`
+   shows the prop on the owner's team entity, where the 7.2 bar reads it), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -2449,3 +2450,18 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   (`079#on-gain-chest-drops`); on-gain chests nested past 8 deep give nothing. Tests seen failing
   first: player-core `a_gained_chest_whose_drop_no_table_has_is_refused_and_never_used`,
   `a_gained_chest_cycle_stops_after_eight_nested_chests`.
+- [12-02-2026] `feat/player-core-phlogiston-team-sgv` (ACC-304, ACC-305, WLD-416): static read
+  of the 7.2 client. The team phlogiston bar reads no prop: its value comes from a per-entity
+  phlogiston component whose holder reads its own entity's ability global value under the key
+  in `CONST_VALUE_PLAYER_PHLOGISTON_TEAM_SGV_KEY` (`SGV_PlayerTeam_Phlogiston`); the client's
+  getter of prop 10054 has no caller. That holder serves targets `Self` and `Team`, so the
+  avatar abilities' `ChangePhlogiston` on target `Team` land on it; vehicles keep their own value
+  under `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` and link to the rider's. The value is in the prop's
+  units, capped by `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`. As with the Snezhnaya bar and official
+  `setServerGlobalValue` on the avatar team entity, the server owns it on the team entity: the
+  game seam sets it on each change of `CurPhlogiston` (`ServerGlobalValueChangeNotify`) and seeds
+  a new team entity from the prop (its `team_ability_info` at scene entry); no const row, no
+  value. The ability side that spends it (`ChangePhlogiston`, `ChangePhlogistonMixin`) is not
+  built. Tests seen failing first: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
+  `a_new_team_entity_starts_with_the_held_phlogiston`. In-game checks under ACC-304, ACC-305 and
+  WLD-416, not run.
