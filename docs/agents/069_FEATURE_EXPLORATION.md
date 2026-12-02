@@ -503,8 +503,15 @@ The other official adds, built as official 3.4:
   no row grants its `DungeonEntryExcelConfigData` row's `rewardDataId` under
   `ITEM_LIMIT_UNLOCK_DUNGEON` (6). Player-core emits `PointUnlocked` only when the point enters
   the set, as official's insert, so it pays once per point unless a quest or GM relock takes the
-  point out again, as official. Not built: the row's `groupIdVec` (`EVENT_UNLOCK_TRANS_POINT` to
-  each group) and its unlock area list (official `unlock_area_id_vec`).
+  point out again, as official. Any row, a reward 0 one too, then raises `EVENT_UNLOCK_TRANS_POINT`
+  (`param1` the scene, `param2` the point, the owner's uid, the point id as source name) to each
+  of its groups loaded in the point's scene (official `findGroup`, no load; the
+  `NotifyTransPointGroup` intent, run by the game seam), and unlocks each of its areas through
+  player-core's `unlock_area` (official `unlockArea` with notify). Official 3.4 data holds the
+  unlock areas (level 1 areas of the point's scene) in the column the 7.2 dump names `groupIdVec`
+  and leaves the group column empty; the loader reads `groupIdVec` as the area list. Agent pick:
+  the group list is `MNGLFLKHIDK`, the row's only other list, empty in every 7.2 row (client
+  recovery: the 7.2 client's reader of the table would confirm it).
 - Temple (`GadgetInteractComp::interact`, then `Area::tryAddExplorePointOnTempleInteract`): the
   seam, on `GadgetInteracted` of kind `Consume` (a gadget its interact row drives) whose group script
   gadget has an `interact_id` and an `explore`, outside a pattern group, by the scene owner, pays
@@ -3210,3 +3217,8 @@ None.
   `SceneTables::trans_point_rewards` (optional, unknown columns ignored) and the entrance's
   `rewardDataId`; types gain official 3.4's limit codes 5 and 6 for the two sources. The row's
   group event and area unlock list are left for later. In-game checks under FEA-370, not run.
+- [12-01-2026] `feat/feature-exploration-unlock-point-groups` (FEA-370): the rest of official
+  `Scene::onTransferPointUnlocked`: a waypoint's `TransPointRewardConfigData` row raises
+  `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas, also when its
+  reward is 0 (under `explore`). The 7.2 `groupIdVec` column is the area list, as official 3.4
+  data shows; the group list is an agent pick. In-game check under FEA-370, not run.

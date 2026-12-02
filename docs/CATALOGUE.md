@@ -10655,12 +10655,12 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     then a second interact adds nothing.
   - [x] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
     `give 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
-- [x] **FEA-370** Unlocking a waypoint grants its `TransPointRewardConfigData` reward, or a domain entrance without a row its `rewardDataId`, to the world owner on each fresh unlock (`UNLOCK_POINT_REWARD`, limit types `UNLOCK_TRANS_POINT` and `UNLOCK_DUNGEON`), shown by `ItemAddHintNotify`.
-  - unit-tested: feature-exploration `the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s`, `unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason`; resources `a_trans_point_reward_row_reads_its_point_and_reward_past_unknown_fields`, `the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load`
-  - partial: the row's `groupIdVec` event (`EVENT_UNLOCK_TRANS_POINT` to each group) and its area unlock list
+- [x] **FEA-370** Unlocking a waypoint grants its `TransPointRewardConfigData` reward, or a domain entrance without a row its `rewardDataId`, to the world owner on each fresh unlock (`UNLOCK_POINT_REWARD`, limit types `UNLOCK_TRANS_POINT` and `UNLOCK_DUNGEON`), shown by `ItemAddHintNotify`; the row also raises `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas.
+  - unit-tested: feature-exploration `the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s`, `unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason`, `a_waypoint_row_tells_its_groups_and_unlocks_its_areas_once`; resources `a_trans_point_reward_row_reads_its_reward_groups_and_unlock_areas`, `the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load`
   - see also: ACC-192, WLD-15
   - [ ] **In-game:** on a fresh account, unlock a locked Mondstadt waypoint (scene 3 point 6 grants reward 220310, the others mostly 220311); the reward popup shows Adventure EXP (and 5 Primogems for 220311), and a relog then walking up to it again grants nothing more.
   - [ ] **In-game:** walk up to a locked domain entrance whose `DungeonEntryExcelConfigData` row has a `rewardDataId` (entry 1, scene 3 point 48, reward 220404) and unlock it; 5 Primogems and 50 Adventure EXP pop up once.
+  - [ ] **In-game:** on a fresh account, unlock scene 3 point 241 without first walking into level 1 area 16; the area's name banner shows at the unlock and the map reveals area 16 at once, also after a relog.
 - [x] **FEA-149** A city's exploration percent is sectional or pooled by the first area's ratio, read from the player's own points.
   - unit-tested: feature-exploration `a_pooled_city_divides_its_points_by_every_area_total`, `a_sectional_city_weights_each_area_percent_by_its_ratio`, `the_city_percent_reads_the_players_own_points`
   - [ ] **In-game:** open a common chest in Mondstadt, then the map's exploration progress for Mondstadt; the percent moves by that area's share (sectional cities weight each area by its ratio).
