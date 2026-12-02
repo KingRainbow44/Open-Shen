@@ -41,7 +41,9 @@ authorities read.
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` for the
   target avatar's player (`train.rs`), `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested`
-  for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), skill
+  for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), 7.2's
+  `ChangePhlogiston` emitting `PhlogistonChanged` by its `value` for the mixin tick's player, none
+  on target `Vehicle` (`phlogiston.rs`), skill
   cooldowns (`cooldown.rs`): the cooldown `AvatarSkillStart` queues into the avatar's
   `SkillCooldowns`, changed by the granted talents' `ModifySkillCD`, `ModifyAvatarSkillCD`, and
   `AvatarShareCDSkillStart` and `ClearShareCD` over

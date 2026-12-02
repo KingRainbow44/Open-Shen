@@ -10,6 +10,7 @@ mod debt;
 mod hp;
 mod item;
 mod log;
+mod phlogiston;
 mod regional_play;
 mod resistance;
 mod revive;
@@ -42,7 +43,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 41] = [
+    let own: [(ActionKind, ActionFn); 42] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (
@@ -72,6 +73,7 @@ pub(super) fn register(executors: &mut Executors) {
             ActionKind::ChangeEnviroWeather,
             climate::change_enviro_weather,
         ),
+        (ActionKind::ChangePhlogiston, phlogiston::change_phlogiston),
         (ActionKind::ChangeTag, tag::change_tag),
         (ActionKind::ClearShareCd, cooldown::clear_share_cd),
         (ActionKind::CopyGlobalValue, values::copy_global_value),
