@@ -26,9 +26,11 @@ pub mod players;
 pub mod proto;
 pub mod room_lock;
 pub mod scene;
+pub mod spring;
 pub mod tags;
 pub mod team;
 pub mod time;
+pub mod unexpected_pos;
 pub mod weather;
 pub mod world;
 
@@ -36,4 +38,4 @@ mod plugin;
 #[cfg(test)]
 mod testing;
 
-pub use plugin::{BIG_WORLD_MAIN_SCENE, PLUGIN};
+pub use plugin::{BIG_WORLD_MAIN_SCENE, PLUGIN, default_main_scene};

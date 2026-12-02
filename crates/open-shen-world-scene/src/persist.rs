@@ -13,6 +13,7 @@ use crate::proto::{
     SceneTagOpBin, SceneWeatherAreasBin, WeatherForecastBin,
 };
 use crate::room_lock::PendingRoomLocks;
+use crate::spring::SpringPool;
 use crate::tags::{SceneTagOp, TagOp, is_transient_dungeon};
 use crate::time::TimeLock;
 use crate::weather::{ClimateType, WeatherAreas, WeatherLock};
@@ -163,6 +164,10 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             tag_ops,
             weather_areas,
             room_locked: scene.room_locked,
+            spring: SpringPool {
+                cur: scene.cur_spring_volume,
+                last_recover_ms: scene.last_spring_recover_ms,
+            },
         };
         scenes.insert(SceneId(scene.scene_id), owned_scene);
     }
@@ -230,6 +235,8 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
         tag_ops,
         weather_areas,
         room_locked: scene.room_locked,
+        cur_spring_volume: scene.spring.cur,
+        last_spring_recover_ms: scene.spring.last_recover_ms,
         ..OwnedSceneBin::default()
     }
 }
@@ -301,6 +308,7 @@ mod tests {
                 }],
                 weather_areas: None,
                 room_locked: true,
+                spring: SpringPool::default(),
             },
         );
         owned.scenes.insert(
@@ -327,6 +335,10 @@ mod tests {
                     .into(),
                 }),
                 room_locked: false,
+                spring: SpringPool {
+                    cur: 1234.5,
+                    last_recover_ms: 99_000,
+                },
             },
         );
         owned
