@@ -317,6 +317,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 included; the kinds left wait on 073's custom dungeons, an activity score source and the 062 plays of the other battle pass kinds)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-173 (pari search: `OfferingPariSearchReq`, its hint and finish notifies and the finish reward, all mapped on 7.2)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-321 (official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -575,7 +576,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (the v72 `RoguelikeDungeonActivityDetailInfo` has no rune lists: its uint32 lists at 1 and 4 are unnamed): FEA-283 (test)
 - [ ] client recovery (the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5 and 14 are unnamed): FEA-283 (test)
-- [ ] client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage), 009 12-01): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test)
 - [ ] client recovery (the 7.2 command id of the roguelike shikigami upgrade request, built on the base schema, q368 assumed): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: `FungusCultivateReq`, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` and the Vintage Market store requests): PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-175 (test)
 - [ ] client recovery (`RogueCellUpdateNotify` has no 7.2 command id): FEA-283 (test)
@@ -583,7 +583,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of the effigy V2 entry and skill choice requests, built on the base schema, q369 assumed): FEA-246
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
-- [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
 - [ ] client recovery (`BartenderCompleteOrderReq` has no 7.2 command id, built on the base schema): FEA-285 (test)
@@ -594,9 +593,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
 
-- [ ] client recovery (the Irodori flower edit request has no 7.2 command id): FEA-358 (test)
-- [ ] client recovery (`WinterCampEditSnowmanCombinationReq` has no 7.2 command id): FEA-343 (test)
-- [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
+- [ ] client recovery (`IrodoriFillPoetryReq` and `IrodoriScanEntityReq` have no 7.2 command id): QST-286 (test)
 
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263 (test)
 - [ ] client recovery (`TrialAvatarActivityRewardDetailInfo.passed_dungeon`: no 7.2 reader found): PRO-308 (test)
@@ -647,7 +644,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (the Wonderland play messages main lacks): QST-145 (test)
 - [ ] client recovery (whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
-- [ ] client recovery (the 7.2 ids of `SetH5ActivityRedDotTimestampRsp` and `GetAllH5ActivityInfoReq`): FEA-373 (test)
 - [ ] client recovery (`SingleStartBrickBreakerRsp`'s 7.2 id and the request's chosen skill, avatar and level fields; a limited 3.x event): FEA-374
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
@@ -740,7 +736,8 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq` and `RogueDungeonPlayerCellChangeNotify` as commands, 009 11-27 third pass and 12-01): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client lacks `GachaActivityPercentNotify` and the take reward pair as commands, 009 11-27 census and 12-01): FEA-346 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
-- [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test)
+- [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test), QST-286 (test)
+- [ ] prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`, `SetH5ActivityRedDotTimestampReq` or `WinterCampEditSnowmanCombinationReq`, 009 12-01): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test), FEA-373 (test), FEA-343 (test)
 - [ ] prerequisite (the 7.2 client lacks `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` as commands, 009 12-01): FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
 - [ ] prerequisite (the 7.2 client lacks `VintageMarketDeliverItemReq` as a command, 009 12-01): FEA-341 (test)

@@ -8389,9 +8389,8 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - plan: 059, 062 ("Roguelike runs and the rogue diary start")
   - unit-tested: player-quest `enter_rogue_dungeon_adds_1_on_entering_its_stage_only`, `activity_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** `quest accept 4002012 --force @<uid>` (main 40020) and enter the roguelike dungeon at stage 1; 4002012 finishes as the dungeon is entered.
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
 - [x] **QST-59** The post-3.4 objectives the 7.2 data uses beyond `ITEM_NUM_*` and `PRESENT_AT_SPECIFIC_SCENE` (26 types over 205 steps of the 7.2.0 pack), each with a handler; a main whose content waits on a producer not built yet, or on exhibition rows the pack lacks, stays refused at accept. Recovered from the 7.2 client and data: `LEAVE_VEHICLE` (getting off the vehicle gadget `params[0]`, 0 for any; no refresh), the `*_FEATURE_TAG_VEHICLE` pair (boarding or getting off a vehicle whose `VehicleExcelConfigData` tag group holds the tag `params[0]`), `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` (their `_EQUAL` siblings with `!=`) and `ACTIVITY_END` (the schedule `params[0]` has ended, refreshed and set on an activity settle, with feature-activity).
   - crates: player-quest (`content/scene.rs`, `content/quest.rs`, `content/activity.rs`, `content/records.rs`, `content/player.rs`, `content/items.rs`, `content/craft.rs`, `content/gcg.rs`, `time_var.rs`, `trigger.rs`, `gate.rs`, `handler.rs`, `reads.rs`), resources (`excel/gcg.rs`, `excel/gadget.rs`, `excel/quest_place.rs`, `quest.rs`), feature-shop (`shop/buy.rs`), feature-achievement (`achievement/watch.rs`, `achievement/claim.rs`), feature-activity (`exhibition.rs`), feature-craft (`cook.rs`), world-gadget (`vehicle.rs`), game (seam `quest.rs`, `shop.rs`, `achievement.rs`, `activity.rs`, `widget.rs`, `craft.rs`)
   - unit-tested: player-quest `scenery_state_equal_reads_the_primary_s_state_and_none_for_one_never_activated`, `the_abyss_war_contents_read_a_level_or_region_s_state_and_0_when_unset`, `events_item_status_holds_once_every_listed_entry_has_the_status`, `unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them`, `quest_check_equal_reads_a_check_with_no_result_as_0_and_no_event_moves_it`, `unlock_any_trans_point_counts_the_listed_points_of_its_scene_unlocked`, `a_won_tutorial_level_sets_guide_progress_to_its_place_in_the_group`, `a_place_is_occupied_while_a_step_it_lists_runs_and_never_when_it_lists_none`, `avatar_capture_animal_counts_a_catch_of_its_animal_by_its_avatar`, `a_dish_cooked_at_its_pot_counts_when_any_dish_or_a_listed_one_does`, `misc_rename_complete_moves_on_a_rename_of_its_kind`, `shop_sell_out_moves_once_its_shop_type_sells_out`, `the_achievement_contents_read_the_status_an_achievement_moved_to`, `the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now`, `a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does`, `a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not`, `a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main`, on a real pack `a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded`, `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks`, `main_74025_stays_refused_while_its_exhibitions_have_no_row`, `boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other`, `leave_vehicle_counts_getting_off_its_vehicle_or_any_and_never_refreshes`, `the_feature_tag_vehicle_contents_count_a_vehicle_whose_tag_group_holds_the_tag`, `entering_a_feature_tag_vehicle_refreshes_while_one_is_ridden_and_leaving_never_does`, `a_refresh_policy_time_var_waits_for_the_policy_s_next_refresh`, `a_refresh_policy_time_var_content_moves_only_on_the_check`, `a_widget_attached_content_sets_once_its_widget_sits_in_a_slot`, `an_exhibition_content_follows_its_accumulable_value`, `a_train_call_counts_only_from_inside_the_content_s_range`, `global_var_not_equal_sets_and_refreshes_while_the_var_differs`, `quest_var_not_equal_moves_on_its_own_parents_var_differing`, `activity_end_sets_once_its_schedule_has_ended`, `every_recovered_entry_is_marked_recovered`, `a_shipped_step_of_each_recovered_post_3_4_content_moves`, `main_800_s_global_var_step_waits_until_every_var_differs_from_1`, `main_800_s_global_var_step_finishes_on_accept_when_every_var_already_differs`, `getting_off_the_hookwalker_fails_7508307`, `an_or_branch_step_fails_once_its_second_var_leaves_the_branch_and_an_and_one_stays`, `an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays`, and on a pack with the resource pack's post-3.4 fail combs `the_post_3_4_multi_content_fail_lists_read_logic_or`, `a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays`, `getting_off_the_staff_saurian_alone_fails_7526703`; world-gadget `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`; resources `a_vehicle_row_reads_its_gadget_and_tag_group_and_a_bare_one_none`; feature-shop `a_shop_sells_out_once_every_goods_of_it_is_at_its_limit`; feature-activity `an_accumulable_write_announces_the_value_after_it_and_a_replaceable_one_nothing`; feature-craft `each_dish_cooked_at_a_pot_is_published_with_the_pot`, `a_cook_naming_no_pot_publishes_nothing`; feature-achievement `the_status_code_reads_unfinished_finished_and_taken_and_none_off_the_pack`
@@ -8680,7 +8679,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-286** The client touchpoint pass over QST-279's touchpoint kinds: each kind is traced from the 7.2 request or notify behind it to the server handler that raises its quest content event or accept check, and each param mapping matches official 3.4's `isParamMatch` and `checkCond`. `QUEST_COND_IS_DAYTIME`, which official 3.4's `checkCond` has no case for, holds as its `default:` does, so world quest 20742's three steps accept at any hour.
   - plan: 080 (Progress, 11-28, the touchpoint pass), 059
   - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`, `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`, `parent_quest_state_equal_moves_on_its_main_reaching_the_state`, `parent_quest_state_equal_reads_an_absent_main_as_state_0`, `a_main_finishing_finishes_a_step_waiting_on_its_parent_state`, `a_step_on_an_already_finished_parent_finishes_as_it_starts`, `a_step_on_state_0_of_a_never_accepted_main_finishes_as_it_starts`, `a_main_s_record_removed_moves_a_step_waiting_on_its_state_0`
-  - partial: every 3.4 kind has its handler, `ENTER_ROGUE_DUNGEON` raised on each roguelike level entry (QST-260, FEA-283; the pack carries the level weights), and all but `ENTER_ROGUE_DUNGEON` and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON`'s entry waits on the 7.2 fields of `RoguelikeSelectAvatarAndEnterDungeonReq` (9347), the Irodori flower and poetry contents on 7.2 ids for their requests, and the post-3.4 kinds QST-59 handles whose producer is not built (Abyss war state 3, an avatar's own catch, a quest check result, the 7.2 player train) on that producer
+  - partial: every 3.4 kind has its handler, `ENTER_ROGUE_DUNGEON` raised on each roguelike level entry (QST-260, FEA-283; the pack carries the level weights), and all but `ENTER_ROGUE_DUNGEON` and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON`'s entry and the Irodori flower and poetry contents have no 7.2 request (009 12-01 and before), and the post-3.4 kinds QST-59 handles whose producer is not built (Abyss war state 3, an avatar's own catch, a quest check result, the 7.2 player train) on that producer
   - [x] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
   - [x] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
   - [x] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
@@ -8723,9 +8722,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD`: from a domain or a room, `quest accept 46110 --force @<uid>` (main 461, Kaeya's Troubles) and leave back to Teyvat; 46110 finishes as the big world loads.
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD_SCENE`: from a room, `quest accept 1302302 --force @<uid>` (main 13023) and leave to Teyvat (scene 3); 1302302 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_ROGUE_DUNGEON`: `quest accept 4002012 --force @<uid>` (main 40020, A Tricky Situation) and enter the roguelike dungeon at stage 1; 4002012 finishes.
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [x] **In-game:** `QUEST_CONTENT_ENTER_ROOM`: `quest accept 1200202 --force @<uid>` (main 12002, Calm Before the Storm) while standing at the door (-539.5, 229, 362.5 in the scene); the forced accept moves the player into room 1034 by itself (`PlayerEnterSceneNotify`, no `PersonalSceneJumpReq`, so there is no door to walk through), and 1200202 finishes as the room's `PostEnterScene` is handled.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
@@ -8742,7 +8740,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_GCG_LEVEL_WIN`: `quest accept 7052602 --force @<uid>` (main 70526, Come Try Genius Invokation TCG!) and win card game level 30105; 7052602 finishes on the settle.
   - [x] **In-game:** `QUEST_CONTENT_INTERACT_GADGET`: `quest accept 1010044 --force @<uid>` (main 10100, Troublesome Work) and interact with quest gadget 70700005; the client sends `GadgetInteractReq` and 1010044 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION`: `quest accept 7268702 --force @<uid>` (main 72687, The Floral Courtyard: Part I) and finish flower theme 1 in the arrangement screen; 7268702 finishes.
-    - blocked: client recovery (the flower edit request has no 7.2 command id, so only the GM finish raises it, 059)
+    - blocked: prerequisite (the 7.2 client has no flower edit request, so only the GM finish
+      raises it, 059, 009 12-01)
   - [ ] **In-game:** `QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY`: `quest accept 7269104 --force @<uid>` (main 72691, Irodori Poetry: Part I) and fill theme 1's poem; 7269104 finishes.
     - blocked: client recovery (`IrodoriFillPoetryReq` has no 7.2 command id, 059)
   - [ ] **In-game:** `QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS`: `quest accept 7269102 --force @<uid>` (main 72691, Irodori Poetry: Part I) and scan theme 1's inspirations; 7269102 finishes.
@@ -11030,8 +11029,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     activity 5049 (see `console/INDEX.md`'s `grouplink`), then `grouplink finish 50490101`; a second
     101582 lies on the ground at the avatar and the bag still holds one.
 - [x] **FEA-173** Region search plays (`AddRegionSearchProgress`, `AddRegionRecycleProgress`, `RegionSearchNotify` with plays) and pari search.
-  - partial: plays open and close through the activity cond execs, searches start on their conds, fill, pay their rewards and draw their recycle groups, saved and sent at login, on `GetRegionSearchReq` and on each change, a finished search refreshes 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` conds, Endora's water spirit kind closes its play at settle and when a later open replaces it, a settle's expiring cond closes it through its expire exec, a guest's opens and closes land at its own world's login / the play's ability group and 3 s timer and pari search (client recovery) not built
-  - blocked: client recovery (pari search: no 7.2 command id for `OfferingPariSearchReq` or its replies, 069 Tasks)
+  - partial: plays open and close through the activity cond execs, searches start on their conds, fill, pay their rewards and draw their recycle groups, saved and sent at login, on `GetRegionSearchReq` and on each change, a finished search refreshes 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` conds, Endora's water spirit kind closes its play at settle and when a later open replaces it, a settle's expiring cond closes it through its expire exec, a guest's opens and closes land at its own world's login / the play's ability group and 3 s timer and pari search not built (its 7.2 commands are mapped, 009 12-01)
   - unit-tested: feature-exploration `a_region_maps_to_the_plays_of_its_search_groups`, `opening_a_play_starts_the_searches_whose_conds_hold_and_registers_their_groups`, `a_play_held_or_without_a_row_is_refused`, `a_play_whose_activity_cond_fails_starts_no_search`, `search_progress_finishes_a_search_into_its_reward_and_starts_the_next`, `search_progress_past_a_finished_search_adds_nothing_more`, `search_progress_without_a_play_answers_minus_one`, `recycle_progress_redraws_the_recycle_groups_at_its_param`, `recycle_progress_in_a_region_whose_row_is_gone_is_kept_without_a_draw`, `the_draw_skips_held_groups_near_the_avatar`, `entering_a_region_marks_its_play_and_searches_entered`, `taking_a_reward_pays_it_and_finishes_the_search`, `taking_a_reward_refuses_a_missing_or_unready_search`, `closing_a_play_unregisters_its_groups_and_drops_it`, `a_daily_refresh_starts_a_search_whose_cond_now_holds_and_tells_the_world`, `a_daily_refresh_without_a_play_sends_nothing`, `the_notify_lists_each_play_with_its_searches`, `login_registers_every_held_group_again`, `a_waiting_search_without_a_reward_finishes_but_answers_minus_one`, `login_registers_no_group_of_a_play_whose_row_is_gone`, `finishing_a_search_announces_it_once`, `a_play_finishes_once_every_search_of_its_group_has`, `an_open_closes_the_play_it_replaces_only_once_it_opens`, `a_guests_changes_wait_for_its_own_world`, `region_searches_round_trip`, `pending_region_search_changes_round_trip`; feature-activity `an_open_carries_the_records_schedule_and_a_close_the_play`, `an_open_without_the_record_asks_for_nothing`, `a_finished_search_and_play_meet_their_conds_at_once`, `finish_region_search_reads_the_play_and_its_logic_twin_the_search`, `an_open_replaces_the_play_held_before_but_not_itself`, `settle_closes_the_held_play_once`, `a_closed_play_is_not_closed_again_at_settle`, `an_expiring_cond_closes_its_region_search_play_at_settle`, `another_kind_replaces_and_closes_nothing`, `each_run_exec_reads_its_params`; resources `a_region_search_cond_row_reads_its_group_and_regions`, `a_region_row_reads_its_groups_and_recycle_rule`; script-feature-exploration `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`, `a_search_add_tells_the_world_and_a_recycle_add_does_not`
   - [ ] **In-game:** with a calendar entry for Endora's activity 5020, log in; the gate trace shows
     `RegionSearchNotify` (28985) listing play 1001 with search 10010101 started, and the map shows
@@ -11756,11 +11754,12 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - unit-tested: game `the_stock_build_answers_the_brief_as_not_activated`, `a_plugin_answering_the_brief_wins_over_the_fallback`
   - see also: FUT-13, PRO-21
   - [ ] **In-game:** on the stock build (no `feature-reunion`), log in and open the Paimon menu; the gate trace shows `ReunionBriefInfoReq` (4610) answered by `ReunionBriefInfoRsp` on 20945 with `retcode` 0 and `is_activate` false, and no Stellar Reunion icon shows.
-- [x] **FEA-373** Web event red dot: `SetH5ActivityRedDotTimestampReq` (4759) stores the client's timestamp unchecked, as official, in the `feature-activity/h5-activities` save part, kept across relogs. No reply goes out: neither schema gives `SetH5ActivityRedDotTimestampRsp` a command id, and `GetAllH5ActivityInfoReq`, whose reply carries the stored timestamp back, has none either.
+- [x] **FEA-373** Web event red dot: `SetH5ActivityRedDotTimestampReq` (4759) stores the client's timestamp unchecked, as official, in the `feature-activity/h5-activities` save part, kept across relogs. No reply goes out: the 7.2 schema gives `SetH5ActivityRedDotTimestampRsp` no command id (base gives it 2005), and `GetAllH5ActivityInfoReq` (base 2004), whose reply carries the stored timestamp back, has none either.
   - unit-tested: feature-activity `a_set_red_dot_timestamp_is_kept_across_a_relog`, `a_later_red_dot_timestamp_replaces_the_kept_one_even_when_older`, `h5_activities_part_matches_the_golden_bytes`
   - partial: the stored timestamp / its replies (`SetH5ActivityRedDotTimestampRsp`, `GetAllH5ActivityInfoRsp`) and the web event list itself (official `PlayerH5ActivityComp`'s schedules, `H5ActivityIdsNotify`)
   - [ ] **In-game:** open the events menu and its web event tab so the client sends `SetH5ActivityRedDotTimestampReq` (4759), relog and open it again; the server log shows each 4759 handled, not unhandled, and the client shows no error. The red dot after the relog proves nothing yet, as no reply sends the stored timestamp back.
-    - blocked: client recovery (the 7.2 ids of `SetH5ActivityRedDotTimestampRsp` and `GetAllH5ActivityInfoReq`)
+    - blocked: prerequisite (the 7.2 client sends no `SetH5ActivityRedDotTimestampReq`: no code
+      builds 4759, 009 12-01)
 - [x] **FEA-364** Sign-in and op activity schedules come from the pack (`Server/SignInSchedule`, `Server/OpActivitySchedule`, pack format 2.18), checked at load as official. Each player keeps a sign-in record per open schedule (`feature-activity/sign-ins`): signed in once a reset day at login, the daily refresh, a level up or the 60 s timer while the next day has a row and the conds hold; `GetSignInRewardReq` (7846) claims a signed day's rewards (`SIGN_IN_RECORD_NOT_FOUND` 1506 without a record, `NOT_FOUND_CONFIG` without the day's row, `FAIL` unsigned, `SIGN_IN_REWARDED` 1510 claimed) and answers the record. `SignInInfoRsp` lists the records whose conds hold with their signed and claimed days (with no record, the next schedules), and `OpActivityDataNotify` (1348, login burst rank 4900) lists an op activity record per open schedule with the bonus count left today (`feature-activity/op-activities`), re-sent at the daily refresh, a level up and a window edge.
   - unit-tested: resources `a_sign_in_schedule_row_reads_its_window_as_utc_instants`, `a_sign_in_schedule_row_refuses_a_zone_less_time_or_an_unknown_field`, `sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `a_sign_in_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `a_sign_in_schedule_naming_a_config_without_conds_fails_the_load`, `op_activity_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `an_op_activity_schedule_naming_an_unknown_activity_fails_the_load`, `two_overlapping_schedules_of_one_op_activity_fail_the_load`, `a_sign_in_schedule_ended_by_the_load_is_dropped_before_its_config_is_checked`, `an_ended_sign_in_schedule_still_fails_on_a_bad_window_or_a_repeated_id`, `an_op_activity_schedule_ended_by_the_load_skips_the_activity_and_overlap_checks`, `sign_in_rows_read_their_conds_and_day_rewards_without_padding`, `an_op_activity_row_reads_its_bonus_value_and_bonuses`; feature-activity `an_open_schedule_gains_a_record_and_a_closed_one_loses_its_own`, `a_record_signs_in_once_per_reset_day`, `a_clock_moved_back_a_day_signs_nothing_new`, `no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet`, `a_claim_of_an_unsigned_or_already_claimed_day_is_refused`, `a_claim_without_a_record_or_a_day_row_is_refused`, `an_open_sign_in_lists_its_window_record_and_each_day_reward_in_day_order`, `with_records_only_those_whose_conds_hold_are_listed`, `with_no_record_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`, `a_level_cond_without_params_is_unmet`, `logging_in_signs_day_one_and_claiming_it_adds_its_reward`, `the_daily_refresh_signs_the_next_day_and_resends_the_tags`, `a_level_up_meeting_the_cond_signs_in_and_resends_the_tags`, `sign_ins_survive_a_relog`, `sign_ins_part_matches_the_golden_bytes`, `an_open_schedule_of_a_known_activity_gains_a_record_and_a_new_day_resets_its_count`, `an_open_op_activity_lists_its_window_and_the_bonus_count_left`, `an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing`, `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`, `op_activity_records_survive_a_relog`, `op_activities_part_matches_the_golden_bytes`, `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`
   - partial: the tables, their checks, sign-in records, auto sign-in, claims, op activity bonus counts and the mid-session re-sends / the quest, parent quest, avatar level and avatar count sign-in conds (no 7.2 row uses one) and their events, operator overrides (062 Open questions), the table rows; the unmapped 7.2 `OpActivityInfo` list at 4 (PRO-128)
@@ -12434,7 +12433,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity, resources, game, player-watcher, types
   - unit-tested: feature-activity `a_snowman_needs_the_opening_camp_and_a_group_its_schedule_lists`, `every_snowmans_parts_must_be_held_at_once`, `the_detail_sums_every_snowmans_parts_by_item`, `the_snowman_watcher_counts_the_snowmen_of_at_least_its_parts`, `a_snowman_watcher_counts_the_snowmen_built_before_it_was_added`; resources `a_snowman_row_reads_its_schedule_groups_and_items`; game `the_console_line_reads_the_snowman_entity_and_its_nodes`; feature-activity `the_open_exec_starts_the_first_stages_on_their_open_day`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `its_battle_challenge_finishes_the_stage_and_starts_the_next`, `races_open_by_their_day_once_the_race_exec_ran`, `a_race_keeps_its_best_score_from_its_gallery`, `the_close_exec_closes_the_content_on_its_day`, `the_detail_reports_each_stage_and_race`; resources `a_race_row_reads_its_gallery_bundle_and_day`, `a_battle_row_reads_its_bundle_and_challenge_index`, `the_cond_exec_names_read_as_their_actions`
   - partial: built, the snowmen with their watcher through the console / no triathlon gallery settle reports a race score yet (051), and gifts, wishes, the explore and battle rewards and the triathlon restart are not built
-  - blocked: client recovery (`WinterCampEditSnowmanCombinationReq`, the gift, wish and reward requests and `WinterCampTriathlonRestartReq` have no 7.2 command)
+  - blocked: client recovery (the gift, wish and reward requests and `WinterCampTriathlonRestartReq` have no 7.2 command)
+  - blocked: prerequisite (the 7.2 client has no `WinterCampEditSnowmanCombinationReq`, 009 12-01)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     <today>T00:00:00Z 2027-01-01T00:00:00Z`, then `quest accept 4002615 --force @<uid>` and
     `quest finish 4002615` (cond 2009005), and relog; the gate trace's `GetActivityInfoRsp` entry
@@ -12456,7 +12456,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     one is held is refused with `ITEM_COUNT_NOT_ENOUGH`.
   - [ ] **In-game:** edit a snowman of group 133001059 from the client's snowman page; the
     client sends `WinterCampEditSnowmanCombinationReq` and the parts stay after a relog.
-    - blocked: client recovery (`WinterCampEditSnowmanCombinationReq` has no 7.2 command)
+    - blocked: prerequisite (the 7.2 client has no such command: its custom gadget edit sender
+      builds no request for the snowman type, and 23830 is another type's, 009 12-01)
 - [x] **FEA-344** Find hilichurl (5024) past its reduced state: the close cond exec (and the settle, if it has not) closes the content and cancels every assignment's quest by day and index; the info goes again each daily refresh; the detail lists each level day's start, the player's day, the content close time, the end quest and the schedule's minimum level. The finish event is FEA-272's watcher report.
   - plan: 062 ("Winter camp and find hilichurl kinds")
   - crates: feature-activity, resources
@@ -12630,34 +12631,30 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     gate trace's next `ActivityInfoNotify` for 2008 has stage 1 in combat at level 1.
     - blocked: client recovery (the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5
       and 14 are unnamed)
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, reach the exit whose group calls
     `ScriptLib.EnterRogueDungeonNextLevel`; `DungeonSettleNotify` carries the roguelike settle
     info for stage 1 level 1 and the client loads dungeon 3020 with the same copies, their HP as
     level 1 left them. Pass level 2 the same way; the stage reads passed and the player is back
     where the stage was started, with their own team.
 
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** leave level 1 of a started stage through the dungeon's quit button; the
     player's own team comes back and `EquipRoguelikeRuneReq` answers retcode 0. Starting stage 2
     then logs `cannot start roguelike stage 2` with `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`
     and loads nothing; starting stage 1 again loads dungeon 3017 with the run's own team, the
     stage still at level 1.
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** with rune 101 equipped, start stage 1 and send `TriggerRoguelikeRuneReq`
     for 101 until it refuses; each reply carries rune 101 and one use fewer, the last
     `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH` (10037) at 0.
     - blocked: prerequisite (PRO-178: the 7.2 client lacks `TriggerRoguelikeRuneReq`, 009 11-27
       third pass; built on the base schema, q368 assumed)
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** on day 1 of the 2008 schedule with no coin B, send
     `UpgradeRoguelikeShikigamiReq` for group 1 level 1; it answers
     `ROGUELIKE_COIN_B_NOT_ENOUGH` (10032), and level 2 answers -1.
@@ -12678,9 +12675,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `RG_LOG` error in the script log).
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, walk into a normal room; `RogueDungeonPlayerCellChangeNotify`
     names it, its challenge starts with the room's monster pool, and winning it sends
     `RogueCellUpdateNotify` with the room succeeded and an `ActivityInfoNotify` for 2008 with
@@ -12688,24 +12684,20 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `RogueDungeonPlayerCellChangeNotify` as a command,
       009 12-01)
     - blocked: client recovery (`RogueCellUpdateNotify` has no 7.2 command id)
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, start a normal room's challenge, leave the dungeon mid-fight
     and resume stage 1; walking back into the room starts its challenge again.
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, revive or teleport inside the dungeon so the scene is entered
     again; the start and boss rooms still hold one destination gadget each.
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, walk to the room farthest from the start; its challenge starts
     on entry, so its group learned its room type though it loaded after the level's entry.
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** start stage 1 with two avatars onstage and one backstage, walk into the
     spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
     backstage one current; the reply answers 0 and lists the other copy backstage, and the field
@@ -12723,9 +12715,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     three distinct cards of pool 1, the room staying at `SUCCESS`.
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
       reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** pick one card of that offer; `RogueCellUpdateNotify` shows the room at
     `FINISH`, its group hears `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id,
     `RoguelikeEffectDataNotify` lists the card, and a combat card's value shows on the team (its
@@ -12750,9 +12741,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     team value applies; a curse at its level limit no longer comes.
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
       009 12-01)
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
-      uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage),
-      009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** pass level 1 with a resource card and a level-bound card picked; level 2's
     `EnterRoguelikeDungeonNotify` carries refresh cost 132 x 120 and the bonus, its
     `RoguelikeEffectDataNotify` drops the level-bound card, and a won room pays coin A raised by
@@ -13089,7 +13079,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       same fields, 009 12-01)
   - [ ] **In-game:** with the same entry and the chess open, `actdungeon irodori 1` and clear level 1's normal map with a settle score of 1500 or more; `MultistagePlaySettleNotify` carries `is_new_record` and the gate trace shows `ActivityUpdateWatcherNotify` with watcher 12012218 (level 1, normal, 1500) finished while 12012220 (hard) stays open. Relog; 12012218 still shows finished.
   - [ ] **In-game:** with the same entry and theme 1's flowers held, arrange theme 1's shelf (gadget 70290313) as official 3.4's group 1 answer; `IrodoriEditFlowerCombinationRsp` answers retcode 0 with `is_can_take_reward`, step 7268702 of main 72687 finishes, and the next `ActivityInfoNotify` lists theme 1 as finished with the flowers used.
-    - blocked: client recovery (`IrodoriEditFlowerCombinationReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: its custom gadget edit sender
+      builds no request for the Irodori flower type, 009 12-01)
     - blocked: server data (079 "Irodori flower answers and chess level days": the group's slot answers)
   - [ ] **In-game:** with the same entry and master level 1 open (cond 2012108, its fifth day),
     start master level 1 at difficulty 1 from the event page in scene 3; the player lands on
@@ -16863,7 +16854,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** in a running roguelike level, swap an avatar on the team page; the gate trace shows `RogueSwitchAvatarReq` decoded on 1365 with the onstage guids after the swap and the current avatar's guid.
     - blocked: human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer)
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage), 009 12-01)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`: no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
       12-01)
