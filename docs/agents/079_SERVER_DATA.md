@@ -748,6 +748,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,223 entries in 1,838 groups
   (1,785 in scene 3): 1,032 give a chest whose script has no drop its tag, and 1,191 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,242 entries in 1,852 groups
+  (1,801 in scene 3): 1,038 give a chest whose script has no drop its tag, and 1,204 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1464,6 +1467,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,491 of the 4,507 mains. 1,169 sub quests in 1,016 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,091 of the 34,249 sub quests, on every
   step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,100 of the 34,249 sub quests, on every
+  step of 3,510 of the 4,507 mains. 1,149 sub quests in 997 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -3784,6 +3789,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each reward line and is not a drop.
 - **Recoverable:** partial: drop items and rough chances; the drop tree ids stay guesses.
 - **Recorded:** `[11-23-2026]` plan 069, `feat/feature-exploration-fishing`.
+- [12-01-2026] FEA-318: official 3.4's fish table leaves the drop column empty on all 57 of its
+  rows, so a 3.4 fish pays only its reward row and the pool's drop, as built. Only the 64 fish
+  newer than 3.4 could still carry drops (`docs/wave76-unblocks`).
 
 ### Dungeon strengthen points
 
@@ -4235,6 +4243,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   points newer than 3.4: 10810101 (chapter 108101) and 10150112 with an `endQuestList`, and
   10150193, chapter 101501's second end point, with an `endMainCoop`. The other 75 newer points
   still have no row, and the quests' `coopPointList` is still missing.
+- `[12-01-2026]` QST-232, QST-134: the pack's `Server/CoopPointEnd.json` also holds five more
+  points of chapter 108301: 10830105 and 10830106 with an `endQuestList`, and end points 10830191
+  to 10830193 with an `endMainCoop`. 44 of the 114 newer points have a row (30 with an
+  `endQuestList`, 14 end points); the other 70 still have none.
 
 ### Avatar rename mails
 
@@ -5070,6 +5082,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   season 4's difficulty 5 and acts 1 and 2 of the shared difficulty 8, each with its dungeon,
   waves and entries. Still missing: every other act's place (`actIndex`) and level (`levelId`),
   and the coin a run opens with.
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 15 act rows, adding act 1 of
+  season 4's difficulty 6 with its dungeon, waves and entries. Still missing: every other act's
+  place (`actIndex`) and level (`levelId`), and the coin a run opens with.
 
 ### Stygian Onslaught bosses and rewards
 

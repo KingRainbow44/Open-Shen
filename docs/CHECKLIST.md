@@ -774,10 +774,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Card game card count limits"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] server data (079 "Char amusement overall server fields"): WLD-346, FEA-249
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,032 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,038 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 75 of the 114 points newer than 3.4): QST-232, QST-134 (test)
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 70 of the 114 points newer than 3.4): QST-232, QST-134 (test)
 - [ ] server data (079 "Crystal link level opens and difficulties"): FEA-255
 - [ ] server data (079 "Custom dungeon tables and stages"): FEA-223
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
@@ -793,7 +793,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Exhibition keys, series and displays"): FEA-345 (test)
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
 - [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
-- [ ] server data (079 "Fish catch drops"): FEA-318
+- [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
 - [ ] server data (079 "Fungus fighter opening execs"): FEA-266
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
