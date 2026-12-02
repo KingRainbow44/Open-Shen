@@ -2746,7 +2746,10 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - unit-tested: world-scene `closing_an_area_rechecks_the_players_of_its_scene`,
     `an_area_reads_its_config_type_until_changed_or_closed`, `an_area_with_no_config_is_refused`,
     `a_dungeons_climate_lives_on_its_scene`
-  - waiting: server data (079 "Scene climate areas")
+  - partial: the climate areas of the pack's 29 scenes / official shapes and ids for the fitted
+    ones
+  - waiting: server data (079 "Scene climate areas": official shapes and ids for the fitted
+    areas, and the areas of every scene the pack lacks)
   - [ ] **In-game:** with `climate_meter = true`, run a group that closes the climate area the
     player stands in (`CloseClimateArea`); the area buff and the meter's type change at once.
 - [x] **WLD-87** A quest whose accept condition is the current climate (`QUEST_COND_CUR_CLIMATE`) is
@@ -5531,7 +5534,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `candidates_keep_weighted_rows_alive_at_the_hour_and_not_excluded`,
     `the_ring_point_is_the_radius_away_on_the_plane_at_the_avatars_height`,
     `exclude_weathers_read_the_chinese_and_climate_names`
-  - waiting: server data (079 "Scene environment zones")
+  - waiting: server data (079 "Scene environment zones": the animal zones of scene 3's level-1
+    areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4
+    and 9)
   - [x] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
     sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to 40 m
     away.

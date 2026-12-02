@@ -589,6 +589,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `FishPoolComp`) and `CreateMonsterFaceAvatar` places group monsters, so neither outlines an
   animal or ambush zone. The loader reads any scene's `scene<N>_environment.json`, so recovered
   zones need no server change.
+- `[12-02-2026]` 049: the pack holds `ZONE_ANIMAL` zones in scene 3's level-1 areas 33, 34, 35
+  and 41, and one more in area 8. Its zones past the 7.1-era set (areas 8, 33, 34, 35 and 41) are
+  fitted, not official, so their official polygons, caps and refresh times are still missing.
+  Areas 10, 16, 21, 25 to 32, 36 to 40, 42 to 49, 51 to 61 and 70 to 77 hold no `ZONE_ANIMAL`
+  zone (area 9 has only the moved zones), and every scene but 3, 4 and 9 still has no
+  environment file.
 
 ### Gadget and monster controllers
 
@@ -3093,6 +3099,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   meter's rates and buff tables (`ConfigClimate`) are client data, not here (039). The same
   `PlayerPropNotify` props, with `ServerBuffChangeNotify` (down, 714) for the climate team
   buffs, check the meter against official while walking into a cold area and out again.
+- `[12-02-2026]` 039: the pack holds climate areas for 29 scenes; the new ones are scenes 6,
+  1010, 20127, 20374, 20389 and 48131. Their polygons, heights and area ids are fitted, not
+  official, so official shapes and ids are still missing, as are the areas of every scene with
+  no file.
 
 ### Exhibition keys, series and displays
 
