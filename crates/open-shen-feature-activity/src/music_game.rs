@@ -10,6 +10,7 @@ use open_shen_resources::{
 };
 use tracing::debug;
 
+use crate::cond_exec::{CondAction, met_actions};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
@@ -17,6 +18,7 @@ use crate::proto::{MusicGameDetailBin, MusicGameRecordBin};
 use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_login: unlock_held,
     cond: all_levels_cond,
     on_watcher_finished,
     detail,
@@ -39,6 +41,20 @@ pub(crate) fn unlock_music(world: &mut World, player: Entity, activity: Activity
     }
     write_detail(world, player, activity, &saved);
     send_info(world, player, activity);
+}
+
+/// Not official: a record opened before its songs were saved unlocks those its met conds name.
+fn unlock_held(world: &mut World, player: Entity, activity: ActivityId) {
+    let held = read_detail::<MusicGameDetailBin>(world, player, activity);
+    if held.is_none_or(|saved| !saved.records.is_empty()) {
+        return;
+    }
+
+    for action in met_actions(world, player, activity) {
+        if let CondAction::UnlockMusic(music) = action {
+            unlock_music(world, player, activity, music);
+        }
+    }
 }
 
 /// Official `checkCondIsMeet`'s `FINISH_MUSIC_GAME_ALL_LEVEL`.
@@ -143,7 +159,8 @@ mod tests {
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ActivityCondRow, ActivityWatcherRow, MusicInfoRow, NewActivityRow, Table, TriggerConfig,
+        ActivityCondExec, ActivityCondRow, ActivityWatcherRow, MusicInfoRow, NewActivityActionType,
+        NewActivityRow, Table, TriggerConfig,
     };
 
     use super::*;
@@ -194,6 +211,11 @@ mod tests {
     }
 
     fn pack() -> ResourcePack {
+        pack_unlocking_on("7")
+    }
+
+    /// The day `day` cond unlocks song 1.
+    fn pack_unlocking_on(day: &str) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
         activities.push(music_row(
@@ -221,6 +243,16 @@ mod tests {
                 ..ActivityCondRow::default()
             },
         );
+        let unlock = ActivityCondRow {
+            cond_id: 5_050_001,
+            items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &[day])],
+            meet_exec: vec![ActivityCondExec {
+                exec_type: TypeName::Known(NewActivityActionType::UnlockMusicByMusicGameActivity),
+                param: vec!["1".to_owned()],
+            }],
+            ..ActivityCondRow::default()
+        };
+        add_cond(&mut tables, MUSIC_GAME, unlock);
         let mut pack = test_pack();
         pack.set_activity(tables);
         pack
@@ -317,5 +349,22 @@ mod tests {
 
         let saved = read_detail::<MusicGameDetailBin>(&harness.world, player, ActivityId(UNLISTED));
         assert!(!saved.unwrap().all_cond_levels_finished);
+    }
+
+    #[test]
+    fn a_record_held_from_before_its_songs_unlocks_those_its_met_conds_name_at_login() {
+        let mut harness = Harness::open_in(MUSIC_GAME, pack_unlocking_on("1"));
+        harness.clear_detail(MUSIC_GAME);
+
+        harness.relog();
+
+        let mut levels: Vec<u32> = records(&harness)
+            .music_game_record_map
+            .into_iter()
+            .filter(|(_, record)| record.is_unlock)
+            .map(|(level, _)| level)
+            .collect();
+        levels.sort_unstable();
+        assert_eq!(levels, [1, 2, 3]);
     }
 }

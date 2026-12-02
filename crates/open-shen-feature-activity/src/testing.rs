@@ -4410,6 +4410,13 @@ impl Harness {
             .expect("a record of the activity")
     }
 
+    /// The record as a save from before its kind kept a detail holds it.
+    pub(crate) fn clear_detail(&mut self, activity: u32) {
+        let mut activities = self.world.get_mut::<Activities>(self.player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(activity)).unwrap();
+        record.detail.clear();
+    }
+
     pub(crate) fn records(&self) -> Activities {
         self.world
             .get::<Activities>(self.player)

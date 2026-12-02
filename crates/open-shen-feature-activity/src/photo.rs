@@ -22,6 +22,7 @@ use crate::record::{Activities, read_detail, write_detail};
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_pre_start: lay_out_positions,
     on_settle: close_content,
+    on_login: lay_out_held,
     on_daily_refresh: refresh_info,
     content_closed,
     cond: finish_pos_cond,
@@ -59,6 +60,21 @@ fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
         ..PhotoDetailBin::default()
     };
     write_detail(world, player, activity, &saved);
+}
+
+/// Not official: a record opened before positions were saved gets them, and the opens met since.
+fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
+    let held = read_detail::<PhotoDetailBin>(world, player, activity);
+    if held.is_none_or(|saved| !saved.positions.is_empty()) {
+        return;
+    }
+
+    lay_out_positions(world, player, activity);
+    for action in cond_exec::met_actions(world, player, activity) {
+        if let CondAction::PhotoPositions(positions, PhotoChange::Open) = action {
+            open_positions(world, player, activity, &positions);
+        }
+    }
 }
 
 /// 3.4's photo kind; a later activity whose conds open no position (5350) runs as the base.
@@ -468,5 +484,17 @@ mod tests {
         assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
         assert!(harness.caught().activity_bundle_drops.is_empty());
         assert!(!content_closed(&harness.world, player, activity));
+    }
+
+    #[test]
+    fn a_record_held_from_before_its_layout_gets_its_positions_and_met_opens_at_login() {
+        let mut harness = Harness::open_in(PHOTO, pack_opening_on("1"));
+        harness.clear_detail(PHOTO);
+
+        harness.relog();
+
+        let shown = |data: &PhotoPosData| (data.pos_id, data.is_open);
+        let listed: Vec<_> = positions(&harness).iter().map(shown).collect();
+        assert_eq!(listed, [(15, true), (16, true), (17, false)]);
     }
 }

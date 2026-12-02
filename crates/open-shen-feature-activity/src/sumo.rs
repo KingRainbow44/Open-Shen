@@ -7,6 +7,7 @@ use open_shen_proto::game::{SumoActivityDetailInfo, SumoStageData};
 use open_shen_resources::NewActivityType;
 use tracing::debug;
 
+use crate::cond_exec::{CondAction, met_actions};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
@@ -15,6 +16,7 @@ use crate::record::{Activities, read_detail, write_detail};
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_pre_start: lay_out_stages,
+    on_login: lay_out_held,
     detail,
     ..ActivityKind::base(NewActivityType::Sumo)
 };
@@ -42,6 +44,21 @@ fn lay_out_stages(world: &mut World, player: Entity, activity: ActivityId) {
         ..SumoDetailBin::default()
     };
     write_detail(world, player, activity, &saved);
+}
+
+/// Not official: a record opened before stages were saved gets them, and the opens met since.
+fn lay_out_held(world: &mut World, player: Entity, activity: ActivityId) {
+    let held = read_detail::<SumoDetailBin>(world, player, activity);
+    if held.is_none_or(|saved| !saved.stages.is_empty()) {
+        return;
+    }
+
+    lay_out_stages(world, player, activity);
+    for action in met_actions(world, player, activity) {
+        if let CondAction::OpenSumoStage(stage) = action {
+            open_stage(world, player, activity, stage);
+        }
+    }
 }
 
 /// Official `openStage` for `OPEN_SUMO_STAGE`: a stage of the schedule opens, then the info.
@@ -92,7 +109,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_resources::{NewActivityRow, ResourcePack, SumoStageRow, Table, TypeName};
+    use open_shen_resources::{
+        ActivityCondExec, ActivityCondRow, NewActivityActionType, NewActivityCondType,
+        NewActivityRow, ResourcePack, SumoStageRow, Table, TypeName,
+    };
 
     use super::*;
     use crate::testing::*;
@@ -100,6 +120,11 @@ mod tests {
     const SUMO: u32 = 5094;
 
     fn pack() -> ResourcePack {
+        pack_opening_on("7")
+    }
+
+    /// The day `day` cond opens stage 2.
+    fn pack_opening_on(day: &str) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
         activities.push(NewActivityRow {
@@ -112,10 +137,19 @@ mod tests {
             id,
             schedule_id,
             open_day,
-            ..SumoStageRow::default()
         };
         let stages = vec![stage(1, 1, 1), stage(2, 1, 2), stage(3, 2, 1)];
         tables.sumo.stages = Table::from_rows("sumo stages", stages).unwrap();
+        let open = ActivityCondRow {
+            cond_id: 5_094_001,
+            items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &[day])],
+            meet_exec: vec![ActivityCondExec {
+                exec_type: TypeName::Known(NewActivityActionType::OpenSumoStage),
+                param: vec!["2".to_owned()],
+            }],
+            ..ActivityCondRow::default()
+        };
+        add_cond(&mut tables, SUMO, open);
         let mut pack = test_pack();
         pack.set_activity(tables);
         pack
@@ -173,5 +207,19 @@ mod tests {
 
         assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
         assert!(stages(&harness).iter().all(|&(_, is_open, _)| !is_open));
+    }
+
+    #[test]
+    fn a_record_held_from_before_its_layout_gets_its_stages_and_met_opens_at_login() {
+        let mut harness = Harness::open_in(SUMO, pack_opening_on("1"));
+        harness.clear_detail(SUMO);
+
+        harness.relog();
+
+        let expected = vec![
+            (1, false, day_secs(&harness, 1)),
+            (2, true, day_secs(&harness, 2)),
+        ];
+        assert_eq!(stages(&harness), expected);
     }
 }
