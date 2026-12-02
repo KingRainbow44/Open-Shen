@@ -87,7 +87,8 @@ pub use binout::scene_route::{
 };
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::widget::{
-    CdGroupRow, HealMaterials, WidgetGadgetRow, WidgetOccupyTag, WidgetRow, WidgetTables,
+    CdGroupRow, HealMaterials, WidgetActive, WidgetBusinessType, WidgetGadgetRow, WidgetOccupyTag,
+    WidgetRow, WidgetTables,
 };
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use climate_area::{ClimateAreaShape, ClimateAreaTypes, json_climate_type_code};

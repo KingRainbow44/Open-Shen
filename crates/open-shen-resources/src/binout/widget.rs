@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 
-use open_shen_types::{GadgetId, ItemId, SceneId};
+use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, SceneId};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -14,6 +14,7 @@ pub(crate) const WIDGET_LEGACY: &str = "BinOutput/Widget/ConfigWidget.json";
 pub(crate) const WIDGET_CAMERA_SCAN: &str = "ExcelBinOutput/WidgetCameraScanExcelConfigData.json";
 const FIREWORKS_EXCEL: &str = "ExcelBinOutput/FireworksExcelConfigData.json";
 const FIREWORKS_LAUNCH_EXCEL: &str = "ExcelBinOutput/FireworksLaunchExcelConfigData.json";
+const WIDGET_ACTIVE_EXCEL: &str = "ExcelBinOutput/WidgetActiveExcelConfigData.json";
 
 /// Official `WidgetOccupyTag`: `ActionPanel` is the quick-use slot, `FlyAttach` the avatar one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
@@ -22,6 +23,14 @@ pub enum WidgetOccupyTag {
     FlyAttach,
     #[serde(other)]
     Unknown,
+}
+
+/// Official `WidgetBusinessType`: an `Activity` widget is usable only where its active row says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum WidgetBusinessType {
+    #[default]
+    Resident,
+    Activity,
 }
 
 /// The lunch box's heal lists; official merges both into its heal set.
@@ -41,6 +50,7 @@ pub struct WidgetRow {
     /// A config class name, or the 7.2 client's obfuscated one until 018's map names it.
     #[serde(rename = "$type")]
     pub type_name: String,
+    pub business_type: WidgetBusinessType,
     /// The same material's `$type` in the older, named `ConfigWidget.json`.
     #[serde(skip)]
     pub legacy_type: Option<String>,
@@ -160,6 +170,58 @@ struct CameraScanRow {
     config_id: u32,
 }
 
+/// `{"materialID": 220049, "KGFAOCOEDMO": true, "KHCJDCKBJAD": [7], "FNIHLIGOIIP": ""}`.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct WidgetActiveRow {
+    #[serde(rename = "materialID")]
+    material: ItemId,
+    #[serde(rename = "KGFAOCOEDMO")]
+    is_guest_can_activate: bool,
+    #[serde(rename = "NAHGKIAMFIP")]
+    galleries: Vec<u32>,
+    /// `"133302068,68001;133315035,35002"`: group and region config pairs.
+    #[serde(rename = "FNIHLIGOIIP")]
+    regions: String,
+    #[serde(rename = "KHCJDCKBJAD")]
+    scenes: Vec<SceneId>,
+    #[serde(rename = "GHJKMJNFPMO")]
+    cities: Vec<u32>,
+}
+
+/// Official `WidgetActiveExcelConfig` and the sets `rewriteConfig` builds from it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WidgetActive {
+    /// Official `is_guest_can_activate`: active in another player's scene too.
+    pub guest_can_activate: bool,
+    pub galleries: BTreeSet<u32>,
+    pub regions: BTreeSet<(GroupId, ConfigId)>,
+    pub scenes: BTreeSet<SceneId>,
+    pub cities: BTreeSet<u32>,
+}
+
+impl WidgetActive {
+    /// Official `rewriteConfig`: a region entry that is not two numbers fails the load.
+    fn from_row(row: WidgetActiveRow) -> Result<Self, String> {
+        let mut regions = BTreeSet::new();
+        for pair in row.regions.split(';').filter(|pair| !pair.is_empty()) {
+            let numbers: Result<Vec<u32>, _> = pair.split(',').map(str::parse).collect();
+            let Ok([group, config]) = numbers.as_deref() else {
+                return Err(format!("region {pair:?} is not a group and a config id"));
+            };
+            regions.insert((GroupId(*group), ConfigId(*config)));
+        }
+
+        Ok(Self {
+            guest_can_activate: row.is_guest_can_activate,
+            galleries: row.galleries.into_iter().collect(),
+            regions,
+            scenes: row.scenes.into_iter().collect(),
+            cities: row.cities.into_iter().collect(),
+        })
+    }
+}
+
 /// `ConfigWidgetNew.json` by material, each row carrying its legacy `$type` when it has one.
 #[derive(Clone, Debug, Default)]
 pub struct WidgetTables {
@@ -170,6 +232,7 @@ pub struct WidgetTables {
     pub camera_scans: BTreeMap<(u32, u32), u32>,
     pub fireworks: BTreeMap<ItemId, FireworksRow>,
     pub fireworks_launch: Vec<FireworksLaunchRow>,
+    pub actives: BTreeMap<ItemId, WidgetActive>,
 }
 
 impl WidgetTables {
@@ -180,23 +243,27 @@ impl WidgetTables {
         let scans = optional::<Vec<CameraScanRow>>(pack, WIDGET_CAMERA_SCAN);
         let fireworks = optional::<Vec<FireworksRow>>(pack, FIREWORKS_EXCEL);
         let launch = optional::<Vec<FireworksLaunchRow>>(pack, FIREWORKS_LAUNCH_EXCEL);
+        let actives = optional::<Vec<WidgetActiveRow>>(pack, WIDGET_ACTIVE_EXCEL)
+            .and_then(|rows| actives(WIDGET_ACTIVE_EXCEL, rows));
 
-        match (new, legacy, scans, fireworks, launch) {
-            (Ok(new), Ok(legacy), Ok(scans), Ok(fireworks), Ok(launch)) => {
+        match (new, legacy, scans, fireworks, launch, actives) {
+            (Ok(new), Ok(legacy), Ok(scans), Ok(fireworks), Ok(launch), Ok(actives)) => {
                 let by_material = fireworks.into_iter().map(|row| (row.material, row));
                 let mut tables = Self::from_files(new, legacy, scans);
                 tables.fireworks = by_material.collect();
                 tables.fireworks_launch = launch;
+                tables.actives = actives;
 
                 Ok(tables)
             }
-            (new, legacy, scans, fireworks, launch) => {
+            (new, legacy, scans, fireworks, launch, actives) => {
                 let errors = [
                     new.err(),
                     legacy.err(),
                     scans.err(),
                     fireworks.err(),
                     launch.err(),
+                    actives.err(),
                 ];
                 Err(errors.into_iter().flatten().collect())
             }
@@ -237,6 +304,11 @@ impl WidgetTables {
 
     pub fn widget(&self, material: ItemId) -> Option<&WidgetRow> {
         self.widgets.get(&material)
+    }
+
+    /// Official `findWidgetActiveExcelConfig`.
+    pub fn active(&self, material: ItemId) -> Option<&WidgetActive> {
+        self.actives.get(&material)
     }
 
     pub fn cd_group(&self, group: u32) -> Option<&CdGroupRow> {
@@ -291,6 +363,25 @@ impl FromIterator<WidgetRow> for WidgetTables {
             ..Self::default()
         }
     }
+}
+
+/// Keyed by material, the first row of one kept as official's `emplace`.
+fn actives(
+    path: &str,
+    rows: Vec<WidgetActiveRow>,
+) -> Result<BTreeMap<ItemId, WidgetActive>, PackError> {
+    let mut actives = BTreeMap::new();
+    for (row, active) in rows.into_iter().enumerate() {
+        let material = active.material;
+        let parsed = WidgetActive::from_row(active).map_err(|message| PackError::Invalid {
+            path: path.to_owned(),
+            row,
+            message,
+        })?;
+        actives.entry(material).or_insert(parsed);
+    }
+
+    Ok(actives)
 }
 
 fn optional<T: Default + serde::de::DeserializeOwned>(
@@ -547,5 +638,60 @@ mod tests {
         let tables = tables("{}", "{}");
 
         assert!(tables.widgets.is_empty() && tables.cd_groups.is_empty());
+    }
+
+    fn parse_actives(json: &str) -> Result<BTreeMap<ItemId, WidgetActive>, PackError> {
+        actives("actives", serde_json::from_str(json).unwrap())
+    }
+
+    #[test]
+    fn an_active_row_reads_its_obfuscated_lists_and_region_pairs() {
+        let actives = parse_actives(
+            r#"[{"FNIHLIGOIIP": "133315035,35001;133302068,68002", "GHJKMJNFPMO": [4],
+                 "KGFAOCOEDMO": true, "KHCJDCKBJAD": [7], "NAHGKIAMFIP": [28019, 28023],
+                 "materialID": 220063},
+                {"FNIHLIGOIIP": "", "materialID": 220073}]"#,
+        )
+        .unwrap();
+
+        let camera = &actives[&ItemId(220063)];
+        assert!(camera.guest_can_activate);
+        assert_eq!(camera.galleries, BTreeSet::from([28019, 28023]));
+        let regions = [
+            (GroupId(133302068), ConfigId(68002)),
+            (GroupId(133315035), ConfigId(35001)),
+        ];
+        assert_eq!(camera.regions, BTreeSet::from(regions));
+        assert_eq!(camera.scenes, BTreeSet::from([SceneId(7)]));
+        assert_eq!(camera.cities, BTreeSet::from([4]));
+        assert_eq!(actives[&ItemId(220073)], WidgetActive::default());
+    }
+
+    #[test]
+    fn an_active_region_entry_not_of_two_numbers_fails_naming_its_row() {
+        for regions in ["133315035", "133315035,35001,1", "133315035,x"] {
+            let json = format!(r#"[{{"materialID": 1}}, {{"FNIHLIGOIIP": "{regions}"}}]"#);
+
+            let error = parse_actives(&json).unwrap_err();
+
+            assert!(
+                matches!(error, PackError::Invalid { row: 1, .. }),
+                "{regions}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_row_reads_its_business_type_and_none_is_resident() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220049": { "businessType": "Activity", "cdGroup": 24 },
+                "220006": { "cdGroup": 11 } } }"#,
+            r#"{ "widgets": {} }"#,
+        );
+
+        let business = |id| tables.widget(ItemId(id)).unwrap().business_type;
+
+        assert_eq!(business(220049), WidgetBusinessType::Activity);
+        assert_eq!(business(220006), WidgetBusinessType::Resident);
     }
 }

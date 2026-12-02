@@ -15,6 +15,9 @@ and fireworks.
 - `proto/save.proto`: Save messages `WidgetCompBin` (with the armed capture skills),
   `CooldownBin`, `AnchorPointBin`, `DetectorHintBin` (with its scene), `VectorBin`,
   `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
+- `src/active.rs`: Official `checkIsWidgetActive`: `WidgetPlace`, the `WidgetPlaceRead` the seam
+  installs, `is_active` (a resident widget always, an activity one by its active row: own scene
+  or the guest flag, then a started gallery, region, scene or city).
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
@@ -85,7 +88,8 @@ and fireworks.
   `detector_data` (official `fillClientData`), the detector, sky crystal and collector client data,
   `collector_data` for a collector's quick use Rsp, `notify_detectors` (official
   `notifyAllOneoffGatherPointDetectorData`).
-- `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
+- `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`, ending in
+  `is_active`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
   generator's or weather wizard's group follows the attach-avatar slot, a feather's, attach
   ability trigger's or quick hit tree's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes

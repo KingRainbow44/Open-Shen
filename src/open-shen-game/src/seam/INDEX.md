@@ -886,6 +886,7 @@ and info hooks, and the moderation callout.
   `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
   trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
   world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
+  The world gets feature-widget's `WidgetPlaceRead` over `widget/place.rs`.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
@@ -921,6 +922,9 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `widget/place.rs`: `widget_place`, the player's place official `checkIsWidgetActive` reads:
+  own scene, scene, the city of the current level 1 area, the scene's running galleries (with
+  world-play) and the regions holding the current avatar.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
