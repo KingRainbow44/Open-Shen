@@ -807,6 +807,7 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
     }
 
     finish_point(world, player, point);
+    // Official shows them again for an already finished point too.
     show_cgs(world, player, point);
 }
 
