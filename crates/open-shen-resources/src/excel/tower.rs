@@ -96,6 +96,11 @@ pub struct TowerScheduleRow {
     pub reward_group: u32,
     /// Sent in the tower level's `DungeonDataNotify`.
     pub monthly_level_config_id: u32,
+    /// Granted on the next period's first visit; 3.4 sets none and 7.2 lacks the column.
+    pub commemorative_reward: RewardId,
+    /// 1 lets the schedule's first visit skip floors; 7.2 sets it from schedule 96 on (inferred).
+    #[serde(alias = "CACGKJMEHFE")]
+    pub floor_skip: u32,
 }
 
 /// The dump pads `schedules` with `{}`; a slot with a floor list but no time is an error.
@@ -239,6 +244,24 @@ impl Row for TowerBuffRow {
     }
 }
 
+/// Floor indexes, 1 to 12: last period's full star floor to the last floor this period skips.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TowerSkipFloorRow {
+    #[serde(alias = "LDKEKEKFOCM")]
+    pub prev_level_index: u32,
+    #[serde(alias = "HPPGLPGFOKP")]
+    pub cur_level_index: u32,
+}
+
+impl Row for TowerSkipFloorRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.prev_level_index
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +341,15 @@ mod tests {
     }
 
     #[test]
+    fn a_7_2_schedule_row_reads_its_floor_skip_switch() {
+        let json = r#"{"scheduleId": 96, "CACGKJMEHFE": 1}"#;
+
+        let row: TowerScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.floor_skip, 1);
+    }
+
+    #[test]
     fn a_schedule_row_with_a_bad_time_is_an_error() {
         let json = r#"{"scheduleId": 1, "closeTime": "soon", "schedules": []}"#;
 
@@ -363,5 +395,26 @@ mod tests {
         assert_eq!(reward.key(), (15, 12));
         assert_eq!(reward.reward_id_9_stars, RewardId(610056));
         assert_eq!(reward.reward_id_room[2], RewardId(626312));
+    }
+
+    #[test]
+    fn a_skip_floor_row_reads_its_7_2_keys_as_the_last_and_the_skipped_floor() {
+        let row: TowerSkipFloorRow = serde_json::from_str(
+            r#"{"HPPGLPGFOKP": 10, "LDKEKEKFOCM": 12, "descTextMapHash": 290109187}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.key(), 12);
+        assert_eq!(row.cur_level_index, 10);
+    }
+
+    #[test]
+    fn a_schedule_row_reads_its_commemorative_reward() {
+        let json = r#"{"scheduleId": 1, "closeTime": "2020-07-16 03:59:59", "schedules": [],
+            "commemorativeReward": 7001}"#;
+
+        let row: TowerScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.commemorative_reward, RewardId(7001));
     }
 }

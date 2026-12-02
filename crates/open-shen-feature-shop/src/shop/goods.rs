@@ -1,16 +1,25 @@
 //! What a player sees of one goods row: visibility, the bought count this cycle, what is left.
 
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_resources::{ShopGoodsRow, ShopPrecondition};
+use open_shen_resources::{LimitStrategy, ShopGoodsRow, ShopPrecondition};
 use open_shen_types::{QuestId, UnixMillis};
 
-use super::GoodsRecord;
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
+use super::{GoodsRecord, ShopRecords};
+
+/// Official `SHOP_TYPE_HOME`, the realm depot: the one shop whose limit strategies apply.
+pub(crate) const SHOP_TYPE_HOME: u32 = 1048;
 
 pub struct GoodsCtx<'a> {
     pub now: UnixMillis,
     pub player_level: u32,
+    /// The trust rank, read only for the realm depot and a trust rank precondition; else 0.
+    pub home_level: u32,
+    /// Official `isNChooseOneBought` of a pick-one goods; false for any other.
+    pub choose_one_bought: bool,
+    /// Official `getShopScoinDiscountRate` of the goods' shop; 0 is none.
+    pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
@@ -35,13 +44,22 @@ pub enum Remaining {
 pub struct GoodsView {
     pub visible: Visibility,
     pub bought: u32,
+    /// After the realm depot's limit strategies; 0 is unlimited.
+    pub buy_limit: u32,
+    /// The Mora price after the city reputation discount.
+    pub scoin: u32,
     pub remaining: Remaining,
     pub next_refresh: Option<UnixMillis>,
 }
 
 pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCtx) -> GoodsView {
-    let bought = bought_now(row, record, cx.now, cx.rules);
-    let remaining = match row.buy_limit {
+    let bought = match row.choose_one_group_id {
+        0 => bought_now(row, record, cx.now, cx.rules),
+        _ => u32::from(cx.choose_one_bought),
+    };
+    let buy_limit = buy_limit(row, cx.home_level);
+    let remaining = match buy_limit {
+        _ if cx.choose_one_bought => Remaining::Left(0),
         0 => Remaining::Unlimited,
         limit => Remaining::Left(limit.saturating_sub(bought)),
     };
@@ -50,6 +68,8 @@ pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCt
     GoodsView {
         visible: visibility(row, cx),
         bought,
+        buy_limit,
+        scoin: discount_scoin(cx.scoin_discount_rate, row.cost_scoin),
         remaining,
         next_refresh,
     }
@@ -62,7 +82,7 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     if level < row.min_show_level || !cx.sheet_shown || !in_time {
         return Visibility::Hidden;
     }
-    let Some(holds) = precondition_holds(row, cx.quest_finished) else {
+    let Some(holds) = precondition_holds(row, cx) else {
         return Visibility::Hidden;
     };
 
@@ -72,6 +92,60 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     } else {
         Visibility::Shown
     }
+}
+
+/// Official `fillShopGoodsData`'s single limit: the row's, at most what a limited goods has left.
+pub(crate) fn single_limit(single: u32, view: &GoodsView) -> u32 {
+    // Official subtracts unsigned, so a count past the limit wraps and leaves the row's.
+    let left = view.buy_limit.checked_sub(view.bought);
+    match view.buy_limit {
+        0 => single,
+        _ => left.map_or(single, |left| left.min(single)),
+    }
+}
+
+/// Official `getDiscountScoin`: down to a multiple of 5; a price cut to 5 or less stays whole.
+fn discount_scoin(rate: u32, scoin: u32) -> u32 {
+    if rate == 0 || rate > 99 {
+        return scoin;
+    }
+    let discounted = u64::from(scoin) * u64::from(rate) / 100;
+    let discounted = u32::try_from(discounted).expect("a rate under 100 lowers the price");
+    if discounted <= 5 {
+        return scoin;
+    }
+
+    discounted - discounted % 5
+}
+
+/// Official `changeBuyLimitByLimitCondition`: a cond other than the trust rank always holds.
+fn buy_limit(row: &ShopGoodsRow, home_level: u32) -> u32 {
+    if row.shop_type != SHOP_TYPE_HOME {
+        return row.buy_limit;
+    }
+    let holds = |strategy: &&LimitStrategy| {
+        strategy.limit_cond_type != ShopPrecondition::HomeLevel
+            || home_level >= strategy.limit_cond_param
+    };
+    let raised = row.limit_strategy_list.iter().filter(holds);
+    raised
+        .map(|strategy| strategy.limit_num)
+        .fold(row.buy_limit, u32::max)
+}
+
+/// Official `isNChooseOneBought`: a goods of `group` bought this cycle, or `row` ever.
+pub(crate) fn choose_one_bought<'a>(
+    row: &ShopGoodsRow,
+    group: impl IntoIterator<Item = &'a ShopGoodsRow>,
+    records: Option<&ShopRecords>,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> bool {
+    let record = |goods_id| records.and_then(|records| records.goods.get(&goods_id));
+    let this_cycle =
+        |goods: &ShopGoodsRow| bought_now(goods, record(goods.goods_id), now, rules) > 0;
+    let ever = record(row.goods_id).is_some_and(|record| record.bought > 0);
+    ever || group.into_iter().any(this_cycle)
 }
 
 /// The row's begin time, or the epoch for a row without one.
@@ -105,22 +179,20 @@ pub fn bought_now(
     }
 }
 
-/// The quest preconditions, as official `checkPreconditionSatisfy`; `None` for any other kind.
-fn precondition_holds(
-    row: &ShopGoodsRow,
-    quest_finished: &dyn Fn(QuestId) -> bool,
-) -> Option<bool> {
+/// The quest and trust rank preconditions of official `checkPreconditionSatisfy`; else `None`.
+fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
     let list = row
         .precondition_param_list
         .first()
         .map_or("", String::as_str);
     let quests = || list.split(',').map(|id| id.trim().parse().map(QuestId));
-    let finished = |quest: Result<QuestId, _>| quest.is_ok_and(quest_finished);
+    let finished = |quest: Result<QuestId, _>| quest.is_ok_and(cx.quest_finished);
     match row.precondition {
         ShopPrecondition::None => Some(true),
         ShopPrecondition::QuestFinish => Some(finished(list.trim().parse().map(QuestId))),
         ShopPrecondition::QuestFinishAll => Some(quests().all(finished)),
         ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
+        ShopPrecondition::HomeLevel => Some(cx.home_level >= row.precondition_param),
         ShopPrecondition::Other => None,
     }
 }
@@ -154,10 +226,23 @@ mod tests {
     }
 
     fn view(row: &ShopGoodsRow, record: Option<GoodsRecord>, level: u32, now: &str) -> GoodsView {
+        home_view(row, record, level, 0, now)
+    }
+
+    fn home_view(
+        row: &ShopGoodsRow,
+        record: Option<GoodsRecord>,
+        level: u32,
+        home_level: u32,
+        now: &str,
+    ) -> GoodsView {
         let finished = |quest: QuestId| quest == DONE;
         let cx = GoodsCtx {
             now: at(now),
             player_level: level,
+            home_level,
+            choose_one_bought: false,
+            scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
             sheet_shown: true,
@@ -340,5 +425,208 @@ mod tests {
             view(&row, None, 30, "2026-11-21 12:00:00").visible,
             Visibility::Buyable
         );
+    }
+
+    fn depot_row() -> ShopGoodsRow {
+        let raised = LimitStrategy {
+            limit_cond_type: ShopPrecondition::HomeLevel,
+            limit_cond_param: 10,
+            limit_num: 20,
+        };
+        ShopGoodsRow {
+            shop_type: SHOP_TYPE_HOME,
+            buy_limit: 3,
+            limit_strategy_list: vec![raised],
+            ..row()
+        }
+    }
+
+    #[test]
+    fn a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy() {
+        let row = depot_row();
+        let record = bought(4, "2026-11-21 10:00:00");
+
+        let below = home_view(&row, None, 30, 9, "2026-11-21 12:00:00");
+        let reached = home_view(&row, record, 30, 10, "2026-11-21 12:00:00");
+
+        assert_eq!((below.buy_limit, below.remaining), (3, Remaining::Left(3)));
+        assert_eq!(
+            (reached.buy_limit, reached.remaining),
+            (20, Remaining::Left(16))
+        );
+    }
+
+    #[test]
+    fn a_limit_strategy_outside_the_realm_depot_is_not_applied() {
+        let row = ShopGoodsRow {
+            shop_type: 1004,
+            ..depot_row()
+        };
+
+        let view = home_view(&row, None, 30, 10, "2026-11-21 12:00:00");
+
+        assert_eq!(view.buy_limit, 3);
+    }
+
+    #[test]
+    fn a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit() {
+        let strategy = |limit_cond_type, limit_num| LimitStrategy {
+            limit_cond_type,
+            limit_cond_param: 50,
+            limit_num,
+        };
+        let row = ShopGoodsRow {
+            limit_strategy_list: vec![
+                strategy(ShopPrecondition::None, 7),
+                strategy(ShopPrecondition::None, 1),
+            ],
+            ..depot_row()
+        };
+
+        let view = home_view(&row, None, 30, 0, "2026-11-21 12:00:00");
+
+        assert_eq!(view.buy_limit, 7);
+    }
+
+    #[test]
+    fn a_home_level_precondition_needs_the_trust_rank() {
+        let row = ShopGoodsRow {
+            precondition: ShopPrecondition::HomeLevel,
+            precondition_param: 8,
+            ..depot_row()
+        };
+
+        let below = home_view(&row, None, 30, 7, "2026-11-21 12:00:00");
+        let reached = home_view(&row, None, 30, 8, "2026-11-21 12:00:00");
+
+        assert_eq!(below.visible, Visibility::Shown);
+        assert_eq!(reached.visible, Visibility::Buyable);
+    }
+
+    fn pick_one(goods_id: u32) -> ShopGoodsRow {
+        ShopGoodsRow {
+            goods_id,
+            buy_limit: 1,
+            choose_one_group_id: 7,
+            ..row()
+        }
+    }
+
+    fn records(bought: &[(u32, &str)]) -> ShopRecords {
+        let record = |&(goods_id, when): &(u32, &str)| (goods_id, bought_at(1, when));
+        ShopRecords {
+            goods: bought.iter().map(record).collect(),
+        }
+    }
+
+    fn bought_at(count: u32, when: &str) -> GoodsRecord {
+        GoodsRecord {
+            bought: count,
+            last_buy: at(when),
+        }
+    }
+
+    #[test]
+    fn a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle() {
+        let group = [pick_one(1), pick_one(2)];
+        let records = records(&[(2, "2026-11-21 10:00:00")]);
+        let closed = |now| {
+            choose_one_bought(
+                &group[0],
+                &group,
+                Some(&records),
+                at(now),
+                DailyRules::default(),
+            )
+        };
+
+        assert!(closed("2026-11-21 12:00:00"));
+        assert!(!closed("2026-11-22 12:00:00"));
+    }
+
+    #[test]
+    fn a_pick_one_goods_once_bought_stays_closed_past_its_cycle() {
+        let group = [pick_one(1), pick_one(2)];
+        let records = records(&[(1, "2026-11-21 10:00:00")]);
+
+        let closed = |goods: &ShopGoodsRow| {
+            let now = at("2026-12-01 12:00:00");
+            choose_one_bought(goods, &group, Some(&records), now, DailyRules::default())
+        };
+
+        assert!(closed(&group[0]));
+        assert!(!closed(&group[1]));
+    }
+
+    #[test]
+    fn a_closed_pick_one_goods_shows_one_bought_and_none_left() {
+        let finished = |_: QuestId| false;
+        let cx = |choose_one_bought| GoodsCtx {
+            now: at("2026-11-21 12:00:00"),
+            player_level: 30,
+            home_level: 0,
+            choose_one_bought,
+            scoin_discount_rate: 0,
+            rules: DailyRules::default(),
+            quest_finished: &finished,
+            sheet_shown: true,
+        };
+        let unlimited = ShopGoodsRow {
+            buy_limit: 0,
+            ..pick_one(1)
+        };
+
+        let open = goods_view(&unlimited, None, &cx(false));
+        let closed = goods_view(&unlimited, None, &cx(true));
+
+        assert_eq!((open.bought, open.remaining), (0, Remaining::Unlimited));
+        assert_eq!((closed.bought, closed.remaining), (1, Remaining::Left(0)));
+    }
+
+    #[test]
+    fn the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5() {
+        assert_eq!(discount_scoin(90, 1000), 900);
+        assert_eq!(discount_scoin(90, 870), 780);
+        assert_eq!(discount_scoin(90, 97), 85);
+    }
+
+    #[test]
+    fn a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price() {
+        assert_eq!(discount_scoin(90, 6), 6);
+        assert_eq!(discount_scoin(0, 1000), 1000);
+        assert_eq!(discount_scoin(100, 1000), 1000);
+    }
+
+    #[test]
+    fn a_single_limit_is_capped_by_what_a_limited_goods_has_left() {
+        let row = row();
+        let record = bought(3, "2026-11-21 10:00:00");
+
+        let limited = view(&row, record, 30, "2026-11-21 12:00:00");
+        let unlimited = view(
+            &ShopGoodsRow {
+                buy_limit: 0,
+                ..row
+            },
+            record,
+            30,
+            "2026-11-21 12:00:00",
+        );
+
+        assert_eq!(single_limit(4, &limited), 2);
+        assert_eq!(single_limit(1, &limited), 1);
+        assert_eq!(single_limit(4, &unlimited), 4);
+    }
+
+    #[test]
+    fn a_single_limit_past_an_overbought_limit_is_the_rows() {
+        let overbought = view(
+            &row(),
+            bought(7, "2026-11-21 10:00:00"),
+            30,
+            "2026-11-21 12:00:00",
+        );
+
+        assert_eq!(single_limit(4, &overbought), 4);
     }
 }

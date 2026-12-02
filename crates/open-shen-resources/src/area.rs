@@ -105,7 +105,7 @@ use crate::excel::scene::{
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
 use crate::excel::tower::{
-    TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
+    TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow, TowerSkipFloorRow,
 };
 use crate::excel::tribal::{
     CityTotalRewardRow, DonationRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
@@ -404,6 +404,7 @@ const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
 const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
 const TOWER_REWARD_EXCEL: &str = "ExcelBinOutput/TowerRewardExcelConfigData.json";
 const TOWER_BUFF_EXCEL: &str = "ExcelBinOutput/TowerBuffExcelConfigData.json";
+const TOWER_SKIP_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerSkipFloorExcelConfigData.json";
 const ROLE_COMBAT_SCHEDULE_EXCEL: &str = "ExcelBinOutput/RoleCombatScheduleExcelConfigData.json";
 const ROLE_COMBAT_AVATAR_CONFIG_EXCEL: &str =
     "ExcelBinOutput/RoleCombatAvatarConfigExcelConfigData.json";
@@ -729,6 +730,8 @@ pub struct TowerTables {
     /// Keyed by reward group and floor index.
     pub rewards: Table<TowerRewardRow>,
     pub buffs: Table<TowerBuffRow>,
+    /// Keyed by last period's best floor index; a repeated one fails the load, as official.
+    pub skip_floors: Table<TowerSkipFloorRow>,
     /// The optional `Server/TowerScheduleOverride.json`; empty when the pack has none.
     pub overrides: Table<TowerScheduleOverride>,
 }
@@ -1685,6 +1688,7 @@ impl TowerTables {
             levels: load.read_table(TOWER_LEVEL_EXCEL),
             rewards: load.read_table(TOWER_REWARD_EXCEL),
             buffs: load.read_table(TOWER_BUFF_EXCEL),
+            skip_floors: load.read_table(TOWER_SKIP_FLOOR_EXCEL),
             overrides,
         };
         load.finish(tables)
@@ -1697,6 +1701,7 @@ impl TowerTables {
             self.levels.len(),
             self.rewards.len(),
             self.buffs.len(),
+            self.skip_floors.len(),
             self.overrides.len(),
         ]
     }

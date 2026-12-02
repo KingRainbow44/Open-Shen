@@ -20,6 +20,27 @@ use crate::{TowerFloorId, handlers, schedule};
 /// The stars each floor chest needs; a chest's official index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 
+/// Official `getTowerOverflowMailId`, the mail a reward the bag refuses goes out as.
+const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
+
+/// Official `grantRewardOrSendMail`, tower overflow mail; the items given, none if refused.
+pub(crate) fn grant_or_mail(
+    world: &mut World,
+    player: Entity,
+    reward_id: RewardId,
+    reason: ActionReason,
+) -> Result<Vec<ItemCount>, RewardError> {
+    let data = world.resource::<GameData>().0.clone();
+    let lines = reward::items(&data, reward_id)?;
+    if !item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        return Ok(Vec::new());
+    }
+
+    let mail = data.item().const_values.u32(OVERFLOW_MAIL).unwrap_or(0);
+    item::grant_or_send_mail(world, player, &lines, mail, reason);
+    Ok(lines)
+}
+
 /// Official `isIdEntranceFloor` picks it for both a first pass and a floor's star chests.
 pub(crate) fn item_limit(tables: &TowerTables, floor: TowerFloorId) -> ItemLimitType {
     if schedule::entrance(tables).contains(&floor) {

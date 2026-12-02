@@ -1,6 +1,7 @@
 //! Buying one goods row as a single transaction: every check first, then pay, grant and record.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::cond::{self, CondKey, CondKind};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props;
@@ -8,14 +9,16 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::ShopGoodsRow;
+use open_shen_resources::{ShopGoodsRow, ShopPrecondition, ShopRow, ShopTables};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
-use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
+use super::goods::{
+    self, GoodsCtx, GoodsView, Remaining, SHOP_TYPE_HOME, Visibility, choose_one_bought,
+};
 use super::rotate::selling_item;
 use super::sheets::{activity_shop_closed, sheet_gate};
 use super::watchers::{ShopBuy, report_buy};
-use super::{GoodsRecord, ShopRecords, ShopRules};
+use super::{GoodsRecord, HomeReads, ShopRecords, ShopRules};
 
 const SHOP: ActionReasonType = ActionReasonType::SHOP;
 
@@ -40,18 +43,71 @@ pub struct BuyPlan {
 
 /// The view of `row` for `player` now, with its quest preconditions read from player-quest.
 pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> GoodsView {
-    let record = world
-        .get::<ShopRecords>(player)
-        .and_then(|records| records.goods.get(&row.goods_id));
+    let records = world.get::<ShopRecords>(player);
+    let record = records.and_then(|records| records.goods.get(&row.goods_id));
     let finished = |quest| is_quest_finished(world, player, quest);
+    let home = world.get_resource::<HomeReads>();
+    let reads_rank =
+        row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
+    let home = home.filter(|_| reads_rank);
+    let data = &world.resource::<GameData>().0;
+    let shop = data.shop().shops.get(row.shop_type);
     let cx = GoodsCtx {
         now: world.resource::<WallClock>().now(),
         player_level: props::level(world, player),
+        home_level: home.map_or(0, |reads| (reads.level)(world, player)),
+        choose_one_bought: choose_one_closed(world, records, row),
+        scoin_discount_rate: shop.map_or(0, |shop| scoin_discount_rate(world, player, shop)),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
         sheet_shown: sheet_gate(world, row).shows(),
     };
     goods::goods_view(row, record, &cx)
+}
+
+/// Official `getShopScoinDiscountRate`: the rate once the shop's city reputation reaches its level.
+fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
+    if shop.city_id == 0 || shop.city_discount_level == 0 {
+        return 0;
+    }
+    let reached = CondKey {
+        kind: CondKind::CityReputationLevel,
+        params: [shop.city_id, shop.city_discount_level],
+    };
+    if cond::eval(world, player, reached) {
+        shop.scoin_discount_rate
+    } else {
+        0
+    }
+}
+
+/// Official `isNChooseOneBought` over `row`'s pick-one group; false outside one.
+fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoodsRow) -> bool {
+    if row.choose_one_group_id == 0 {
+        return false;
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let group = choose_one_group(data.shop(), row);
+    let now = world.resource::<WallClock>().now();
+    choose_one_bought(row, group, records, now, *world.resource::<DailyRules>())
+}
+
+/// `row`'s pick-one group by goods id, or `row` alone outside one.
+pub(crate) fn choose_one_group<'a>(
+    tables: &'a ShopTables,
+    row: &'a ShopGoodsRow,
+) -> Vec<&'a ShopGoodsRow> {
+    if row.choose_one_group_id == 0 {
+        return vec![row];
+    }
+
+    let goods = tables.goods.iter();
+    let mut group: Vec<_> = goods
+        .filter(|goods| goods.choose_one_group_id == row.choose_one_group_id)
+        .collect();
+    group.sort_by_key(|goods| goods.goods_id);
+    group
 }
 
 /// The item `row` sells now; `None` for a rotating row official refuses to sell.
@@ -83,7 +139,7 @@ pub(crate) fn check_shop_open(
     }
 }
 
-/// The first failing check answers; nothing is paid or granted, a full bag is notified.
+/// Official `checkBuyGoods` order, first failure answering; nothing is paid, a full bag notified.
 pub fn check_buy(
     world: &mut World,
     player: Entity,
@@ -92,12 +148,18 @@ pub fn check_buy(
     count: u32,
 ) -> Result<BuyPlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let row = data.shop().goods.get(client.goods_id);
-    let row = row
-        .filter(|row| row.shop_type == shop_type)
+    let row = data
+        .shop()
+        .goods
+        .get(client.goods_id)
         .ok_or(Retcode::GOODS_NOT_EXIST)?;
+    if row.shop_type != shop_type {
+        return Err(Retcode::FAIL);
+    }
     check_shop_open(world, player, shop_type)?;
-    if !sheet_gate(world, row).sells() {
+    let level = props::level(world, player);
+    let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
+    if !in_range || !sheet_gate(world, row).sells() {
         return Err(Retcode::FAIL);
     }
     let shop_id = data
@@ -106,18 +168,15 @@ pub fn check_buy(
         .get(shop_type)
         .map_or(0, |shop| shop.shop_id);
 
-    let view = view_of(world, player, row);
-    match view.visible {
-        Visibility::Hidden => return Err(Retcode::GOODS_NOT_IN_TIME),
-        Visibility::Shown => return Err(Retcode::GOODS_PRECONDITION_NOT_SATISFIED),
-        Visibility::Buyable => {}
-    }
-
     let item = selling(world, row).ok_or(Retcode::FAIL)?;
-    if !content_matches(row, item, client) {
+    if !item_matches(item, client) {
         return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
     }
 
+    let view = view_of(world, player, row);
+    if view.visible == Visibility::Hidden {
+        return Err(Retcode::GOODS_NOT_IN_TIME);
+    }
     if count == 0 {
         return Err(Retcode::GOODS_BUY_NUM_ERROR);
     }
@@ -126,8 +185,15 @@ pub fn check_buy(
     {
         return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
     }
+    // The level range failed earlier, so a goods shown but not buyable fails its precondition.
+    if view.visible == Visibility::Shown {
+        return Err(Retcode::FAIL);
+    }
+    if !price_matches(row, view.scoin, client) {
+        return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
+    }
 
-    let cost = cost_of(row, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
+    let cost = cost_of(row, view.scoin, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
     let cost = check_cost(world, player, &cost, SHOP).map_err(|code| Retcode(code.0))?;
     let amount = row.item_count.checked_mul(count);
     let amount = amount.ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
@@ -154,15 +220,16 @@ pub fn check_buy(
     })
 }
 
-/// Official `checkBuyGoods`; a 0 coin price is not compared, as 7.2 sends no Mora or Genesis one.
-fn content_matches(row: &ShopGoodsRow, item: ItemId, client: &ShopGoods) -> bool {
+/// Official `checkBuyGoods`'s item compare; a client sending no item is not compared.
+fn item_matches(item: ItemId, client: &ShopGoods) -> bool {
     let sent_item = client.goods_item.as_ref().map_or(0, |goods| goods.item_id);
-    if sent_item != 0 && sent_item != item.0 {
-        return false;
-    }
+    sent_item == 0 || sent_item == item.0
+}
 
+/// Official price compare; a 0 coin price is skipped, as 7.2 sends no Mora or Genesis one.
+fn price_matches(row: &ShopGoodsRow, scoin: u32, client: &ShopGoods) -> bool {
     let coins = [
-        (client.scoin, row.cost_scoin),
+        (client.scoin, scoin),
         (client.hcoin, row.cost_hcoin),
         (client.mcoin, row.cost_mcoin),
     ];
@@ -189,10 +256,10 @@ fn content_matches(row: &ShopGoodsRow, item: ItemId, client: &ShopGoods) -> bool
     sent == price
 }
 
-/// The cost items and coin prices times `count`; `None` past the u32 range.
-fn cost_of(row: &ShopGoodsRow, count: u32) -> Option<Cost> {
+/// The cost items and coin prices, Mora at `scoin`, times `count`; `None` past the u32 range.
+fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
     let coins = [
-        (Currency::Mora, row.cost_scoin),
+        (Currency::Mora, scoin),
         (Currency::Primogem, row.cost_hcoin),
         (Currency::Genesis, row.cost_mcoin),
     ];
@@ -402,12 +469,9 @@ mod tests {
             check_buy(&mut harness.world, player, shop_type, &goods, 1).unwrap_err()
         };
 
-        assert_eq!(refused(CITY, LIMITED), Retcode::GOODS_NOT_EXIST);
+        assert_eq!(refused(CITY, LIMITED), Retcode::FAIL);
         assert_eq!(refused(PAIMON, EXPIRED), Retcode::GOODS_NOT_IN_TIME);
-        assert_eq!(
-            refused(PAIMON, HIGH_LEVEL),
-            Retcode::GOODS_PRECONDITION_NOT_SATISFIED
-        );
+        assert_eq!(refused(PAIMON, HIGH_LEVEL), Retcode::FAIL);
     }
 
     #[test]
@@ -496,6 +560,92 @@ mod tests {
                 .cur
         };
         assert_eq!((cur(item_id), cur(per_buy)), (2, 1));
+    }
+
+    #[test]
+    fn a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let player = harness.player;
+        let buy = |harness: &mut Harness, count| {
+            let goods = ShopGoods {
+                goods_id: DEPOT_GOODS,
+                cost_item_list: vec![ItemParam {
+                    item_id: GEM.0,
+                    count: 1,
+                    ..ItemParam::default()
+                }],
+                ..ShopGoods::default()
+            };
+            let plan = check_buy(&mut harness.world, player, DEPOT, &goods, count)?;
+            apply_buy(&mut harness.world, player, plan);
+            Ok::<(), Retcode>(())
+        };
+
+        let homeless = buy(&mut harness, 1);
+        harness.set_home_level(DEPOT_RAISED_AT - 1);
+        let at_base = buy(&mut harness, 2);
+        harness.set_home_level(DEPOT_RAISED_AT);
+        let raised = buy(&mut harness, 2);
+
+        assert_eq!(homeless, Err(Retcode::FAIL));
+        assert_eq!(at_base, Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH));
+        assert_eq!(raised, Ok(()));
+        assert_eq!(buy(&mut harness, 2), Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH));
+    }
+
+    #[test]
+    fn the_buy_count_and_limit_answer_before_a_failed_precondition() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let player = harness.player;
+        let goods = ShopGoods {
+            goods_id: DEPOT_GOODS,
+            cost_item_list: vec![ItemParam {
+                item_id: GEM.0,
+                count: 1,
+                ..ItemParam::default()
+            }],
+            ..ShopGoods::default()
+        };
+        let mut check = |count| check_buy(&mut harness.world, player, DEPOT, &goods, count);
+
+        let none = check(0).unwrap_err();
+        let over = check(2).unwrap_err();
+
+        assert_eq!(none, Retcode::GOODS_BUY_NUM_ERROR);
+        assert_eq!(over, Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
+    }
+
+    #[test]
+    fn a_failed_precondition_answers_before_a_price_mismatch() {
+        let mut harness = Harness::new();
+        let goods = ShopGoods {
+            goods_id: DEPOT_GOODS,
+            ..ShopGoods::default()
+        };
+
+        let refused = check_buy(&mut harness.world, harness.player, DEPOT, &goods, 1);
+
+        assert_eq!(refused.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_sold_item_mismatch_answers_before_the_goods_window() {
+        let mut harness = Harness::new();
+        let goods = ShopGoods {
+            goods_id: EXPIRED,
+            goods_item: Some(ItemParam {
+                item_id: GEM.0,
+                count: 1,
+                ..ItemParam::default()
+            }),
+            ..ShopGoods::default()
+        };
+
+        let refused = check_buy(&mut harness.world, harness.player, PAIMON, &goods, 1);
+
+        assert_eq!(refused.unwrap_err(), Retcode::SHOP_CONTENT_NOT_MATCH);
     }
 
     #[test]

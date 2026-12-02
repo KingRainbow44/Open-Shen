@@ -4,12 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_core::item::ActionReason;
 use open_shen_player_core::{avatar, basic};
 use open_shen_proto::game::{ActionReasonType, ItemParam, TowerLevelEndNotify};
-use open_shen_resources::formula::reward::items;
-use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables};
-use open_shen_types::{AvatarId, GadgetId, Guid, ItemCount};
+use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables, formula};
+use open_shen_types::{AvatarId, GadgetId, Guid};
 use tracing::warn;
 
 use crate::mirror::AvatarState;
@@ -22,9 +21,6 @@ use crate::{OPEN_STATE, StarMask, TowerFloorId, handlers, reward, watchers};
 const CONTINUE_NONE: u32 = 0;
 const CONTINUE_NEXT_LEVEL: u32 = 1;
 const CONTINUE_NEXT_FLOOR: u32 = 2;
-
-/// Official `getTowerOverflowMailId`, the mail a first pass reward the bag refuses goes out as.
-const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LevelOutcome {
@@ -259,26 +255,22 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
     let Some(reward_id) = reward_id else {
         return Vec::new();
     };
-    let data = world.resource::<GameData>().0.clone();
-    let lines: Vec<ItemCount> = match items(&data, reward_id) {
-        Ok(lines) => lines,
-        Err(error) => {
-            warn!(
-                "tower level {} first pass reward: {error}",
-                passed.level_row.level_id
-            );
-            return Vec::new();
-        }
-    };
 
     let limit = reward::item_limit(passed.tables, passed.floor);
     let reason = ActionReason::limited(ActionReasonType::TOWER_FIRST_PASS_REWARD, limit);
-    let mail = data.item().const_values.u32(OVERFLOW_MAIL).unwrap_or(0);
-    if item::check_and_record_reward(world, player, reward_id, limit) {
-        item::grant_or_send_mail(world, player, &lines, mail, reason);
+    if let Err(error) = reward::grant_or_mail(world, player, reward_id, reason) {
+        warn!(
+            "tower level {} first pass reward: {error}",
+            passed.level_row.level_id
+        );
+        return Vec::new();
     }
-    lines
-        .iter()
+
+    // Official lists the reward's items even when the item limit refused the grant.
+    let data = world.resource::<GameData>().0.clone();
+    formula::reward::items(&data, reward_id)
+        .unwrap_or_default()
+        .into_iter()
         .map(|line| ItemParam {
             item_id: line.item.0,
             count: line.count,

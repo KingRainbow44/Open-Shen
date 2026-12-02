@@ -714,9 +714,10 @@ and info hooks, and the moderation callout.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
-  calendar's entry times, so activity shop sheets list for an opening schedule. With player-quest
-  too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out` `WorldReads` over
-  feature-shop's `is_sold_out`.
+  calendar's entry times, so activity shop sheets list for an opening schedule. With feature-home
+  too, the shop's `HomeReads` over `HomeSnapshot::level`, the realm depot's trust rank. With
+  player-quest too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out`
+  `WorldReads` over feature-shop's `is_sold_out`.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's

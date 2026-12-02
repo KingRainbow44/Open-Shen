@@ -333,6 +333,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] Dated lines under the group link bundle server fields and bartender formula
   unlocks entries: official 3.4's photo variable name and the bar's room scene, for the next pack
   (062 "Stubbed kinds, part 7", `feat/feature-activity-stub-hooks`).
+- [12-02-2026] Blocker rule (human, 12-02): a catalogue line on an entry still obtainable reads
+  `waiting: server data`; only the entries no packet carries, or whose limited event never reruns,
+  stay `blocked:` with that reason (dated lines under each), and the misfiled ones moved to client
+  recovery, a pack build or no blocker; dated lines under the train and widget, Automatic Artistry,
+  Theater and Pitch Pot gaps moved here from client recovery and prerequisites
+  (`docs/blocker-rule-reword`).
 
 ## Entries
 
@@ -456,6 +462,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] 062: the electrohercules battle level groups 133108223, 133108254 and 133108259
   to 133108262 (scene 3) are not in the pack, so a picked difficulty's gallery starts with no
   control group to hear `EVENT_SELECT_DIFFICULTY` (FEA-285, "Stubbed kinds, part 3").
+- [12-02-2026] FEA-285's event groups (the Electrohercules battle and the Aster camps) belong to
+  limited events that never rerun, so those lines stay `blocked:`; the rest wait. Also the event
+  groups that start Pitch Pot galleries 61001 to 61005 (scene 3, in the 7.2 gallery table): no pack
+  Lua starts one (CMB-83). Packets: `SceneEntityAppearNotify` (down, 4469) by a Pitch Pot and the
+  `GalleryStartNotify` (down) that follows its start.
 
 ### Common Lua module bodies
 
@@ -748,6 +759,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,223 entries in 1,838 groups
   (1,785 in scene 3): 1,032 give a chest whose script has no drop its tag, and 1,191 name a chest
   its group script lacks.
+- [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,242 entries in 1,852 groups
+  (1,801 in scene 3): 1,038 give a chest whose script has no drop its tag, and 1,204 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -944,6 +958,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[12-01-2026]` 055: the pack carries `Server/RewardOutputControl.json`, official 3.4's rows
   (5,882; the 110 with `sourceType` 0 are the ones the line above names). Rewards newer than 3.4
   still have no row.
+- `[12-01-2026]` 061: a world watcher reward (QST-292) names its limit type through
+  `WorldWatcherRewardedGoalConfigData`, by name only; none of its seven names
+  (`ITEM_LIMIT_LOCAL_LEGEND`, `ITEM_LIMIT_NORDKALAI_OFFERING_QUEST_REWARD`,
+  `ITEM_LIMIT_HOLIDAY_MEMORY_BOOK_REWARD`, `ITEM_LIMIT_MOON_NIGHT_CARD_REWARD`,
+  `ITEM_LIMIT_SNEZHNAYA_BOOK_REWARD`, `ITEM_LIMIT_AVATAR_LINNEA_PLAY_REWARD`,
+  `ITEM_LIMIT_ACTIVITY_MARIONETTE_PLAY_REWARD`) has a 3.4 code, and the client holds none, so the
+  take grants under no limit type until their codes and caps land. Not recordable: the type stays
+  on the server.
 
 ### Gather respawn and gather point lists
 
@@ -1473,6 +1495,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,491 of the 4,507 mains. 1,169 sub quests in 1,016 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,091 of the 34,249 sub quests, on every
   step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
+- [12-01-2026] QST-87: the pack holds accept data for 33,100 of the 34,249 sub quests, on every
+  step of 3,510 of the 4,507 mains. 1,149 sub quests in 997 mains still have none.
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -1680,6 +1704,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   53046's or 53058's list, and on an account that unlocked one before the reunion starts; after a
   character level-up of several levels at once and an exp add that gains none (53040), and the
   same for a weapon (53043); and after a finished Wonderland stage, set against 53095 to 53097.
+- [12-02-2026] Also server behaviour the client holds no evaluator for: what
+  `CALL_PLAYER_TRAIN_IN_RANGE` and `SPECIFIC_WIDGET_ATTACHED` count (QST-59, QST-286, main 7016).
+  Packets: `QuestProgressUpdateNotify` (down, 4955) around each train call and each widget slotted
+  during 701608.
 
 ### Random tasks and encounter quests
 
@@ -2577,6 +2605,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-30-2026]` `feat/account-items-mail`: the check is built and reads the rows from the
   gate config; neither official 3.4 data nor the 7.2 client data holds them, so the default stays
   empty.
+- [12-02-2026] Unobtainable: no packet carries them; PLT-77 stays `blocked:` with that reason.
 
 ### Level tag series beyond the client table
 
@@ -2898,6 +2927,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   kind", FEA-345) writes its `EXHIBITION_SERVER_TRIGGER_CHESS_*` keys and grants chess exp (item
   129) as its series' settle scores; it waits on the same score rows' `displayId` and
   `displayParamOrder`. The cards it counts are built (051 "Chess cards").
+- [12-02-2026] Unobtainable: FEA-345 waits on the Irodori chess settle, a limited event that never
+  reruns; it stays `blocked:` with that reason.
 
 ### Instable spray buff gacha
 
@@ -3049,6 +3080,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Act_GI_Photo_MonsterClear`. The server reads it as an optional column and builds the photo
   tracking marks on it (062 "Stubbed kinds, part 7"); until a pack carries it, no photo bundle
   counts as cleared until its script invalidates it.
+- [12-01-2026] FEA-284: the pack's `GravenInnocenceExcelConfigData` row 2015 carries official
+  3.4's `photoGroupVarName` `Act_GI_Photo_MonsterClear`, so the photo variable is no longer
+  missing. The post-3.4 bundles without a default and the 37 rewards without a drop remain
+  (`docs/wave76-unblocks`).
 
 ### Expedition content duration
 
@@ -3098,6 +3133,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
   groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
   answers -1 (`#activity-group-loading-execs`).
+- [12-02-2026] Unobtainable: activity 2005 is a limited event that never reruns; FEA-268 stays
+  `blocked:` with that reason.
 ### Gallery and activity ability groups
 
 - **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
@@ -3163,6 +3200,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   per schedule; the weights stay the level rows' own.
 - **Recoverable:** partial (`dungeon_id` full; the pool only as complete as the runs seen).
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-multistage-char-amusement-bindings`.
+- [12-02-2026] Unobtainable: a limited event that never reruns; WLD-346 and FEA-249 stay `blocked:`
+  with that reason.
 ### Fungus fighter opening execs
 
 - **Plans:** `062_FEATURE_ACTIVITY.md` (`open-shen-feature-activity` `fungus_fighter.rs`).
@@ -3189,6 +3228,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] plan 062 (FEA-267): the pack's server cond overlay holds the cultivation execs
   (conds 2017301 to 2017310, `..._FUNGUS_CALTIVATE` params 1 to 10), and they now run, so
   cultivation opens as official. Camps and stages still open on their rows' `unlockDay`.
+- [12-02-2026] Unobtainable: activity 2017 is a limited event that never reruns; FEA-266 stays
+  `blocked:` with that reason.
 
 ### Roguelike dungeon weights
 
@@ -3271,6 +3312,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `EnterRoguelikeDungeonNotify` and `RoguelikeCardGachaNotify`, which the 7.2 client lacks; a
   draw is recordable from `DoRoguelikeDungeonCardGachaRsp` (29382) and the stage records from the
   detail, now mapped at `ActivityInfo` 1468.
+- [12-02-2026] Not a blocker: the pack carries every column (the 12-01 line); PRO-178 no longer
+  names this entry.
 
 ### Rogue diary card pools
 
@@ -3342,6 +3385,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   is confirmed and a recording of such a pick gives its index.
 - [11-30-2026] The pack seeds `galleryAbilityGroupIndex` on the 3.4 table's 14 skills. Still
   missing: the six v4-only skill ids.
+- [12-02-2026] Unobtainable: a limited event that never reruns; FEA-275, WLD-347 and WLD-386 stay
+  `blocked:` with that reason.
 
 ### Tower defense controller scripts
 
@@ -3586,6 +3631,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `groupId` list (7.2 client data) at the start and unregisters it at the end, which 051 now does
   (FEA-280); the galleries start from draft gadgets in groups 133003795 and 133001601, which the
   pack's official 2003 cond rows load (`feat/activity-kinds-d`).
+- [12-02-2026] WLD-325, WLD-326, WLD-329 and WLD-335 no longer name this entry (the 11-30 line).
+  WLD-331 and FEA-256 wait on the seelie, slab and summer time stage days, each a limited event that
+  never reruns, so they stay `blocked:` with that reason.
 
 ### Hunting bounty finish type and associated group
 
@@ -3641,6 +3689,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown. Settled by 073's in-game check of whether the 7.2 client still
   offers the custom dungeon menu; if it does not, nothing is recoverable.
 - **Recorded:** `[11-22-2026]` plans 053 and 073, `feat/script-ugc-home-records`.
+- [12-02-2026] Unobtainable: no 7.2 packet carries them; FEA-223 stays `blocked:` with that reason.
 
 ### Battle pass reward plans
 
@@ -3789,6 +3838,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each reward line and is not a drop.
 - **Recoverable:** partial: drop items and rough chances; the drop tree ids stay guesses.
 - **Recorded:** `[11-23-2026]` plan 069, `feat/feature-exploration-fishing`.
+- [12-01-2026] FEA-318: official 3.4's fish table leaves the drop column empty on all 57 of its
+  rows, so a 3.4 fish pays only its reward row and the pool's drop, as built. Only the 64 fish
+  newer than 3.4 could still carry drops (`docs/wave76-unblocks`).
 
 ### Dungeon strengthen points
 
@@ -4029,6 +4081,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `open_time` the exec's time. One login per day of a schedule.
 - **Recoverable:** full.
 - **Recorded:** `[11-24-2026]` plan 062, `feat/feature-activity-mist-trial-entry`.
+- [12-02-2026] Unobtainable: the post-3.4 mist trials are a limited event that never rerunss;
+  FEA-250 stays `blocked:` with that reason.
 
 ### GCG match punish times
 
@@ -4102,6 +4156,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   room piece at its block's origin while the room centres are nonzero), so the pack's centres
   apply as official. 052's `marks.rs` sends `HomeMarkPointNotify` with them
   (`fix/proto-v72-home-bgm-make-help-world-level`).
+- [12-02-2026] Not a blocker: the pack carries the official configs (the 11-24 and 11-25 lines);
+  HOM-21, HOM-22 and PRO-134 no longer name this entry.
 
 ### GCG tavern refresh interval
 
@@ -4158,6 +4214,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-29-2026] The settle's writes over the 3.4 rows are built (FEA-253, 062 "Mist trial settle
   exhibitions"); series 11801 (activity 5114, dungeons 8301 to 8307) is keyed too. A mist trial
   after 3.4 writes nothing until its rows are recovered.
+- [12-02-2026] Unobtainable: the post-3.4 mist trials are a limited event that never rerunss;
+  FEA-253 stays `blocked:` with that reason.
 
 ### Summer time sprint boat race groups
 
@@ -4240,6 +4298,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   points newer than 3.4: 10810101 (chapter 108101) and 10150112 with an `endQuestList`, and
   10150193, chapter 101501's second end point, with an `endMainCoop`. The other 75 newer points
   still have no row, and the quests' `coopPointList` is still missing.
+- `[12-01-2026]` QST-232, QST-134: the pack's `Server/CoopPointEnd.json` also holds five more
+  points of chapter 108301: 10830105 and 10830106 with an `endQuestList`, and end points 10830191
+  to 10830193 with an `endMainCoop`. 44 of the 114 newer points have a row (30 with an
+  `endQuestList`, 14 end points); the other 70 still have none.
 
 ### Avatar rename mails
 
@@ -4653,6 +4715,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   has points to see the whole list.
 - **Recoverable:** partial (a list longer than the recorded party stays unseen).
 - **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.
+- [12-02-2026] Unobtainable: every row is an island party gallery, a limited event that never
+  reruns; FEA-220 stays `blocked:` with that reason.
 
 ### Tribal reputation refusals and info extras
 
@@ -4745,6 +4809,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-26-2026]` plan 031, `fix/world-scene-m6-leftovers`.
 - `[11-30-2026]` `feat/account-items-mail`: still missing; neither official 3.4 data nor
   the recorded rows hold the table, so ACC-17 stays unbuilt.
+- [12-02-2026] Unobtainable: a server white-box key that no packet carries; ACC-17 stays `blocked:`
+  with that reason.
 
 ### Forge and combine unlock methods
 
@@ -4823,6 +4889,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   per activity (5023, 5111), not per map.
 - **Recoverable:** full with a four-player round per activity; partial (a prefix) with fewer.
 - **Recorded:** `[11-26-2026]` plan 051, `feat/world-play-hide-and-seek-skill-pick`.
+- [12-02-2026] Unobtainable: a limited event that never reruns; WLD-347 stays `blocked:` with that
+  reason.
 
 ### Mp play and scene play invite countdown
 
@@ -5075,6 +5143,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   season 4's difficulty 5 and acts 1 and 2 of the shared difficulty 8, each with its dungeon,
   waves and entries. Still missing: every other act's place (`actIndex`) and level (`levelId`),
   and the coin a run opens with.
+- [12-01-2026] FUT-11: the pack's `Server/RoleCombatAct.json` holds 15 act rows, adding act 1 of
+  season 4's difficulty 6 with its dungeon, waves and entries. Still missing: every other act's
+  place (`actIndex`) and level (`levelId`), and the coin a run opens with.
+- [12-02-2026] Also the server's tally: whether the Moon and Star reactions count toward the
+  Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets (QST-240, 082 open question
+  33). Packets: the act's target progress the server sends after a Moon or Star reaction.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -5222,6 +5296,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and a ready settles both; a refused pick confirms the retcode field.
 - **Recoverable:** full.
 - **Recorded:** `[11-28-2026]` plan 051, `feat/feature-home-coop-client-recovery`.
+- [12-02-2026] Not server data: the two replies' 7.2 command ids are client data, so WLD-347 waits
+  on client recovery (009) instead.
 
 ### Summon drop and elite flags
 
@@ -5494,6 +5570,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and gives 5123001 rows equal to 5189001's.
 - **Recoverable:** partial (the execs and 5123001's ratios need a recording).
 - **Recorded:** `[11-30-2026]` plan 062, `feat/activity-kinds-c-rest` (FEA-255).
+- [12-02-2026] Unobtainable: activities 5123 and 5189 are a limited event that never rerunss;
+  FEA-255 stays `blocked:` with that reason.
 
 ### World area ability groups
 
@@ -5572,6 +5650,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full from official 3.4's rows for all three; a later version's changes to
   the flower answers are guess only.
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.
+- [12-02-2026] FEA-358's slot answers, group ids and open days come from official 3.4's rows, so its
+  check waits on a pack carrying them, not on server data.
 
 ### Spice stage opens
 
@@ -5618,6 +5698,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   locks, is absent from 7.2 as well. Official 3.4 data names scene 1068 for activity 5062; the
   server reads it as an optional column and, without it, locks no room (062 "Stubbed kinds,
   part 7").
+- [12-01-2026] FEA-285: the pack's `BartenderBasicExcelConfigData` row for activity 5062 carries
+  official 3.4's `sceneId` 1068, so the room lock no longer waits on server data. Formulas 1023
+  and 1024 still have neither column (`docs/wave76-unblocks`).
 
 ### Aster ability groups
 
@@ -5661,6 +5744,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** only while an Aster activity runs; a recording of one take per reward
   settles it.
 - **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-aster-bartender-runtime` (FEA-285).
+- [12-02-2026] Unobtainable: Aster is a limited event that never reruns; FEA-285 stays `blocked:`
+  with that reason.
 
 ### Activity ability group names
 
@@ -5718,6 +5803,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `_FINISH_BATTLE_AND_ROUND_WIN_NUM_REACH`, param 0 `4`) finishes. Built: each settled duel is one
   round; the battle watcher is not built. `ActivityUpdateWatcherNotify` for the three watchers
   through a run, beside the run's phase changes and `game_over`s, settles both.
+- [12-02-2026] Also server logic the client only shows: the phase changes between automatic turns,
+  the first non-Burst skill pick and the 500 action cap (GCG-65). Packets: `GCGMessagePackNotify`
+  (down, 24089) through a whole automatic battle.
 
 ### Co-op scaling row 1 attack
 
@@ -5735,6 +5823,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row's ATK percent for that player count; one recording per count from 2 to 4.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).
+- [12-01-2026] Closed, nothing left to record: the pack's `EntityMultiPlayerExcelConfigData` row
+  1 carries official 3.4's `FIGHT_PROP_ATTACK_MP_PERCENT` 0.1, 0.25 and 0.4 (CMB-6,
+  `docs/wave76-unblocks`).
 
 ### Mechanicus rotation slots
 
@@ -5745,7 +5836,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   guess slot 0 is the speed and slot 1 the angle: a tower's rotate turns it 90 degrees at 180
   degrees a second and refuses another rotate for half a second.
 - **Why server-side:** the client holds the row, but the getters that pick its slots are server
-  code the 3.4 sources do not include.
+  code the 3.4 sources do not include. The 7.2 client's const value lookups never ask for it
+  (they ask for its neighbour, the card param), so the client settles nothing (009 12-01).
 - **Packets:** `FoundationReq` (up, 21412) with op `ROTATE` on a built rotating tower (chess gear
   4 or 11, Irodori gear 4 or 11), then the `PlatformStartRouteNotify` (down) for the tower and the
   `FoundationRsp` (down, 20266); a second rotate sent at once.
@@ -5773,3 +5865,36 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   rises gives `maxCount`. One recording per item.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 056, `feat/player-core-main-prop-guarantee` (ACC-299).
+
+### Spiral Abyss floor skip
+
+- **Plans:** `070_FEATURE_TOWER.md` "First visit" (feature-tower `skip.rs`).
+- **Missing:** the 7.2 server's floor skip rule. Official 3.4 `trySkipFloorAndGrantReward` keeps
+  only the commemorative reward; its skip table is loaded and never read. The 7.2 client has the
+  rows (floor 11 skips floor 9, 12 skips floors 9 and 10) and the Fandom wiki says the floors are
+  skipped after full stars on floor 11 or 12. Built on the 3.4 skeleton: the highest floor past
+  the corridor at nine stars when the last period ended picks the row; the skipped floors' chambers
+  not yet passed get three stars and their first pass reward under `TOWER_SKIP_FLOOR_REWARD`,
+  passed chambers keep theirs, the star chests stay claimable, the running period's summary
+  counts the skipped floors, and only that first visit's answer carries `skip_to_floor_index`,
+  the reward map and `HAS_REWARD`.
+- **Open:** `skip_to_floor_index` is sent as the last skipped floor plus one (inferred). The 7.2
+  `TowerScheduleExcelConfigData` column `CACGKJMEHFE` is 1 from schedule 96 on and absent before;
+  it is read as the schedule's floor skip switch (`floor_skip`) and only such a schedule skips
+  (inferred). Its meaning could also be a monthly cadence marker.
+- **Why server-side:** the rule is server code newer than the 3.4 sources; the client only shows
+  what `TowerAllDataRsp` says.
+- **Packets:** the first `TowerAllDataRsp` (down, 5207) of a period, sent when the Abyss menu is
+  first opened at the teleporter (`TowerAllDataReq` with `is_interact`), and the next one in the
+  same period; the item notifies between them; and the last period's
+  `last_schedule_monthly_brief` (1725) and `TowerRecordHandbookRsp` (down, 23737) row for the
+  best floor, chamber and stars.
+- **Derivation:** the brief's best floor and stars against `skip_to_floor_index` (1) settle
+  whether full stars or only the floor count; `tower_floor_record_list` (14) gives the stars and
+  `floor_star_reward_progress` set on the skipped floors; `skip_floor_granted_reward_item_map`
+  (3) and the item notifies' reason give which rewards are granted; `skip_floor_state` (662) in
+  both answers gives when `HAS_REWARD` and `TAKEN_REWARD` are sent; `skip_to_floor_index` against
+  the skipped floors' records settles its meaning. One recording per last-period result: floor 11
+  with and without nine stars, floor 12 with and without nine stars, floor 10.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 070, `feat/feature-tower-skip-floor` (DUN-115).

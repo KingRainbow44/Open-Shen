@@ -5,6 +5,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_proto::game::tower_all_data_rsp::TowerSkipFloorState;
 use open_shen_proto::game::{
     TowerAllDataReq, TowerAllDataRsp, TowerBriefDataNotify, TowerCurLevelRecord,
     TowerCurLevelRecordChangeNotify, TowerFightRecordPair, TowerFloorRecord,
@@ -16,6 +17,7 @@ use open_shen_types::UnixMillis;
 
 use crate::progress::TowerProgress;
 use crate::record::{self, FightPair, FloorRecord, MonthlySummary, TowerRecords};
+use crate::skip::{self, FirstVisit};
 use crate::{OPEN_STATE, TowerFloorId, TowerScheduleId, schedule};
 
 /// Official `requestAllData`: refresh, the first interact, the next floor's record, then the rest.
@@ -26,7 +28,23 @@ pub(crate) fn on_all_data(
 ) -> TowerAllDataRsp {
     let player = ctx.player;
     record::check_and_refresh(world, player);
-    let is_first_interact = req.is_interact && take_first_interact(world, player);
+
+    let is_first_interact = req.is_interact && !first_interact_done(world, player);
+    let mut visit = FirstVisit::default();
+    if is_first_interact {
+        visit = match skip::try_skip_floor_and_grant_reward(world, player) {
+            Ok(visit) => visit,
+            Err(retcode) => {
+                return TowerAllDataRsp {
+                    retcode: retcode.0,
+                    is_first_interact,
+                    ..TowerAllDataRsp::default()
+                };
+            }
+        };
+        set_first_interact_done(world, player);
+    }
+
     open_next_floor(world, player);
 
     let view = View::of(world, player);
@@ -49,6 +67,11 @@ pub(crate) fn on_all_data(
         .iter()
         .find(|(id, _)| Some(id.0) == previous)
         .map(|(id, summary)| monthly_brief(*id, summary));
+    let skip_floor_state = if visit.skip_to_floor_index == 0 {
+        TowerSkipFloorState::NONE
+    } else {
+        TowerSkipFloorState::HAS_REWARD
+    };
 
     TowerAllDataRsp {
         tower_schedule_id: view.records.schedule.map_or(0, |id| id.0),
@@ -61,6 +84,10 @@ pub(crate) fn on_all_data(
         is_first_interact,
         monthly_brief: latest_brief,
         last_schedule_monthly_brief,
+        skip_to_floor_index: visit.skip_to_floor_index,
+        skip_floor_granted_reward_item_map: visit.skip_rewards.into_iter().collect(),
+        skip_floor_state,
+        commemorative_reward_id: visit.commemorative_reward.map_or(0, |reward| reward.0),
         ..TowerAllDataRsp::default()
     }
 }
@@ -195,22 +222,20 @@ impl View {
     }
 }
 
-/// Official `is_interact_this_schedule`: true the first time this schedule.
-fn take_first_interact(world: &mut World, player: Entity) -> bool {
-    let done = world
+/// Official `is_interact_this_schedule`.
+fn first_interact_done(world: &World, player: Entity) -> bool {
+    world
         .get::<TowerRecords>(player)
-        .is_some_and(|records| records.first_interact_done);
-    if done {
-        return false;
-    }
+        .is_some_and(|records| records.first_interact_done)
+}
 
+fn set_first_interact_done(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     entity
         .entry::<TowerRecords>()
         .or_default()
         .into_mut()
         .first_interact_done = true;
-    true
 }
 
 /// Official `requestAllData`: the floor after the highest one recorded gets a record once open.
@@ -515,6 +540,7 @@ mod tests {
                 },
                 ..record::FightSummary::default()
             },
+            ..MonthlySummary::default()
         };
         {
             let mut records = harness

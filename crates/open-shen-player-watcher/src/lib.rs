@@ -53,6 +53,9 @@ fn build(registrar: &mut Registrar) {
     registrar.on_notify(stage::on_event_stage_notify);
     registrar.on_request(push_tips::on_get_reward);
     registrar.on_request(push_tips::on_read_finish);
+    registrar.on_event::<WatcherProgressed>(world_watcher::on_progressed);
+    registrar.on_request(world_watcher::on_take);
+    registrar.on_request(world_watcher::on_take_batch);
 }
 
 /// After every owner's `Login` hook re-added its watchers, so the lists are complete.
@@ -71,9 +74,11 @@ fn login_burst(world: &mut World, player: Entity) {
     let watchers = client::all_data(world, player);
     let tips = push_tips::all_data(world, player);
     let catalogs = global::catalog_all_data(world, player);
+    let world_watchers = world_watcher::all_data(world, player);
     send(world, Recipient::Player(uid), watchers);
     send(world, Recipient::Player(uid), tips);
     send(world, Recipient::Player(uid), catalogs);
+    send(world, Recipient::Player(uid), world_watchers);
 }
 
 #[cfg(test)]

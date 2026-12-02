@@ -68,14 +68,17 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `check_buy` (official `checkBuyGoods` order; goods of an activity sheet not open are `FAIL`) and
   `apply_buy` (pay, grant, record, the purchase to the shop watchers, `ShopSoldOut` once the buy
   leaves every goods of the type at its limit, and the save request); `is_sold_out`.
-- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest preconditions and the
-  activity sheet's display, the bought count of the current cycle and what is left.
+- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest and trust rank preconditions
+  and the activity sheet's display, the bought count of the current cycle, the buy limit after the
+  realm depot's limit strategies and what is left, the pick-one group check, the city discount
+  price and the special keys single limit.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
   `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
   only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
-- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor and
-  `free_recharge`, on by default, which the game's preset sets from `[game.shop]`).
+- `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord`, `ShopRules` (the rotation anchor and
+  `free_recharge`, on by default, which the game's preset sets from `[game.shop]`) and
+  `HomeReads` (the trust rank, which the game installs).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `still_counts`
   (a purchase in a later cycle holds), `next_refresh` and the day, week and wall clock helpers.
 - `src/shop/rotate.rs`: `Window` and `selling_item`, official `getSellingItemId`.
@@ -90,8 +93,9 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `TRIGGER_BUY_SHOP_GOODS`, `_COUNT`, `_ITEM_ID` and `_AND` leaves; a row naming material types
   counts a material whose 3.4 type code it lists.
 - `src/testing.rs`: Test-only shop, a two-goods shop to sell out, activity shop (sheets and their
-  goods), battle pass and product tables over made-up items, and a `Harness` with one level 30
-  player that catches its mails and can install schedule windows.
+  goods), realm depot goods, a pick-one pair, a discounted city goods, battle pass and product
+  tables over made-up items, and a `Harness` with one level 30 player that catches its mails and
+  can install schedule windows, a trust rank and a city reputation level.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
-  battle pass reward lists and schedule fields, the Welkin card's product id and the recommend
-  tab's row.
+  battle pass reward lists and schedule fields, the Welkin card's product id, the recommend
+  tab's row, and a realm depot limit strategy, a city discount and a single limit.

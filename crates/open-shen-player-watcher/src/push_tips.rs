@@ -4,15 +4,14 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_core::item::ActionReason;
 use open_shen_proto::game::{
     ActionReasonType, GetPushTipsRewardReq, GetPushTipsRewardRsp, PushTipsAllDataNotify,
     PushTipsChangeNotify, PushTipsData, PushTipsReadFinishReq, PushTipsReadFinishRsp, Retcode,
 };
-use open_shen_resources::reward;
 use open_shen_types::{ItemLimitType, RewardId};
 
-use crate::api::is_announced;
+use crate::api::{is_announced, pay_rewards};
 use crate::event::PushTipsChanged;
 
 /// Saved by code: never renumber.
@@ -175,31 +174,13 @@ pub fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<()
         }
     }
 
-    let mut lines_of = Vec::new();
-    for reward_id in rewards {
-        lines_of.push((
-            reward_id,
-            reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?,
-        ));
-    }
-    let items: Vec<_> = lines_of
-        .iter()
-        .flat_map(|(_, lines)| lines.clone())
-        .collect();
     let reason = ActionReason::limited(
         ActionReasonType::PUSH_TIPS_REWARD,
         ItemLimitType::PUSH_TIPS_REWARD,
     );
-    item::check_grant(world, player, &items, reason)?;
-
-    finish(world, player, tips);
-    let mut kept = Vec::new();
-    for (reward_id, lines) in lines_of {
-        if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
-            kept.extend(lines);
-        }
-    }
-    item::grant(world, player, &kept, reason);
+    pay_rewards(world, player, rewards, reason, |world| {
+        finish(world, player, tips);
+    })?;
 
     if is_announced(world, player)
         && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)
@@ -267,6 +248,8 @@ fn tip_data(push_tips_id: u32, state: PushTipsState) -> PushTipsData {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item;
+
     use super::*;
     use crate::testing::{Harness, OTHER_ITEM, OTHER_REWARD_TIP, REWARD_TIP, TIP, of};
 

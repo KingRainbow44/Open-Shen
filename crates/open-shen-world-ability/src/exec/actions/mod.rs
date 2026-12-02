@@ -9,6 +9,7 @@ mod debt;
 mod hp;
 mod item;
 mod log;
+mod resistance;
 mod revive;
 mod skill;
 pub(crate) mod stamina;
@@ -20,6 +21,9 @@ pub use cook::AbilityCookRequested;
 pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
 pub use debt::HpDebtHooks;
 pub use item::UseItemFromAbility;
+#[cfg(test)]
+pub(crate) use resistance::attach_resistance;
+pub(crate) use resistance::{ResistanceContext, detach_resistances, state_duration_ratio};
 pub use skill::AvatarSkillStarted;
 pub(crate) use stamina::change_avatar_stamina;
 pub use tag::EntityTags;
@@ -32,10 +36,14 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 36] = [
+    let own: [(ActionKind, ActionFn); 37] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
+        (
+            ActionKind::AttachAbilityStateResistance,
+            resistance::attach_ability_state_resistance,
+        ),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
         (
             ActionKind::AvatarShareCdSkillStart,
