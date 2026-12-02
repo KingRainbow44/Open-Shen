@@ -8098,18 +8098,23 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
   - unit-tested: world-dungeon `the_invite_notify_carries_its_deadline_in_unix_seconds`; proto-v72 `v72_dungeon_candidate_team_invite_notify_carries_its_deadline_at_14`
   - [ ] **In-game:** in co-op, the host invites the guest to a domain team; the guest's invite prompt shows with the inviter and the domain, and the client log has no decode error for cmd 22038.
 - [x] **DUN-116** `dungeonteam <dungeon_id>` (a GM stand-in, not official): the host in co-op
-  forms a ready candidate team of every world player an invite would reach, with no entrance and
-  no invites, for a dungeon the 7.2 client offers no lobby for (an effigy V2 dungeon); the host's
-  next `dungeon` or `actdungeon` entry of that dungeon takes the whole team.
+  forms a ready candidate team of every connected world player an invite would reach and at or
+  above the dungeon's level limit, with no entrance and no invites, for a dungeon the 7.2 client
+  offers no lobby for (an effigy V2 dungeon); the host's next `dungeon` or `actdungeon` entry of
+  that dungeon takes the whole team.
   - plan: 050, 034
   - unit-tested: world-dungeon `a_gm_team_takes_every_world_player_ready_and_enters_whole`,
     `a_gm_team_is_refused_alone_to_a_guest_and_for_a_single_player_dungeon`,
-    `a_gm_team_leaves_out_a_player_the_activity_check_refuses`
+    `a_gm_team_leaves_out_a_player_the_activity_check_refuses`,
+    `a_gm_team_sends_the_team_info_once_as_create_does`, `a_gm_team_leaves_out_a_held_guest`,
+    `a_host_whose_only_guest_is_held_forms_no_gm_team`,
+    `a_gm_team_leaves_out_a_guest_below_the_level_limit`
   - see also: WLD-302
   - [ ] **In-game:** in co-op, both players at Adventure Rank 25 or above, the host runs
     `dungeonteam 5008 @<host uid>`, then `dungeon 5008 @<host uid>`; the console answers `formed a
-    ready team of 2 for dungeon 5008`, both players load into Domain 5008 each fielding their own
-    first two avatars, and leaving gives each player their own party back.
+    ready team of 2 for dungeon 5008`, both players load into Domain 5008 each fielding their
+    current avatar first, then the rest of their team, and leaving gives each player their own
+    party back.
 
 ### 8.13 Persistent dungeons
 Crates: world-dungeon (`persistent.rs`), script-world-dungeon. Plans: 050. Milestones: M7.

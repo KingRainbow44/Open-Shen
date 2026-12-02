@@ -496,8 +496,9 @@ are not built.
 
 `dungeonteam <dungeon_id>` has no official GM twin: it forms the host's co-op lobby for a dungeon
 the 7.2 client offers no lobby for (an effigy V2 dungeon has no entry point), through 050's
-`candidate::form_by_gm`: the create's checks without the entrance, then every other world player
-an invite would reach, all ready with their slots filled, and no notify. The next `dungeon` or
+`candidate::form_by_gm`: the create's checks without the entrance, then every other connected
+world player an invite would reach and at or above the dungeon's `limitLevel`, all ready with
+their slots filled, and the team info notify the create sends. The next `dungeon` or
 `actdungeon` entry of that dungeon by the host takes the whole team. It answers `formed a ready
 team of <n> for dungeon <id>`, or `cannot form a team for dungeon <id>: <retcode>`.
 
