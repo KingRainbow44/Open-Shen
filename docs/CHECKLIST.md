@@ -498,7 +498,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (8 tests): FEA-167, FEA-352, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (11 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
+- [ ] **FEA 10.16** Gadgets (widgets) (15 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (5 tests): FEA-218, FEA-330
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
@@ -639,7 +639,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 - [ ] server data (079 "Summer time float signal order": a limited event that never reruns): FEA-268
 ### Waiting
-- [ ] build (the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and the item use that raises the light stone energy): FEA-204 (test)
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
 - [ ] build (the Abyss war play writing state 3 when a level or limit region is cleared, an avatar's own animal capture, and the ability action `CallPlayerSnezhnayaTrain` with its gadget): QST-59 (test), QST-286 (test)
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)

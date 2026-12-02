@@ -592,9 +592,10 @@ pub fn settle_search(world: &mut World, player: Entity, found: SkyCrystalFound)
   `WIDGET_SKY_CRYSTAL_NOT_FOUND`. A find is stored as the hint, its centre moved by
   `hintRadius * rand(0, 0.5)` at a random angle on x and y (official moves the height, not z),
   and its data answered; no notify, as official.
-- Not built: what raises the energy (the `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`
-  ability actions and item use), so var 2600 stays 0 and every quick use answers
-  `WIDGET_LIGHT_STONE_ENERGY_NOT_ENOUGH`; the widget's ability group
+- What raises the energy: 045's `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and
+  069's item use `ITEM_USE_ADD_REGIONAL_PLAY_VAR` (the energy item 101713, used on gain), all
+  through 069's `add_var` and `set_var`, so `LightStoneLimit` locks and caps them.
+- Not built: the widget's ability group
   (`Light_Stone_Play_TeamBuff_Widget`, official `tryAddAbilityGroup` on login and slot changes);
   the team entity's energy SGV and the ability group refresh on a slot change (official
   `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`).
@@ -1752,3 +1753,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   an active row as official treats every type but `Resident`. FEA-322 notes that the crystal
   widget 220049 is an activity widget, active only in scene 7. The business type test failed
   first.
+- [12-01-2026] (22:51:29) On `feat/world-ability-regional-play-vars` (FEA-204): what raises the
+  light stone energy is built (045's two var actions, 069's item use), so FEA-204's quick use
+  checks run after `give 101713 3`. Two checks added under FEA-204 (the item and the charge
+  point's action), not run.

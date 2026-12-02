@@ -397,7 +397,8 @@ Actions:
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
-| `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
+| `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue` | 1, 11 | S3 | ability, then seam | official `setRegionalPlayVarValueHandler` and `addRegionalPlayVarValueHandler` on the target's player (`owner_of`, as `AddClimateMeter`): `setVarValue(varType, varValue)`, and `addVarValue(varType, addValue)`, a negative amount `subVarValue`, 0 refused (069's `set_var` and `add_var` carry the range, lock and notify); reached through `RegionalPlayVarHooks`, which the seam fills when feature-exploration runs (absent: relayed only); a `varType` 3.4 lacks (7.2's `MoonFatigueValue`, `DirtyWaterErosion`) changes nothing (`actions/regional_play.rs`) |
+| `SetLogicStateValue`, `AddLogicStateValue` | 0, 0 | blocked | none | logic state belongs to activities, stub-only; relayed |
 | `ModifyAvatarSkillCD` | 102 | S1 | ability | the queued skill cooldowns ("Skill cooldowns"); not behind `recompute_damage` |
 | `AttachAbilityStateResistance` | 654 | S4 | ability | official `AttachAbilityStateResistanceImpl::doAction`: the action's `resistanceBuffDebuffs` joined with the `AbilityStateResistanceByIDExcelConfigData` row of `resistanceListID` (`None` padding dropped), with `durationRatio` (1 when absent), on the target until the modifier or ability that ran it detaches; a modifier change of a listed state takes `1 - durationRatio` of its `duration` per live resistance (official `getAbilityStateDurationRatio` in `addModifierOnIndex`) (`actions/resistance.rs`) |
 | `AttachElementTypeResistance` | 15 | S4 | ability | element type resistance list; not built (its only reader, `getElementTypeDurationRatio`, scales the same duration) |
@@ -3386,3 +3387,11 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_boss_monster_s_init_finish_handles_200_invokes`,
     `an_ability_override_row_adds_after_the_talent_change`,
     `an_ability_override_row_seeds_an_entity_without_talents`, each seen failing first.
+- [12-01-2026] (22:51:29) On `feat/world-ability-regional-play-vars` (FEA-204): built
+  `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` as official 3.4's
+  `addRegionalPlayVarValueHandler` and `setRegionalPlayVarValueHandler`: the target's player,
+  `varType` and `varValue` (`addValue` for the add) into 069's `add_var` and `set_var` through
+  `RegionalPlayVarHooks`, which the seam inserts with feature-exploration; without them the kinds
+  are relayed only, and a var name 3.4 lacks changes nothing. Tests: world-ability
+  `regional_play.rs` (four), resources `the_regional_play_var_actions_read_their_var_and_value`,
+  each seen failing first. In-game checks under FEA-204, not run.
