@@ -7375,3 +7375,50 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Still unmapped: the set entry's two uint32 lists (14, 6) and two maps (4, 5), the reliquary
     responses' two-uint32 pairs (7, 9) and 9326's set lists at 2 and 8, which base lacks (which
     of the two is the element one is unread).
+- [12-01-2026] (19:04:13) `fix/proto-v72-world-watcher-ugc-fields`, static analysis of the 7.2
+  client (QST-292, PRO-322, PRO-276).
+  - The world watcher messages exist in 7.2 (base commands 1994 to 2000, `names.toml`): every
+    command class has a 16-byte-aligned cmd id getter, and the version dump's export holds a class
+    for each of 4012 cmd ids, the world watcher ones among them, unnamed. Their module (methods
+    0x14D1D2710 to 0x14D1D3A50) has one dispatcher (0x14D1D3630) for 932, 6688, 20830, 22037 and
+    22676: 932 clears the module's table (0x14D1D2C60) and refills it, 6688 and 20830 upsert into
+    it (0x14D1D3040, keyed by the info's uint32 at offset 0x20), 22676 and 22037 only show a
+    non-zero retcode's text. The take sender (0x14D1D2850, twelve call sites) builds the class on
+    9080, the batch sender (0x14D1D33C0) the class on 2124. A watcher missing from the table reads
+    as 0 of its row's progress, not taken (0x14D1D2AD0).
+  - Mapped: `WorldWatcherAllDataNotify` 932 (list 6), `UpdateWorldWatcherNotify` 20830 (info 3),
+    `WorldWatcherInfoUpdateNotify` 6688 (list 1), `TakeWorldWatcherRewardReq` 9080 (id 2) and
+    `Rsp` 22676 (id 5, retcode 15), `TakeWorldWatcherRewardBatchReq` 2124 (list 3) and `Rsp`
+    22037 (list 6, retcode 12). `WorldWatcherInfo` is the class the dump labels
+    `FleurFairGallerySettleInfo`: its fields share the obfuscated names of `ActivityWatcherInfo`'s
+    `watcher_id` 14, `cur_progress` 4, `total_progress` 15 and `is_taken_reward` 1, and only the
+    world watcher notifies hold it, so base `FleurFairGallerySettleInfo` is unpaired (its
+    `energy_stat_map` 10 mapping goes) and the map at 10 is `gallery_state_map`, no reader found.
+    `ACTION_REASON_TYPE_WORLD_WATCHER` (1206) joins base from the dump's action reason enum.
+  - `UgcMusicBriefInfo`, settled from the client: the `SaveUgcRsp` handler (0x14983CF30) stores
+    the returned brief in the beatmap list (0x149838140), matching an entry by the uint64 at
+    offset 0x48, field 5, and the `SaveUgcReq` sender (0x14982C8B0) writes the beatmap's own guid
+    there and a second guid at 0x70, field 8. So `ugc_guid` 5 and `import_from_ugc_guid` 8 hold,
+    the overrides cite the client and `name_translation.toml`'s swapped pair is corrected. Not
+    settled: `is_played` 13, `is_published` 3, `is_psn_platform` 4, `is_changed_after_publish`
+    10, `publish_time` 2 and `save_time` 15 keep their AstaPS numbers. The sender writes none of
+    them (only the guids, `music_id` 1, `max_score` 11 and fields base lacks: 6, 54, 759, 1353,
+    1763, 2018), they are server-filled, and no reader of the bools at 0x88 to 0x8B was located in
+    the UGC module. The server never fills the brief (FEA-222), so nothing reaches the wire.
+  - Tests (proto-v72 golden, each failing before its mapping):
+    `v72_world_watcher_all_data_notify_lists_the_infos_at_6_on_932`,
+    `v72_update_world_watcher_notify_carries_the_info_at_3_on_20830`,
+    `v72_world_watcher_info_update_notify_lists_the_infos_at_1_on_6688`,
+    `v72_take_world_watcher_reward_takes_9080_and_22676`,
+    `v72_take_world_watcher_reward_batch_takes_2124_and_22037`. Generator `--check` passes, bun
+    tests pass. Protocol `a79c79f`. In-game checks under PRO-322 and QST-292, not run.
+- [12-01-2026] (19:30:43) `fix/proto-v72-world-watcher-ugc-fields`, `MeetNpcReq` from the 7.2
+  client (PRO-323).
+  - The class on 25332 (cmd id getter 0x153D9B850) holds one uint32 at 8 (instance offset 0x18),
+    which the dump names `npc_id`. Its sender (0x14B9B3B60) walks the module's pending NPC ids and
+    sends one request for each id not yet in the module's met set; the same module's `MeetNpcRsp`
+    2738 handler (0x14B9B5F50) adds `npc_first_met_id` to that set when the retcode is 0, and its
+    dispatcher also takes `MetNpcIdListNotify` 4368. So `MeetNpcReq` is 25332 with `npc_id` 8.
+  - Test (proto-v72 golden, failing before its mapping):
+    `v72_meet_npc_req_takes_the_npc_at_8_on_25332`. Protocol `22f99e7`. In-game check under PRO-323,
+    not run.

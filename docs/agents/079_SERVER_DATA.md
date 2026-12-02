@@ -944,6 +944,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[12-01-2026]` 055: the pack carries `Server/RewardOutputControl.json`, official 3.4's rows
   (5,882; the 110 with `sourceType` 0 are the ones the line above names). Rewards newer than 3.4
   still have no row.
+- `[12-01-2026]` 061: a world watcher reward (QST-292) names its limit type through
+  `WorldWatcherRewardedGoalConfigData`, by name only; none of its seven names
+  (`ITEM_LIMIT_LOCAL_LEGEND`, `ITEM_LIMIT_NORDKALAI_OFFERING_QUEST_REWARD`,
+  `ITEM_LIMIT_HOLIDAY_MEMORY_BOOK_REWARD`, `ITEM_LIMIT_MOON_NIGHT_CARD_REWARD`,
+  `ITEM_LIMIT_SNEZHNAYA_BOOK_REWARD`, `ITEM_LIMIT_AVATAR_LINNEA_PLAY_REWARD`,
+  `ITEM_LIMIT_ACTIVITY_MARIONETTE_PLAY_REWARD`) has a 3.4 code, and the client holds none, so the
+  take grants under no limit type until their codes and caps land. Not recordable: the type stays
+  on the server.
 
 ### Gather respawn and gather point lists
 
