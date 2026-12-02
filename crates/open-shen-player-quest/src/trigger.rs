@@ -197,7 +197,7 @@ pub enum QuestTrigger {
         kind: IrodoriKind,
         theme_id: u32,
     },
-    /// Assumed: an avatar's own catch of an animal; nothing on main raises it yet.
+    /// Assumed: an avatar's own catch of an animal, feature-widget's settle of its net.
     AvatarCaptureAnimal {
         avatar_id: AvatarId,
         monster_id: MonsterId,

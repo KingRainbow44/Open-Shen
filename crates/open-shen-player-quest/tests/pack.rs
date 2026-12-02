@@ -469,7 +469,7 @@ fn the_bargain_main_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 8] = [
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 7] = [
     (5011, "unbuilt-abyss-war-start"),
     (7011, "unbuilt-widget-attach"),
     (7013, "unbuilt-train-call-gadget"),
@@ -477,7 +477,6 @@ const UNBUILT_PRODUCER_MAINS: [(u32, &str); 8] = [
     (19182, "unbuilt-quest-check"),
     (71139, "unbuilt-scenery-end"),
     (75000, "unbuilt-misc-rename"),
-    (76189, "unbuilt-avatar-animal-catch"),
 ];
 
 #[test]
@@ -531,6 +530,32 @@ fn the_quest_pot_mains_open_once_feature_craft_raises_their_cooks() {
         };
         assert!(reasons.iter().any(needs_craft), "{main:?}: {reasons:?}");
         assert_eq!(with_craft, Startability::Startable, "{main:?}");
+    }
+}
+
+/// Linnea's animal research, waiting on her own catch of the animal.
+const AVATAR_CATCH_MAINS: [MainQuestId; 3] =
+    [MainQuestId(76189), MainQuestId(76190), MainQuestId(76191)];
+
+#[test]
+fn the_avatar_catch_mains_need_feature_widget_and_no_other_plugin() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let needs_widget = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { plugin, .. } if *plugin == "feature-widget");
+    let needs_any = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { .. });
+
+    for main in AVATAR_CATCH_MAINS {
+        let bare = startability(&data, main, &[]);
+        let with_widget = startability(&data, main, &["feature-widget"]);
+
+        let Startability::Blocked(reasons) = bare else {
+            panic!("{main:?} opens with no catch producer");
+        };
+        assert!(reasons.iter().any(needs_widget), "{main:?}: {reasons:?}");
+        if let Startability::Blocked(reasons) = with_widget {
+            assert!(!reasons.iter().any(needs_any), "{main:?}: {reasons:?}");
+        }
     }
 }
 
