@@ -6021,13 +6021,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `069_FEATURE_EXPLORATION.md` "`pari`" (feature-exploration `pari.rs`, game
   `seam/pari.rs`).
-- **Missing:** the hint gadgets of the pari rows' `hintGroupIdList` groups, and official's pari
-  search rules. The pack's group scripts hold a `hintGadgetIdList` gadget in only 6 of offering
-  6's 36 hint groups (every group of offering 8 has one), so offering 6's search counts at most 6
-  points got and stays `OFFERING_PARI_SEARCH_NOT_OPEN` under its `openHintGadgetLimit` of 30, and
-  its finish reward pays once those 6 are got. How official picks the hinted gadget, scatters the
-  centre, treats a second search and counts a point got is built on the one-off gather point
-  detector's rules (069) as a guess.
+- **Missing:** the hint gadgets of the pari rows' `hintGroupIdList` groups, their block entries,
+  and official's pari search rules. The pack's group scripts hold a `hintGadgetIdList` gadget in
+  only 6 of offering 6's 36 hint groups (every group of offering 8 has one). The scene 3 blocks
+  list only 10 of offering 6's hint groups (none of those 6) and 5 of offering 8's 22, so the
+  other groups never load and their hint gadgets cannot be got: offering 6 has 6 points, none
+  gettable, against an `openHintGadgetLimit` of 30, and offering 8 has 42, 6 gettable, against 40.
+  Both searches stay `OFFERING_PARI_SEARCH_NOT_OPEN`, and offering 6's finish reward, which waits
+  for a hint gadget in every hint group, is never paid. How official picks the hinted gadget,
+  scatters the centre, treats a second search and counts a point got (kept for good here, though
+  offering 8's gather points respawn) is built on the one-off gather point detector's rules (069)
+  as a guess.
 - **Why server-side:** the group scripts are server Lua (see "Server group, block and scene
   Lua"), and the search runs on the server: the client only sends the request and places the
   mark it is told.
@@ -6043,13 +6047,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `OfferingPariSearchFinishNotify` (down, 21119): getting the hinted Plume, and getting another.
   - `PlayerOfferingDataNotify` (down, 8849) at login and `OfferingPariTakeFinishRewardRsp` (down,
     6529) after every Plume is got.
-- **Derivation:** the appear notifies give each hint group's hint gadget and position, its
-  script's missing member. A Reveal's notify gives the hinted `group_id` and `config_id` against
-  the avatar's position (nearest or not), the distance from `hint_center_pos` to the gadget
-  (`hintPositionOffset` or another reach) and `hint_radius`; the reply's retcode before 30 Plumes
-  and after all; the second Reveal whether the hint is kept; the order of the reply and the
-  notify. The finish notify shows whether only the hinted gadget sends it. `OfferingPariDetailData`
-  (571) at 13 against the Plumes got shows whether it is that count.
-- **Recoverable:** partial (hint gadgets and positions full; the pick and scatter rules from enough
-  Reveals; the got rule from the disappear notifies).
+- **Derivation:** the appear notifies give each hint group's hint gadget and position, its script's
+  missing member, and show the group loaded where no block lists it: its block entry follows as
+  "Server group, block and scene Lua" derives one. A Reveal's notify gives the hinted `group_id` and
+  `config_id` against the avatar's position (nearest or not), the distance from `hint_center_pos` to
+  the gadget (`hintPositionOffset` or another reach) and `hint_radius`; the reply's retcode before
+  30 Plumes and after all; the second Reveal whether the hint is kept; the order of the reply and
+  the notify. The finish notify shows whether only the hinted gadget sends it.
+  `OfferingPariDetailData` (571) at 13 against the Plumes got shows whether it is that count.
+- **Recoverable:** partial (hint gadgets, positions and block entries full; the pick and scatter
+  rules from enough Reveals; the got rule from the disappear notifies).
 - **Recorded:** `[12-02-2026]` plan 069, `feat/feature-exploration-pari-search` (FEA-173).

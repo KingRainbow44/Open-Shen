@@ -457,19 +457,24 @@ pub struct PariHint { pub group: GroupId, pub config: ConfigId, pub centre: Vec3
 
 pub fn row(world: &World, offering_id: u32) -> Option<OfferingPariRow>;
 pub fn search(world: &mut World, player: Entity, offering_id: u32, points: &[PariPoint],
-              from: Option<Vec3>) -> Result<OfferingPariSearchResultNotify, Retcode>;
-pub fn point_got(world: &mut World, player: Entity, group: GroupId, config: ConfigId);
+              from: Option<Vec3>) -> Result<(), Retcode>;
+pub fn point_got(world: &mut World, player: Entity, group: GroupId, config: ConfigId,
+                 gadget: GadgetId);
 pub fn take_finish_reward(world: &mut World, player: Entity, offering_id: u32,
-                          points: &[PariPoint]) -> Result<Vec<ItemCount>, Retcode>;
+                          points: &[PariPoint]) -> Result<Vec<ItemParam>, Retcode>;
 ```
 
 Official 3.4 has no pari search: it came with 3.6's Gift of Amrita (offering 6, the 7.2 rows add
 offering 8). Its rules here follow the closest official system, the one-off gather point
 detector (official `WidgetOneoffGatherPointDetector::onQuickUse`), and the 7.2
 `OfferingPariExcelConfigData` row (017 reads it as `ExplorationTables::offering_paris`). The
-points are the gadgets of the row's `hintGroupIdList` whose gadget id is in `hintGadgetIdList`;
-one is got when its group holds it dead, one-off or not (world-group's `dead_gadgets`, loaded or
-saved). All agent picks on that analogy:
+points are the gadgets of the row's `hintGroupIdList` whose gadget id is in `hintGadgetIdList`,
+read from each group's script in the scene whose block lists it, or, for a group no block lists,
+the scene of the row's first listed group. One is got when its group holds it dead, one-off or
+not (world-group's `dead_gadgets`, loaded or saved), or when `point_got` kept it in
+`OfferingRecord::pari_got` (saved, `OfferingBin` 8): a gathered hint gadget without `isOneoff`
+respawns after its gather refresh and leaves the dead list, so a kept point stays got (an agent
+pick: once got, a point counts for good). All agent picks on that analogy:
 
 - `OfferingPariSearchReq` (in the seam): `check_access` as every offering request, then no pari
   row or fewer points got than `openHintGadgetLimit` answer `OFFERING_PARI_SEARCH_NOT_OPEN` (the
@@ -481,19 +486,22 @@ saved). All agent picks on that analogy:
   half its hint radius), height kept. `OfferingPariSearchResultNotify` carries the centre, the
   point's group and config and `hintRedius` as the radius, sent before the reply (the order is a
   client recovery); the reply carries the offering and the retcode.
-- `point_got` (the seam's `Gathered` and `GadgetDied` on the world owner): a held hint whose
-  point that is sends `OfferingPariSearchFinishNotify` with the offering, group and config and is
-  dropped.
+- `point_got` (the seam's `Gathered` and `GadgetDied` on the world owner): a hint gadget of a
+  row's groups is kept got for that offering, then a held hint whose point that is sends
+  `OfferingPariSearchFinishNotify` with the offering, group and config and is dropped.
 - `OfferingPariTakeFinishRewardReq` (in the seam): `check_access`, then no pari row `FAIL`, no
   `finishReward` `OFFERING_PARI_NO_FINISH_REWARD`, taken `OFFERING_PARI_FINISH_REWARD_HAS_TAKEN`,
-  no points or one not got `OFFERING_PARI_NOT_FINISH`; else the reward is paid under
+  no points, a hint group without one or one not got `OFFERING_PARI_NOT_FINISH`, so a pack
+  whose scripts lack some hint gadgets never pays; else the reward is paid under
   `ACTION_REASON_OFFERING_PARI_FINISH_REWARD` with the open state row's item limit, as the level
   rewards, and `OfferingRecord::pari_finish_taken` is set and saved (`OfferingBin` 7). The 7.2
   client sends it only for offering 6.
 - `PlayerOfferingData` carries `OfferingPariDetailData { is_taken_finish_reward }` for an
   offering with a pari row. Its uint32 at 13 has no known reader and stays unset (client
-  recovery). The hint group scripts the pack holds lack most hint gadgets (079 "Pari search hint
-  gadgets"), so for offering 6 the search stays closed until they are there.
+  recovery). The pack's hint group scripts lack most of offering 6's hint gadgets and its blocks
+  list few hint groups, so the unlisted groups never load and their points cannot be got (079
+  "Pari search hint gadgets"): both searches stay closed and offering 6's reward unpaid until they
+  are there.
 
 ### `explore` (stage 2)
 
@@ -3293,13 +3301,14 @@ None.
   `a_var_is_found_by_its_official_name_and_a_newer_name_is_none`, each seen failing first.
   In-game checks under FEA-204, not run.
 - [12-02-2026] `feat/feature-exploration-pari-search` (FEA-173): pari search, as designed under
-  "`pari`". Official 3.4 has no pari search (it came with 3.6's Gift of Amrita), so its rules
-  follow the one-off gather point detector, each an agent pick: the search opens once
-  `openHintGadgetLimit` hint gadgets are got, hints near the nearest one not got (centre within
-  `hintPositionOffset`), sends a held hint again until its gadget is got, then sends the finish
-  notify; the finish reward pays once every hint gadget is got. Resources read
-  `OfferingPariExcelConfigData` (`offering_paris`), world-group reads every dead gadget of a group
-  (`dead_gadgets`), types name retcodes 7085 to 7089, and the offering save keeps the finish
-  reward flag (`OfferingBin` 7). Left: offering 6's hint groups lack most hint gadgets (079
-  "Pari search hint gadgets") and `OfferingPariDetailData`'s uint32 at 13 is unset (client
-  recovery). In-game checks under FEA-173, not run.
+  "`pari`". Official 3.4 has no pari search (it came with 3.6's Gift of Amrita), so its rules follow
+  the one-off gather point detector, each an agent pick: the search opens once `openHintGadgetLimit`
+  hint gadgets are got, hints near the nearest one not got (centre within `hintPositionOffset`),
+  sends a held hint again until its gadget is got, then sends the finish notify; the finish reward
+  pays once every hint group has hint gadgets and all are got, and a got one is kept past its
+  respawn (`OfferingBin` 8). Resources read `OfferingPariExcelConfigData` (`offering_paris`),
+  world-group reads every dead gadget of a group (`dead_gadgets`), types name retcodes 7085 to 7089,
+  and the offering save keeps the finish reward flag (`OfferingBin` 7). Left: offering 6's hint
+  groups lack most hint gadgets and most hint groups are in no block (079 "Pari search hint
+  gadgets") and `OfferingPariDetailData`'s uint32 at 13 is unset (client recovery). In-game checks
+  under FEA-173, not run.

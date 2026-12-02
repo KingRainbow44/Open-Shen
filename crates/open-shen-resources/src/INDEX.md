@@ -302,7 +302,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `OfferingPariRow` (the radius under its `hintRedius` key, read as the
-  optional `ExplorationTables::offering_paris`), `MichiaeAntiErosionRow` and `MichiaeErosionAreaRow` (level 0 kept),
+  optional `ExplorationTables::offering_paris`), `MichiaeAntiErosionRow` and
+  `MichiaeErosionAreaRow` (level 0 kept),
   `ExploreAreaTotalRow` (with `reputationRatio`),
   `ExploreMaterialRow` (an item's domain explore exp), `DungeonMapAreaRow`,
   `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
