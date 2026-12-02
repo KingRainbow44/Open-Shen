@@ -144,13 +144,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   logged once.
 - `src/cond_exec.rs`: Cond `meetExec` and `expireExec` (official `execAction` and
   `refreshAction`): `CondAction` parsed from the server cond rows, run once per state change
-  the notify mail once per schedule with the schedule's end; a kind's own execs through its
-  `on_exec`); the login replays the met conds'
   (quest accepts and cancels, dynamic groups, points, scene tags, weather, bundles, sales, the
   score limit, the vintage booth opening, the fungus cultivate unlock, the gacha, gear and vintage
-  hunting stage opens, the Irodori master level opens, the common content close, the region search opens and closes, and the
-  notify mail once per schedule with the schedule's end); the
-  login replays the met conds' dynamic groups. Other types are logged once and not run.
+  hunting stage opens, the Irodori master level opens, the common content close, the region
+  search opens and closes, the mp play opens and closes (`ToggleMpPlay`), the notify mail once
+  per schedule with the schedule's end, and a kind's own execs through its `on_exec`); the login
+  replays only the met conds' dynamic groups. Other types are logged once and not run.
   `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
   schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
@@ -453,6 +452,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `DUNGEON_MIST_TRIAL_STAT`), and for 053 `opening_schedule` (official
   `findOpenningActivity<MistTrialActivity>`, the first opening `MISTTRIAL` record by activity id)
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
+- `src/mp_play.rs`: `ToggleMpPlay` and `MpPlayChange`, the `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`
+  intent the seam runs on 071's mp play records.
 - `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
   schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer

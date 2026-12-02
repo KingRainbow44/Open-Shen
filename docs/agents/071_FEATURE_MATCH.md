@@ -540,10 +540,43 @@ pub struct PlayRecord { pub entry_id: u32, pub play_type: u32, pub closed: bool,
 ```
 
 Built: the records, their save part and `play::on_play_opened` and `on_play_closed` for the seam.
-Records are opened and closed by world-play (051) through events `PlayOpened` and `PlayClosed`
-(assumed names, seam-routed). Every 7.2 `MpPlayMatchExcelConfigData` row is a past activity
-(Crucible, Aster, Dragonspine, Water Sprite, Winter Camp), so no record opens in practice (agent:
-build the flow, expect it idle).
+Scene play records are opened and closed by the seam's scene play code (051's GM
+`sceneplay`). Mp play records follow official 3.4 `PlayerMpPlayComp` (FEA-380):
+
+```rust
+pub enum MpPlayRefusal { TypeStillOpen(u32), NoSuchPlay }
+pub fn open_mp_play(world: &mut World, player: Entity, play_id: u32, record: PlayRecord)
+    -> Result<(), MpPlayRefusal>;
+/// The closed play's entry, `None` when it was closed already.
+pub fn close_mp_play(world: &mut World, player: Entity, play_id: u32)
+    -> Result<Option<u32>, MpPlayRefusal>;
+```
+
+- `open_mp_play`, official `openMpPlay`: a play of the record's `play_type` that is not closed
+  refuses it (`TypeStillOpen` with that play's id, the same id included); a closed one of the
+  type is dropped (its owed rewards with it), then the record goes in.
+- `close_mp_play`, official `closeMpPlay` and `BaseMpPlay::close`: no record is `NoSuchPlay`; a
+  closed one answers `Ok(None)`; otherwise it is marked closed, its owed rewards are dropped
+  (official `BaseMpPlay::clear`; no world levels are kept to clear) and, when the player's match
+  targets this mp play id (official `getMatchMpPlayId`), the match is cancelled
+  (`CancelMatch` with `Cancelled`, official `cancelMatch`'s `PLAYER_CANCEL`).
+- The seam (`seam/mp_play.rs`) builds the record from the play's `MpPlayMatchExcelConfigData`
+  row (`play_type`) and its first `MpPlayGroupExcelConfigData` entry (official
+  `randomOneMpConfigId`), loads the entry's `group_list` with its `revise_id` on the main world
+  at an open and unloads them at a close (official `loadDynamicGroup` and `BaseMpPlay::close`),
+  loads them again at a login that is not a relogin (official `BaseMpPlay::onLogin`), and
+  installs world-gadget's `MpPlayRead`: the world owner's open play, `prepare_end_time` 0.
+- Callers: feature-activity's `ToggleMpPlay` intent from a cond's `OPEN_MP_PLAY` or
+  `CLOSE_MP_PLAY` exec (official `BaseActivity::execAction`; the 7.2 rows have one, Crucible
+  5001's cond 500102 on mp play 1), and the GM `mpplay open|close <play_id>` (official GM
+  `MPPLAY OPEN` and `CLOSE`). Aster 2001, Dragonspine 3001, 5020 and 2009 open scene plays 2, 3,
+  4 and 5 through `OPEN_SCENE_MP_PLAY`, not mp plays.
+- Outside the own world (a guest, or a guest's transfer login) the record still changes but no
+  group loads or unloads: official loads on the player's own main world scene, and the next
+  own-world login loads an open play's groups again.
+- Not built: the play itself (`prepareMpPlay`, `jumpMpPlay`, the battle, the reward gadget and
+  `takeReward`), so `prepare_end_time` stays 0 and `JumpMpPlay` is only logged; the GM's `CLEAR`
+  and `MATCH`.
 
 Scene play: `ScenePlayOwnerCheckReq` (7.2 21411), `ScenePlayOwnerStartInviteReq` (22320) and
 `ScenePlayGuestReplyInviteReq` (25808) are answered in `scene_play.rs`, official
@@ -729,7 +762,7 @@ game team goes to 074's table, never through `StartMatchedPlay`.
   an mp play target (051's "Scene play battles": an open scene play of a host in its own world
   with no battle gets a Match battle) and only logs anything else, as official does for a play
   that is not open; every general match's play is a stub-only activity. `JumpMpPlay` is only
-  logged: mp plays (`PlayerMpPlayComp`) are not built.
+  logged: mp play records open and close (FEA-380), but their play (`BaseMpPlay`) is not built.
 - `RunDraftExec`'s `AutostartGallery`: not built (`draft.rs` step 1 above). A `Gallery` draft
   starts its gallery (`seam/draft.rs`).
 
@@ -775,7 +808,8 @@ with the other save messages. `MatchState`, `MatchFacts` and `ActiveInvite` are 
 - Re-entry calls from the game: `on_match_reply`, `on_match_event`,
   `match_state::on_member_joined` and `on_member_left` (032 routes of 033's world events),
   `match_state::on_team_started` (032 route of 050's `CandidateTeamStarted`).
-- Consumed through the seam: `PlayOpened`, `PlayClosed` (051); `MatchFacts` writes.
+- Called by the seam: `on_play_opened`, `on_play_closed` (scene plays), `open_mp_play`,
+  `close_mp_play` (mp plays); `MatchFacts` writes.
 - Published events: none. No watcher kind in 061's catalog is a match fact, so this crate
   reports none.
 
@@ -1226,3 +1260,12 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   `MpPlayWatcher` are read at a scene play battle's joins in world-play and the game seam, not
   here (051 "Scene play battle joins", WLD-413); `MpPlayStatistic` is not loaded, as official 3.4
   reads none of what it computes.
+- [12-02-2026] FEA-380 on `feat/feature-match-mp-play-open`, against official 3.4
+  `PlayerMpPlayComp::openMpPlay` and `closeMpPlay`, `BaseMpPlay::open`, `close` and `onLogin`,
+  `BaseActivity::execAction` and GM `MPPLAY`: mp play records now open and close as "Mp play and
+  scene play" describes, from a cond's `OPEN_MP_PLAY` and `CLOSE_MP_PLAY` (feature-activity's
+  `ToggleMpPlay`) and the GM `mpplay open|close <play_id>`, with the entry's groups, the login
+  reload and world-gadget's `MpPlayRead` in the seam. Tests seen failing on `todo!()` stubs
+  first. The play itself, the GM's `CLEAR` and `MATCH` and the scene play execs Aster and
+  Dragonspine use are not built. In-game checks recorded under FEA-380, FEA-215 and PRO-81, not
+  run.

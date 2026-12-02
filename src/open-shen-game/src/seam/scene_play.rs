@@ -304,21 +304,21 @@ fn own_player(world: &World, player: Entity) -> Result<Uid, String> {
 }
 
 /// Official `findMpPlayGroupExcelConfig` on the record's `entry_id`.
-fn entry(world: &World, entry_id: u32) -> Option<MpPlayGroupRow> {
+pub(super) fn entry(world: &World, entry_id: u32) -> Option<MpPlayGroupRow> {
     let data = &world.resource::<GameData>().0;
 
     data.dungeon().mp_play_groups.get(entry_id).cloned()
 }
 
 /// Official `randomOneMpConfigId`: each 7.2 play has a single entry, so the first.
-fn entry_of(world: &World, play_id: u32) -> Option<MpPlayGroupRow> {
+pub(super) fn entry_of(world: &World, play_id: u32) -> Option<MpPlayGroupRow> {
     let data = &world.resource::<GameData>().0;
 
     data.dungeon().mp_play_entry(play_id).cloned()
 }
 
 /// Official `loadDynamicGroups` on the main world scene.
-fn load(world: &mut World, uid: Uid, groups: &[GroupId], revise_id: u32) {
+pub(super) fn load(world: &mut World, uid: Uid, groups: &[GroupId], revise_id: u32) {
     for &group in groups {
         if let Err(error) = register_dynamic_group(world, uid, MAIN_WORLD_SCENE, group, revise_id) {
             warn!("scene play group {group} not loaded: {error}");
@@ -326,7 +326,7 @@ fn load(world: &mut World, uid: Uid, groups: &[GroupId], revise_id: u32) {
     }
 }
 
-fn unload(world: &mut World, uid: Uid, groups: &[GroupId]) {
+pub(super) fn unload(world: &mut World, uid: Uid, groups: &[GroupId]) {
     for &group in groups {
         unregister_dynamic_group(world, uid, MAIN_WORLD_SCENE, group, Unload::Now);
     }

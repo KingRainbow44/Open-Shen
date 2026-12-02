@@ -82,6 +82,8 @@ mod matched_play;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod mist_trial;
 mod monster_drop;
+#[cfg(feature = "world-play")]
+pub(crate) mod mp_play;
 mod pathfinding;
 mod quest;
 mod quest_entity;
@@ -276,6 +278,11 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_feature_match::PLUGIN.name) && r.has(open_shen_world_group::PLUGIN.name)
         {
             scene_play::register(r);
+            mp_play::register(r);
+            #[cfg(feature = "feature-activity")]
+            if r.has(open_shen_feature_activity::PLUGIN.name) {
+                mp_play::register_activity(r);
+            }
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {
             quest::register_play(r);

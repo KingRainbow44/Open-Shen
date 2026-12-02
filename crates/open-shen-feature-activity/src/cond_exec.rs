@@ -29,6 +29,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::info::send_info;
 use crate::irodori;
 use crate::kind::kind_of;
+use crate::mp_play::{MpPlayChange, ToggleMpPlay};
 use crate::record::{Activities, CondState};
 use crate::region_search;
 use crate::rogue_diary;
@@ -101,6 +102,8 @@ pub(crate) enum CondAction {
     /// A `RegionSearchExcelConfigData` id.
     OpenRegionSearch(u32),
     CloseRegionSearch(u32),
+    /// An `MpPlayMatchExcelConfigData` id.
+    MpPlay(u32, MpPlayChange),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -239,6 +242,8 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::UnlockBartenderDevelopModule => CondAction::Bartender(BartenderExec::DevelopModule),
         Action::OpenRegionSearch => CondAction::OpenRegionSearch(nth(params, 0)?),
         Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
+        Action::OpenMpPlay => CondAction::MpPlay(nth(params, 0)?, MpPlayChange::Open),
+        Action::CloseMpPlay => CondAction::MpPlay(nth(params, 0)?, MpPlayChange::Close),
     };
 
     Ok(parsed)
@@ -479,6 +484,16 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::Vintage(exec) => vintage_store::run_exec(world, player, activity, exec),
         CondAction::OpenRegionSearch(play) => region_search::open(world, player, activity, play),
         CondAction::CloseRegionSearch(play) => region_search::close(world, player, activity, play),
+        CondAction::MpPlay(play_id, change) => {
+            request(
+                world,
+                ToggleMpPlay {
+                    uid,
+                    play_id,
+                    change,
+                },
+            );
+        }
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -842,6 +857,14 @@ mod tests {
                 exec(Action::CloseRegionSearch, &["1001"]),
                 CondAction::CloseRegionSearch(1001),
             ),
+            (
+                exec(Action::OpenMpPlay, &["1"]),
+                CondAction::MpPlay(1, MpPlayChange::Open),
+            ),
+            (
+                exec(Action::CloseMpPlay, &["1"]),
+                CondAction::MpPlay(1, MpPlayChange::Close),
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
@@ -936,6 +959,8 @@ mod tests {
             (exec(Action::UnlockPoint, &[]), ExecError::BadParams),
             (exec(Action::AddSceneTag, &["4"]), ExecError::BadParams),
             (exec(Action::OpenRegionSearch, &[]), ExecError::BadParams),
+            (exec(Action::OpenMpPlay, &[]), ExecError::BadParams),
+            (exec(Action::CloseMpPlay, &["play"]), ExecError::BadParams),
             (
                 exec(Action::OpenIrodoriMasterStage, &["1", "two"]),
                 ExecError::BadParams,
@@ -974,6 +999,28 @@ mod tests {
         let close = CondAction::Sale(8, SaleChange::Deactivate);
         assert_eq!(expired, [cancel, unload, close]);
         assert!(planned(&row, CondState::Unmet, Pass::Change).is_empty());
+    }
+
+    #[test]
+    fn an_mp_play_exec_asks_the_seam_for_the_play() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+
+        let open = CondAction::MpPlay(1, MpPlayChange::Open);
+        run(&mut harness.world, player, ActivityId(OTHER), open);
+        let close = CondAction::MpPlay(1, MpPlayChange::Close);
+        run(&mut harness.world, player, ActivityId(OTHER), close);
+        harness.settle();
+
+        let toggle = |change| ToggleMpPlay {
+            uid: UID,
+            play_id: 1,
+            change,
+        };
+        assert_eq!(
+            harness.caught().mp_plays,
+            [toggle(MpPlayChange::Open), toggle(MpPlayChange::Close)]
+        );
     }
 
     fn met_var_cond() -> Harness {

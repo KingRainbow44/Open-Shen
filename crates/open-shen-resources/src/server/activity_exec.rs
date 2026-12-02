@@ -78,6 +78,8 @@ pub enum NewActivityActionType {
     UnlockBartenderStoryModule,
     UnlockBartenderLevel,
     UnlockBartenderDevelopModule,
+    OpenMpPlay,
+    CloseMpPlay,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -183,6 +185,8 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_UNLOCK_BARTENDER_DEVELOP_MODULE" => {
                 Self::UnlockBartenderDevelopModule
             }
+            "NEW_ACTIVITY_ACTION_OPEN_MP_PLAY" => Self::OpenMpPlay,
+            "NEW_ACTIVITY_ACTION_CLOSE_MP_PLAY" => Self::CloseMpPlay,
             _ => return None,
         };
 
@@ -429,6 +433,14 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_OPEN_IRODORI_MASTER_STAGE"),
             Some(NewActivityActionType::OpenIrodoriMasterStage)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_MP_PLAY"),
+            Some(NewActivityActionType::OpenMpPlay)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_MP_PLAY"),
+            Some(NewActivityActionType::CloseMpPlay)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),
