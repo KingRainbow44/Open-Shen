@@ -5,6 +5,7 @@ use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{CharAmusementDetailInfo, CharAmusementStageData};
 use open_shen_resources::{CharAmusementStageRow, NewActivityType, WatcherTriggerType};
+use open_shen_types::Retcode;
 use tracing::debug;
 
 use crate::calendar::schedule_day_index;
@@ -44,6 +45,23 @@ pub fn finish_stage(world: &mut World, player: Entity, stage_id: u32, finish_tim
     let kind = WatcherTriggerType::CharAmusementFinishStageId;
     watcher::report_with(world, player, kind, &stage_id, finish_stage_step);
     send_info(world, player, activity);
+}
+
+/// Official `checkGeneralMatch`'s char amusement activity checks: the one param is an open stage.
+pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::CharAmusement);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let [stage_id] = params else {
+        return Err(Retcode::FAIL);
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let stage = data.activity().char_amusement.stages.get(*stage_id);
+    if !stage.is_some_and(|stage| is_open(stage, day(world, player, activity))) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
 }
 
 /// Official `isOpenByStageId`, from the stage's `dayIndex` as server execs open it (079).
@@ -173,6 +191,24 @@ mod tests {
         let mut closed = Harness::open(BANNER);
         finish(&mut closed, AMUSEMENT_STAGE, 90);
         assert!(closed.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_match_needs_the_opening_activity_and_one_open_stage() {
+        let harness = Harness::open(AMUSEMENT);
+        let check = |params: &[u32]| check_match(&harness.world, harness.player, params);
+        let closed = Harness::open(BANNER);
+
+        assert_eq!(check(&[AMUSEMENT_STAGE]), Ok(()));
+        assert_eq!(check(&[]), Err(Retcode::FAIL));
+        assert_eq!(
+            check(&[AMUSEMENT_STAGE, AMUSEMENT_STAGE]),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(check(&[LATE_AMUSEMENT_STAGE]), Err(Retcode::FAIL));
+        assert_eq!(check(&[404]), Err(Retcode::FAIL));
+        let refused = check_match(&closed.world, closed.player, &[AMUSEMENT_STAGE]);
+        assert_eq!(refused, Err(Retcode::ACTIVITY_CLOSE));
     }
 
     #[test]

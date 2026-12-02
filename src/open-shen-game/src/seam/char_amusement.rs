@@ -44,6 +44,56 @@ pub(super) fn register_activity(r: &mut Registrar) {
     r.on_event(on_ended);
 }
 
+/// Official `checkGeneralMatch`'s char amusement case: the activity's checks, then the scene's.
+#[cfg(feature = "feature-activity")]
+pub(super) fn check_general_match(
+    world: &World,
+    player: Entity,
+    params: &[u32],
+) -> Result<(), open_shen_types::Retcode> {
+    use open_shen_types::Retcode;
+    use open_shen_world_scene::kind::SceneKind;
+
+    open_shen_feature_activity::char_amusement::check_match(world, player, params)?;
+    let presence = world.get::<ScenePresence>(player);
+    let presence = presence.ok_or(Retcode::NOT_IN_WORLD_SCENE)?;
+    if presence.kind == SceneKind::Dungeon {
+        return Err(Retcode::MATCH_INCORRECT_SCENE);
+    }
+
+    Ok(())
+}
+
+/// Official `onGeneralMatchSucc`'s char amusement case: the host enters the stage for the team.
+#[cfg(feature = "feature-activity")]
+pub(super) fn start_by_match(
+    world: &mut World,
+    host: open_shen_types::Uid,
+    match_id: u32,
+    stage_id: u32,
+    team: std::collections::BTreeSet<open_shen_types::Uid>,
+) -> Result<(), open_shen_types::Retcode> {
+    use open_shen_feature_activity::dungeon_context::start_char_amusement;
+    use open_shen_types::Retcode;
+    use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
+
+    let player = world.resource::<PlayerIndex>().get(host);
+    let player = player.ok_or(Retcode::FAIL)?;
+    let start = start_char_amusement(world, player, stage_id)?;
+
+    if world.resource::<WorldState>().mode == WorldMode::Single {
+        set_mode(world, WorldMode::Multi);
+        notify_mp_mode(world, Recipient::World { except: None });
+        crate::seam::refresh_facts(world);
+    }
+
+    let scene = super::dungeon::enter_matched_dungeon(world, player, start, team)?;
+    if let Some(mut context) = world.get_mut::<CharAmusementContext>(scene) {
+        context.match_id = match_id;
+    }
+    Ok(())
+}
+
 /// Official `onMultistagePlayEnd`; a loss's settle notify has no 7.2 command id.
 #[cfg(feature = "feature-activity")]
 fn on_ended(world: &mut World, event: &open_shen_world_play::CharAmusementEnded) {

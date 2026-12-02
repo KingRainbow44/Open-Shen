@@ -219,6 +219,28 @@ pub(crate) fn enter_activity_dungeon(
     Ok(scene)
 }
 
+/// Official `onGeneralMatchSucc`'s entry: a new instance takes the matched team as its own.
+#[cfg(feature = "feature-activity")]
+pub(crate) fn enter_matched_dungeon(
+    world: &mut World,
+    player: Entity,
+    start: DungeonStart,
+    team: std::collections::BTreeSet<Uid>,
+) -> Result<Entity, Retcode> {
+    let plan = plan_from(world, player, start.dungeon_id, PointId(0));
+    let joined = instance_running(world, start.dungeon_id);
+    let scene = enter_checked(world, player, plan, EntryLead::Owner)?;
+    if !joined {
+        add_pick_level_configs(world, scene, &start.context);
+        if let Some(mut dungeon) = world.get_mut::<DungeonScene>(scene) {
+            dungeon.team = team;
+        }
+    }
+
+    attach_start(world, player, scene, start);
+    Ok(scene)
+}
+
 /// An entry joins the instance its dungeon's scene already runs, as `enter_led` does.
 #[cfg(feature = "feature-activity")]
 fn instance_running(world: &World, dungeon_id: DungeonId) -> bool {

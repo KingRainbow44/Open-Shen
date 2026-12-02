@@ -13,6 +13,9 @@ use tracing::warn;
 /// Official `MATCH_SUB_TYPE_BOUNCE_CONJURING`.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 const BOUNCE_CONJURING_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_BOUNCE_CONJURING";
+/// Official `MATCH_SUB_TYPE_CHAR_AMUSEMENT`.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+const CHAR_AMUSEMENT_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_CHAR_AMUSEMENT";
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(start_matched_play);
@@ -48,6 +51,10 @@ pub(super) fn check_general_match(
             open_shen_feature_activity::bounce_conjuring::check_match(world, player, params)?;
             Ok(unlimited())
         }
+        CHAR_AMUSEMENT_MATCH_SUB_TYPE => {
+            super::char_amusement::check_general_match(world, player, params)?;
+            Ok(unlimited())
+        }
         _ => Err(Retcode::ACTIVITY_CLOSE),
     }
 }
@@ -65,7 +72,7 @@ fn start_matched_play(world: &mut World, intent: StartMatchedPlay) {
     }
 }
 
-/// Official `onGeneralMatchSucc`: the drawn param is the hide and seek map.
+/// Official `onGeneralMatchSucc`: the drawn param is the hide and seek map or the stage.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, param: u32) {
     let data = world.resource::<GameData>().0.clone();
@@ -73,6 +80,14 @@ fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, pa
     match row.map(|row| row.match_sub_type.as_str()) {
         Some(super::hide_and_seek::HIDE_MATCH_SUB_TYPE) => {
             start_hide_and_seek(world, intent, match_id, param);
+        }
+        Some(CHAR_AMUSEMENT_MATCH_SUB_TYPE) => {
+            let team = intent.players.iter().map(|player| player.uid).collect();
+            let started =
+                super::char_amusement::start_by_match(world, intent.host, match_id, param, team);
+            if let Err(retcode) = started {
+                warn!("{intent:?}: char amusement by match refused: {retcode:?}");
+            }
         }
         // Official's default case: the team, now in the host's world, starts a run as ever.
         Some(BOUNCE_CONJURING_MATCH_SUB_TYPE) => {}
