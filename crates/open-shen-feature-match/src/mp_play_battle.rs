@@ -203,12 +203,21 @@ pub fn revert_middle_state(world: &mut World, player: Entity, play_id: u32) {
     }
 }
 
-/// Official `clearByGm`: the records and the invite go, nothing is unloaded or cancelled.
-pub fn clear_by_gm(world: &mut World, player: Entity) {
-    if let Some(mut records) = world.get_mut::<PlayRecords>(player) {
-        records.mp_plays.clear();
-    }
+/// Official `clearByGm`: the records and the invite go, each play's timers and gadget handed back.
+pub fn clear_by_gm(world: &mut World, player: Entity) -> Vec<Cleared> {
+    let cleared = match world.get_mut::<PlayRecords>(player) {
+        Some(mut records) => {
+            let plays = std::mem::take(&mut records.mp_plays);
+            plays
+                .into_values()
+                .map(|mut record| record.clear())
+                .collect()
+        }
+        None => Vec::new(),
+    };
+
     world.entity_mut(player).remove::<MpPlayInvite>();
+    cleared
 }
 
 /// Official `forceMatchByGm`: an open play, then the invite flow without its checks.
@@ -513,6 +522,25 @@ mod tests {
         assert!(records.mp_plays.is_empty());
         assert_eq!(records.scene_plays.len(), 1);
         assert!(harness.world.get::<MpPlayInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn the_gm_clear_hands_back_each_plays_timers_and_reward_gadget() {
+        let mut harness = Harness::alone();
+        let count = timer(&mut harness.world, harness.host);
+        let gadget = harness.world.spawn_empty().id();
+        let mut record = jumped_play();
+        record.battle.count_timer = Some(count);
+        record.battle.reward_gadget = Some(gadget);
+        harness.set_mp_play(harness.host, MP_PLAY, record);
+
+        let cleared = clear_by_gm(&mut harness.world, harness.host);
+
+        let expected = Cleared {
+            timers: vec![count],
+            reward_gadget: Some(gadget),
+        };
+        assert_eq!(cleared, [expected]);
     }
 
     #[test]
