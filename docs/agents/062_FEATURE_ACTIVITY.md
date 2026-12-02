@@ -436,6 +436,10 @@ refused accept or cancel is logged at `debug!` and the list carries on, as offic
 continues. Any other type is logged once per type at `debug!`, a param a type cannot read at
 `warn!`; neither stops the list.
 
+`FORBID_GROUP` still runs nothing here: official reads it at group load instead (046's validity
+rule 8), through `ActivityGroupGate`, which the game seam fills from the meet execs and answers
+with this crate's met conds. `ACTIVE_GROUP` never changes that verdict in 3.4.
+
 Dynamic groups are runtime only (046), so official `onRefresh` replays the `refreshAction` types
 (`LOAD_`, `UNLOAD_` and `DELAY_UNLOAD_DYNAMIC_GROUP` here) of every met cond, then every expired
 one, on each `processIsOngoingActivity`. Here the login does it for each opening record after its
@@ -9649,3 +9653,8 @@ most need an operator calendar entry, set through admin:
   day conds: the 7.2 day execs need no runner ("7.2 day execs"), as each is a meet exec of a
   `DAYS_GREAT_EQUAL` cond the cond pass already runs once on its day; a second runner would
   double every exec. No code change; FEA-384's and FEA-380's lines and 071's say so.
+- [12-02-2026] (08:10:00) On `fix/feature-activity-group-gating`, against official 3.4
+  `execAction`, `isGroupValid` and `rewriteGroupAction`: `FORBID_GROUP` and `ACTIVE_GROUP` stay
+  log-only as execs; a met `FORBID_GROUP` meet exec now holds its groups back at load (046 rule 8),
+  and a group's `rely_start_world_level_limit_activity_id` no longer keeps it unloaded. In-game:
+  WLD-110.

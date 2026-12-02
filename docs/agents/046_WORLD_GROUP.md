@@ -479,8 +479,18 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
    A scene without players passes nothing, type 0 included.
-8. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
-   (agent: loading them would show event content with no event running).
+8. Activity conds (official `cond_mmap`, filled by `NewActivityExcelConfigMgr::rewriteGroupAction`
+   from each cond's meet exec only): a group a `FORBID_GROUP` meet exec names fails while one of
+   those conds is met for the scene owner (official `isActivityCondMeet`: some activity holding
+   the cond is opening and has it met). Official checks the forbid entries before the
+   `ACTIVE_GROUP` ones and falls back to `activity_id == 0`, and 3.4 loads every block group with
+   `activity_id` 0 (`loadAllSceneScript` passes 0), so `ACTIVE_GROUP` never changes the verdict
+   and is not read. `rely_start_world_level_limit_activity_id` (`BlockGroupEntry::activity_id`)
+   is not a load rule: official reads it only for the monsters' world level limit (049). Built:
+   `ActivityGroupGate { forbidding: HashMap<GroupId, Vec<u32>>, cond_met: fn(&World, Entity, u32)
+   -> bool }` in `load.rs`, filled by `forbidding_conds(rows)` and inserted by the game seam when
+   062 is on; absent, nothing is forbidden. Like every rule here it is read at the next reload:
+   official reloads nothing when a cond changes.
 
 Replacement is not a validity rule (official `isGroupValid` never reads it): the reload drops a
 valid group from `wanted` while a group replacing it is valid or loaded (`dynamic.rs`).
@@ -1711,7 +1721,10 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_single_load_group_loads_only_out_of_coop`,
   `a_multi_load_group_loads_only_in_coop`,
   `a_replaced_group_unloads_when_its_replacement_loads`,
-  `groups_out_of_range_unload_after_the_delay`, `a_group_with_activity_conditions_does_not_load`,
+  `groups_out_of_range_unload_after_the_delay`,
+  `a_group_with_a_world_level_limit_activity_still_loads`,
+  `a_group_a_met_cond_of_the_owner_forbids_does_not_load`,
+  `only_a_forbid_group_meet_exec_holds_a_group_back`,
   `unload_passes_respect_the_per_pass_cap`,
   `a_load_that_picks_another_suite_cleans_the_saved_state`,
   `a_target_inside_the_refresh_period_keeps_the_saved_suite_and_its_last_refresh`,
@@ -2675,3 +2688,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [11-30-2026] (03:50:00) `GroupRecords.gather_save_refresh` holds official
   `group_refresh_time_map_` for 048's day-begin gather points, saved as `GroupStateCompBin` field 15
   keyed by the official `GatherSaveType` value (`feat/world-gather-drops-misc`).
+- [12-02-2026] (08:10:00) Validity rule 8 checked against official 3.4 `isGroupValid` and
+  `rewriteGroupAction` (`fix/feature-activity-group-gating`): a group carrying
+  `rely_start_world_level_limit_activity_id` no longer stays unloaded, as official loads it (that
+  key only feeds the monsters' world level limit), and a group a met cond's `FORBID_GROUP` meet
+  exec names no longer loads for that scene owner (`ActivityGroupGate`, filled by the game seam
+  when 062 is on). `ACTIVE_GROUP` cannot change official's verdict and stays unread. In-game:
+  WLD-110.
