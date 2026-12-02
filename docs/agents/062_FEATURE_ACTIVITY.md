@@ -6991,9 +6991,9 @@ pub fn level_of_gallery(&self, gallery_id) -> Option<(&'static str, u32)>  // pl
 pub fn ranked_match_settled(world, player, gallery_id, succeeded, score, elapsed_secs)
 ```
 
-- No ranked match gallery has a kind module, so its settle score is 0 until the score its group
-  Lua sets is known (`079#ranked-match-level-scores`); the success kinds (the puzzle rows) need
-  only the success.
+- No ranked match gallery has a kind module, so its settle score is 0; the score its group Lua
+  sets is missing and activity 2050 is a limited event that never reruns
+  (`079#ranked-match-level-scores`). The success kinds (the puzzle rows) need only the success.
 - GM `rankedmatch finish <gallery_id> <score>` (ours) reports a won level with that score.
 - Tests: each table's gallery finds its play key and level, another gallery none; a settled
   ranked match gallery moves its play and level's watchers and another gallery moves none; the GM
@@ -9579,6 +9579,10 @@ most need an operator calendar entry, set through admin:
   the game seam hands every `GallerySettled` to `ranked_match_settled` like an official 3.4
   activity's `onGallerySettleEvent`, and the level naming the gallery reports its play key and
   level with the settle's success, score and seconds; GM `rankedmatch finish` (ours) reports a won
-  level with a given score. The settle score reads 0 until the levels' group Lua is known
-  (`079#ranked-match-level-scores`). Built on the assumed readings of the play level kinds. Tests
-  seen failing on `todo!()` first; in-game checks under QST-145, not run.
+  level with a given score. The settle score reads 0: the levels' group Lua is missing and the
+  event never reruns (`079#ranked-match-level-scores`). Built on the assumed readings of the play
+  level kinds. `each_table_s_gallery_finds_its_play_key_and_level`,
+  `a_settled_ranked_match_gallery_reports_its_play_and_level` and the GM parse test seen failing
+  on `todo!()` first; `a_level_row_reads_its_7_2_shape` tests a serde derive with nothing to stub,
+  and `a_lost_or_other_gallery_moves_no_ranked_match_watcher` fails only on the `todo!()` (a no-op
+  body passes it). In-game checks under QST-145, not run.

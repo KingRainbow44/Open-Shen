@@ -635,6 +635,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Mechanicus rotation slots": a limited event that never reruns): WLD-387 (test)
 - [ ] server data (079 "Mist trial exhibition server keys": a limited event that never reruns): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs": a limited event that never reruns): FEA-250
+- [ ] server data (079 "Ranked match level scores": a limited event that never reruns): QST-145 (test)
 - [ ] server data (079 "Security channel decrypt tables": a server white-box key no packet carries): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua": the Electrohercules battle and Aster camp groups, a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
@@ -804,7 +805,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
-- [ ] server data (079 "Ranked match level scores"): QST-145 (test)
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene open areas"): WLD-415
 - [ ] server data (079 "Scene environment zones"): WLD-286
