@@ -824,6 +824,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] server data (079 "Level tag series beyond the client table"): WLD-99
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
+- [ ] server data (079 "Mechanicus rotation slots"): WLD-387 (test)
 - [ ] server data (079 "Mist trial exhibition server keys"): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs"): FEA-250
 - [ ] server data (079 "Monster drop tags"): WLD-315
