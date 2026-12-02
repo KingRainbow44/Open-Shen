@@ -262,6 +262,7 @@ pub enum CommandError {
 | `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
 | `wintercamp` | | `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]` | `command.wintercamp` | Online | custom | 062 (with `world-play`) |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
+| `train` | | `train call` | `command.train` | Online | custom | 045, 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
@@ -1655,3 +1656,9 @@ None.
   `forceStopAndClearGallery` with no interrupt and reason `GALLERY_STOP_NONE`, replying `stopped
   gallery <id>`, else `gallery <id> is not running in the player's scene`. A refused start
   answers the play error. Test: `gallery_parses_start_and_stop_and_refuses_a_bad_line`.
+- [12-01-2026] `train call` (node `command.train`, Online, custom): the 7.2 train call trigger
+  gadget is placed by no group the pack carries (079 "Server group, block and scene Lua"), so
+  this emits world-ability's `PlayerTrainCalled` for the target as the gadget's
+  `CallPlayerSnezhnayaTrain` would (045), moving a `CALL_PLAYER_TRAIN_IN_RANGE` step whose range
+  holds the player (059), and replies `called the train of <uid>`. In-game check under QST-59,
+  not run.

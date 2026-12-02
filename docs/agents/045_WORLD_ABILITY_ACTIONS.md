@@ -394,6 +394,7 @@ Actions:
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
+| `CallPlayerSnezhnayaTrain` | 1 | S3 | ability, then seam | post-3.4, no official handler; the 7.2 call trigger gadget's `CallingTrain` modifier runs it on `CurLocalAvatar` (argument `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` 78, body the 7.2 train state); emit `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke, nothing for any other target, which the seam raises as the quest's `PlayerTrainCalled`; the train gadget is not moved (`actions/train.rs`) |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
@@ -823,7 +824,8 @@ cooldowns", 056's `AvatarBin.equip_affix_cds`).
 - Intents pushed (executed by the plans named): `SpawnTrifles { scene, item: ItemId, count,
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
   (defined here, `exec/actions/item.rs`; seam to 055), `AbilityLuaCall` (defined here, 053).
-- Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`).
+- Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`),
+  `PlayerTrainCalled { uid }` (`exec/actions/train.rs`; the game seam raises the quest trigger).
 - Events emitted: world-gadget's `WatcherProgressAdded { uid, watcher_id }` (this plan's
   `ServerFinishWatcherMixin`, registered there), 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; not routed by 032,
@@ -848,7 +850,7 @@ under action lists, or in the smaller config families):
 
 | Family | Distinct | Named | Obfuscated | Server-executed |
 |---|---|---|---|---|
-| Actions | 679 | 610 | 69 | 54: 49 of the official 54, 4 from Starlight (kitkat-multiverse), and `RequestEscoffierFood` (068) |
+| Actions | 679 | 610 | 69 | 55: 49 of the official 54, 4 from Starlight (kitkat-multiverse), `RequestEscoffierFood` (068) and `CallPlayerSnezhnayaTrain` |
 | Mixins | 855 | 830 | 25 | 33: 31 of the official 32, plus the 2 debt mixins |
 | Predicates | 230 | 111 | 119 | all 21 |
 | Born, direction, target selection, attack shape, misc | 233 | 135 | 98 | none |
@@ -870,7 +872,7 @@ the ability files already.
 
 ### Type inventory (7.2)
 
-#### Actions, relay only (625)
+#### Actions, relay only (624)
 
 Used by 100 or more abilities, with the count (83):
 
@@ -998,14 +1000,14 @@ TriggerMoonCrystallizeWaterResonanceBullet TriggerNyxInstant TryBuildIceCreature
 TryFindMotionChangePosByBorn
 ```
 
-Used by 1 ability (116):
+Used by 1 ability (115):
 
 ```text
 ActivityBreakoutChangeMirrorGroupPhaseIndex ActivityBreakoutLaunchBall
 ActivityDigV2GridReplaceEntity ActivityFilmfestBallGameSpawnWave
 ActivityFilmfestBallGameTriggerTeamBuff AddCurDamageLoan AddGlobalPos AttachEffectFirework
 AttachIceCreatureEffectByGV AvatarEnterViewBias BYDSummon BrickMatrixSendHitEvent
-CallPlayerSnezhnayaTrain CaptureAnimal CaptureAnimalByAvatar ChangeResourceGlobalValue
+CaptureAnimal CaptureAnimalByAvatar ChangeResourceGlobalValue
 CinePlayMixologyGadgetCustom ClearElementReactionInfo ClearMovingPlatformRef
 ClearParamMoveVelocity CostAvatarSkillChargeCount DoActionBySelectTargetsInShapeV2
 DoMonsterFixedJump DrawPlayTriggerLoad ElementAttachForActivityGacha ElementCubeEmitterFire
@@ -1673,6 +1675,8 @@ side) under the feature each proves:
   (`exec::lua::AbilityLuaCall`, no result type); 032 and 068 already name the
   `AbilityCookRequested` shape. The seam routes for both are 032's, built (`intents.rs`,
   `craft.rs`); `ability_cook` refuses until 068 recovers the 7.2 rule.
+- [x] S3 `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` (`actions/train.rs`), raised by
+  the game seam as the quest's train call (059's `CALL_PLAYER_TRAIN_IN_RANGE`).
 - [x] S3 climate on 039's `ClimateMeter`: `AddClimateMeter`, `ResetClimateMeter` and
   `ResistClimateMixin` (the resist list and official `calcTotalClimateMeterResistRatio`, which
   039 reads as 1 until then); with them, 022's `climate_meter` can default on.
@@ -3405,3 +3409,27 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   are relayed only, and a var name 3.4 lacks changes nothing. Tests: world-ability
   `regional_play.rs` (four), resources `the_regional_play_var_actions_read_their_var_and_value`,
   each seen failing first. In-game checks under FEA-204, not run.
+
+- [12-01-2026] (22:58:45) `CallPlayerSnezhnayaTrain` on `feat/world-ability-snezhnaya-train`
+  (CMB-173, QST-59, QST-286). Design, as built:
+  - Post-3.4, so official 3.4 has no handler. Read off the 7.2 pack and the maintainer-supplied
+    7.2 version dump: the only site is the `CallingTrain` modifier of
+    `SceneObj_Area_Zd_Property_Ani_Prop_CallPlayerTrainTrigger` (gadget 73154028), attached to
+    `CurLocalAvatar` by its `WidgetMpSupportMixin` when the gadget's button is pressed, beside a
+    `SafeReset` `ServerLuaTriggerEvent` to group 133721008. The 7.2 invoke argument is
+    `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` (78) and its body
+    `AbilityActionCallPlayerSnezhnayaTrain` holds one train state message (the one 7.2's
+    `SceneGadgetInfo` carries at 27), which the base schema lacks, so the body is not read.
+  - New `ActionKind::CallPlayerSnezhnayaTrain`, no params. The executor emits
+    `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke,
+    and nothing for a target that is no avatar or a co-op peer's avatar; the game seam raises the
+    quest's `PlayerTrainCalled` for that player, so `CALL_PLAYER_TRAIN_IN_RANGE` (059) moves. Its
+    mains 7013 and 7016 stay refused at accept until the trigger gadget has a source (059). The
+    GM twin `train call` (034) emits the same event.
+  - Not built: moving or spawning the player train gadget (73094085 and its variants) and its
+    state sync. The state rides on fields and commands the base schema lacks (7.2
+    `SceneGadgetInfo` 27, cmd ids 24039 and 27003). Where the call trigger gadget comes from is
+    unknown and no group the pack carries places a train: 079 "Server group, block and scene Lua".
+  - Tests: resources `the_train_call_action_is_a_server_kind_with_no_fields`; world-ability
+    `a_train_call_on_an_avatar_names_its_player`, `a_train_call_on_a_peers_avatar_names_nobody`,
+    `a_train_call_on_no_avatar_names_nobody`, each seen failing first.

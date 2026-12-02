@@ -554,7 +554,8 @@ and info hooks, and the moderation callout.
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
-  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `VehicleEntered`
+  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), world-ability's
+  `PlayerTrainCalled` (`PlayerTrainCalled` to the caller), `VehicleEntered`
   (`EnterVehicle` to the rider), with world-gadget a `VehicleExitHooks` entry (`LeaveVehicle`
   to the rider), `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner), a cleared pattern

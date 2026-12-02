@@ -16,7 +16,7 @@ use open_shen_types::{
     ConfigId, DungeonId, EntityId, GadgetId, GroupId, LifeState, MainQuestId, SceneId, SceneType,
     SkillId, Uid, Vec3,
 };
-use open_shen_world_ability::AvatarSkillStarted;
+use open_shen_world_ability::{AvatarSkillStarted, PlayerTrainCalled};
 use open_shen_world_combat::{Life, SkillSucceeded};
 use open_shen_world_dungeon::{
     DungeonOutcome, DungeonScene, DungeonSettled, DungeonStatueClaimed, dungeon_of,
@@ -70,6 +70,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(gadget_died);
     r.on_event(gadget_interacted);
     r.on_event(vehicle_entered);
+    r.on_event(player_train_called);
     r.on_event(chest_opened);
     r.on_event(challenge_finished);
     r.on_event(level_tag_changed);
@@ -451,6 +452,10 @@ fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
     }
     let gadget_id = event.gadget_id;
     to_player(world, event.uid, QuestTrigger::InteractGadget { gadget_id });
+}
+
+fn player_train_called(world: &mut World, event: &PlayerTrainCalled) {
+    to_player(world, event.uid, QuestTrigger::PlayerTrainCalled);
 }
 
 fn vehicle_entered(world: &mut World, event: &VehicleEntered) {

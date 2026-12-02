@@ -469,10 +469,11 @@ fn the_bargain_main_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 7] = [
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 8] = [
     (5011, "unbuilt-abyss-war-clear"),
     (7011, "unbuilt-widget-attach"),
-    (7013, "unbuilt-player-train"),
+    (7013, "unbuilt-train-call-gadget"),
+    (7016, "unbuilt-train-call-gadget"),
     (19182, "unbuilt-quest-check"),
     (71139, "unbuilt-scenery-end"),
     (75000, "unbuilt-misc-rename"),

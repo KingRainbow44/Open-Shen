@@ -2390,6 +2390,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AvatarShareCDSkillStart", (52, 0)),
         ("AvatarSkillStart", (843, 0)),
         ("AvatarSteerByCameraMixin", (75, 0)),
+        ("CallPlayerSnezhnayaTrain", (1, 0)),
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("ChangeSnezhnayaFrigidVarMixin", (19, 0)),
