@@ -187,13 +187,15 @@ pub(crate) fn sync_granted_abilities(
     world: &mut World,
     avatars: &mut QueryState<GrantQuery, GrantFilter>,
 ) {
-    let changed: Vec<(Entity, bool, bool)> = avatars
+    let mut changed: Vec<(Entity, bool, bool)> = avatars
         .iter(world)
         .map(|(avatar, abilities, talents)| {
             let talents_changed = talents.is_some_and(|talents| talents.is_changed());
             (avatar, abilities.is_some(), talents_changed)
         })
         .collect();
+    // On-field and benched avatars sit in different archetypes, whose order shifts.
+    changed.sort_unstable_by_key(|(avatar, ..)| *avatar);
     for (avatar, existed, talents_changed) in changed {
         let refreshed = refresh_grants(world, avatar, talents_changed);
         if existed && refreshed {
