@@ -13328,9 +13328,10 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `BartenderGetFormulaReq` as a command, 009 12-01)
     - blocked: prerequisite (the 7.2 `BartenderCompleteOrderReq`, 1054, carries the order's quest
       and parent quest but no materials; its 7.2 handling is unknown, 009 12-01 batch A)
-  - [ ] **In-game:** on a pack carrying the formula unlock columns, with the bartender activity
-    5062 scheduled, log in; `bartender_info` lists formulas 1005, 1016 and 1022 unlocked. Accept
-    quest 7050301; the next `ActivityInfoNotify` adds formula 1006.
+  - [ ] **In-game:** with the bartender activity 5062 scheduled (the pack carries official 3.4's
+    formula unlock columns for every formula but 1023 and 1024), log in; `bartender_info` lists
+    formulas 1005, 1016 and 1022 unlocked. Accept quest 7050301; the next `ActivityInfoNotify`
+    adds formula 1006.
   - [ ] **In-game:** with buoyant combat 5030 scheduled, start the first day's gallery at level
     1 and kill its monsters until it ends; `BuoyantCombatSettleNotify` carries the final score
     with `is_new_record`, and the next `buoyant_combat_info` shows that day's best. A lower
