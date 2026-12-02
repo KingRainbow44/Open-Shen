@@ -5,11 +5,10 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_widget::hit_tree::{check_armed, disarm, pick_trees};
 use open_shen_player_core::item::{
-    ActionReason, check_loose, flush_item_notifies, grant, roll_drop,
+    ActionReason, check_drop_loose, flush_item_notifies, grant, roll_drop,
 };
 use open_shen_player_core::scene_progress::{self, HitTrees, QuickHitLimits};
 use open_shen_proto::game::{ActionReasonType, WidgetQuickHitTreeReq, WidgetQuickHitTreeRsp};
-use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{DropId, ItemCount, ItemLimitType, Retcode, Uid, Vec3};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
@@ -83,7 +82,8 @@ fn grant_wood(
         if owed == 0 {
             continue;
         }
-        let room = check_drop_room(world, player, &data, row.drop_id);
+        let room =
+            check_drop_loose(world, player, row.drop_id, REASON).map_err(|code| Retcode(code.0));
         if room == Err(Retcode::ITEM_EXCEED_LIMIT) {
             result = room;
         }
@@ -112,24 +112,6 @@ fn grant_wood(
     }
 
     result
-}
-
-/// Official `checkFrontLooseGrantDropItems`: every item the drop could give, before the roll.
-fn check_drop_room(
-    world: &mut World,
-    player: Entity,
-    data: &ResourcePack,
-    drop_id: DropId,
-) -> Result<(), Retcode> {
-    if !data.drops().drops.contains(drop_id) {
-        return Err(Retcode::NOT_FOUND_CONFIG);
-    }
-    let reachable: Vec<ItemCount> = drop::reachable_items(data, drop_id)
-        .into_iter()
-        .map(|item| ItemCount { item, count: 1 })
-        .collect();
-
-    check_loose(world, player, &reachable, REASON).map_err(|retcode| Retcode(retcode.0))
 }
 
 /// Official `grantDropItems` with the owed drops as its times; a failed roll gives nothing.
