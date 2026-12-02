@@ -281,7 +281,12 @@ fn record_capture(world: &mut World, player: Entity, monster_id: MonsterId, ente
     }
 }
 
-fn raise(world: &mut World, from: Option<FromGroup>, kind: EventType, event: ScriptEvent) {
+pub(super) fn raise(
+    world: &mut World,
+    from: Option<FromGroup>,
+    kind: EventType,
+    event: ScriptEvent,
+) {
     let Some(from) = from else {
         return;
     };
