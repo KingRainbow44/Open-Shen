@@ -771,6 +771,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,242 entries in 1,852 groups
   (1,801 in scene 3): 1,038 give a chest whose script has no drop its tag, and 1,204 name a chest
   its group script lacks.
+- [12-02-2026] WLD-224: the pack's `Server/ChestDropFix.json` holds 2,246 entries in 1,854 groups
+  (1,805 in scene 3): 1,039 give a chest whose script has no drop its tag, and 1,207 name a chest
+  its group script lacks.
 
 ### Monster drop tags
 
@@ -1054,6 +1057,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gains from one domain pair's sets, with its `main_prop_id`. Derivation: a forced main stat shows
   as a main prop coming up right as its miss run reaches the row's count range; which sets share
   one run of misses gives each set's depot. Recoverable: partial: the depots, from long runs.
+- [12-02-2026] ACC-121: the pack's `ReliquarySetExcelConfigData` carries official 3.4's
+  `guaranteeDepotId` on its 24 domain sets: depot 1 on 14001 to 14004, 15007, 15014, 15017,
+  15019, 15021, 15023, 15025 and 15027, depot 2 on 15002, 15005, 15006, 15008, 15015, 15016,
+  15018, 15020, 15022, 15024, 15026 and 15028, so the line above's lower-id pairing is wrong. The
+  depots are filled; the official weights and power up weights are still missing, and the sets
+  newer than 3.4 have no depot (`docs/wave77-unblocks`).
 
 ### Strongbox output pools
 
@@ -3216,6 +3225,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   before (CMB-98 built on it). A gallery listing two missing names (93002 to 93008:
   `DynamicAbility_Team_AbilityGroup_ForbidIdle` with `AbilityGroup_PhotoGraphV72_WarmSource_Team`)
   needs a second gallery naming one of them alone to split its three abilities.
+- [12-02-2026] CMB-97, CMB-98: the pack's server group file defines 12 more groups, the area
+  group `DynamicAbility_IceCreature_V7_2_Team` and 11 gallery names:
+  `AbilityGroup_PhotoGraphV72_WarmSource_Team`, `AbilityGroup_V5_0_NatlanTourParkour`,
+  `Ability_Scene_5_0_ArcLight_Challenge`, `ActivityAbility_WQ_Ending_5_5_Stage1_AvatarBuff`,
+  `ActivityAbility_WQ_Ending_5_5_Stage2_AvatarBuff`, `DynamicAbility_Bannish_Widget`,
+  `DynamicAbility_EnergyChallenge_7_0_Team`, `DynamicAbility_Team_AbilityGroup_ForbidIdle`,
+  `DynamicAbility_YZTD_Boss_Stage_2`, `LevelAbility_V5_2_Flamingo_WindZoneCreateForbid` and
+  `TeamAbility_Natsaurus_Tribe_Visa`. 348 of the 575 gallery names stay undefined. Both names
+  galleries 93001 to 93010 list are now defined, so their pair needs no split. No
+  `ActivityAbility_EffigyChallenge_V5_*` group is defined yet (FEA-246) (`docs/wave77-unblocks`).
 
 ### Char amusement overall server fields
 
@@ -3949,6 +3968,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and artifact domain 5025 their base scores (387 dungeons).
 - [12-01-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives boss domain 168
   and talent domain 4691 their base scores (389 dungeons).
+- [12-02-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives Abyss chamber 3666,
+  talent domain 4457 and artifact domain 4705 their base scores (392 dungeons).
 
 ### Encounter point amounts
 
@@ -4362,6 +4383,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   points of chapter 108301: 10830105 and 10830106 with an `endQuestList`, and end points 10830191
   to 10830193 with an `endMainCoop`. 44 of the 114 newer points have a row (30 with an
   `endQuestList`, 14 end points); the other 70 still have none.
+- `[12-02-2026]` QST-134: the pack carries `Server/QuestCoopPoint.json`, 927 rows. It maps every
+  step of 110 hangout mains, which keep their rows: the 3.4 hangouts and, of the newer ones,
+  19058, 19093, 19180 and 19184. 17 newer mains (19073, 19079, 19080, 19094 to 19096, 19098,
+  19151, 19154, 19155, 19170 to 19173, 19182, 19185 and 19187) are mapped in part and keep none.
+  Still missing: the `coopPointList` of every newer hangout but those four (`docs/wave77-unblocks`).
 
 ### Avatar rename mails
 
@@ -5662,6 +5688,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] WLD-409, WLD-417: a pack's `Server/TeamAbilityZone.json` may also place
   `V7_2_DynamicAbility_IceCreature_SkillDisable_Team` by zone; the team entity then holds it
   inside those outlines without the group, and never twice should the group give it too.
+- [12-02-2026] Closed, nothing left to record: the pack's `BinOutput/AbilityGroup` defines
+  `DynamicAbility_IceCreature_V7_2_Team`, a team group of
+  `V7_2_DynamicAbility_IceCreature_SkillDisable_Team`, so areas 60 and 61 hold every group their
+  rows name (WLD-409, `docs/wave77-unblocks`).
 
 ### Gacha activity targets
 

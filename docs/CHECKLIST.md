@@ -316,7 +316,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 included; the kinds left wait on 073's custom dungeons, an activity score source and the 062 plays of the other battle pass kinds)
+- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays of the other battle pass kinds)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-321 (official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
@@ -393,7 +393,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
-- [ ] **WLD 2.10** Areas, scene unlocks and forces (8 tests): WLD-74, WLD-78, WLD-407, WLD-409
+- [ ] **WLD 2.10** Areas, scene unlocks and forces (9 tests): WLD-74, WLD-78, WLD-407, WLD-409
 - [ ] **WLD 2.11** Weather and climate (7 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84, WLD-398
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
@@ -446,7 +446,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.14** Chairs (1 test): CMB-80
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
-- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (13 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169
+- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (15 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
 - [ ] **CMB 7.18** Ability actions and values (6 tests): CMB-104, CMB-105, CMB-106, CMB-111, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (5 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
@@ -479,7 +479,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
-- [ ] **QST 9.16** Story co-op (hangouts) (3 tests): QST-130, QST-131, QST-135, QST-232
+- [ ] **QST 9.16** Story co-op (hangouts) (5 tests): QST-130, QST-131, QST-135, QST-232, QST-134
 - [ ] **QST 9.14** Encounter points (2 tests): QST-123, QST-125
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
@@ -745,17 +745,17 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Boss and blossom chests"): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
 - [ ] server data (079 "Card game card count limits"): PLT-279
 - [ ] server data (079 "Challenge settle and counting"): DUN-12 (test)
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,038 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,039 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` and the ends of 70 of the 114 points newer than 3.4): QST-232, QST-134 (test)
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19093, 19180 and 19184, and the ends of 70 of the 114 points newer than 3.4): QST-232, QST-134
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-176
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 168, 172, 3665, 3689, 3692, 3693, 3694, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698, 4702, 5021 and 5025): DUN-41
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 168, 172, 3665, 3666, 3689, 3692, 3693, 3694, 4457, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698, 4702, 4705, 5021 and 5025): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
@@ -775,7 +775,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
-- [ ] server data (079 "Gallery and activity ability groups"): WLD-331, CMB-98 (test), FEA-246, CMB-97 (test)
+- [ ] server data (079 "Gallery and activity ability groups", the 348 of the 575 gallery names the pack does not define): WLD-331, FEA-246
 - [ ] server data (079 "Gameplay recommendation config"): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
@@ -824,4 +824,3 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
 - [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
 - [ ] server data (079 "Web event schedules"): FEA-381
-- [ ] server data (079 "World area ability groups", areas 60 and 61's `DynamicAbility_IceCreature_V7_2_Team`): WLD-409 (test)
