@@ -4879,7 +4879,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
 Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
 - [x] **WLD-252** World drops (chest and monster loot) land as owner-only trifles inside the
   official scatter ring; Mora, exp and `autoEnterBag` materials go straight to the bag; weapons and
-  artifacts drop one per piece and stacks split up to `max_split_count`.
+  artifacts drop one per piece and stacks split up to `max_split_count` (30 by default, 7.2
+  behaviour: official 3.4's `MAX_SPLIT_COUNT` is a function-local static its decompile never
+  shows; WLD-254).
   - unit-tested: world-gadget `items_101_102_and_105_and_auto_enter_bag_materials_land_in_the_bag`,
     `a_fake_absorbate_or_wood_bag_item_is_shown_in_the_bag`,
     `weapons_artifacts_and_plain_materials_land_on_the_ground`,
