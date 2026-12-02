@@ -247,8 +247,15 @@ the cycle moved), then the purchase goes to the shop watchers below.
 `BatchBuyGoodsReq` checks every entry first (one shop type, at most 20 entries,
 `SHOP_BATCH_BUY_COUNT_LIMIT` above that, agent) and applies all or none.
 
-No discounts: `discountRate`, `originalPrice` and city reputation discounts are display fields the
-client reads itself; prices charged are the row prices (agent).
+City reputation discount (official `getShopScoinDiscountRate`, `getDiscountScoin`): a shop row
+with `cityId` and `cityDiscountLevel` takes `scoinDiscountRate` percent of each Mora price once
+the city's reputation level reaches `cityDiscountLevel`, read through player-core's
+`CondKind::CityReputationLevel` (exploration's evaluator). The price rounds down to a multiple of
+5; a rate of 0 or past 99, or a cut to 5 or less, charges the row price. `GoodsView::scoin` is
+the price `GetShopReq` shows, `check_buy` compares with the client's and `Cost` charges. Official
+also needs the city's reputation open (`checkCityReputationOpen`); the cond reads the level only.
+`discountRate` and `originalPrice` stay display fields; `ShopmallGoodsSaleConfigData`'s timed
+sale prices are not applied.
 
 ### Shop: watcher reports
 
@@ -1485,3 +1492,12 @@ recharge) under the feature each proves:
   `a_closed_pick_one_goods_shows_one_bought_and_none_left`,
   `a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest`. In-game check under
   FEA-377, not run and blocked on its goods' precondition.
+- [12-01-2026] Same branch (FEA-378): the city reputation Mora discount, official
+  `getShopScoinDiscountRate` and `getDiscountScoin` (design under "Shop: buying"); 017 reads
+  `cityDiscountLevel` and `scoinDiscountRate`. Not built: the reputation open check (the cond
+  reads the level only) and official `Shop.city_reputation_level`, which the 7.2 `Shop` message
+  has no field for. Tests seen failing first: feature-shop
+  `the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5`,
+  `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`,
+  `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources
+  `a_city_shop_row_reads_its_reputation_discount`. In-game check under FEA-378, not run.

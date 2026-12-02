@@ -9935,6 +9935,12 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** at trust rank 9, open the Realm Depot; goods 213202 shows a daily limit of 3.
     Reach trust rank 10 and reopen it; the limit shows 20,
     and buying 4 in one day succeeds.
+- [x] **FEA-378** A city shop with `cityDiscountLevel` and `scoinDiscountRate` (Mondstadt's, Liyue's, Inazuma's, Sumeru's and Fontaine's grocers and restaurants) sells its Mora goods at the rate once the city's reputation reaches that level, rounded down to a multiple of 5 and whole when the cut leaves 5 or less (official `getShopScoinDiscountRate` and `getDiscountScoin`); `GetShopReq` shows the discounted price and `BuyGoodsReq` compares and charges it.
+  - unit-tested: feature-shop `the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5`, `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`, `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources `a_city_shop_row_reads_its_reputation_discount`
+  - crates: feature-shop, feature-exploration (the `CityReputationLevel` cond)
+  - [ ] **In-game:** with Mondstadt reputation below level 4, open Blanche's general goods (shop
+    1004) and note a Mora price; raise Mondstadt reputation to level 4 and reopen it; the price
+    shows 90 percent of it, rounded down to a multiple of 5, and buying one takes that much Mora.
 - [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, as official `fillNChooseOneGoodsData`.
   - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest`
   - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open, buy one of
