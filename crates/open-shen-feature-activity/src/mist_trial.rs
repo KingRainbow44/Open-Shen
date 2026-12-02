@@ -23,6 +23,7 @@ use open_shen_types::{AvatarId, DungeonId, Guid, Retcode, Uid};
 use tracing::warn;
 
 use crate::calendar::schedule_day_index;
+use crate::cond_exec::{CondAction, met_actions};
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::exhibition;
 use crate::ids::{ActivityId, ActivityScheduleId};
@@ -37,6 +38,7 @@ use crate::send_to;
 const MAX_PICKS: usize = 4;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
+    on_login,
     on_daily_refresh: send_info,
     detail,
     lends: Some(SnapshotKind::MIST_TRIAL_ACTIVITY),
@@ -259,20 +261,59 @@ pub(crate) fn open_levels(world: &mut World, player: Entity, activity: ActivityI
     let data = world.resource::<GameData>().0.clone();
     let mut detail = read_detail::<MistTrialDetailBin>(world, player, activity).unwrap_or_default();
 
+    let opened = open_in_detail(&data, schedule, &mut detail, levels);
+    write_detail(world, player, activity, &detail);
+    match opened {
+        Ok(()) => send_info(world, player, activity),
+        Err(level_id) => {
+            warn!("activity {activity:?}: mist trial level {level_id} is not of its schedule");
+        }
+    }
+}
+
+/// A record whose level conds were met before their exec was known opens their levels.
+fn on_login(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(schedule) = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(activity))
+        .map(|record| record.schedule_id)
+    else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let mut detail = read_detail::<MistTrialDetailBin>(world, player, activity).unwrap_or_default();
+    let before = detail.opened_levels.len();
+
+    for action in met_actions(world, player, activity) {
+        if let CondAction::OpenMistTrialLevels(levels) = action {
+            // The exec's own run already warned of a foreign level.
+            let _ = open_in_detail(&data, schedule, &mut detail, &levels);
+        }
+    }
+
+    if detail.opened_levels.len() != before {
+        write_detail(world, player, activity, &detail);
+    }
+}
+
+/// Opens `levels` in order, stopping at the first not of `schedule`, which comes back.
+fn open_in_detail(
+    data: &ResourcePack,
+    schedule: ActivityScheduleId,
+    detail: &mut MistTrialDetailBin,
+    levels: &[u32],
+) -> Result<(), u32> {
     for &level_id in levels {
         let row = data.activity().mist_trial_levels.get(level_id);
         if !row.is_some_and(|row| row.schedule_id == schedule.0) {
-            warn!("activity {activity:?}: mist trial level {level_id} is not of its schedule");
-            write_detail(world, player, activity, &detail);
-            return;
+            return Err(level_id);
         }
         if let Err(at) = detail.opened_levels.binary_search(&level_id) {
             detail.opened_levels.insert(at, level_id);
         }
     }
 
-    write_detail(world, player, activity, &detail);
-    send_info(world, player, activity);
+    Ok(())
 }
 
 /// The trial list when it has any, else the index list; an index without a detail is `FAIL`.
@@ -615,7 +656,8 @@ mod tests {
         MIST_TRIAL_BURSTS, MIST_TRIAL_DAMAGE, MIST_TRIAL_DUNGEON, MIST_TRIAL_LATE_DUNGEON,
         MIST_TRIAL_LATE_LEVEL, MIST_TRIAL_LEVEL, MIST_TRIAL_NO_TRIAL, MIST_TRIAL_OTHER_SCHEDULE,
         MIST_TRIAL_PICKS, MIST_TRIAL_REACTIONS, MIST_TRIAL_SHORTEST, MIST_TRIAL_SUCCESS,
-        MIST_TRIAL_TRIALS, NOW, UID, entry, test_pack,
+        MIST_TRIAL_TRIALS, NOW, UID, activity_tables, add_day_one_cond, cond_exec, entry,
+        test_pack,
     };
 
     const FIRST: u32 = MIST_TRIAL_PICKS[0];
@@ -804,6 +846,30 @@ mod tests {
         assert_eq!(stopped, 0);
         assert_eq!(opened, [MIST_TRIAL_LEVEL, MIST_TRIAL_LATE_LEVEL]);
         assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_record_whose_level_conds_met_before_their_exec_ran_opens_them_on_login() {
+        let mut tables = activity_tables();
+        let open = cond_exec(
+            NewActivityActionType::OpenMistTrialDungeonChallenge,
+            MIST_TRIAL_LEVEL,
+            Some(MIST_TRIAL_LATE_LEVEL),
+        );
+        add_day_one_cond(&mut tables, MIST_TRIAL, 5_022_001, vec![open]);
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(MIST_TRIAL, pack);
+        let as_skipped_exec = |world: &mut World, player: Entity| {
+            let activity = ActivityId(MIST_TRIAL);
+            write_detail(world, player, activity, &MistTrialDetailBin::default());
+        };
+
+        harness.relog_with(as_skipped_exec);
+
+        let shown = levels(&harness);
+        assert_eq!(shown.len(), 2);
+        assert!(shown.iter().all(|level| level.is_open));
     }
 
     #[test]
