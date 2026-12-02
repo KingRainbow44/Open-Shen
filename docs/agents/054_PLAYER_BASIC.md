@@ -478,8 +478,9 @@ the repository to pin them against, so the golden list in
 current value stays at its max, agent). The four climate props (`CurClimateMeter` 10035 in
 hundredths, `CurClimateType`, `CurClimateAreaId`, `CurClimateAreaClimateType`) are written by
 032's seam from 039's `ClimateMeter` through `set_prop`, and read back at login to restore it
-(official saves the meter and type in `PlayerBasicCompBin`). The spring, `RoleCombatCoin` and
-`CurPhlogiston` props are `Feature` props with no writer yet, sent as 0.
+(official saves the meter and type in `PlayerBasicCompBin`). The spring and `RoleCombatCoin`
+props are `Feature` props with no writer yet, sent as 0; 055's on-gain `ITEM_USE_ADD_PHLOGISTON`
+writes `CurPhlogiston`, capped at the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`.
 
 Bounds (`bounds`, after Starlight (kitkat-multiverse)): `PlayerLevel` 1 to 60, `WorldLevel` and
 `WorldLevelLimit` 0 to 9 (the 7.2 `WorldLevelExcelConfigData` has levels 1 to 9),

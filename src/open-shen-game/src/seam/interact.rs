@@ -29,7 +29,6 @@ use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
 use open_shen_world_dungeon::statue;
 use open_shen_world_gadget::boss_chest::{self, BossChestClaim};
 use open_shen_world_gadget::chest::Chest;
-use open_shen_world_gadget::gather::Gather;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
 };
@@ -754,7 +753,7 @@ pub(super) fn pay_claim(world: &mut World, player: Entity, payment: ClaimPayment
 }
 
 /// A full bag answers before `apply`, so a chest stays closed until there is room.
-fn act(world: &mut World, player: Entity, mut plan: InteractPlan) -> Result<(), Retcode> {
+fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retcode> {
     if plan.kind == InteractKind::EchoShell {
         return interact_echo_shell(world, player, plan);
     }
@@ -772,7 +771,6 @@ fn act(world: &mut World, player: Entity, mut plan: InteractPlan) -> Result<(), 
     }
 
     let data = world.resource::<GameData>().0.clone();
-    leave_out_refused_extras(world, &data, &mut plan);
     let items = reward_items(world, player, &plan.reward)?;
     let picked = world.get::<Trifle>(plan.gadget).copied();
     let reason_type = picked.map_or(reward_reason(plan.kind), |trifle| trifle.reason);
@@ -883,30 +881,6 @@ fn auto_picked(
         .get::<Chest>(gadget)
         .is_some_and(|chest| chest.auto_pick);
     auto_pick && check_grant(world, player, items, reason).is_ok()
-}
-
-/// A gather extra no store or on-gain op takes (phlogiston) would fail the strict check.
-fn leave_out_refused_extras(world: &World, data: &ResourcePack, plan: &mut InteractPlan) {
-    if plan.kind != InteractKind::Gather {
-        return;
-    }
-    let Some(gather) = world.get::<Gather>(plan.gadget) else {
-        return;
-    };
-    let InteractReward::Items { items, .. } = &mut plan.reward else {
-        return;
-    };
-
-    items.retain(|line| {
-        let kept = line.item == gather.item || classify(data, line.item).is_some();
-        if !kept {
-            debug!(
-                "gather extra {} has no store or on-gain op, left out",
-                line.item
-            );
-        }
-        kept
-    });
 }
 
 /// A chest roll splits and lands as official `dropItems`; any other reward goes to the bag.
@@ -1064,6 +1038,7 @@ mod tests {
 
     use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
     use open_shen_player_core::basic::daily::DailyRules;
+    use open_shen_player_core::basic::props::{PlayerProp, PlayerProps, prop};
     use open_shen_player_core::basic::resin::{ResinRecord, ResinRules};
     use open_shen_player_core::dungeon_records::{DungeonRecords, SceneBossChests};
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -1086,6 +1061,7 @@ mod tests {
     use open_shen_world_gadget::blossom_chest::BlossomChest;
     use open_shen_world_gadget::boss_chest::BossChest;
     use open_shen_world_gadget::chest::ChestKind;
+    use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::interact::{InteractCost, InteractEffect};
     use open_shen_world_gadget::reward::{GeneralReward, RewardDrop};
     use open_shen_world_gadget::{Gadget, GadgetType};
@@ -1118,7 +1094,7 @@ mod tests {
     const RARELY_A_COIN: DropId = DropId(9_000_006);
     /// The light stone energy: `classify` takes it, so `grant` uses it on gain.
     const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
-    /// A gather extra used on gain by an op nothing runs, so `classify` refuses it.
+    /// A gather extra `grant` uses on gain, adding its phlogiston.
     const PHLOGISTON: ItemId = ItemId(120_961);
     /// One ore, two rolls a day: twice its `everydayLimit` of 1.
     const DAILY_CHEST: DropId = DropId(9_000_007);
@@ -1239,6 +1215,10 @@ mod tests {
             name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".into(),
             value: ["1", "", "", "", "", ""].map(String::from).to_vec(),
         };
+        let phlogiston_limit = ConstValueRow {
+            name: "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT".into(),
+            value: ["100", "", "", "", "", ""].map(String::from).to_vec(),
+        };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
             main_prop_depot_id,
@@ -1275,7 +1255,14 @@ mod tests {
             .unwrap(),
             const_values: ConstValues::from_rows(
                 "consts",
-                vec![condense, timing, resin_param, weekly_boss, output_control],
+                vec![
+                    condense,
+                    timing,
+                    resin_param,
+                    weekly_boss,
+                    output_control,
+                    phlogiston_limit,
+                ],
             )
             .unwrap(),
             reliquaries: Table::from_rows("reliquaries", relics).unwrap(),
@@ -1867,13 +1854,14 @@ mod tests {
     }
 
     #[test]
-    fn a_gather_leaves_out_an_extra_nothing_takes_and_still_grants_its_item() {
+    fn a_gather_uses_its_phlogiston_extra_on_gain_and_grants_its_item() {
         let (mut world, _) = world_at(1);
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
         world.insert_resource(DropConfig::default());
         let uid = Uid(100_000_001);
         let player = spawn_player(&mut world, uid).unwrap();
+        world.entity_mut(player).insert(PlayerProps::default());
         let gather = Gather {
             point_type: 2073,
             item: ORE,
@@ -1908,6 +1896,8 @@ mod tests {
 
         assert_eq!(act(&mut world, player, plan), Ok(()));
         assert_eq!(held(&world, player, ORE), 1);
+        assert_eq!(held(&world, player, PHLOGISTON), 0);
+        assert_eq!(prop(&world, player, PlayerProp::CurPhlogiston), 1);
         let hints: Vec<_> = world
             .resource_mut::<Outbox>()
             .take()
@@ -1915,7 +1905,7 @@ mod tests {
             .filter_map(|outbound| DropHintNotify::try_from(outbound.packet).ok())
             .map(|hint| hint.item_id_list)
             .collect();
-        assert_eq!(hints, [vec![ORE.0]]);
+        assert_eq!(hints, [vec![PHLOGISTON.0, ORE.0]]);
     }
 
     #[test]

@@ -360,7 +360,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
-- [ ] **ACC 1.16** Item use and cooldowns (3 tests): ACC-107, ACC-114, ACC-299
+- [ ] **ACC 1.16** Item use and cooldowns (4 tests): ACC-107, ACC-114, ACC-299, ACC-303
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
@@ -732,6 +732,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the unused `TribalReputation` fields; the total reward claim is built): FEA-315 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: `TribalReputation`'s `CADGKKNAGKF` and `OAOIJDKDCHM` read as the bounty and donation rewards): FEA-352 (test), FEA-353 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
+- [ ] client recovery (static read of the 7.2 phlogiston bar: whether it reads prop 10054 or the team SGV `SGV_PlayerTeam_Phlogiston`, and the prop's unit): ACC-304 (test), WLD-416 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127

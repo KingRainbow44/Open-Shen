@@ -6,7 +6,7 @@ use open_shen_resources::drop;
 use open_shen_resources::{
     ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
 };
-use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemType};
+use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemLimitType, ItemType};
 use tracing::{debug, error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
@@ -15,18 +15,20 @@ use super::notify::{
     BagCheck, Exceeded, queue_change, queue_hint, queue_stack_change, send_exceed_limit,
     send_store_change,
 };
-use super::output_limit::{check_output_limit, limit_output};
+use super::output_limit::{check_output_limit, limit_output, roll_drop};
 use super::stacks::{CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
 use crate::avatar;
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
 use crate::basic::profile::{self, ProfilePictureId};
-use crate::basic::props::queue_currency_notify;
+use crate::basic::props::{self, PlayerProp, queue_currency_notify};
 use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
 use crate::team::active_avatars;
+
+const PHLOGISTON_LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct GrantReport {
@@ -840,6 +842,14 @@ fn use_on_gain(
                     _ => warn!("item {item}: no extra prop id or chosen avatar; nothing added"),
                 }
             }
+            ItemUseOp::OpenRandomChest => match first_param {
+                Some(drop) => open_chest(world, player, DropId(drop), used, reason, report),
+                None => warn!("item {item} names no drop; nothing rolled"),
+            },
+            ItemUseOp::AddPhlogiston => match first_param {
+                Some(amount) => add_phlogiston(world, player, amount, used),
+                None => warn!("item {item} names no phlogiston amount; nothing added"),
+            },
             _ => {}
         }
     }
@@ -860,6 +870,44 @@ fn use_on_gain(
         new: false,
         by_overflow_transform: false,
     });
+}
+
+/// Official `internalUseItem`: the roll counts as a random chest and joins this grant.
+fn open_chest(
+    world: &mut World,
+    player: Entity,
+    drop: DropId,
+    count: u32,
+    reason: ActionReasonType,
+    report: &mut GrantReport,
+) {
+    let chest = ActionReason::limited(reason, ItemLimitType::RANDOM_CHEST);
+    let level = crate::basic::level(world, player);
+    let rolled = match roll_drop(world, player, drop, count, level, chest.item_limit) {
+        Ok(rolled) => rolled,
+        Err(error) => {
+            warn!("{error}; the gained chest gives nothing");
+            return;
+        }
+    };
+
+    let (kept, forbidden) = limit_output(world, player, &rolled, chest);
+    report.lost.extend(forbidden);
+    add_lines(world, player, &kept, reason, report);
+}
+
+/// 3.4 has no phlogiston, so the 7.2 const caps it; without the row nothing is added.
+fn add_phlogiston(world: &mut World, player: Entity, amount: u32, count: u32) {
+    let data = world.resource::<GameData>().0.clone();
+    let limit = data.item().const_values.u32(PHLOGISTON_LIMIT).unwrap_or(0);
+    let current = props::prop(world, player, PlayerProp::CurPhlogiston);
+    let wanted = current
+        .saturating_add(i64::from(amount) * i64::from(count))
+        .min(i64::from(limit));
+
+    if wanted > current {
+        props::set_prop(world, player, PlayerProp::CurPhlogiston, wanted);
+    }
 }
 
 /// `"310001,320001"`; an id that does not parse is skipped.
@@ -1040,10 +1088,11 @@ mod tests {
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, EXTRA_PROP,
-        EXTRA_PROP_GAIN_ITEM, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY,
-        LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE,
-        PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN,
-        TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        EXTRA_PROP_GAIN_ITEM, GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD,
+        LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD,
+        OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT,
+        STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC,
+        VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -2219,6 +2268,46 @@ mod tests {
             count: 3,
         };
         assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_gained_random_chest_rolls_its_drop_as_a_random_chest_in_the_same_grant() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(GAIN_CHEST, 2)]);
+        harness.settle();
+
+        assert!(report.unknown.is_empty() && report.lost.is_empty());
+        let ores: u32 = report
+            .obtained
+            .iter()
+            .filter(|item| item.item_id == ORE)
+            .map(|item| item.count)
+            .sum();
+        assert_eq!(ores, 2);
+        assert_eq!(count(&harness.world, player, ORE), 2);
+        assert_eq!(count(&harness.world, player, GAIN_CHEST), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: GAIN_CHEST,
+            count: 2,
+        };
+        assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_gained_phlogiston_item_adds_its_param_times_the_count_up_to_the_limit() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let first = give(&mut harness, &[(PHLOGISTON, 2)]);
+        let raised = prop(&harness.world, player, PlayerProp::CurPhlogiston);
+        give(&mut harness, &[(PHLOGISTON, 4)]);
+
+        assert!(first.unknown.is_empty() && first.lost.is_empty());
+        assert_eq!(raised, 40);
+        assert_eq!(prop(&harness.world, player, PlayerProp::CurPhlogiston), 100);
+        assert_eq!(count(&harness.world, player, PHLOGISTON), 0);
     }
 
     #[test]

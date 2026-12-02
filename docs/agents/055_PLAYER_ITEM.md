@@ -142,7 +142,8 @@ rows, which 069 declares, and never hard-codes 319 to 324; a pack without the ro
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
 all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
 `ITEM_USE_ADD_WEAPON_SKIN`, `ITEM_USE_UNLOCK_AVATAR_TRACE`, `ITEM_USE_UNLOCK_CODEX`,
-`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` (on the `ChooseAvatar` avatar) or one of the four
+`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` (on the `ChooseAvatar` avatar), `ITEM_USE_OPEN_RANDOM_CHEST`,
+`ITEM_USE_ADD_PHLOGISTON` or one of the four
 `ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
 one with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
 `grant` reports it unknown, rather than storing what official applies.
@@ -385,7 +386,15 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    skins through 056's `skin::unlock_weapon_skins`; a book's `ITEM_USE_UNLOCK_CODEX` runs nothing
    here, since 067 records its `BooksCodex` entry, param 0, on the `ItemUsed` below, as official
    `internalUseItem` calls `recordBooksCodex`; the `ITEM_USE_GAIN_GCG_*` ops likewise run in
-   074 on that `ItemUsed`, as official `internalUseItem` calls `GCGDeckSystem`), and
+   074 on that `ItemUsed`, as official `internalUseItem` calls `GCGDeckSystem`;
+   `ITEM_USE_OPEN_RANDOM_CHEST` rolls its drop, param 0, the used count times at the player's
+   level under `ActionReason(reason, ITEM_LIMIT_RANDOM_CHEST)` and adds the roll, less what that
+   limit's output cap forbids, to the same grant and report, as official `internalUseItem` runs
+   `DropUtils::dropItems` then `addItemBatch` (a failed roll gives nothing, logged; 7.2's 101689
+   and the other on-gain chests); `ITEM_USE_ADD_PHLOGISTON` adds param 0 times the used count to
+   the `CurPhlogiston` prop, never past the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT` (100;
+   0 without the row, so nothing is added), as 3.4 has no phlogiston: the 7.2 const is the
+   source, the multiply by the count follows the energy ops), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -2421,3 +2430,14 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   statues (official `checkFrontLooseGrantDropItems`), monster drops, hit trees, capture nets and
   fish pools; trifle pickups check strictly, as official `TrifleComp::interact`'s `checkAddItem`.
   ACC-95's weapon chest check now names its config, place and chest, and leaves the waiting list.
+- [12-02-2026] `feat/player-core-gain-chest-phlogiston` (ACC-303, ACC-304, WLD-416):
+  `ITEM_USE_OPEN_RANDOM_CHEST` and `ITEM_USE_ADD_PHLOGISTON` join `ON_GAIN_OPS` (grant step 3).
+  An on-gain chest (7.2's 101689 and the other on-gain bundles) rolls its drop the used count
+  times under `ITEM_LIMIT_RANDOM_CHEST` with the grant's reason and adds the roll to the same
+  grant, as official `internalUseItem`'s `DropUtils::dropItems` then `addItemBatch`. Phlogiston
+  has no 3.4 code: param 0 times the used count is added to `CurPhlogiston` up to the 7.2 const
+  `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`; the unit and whether the 7.2 bar reads the prop or the
+  team SGV `SGV_PlayerTeam_Phlogiston` wait on client recovery. Tests seen failing first:
+  player-core `a_gained_random_chest_rolls_its_drop_as_a_random_chest_in_the_same_grant`,
+  `a_gained_phlogiston_item_adds_its_param_times_the_count_up_to_the_limit`. In-game checks
+  under ACC-303, ACC-304 and WLD-416, not run.

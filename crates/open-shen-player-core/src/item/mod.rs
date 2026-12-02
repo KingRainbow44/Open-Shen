@@ -127,7 +127,7 @@ pub enum ItemClass {
 }
 
 /// The `useOnGain` ops; codex, card game, dungeon, slab and exploration run theirs on `ItemUsed`.
-const ON_GAIN_OPS: [ItemUseOp; 18] = [
+const ON_GAIN_OPS: [ItemUseOp; 20] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -146,6 +146,8 @@ const ON_GAIN_OPS: [ItemUseOp; 18] = [
     ItemUseOp::AddDungeonCondTime,
     ItemUseOp::AddChannellerSlabBuff,
     ItemUseOp::AddRegionalPlayVar,
+    ItemUseOp::OpenRandomChest,
+    ItemUseOp::AddPhlogiston,
 ];
 
 /// Virtual items that are applied on gain and never stored.

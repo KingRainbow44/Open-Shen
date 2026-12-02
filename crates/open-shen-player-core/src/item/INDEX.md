@@ -77,7 +77,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   param lists, a trace effect item the one its param names (with `AvatarGainTraceEffectNotify`), a
   costume item its costume, a 7.2 talent material item adds its avatar's
   constellation material per use, an extra prop item raises the `ChooseAvatar` avatar's extra
-  props by the used count, and an avatar card runs 056's
+  props by the used count, a chest item rolls its drop as a random chest into the same grant, a
+  phlogiston item raises `CurPhlogiston` up to `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`, and an
+  avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
   A book's `ITEM_USE_UNLOCK_CODEX`, the four `ITEM_USE_GAIN_GCG_*` ops and a maze time item's
@@ -99,7 +101,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
   name card, profile picture, gain avatar, weapon skin, trace effect, extra prop, book unlock
   codex, slab buff
-  (a `Material` when its buff has no row) and card game card,
+  (a `Material` when its buff has no row), random chest, phlogiston and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
   treasure map token, the slab token, the fleur fair token and the chess exp, obtained for their
