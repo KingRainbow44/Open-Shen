@@ -389,7 +389,7 @@ pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
-    TowerScheduleDetail, TowerScheduleRow,
+    TowerScheduleDetail, TowerScheduleRow, TowerSkipFloorRow,
 };
 pub use excel::treasure_map::{
     BonusTreasureSolutionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
