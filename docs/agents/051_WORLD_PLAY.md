@@ -2407,9 +2407,8 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
 - **Ability groups.** Every entry row of the play lists `abilityGroupList` indices into
   `MpPlayAbilityGroupExcelConfigData`; a row with no name is skipped, one with an avatar goes on
   that avatar (world-ability's `attach_avatar_ability_groups`), one without on every avatar
-  (`attach_ability_groups`, `Avatars`). 7.2 strips the names, a server-only column; official
-  3.4's rows fill all ten, so the pack has to seed `abilityGroupName` from them (018). Until it
-  does no join grants a group.
+  (`attach_ability_groups`, `Avatars`). 7.2 strips the names, a server-only column; the pack
+  seeds `abilityGroupName` from official 3.4's rows, which fill all ten (018).
 - **Watchers.** The seam's join hook takes the play's `MpPlayWatcherConfigData` rows that are not
   disused (official `findWatcherConfig` skips the disused map), highest `priority` first, ties by
   id: a held one is removed with its change notify and any dormant save dropped, then each is
