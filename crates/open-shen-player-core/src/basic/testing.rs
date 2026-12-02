@@ -175,6 +175,15 @@ pub(crate) const EXPIRING_SEED: ItemId = ItemId(900_404);
 pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
 /// The 7.2 light stone energy: `ITEM_USE_ADD_REGIONAL_PLAY_VAR` `LightStoneEnergy` 1, on gain.
 pub(crate) const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
+/// 7.2's on-gain Michiae chest: crystal var 50, then drop 212000002, here `SOURCED_DROP`.
+pub(crate) const GAIN_CHEST: ItemId = ItemId(101_689);
+/// The 7.2 phlogiston gather extra: `ITEM_USE_ADD_PHLOGISTON` 20, on gain.
+pub(crate) const PHLOGISTON: ItemId = ItemId(120_961);
+/// A made-up on-gain chest whose drop rolls one `ORE` and the chest itself, a pack drop cycle.
+pub(crate) const CYCLE_CHEST: ItemId = ItemId(900_011);
+pub(crate) const CYCLE_DROP: DropId = DropId(9_100_005);
+/// A made-up on-gain chest naming a drop no table has, as 7.2's 121427.
+pub(crate) const DROPLESS_CHEST: ItemId = ItemId(900_012);
 /// A made-up artifact: two weighted main props, three sub stats, two of them to start with.
 pub(crate) const RELIC: ItemId = ItemId(900_101);
 /// A made-up necklace of `RELIC`'s set, rank 5 like it.
@@ -557,6 +566,21 @@ fn counted_drop_rows() -> Vec<DropRow> {
         DropRow {
             source_type: SOURCED_DROP_LIMIT,
             ..row(SOURCED_DROP, limits(None, None, None))
+        },
+        DropRow {
+            entries: vec![
+                DropEntry {
+                    id: ORE.0,
+                    count: CountRange::Fixed(1),
+                    weight: 10_000,
+                },
+                DropEntry {
+                    id: CYCLE_CHEST.0,
+                    count: CountRange::Fixed(1),
+                    weight: 10_000,
+                },
+            ],
+            ..row(CYCLE_DROP, limits(None, None, None))
         },
     ]
 }
@@ -1054,6 +1078,40 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec!["LightStoneEnergy".to_owned(), "1".to_owned()],
             }],
             ..material(LIGHT_STONE_ENERGY, 9999, true)
+        },
+        MaterialRow {
+            item_use: vec![
+                ItemUse {
+                    use_op: ItemUseOp::AddRegionalPlayVar,
+                    use_param: vec!["MichiaeMatsuriCrystalEnergy".to_owned(), "50".to_owned()],
+                },
+                ItemUse {
+                    use_op: ItemUseOp::OpenRandomChest,
+                    use_param: vec![SOURCED_DROP.0.to_string()],
+                },
+            ],
+            ..material(GAIN_CHEST, 9999, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddPhlogiston,
+                use_param: vec!["20".to_owned()],
+            }],
+            ..material(PHLOGISTON, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::OpenRandomChest,
+                use_param: vec![CYCLE_DROP.0.to_string()],
+            }],
+            ..material(CYCLE_CHEST, 9999, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::OpenRandomChest,
+                use_param: vec!["9100099".to_owned()],
+            }],
+            ..material(DROPLESS_CHEST, 9999, true)
         },
         card(OTHER_CARD, ""),
         card(LEVEL_5_CARD, "5"),
@@ -2097,6 +2155,7 @@ fn const_rows() -> Vec<ConstValueRow> {
             "CONST_VALUE_OUTPUT_CONTROL_SWITCH",
             &["1", "", "", "", "", ""],
         ),
+        row("CONST_VALUE_PLAYER_PHLOGISTON_LIMIT", &["100"]),
     ]
 }
 

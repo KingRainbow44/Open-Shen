@@ -6197,3 +6197,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and one catch after the reset settle it.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 072, `feat/feature-exploration-avatar-animal-capture` (FEA-385).
+
+### On-gain chest drops
+
+- **Plans:** `055_PLAYER_ITEM.md` (player-core `item/mod.rs` `classify`, `item/grant.rs`
+  `open_chest`), ACC-303.
+- **Missing:** the drop trees 31 `useOnGain` chest materials name (`ITEM_USE_OPEN_RANDOM_CHEST`,
+  param 0), which neither `Server/DropTable.json` nor `Server/DropSubTable.json` has: 115044
+  (23010110), 115048 (23020005), 121177 (1050431), 121303 (1050463), 121321 to 121324 (1050464
+  to 1050467), 121362 (1050483), 121406 to 121408 (1050484 to 1050486), 121419 (1050488), 121420
+  (1050487), 121427 to 121432 (212100501 to 212100506), 121441 (1050491), 121458 and 121459
+  (1050505, 1050506), 121549 (1050511), 121681 to 121683 (1050575 to 1050577), 121705 and 121706
+  (1050578, 1050579), 121742 and 121743 (1050596, 1050597). Without the row the chest does not
+  classify, so a shop buy, reward claim or mail claim holding one refuses with `FAIL`, charging
+  nothing and keeping the mail.
+- **Why server-side:** drop trees live in the server's drop excel (`079#drop-trees`); the client
+  holds only the drop id in the material's `itemUse`.
+- **Packets:** obtainable whenever a player gains one of these chests, since official opens it
+  on gain:
+  - the gain itself: `BuyGoodsRsp` (down) for shop goods such as 103008 (shop 902) and 47001001
+    to 47001006 (shop 63001), the reward or mail claim reply for the others.
+  - `ItemAddHintNotify` (down, 5662) and `StoreItemChangeNotify` (down, 7608) right after it, with
+    the rolled items and `reason`.
+- **Derivation:** per gained chest, the items added beside the chest's own gain are one roll of
+  its drop; the union over gains gives the leaf items, the count spread each `countRange`, the
+  frequency each weight, as in [Drop trees](#drop-trees). One gain proves an item; tens per chest
+  for weights.
+- **Recoverable:** partial, as for [Drop trees](#drop-trees).
+- **Recorded:** `[12-02-2026]` plan 055, `feat/player-core-gain-chest-phlogiston` (ACC-303).

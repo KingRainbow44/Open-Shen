@@ -741,13 +741,11 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   `GatherComp::interact` builds its batch (no chance roll, count 1 each); the seam grants the
   batch through `check_grant` and `grant` (official `GatherComp` checks strictly), so a
   `useOnGain` extra such as the light stone energy 101713 on sky crystals (point types 4012, 4013)
-  is used, not stored. An extra `classify` refuses (no store and no on-gain op takes it, such as
-  point type 2073's phlogiston 120961, `ITEM_USE_ADD_PHLOGISTON`) would fail that strict check
-  and the whole gather; the seam leaves it out of the batch and the drop hint with a debug log
-  until its use is built, so the item still grants. A multi-state row's extras by gadget state
-  are not built (7.2 has one multi-state row, without extras).
+  is used, not stored, and point type 2073's phlogiston 120961 (`ITEM_USE_ADD_PHLOGISTON`, 055)
+  raises the `CurPhlogiston` prop. A multi-state row's extras by gadget state are not built (7.2
+  has one multi-state row, without extras).
 - Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list, position }` with the
-  plan's reward lines (extra then item, less any extra the seam left out)
+  plan's reward lines (extra then item)
   at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, after the
   grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
   055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing
@@ -4161,3 +4159,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   takes the plan's lines, so the point still gives its item. Test seen failing first: game
   `a_gather_leaves_out_an_extra_nothing_takes_and_still_grants_its_item`. In-game check under
   WLD-416, not run.
+- [12-02-2026] `feat/player-core-gain-chest-phlogiston` (WLD-416): 055 now uses
+  `ITEM_USE_ADD_PHLOGISTON` on gain, so 120961 classifies and the seam's leave-out of refused
+  gather extras is removed; the 2073 point's grant and drop hint carry the phlogiston again.
+  Test seen failing first: game `a_gather_uses_its_phlogiston_extra_on_gain_and_grants_its_item`.
+  In-game check under WLD-416, not run.
