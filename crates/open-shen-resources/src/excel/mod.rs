@@ -8,6 +8,7 @@ pub(crate) mod aster;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
 pub(crate) mod bartender;
+pub(crate) mod beyond;
 pub(crate) mod bounce_conjuring;
 pub(crate) mod buoyant_combat;
 pub(crate) mod char_amusement;

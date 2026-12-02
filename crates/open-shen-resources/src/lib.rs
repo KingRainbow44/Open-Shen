@@ -145,6 +145,7 @@ pub use excel::bartender::{
     BartenderMaterial, BartenderMaterialRow, BartenderMix, BartenderOrderRow, BartenderTables,
     BartenderTaskOrderRow, BartenderTaskRow,
 };
+pub use excel::beyond::BeyondHandbookWatcherRow;
 pub use excel::bounce_conjuring::{
     BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
 };
