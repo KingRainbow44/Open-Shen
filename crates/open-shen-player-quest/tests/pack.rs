@@ -542,7 +542,10 @@ fn the_avatar_catch_mains_need_feature_widget_and_no_other_plugin() {
     let Some(data) = real_pack() else {
         return;
     };
-    let needs_widget = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { plugin, .. } if *plugin == "feature-widget");
+    let needs_widget = |reason: &BlockReason| match reason {
+        BlockReason::NeedsPlugin { plugin, .. } => *plugin == "feature-widget",
+        _ => false,
+    };
     let needs_any = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { .. });
 
     for main in AVATAR_CATCH_MAINS {
