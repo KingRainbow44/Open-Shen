@@ -28,6 +28,12 @@ pub struct SnezhnayaTrain {
     pub caller: Option<Uid>,
 }
 
+/// `[game.world] station_train_state`, off: unknown if the client places a train by its state.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SnezhnayaTrainRules {
+    pub station_state: bool,
+}
+
 /// Why a call's state places no train.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CallRefused {
@@ -38,9 +44,11 @@ enum CallRefused {
     Negative,
 }
 
-/// `insert_kind`'s `CurveMoveGadget`: a track's station train stands at its first route.
+/// `insert_kind`'s `CurveMoveGadget`: with the switch on, a track's station train gets its state.
 pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id: GadgetId) {
-    if world.get::<SnezhnayaTrain>(entity).is_some() {
+    if world.get::<SnezhnayaTrain>(entity).is_some()
+        || !world.resource::<SnezhnayaTrainRules>().station_state
+    {
         return;
     }
     let Some(scene_id) = scene_id_of(world, scene) else {
@@ -711,8 +719,7 @@ mod tests {
         assert_eq!(trains(&mut harness).len(), 1);
     }
 
-    #[test]
-    fn a_station_train_spawns_with_its_tracks_state() {
+    fn station_train_harness(rules: SnezhnayaTrainRules) -> (Harness, Entity) {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {STATION_TRAIN}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
@@ -720,10 +727,28 @@ mod tests {
              suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
         );
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        harness.world.insert_resource(rules);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let train = harness.gadget(group, 1).expect("spawned by the builder");
+
+        (harness, train)
+    }
+
+    #[test]
+    fn a_station_train_spawns_with_no_state_unless_station_train_state_is_on() {
+        let (harness, train) = station_train_harness(SnezhnayaTrainRules::default());
+
+        assert!(harness.world.get::<SnezhnayaTrain>(train).is_none());
+    }
+
+    #[test]
+    fn a_station_train_spawns_with_its_tracks_state() {
+        let on = SnezhnayaTrainRules {
+            station_state: true,
+        };
+        let (harness, train) = station_train_harness(on);
 
         let held = harness.world.get::<SnezhnayaTrain>(train).cloned().unwrap();
         assert_eq!(held.caller, None);
