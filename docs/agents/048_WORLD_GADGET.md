@@ -745,7 +745,7 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   raises the `CurPhlogiston` prop. A multi-state row's extras by gadget state are not built (7.2
   has one multi-state row, without extras).
 - Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list, position }` with the
-  plan's reward lines (extra then item, less any extra the seam left out)
+  plan's reward lines (extra then item)
   at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, after the
   grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
   055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing

@@ -417,7 +417,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (9 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-217, WLD-219
 - [ ] **WLD 4.2** Chests and search points (8 tests): WLD-223, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (9 tests): WLD-234, WLD-235, WLD-236, WLD-240, WLD-241
-- [ ] **WLD 4.4** Gathering, trees and ore (11 tests): WLD-244, WLD-416, WLD-247, WLD-248, WLD-249, WLD-250
+- [ ] **WLD 4.4** Gathering, trees and ore (6 tests): WLD-244, WLD-416, WLD-247, WLD-248, WLD-249, WLD-250
 - [ ] **WLD 4.5** Ground drops and energy particles (7 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (7 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371
 - [ ] **WLD 4.7** Platforms, routes and seelies (10 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278
@@ -795,6 +795,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
 - [ ] server data (079 "Natlan donation rules"): FEA-353 (test)
 - [ ] server data (079 "Parent quest video keys", the six mains' `aesKey`): QST-28 (test), PLT-266
+- [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364

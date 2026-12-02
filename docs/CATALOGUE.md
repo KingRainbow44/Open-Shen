@@ -609,11 +609,19 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   and the 115xxx and 121xxx bundles) is used when gained and never stored: its drop rolls the used
   count times at the player's level under the random chest output limit, and the roll joins the
   same grant and hint (official `autoUseItem` and `internalUseItem`'s `DropUtils::dropItems`
-  then `addItemBatch`); a roll its drop row refuses gives nothing.
+  then `addItemBatch`); a roll its drop row refuses gives nothing. A chest whose drop no table
+  has does not classify, so its grant refuses with `FAIL`, charging nothing; on-gain chests
+  nested past 8 deep give nothing, so a pack drop cycle stops (official has no cap).
   - unit-tested: player-core
-    `a_gained_random_chest_rolls_its_drop_as_a_random_chest_in_the_same_grant`
+    `a_gained_random_chest_rolls_its_drop_as_a_random_chest_in_the_same_grant`,
+    `a_gained_chest_whose_drop_no_table_has_is_refused_and_never_used`,
+    `a_gained_chest_cycle_stops_after_eight_nested_chests`
+  - partial: chests whose drop row the pack carries / 31 7.2 chests (115044, 115048 and 29 in
+    121177 to 121743) name a drop no table has, so buying or claiming one refuses
+  - waiting: server data (079 "On-gain chest drops")
   - [ ] **In-game:** run `give 101689 1`; item 101689 never shows in the bag, one item 100085
-    (drop 212000002) lands in it, and one `ItemAddHintNotify` lists both.
+    (drop 212000002) lands in it, and the `ItemAddHintNotify` lists only 100085 (101689 has no
+    `isForceGetHint`).
 - [x] **ACC-304** A `useOnGain` phlogiston material (`ITEM_USE_ADD_PHLOGISTON`, 7.2's 2030 to 2032
   and the gather extra 120961) is used when gained and never stored: it adds its param times the
   used count to prop 10054 (`CUR_PHLOGISTON`), never past the 7.2 const
@@ -4642,12 +4650,13 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   (`extraItemIdVec`), ahead of its item in one grant and one drop hint (official
   `GatherComp::interact`, no chance roll); a used-on-gain extra is used, not stored, so a sky
   crystal (point types 4012, 4013) raises the light stone energy through item 101713 and point
-  type 2073 the phlogiston through item 120961 (ACC-304). A multi-state row's extras by gadget
-  state are not read (7.2's one multi-state row has none).
+  type 2073 the phlogiston through item 120961 (ACC-304).
   - unit-tested: resources `a_gather_row_reads_its_extra_items_and_none_when_absent`;
     world-gadget `a_gather_plans_its_rows_extra_items_before_its_item`,
     `a_drop_hint_names_the_extra_items_then_the_item_in_one_notify`; game
     `a_gather_uses_its_phlogiston_extra_on_gain_and_grants_its_item`
+  - partial: a row's extra items, stored or used on gain / a multi-state row's extras by gadget
+    state are not read (7.2's one multi-state row has none)
   - see also: FEA-204, ACC-304
   - [ ] **In-game:** in the Chasm's underground (scene 6) with the Lumenstone Adjuvant (220048) on
     the quick-use slot and its light stone energy below its level's limit, pick a sky crystal

@@ -146,7 +146,9 @@ all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN
 `ITEM_USE_ADD_PHLOGISTON` or one of the four
 `ITEM_USE_GAIN_GCG_*` (card, face, back, field) is `UsedOnGain` (054, 056, 067, 074);
 one with any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and
-`grant` reports it unknown, rather than storing what official applies.
+`grant` reports it unknown, rather than storing what official applies. So does a chest whose
+drop, param 0, no drop table has, so a buy or claim of it charges nothing (31 7.2 chests;
+`079#on-gain-chest-drops`).
 
 ### The material map (`stacks.rs`)
 
@@ -391,7 +393,8 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    level under `ActionReason(reason, ITEM_LIMIT_RANDOM_CHEST)` and adds the roll, less what that
    limit's output cap forbids, to the same grant and report, as official `internalUseItem` runs
    `DropUtils::dropItems` then `addItemBatch` (a failed roll gives nothing, logged; 7.2's 101689
-   and the other on-gain chests); `ITEM_USE_ADD_PHLOGISTON` adds param 0 times the used count to
+   and the other on-gain chests; a chest nested past 8 deep gives nothing, logged, so a pack drop
+   cycle stops where official has no cap); `ITEM_USE_ADD_PHLOGISTON` adds param 0 times the used count to
    the `CurPhlogiston` prop, never past the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT` (100;
    0 without the row, so nothing is added), as 3.4 has no phlogiston: the 7.2 const is the
    source, the multiply by the count follows the energy ops), and
@@ -2441,3 +2444,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   player-core `a_gained_random_chest_rolls_its_drop_as_a_random_chest_in_the_same_grant`,
   `a_gained_phlogiston_item_adds_its_param_times_the_count_up_to_the_limit`. In-game checks
   under ACC-303, ACC-304 and WLD-416, not run.
+- [12-02-2026] `feat/player-core-gain-chest-phlogiston` review fixes (ACC-303): a chest whose
+  drop no table has stays unclassified, so its buy or claim refuses with `FAIL` again
+  (`079#on-gain-chest-drops`); on-gain chests nested past 8 deep give nothing. Tests seen failing
+  first: player-core `a_gained_chest_whose_drop_no_table_has_is_refused_and_never_used`,
+  `a_gained_chest_cycle_stops_after_eight_nested_chests`.
