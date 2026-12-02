@@ -1036,8 +1036,6 @@ async fn the_player_row_keeps_the_finished_res_collections_of_its_last_save(db: 
     };
     store.save_player(&finished, UnixMillis(1)).await.unwrap();
 
-    let record = store.load_player(FIRST_UID).await.unwrap().unwrap();
-    assert_eq!(record.finished_res_collections, [1001, 1002]);
     let column = store.player_finished_res_collections(FIRST_UID).await;
     assert_eq!(column.unwrap(), [1001, 1002]);
 

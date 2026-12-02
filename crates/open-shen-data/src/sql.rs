@@ -171,8 +171,8 @@ const DELETE_PLAYER_DATA: [&str; 6] = [
 const FINISH_PLAYER_PURGE: &str = "UPDATE player_uid SET purge_after = NULL \
     WHERE uid = $1 AND purge_after <= $2 RETURNING uid";
 
-const LOAD_PLAYER: &str = "SELECT uid, data_version, nickname, level, blob, updated_at, \
-    finished_res_collections FROM player WHERE uid = $1";
+const LOAD_PLAYER: &str =
+    "SELECT uid, data_version, nickname, level, blob, updated_at FROM player WHERE uid = $1";
 const SAVE_PLAYER: &str = "INSERT INTO player \
     (uid, data_version, nickname, level, blob, updated_at, finished_res_collections) \
     VALUES ($1, $2, $3, $4, $5, $6, $7) \
@@ -836,7 +836,6 @@ where
             },
             blob: SealedBlob::from_stored(columns.bytes("blob")?),
             updated_at: columns.millis("updated_at")?,
-            finished_res_collections: columns.ids("finished_res_collections")?,
         }))
     }
 

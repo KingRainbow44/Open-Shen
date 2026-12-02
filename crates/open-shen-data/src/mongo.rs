@@ -823,7 +823,6 @@ impl MongoStore {
             },
             blob: SealedBlob::from_stored(fields.bytes("blob")?),
             updated_at: fields.millis("updated_at")?,
-            finished_res_collections: fields.ids("finished_res_collections")?,
         }))
     }
 

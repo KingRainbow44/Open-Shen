@@ -131,8 +131,8 @@ const DELETE_PLAYER_DATA: [&str; 6] = [
 const FINISH_PLAYER_PURGE: &str =
     "UPDATE player_uid SET purge_after = NULL WHERE uid = ? AND purge_after <= ?";
 
-const LOAD_PLAYER: &str = "SELECT uid, data_version, nickname, level, `blob`, updated_at, \
-    finished_res_collections FROM player WHERE uid = ?";
+const LOAD_PLAYER: &str =
+    "SELECT uid, data_version, nickname, level, `blob`, updated_at FROM player WHERE uid = ?";
 const UPDATE_PLAYER: &str = "UPDATE player SET data_version = ?, nickname = ?, level = ?, \
     `blob` = ?, updated_at = ?, finished_res_collections = ? WHERE uid = ? AND data_version <= ?";
 const INSERT_PLAYER: &str = "INSERT INTO player (data_version, nickname, level, `blob`, \
@@ -903,7 +903,6 @@ impl MySqlStore {
             },
             blob: SealedBlob::from_stored(columns.bytes("blob")?),
             updated_at: columns.millis("updated_at")?,
-            finished_res_collections: columns.ids("finished_res_collections")?,
         }))
     }
 
