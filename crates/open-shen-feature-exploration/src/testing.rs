@@ -71,7 +71,7 @@ use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
 use crate::offering::{OfferingRecord, Offerings};
 use crate::region_search::RegionSearchReads;
-use crate::regional_play::DARK_PRESSURE_MAX;
+use crate::regional_play::{DARK_PRESSURE_MAX, DIRTY_WATER_PARAM};
 use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -1214,7 +1214,7 @@ fn var(var_type: RegionalPlayVarType, init_value: f32) -> RegionalPlayVar {
     }
 }
 
-/// Official 3.4's three plays; the crystal limit holds 300 to offering level 2, then 330.
+/// Official 3.4's three plays and 7.2's two unbound ones; the crystal limit is 300, 330 from 3.
 fn regional_play_tables(tables: &mut ExplorationTables) {
     use RegionalPlayVarType::*;
 
@@ -1245,10 +1245,23 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
         ],
         ..play(RegionalPlayType::DeathZone, 0, "DeathZone_AbilityGroup")
     };
+    let unbound = |play_type, var_type| RegionalPlayConfig {
+        ability_group_name_list: Vec::new(),
+        var_list: vec![var(var_type, 0.0)],
+        ..play(play_type, 0, "")
+    };
     let plays = [
         ("MichiaeMatsuri", michiae),
         ("LightStone", light_stone),
         ("DeathZone", death_zone),
+        (
+            "DirtyWater",
+            unbound(RegionalPlayType::DirtyWater, DirtyWaterErosion),
+        ),
+        (
+            "MoonFatigue",
+            unbound(RegionalPlayType::MoonFatigue, MoonFatigueValue),
+        ),
     ];
     let plays = plays.map(|(name, play)| (name.to_owned(), play)).into();
     tables.regional_plays = RegionalPlayConfigs::new("plays", plays).unwrap();
@@ -1626,6 +1639,10 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: DARK_PRESSURE_MAX.into(),
         value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
     };
+    let dirty_water = ConstValueRow {
+        name: DIRTY_WATER_PARAM.into(),
+        value: ["100", "821", "", "", "", ""].map(String::from).to_vec(),
+    };
     let natlan = ConstValueRow {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM_V2".into(),
         value: [DONATIONS_PER_WEEK, BOUNTY_WEEKLY_CAP]
@@ -1636,7 +1653,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         materials: Table::from_rows("materials", materials).unwrap(),
         const_values: ConstValues::from_rows(
             "consts",
-            vec![history, revise, routine, dark_pressure, natlan],
+            vec![history, revise, routine, dark_pressure, dirty_water, natlan],
         )
         .unwrap(),
         item_limits: item_limits(),

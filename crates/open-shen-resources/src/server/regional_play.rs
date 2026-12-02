@@ -17,6 +17,8 @@ pub enum RegionalPlayType {
     MichiaeMatsuri,
     LightStone,
     DeathZone,
+    DirtyWater,
+    MoonFatigue,
 }
 
 /// Official `RegionalPlayVarType`; scripts and the light stone name a var by its id.
@@ -27,15 +29,19 @@ pub enum RegionalPlayVarType {
     LightStoneEnergy,
     DeathZoneBaseErosion,
     DeathZoneExtraErosion,
+    DirtyWaterErosion,
+    MoonFatigueValue,
 }
 
 impl RegionalPlayVarType {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::MichiaeMatsuriDarkPressure,
         Self::MichiaeMatsuriCrystalEnergy,
         Self::LightStoneEnergy,
         Self::DeathZoneBaseErosion,
         Self::DeathZoneExtraErosion,
+        Self::DirtyWaterErosion,
+        Self::MoonFatigueValue,
     ];
 
     pub const fn id(self) -> u32 {
@@ -45,6 +51,8 @@ impl RegionalPlayVarType {
             Self::LightStoneEnergy => 2600,
             Self::DeathZoneBaseErosion => 3000,
             Self::DeathZoneExtraErosion => 3001,
+            Self::DirtyWaterErosion => 4100,
+            Self::MoonFatigueValue => 6700,
         }
     }
 
@@ -263,6 +271,39 @@ mod tests {
             error.to_string(),
             "Server/ConfigRegionalPlay.json: row 1: scene 6 is bound by plays A and B"
         );
+    }
+
+    #[test]
+    fn the_newer_plays_read_their_type_and_var_ids() {
+        let json = r#"{
+            "DirtyWater": {"$type": "ConfigRegionalPlayDirtyWater", "playType": "DirtyWater",
+                "varList": [{"varType": "DirtyWaterErosion"}]},
+            "MoonFatigue": {"$type": "ConfigRegionalPlayMoonFatigue", "playType": "MoonFatigue",
+                "varList": [{"varType": "MoonFatigueValue"}]}
+        }"#;
+
+        let plays = plays(json).unwrap();
+
+        let dirty_water = plays.get("DirtyWater").unwrap();
+        let moon_fatigue = plays.get("MoonFatigue").unwrap();
+        assert_eq!(dirty_water.play_type, RegionalPlayType::DirtyWater);
+        assert_eq!(moon_fatigue.play_type, RegionalPlayType::MoonFatigue);
+        assert_eq!(dirty_water.var_list[0].var_type.id(), 4100);
+        assert_eq!(moon_fatigue.var_list[0].var_type.id(), 6700);
+        assert_eq!(
+            RegionalPlayVarType::from_id(6700),
+            Some(RegionalPlayVarType::MoonFatigueValue)
+        );
+        assert!(plays.of_scene(SceneId(0)).is_none());
+    }
+
+    #[test]
+    fn an_unknown_play_type_is_refused() {
+        let json = r#"{"A": {"playType": "Unknown"}}"#;
+
+        let read = serde_json::from_str::<BTreeMap<String, RegionalPlayConfig>>(json);
+
+        assert!(read.is_err());
     }
 
     #[test]

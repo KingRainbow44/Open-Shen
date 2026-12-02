@@ -13,6 +13,12 @@ use crate::{offering, send_to};
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
+/// Slot 0 taken as the erosion cap, as official's `CONST_VALUE_DEATH_ZONE_PARAM` is read.
+pub const DIRTY_WATER_PARAM: &str = "CONST_VALUE_DIRTY_WATER_PARAM";
+
+/// No 7.2 table holds it; the client's fatigue abilities treat 100 as full.
+const MOON_FATIGUE_MAX: f32 = 100.0;
+
 /// The light stone's energy cap while it sits on the action panel, read from feature-widget.
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
@@ -245,7 +251,9 @@ fn reset_guest_vars(world: &mut World, player: Entity, play: &RegionalPlayConfig
             let own = plays.and_then(|plays| plays.vars.get(&energy).copied());
             vec![(energy, own.unwrap_or(0.0))]
         }
-        RegionalPlayType::DeathZone => Vec::new(),
+        RegionalPlayType::DeathZone
+        | RegionalPlayType::DirtyWater
+        | RegionalPlayType::MoonFatigue => Vec::new(),
     };
 
     for (var, value) in defaults {
@@ -284,6 +292,11 @@ fn max_value(
         RegionalPlayVarType::DeathZoneBaseErosion | RegionalPlayVarType::DeathZoneExtraErosion => {
             0.0
         }
+        RegionalPlayVarType::DirtyWaterErosion => {
+            let limit = data.item().const_values.u32_at(DIRTY_WATER_PARAM, 0);
+            limit.unwrap_or(0) as f32
+        }
+        RegionalPlayVarType::MoonFatigueValue => MOON_FATIGUE_MAX,
     }
 }
 
@@ -334,6 +347,8 @@ const fn wire_type(play_type: RegionalPlayType) -> u32 {
         RegionalPlayType::MichiaeMatsuri => RegionalPlayVarType::MichiaeMatsuriDarkPressure,
         RegionalPlayType::LightStone => RegionalPlayVarType::LightStoneEnergy,
         RegionalPlayType::DeathZone => RegionalPlayVarType::DeathZoneBaseErosion,
+        RegionalPlayType::DirtyWater => RegionalPlayVarType::DirtyWaterErosion,
+        RegionalPlayType::MoonFatigue => RegionalPlayVarType::MoonFatigueValue,
     };
     first.id()
 }
@@ -348,6 +363,8 @@ mod tests {
     const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
     const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
     const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
+    const DIRTY_WATER: RegionalPlayVarType = RegionalPlayVarType::DirtyWaterErosion;
+    const MOON_FATIGUE: RegionalPlayVarType = RegionalPlayVarType::MoonFatigueValue;
 
     fn enter_as(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
         let mut attached = None;
@@ -533,6 +550,33 @@ mod tests {
         assert_eq!(locked, Err(VarRefused::Locked));
         assert_eq!(unbuilt, Err(VarRefused::NoPlay));
         assert_eq!(var_value(world, player, DARK_PRESSURE), 0.0);
+    }
+
+    #[test]
+    fn the_newer_plays_store_their_vars_in_range_and_sync_them() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        let held = [("DirtyWater".to_owned(), 0), ("MoonFatigue".to_owned(), 0)];
+        let plays = RegionalPlays {
+            plays: held.into(),
+            ..RegionalPlays::default()
+        };
+        world.entity_mut(player).insert(plays);
+
+        add_var(world, player, DIRTY_WATER, 3.0).unwrap();
+        set_var(world, player, MOON_FATIGUE, 140.0).unwrap();
+        add_var(world, player, DIRTY_WATER, 120.0).unwrap();
+
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let synced = notifies
+            .iter()
+            .map(|notify| (notify.play_type, var_list(notify)));
+        let expected = [
+            (4100, vec![(4100, 3.0)]),
+            (6700, vec![(6700, 100.0)]),
+            (4100, vec![(4100, 100.0)]),
+        ];
+        assert_eq!(synced.collect::<Vec<_>>(), expected);
     }
 
     #[test]
