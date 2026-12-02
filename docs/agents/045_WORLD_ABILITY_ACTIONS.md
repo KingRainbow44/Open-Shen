@@ -804,10 +804,8 @@ the ball gadget 70331081 (items 2030 and 2031) and attach point `ElementAbsorb` 
   first use is `ITEM_USE_ADD_PHLOGISTON`, so a forged pick cannot take a dropped 120961. Anything
   else is refused with a debug line and changes nothing. The refill goes through ACC-305's
   `on_phlogiston_changed`, so the driver is told in `VehiclePhlogistonNotify` as for a spend.
-- Gap: the client reads the collaboration's saurian as operated (`OperateEntityMixin` on the
-  modifier), but the server has no notion of an operated entity or its operator. The pick is
-  accepted from the driver seat only, as ACC-305's notify is; if operating does not seat the
-  player, every pick is refused and nothing is told (ACC-306's in-game check shows which).
+- The saurian is operated, not ridden (`OperateEntityMixin` on the modifier): the pick is
+  accepted from its driver or its operator ("Operated entities" below).
 - Tests (world-gadget `phlogiston_ball.rs`): a pick refills by the item param, tells the driver
   and despawns the ball; a pick stops at the limit; a second pick of the same ball is refused; a
   pick naming no phlogiston ball (unknown id, another kind of trifle, a phlogiston item of another
@@ -815,6 +813,50 @@ the ball gadget 70331081 (items 2030 and 2031) and attach point `ElementAbsorb` 
   saurian changes nothing. Resources: the mixin reads its ball gadget, and a site without it is
   `Invalid`. The answer
   itself is an in-game check (ACC-306).
+
+### Operated entities
+
+Post-3.4: 7.2's `OperateEntityMixin`, held by modifiers of the human-dragon collaboration's
+saurians (`_Human_Dragon_Collaboration_1`), the 6.1 activity saurians (`6_1_Activity_CONTROL`), a
+quest camera holder and a snowball. Its one field, `PBOCIBCKJAJ`, lists the UI widgets the client
+hides while operating. Official 3.4 has no operated entity, so the 7.2 client is the only source.
+
+- Client recovery (static read of the 7.2 client, 12-02):
+  - No request or notify starts or stops operating. The mixin's add (0x14F10DA20, its runtime
+    mixin holding the config) sets the client's one operated entity id to the mixin's owner
+    entity (0x1507C0200, the id at 0x244 of its holder), and its remove (0x14F10E0F0) sets it to
+    0; both only raise local events. So operating starts when the modifier carrying the mixin is
+    added, which the client reports as an ability invoke `AbilityMetaModifierChange` (`ADDED`) on
+    the operated entity, and stops on its `REMOVED`. The collaboration's modifier follows the
+    saurian's global value `_Human_Dragon_Collaboration` (`AttachModifierToGlobalValueMixin`, 1
+    attaches it, 0 swaps it for `_Human_Dragon_Collaboration_0`).
+  - Operating takes no seat: the client tracks it apart from any vehicle, and the phlogiston bar
+    has a separate owner kind for it (0x14D380410's `Team`, `RidingVehicle`, `OperatingVehicle`;
+    the operating bar's class returns 2).
+  - While operating, the bar reads the operated entity's own phlogiston (0x14D380950: the
+    operated id's entity, read by 0x14A9E41A0 with kind `Self`).
+  - Unrecovered: whether, in co-op, the player whose client reports the modifier is always the
+    one operating (a scene gadget's invokes come from its authority peer).
+- Design: world-ability's `AppliedModifier` gains `added_by: Option<Uid>`, the player whose
+  `AbilityMetaModifierChange` added it. Resources gains `MixinKind::OperateEntity` (no params).
+  World-gadget `operate.rs` registers its hooks:
+  - `on_added`: the modifier's `added_by` becomes the entity's `Operator(Uid)`, and any other
+    entity that player operated loses its `Operator` (the client holds one operated entity). A
+    vehicle holding its own phlogiston tells the new operator its value in
+    `VehiclePhlogistonNotify`, as boarding tells a driver. A modifier with no `added_by` names no
+    operator.
+  - `on_removed`: the entity loses its `Operator`.
+  - The operator's `player_leaving` hook (a scene change, a logout, leaving co-op) clears it; a
+    despawned entity takes its `Operator` with it.
+  - `operating(world, uid)` finds the entity a player operates.
+- ACC-305's `VehiclePhlogistonNotify` goes to the driver and to the operator, once each. ACC-306's
+  pick refills the vehicle the sender drives, else the one it operates.
+- Tests: resources (the kind reads with no params); world-ability (a client's modifier records
+  its sender); world-gadget `operate.rs` (an add names the operator and tells it the phlogiston,
+  a second operated entity clears the first, a remove clears it, leaving clears it, a modifier
+  with no sender names none), `vehicle.rs` (a change tells the driver and the operator),
+  `phlogiston_ball.rs` (the operator's pick refills the operated saurian). In-game: ACC-305 and
+  ACC-306.
 
 ### Skill cooldowns
 
@@ -3690,3 +3732,19 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_pick_stops_at_the_vehicle_phlogiston_limit`,
     `a_pick_naming_no_phlogiston_ball_of_the_sender_changes_nothing`,
     `a_pick_from_a_player_driving_no_phlogiston_saurian_changes_nothing`; each seen failing first.
+- [12-02-2026] Operated entities (`feat/world-gadget-operated-entities`, ACC-305, ACC-306), static
+  read of the 7.2 client: `OperateEntityMixin` starts operating on its modifier's add and stops
+  on its remove, with no request and no seat ("Operated entities"). Built: world-ability's
+  `AppliedModifier::added_by`, resources' `MixinKind::OperateEntity`, world-gadget's `Operator`
+  set from the adder and cleared on the remove, a second operated entity or the operator's
+  leaving; the vehicle phlogiston notify goes to the operator too and a pick refills the operated
+  saurian. Whether the reporting client is always the operator in co-op stays a client recovery
+  item on ACC-305's and ACC-306's checks.
+  - Tests: resources `the_gadget_mixins_read_their_fields`; world-ability
+    `a_client_added_modifier_records_its_sender`; world-gadget
+    `the_player_who_added_the_modifier_operates_its_entity_and_hears_its_phlogiston`,
+    `operating_a_second_entity_stops_operating_the_first`,
+    `removing_the_modifier_ends_the_operating`, `a_modifier_no_player_added_names_no_operator`,
+    `the_operator_leaving_ends_its_operating_and_no_one_elses`,
+    `a_phlogiston_change_tells_the_driver_and_the_operator_once_each`,
+    `a_pick_from_the_operator_refills_the_saurian_it_operates`.

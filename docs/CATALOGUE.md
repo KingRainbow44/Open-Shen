@@ -647,8 +647,9 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   payload. Target `Vehicle` moves the holding vehicle's own phlogiston instead
   (`Vehicle::cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50; only a
   vehicle whose config abilities hold a `Vehicle` target site holds one, player or group, and it
-  starts at the limit; every other vehicle shows 0 as before), told to its driver alone in
-  `VehiclePhlogistonNotify` on boarding and on each change, and shown in the vehicle's appear
+  starts at the limit; every other vehicle shows 0 as before), told to its driver and its operator
+  (ACC-306), once each, in `VehiclePhlogistonNotify` on boarding or the start of operating and on
+  each change, and shown in the vehicle's appear
   (`VehicleInfo.cur_phlogiston`); a tick that moves nothing, or whose amount
   is not finite, sends nothing. `speed` reads the global values the client sets on the caster.
   - crates: world-ability (`exec/mixins/phlogiston.rs`, `exec/actions/phlogiston.rs`), game (seam
@@ -674,6 +675,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
     `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
     `a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves`,
+    `a_phlogiston_change_tells_the_driver_and_the_operator_once_each`,
     `boarding_tells_the_new_driver_its_vehicles_phlogiston_only_if_it_holds_some`,
     `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not` (pack),
     `a_player_vehicle_appears_owned_with_its_config_stamina`,
@@ -715,31 +717,47 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
       mode's `interval * speed` per tick; the client applies none of it, so it is built on that
       guess)
-  - [ ] **In-game:** with prop 10054 at 100, ride a Natlan collaboration drillhead saurian
+  - [ ] **In-game:** with prop 10054 at 100, operate a Natlan collaboration drillhead saurian
     (gadget 45003012, `Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01`) and hold its
     elemental art to climb and drill until it ends; prop 10054 and the team bar stay at 100, a
-    `VehiclePhlogistonNotify` (7.2 cmd 24894) lowers the saurian's own bar from 50 by 0.3 times
-    the site's speed (1.5 climbing, 0.5 drilling) per tick, and the art ends as that bar runs out.
+    `VehiclePhlogistonNotify` (7.2 cmd 24894) to the operator lowers the saurian's own bar from
+    50 by 0.3 times the site's speed (1.5 climbing, 0.5 drilling) per tick, and the art ends as
+    that bar runs out.
     - waiting: server data (079 "Vehicle phlogiston start value")
+  - [ ] **In-game:** in co-op, the guest switches to a collaboration saurian; the guest alone gets
+    a `VehiclePhlogistonNotify` naming it as the switch lands and on each spend, and the host's
+    phlogiston bar stays on the team's value.
+    - waiting: client recovery (static read of the 7.2 client: whether, in co-op, the player
+      whose client adds the saurian's `OperateEntityMixin` modifier is always the one operating
+      it)
 - [x] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
   `HumanDragonCollabPickPhlogistonBallMixin` draws in a ball of gadget 70331081 and the client
   sends ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`, whose
   `ball_entity_id` (12) names the ball; the client changes no value, so the server answers. Built
   on the assumed answer: the ball (a trifle the sender owns of the mixin's ball gadget whose
   item's first use is `ITEM_USE_ADD_PHLOGISTON`, in the saurian's scene) is taken as a picked
-  trifle, and the vehicle the sender drives, if it holds its own phlogiston (ACC-305), gains the
+  trifle, and the vehicle the sender drives, else the one it operates, if it holds its own
+  phlogiston (ACC-305), gains the
   item's param 0 (20) times the count, clamped to `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, told to
   the driver in `VehiclePhlogistonNotify`. Any other pick, a second one of the same ball included,
   is refused with a debug line.
-  - partial: the driver's pick / an operated saurian: the 7.2 client reads the collaboration's
-    saurian as operated (`OperateEntityMixin`), but the server tracks no operator, so a pick from
-    a player not seated as the driver is refused and nobody is told
+  - Operated: the 7.2 client starts operating when a modifier carrying `OperateEntityMixin` is
+    added to the entity and stops when it is removed, with no request and no seat. The player
+    whose `AbilityMetaModifierChange` added it becomes the entity's operator, one entity per
+    player; the modifier's removal, the operator's leaving the scene or the world, and the
+    entity's despawn end it. A modifier no player added names no operator.
   - plan: 045 ("Human-dragon phlogiston ball pick")
-  - crates: resources (`MixinKind`, `PickPhlogistonBallParams`), world-gadget
-    (`phlogiston_ball.rs`, `vehicle.rs`)
+  - crates: resources (`MixinKind`, `PickPhlogistonBallParams`), world-ability
+    (`AppliedModifier::added_by`), world-gadget (`phlogiston_ball.rs`, `operate.rs`, `vehicle.rs`)
   - unit-tested: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`;
-    resources `the_gadget_mixins_read_their_fields`; world-gadget
+    resources `the_gadget_mixins_read_their_fields`; world-ability
+    `a_client_added_modifier_records_its_sender`; world-gadget
     `a_pick_refills_the_driven_saurian_by_the_ball_items_param_and_takes_the_ball`,
+    `a_pick_from_the_operator_refills_the_saurian_it_operates`,
+    `the_player_who_added_the_modifier_operates_its_entity_and_hears_its_phlogiston`,
+    `operating_a_second_entity_stops_operating_the_first`,
+    `removing_the_modifier_ends_the_operating`, `a_modifier_no_player_added_names_no_operator`,
+    `the_operator_leaving_ends_its_operating_and_no_one_elses`,
     `a_pick_stops_at_the_vehicle_phlogiston_limit`,
     `a_second_pick_of_the_same_ball_is_refused_and_refills_nothing`,
     `a_pick_naming_no_phlogiston_ball_of_the_sender_changes_nothing`,
@@ -747,9 +765,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - see also: ACC-305
   - [ ] **In-game:** with a saurian of the human-dragon collaboration operated in Natlan, let it
     draw in a red phlogiston ball; the ball disappears and the saurian's phlogiston bar rises by
-    20, up to 50. The server only refills a saurian whose driver seat holds the player; if
-    operating it does not seat the player, the pick is refused, the bar stays and the server log
-    has the "driving no saurian" line.
+    20, up to 50, from a `VehiclePhlogistonNotify` to the operator; the server log has no
+    "driving or operating no saurian" line.
     - waiting: server data (079 "Human-dragon phlogiston ball pick": which value the pick refills
       and by how much)
 
