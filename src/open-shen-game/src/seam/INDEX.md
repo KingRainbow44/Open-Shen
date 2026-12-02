@@ -924,6 +924,9 @@ and info hooks, and the moderation callout.
   trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
   world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
   The world gets feature-widget's `WidgetPlaceRead` over `widget/place.rs`.
+- `widget/avatar_capture.rs`: Linnea's own net, world-ability's `AvatarCaptureRequested` settled
+  as a capture over its tags: `can_capture_with`, `loot_with`, bag room, `avatar_net::take`, then
+  drops, trifles, `CAPTURE_DISAPPEAR` and quest's `AvatarCaptureAnimal`.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance

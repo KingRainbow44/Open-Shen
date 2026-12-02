@@ -1,5 +1,6 @@
 //! Widget uses that change the world: the use requests, widget gadgets and `ApplyWidgetEffect`.
 
+mod avatar_capture;
 mod capture;
 mod detect;
 mod hit_tree;
@@ -72,6 +73,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(avatar_switched);
     r.on_event(vehicle_entered);
     r.on_event(transfer_finished);
+    r.on_event(avatar_capture::avatar_capture_requested);
     r.login_notify(RANK_WIDGET, notify_all_gadget_data);
     r.init_world(|world, _| world.insert_resource(WidgetPlaceRead(place::widget_place)));
     #[cfg(feature = "feature-exploration")]
