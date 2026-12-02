@@ -498,7 +498,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (8 tests): FEA-167, FEA-352, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (15 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
+- [ ] **FEA 10.16** Gadgets (widgets) (16 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (5 tests): FEA-218, FEA-330
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317

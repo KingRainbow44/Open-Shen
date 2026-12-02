@@ -1647,10 +1647,11 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   the op (`claim_use_op`) and on `ItemUsed` runs each of the item's ops of that kind: param 0
   names the var (`RegionalPlayVarType::from_name`; 7.2 names a 3.4 lacks only log), param 1 is
   the amount, times the count used, through `add_var` (a non-positive total `subVarValue`). Under
-  two params, a bad name or an amount that does not parse only logs, as the item is already used.
-  The light stone's energy item 101713 (`LightStoneEnergy`, 1) and Michiae's 101689
-  (`MichiaeMatsuriCrystalEnergy`, 50) are `useOnGain`, so player-core lists the op among the ops
-  run on gain. 045's `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` reach `add_var` and
+  two params, a bad name or an amount that does not parse (or is not finite) only logs, as the
+  item is already used.
+  The light stone's energy item 101713 (`LightStoneEnergy`, 1) is `useOnGain`, so player-core
+  lists the op among the ops run on gain, and the seam's trifle pickup grants it through the same
+  path. 045's `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` reach `add_var` and
   `set_var` through world-ability's `RegionalPlayVarHooks`, which the seam fills.
 
 Not built:
@@ -3234,11 +3235,13 @@ None.
   `ITEM_USE_ADD_REGIONAL_PLAY_VAR` as official 3.4's `internalUseItem` (claimed op, run on
   `ItemUsed`, amount times the count through `add_var`; under two params, an unknown var or an
   unparsed amount only logs); player-core runs the op on gain, so the light stone energy item
-  101713 and Michiae's 101689 are used, never stored. 045's two var actions reach `set_var` and
-  `add_var` through world-ability's `RegionalPlayVarHooks`. Tests: feature-exploration
+  101713 is used, never stored, also when picked up as a trifle. 045's two var actions reach
+  `set_var` and `add_var` through world-ability's `RegionalPlayVarHooks`. Tests: feature-exploration
   `a_gained_light_stone_energy_item_adds_its_amount_times_the_count`,
   `a_negative_item_amount_takes_off_the_var`,
-  `an_item_naming_a_newer_var_or_no_amount_changes_nothing`; player-core
-  `a_regional_play_var_material_is_used_on_gain_and_never_stored`; resources
+  `an_item_naming_a_newer_var_or_no_amount_changes_nothing`,
+  `a_non_finite_item_amount_names_no_change`; player-core
+  `a_regional_play_var_material_is_used_on_gain_and_never_stored`; game
+  `a_picked_regional_play_var_item_is_used_once_by_the_grant_and_never_stored`; resources
   `a_var_is_found_by_its_official_name_and_a_newer_name_is_none`, each seen failing first.
   In-game checks under FEA-204, not run.
