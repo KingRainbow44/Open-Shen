@@ -4879,7 +4879,9 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
 Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
 - [x] **WLD-252** World drops (chest and monster loot) land as owner-only trifles inside the
   official scatter ring; Mora, exp and `autoEnterBag` materials go straight to the bag; weapons and
-  artifacts drop one per piece and stacks split up to `max_split_count`.
+  artifacts drop one per piece and stacks split up to `max_split_count` (30 by default, 7.2
+  behaviour: official 3.4's `MAX_SPLIT_COUNT` is a function-local static its decompile never
+  shows; WLD-254).
   - unit-tested: world-gadget `items_101_102_and_105_and_auto_enter_bag_materials_land_in_the_bag`,
     `a_fake_absorbate_or_wood_bag_item_is_shown_in_the_bag`,
     `weapons_artifacts_and_plain_materials_land_on_the_ground`,
@@ -4907,7 +4909,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
-- [x] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
+- [x] **WLD-254** The `autoEnterBag` flag comes from official data; `MAX_SPLIT_COUNT` is the
+  7.2 behaviour default of WLD-252.
   - unit-tested: resources `a_material_row_reads_auto_enter_bag_under_its_3_4_name`,
     `a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread`,
     `auto_pick_marks_its_material_auto_enter_bag`; world-gadget
@@ -7273,8 +7276,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - unit-tested: world-ability `a_forward_predicate_reads_the_hit_entity_angle`, `by_attack_tags_matches_a_listed_hit_tag`, `by_attack_type_matches_the_hit_attack_type`, `by_hit_element_matches_the_hit_element_name`, `by_element_reaction_type_reads_the_reaction_of_the_hit_tag`
 - [x] **CMB-128** A `ModifyDamageMixin` holding only 7.2's `elementTypeModifier` (the six `TowerDefenceV4` tower element levels) is read, so those tower hits take part in the recompute.
   - unit-tested: resources `the_element_type_modifier_alone_leaves_a_damage_mixin_read`
-  - [ ] **In-game:** blocked on a 7.2 play that spawns the `TowerDefenceV4` shooter or trap towers: with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, upgrade a tower to an element level and let it hit a monster; the log has a "server damage" line for the hit, not an unread mixin, and the HP bar moves by the client's numbers.
-    - waiting: build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers)
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, upgrade a `TowerDefenceV4` shooter or trap tower to an element level and let it hit a monster; the log has a "server damage" line for the hit, not an unread mixin, and the HP bar moves by the client's numbers.
+    - blocked: prerequisite (tower defense V4 activity 5313, the towers' only play, is a limited one-off 6.4 event with no 7.2 schedule; `spawn gadget 73115001` or `73115003` places a shooter or trap tower, but its element level attaches only on the server global value `SGV_TowerDefenceV4_TowerSkill1`, which only that play sets and no console command does)
 - [x] **CMB-28** Under recompute, shields: `ElementShieldMixin` takes a hit inside its `shieldAngle` to no damage, `EliteShieldMixin` and `GlobalMainShieldMixin` absorb by official `tryCostEliteShield` until they break and write `costShieldRatioName`; a hit that keeps the client's number before the defender's mixins run leaves its shields alone. The heal by absorbed damage and the global sub shield are CMB-32's.
   - unit-tested: world-ability `an_element_shield_takes_a_hit_inside_its_angle_to_no_damage`, `an_element_shield_leaves_a_hit_outside_its_angle_to_the_formula`, `an_elite_or_global_main_shield_absorbs_until_it_breaks`, `an_absorbing_shield_writes_its_cost_ratio_to_the_server_overrides`, `a_shield_leaves_a_hit_outside_its_angle_alone`, `a_shielded_defender_keeps_the_client_damage`, `a_hit_left_unresolved_before_the_defender_runs_leaves_its_shield_alone`, `a_team_area_level_override_leaves_the_defender_shield_alone`, `the_shield_cost_follows_the_elite_shield_table`, `an_elite_shield_starts_full_and_recovers_in_ten_thousandths`, `a_global_main_shield_reads_the_caster_and_recovers_in_thousandths`, `an_infinite_shield_saturates_its_recover_values`, `removing_a_shield_clears_its_cost_ratio_and_its_state`
   - [x] **In-game:** with `[game.combat] recompute_damage = true`, hit an Abyss Mage while its elemental shield is up; its HP bar does not move until the shield breaks, then drops by the client's numbers.

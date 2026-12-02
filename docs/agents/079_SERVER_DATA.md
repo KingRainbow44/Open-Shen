@@ -978,6 +978,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   defaults to 30, from 7.2 behaviour: a split line longer than 30 lands as 30 single pieces and
   one holding the rest. Official 3.4's value stays unread (a function-local static the decompile
   never shows); the surround range stays open.
+- `[12-02-2026]` 048 (`docs/catalogue-blocker-rewording`): 30 is the value the server uses
+  (`[game.world.drop] max_split_count`'s default, WLD-252 and WLD-254), from 7.2 behaviour;
+  official 3.4's stays unread. A per-item trifle total over one appear notify is no cap reading:
+  each drop line splits on its own (`split_drops`, as official `dropAndSplitItems`), so two lines
+  of one item can land more trifles together; only one line split short of its count shows it.
 
 ### Item output limits
 
@@ -6140,7 +6145,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `excel/monster.rs`).
 - **Missing:** the 7.2 server's `FIGHT_PROP_ATTACK_MP_PERCENT` values of
   `EntityMultiPlayerExcelConfigData` row 1, the row most open world monsters name. Official 3.4
-  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The next pack seeds the 3.4 values.
+  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The live pack carries the 3.4 values.
 - **Why server-side:** official reads its own copy of the table (`EntityMutiPlayerFixData` in
   hk4e-sources), which the client never receives.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) of a row 1 monster (a hilichurl) while

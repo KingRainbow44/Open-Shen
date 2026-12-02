@@ -6150,7 +6150,7 @@ pub fn bartender::finish_level(world, player, level_id: u32) -> Result<(), Retco
   tasks rechecks the conds after finishing them, as official `updateAllConds`. Not built: the
   level runtime (no base command id starts a level) and the stat logs; the room's scene lock is
   part 7.
-  columns are official 3.4 server values the pack carries from the next pack on, read as
+  columns are official 3.4 server values the live pack carries, read as
   optional; 1023 and 1024 have none (079 "Bartender formula unlocks"). A parent quest naming
   tasks rechecks the conds after finishing them, as official `updateAllConds`. The level runtime
   is kept in memory as official keeps it: `start_level` takes an unlocked level with a
