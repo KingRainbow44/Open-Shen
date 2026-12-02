@@ -319,6 +319,7 @@ const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
 const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
 const TRAIN_CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
+const TRAIN_PATH_BINOUT: &str = "BinOutput/LevelDesign/SnezhnayaTrainCurves.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
@@ -1440,6 +1441,7 @@ impl GadgetTables {
                 overall: load.optional_table(TRAIN_OVERALL_EXCEL),
                 tracks: load.optional_table(TRAIN_TRACK_EXCEL),
                 curves: load.optional_table(TRAIN_CURVE_EXCEL),
+                paths: load.optional_table(TRAIN_PATH_BINOUT),
             },
         };
         load.finish(tables)
@@ -1466,6 +1468,7 @@ impl GadgetTables {
             self.snezhnaya_trains.overall.len(),
             self.snezhnaya_trains.tracks.len(),
             self.snezhnaya_trains.curves.len(),
+            self.snezhnaya_trains.paths.len(),
         ]
     }
 }

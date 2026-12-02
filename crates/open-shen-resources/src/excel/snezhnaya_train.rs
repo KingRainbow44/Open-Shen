@@ -1,6 +1,6 @@
 //! The 7.2 Snezhnaya train tables: the player train and the station trains' tracks.
 
-use open_shen_types::{GadgetId, SceneId};
+use open_shen_types::{GadgetId, SceneId, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
@@ -69,12 +69,30 @@ fn route_ids<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::
         .collect()
 }
 
-/// All three optional: a pack before 7.0 has no train.
+/// The 7.2 client's `ConfigCurve` a train state's `route_id` names: its `_groupID` and point `pos`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct SnezhnayaTrainPathRow {
+    pub id: u32,
+    pub scene_id: SceneId,
+    pub points: Vec<Vec3>,
+}
+
+impl Row for SnezhnayaTrainPathRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// All optional: a pack before 7.0 has no train, and only some packs carry its paths.
 #[derive(Debug, Default)]
 pub struct SnezhnayaTrainTables {
     pub overall: Table<SnezhnayaTrainOverallRow>,
     pub tracks: Table<SnezhnayaTrainTrackRow>,
     pub curves: Table<SnezhnayaTrackCurveRow>,
+    pub paths: Table<SnezhnayaTrainPathRow>,
 }
 
 impl SnezhnayaTrainTables {
@@ -100,6 +118,13 @@ impl SnezhnayaTrainTables {
             .iter()
             .map(|&id| self.curves.get(id).map(|curve| curve.route_ids.clone()))
             .collect()
+    }
+
+    /// The points of the curve `route_id` names in `scene`; None when the pack lacks it there.
+    pub fn path_in(&self, scene: SceneId, route_id: u32) -> Option<&[Vec3]> {
+        let path = self.paths.get(route_id)?;
+
+        (path.scene_id == scene).then_some(path.points.as_slice())
     }
 }
 
@@ -198,6 +223,25 @@ mod tests {
             tables.route_lines(track),
             Some(vec![vec![21], vec![11, 12]])
         );
+    }
+
+    #[test]
+    fn a_path_is_found_by_its_route_id_in_its_own_scene_only() {
+        let point = |x| Vec3::new(x, 0.0, 0.0);
+        let path = SnezhnayaTrainPathRow {
+            id: 371200008,
+            scene_id: SceneId(3),
+            points: vec![point(1.0), point(2.0)],
+        };
+        let tables = SnezhnayaTrainTables {
+            paths: Table::from_rows("paths", vec![path]).unwrap(),
+            ..SnezhnayaTrainTables::default()
+        };
+
+        let found = tables.path_in(SceneId(3), 371200008);
+        assert_eq!(found, Some([point(1.0), point(2.0)].as_slice()));
+        assert_eq!(tables.path_in(SceneId(5), 371200008), None);
+        assert_eq!(tables.path_in(SceneId(3), 371200038), None);
     }
 
     #[test]
