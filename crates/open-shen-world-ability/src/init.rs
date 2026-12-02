@@ -11,15 +11,16 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, trace, warn};
 
 use crate::exec::mixins::detach_ability;
-use crate::grant::{avatar_wanted, insert_avatar_inputs, reconcile};
+use crate::grant::{MonsterConfigId, avatar_wanted, insert_avatar_inputs, reconcile};
 use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, InitState};
 use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers, remove_modifier};
 use crate::sync::PoseParameters;
 
-/// Official `onClientAbilityInitFinishNotify` caps; a boss monster's 200 waits for 049.
+/// Official `onClientAbilityInitFinishNotify` caps; a boss is a monster row of `securityLevel` BOSS.
 const INIT_INVOKES: usize = 50;
+const BOSS_INIT_INVOKES: usize = 200;
 const TEAM_INIT_INVOKES: usize = 500;
 /// Official `onClientAbilitiesInitFinishCombineNotify` caps, per notify and per entity.
 const COMBINED_ENTITIES: usize = 50;
@@ -37,6 +38,8 @@ pub(crate) fn on_init_finish(
     };
     let cap = if world.get::<TeamEntity>(entity).is_some() {
         TEAM_INIT_INVOKES
+    } else if is_boss(world, entity) {
+        BOSS_INIT_INVOKES
     } else {
         INIT_INVOKES
     };
@@ -243,6 +246,17 @@ pub(crate) fn rebuild_abilities(world: &mut World, avatar: Entity) {
     reconcile(world, avatar, &wanted);
 }
 
+fn is_boss(world: &World, entity: Entity) -> bool {
+    let Some(MonsterConfigId(id)) = world.get::<MonsterConfigId>(entity) else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    data.monster()
+        .monsters
+        .get(*id)
+        .is_some_and(|row| row.security_level == "BOSS")
+}
+
 /// An invoke in the same notify may have killed and despawned the entity.
 fn finish_init(world: &mut World, entity: Entity) {
     let Ok(mut entity) = world.get_entity_mut(entity) else {
@@ -267,7 +281,7 @@ mod tests {
     use crate::instance::{DEFAULT_OVERRIDE, Origin, add_ability};
     use crate::modifier::apply_modifier;
     use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
-    use crate::testing::{self, GUARDED, GUEST, Harness, OWNER};
+    use crate::testing::{self, GUARDED, GUEST, Harness, MONSTER, OWNER};
     use crate::values::GlobalValues;
 
     const MISS: VisionContext = VisionContext {
@@ -351,6 +365,35 @@ mod tests {
         let team = harness.team_entity(OWNER, scene);
         let ctx = harness.ctx(OWNER);
         for (entity, cap) in [(avatar, INIT_INVOKES), (team, TEAM_INIT_INVOKES)] {
+            let id = harness.entity_id(entity);
+            let invokes = (0..=cap)
+                .map(|index| global(id, &format!("K{index}")))
+                .collect();
+            let msg = ClientAbilityInitFinishNotify {
+                entity_id: id,
+                invokes,
+                ..ClientAbilityInitFinishNotify::default()
+            };
+
+            on_init_finish(&mut harness.world, &ctx, msg);
+
+            assert_eq!(globals(&harness, entity), cap);
+        }
+    }
+
+    #[test]
+    fn a_boss_monster_s_init_finish_handles_200_invokes() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let boss = harness.monster(scene, OWNER);
+        harness
+            .world
+            .entity_mut(boss)
+            .insert(MonsterConfigId(MONSTER));
+        let plain = harness.monster(scene, OWNER);
+        let ctx = harness.ctx(OWNER);
+        for (entity, cap) in [(boss, BOSS_INIT_INVOKES), (plain, INIT_INVOKES)] {
             let id = harness.entity_id(entity);
             let invokes = (0..=cap)
                 .map(|index| global(id, &format!("K{index}")))
