@@ -175,7 +175,6 @@ pub(super) fn register_play(r: &mut Registrar) {
         let watchers = BattleWatchers {
             join: join_mp_play_watchers,
             exit: exit_mp_play_watchers,
-            finished: finished_mp_play_watchers,
         };
         world.insert_resource(watchers);
     });
@@ -392,7 +391,7 @@ fn gallery_settled(world: &mut World, event: &GallerySettled) {
     }
 }
 
-/// Official `ScenePlayBattleSettleEvent` to every world player, its result event on a win only.
+/// Official `onBattleStop`: the settle event to every player, then on a win its result event.
 #[cfg(feature = "world-play")]
 fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
     let battle_world_level = world
@@ -409,15 +408,17 @@ fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
             values: player.values.clone(),
         };
         feed_uid(world, player.uid, &settled);
-        if !event.is_win {
-            continue;
-        }
+    }
+    if !event.is_win {
+        return;
+    }
 
+    for player in &event.players {
         let result = WatcherEvent::ScenePlayBattleSettleResult {
             is_win: true,
             score: event.score,
             battle_world_level,
-            finished_watchers: player.finished_watchers.clone(),
+            finished_watchers: finished_mp_play_watchers(world, player.uid, event.play_id),
         };
         feed_uid(world, player.uid, &result);
     }
@@ -1320,6 +1321,126 @@ mod tests {
         assert_eq!(disused, None);
         assert_eq!(rejoined, (Some(0), Some(0)));
         assert_eq!((cur(&world, 3010101), cur(&world, 3010102)), (None, None));
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones() {
+        use open_shen_ecs::persist::WorldRole;
+        use open_shen_ecs::prelude::*;
+        use open_shen_resources::{
+            DungeonTables, MpPlayGroupRow, MpPlayWatcherRow, TriggerConfig, TypeName,
+        };
+        use open_shen_types::{EntityId, Guid, UnixMillis};
+        use open_shen_world_play::scene_play::{self, BattleEnd, BattleKind, ScenePlayRef};
+        use open_shen_world_scene::scene::SceneRoot;
+        use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+        use crate::runtime::testing::fixture_pack;
+
+        const UID: Uid = Uid(1);
+        const PLAY: u32 = 3;
+        const STATISTIC: u32 = 3010104;
+        const RECORD: u32 = 9;
+        let center = Vec3::new(10.0, 0.0, 10.0);
+        let trigger = |trigger, [p0, p1, p2]: [&str; 3]| TriggerConfig {
+            trigger: TypeName::Known(trigger),
+            params: [p0, p1, p2, "", ""].map(Box::from),
+        };
+        let statistic = MpPlayWatcherRow {
+            id: STATISTIC,
+            mp_play_id: PLAY,
+            trigger_config: trigger(
+                WatcherTriggerType::MpPlayGroupStatistic,
+                ["kills", "3", "4"],
+            ),
+            progress: 1,
+            ..MpPlayWatcherRow::default()
+        };
+        let entry = MpPlayGroupRow {
+            entry_id: PLAY,
+            play_id: PLAY,
+            center_pos_list: vec![center.x, center.y, center.z],
+            center_radius: 50,
+            prepare_secs: 20,
+            ..MpPlayGroupRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_dungeon(DungeonTables {
+            mp_play_groups: Table::from_rows("groups", vec![entry]).unwrap(),
+            mp_play_watchers: Table::from_rows("watchers", vec![statistic]).unwrap(),
+            ..DungeonTables::default()
+        });
+
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_watcher::PLUGIN);
+        registrar.add(open_shen_world_play::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(pack),
+            now: UnixMillis(1_794_970_800_000),
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, mut react) = (parts.world, parts.react);
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+
+        let root = SceneRoot {
+            id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner: UID,
+        };
+        let scene = world.spawn(root).id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: root.id,
+            kind: root.kind,
+        };
+        world.entity_mut(player).insert(presence);
+        let avatar = spawn_object(&mut world, player, Guid::new(UID, 1)).unwrap();
+        let field = OnField {
+            slot: 0,
+            weapon_id: EntityId::from_raw(0),
+        };
+        let stand = Transform {
+            pos: center,
+            ..Transform::default()
+        };
+        world
+            .entity_mut(avatar)
+            .insert((field, CurrentAvatar, stand));
+        let reach = ["3", &STATISTIC.to_string(), ""];
+        let record = WatcherConfig::new(&trigger(WatcherTriggerType::ReachMpPlayRecord, reach), 1);
+        add(
+            &mut world,
+            player,
+            WatcherId::new(WatcherKind::MpPlay, RECORD),
+            &record,
+        );
+
+        let play = ScenePlayRef {
+            play_id: PLAY,
+            play_type: 3,
+            entry_id: PLAY,
+        };
+        scene_play::enable(&mut world, scene, play, BattleKind::Direct).unwrap();
+        scene_play::set_uid_value(&mut world, scene, PLAY, UID, "kills", 3).unwrap();
+        scene_play::stop(&mut world, scene, PLAY, BattleEnd::Win).unwrap();
+        settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        let held = |id| progress(&world, player, WatcherId::new(WatcherKind::MpPlay, id));
+        assert_eq!(held(RECORD).map(|held| held.cur), Some(1));
+        assert_eq!(held(STATISTIC), None);
     }
 
     fn world_with_hilichurl() -> (World, Entity) {

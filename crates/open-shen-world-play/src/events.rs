@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::HideAndSeekCamp;
@@ -151,6 +151,4 @@ impl Event for ScenePlayBattleToggled {}
 pub struct SettledPlayer {
     pub uid: Uid,
     pub values: BTreeMap<String, i64>,
-    /// The play's mp play watchers it held finished, read before the clear deletes them.
-    pub finished_watchers: BTreeSet<u32>,
 }

@@ -219,12 +219,11 @@ impl ScenePlayBattle {
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
 
-/// The game seam's mp play watchers at official `onPlayerJoin`, `onPlayerExit` and the settle.
+/// The game seam's mp play watchers at official `onPlayerJoin` and `onPlayerExit`.
 #[derive(Resource, Clone, Copy)]
 pub struct BattleWatchers {
     pub join: fn(&mut World, Uid, u32),
     pub exit: fn(&mut World, Uid, u32),
-    pub finished: fn(&World, Uid, u32) -> BTreeSet<u32>,
 }
 
 impl Default for BattleWatchers {
@@ -232,7 +231,6 @@ impl Default for BattleWatchers {
         Self {
             join: |_, _, _| {},
             exit: |_, _, _| {},
-            finished: |_, _, _| BTreeSet::new(),
         }
     }
 }
@@ -554,13 +552,11 @@ pub fn stop(
         _ => 0,
     };
     let score = score(world, held.play.play_type, is_win, cost_time);
-    let finished = world.resource::<BattleWatchers>().finished;
     let players = world_players(world)
         .into_iter()
         .map(|uid| SettledPlayer {
             uid,
             values: held.uid_values.get(&uid).cloned().unwrap_or_default(),
-            finished_watchers: finished(world, uid, play_id),
         })
         .collect();
     let settled = ScenePlayBattleSettled {
@@ -597,7 +593,7 @@ pub fn stop(
         result,
     );
 
-    clear(world, scene, play_id);
+    emit(world, ClearQueued { scene, play_id });
     Ok(())
 }
 
@@ -616,7 +612,7 @@ fn score(world: &World, play_type: u32, is_win: bool, cost_time: u32) -> u32 {
     budget.saturating_sub(cost_time)
 }
 
-/// Queued behind the result handlers a Lua call queued, which official runs before the clear.
+/// Queued behind the settle and any result handler a Lua call queued, as official runs both first.
 #[derive(Debug)]
 pub(crate) struct ClearQueued {
     scene: Entity,
@@ -1391,7 +1387,7 @@ mod tests {
         );
     }
 
-    /// Each hook call as a sequence line; the owner holds watcher 7 finished.
+    /// Each hook call as a sequence line.
     fn record_watchers(harness: &mut Harness) {
         fn line(world: &mut World, line: String) {
             world.resource_mut::<Sequence>().0.push(line);
@@ -1399,7 +1395,6 @@ mod tests {
         let watchers = BattleWatchers {
             join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
             exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
-            finished: |_, uid, _| BTreeSet::from_iter((uid == OWNER).then_some(7)),
         };
         harness.world.insert_resource(watchers);
     }
@@ -1495,19 +1490,20 @@ mod tests {
     }
 
     #[test]
-    fn a_win_reads_the_finished_watchers_then_the_clear_exits_every_joined_player() {
+    fn a_stop_outside_lua_queues_the_clear_behind_the_settle() {
         let mut harness = Harness::new();
         record_watchers(&mut harness);
         started(&mut harness);
         let scene = harness.scene();
 
-        add_progress(&mut harness.world, scene, SCENE_PLAY, 200).unwrap();
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Win).unwrap();
+        assert_eq!(state(&harness), BattleState::Stop);
+        assert_eq!(joined(&harness), [OWNER]);
         harness.settle();
 
-        let settled = harness.events::<ScenePlayBattleSettled>();
-        assert_eq!(settled[0].players[0].finished_watchers, BTreeSet::from([7]));
+        assert_eq!(harness.events::<ScenePlayBattleSettled>().len(), 1);
         assert_eq!(watcher_lines(&mut harness), ["exit 1 2"]);
-        assert!(joined(&harness).is_empty());
+        assert_eq!(state(&harness), BattleState::None);
         assert_eq!(play_groups(&harness, OWNER), (Vec::new(), Vec::new()));
     }
 }
