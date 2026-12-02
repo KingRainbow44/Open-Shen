@@ -18,7 +18,7 @@ use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers, remove_modifier};
 use crate::sync::PoseParameters;
 
-/// Official `onClientAbilityInitFinishNotify` caps; a boss is a monster row of `securityLevel` BOSS.
+/// Official `onClientAbilityInitFinishNotify` caps; a boss is a `securityLevel` BOSS row.
 const INIT_INVOKES: usize = 50;
 const BOSS_INIT_INVOKES: usize = 200;
 const TEAM_INIT_INVOKES: usize = 500;
