@@ -9,7 +9,6 @@ use open_shen_player_core::item::{
 };
 use open_shen_player_core::scene_progress::{self, HitTrees, QuickHitLimits};
 use open_shen_proto::game::{ActionReasonType, WidgetQuickHitTreeReq, WidgetQuickHitTreeRsp};
-use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{DropId, ItemCount, ItemLimitType, Retcode, Uid, Vec3};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
