@@ -58,6 +58,7 @@ fn refresh_day(world: &mut World, player: Entity, activity: ActivityId) {
 /// Official `onRefresh`: the day moves, then the conds and the info.
 fn refresh_day_and_send(world: &mut World, player: Entity, activity: ActivityId) {
     advance_day(world, player, activity);
+    update_record_conds(world, player, activity, Notify::Send);
     send_info(world, player, activity);
 }
 
@@ -852,6 +853,24 @@ mod tests {
         assert!(!met(&harness, CAN_GET_REWARD));
         assert!(detail.is_today_has_delivered);
         assert_eq!((detail.deliver_count, detail.day_reward_id), (1, reward));
+    }
+
+    #[test]
+    fn the_daily_refresh_sends_the_new_days_info_with_its_conds_updated() {
+        let mut harness = opened(drop_special());
+        give_herbs(&mut harness, 2);
+        deliver(&mut harness);
+        harness.sent();
+
+        on_day(&mut harness, 2);
+
+        let infos = harness.sent_of::<ActivityInfoNotify>();
+        let salesman = infos
+            .into_iter()
+            .filter_map(|notify| notify.activity_info)
+            .rfind(|info| info.activity_id == SALESMAN)
+            .expect("the new day's info");
+        assert!(salesman.meet_cond_list.contains(&CAN_DELIVER));
     }
 
     #[test]
