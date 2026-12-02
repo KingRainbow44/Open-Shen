@@ -87,7 +87,7 @@ pub fn record(active: &mut BTreeSet<ItemId>, material: ItemId, is_active: bool) 
     }
 }
 
-/// Official `setOccupied` and `onLogin`: each slotted activity widget is checked now and each second.
+/// Official `setOccupied` and `onLogin`: slotted activity widgets are checked now and each second.
 pub(crate) fn arm(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let checked = checked_widgets(world, player, &data);
