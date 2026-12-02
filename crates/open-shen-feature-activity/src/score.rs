@@ -55,6 +55,36 @@ pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: Activ
     send_info(world, player, activity);
 }
 
+/// Our GM `activity score`: `add_score` on an opening record, answering what it added.
+pub fn add_score_by_gm(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    amount: u32,
+) -> Result<u32, Retcode> {
+    open_record(world, player, activity)?;
+
+    Ok(add_score(world, player, activity, amount))
+}
+
+/// Official GM `SETSCORELIMIT` (`setScoreLimitByGm`): the raw limit on an opening record.
+pub fn set_score_limit_by_gm(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    limit: u32,
+) -> Result<(), Retcode> {
+    open_record(world, player, activity)?;
+    if let Some(mut activities) = world.get_mut::<Activities>(player)
+        && let Some(record) = activities.records.get_mut(&activity)
+    {
+        record.score_limit = limit;
+    }
+
+    send_info(world, player, activity);
+    Ok(())
+}
+
 /// Rows of the activity reached by its score and not taken yet, in id order.
 pub(crate) fn claimable<'a>(
     rows: impl Iterator<Item = &'a ScoreRewardRow>,
@@ -422,5 +452,50 @@ mod tests {
         );
 
         assert_eq!(taken, Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn the_gm_score_adds_through_the_limit_and_answers_what_it_added() {
+        let mut harness = limited(SCORE_LIMIT_300);
+
+        let player = harness.player;
+        let first = add_score_by_gm(&mut harness.world, player, ActivityId(BANNER), 250);
+        let second = add_score_by_gm(&mut harness.world, player, ActivityId(BANNER), 100);
+
+        assert_eq!((first, second), (Ok(250), Ok(50)));
+        assert_eq!(score_and_limit(&harness), (300, 300));
+    }
+
+    #[test]
+    fn the_gm_score_and_limit_refuse_a_closed_activity() {
+        let mut harness = Harness::new();
+
+        let player = harness.player;
+        let score = add_score_by_gm(&mut harness.world, player, ActivityId(BANNER), 100);
+        let limit = set_score_limit_by_gm(&mut harness.world, player, ActivityId(BANNER), 500);
+
+        assert_eq!(score, Err(Retcode::ACTIVITY_CLOSE));
+        assert_eq!(limit, Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn the_gm_score_limit_sets_the_raw_limit_and_sends_the_info() {
+        let mut harness = Harness::open(BANNER);
+        harness.sent();
+
+        let player = harness.player;
+        let set = set_score_limit_by_gm(&mut harness.world, player, ActivityId(BANNER), 1_234);
+        let notifies = harness.sent_of::<ActivityInfoNotify>();
+        let added = add_score_by_gm(&mut harness.world, player, ActivityId(BANNER), 2_000);
+
+        assert_eq!(set, Ok(()));
+        let limits: Vec<u32> = notifies
+            .into_iter()
+            .filter_map(|notify| notify.activity_info)
+            .map(|info| info.score_limit)
+            .collect();
+        assert_eq!(limits, [1_234]);
+        assert_eq!(added, Ok(1_234));
+        assert_eq!(score_and_limit(&harness), (1_234, 1_234));
     }
 }
