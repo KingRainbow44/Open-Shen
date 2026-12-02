@@ -2082,6 +2082,25 @@ fn the_real_pack_lists_the_snezhnaya_area_ability_groups() {
 }
 
 #[test]
+fn the_real_pack_names_the_player_train_and_every_station_trains_route_lines() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Gadget]).unwrap();
+
+    let trains = &resources.gadget().snezhnaya_trains;
+    assert_eq!(trains.player_train(), Some(GadgetId(73094085)));
+    assert!(!trains.tracks.is_empty());
+    for track in trains.tracks.iter() {
+        let lines = trains.route_lines(track).unwrap();
+        assert!(lines.iter().all(|line| !line.is_empty()), "track {}", track.id);
+    }
+    let station = trains.track_of(SceneId(3), GadgetId(73094006));
+    assert_eq!(station.map(|track| track.speed), Some(16.0));
+}
+
+#[test]
 fn the_real_pack_dungeon_level_entity_configs_load_by_id() {
     let Some(config) = real_pack() else {
         return;

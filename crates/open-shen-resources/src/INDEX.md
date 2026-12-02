@@ -16,7 +16,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   `WatcherTables` (with the world watcher rows), `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), the optional `WorldExcelConfigData` (`worlds`), `open_areas`, `first_level_area` (official `findFirstLevelWorldAreaConfig`), `terrain_type` (official `getTerrainType`), `main_scene_of` (official `findWorldExcelConfig`'s main scene), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
-  `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional mp play ability group and watcher rows with `mp_play_ability_groups_of` and `mp_play_watchers_of`, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`, and
+  `snezhnaya_trains`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional mp play ability group and watcher rows with `mp_play_ability_groups_of` and `mp_play_watchers_of`, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::type_describe` (official `getMonsterTypeId` and its describe row),
@@ -616,6 +617,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types, `battle_pass_products`, `play_product`), and the activity shop rows:
   `ActivityShopOverallRow` (a schedule's shop type code and sheets) and `ActivityShopSheetRow`
   with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
+- `excel/snezhnaya_train.rs`: 045's `SnezhnayaTrainTables` (`GadgetTables::snezhnaya_trains`,
+  each optional): the overall row's player train gadget (`player_train`), the station train
+  tracks (`track_of` by scene and gadget) and the track curves' route ids (`route_lines`).
 - `excel/spice.rs`: 062's `SpiceTables` (`ActivitySpiceExcelConfigData` with `spice_of`, the
   stage rows' materials, fetter limit and open day).
 - `excel/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without padding,

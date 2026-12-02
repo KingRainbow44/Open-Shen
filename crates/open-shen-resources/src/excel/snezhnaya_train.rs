@@ -1,0 +1,210 @@
+//! The 7.2 Snezhnaya train tables: the player train and the station trains' tracks.
+
+use open_shen_types::{GadgetId, SceneId};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+
+use crate::table::{Row, Table};
+
+/// `SnezhnayaTrainOverallExcelConfigData`, one row; only the player train column is read.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SnezhnayaTrainOverallRow {
+    #[serde(rename = "BGMHJLBLCMI")]
+    pub player_train_gadget_id: GadgetId,
+}
+
+impl Row for SnezhnayaTrainOverallRow {
+    type Key = GadgetId;
+
+    fn key(&self) -> GadgetId {
+        self.player_train_gadget_id
+    }
+}
+
+/// `SnezhnayaTrainTrackExcelConfigData`: a station train's gadget and the curves it runs.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SnezhnayaTrainTrackRow {
+    pub id: u32,
+    pub gadget_id: GadgetId,
+    pub scene_id: SceneId,
+    pub speed: f32,
+    /// `SnezhnayaTrackToCurveConfigData` ids, in run order.
+    #[serde(rename = "BPGBCFOKNJA")]
+    pub curve_ids: Vec<u32>,
+}
+
+impl Row for SnezhnayaTrainTrackRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `SnezhnayaTrackToCurveConfigData`: one curve's route ids, `"371200008,371200038"` in 7.2.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SnezhnayaTrackCurveRow {
+    pub id: u32,
+    #[serde(rename = "FOBELMAOAFE", deserialize_with = "route_ids")]
+    pub route_ids: Vec<u32>,
+}
+
+impl Row for SnezhnayaTrackCurveRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+fn route_ids<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let joined = String::deserialize(deserializer)?;
+    joined
+        .split(',')
+        .filter(|id| !id.trim().is_empty())
+        .map(|id| id.trim().parse().map_err(D::Error::custom))
+        .collect()
+}
+
+/// All three optional: a pack before 7.0 has no train.
+#[derive(Debug, Default)]
+pub struct SnezhnayaTrainTables {
+    pub overall: Table<SnezhnayaTrainOverallRow>,
+    pub tracks: Table<SnezhnayaTrainTrackRow>,
+    pub curves: Table<SnezhnayaTrackCurveRow>,
+}
+
+impl SnezhnayaTrainTables {
+    /// The gadget a player's call brings; None without the overall table.
+    pub fn player_train(&self) -> Option<GadgetId> {
+        self.overall
+            .iter()
+            .next()
+            .map(|row| row.player_train_gadget_id)
+    }
+
+    /// The track whose station train is `gadget_id` in `scene`.
+    pub fn track_of(&self, scene: SceneId, gadget_id: GadgetId) -> Option<&SnezhnayaTrainTrackRow> {
+        self.tracks
+            .iter()
+            .find(|track| track.scene_id == scene && track.gadget_id == gadget_id)
+    }
+
+    /// One route line per curve of the track, in its order; None when a curve is missing.
+    pub fn route_lines(&self, track: &SnezhnayaTrainTrackRow) -> Option<Vec<Vec<u32>>> {
+        track
+            .curve_ids
+            .iter()
+            .map(|&id| self.curves.get(id).map(|curve| curve.route_ids.clone()))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
+    const CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
+
+    fn track(id: u32, gadget_id: u32, curve_ids: Vec<u32>) -> SnezhnayaTrainTrackRow {
+        SnezhnayaTrainTrackRow {
+            id,
+            gadget_id: GadgetId(gadget_id),
+            scene_id: SceneId(3),
+            speed: 16.0,
+            curve_ids,
+        }
+    }
+
+    fn curve(id: u32, route_ids: Vec<u32>) -> SnezhnayaTrackCurveRow {
+        SnezhnayaTrackCurveRow { id, route_ids }
+    }
+
+    fn tables() -> SnezhnayaTrainTables {
+        let tracks = vec![
+            track(1, 73094006, vec![2, 1]),
+            track(2, 73144074, vec![1, 9]),
+        ];
+        let curves = vec![curve(1, vec![11, 12]), curve(2, vec![21])];
+        SnezhnayaTrainTables {
+            tracks: Table::from_rows(TRACK_EXCEL, tracks).unwrap(),
+            curves: Table::from_rows(CURVE_EXCEL, curves).unwrap(),
+            ..SnezhnayaTrainTables::default()
+        }
+    }
+
+    #[test]
+    fn the_rows_read_their_7_2_shapes() {
+        let overall = r#"{"BGMHJLBLCMI": 73094085, "LDONOBINDEA": 73144055, "interval": 2}"#;
+        let track = r#"{"BPGBCFOKNJA": [6, 7, 4], "MAHAAOCELOE": true, "gadgetId": 73144074,
+            "id": 2, "sceneId": 3, "speed": 16.0}"#;
+        let curve = r#"{"BDHCHLGODGH": 371200069, "FOBELMAOAFE": "371200008,371200038",
+            "HLIFGDIHGPG": 371200068, "id": 1}"#;
+
+        let overall: SnezhnayaTrainOverallRow = serde_json::from_str(overall).unwrap();
+        let track: SnezhnayaTrainTrackRow = serde_json::from_str(track).unwrap();
+        let curve: SnezhnayaTrackCurveRow = serde_json::from_str(curve).unwrap();
+
+        assert_eq!(overall.player_train_gadget_id, GadgetId(73094085));
+        assert_eq!(
+            (track.id, track.gadget_id, track.scene_id, track.speed),
+            (2, GadgetId(73144074), SceneId(3), 16.0)
+        );
+        assert_eq!(track.curve_ids, [6, 7, 4]);
+        assert_eq!((curve.id, curve.route_ids), (1, vec![371200008, 371200038]));
+    }
+
+    #[test]
+    fn a_curve_with_a_bad_route_id_fails_to_read() {
+        let curve = r#"{"FOBELMAOAFE": "371200008,x", "id": 1}"#;
+
+        assert!(serde_json::from_str::<SnezhnayaTrackCurveRow>(curve).is_err());
+    }
+
+    #[test]
+    fn the_player_train_is_the_overall_rows_gadget() {
+        let overall = vec![SnezhnayaTrainOverallRow {
+            player_train_gadget_id: GadgetId(73094085),
+        }];
+        let tables = SnezhnayaTrainTables {
+            overall: Table::from_rows("overall", overall).unwrap(),
+            ..SnezhnayaTrainTables::default()
+        };
+
+        assert_eq!(tables.player_train(), Some(GadgetId(73094085)));
+        assert_eq!(SnezhnayaTrainTables::default().player_train(), None);
+    }
+
+    #[test]
+    fn a_track_is_found_by_its_gadget_in_its_own_scene_only() {
+        let tables = tables();
+
+        let found = tables.track_of(SceneId(3), GadgetId(73144074));
+        assert_eq!(found.map(|track| track.id), Some(2));
+        assert!(tables.track_of(SceneId(5), GadgetId(73144074)).is_none());
+        assert!(tables.track_of(SceneId(3), GadgetId(73094085)).is_none());
+    }
+
+    #[test]
+    fn a_tracks_route_lines_follow_its_curve_order() {
+        let tables = tables();
+        let track = tables.tracks.get(1).unwrap();
+
+        assert_eq!(
+            tables.route_lines(track),
+            Some(vec![vec![21], vec![11, 12]])
+        );
+    }
+
+    #[test]
+    fn a_track_naming_a_missing_curve_has_no_route_lines() {
+        let tables = tables();
+        let track = tables.tracks.get(2).unwrap();
+
+        assert_eq!(tables.route_lines(track), None);
+    }
+}
