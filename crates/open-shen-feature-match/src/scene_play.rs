@@ -163,7 +163,7 @@ fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_
         debug!("scene play {play_id}: {uid}'s match refused ({retcode:?})");
         return;
     }
-    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id));
+    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id), Vec::new());
 }
 
 /// Official `onScenePlayGuestReplyInviteReq` and `onGuestReplyInvite`.

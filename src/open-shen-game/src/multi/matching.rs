@@ -68,6 +68,7 @@ fn start_match(world: &mut World, intent: StartMatch) {
         uid,
         target,
         mut players,
+        params,
     } = intent;
     let gcg = match target {
         MatchTarget::Gcg { match_id } => match card_game_deck(world, uid, match_id) {
@@ -81,7 +82,8 @@ fn start_match(world: &mut World, intent: StartMatch) {
     };
 
     fill_blacklists(world, &mut players);
-    let request = add_request(target, wants_host(world, target), &players, gcg);
+    fill_hider_counts(world, &mut players);
+    let request = add_request(target, wants_host(world, target), &players, &params, gcg);
     call(world, uid, &multi::MATCH_UNIT_ADD, request, added);
 }
 
@@ -113,6 +115,22 @@ fn fill_blacklists(world: &World, players: &mut [MatchPlayer]) {
     }
 }
 
+/// 062's hide and seek count of every player held here, as official `fillMatchPlayer`.
+#[cfg(feature = "feature-activity")]
+fn fill_hider_counts(world: &World, players: &mut [MatchPlayer]) {
+    use open_shen_feature_activity::hide_and_seek::hider_count;
+
+    let index = world.resource::<PlayerIndex>();
+    for player in players {
+        if let Some(entity) = index.get(player.uid) {
+            player.hide_and_seek_hider_count = hider_count(world, entity);
+        }
+    }
+}
+
+#[cfg(not(feature = "feature-activity"))]
+fn fill_hider_counts(_: &World, _: &mut [MatchPlayer]) {}
+
 fn cancel_match(world: &mut World, CancelMatch { uid, reason }: CancelMatch) {
     let request = RemoveMatchUnitReq {
         uid: uid.0,
@@ -139,6 +157,7 @@ fn sync_unit(world: &mut World, SyncMatchUnit { uid, players }: SyncMatchUnit) {
 /// Official `updateMatchPlayer` refills each player, since multi replaces the ones it holds.
 fn sync_request(world: &World, uid: Uid, mut players: Vec<MatchPlayer>) -> SyncMatchUnitReq {
     fill_blacklists(world, &mut players);
+    fill_hider_counts(world, &mut players);
 
     SyncMatchUnitReq {
         uid: uid.0,
@@ -204,6 +223,7 @@ fn add_request(
     target: MatchTarget,
     wants_host: bool,
     players: &[MatchPlayer],
+    params: &[u32],
     gcg: Option<GcgMatchDeck>,
 ) -> AddMatchUnitReq {
     let (kind, target_id) = match target {
@@ -218,6 +238,7 @@ fn add_request(
         players: players.iter().map(player_info).collect(),
         wants_host,
         gcg,
+        params: params.to_vec(),
         ..AddMatchUnitReq::default()
     }
 }
@@ -233,6 +254,7 @@ fn player_info(player: &MatchPlayer) -> MatchPlayerInfo {
         signature: player.signature.clone(),
         head_avatar_id: player.head_avatar_id,
         head_costume_id: player.head_costume_id,
+        hide_and_seek_hider_count: player.hide_and_seek_hider_count,
         ..MatchPlayerInfo::default()
     }
 }
@@ -248,6 +270,7 @@ fn match_player(info: MatchPlayerInfo) -> MatchPlayer {
         head_avatar_id: info.head_avatar_id,
         head_costume_id: info.head_costume_id,
         blacklist: info.blacklist.into_iter().map(Uid).collect(),
+        hide_and_seek_hider_count: info.hide_and_seek_hider_count,
     }
 }
 
@@ -399,6 +422,7 @@ fn match_event(notify: MatchResultNotify) -> Option<(Uid, MatchEvent)> {
         Event::TeamConfirm(confirm) => MatchEvent::TeamConfirm {
             deadline: UnixMillis(confirm.deadline_ms),
             members: confirm.members.into_iter().map(match_player).collect(),
+            param: confirm.param,
         },
         Event::Agreed(agreed) => MatchEvent::Agreed {
             agreed: agreed.agreed.into_iter().map(Uid).collect(),
@@ -465,6 +489,7 @@ mod tests {
             head_avatar_id: 10000007,
             head_costume_id: 0,
             blacklist: vec![Uid(30001)],
+            hide_and_seek_hider_count: 2,
         }
     }
 
@@ -479,6 +504,7 @@ mod tests {
             signature: "hi".to_owned(),
             head_avatar_id: 10000007,
             head_costume_id: 0,
+            hide_and_seek_hider_count: 2,
             ..MatchPlayerInfo::default()
         }
     }
@@ -494,7 +520,7 @@ mod tests {
     #[test]
     fn a_start_becomes_a_unit_of_its_target_with_the_host_first() {
         let target = MatchTarget::Dungeon(DungeonId(5008));
-        let request = add_request(target, true, &[player(HOST), player(GUEST)], None);
+        let request = add_request(target, true, &[player(HOST), player(GUEST)], &[], None);
 
         assert_eq!(request.kind, MatchKindBin::DUNGEON);
         assert_eq!(request.target_id, 5008);
@@ -608,10 +634,30 @@ mod tests {
             },
         ];
         for case in cases {
-            let request = add_request(case.target, false, &[player(HOST)], None);
+            let request = add_request(case.target, false, &[player(HOST)], &[], None);
             assert_eq!(request.kind, case.kind, "{:?}", case.target);
             assert_eq!(request.target_id, case.target_id, "{:?}", case.target);
         }
+    }
+
+    #[test]
+    fn a_unit_carries_its_params_and_each_players_hider_count() {
+        let general = MatchTarget::General {
+            match_id: 1001,
+            param: 0,
+        };
+
+        let request = add_request(
+            general,
+            false,
+            &[player(HOST)],
+            &[1_001_039, 1_001_040],
+            None,
+        );
+
+        assert_eq!(request.params, [1_001_039, 1_001_040]);
+        assert_eq!(request.players[0].hide_and_seek_hider_count, 2);
+        assert_eq!(match_player(request.players[0].clone()), player(HOST));
     }
 
     #[test]
@@ -719,11 +765,13 @@ mod tests {
             match_id: 2,
             deadline_ms: 1_700_000_060_000,
             members: vec![info(HOST), info(GUEST)],
+            param: 1_001_039,
             ..MatchTeamConfirm::default()
         };
         let expected = MatchEvent::TeamConfirm {
             deadline: UnixMillis(1_700_000_060_000),
             members: vec![player(HOST), player(GUEST)],
+            param: 1_001_039,
         };
         assert_eq!(converted(Event::TeamConfirm(confirm)), Some(expected));
     }

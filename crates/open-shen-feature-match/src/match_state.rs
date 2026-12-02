@@ -12,7 +12,7 @@ use open_shen_proto::game::{
 use open_shen_types::{DungeonId, Uid, UnixMillis};
 use tracing::debug;
 
-use crate::request::CancelMatch;
+use crate::request::{CancelMatch, MatchPlayer};
 use crate::{invite, join};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -146,6 +146,8 @@ pub struct Confirming {
     pub agreed: BTreeSet<Uid>,
     /// Kept for the info notify of a rematch.
     pub estimate: Duration,
+    /// A team's profiles from its confirm, host first; empty for a guest offer.
+    pub members: Vec<MatchPlayer>,
 }
 
 impl MatchState {

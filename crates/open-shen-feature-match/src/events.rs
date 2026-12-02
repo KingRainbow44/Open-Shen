@@ -27,9 +27,11 @@ pub enum MatchEvent {
         host: Uid,
         guest: Uid,
     },
+    /// `param`: multi's draw from the params the team's units share.
     TeamConfirm {
         deadline: UnixMillis,
         members: Vec<MatchPlayer>,
+        param: u32,
     },
     /// Every member agreed so far; 0 is a card game's AI seat.
     Agreed {
@@ -106,9 +108,14 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             MatchState::Queued {
                 target, estimate, ..
             },
-            MatchEvent::TeamConfirm { deadline, members },
+            MatchEvent::TeamConfirm {
+                deadline,
+                members,
+                param,
+            },
         ) if is_team(target) => {
-            team_confirm(world, player, target, estimate, deadline, &members);
+            let target = drawn(target, param);
+            team_confirm(world, player, target, estimate, deadline, members);
         }
         (MatchState::Confirming(confirming), MatchEvent::Agreed { agreed })
             if is_team(confirming.target) =>
@@ -128,7 +135,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         (MatchState::Confirming(confirming), MatchEvent::TeamFormed { members })
             if is_team(confirming.target) =>
         {
-            formed(world, player, uid, confirming.target, members);
+            formed(world, player, uid, confirming, members);
         }
         (MatchState::Confirming(confirming), MatchEvent::Requeued) => {
             requeue(world, player, confirming.target, confirming.estimate);
@@ -178,6 +185,7 @@ fn offer(
         reply: None,
         agreed: Default::default(),
         estimate,
+        members: Vec::new(),
     };
     world
         .entity_mut(player)
@@ -210,6 +218,14 @@ fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarg
     request(world, join);
 }
 
+/// Official `GeneralMatchTeam::onMatchSucc`: the team's draw replaces a general start's param.
+fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
+    match target {
+        MatchTarget::General { match_id, .. } => MatchTarget::General { match_id, param },
+        other => other,
+    }
+}
+
 /// Official `GCGMatchTeam::notifyMatchSuccToAll` and its general twin.
 fn team_confirm(
     world: &mut World,
@@ -217,20 +233,8 @@ fn team_confirm(
     target: MatchTarget,
     estimate: Duration,
     deadline: UnixMillis,
-    members: &[MatchPlayer],
+    members: Vec<MatchPlayer>,
 ) {
-    let confirming = Confirming {
-        target,
-        host: None,
-        deadline,
-        reply: None,
-        agreed: Default::default(),
-        estimate,
-    };
-    world
-        .entity_mut(player)
-        .insert(MatchState::Confirming(confirming));
-
     let player_list = members
         .iter()
         .map(|member| MatchPlayerInfo {
@@ -259,6 +263,19 @@ fn team_confirm(
     }
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     send(world, Recipient::Player(uid), succ);
+
+    let confirming = Confirming {
+        target,
+        host: None,
+        deadline,
+        reply: None,
+        agreed: Default::default(),
+        estimate,
+        members,
+    };
+    world
+        .entity_mut(player)
+        .insert(MatchState::Confirming(confirming));
 }
 
 /// One confirm notify per agree this player has not seen yet.
@@ -392,7 +409,8 @@ fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
 }
 
 /// A team that all agreed: a card game team stops; a general team's first member starts play.
-fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, members: Vec<Uid>) {
+fn formed(world: &mut World, player: Entity, uid: Uid, confirming: Confirming, members: Vec<Uid>) {
+    let target = confirming.target;
     // Official card game teams get no agreed result, which the 7.2 client answers with a join.
     if let MatchTarget::Gcg { .. } = target {
         match_state::stop(world, player, MatchReason::PLAYER_CONFIRM);
@@ -417,6 +435,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, memb
         host: uid,
         target,
         members,
+        players: confirming.members,
     };
     request(world, play);
 }
@@ -457,6 +476,7 @@ mod tests {
         MatchEvent::TeamConfirm {
             deadline: DEADLINE,
             members: members(),
+            param: 0,
         }
     }
 
@@ -910,6 +930,7 @@ mod tests {
             host: HOST,
             target: general(),
             members: vec![HOST, OTHER],
+            players: members(),
         };
         assert_eq!(captured.plays, [expected]);
         let approval = PreApproveGuests {
@@ -921,6 +942,37 @@ mod tests {
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert_eq!(result[0].match_type, MatchType::GENERAL);
         assert_eq!(result[0].target_uid, HOST.0);
+    }
+
+    #[test]
+    fn a_team_confirm_takes_multis_param_into_the_prompt_and_the_formed_play() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued_for(general()));
+        let confirm = MatchEvent::TeamConfirm {
+            deadline: DEADLINE,
+            members: members(),
+            param: 1_001_039,
+        };
+
+        on_match_event(&mut harness.world, HOST, confirm);
+        let formed = MatchEvent::TeamFormed {
+            members: vec![HOST, OTHER],
+        };
+        on_match_event(&mut harness.world, HOST, formed);
+        harness.settle();
+
+        let succ = harness.sent_of::<PlayerMatchSuccNotify>();
+        let info = succ[0].general_match_info.clone().unwrap();
+        assert_eq!(info.match_param, 1_001_039);
+        let drawn = MatchTarget::General {
+            match_id: GENERAL,
+            param: 1_001_039,
+        };
+        let plays = harness.captured().plays;
+        assert_eq!(
+            (plays[0].target, plays[0].players.clone()),
+            (drawn, members())
+        );
     }
 
     #[test]

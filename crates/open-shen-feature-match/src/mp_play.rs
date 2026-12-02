@@ -226,7 +226,7 @@ fn start_play(
     if let Err(retcode) = request::check_availability(world, owner) {
         return retcode;
     }
-    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id));
+    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id), Vec::new());
 
     Retcode::SUCC
 }

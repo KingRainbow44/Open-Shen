@@ -146,6 +146,8 @@ fn dungeon_tables() -> DungeonTables {
     };
     let activity = MatchRow {
         id: ACTIVITY_MATCH,
+        min_player_num: 4,
+        max_player_num: 4,
         match_sub_type: "MATCH_SUB_TYPE_HIDE".to_owned(),
         ..MatchRow::default()
     };
@@ -235,6 +237,7 @@ pub(crate) fn offered(dungeon: DungeonId, host: Uid) -> MatchState {
         reply: None,
         agreed: BTreeSet::new(),
         estimate: Duration::from_secs(60),
+        members: Vec::new(),
     })
 }
 
