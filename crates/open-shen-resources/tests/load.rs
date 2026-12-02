@@ -2383,6 +2383,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     let expected = [
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
+        ("AddRegionalPlayVarValue", (20, 0)),
         ("AreaLevelOverrideMixin", (1, 0)),
         ("AttachAbilityStateResistance", (790, 0)),
         ("AttackByEnergy", (19, 0)),
@@ -2452,6 +2453,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetOvergrowDamgeToGlobalValue", (6, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
+        ("SetRegionalPlayVarValue", (1, 0)),
         ("SetSystemValueToOverrideMap", (933, 0)),
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
         ("ShieldBarMixin", (236, 0)),
