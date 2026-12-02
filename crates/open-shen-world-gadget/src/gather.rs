@@ -5,7 +5,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, GroupScript, ScriptEvent};
 use open_shen_proto::game::{DropHintNotify, GadgetBornType, Retcode};
 use open_shen_resources::{GatherRow, GatherSaveType, RefreshPolicyRow, RefreshType, ResourcePack};
-use open_shen_types::{ConfigId, GadgetId, GroupId, ItemCount, ItemId, TimeZone, Uid, UnixMillis};
+use open_shen_types::{
+    ConfigId, GadgetId, GroupId, ItemCount, ItemId, SceneId, TimeZone, Uid, UnixMillis,
+};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
@@ -199,7 +201,7 @@ fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
 pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
     let now = world.resource::<WallClock>().now();
     let respawn_after = world.resource::<GatherConfig>().respawn_after;
-    let groups: Vec<Entity> = {
+    let mut groups: Vec<(SceneId, GroupId, Entity)> = {
         let mut groups = world.query::<(Entity, &Group, &GroupRecords)>();
         groups
             .iter(world)
@@ -208,10 +210,12 @@ pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
                     !records.gather_refresh.is_empty() || !records.gather_save_refresh.is_empty();
                 group.life == GroupLife::Active && recorded
             })
-            .map(|(entity, _, _)| entity)
+            .map(|(entity, group, _)| (group.scene_id, group.key.group, entity))
             .collect()
     };
-    for group in groups {
+    // Respawns take entity ids in this order, so it can't be the query's.
+    groups.sort_unstable();
+    for (_, _, group) in groups {
         respawn_in(world, group, now, respawn_after);
     }
 }
