@@ -256,12 +256,8 @@ pub fn plan(
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
-        let items = vec![ItemCount {
-            item: gather.item,
-            count: 1,
-        }];
         plan.reward = InteractReward::Items {
-            items,
+            items: gather.items(),
             limit: ItemLimit::Gather,
         };
         plan.effect = InteractEffect::Gather;

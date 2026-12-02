@@ -5,7 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, GroupScript, ScriptEvent};
 use open_shen_proto::game::{DropHintNotify, GadgetBornType, Retcode};
 use open_shen_resources::{GatherRow, GatherSaveType, RefreshPolicyRow, RefreshType, ResourcePack};
-use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, TimeZone, Uid, UnixMillis};
+use open_shen_types::{ConfigId, GadgetId, GroupId, ItemCount, ItemId, TimeZone, Uid, UnixMillis};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
@@ -25,6 +25,8 @@ use crate::interact::is_guest;
 pub struct Gather {
     pub point_type: u32,
     pub item: ItemId,
+    /// The row's `extraItemIdVec`, granted with `item`.
+    pub extra: Vec<ItemId>,
     pub forbid_guest: bool,
     /// Official `GatherComp::toClient` sends this in place of the gadget's own born type.
     pub born: GadgetBornType,
@@ -37,6 +39,7 @@ impl Gather {
         Self {
             point_type: row.point_type,
             item: row.item_id,
+            extra: row.extra_item_ids.clone(),
             forbid_guest: row.is_forbid_guest,
             area_id: row.area_id,
             born: if row.point_location == POINT_AIR {
@@ -45,6 +48,17 @@ impl Gather {
                 GadgetBornType::NONE
             },
         }
+    }
+
+    /// Official `GatherComp::interact`'s batch: one of each extra item, then one of the item.
+    pub fn items(&self) -> Vec<ItemCount> {
+        let one = |item| ItemCount { item, count: 1 };
+        self.extra
+            .iter()
+            .copied()
+            .chain([self.item])
+            .map(one)
+            .collect()
     }
 }
 
@@ -125,15 +139,16 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
 
 /// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
-    let (Some((item, area_id, point_type)), Some(gadget_id)) = (
-        world
-            .get::<Gather>(gadget)
-            .map(|gather| (gather.item, gather.area_id, gather.point_type)),
+    let (Some((item, items, area_id, point_type)), Some(gadget_id)) = (
+        world.get::<Gather>(gadget).map(|gather| {
+            let items = gather.items();
+            (gather.item, items, gather.area_id, gather.point_type)
+        }),
         world.get::<Gadget>(gadget).map(|held| held.gadget_id),
     ) else {
         return;
     };
-    hint_drop(world, gadget, uid, item);
+    hint_drop(world, gadget, uid, &items);
     let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
@@ -168,14 +183,14 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
 }
 
 /// Official `PlayerItemComp::notifyDropHint`: to the gatherer alone, not every viewer.
-fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, item: ItemId) {
+fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let Some(transform) = world.get::<Transform>(gadget) else {
         return;
     };
 
     let hint = DropHintNotify {
         position: Some(to_vector(transform.pos)),
-        item_id_list: vec![item.0],
+        item_id_list: items.iter().map(|line| line.item.0).collect(),
         ..DropHintNotify::default()
     };
     send(world, Recipient::Player(uid), hint);
@@ -487,7 +502,8 @@ mod tests {
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
     use crate::testing::{
-        FLOWER, FLOWER_ITEM, GUEST, HIGH_POINT, Harness, LOW_POINT, OWN_POINT, OWNER,
+        EXTRA_ITEM, EXTRA_POINT, FLOWER, FLOWER_ITEM, GUEST, HIGH_POINT, Harness, LOW_POINT,
+        OWN_POINT, OWNER,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -563,6 +579,21 @@ mod tests {
         }];
         let expected = InteractReward::Items {
             items,
+            limit: ItemLimit::Gather,
+        };
+        assert_eq!(planned.reward, expected);
+    }
+
+    #[test]
+    fn a_gather_plans_its_rows_extra_items_before_its_item() {
+        let (harness, _, flower) = harness(EXTRA_POINT);
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(flower);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+
+        let one = |item| open_shen_types::ItemCount { item, count: 1 };
+        let expected = InteractReward::Items {
+            items: vec![one(EXTRA_ITEM), one(FLOWER_ITEM)],
             limit: ItemLimit::Gather,
         };
         assert_eq!(planned.reward, expected);
@@ -756,6 +787,21 @@ mod tests {
         let hint = DropHintNotify {
             position: Some(to_vector(AT)),
             item_id_list: vec![FLOWER_ITEM.0],
+            ..DropHintNotify::default()
+        };
+        assert_eq!(
+            harness.sent::<DropHintNotify>(),
+            [(Recipient::Player(OWNER), hint)]
+        );
+    }
+
+    #[test]
+    fn a_drop_hint_names_the_extra_items_then_the_item_in_one_notify() {
+        let (mut harness, _, flower) = harness(EXTRA_POINT);
+        pick(&mut harness, OWNER, flower).unwrap();
+        let hint = DropHintNotify {
+            position: Some(to_vector(AT)),
+            item_id_list: vec![EXTRA_ITEM.0, FLOWER_ITEM.0],
             ..DropHintNotify::default()
         };
         assert_eq!(

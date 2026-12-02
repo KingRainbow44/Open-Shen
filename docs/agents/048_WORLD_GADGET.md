@@ -706,7 +706,8 @@ the whole reward in the bag (official `GatherComp` and `MonsterEnvAnimalComp` ca
 
 ```rust
 #[derive(Component, Clone, Debug)]
-pub struct Gather { pub point_type: u32, pub item: ItemId, pub forbid_guest: bool, pub born: GadgetBornType }
+pub struct Gather { pub point_type: u32, pub item: ItemId, pub extra: Vec<ItemId>, pub forbid_guest: bool, pub born: GadgetBornType }
+impl Gather { pub fn items(&self) -> Vec<ItemCount>; }   // extra first, then item, one each
 
 /// `[game.world.gather]`: `respawn_after` 48 h without a save type (human), `check_every` 60 s.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -733,9 +734,14 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   `GatherComp::toClient` overwrites the gadget's own born type).
 - Check: `forbid_guest` refuses guests with `Retcode::FAIL` (official `GatherComp::interactCheck`
   answers -1); a banned one-off loot record refuses the same way (not built in M2).
-- Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
-  seam grants it through `check_grant` and `grant` (official `GatherComp` checks strictly).
-- Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list: [item], position }`
+- Plan: `Items(gather.items())` with `ItemLimit::Gather`, effect `Gather`: one of each of the
+  row's `extraItemIdVec` (017's `GatherRow.extra_item_ids`), then one `item`, as official
+  `GatherComp::interact` builds its batch (no chance roll, count 1 each); the seam grants the
+  batch through `check_grant` and `grant` (official `GatherComp` checks strictly), so a
+  `useOnGain` extra such as the light stone energy 101713 on sky crystals (point types 4012, 4013)
+  is used, not stored. A multi-state row's extras by gadget state are not built (7.2 has one
+  multi-state row, without extras).
+- Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list: extra then item, position }`
   at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, after the
   grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
   055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing
@@ -2078,8 +2084,8 @@ All present in animegamedata2 at 7.2 unless stated:
   `Platform` 1,863, `GatherObject` 900, `Worktop` 540, `Chest` 321): `GadgetRow { id, type,
   json_name, vision_level, camp_id, interact_name_hash }`, `vision_level` the `visionLevel` name
   string, empty when absent (017).
-- `GatherExcelConfigData` (763): `GatherRow { gadget_id, item_id, point_type, refresh_id,
-  save_type, is_forbid_guest, init_disable_interact, point_location, area_id }`.
+- `GatherExcelConfigData` (763): `GatherRow { gadget_id, item_id, extra_item_ids, point_type,
+  refresh_id, save_type, is_forbid_guest, init_disable_interact, point_location, area_id }`.
 - `GadgetInteractExcelConfigData` (370): `GadgetInteractRow { interact_id, action_list,
   cond_list, cost_items, is_mp_mode_interact, is_guest_interact }` (new, Gadget area).
 - `RefreshPolicyExcelConfigData` (20): gather respawn period (shared with 046).
@@ -4137,3 +4143,10 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   world-gadget `create_stores_the_projector_on_its_group_and_destroy_leaves_it`,
   `a_screen_carries_the_projector_its_group_held_when_it_was_created`. In-game check under
   WLD-410, not run.
+- [12-02-2026] `feat/feature-exploration-gather-extra-items` (WLD-416): a gather grants its row's
+  `extraItemIdVec` one each ahead of its item, in one grant and one drop hint, as "Gather points"
+  above says (official `GatherComp::interact`). Tests seen failing on a `todo!()` stub:
+  resources `a_gather_row_reads_its_extra_items_and_none_when_absent`; world-gadget
+  `a_gather_plans_its_rows_extra_items_before_its_item`,
+  `a_drop_hint_names_the_extra_items_then_the_item_in_one_notify`. In-game check under WLD-416,
+  not run.

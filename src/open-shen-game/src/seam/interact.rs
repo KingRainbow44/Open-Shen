@@ -1779,6 +1779,7 @@ mod tests {
         let gather = Gather {
             point_type: 1,
             item: ORE,
+            extra: Vec::new(),
             forbid_guest: false,
             born: GadgetBornType::NONE,
             area_id: 0,
