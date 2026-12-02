@@ -304,7 +304,7 @@ pub enum ShopPrecondition {
 pub struct LimitStrategy {
     pub limit_cond_type: ShopPrecondition,
     pub limit_cond_param: u32,
-    /// 7.2 scrambles the key; official 3.4's realm depot rows match it by value.
+    /// 7.2 scrambles the key; it is the strategy's only unknown one, as 3.4 has no 1048 rows.
     #[serde(alias = "PNPPNFOPPIJ")]
     pub limit_num: u32,
 }

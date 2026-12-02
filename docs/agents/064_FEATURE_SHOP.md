@@ -158,7 +158,8 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   `changeBuyLimitByLimitCondition`: each strategy whose cond holds (a cond other than
   `SHOP_PRECONDITION_HOME_LEVEL` always holds; that one needs the trust rank at least
   `limitCondParam`) raises the limit to `limitNum` if higher. 7.2 scrambles `limitNum`
-  (`PNPPNFOPPIJ`); official 3.4's realm depot rows match it by value. `GoodsView::buy_limit`
+  (`PNPPNFOPPIJ`); the mapping rests on it being the strategy's only unknown key, as the 3.4
+  data has no shop 1048 rows to match by value. `GoodsView::buy_limit`
   carries the result, which `GetShopReq` shows and `check_buy` counts against.
 - `chooseOneGroupId` (official `isNChooseOneBought`): a goods of a group closes while any goods
   of the group was bought this cycle, or once it was itself ever bought (official keeps past
