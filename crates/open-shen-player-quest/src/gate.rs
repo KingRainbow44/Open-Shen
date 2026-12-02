@@ -490,20 +490,6 @@ mod tests {
     }
 
     #[test]
-    fn a_train_call_content_opens_with_no_plugin_loaded() {
-        let handlers = Handlers {
-            contents: crate::content::CONTENTS,
-            ..TEST_HANDLERS
-        };
-        let train = with_content(QuestContentType::CallPlayerTrainInRange, None);
-
-        assert_eq!(
-            startability_with(&train, None, MAIN, &[], &handlers),
-            Startability::Startable
-        );
-    }
-
-    #[test]
     fn a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main() {
         let handlers = Handlers {
             contents: crate::content::CONTENTS,
