@@ -435,8 +435,9 @@ fn repair(world: &mut World, player: Entity) -> bool {
             let Some(row) = tables.blossom_refreshes.get(**id) else {
                 return false;
             };
-            let day = |at| daily::day_of(at, row.refresh_time, rules);
-            !refresh_due(world, player, row) || day(now) > day(record.last_refresh_time)
+            let placed = record.last_refresh_time;
+            !refresh_due(world, player, row)
+                || past_refresh_time(row.refresh_time, placed, now, rules)
         })
         .map(|(id, _)| *id)
         .collect();
@@ -448,6 +449,12 @@ fn repair(world: &mut World, player: Entity) -> bool {
         });
     }
     !lapsed.is_empty()
+}
+
+/// A refresh placed at `placed` has crossed its row's time of day by `now`.
+fn past_refresh_time(refresh_time: u32, placed: u32, now: u32, rules: DailyRules) -> bool {
+    let day = |at| daily::day_of(at, refresh_time, rules);
+    day(now) > day(placed)
 }
 
 /// Official `clearBlossomGroup`: decorations of camps it left, then each camp's groups, at once.
@@ -1271,6 +1278,19 @@ mod tests {
             harness.sent_of::<WorldOwnerBlossomBriefInfoNotify>().len(),
             1
         );
+    }
+
+    #[test]
+    fn a_refresh_crosses_its_own_time_of_day_and_a_later_one_holds_past_the_reset() {
+        let rules = DailyRules::default();
+        let reset = (NEXT_REFRESH.0 / 1000) as u32;
+        let placed = reset - 3600;
+        let (four, six) = (4 * 3600, 6 * 3600);
+
+        assert!(!past_refresh_time(four, placed, reset - 1, rules));
+        assert!(past_refresh_time(four, placed, reset, rules));
+        assert!(!past_refresh_time(six, placed, reset, rules));
+        assert!(past_refresh_time(six, placed, reset + 2 * 3600, rules));
     }
 
     #[test]
