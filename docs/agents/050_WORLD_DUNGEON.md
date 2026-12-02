@@ -828,8 +828,8 @@ Theatre Mechanicus player state.
   world, the world is multiplayer (official `isInMpMode`: `WorldState.mode`, which counts no
   players, so a held guest or a host left alone in it passes; invite and kick check the same),
   the dungeon allows co-op (`isCanMulEnter`: `SingleMultiple`), `point_id` is a dungeon entry
-  of the sender's scene, the activity check passes for the sender (below; its refusal is the answer), and no gallery runs in the sender's
-  scene (`RETCODE_ANY_GALLERY_STARTED`). The team
+  of the sender's scene, the activity check passes for the sender (below; its refusal is the
+  answer), and no gallery runs in the sender's scene (`RETCODE_ANY_GALLERY_STARTED`). The team
   is reset with `player_limit` 4, or 2 for `DUNGEON_CHESS` and `DUNGEON_WIND_FIELD` dungeons, and
   the leader joins ready.
 - `DungeonCandidateTeamInviteReq { player_uids }`: leader only; a full team
