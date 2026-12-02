@@ -120,7 +120,7 @@ fn check_match_start(
     if world.resource::<WorldOwner>().uid != uid {
         return Err(Retcode::MP_NOT_IN_MY_WORLD);
     }
-    if !map_conds_hold(world, player, map_id) {
+    if !map_conds_hold(world, player, map_id, UnlockScene::Map) {
         return Err(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN);
     }
     let hunter = match_hunter(team).ok_or(Retcode::FAIL)?;
@@ -150,16 +150,32 @@ fn match_hunter(team: &[(Uid, u32)]) -> Option<Uid> {
     hunter.map(|(uid, _)| uid)
 }
 
-/// Official `getMapMatchLimitIndexVec` found nothing unmet; an unknown map is limited.
-fn map_conds_hold(world: &World, player: Entity, map_id: u32) -> bool {
+/// The scene a map unlock cond reads its area in.
+#[derive(Clone, Copy)]
+enum UnlockScene {
+    /// Official `getMapMatchLimitIndexVec`, at the matched start.
+    Map,
+    /// Official `isMeetMatchCond`, at the match start.
+    Current,
+}
+
+/// Every cond of the map holds, an unknown type never; an unknown map is limited.
+fn map_conds_hold(world: &World, player: Entity, map_id: u32, unlock: UnlockScene) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(map) = data.activity().hide_and_seek.maps.get(map_id) else {
         return false;
     };
+    let scene = match unlock {
+        UnlockScene::Map => Some(map.scene_id),
+        UnlockScene::Current => world.get::<ScenePresence>(player).map(|held| held.scene_id),
+    };
     map.cond.iter().all(|cond| match cond.limit {
         MatchLimit::None => true,
-        MatchLimit::MapUnlock => is_area_unlocked(world, player, map.scene_id, cond.param),
+        MatchLimit::MapUnlock => {
+            scene.is_some_and(|scene| is_area_unlocked(world, player, scene, cond.param))
+        }
         MatchLimit::QuestFinish => is_quest_finished(world, player, QuestId(cond.param)),
+        MatchLimit::Unknown => false,
     })
 }
 
@@ -187,7 +203,7 @@ fn check_general_match(
         .unwrap_or_default();
     let met = maps
         .into_iter()
-        .filter(|map| map_conds_hold(world, player, *map))
+        .filter(|map| map_conds_hold(world, player, *map, UnlockScene::Current))
         .collect();
 
     Ok(ActivityMatch {
@@ -429,6 +445,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+    use open_shen_player_core::scene_progress::unlock_area;
     use open_shen_resources::{
         ActivityTables, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekTables,
         MatchCond, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
@@ -443,6 +460,11 @@ mod tests {
     const ACTIVITY: u32 = 5111;
     const MAP: u32 = 1_001_039;
     const LIMITED_MAP: u32 = 1_001_028;
+    const UNKNOWN_COND_MAP: u32 = 1_001_030;
+    /// Locked behind scene 3's area 4, though the map's own scene is another.
+    const AWAY_MAP: u32 = 1_001_031;
+    /// The minimal pack's level 1 area of scene 3.
+    const AREA: u32 = 4;
     const UNFINISHED_QUEST: u32 = 201_310;
     const THIRD: Uid = Uid(3);
     /// 2026-11-18 03:00 UTC.
@@ -471,16 +493,35 @@ mod tests {
             cond: vec![quest, MatchCond::default()],
             ..map.clone()
         };
+        let unknown = MatchCond {
+            limit: MatchLimit::Unknown,
+            param: 1,
+        };
+        let unknown = HideAndSeekMapRow {
+            id: UNKNOWN_COND_MAP,
+            cond: vec![unknown],
+            ..map.clone()
+        };
+        let area = MatchCond {
+            limit: MatchLimit::MapUnlock,
+            param: AREA,
+        };
+        let away = HideAndSeekMapRow {
+            id: AWAY_MAP,
+            scene_id: SceneId(5),
+            cond: vec![area],
+            ..map.clone()
+        };
         let basic = HideAndSeekBasicRow {
             id: 2,
             activity_id: ACTIVITY,
-            map_list: vec![LIMITED_MAP, MAP],
+            map_list: vec![LIMITED_MAP, MAP, UNKNOWN_COND_MAP, AWAY_MAP],
             ..HideAndSeekBasicRow::default()
         };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             hide_and_seek: HideAndSeekTables {
-                maps: Table::from_rows("maps", vec![map, limited]).unwrap(),
+                maps: Table::from_rows("maps", vec![map, limited, unknown, away]).unwrap(),
                 basics: Table::from_rows("basics", vec![basic]).unwrap(),
                 ..HideAndSeekTables::default()
             },
@@ -741,5 +782,32 @@ mod tests {
         assert_eq!(check(&world, hide, &[MAP]), Err(Retcode::FAIL));
         let island = "MATCH_SUB_TYPE_ISLAND_PARTY";
         assert_eq!(check(&world, island, &[1]), Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn a_map_with_an_unknown_cond_type_is_limited_for_the_match_and_its_start() {
+        let (mut world, owner, _) = fixture(None);
+        open(&mut world);
+        let team = [(OWNER, 0), (GUEST, 0)];
+
+        let met = check_general_match(&world, owner, HIDE_MATCH_SUB_TYPE, &[]).unwrap();
+        let refused = check_match_start(&world, owner, UNKNOWN_COND_MAP, &team).err();
+
+        assert!(!met.params.contains(&UNKNOWN_COND_MAP));
+        assert_eq!(refused, Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN));
+    }
+
+    #[test]
+    fn a_map_unlock_reads_the_current_scene_to_match_and_the_maps_scene_to_start() {
+        let (mut world, owner, _) = fixture(None);
+        open(&mut world);
+        assert!(unlock_area(&mut world, owner, SceneId(3), AREA));
+        let team = [(OWNER, 0), (GUEST, 0)];
+
+        let met = check_general_match(&world, owner, HIDE_MATCH_SUB_TYPE, &[]).unwrap();
+        let refused = check_match_start(&world, owner, AWAY_MAP, &team).err();
+
+        assert_eq!(met.params, [MAP, AWAY_MAP]);
+        assert_eq!(refused, Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN));
     }
 }

@@ -63,13 +63,16 @@ impl HideAndSeekSlot {
 /// Official `MatchLimitType`; an empty cond slot reads `None`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum MatchLimit {
+    #[default]
+    #[serde(rename = "MATCH_LIMIT_TYPE_NONE")]
+    None,
     #[serde(rename = "MATCH_LIMIT_TYPE_MAP_UNLOCK")]
     MapUnlock,
     #[serde(rename = "MATCH_LIMIT_TYPE_QUEST_FINISH")]
     QuestFinish,
-    #[default]
+    /// A type official does not know, which its checks count as unmet.
     #[serde(other)]
-    None,
+    Unknown,
 }
 
 /// Official `MatchCond`: a map unlock names a scene area, a quest finish a quest.
@@ -314,9 +317,9 @@ mod tests {
     }
 
     #[test]
-    fn a_map_cond_reads_its_quest_finish_and_an_unknown_type_as_none() {
+    fn a_map_cond_reads_its_quest_finish_and_an_unknown_type_apart_from_none() {
         let cond = r#"[{"param": 201310, "type": "MATCH_LIMIT_TYPE_QUEST_FINISH"},
-            {"param": 4, "type": "MATCH_LIMIT_TYPE_LATER"}]"#;
+            {"param": 4, "type": "MATCH_LIMIT_TYPE_LATER"}, {"type": "MATCH_LIMIT_TYPE_NONE"}]"#;
 
         let cond: Vec<MatchCond> = serde_json::from_str(cond).unwrap();
 
@@ -325,10 +328,10 @@ mod tests {
             param: 201310,
         };
         let later = MatchCond {
-            limit: MatchLimit::None,
+            limit: MatchLimit::Unknown,
             param: 4,
         };
-        assert_eq!(cond, [finish, later]);
+        assert_eq!(cond, [finish, later, MatchCond::default()]);
     }
 
     #[test]
