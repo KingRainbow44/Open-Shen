@@ -7555,3 +7555,39 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     Automatic Artistry battle's phase changes, skill pick and action cap, what
     `CALL_PLAYER_TRAIN_IN_RANGE` and `SPECIFIC_WIDGET_ATTACHED` count and the Theater's Moon and Star
     reaction tally are server behaviour (079); the Wonderland play messages wait on those plays.
+- [12-01-2026] (22:05:00) `fix/proto-v72-client-recovery-batch-b`, a second static pass over
+  the 7.2 client for the activity command ids still on client recovery (protocol a7007b1 to
+  f0f3b5c; the bump also carries 9bf2502, another branch's bartender mapping already on the
+  protocol's main).
+  - Mapped: `SalesmanTakeSpecialRewardReq` is 4540 (`schedule_id` 2) and its reply 7781
+    (`retcode` 5, `schedule_id` 7); base gains them as commands 2006 and 2007. The 4540 class
+    (cmd id getter 0x14F213C50) has one sender in the activity module (0x14ED8CAA0), called only
+    from a click method of the salesman page (0x14CA37860) with the 1205 activity's schedule id;
+    that page's event method (0x14CA374F0) refreshes on client event 720, which only the 7781
+    handler (0x14ED0B1B0) raises. That handler sets the detail's bool at instance offset 0x2C
+    (field 9, the special reward flag); 29329's handler (0x14ED37600, `SalesmanDeliverItemRsp`)
+    sets the other bool, at 0x2D (field 1). The page's refresh (0x14CA379C0) sends the other
+    schedule-only salesman request, 7738, likely `SalesmanDeliverItemReq`; it stays unmapped, as
+    nothing on the server handles the delivery. Golden
+    `v72_salesman_special_reward_takes_the_schedule_at_2_on_4540_and_7_on_7781`, seen failing
+    first.
+  - Absent from 7.2: a client-sent brick breaker start (FEA-374). 5980, the dump's
+    `SingleStartBrickBreakerReq`, is a case of the quest module's two receive dispatchers
+    (0x1534B2750 and 0x1534B49D0), whose handler (0x1534787E0) keeps the uint32 at 10; nothing
+    but its parser and clone builds the class, so the client never sends it, and no command has
+    `SingleStartBrickBreakerRsp`'s shape.
+  - Absent from 7.2, by census: `EffigyChallengeV2ChooseSkillReq` (FEA-246, PRO-160: no unmapped
+    command holds `level_id` beside one other uint32) and `ExpeditionChallengeEnterRegionNotify`
+    (PRO-182: no unmapped command holds an id beside a bool; the only such command is the card
+    game replay favourite request). The gacha activity's reset and next stage replies (retcode at
+    1, `stage_id` at 2) exist only in four command-less classes (FEA-346).
+  - Read but not settled: `EffigyChallengeV2EnterDungeonReq` (no command has the 3.4 request's
+    shape, `level_id` beside two uint32s, but 24782 and 29399, a retcode, a uint32 the export
+    names by `difficulty` and `level_id`, are unplaced replies that could answer a changed request);
+    `TakeAsterSpecialRewardReq` (8338's handler, 0x14ED7E780, raises client event 1709 and touches
+    no Aster detail); the expedition detail's 2 and 6 (the 1301 lookups found are open state
+    checks, not page readers); the gacha activity's create robot and element messages (their
+    shapes fit hundreds of classes). The Vintage, Fungus Fighters and winter camp targets were
+    not reached: 26325 (a list of the store op info at 12) and 21520 (one at 9) are the store
+    request candidates, seven unmapped commands hold two uint32 lists for the fungus training
+    pick, and 29054, 33 and 6388 (a stage id alone) for the hunting start and camp finish.

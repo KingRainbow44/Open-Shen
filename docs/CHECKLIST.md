@@ -589,6 +589,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`): PRO-32 (test)
 - [ ] prerequisite (no seen 7.2 path query uses option 3): PRO-32 (test)
 - [ ] prerequisite (the 7.2 client lacks `ChannellerSlabSaveAssistInfoReq` and the loop dungeon requests): FEA-247, FEA-248
+- [ ] prerequisite (the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`, `ExpeditionChallengeEnterRegionNotify` and a brick breaker start: it never sends 5980, 009 12-01 second pass): FEA-246 (test), PRO-160 (test), PRO-182 (test), FEA-374
 - [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
 - [ ] prerequisite (the 7.2 client lacks `EnterChessDungeonReq` and the chess play requests and notifies as commands, 009 12-01): FEA-345 (test), WLD-388 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterIrodoriChessDungeonReq` and `IrodoriChessEquipCardReq` as commands, 009 12-01): WLD-389 (test), FEA-358 (test)
@@ -668,10 +669,10 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the v72 `RoguelikeDungeonActivityDetailInfo` has no rune lists: its uint32 lists at 1 and 4 are unnamed): FEA-283 (test)
 - [ ] client recovery (IDA: the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5 and 14 are unnamed): FEA-283 (test)
 - [ ] client recovery (IDA: the 7.2 command id of the roguelike shikigami upgrade request, built on the base schema, q368 assumed): FEA-283 (test)
-- [ ] client recovery (IDA: the 7.2 command ids of what the server handles on the base schema, q369 assumed: `ExpeditionChallengeEnterRegionNotify`, `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` and the Vintage Market store requests; an IDA confirm of the census-absent `FungusCultivateReq`, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, 009 12-02): PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-175 (test)
+- [ ] client recovery (IDA: the 7.2 command ids of what the server handles on the base schema, q369 assumed: `BartenderCompleteOrderReq` and the Vintage Market store requests; an IDA confirm of the census-absent `FungusCultivateReq`, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, 009 12-02): PRO-176 (test), PRO-184 (test), WLD-344 (test), PRO-173 (test), PRO-175 (test)
 - [ ] client recovery (IDA: `RogueSwitchAvatarRsp` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (IDA: `SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
-- [ ] client recovery (IDA: the 7.2 command ids of the effigy V2 entry and skill choice requests, built on the base schema, q369 assumed): FEA-246
+- [ ] client recovery (IDA: the 7.2 command id of the effigy V2 entry request, built on the base schema, q369 assumed): FEA-246
 - [ ] client recovery (IDA: the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
 - [ ] client recovery (IDA: `BartenderCompleteOrderReq` has no 7.2 command id, built on the base schema): FEA-285 (test)
 - [ ] client recovery (IDA: `TakeAsterSpecialRewardReq` has no command id in either schema): FEA-285 (test)
@@ -708,7 +709,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
-- [ ] client recovery (IDA: `SingleStartBrickBreakerRsp`'s 7.2 id and the request's chosen skill, avatar and level fields; a limited 3.x event): FEA-374
 - [ ] client recovery (IDA: what widget 220133 is; no 7.2 widget config holds it): QST-59 (test)
 - [ ] client recovery (IDA: the 7.2 command id of `PlayerGetForceQuitBanInfoReq`, sent only from a hide and seek play's leave flow, 071 11-29): FEA-331 (test)
 - [ ] client recovery (IDA: the 7.2 command ids of `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp`, 051): WLD-347
