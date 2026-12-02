@@ -386,9 +386,6 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT";
 
-/// The 7.2 const's value, for a pack without the row.
-const DEFAULT_PHLOGISTON_LIMIT: f32 = 50.0;
-
 /// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
 
@@ -692,7 +689,7 @@ pub(crate) fn start_phlogiston(world: &World, gadget_id: GadgetId) -> Option<f32
         .and_then(|limits| limits.phlogiston_limit)
 }
 
-/// World-ability's `Vehicle` target spend, told to the driver as stamina is.
+/// World-ability's `Vehicle` target spend or a ball's refill, told to the driver as stamina is.
 pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogistonChanged) {
     let Some(limit) = world
         .get_resource::<VehicleLimits>()
@@ -710,20 +707,6 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
 
     if held.change_phlogiston(event.change, limit) {
         notify_phlogiston(world, event.vehicle);
-    }
-}
-
-/// A phlogiston ball's refill, capped at the pack's limit or else 7.2's, told as a spend is.
-pub(crate) fn add_phlogiston(world: &mut World, vehicle: Entity, amount: f32) {
-    let limit = world
-        .get_resource::<VehicleLimits>()
-        .and_then(|limits| limits.phlogiston_limit)
-        .unwrap_or(DEFAULT_PHLOGISTON_LIMIT);
-    let Some(mut held) = world.get_mut::<Vehicle>(vehicle) else {
-        return;
-    };
-    if held.change_phlogiston(PhlogistonChange::By(amount), limit) {
-        notify_phlogiston(world, vehicle);
     }
 }
 

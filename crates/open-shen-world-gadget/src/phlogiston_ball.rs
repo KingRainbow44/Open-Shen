@@ -2,25 +2,35 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
-use open_shen_resources::{ConfigMixin, ItemUseOp};
-use open_shen_types::{EntityId, Uid};
-use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot};
+use open_shen_resources::{ConfigMixin, ItemUseOp, MixinParams};
+use open_shen_types::{EntityId, GadgetId, Uid};
+use open_shen_world_ability::{
+    ExecCtx, ExecError, MixinSlot, PhlogistonChange, VehiclePhlogistonChanged,
+};
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use tracing::debug;
 
+use crate::gadget::Gadget;
 use crate::trifle::{Trifle, pick_up};
-use crate::vehicle::{DRIVER_SEAT, Vehicle, add_phlogiston, riding};
+use crate::vehicle::{DRIVER_SEAT, Vehicle, on_phlogiston_changed, riding};
 
 /// Built on 079's assumed answer: the ball item's param onto the saurian the sender drives.
 pub(crate) fn pick_ball(
     world: &mut World,
     ctx: &ExecCtx,
-    _: &ConfigMixin,
+    mixin: &ConfigMixin,
     _: MixinSlot,
 ) -> Result<(), ExecError> {
     let AbilityData::AbilityMixinHumanDragonCollabPickPhlogistonBall(payload) = ctx.payload else {
         debug!("{}: phlogiston ball pick without its payload", ctx.entity);
+        return Ok(());
+    };
+    let MixinParams::PickPhlogistonBall(params) = mixin.params else {
+        debug!(
+            "{}: phlogiston ball pick on a mixin without its gadget",
+            ctx.entity
+        );
         return Ok(());
     };
     let Some(uid) = ctx.sender else {
@@ -31,13 +41,20 @@ pub(crate) fn pick_ball(
         return Ok(());
     };
     let id = payload.ball_entity_id;
-    let Some((ball, amount)) = phlogiston_ball(world, saurian, EntityId::from_raw(id), uid) else {
+    let named = EntityId::from_raw(id);
+    let Some((ball, amount)) = phlogiston_ball(world, saurian, named, params.ball_gadget, uid)
+    else {
         debug!("{uid}: entity {id} is none of its phlogiston balls, pick refused");
         return Ok(());
     };
 
     pick_up(world, ball);
-    add_phlogiston(world, saurian, amount);
+
+    let change = VehiclePhlogistonChanged {
+        vehicle: saurian,
+        change: PhlogistonChange::By(amount),
+    };
+    on_phlogiston_changed(world, &change);
 
     Ok(())
 }
@@ -51,16 +68,20 @@ fn driven_saurian(world: &World, uid: Uid) -> Option<Entity> {
     Some(vehicle)
 }
 
-/// The trifle `id` names in the saurian's scene, if `uid`'s phlogiston ball, and its refill.
+/// The trifle `id` names in the saurian's scene, if `uid`'s ball of `gadget`, and its refill.
 fn phlogiston_ball(
     world: &World,
     saurian: Entity,
     id: EntityId,
+    gadget: GadgetId,
     uid: Uid,
 ) -> Option<(Entity, f32)> {
     let scene = world.get::<InScene>(saurian)?.scene;
     let ball = entity_by_id(world, scene, id)?;
     let item = world.get::<Trifle>(ball)?.item;
+    if world.get::<Gadget>(ball)?.gadget_id != gadget {
+        return None;
+    }
     let owner = match world.get::<Visibility>(ball)? {
         Visibility::OwnerOnly { uid, .. } => *uid,
         _ => return None,
@@ -69,7 +90,7 @@ fn phlogiston_ball(
         return None;
     }
 
-    let data = world.resource::<GameData>().0.clone();
+    let data = &world.resource::<GameData>().0;
     let item_use = data.item().materials.get(item.item)?.item_use.first()?;
     if item_use.use_op != ItemUseOp::AddPhlogiston {
         return None;
@@ -85,13 +106,14 @@ mod tests {
         AbilityMixinHumanDragonCollabPickPhlogistonBall, ActionReasonType, GadgetBornType,
         VehiclePhlogistonNotify,
     };
-    use open_shen_resources::{ConfigTypeName, MixinKind, MixinParams};
+    use open_shen_resources::{ConfigTypeName, MixinKind, MixinParams, PickPhlogistonBallParams};
     use open_shen_types::{GadgetId, ItemCount, ItemId, ItemLimitType, Vec3};
     use open_shen_world_ability::{InstancedAbilityId, MixinSource};
 
     use super::*;
     use crate::testing::{
-        GUEST, Harness, OWNER, PARTICLE, PHLOGISTON_BALL, ROBOT_VACUUM, SKIFF, phlogiston_pack,
+        GUEST, Harness, OWNER, PARTICLE, PHLOGISTON_BALL, PHLOGISTON_BALL_DROP, PHLOGISTON_FOOD,
+        ROBOT_VACUUM, SKIFF, phlogiston_pack,
     };
     use crate::trifle::{DropOrigin, spawn_trifle};
     use crate::vehicle::{Rider, VehicleSpawn, create_player_vehicle};
@@ -186,11 +208,14 @@ mod tests {
                 sender: Some(sender),
             };
             let kind = MixinKind::HumanDragonCollabPickPhlogistonBall;
+            let params = PickPhlogistonBallParams {
+                ball_gadget: PHLOGISTON_BALL_DROP,
+            };
             let mixin = ConfigMixin {
                 kind,
                 type_name: ConfigTypeName(kind.type_name().into()),
                 predicates: Vec::new(),
-                params: MixinParams::None,
+                params: MixinParams::PickPhlogistonBall(params),
             };
             let slot = MixinSlot {
                 source: MixinSource::Ability(InstancedAbilityId(1)),
@@ -247,18 +272,33 @@ mod tests {
     }
 
     #[test]
+    fn a_second_pick_of_the_same_ball_is_refused_and_refills_nothing() {
+        let mut stage = Stage::new(12.5);
+        let ball = stage.ball(PHLOGISTON_BALL, OWNER);
+
+        let first = stage.pick(OWNER, stage.skiff, ball);
+        let second = stage.pick(OWNER, stage.skiff, ball);
+
+        assert_eq!(first, [(OWNER, 32.5)]);
+        assert!(second.is_empty());
+        assert_eq!(stage.held(stage.skiff), Some(32.5));
+    }
+
+    #[test]
     fn a_pick_naming_no_phlogiston_ball_of_the_sender_changes_nothing() {
         let mut stage = Stage::new(12.5);
         let particle = stage.ball(PARTICLE, OWNER);
+        let food = stage.ball(PHLOGISTON_FOOD, OWNER);
         let theirs = stage.ball(PHLOGISTON_BALL, GUEST);
-        let unknown = particle.max(theirs) + 1;
+        let unknown = particle.max(food).max(theirs) + 1;
 
-        for ball in [particle, theirs, unknown] {
+        for ball in [particle, food, theirs, unknown] {
             assert!(stage.pick(OWNER, stage.skiff, ball).is_empty());
         }
 
         assert_eq!(stage.held(stage.skiff), Some(12.5));
         assert!(stage.present(particle));
+        assert!(stage.present(food));
         assert!(stage.present(theirs));
     }
 

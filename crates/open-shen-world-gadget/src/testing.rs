@@ -170,6 +170,8 @@ pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
 /// `ITEM_USE_ADD_PHLOGISTON` 20, as the 7.2 saurian's phlogiston ball.
 pub(crate) const PHLOGISTON_BALL: ItemId = ItemId(2030);
 pub(crate) const PHLOGISTON_BALL_DROP: GadgetId = GadgetId(70331081);
+/// The same use as `PHLOGISTON_BALL` but no `gadgetId`, as 7.2's consumable 120961.
+pub(crate) const PHLOGISTON_FOOD: ItemId = ItemId(120961);
 /// No `gadgetId`, so it drops as `DEFAULT_DROP`.
 pub(crate) const COIN: ItemId = ItemId(131);
 pub(crate) const SWORD: ItemId = ItemId(11101);
@@ -964,6 +966,14 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec!["20".to_owned(), String::new()],
             }],
             ..row(PHLOGISTON_BALL, ItemType::Material, PHLOGISTON_BALL_DROP)
+        },
+        MaterialRow {
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddPhlogiston,
+                use_param: vec!["20".to_owned(), String::new()],
+            }],
+            ..row(PHLOGISTON_FOOD, ItemType::Material, GadgetId(0))
         },
         row(COIN, ItemType::Virtual, GadgetId(0)),
         row(LOST, ItemType::Material, GadgetId(70699999)),
