@@ -204,24 +204,30 @@ pub(crate) fn sync_granted_abilities(
 
 /// Set by `sync_field_grants` on an avatar whose grants changed, until the team update is out.
 #[derive(Component)]
-struct UntoldGrants;
+struct UntoldGrants {
+    field_slot: usize,
+}
 
 /// Official `RefreshAbilityGuard` of a team change: each avatar's grants, told after the update.
 pub fn sync_field_grants(world: &mut World, avatars: &[Entity]) {
-    for &avatar in avatars {
+    for (field_slot, &avatar) in avatars.iter().enumerate() {
         if refresh_grants(world, avatar, true) {
-            world.entity_mut(avatar).insert(UntoldGrants);
+            world.entity_mut(avatar).insert(UntoldGrants { field_slot });
         }
     }
 }
 
 /// `InfoHooks::team_updated`: told before the update, the 7.2 client adds a resonance at 0.
 pub(crate) fn tell_field_grants(world: &mut World) {
-    let untold: Vec<Entity> = world
-        .query_filtered::<Entity, With<UntoldGrants>>()
+    let mut untold: Vec<(usize, Entity)> = world
+        .query::<(Entity, &UntoldGrants)>()
         .iter(world)
+        .map(|(avatar, untold)| (untold.field_slot, avatar))
         .collect();
-    for avatar in untold {
+    // Bevy walks a fresh query's archetypes in hash map order; a new component reshuffles it.
+    untold.sort_unstable_by_key(|&(field_slot, _)| field_slot);
+
+    for (_, avatar) in untold {
         world.entity_mut(avatar).remove::<UntoldGrants>();
         tell_if_loaded(world, avatar);
     }
