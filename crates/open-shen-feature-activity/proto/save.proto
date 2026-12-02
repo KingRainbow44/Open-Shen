@@ -962,6 +962,8 @@ message SalesmanMpDetailBin {
 message HideAndSeekDetailBin {
   // Plays entered as a hider since the last one entered as the hunter.
   uint32 hider_count = 1;
+  // Official `HideAndSeekScheduleBin.disappear_time`: missed seek seconds no ban has used up.
+  uint32 disappear_time = 2;
 }
 
 // `ActivityRecordBin.detail` of a trial avatar activity; official `TrialAvatarScheduleBin`.

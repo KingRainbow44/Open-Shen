@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityId;
 use open_shen_feature_activity::hide_and_seek::{
-    choose_hunter, count_identity, end_play, hider_count, next_play_index, opening_hide_and_seek,
-    set_in_play, state,
+    choose_hunter, count_away, count_identity, disappear_rule, end_play, hider_count,
+    next_play_index, opening_hide_and_seek, set_in_play, state,
 };
 use open_shen_feature_match::punish::{HideAndSeekMatch, force_quit};
 use open_shen_feature_match::request::{ActivityMatch, ActivityMatchResult};
@@ -23,7 +23,9 @@ use open_shen_types::{AvatarId, QuestId, Retcode, Uid};
 use open_shen_world_play::multistage::hide_and_seek::{
     self, HideAndSeekPlay, HideAndSeekStart, LeaveWorldReason,
 };
-use open_shen_world_play::{HideAndSeekEnded, HideAndSeekEntered};
+use open_shen_world_play::{
+    Disappearance, HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered,
+};
 use open_shen_world_scene::enter::{ScenePresence, TransferReason};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
@@ -36,6 +38,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.insert_resource(HideAndSeekMatch(running_match));
     });
+    r.on_event(on_disappeared);
     r.on_event(on_ended);
     r.on_event(on_entered);
     r.on_notify(select_avatar);
@@ -448,6 +451,27 @@ fn on_entered(world: &mut World, event: &HideAndSeekEntered) {
     count_identity(world, player, ActivityId(event.activity_id), event.camp);
 }
 
+/// Official `doPlayerDisappearPunish`'s bans, the missed time counted on each player's activity.
+fn on_disappeared(world: &mut World, event: &HideAndSeekDisappeared) {
+    let activity = ActivityId(event.activity_id);
+    let Some(rule) = disappear_rule(activity) else {
+        return;
+    };
+
+    for &(uid, disappearance) in &event.players {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        let bans = match disappearance {
+            Disappearance::Disconnected => 1,
+            Disappearance::Away { secs } => count_away(world, player, activity, secs, rule),
+        };
+        for _ in 0..bans {
+            force_quit(world, player, event.match_id);
+        }
+    }
+}
+
 /// Official `onEnd`'s `onHideAndSeekEnd` on the owner's own play, and each kept team back.
 fn on_ended(world: &mut World, event: &HideAndSeekEnded) {
     give_teams_back(world);
@@ -708,6 +732,33 @@ mod tests {
             payload: Vec::new(),
         };
         apply_calendar(world, 1, [entry]);
+    }
+
+    #[test]
+    fn a_disconnected_player_is_banned_once_and_a_returned_one_by_its_missed_seek() {
+        use open_shen_feature_match::punish::MatchPunish;
+
+        let (mut world, owner, guest) = fixture(Some(GUEST));
+        let guest = guest.unwrap();
+        open(&mut world);
+        let disappeared = HideAndSeekDisappeared {
+            activity_id: ACTIVITY,
+            match_id: MATCH,
+            players: vec![
+                (OWNER, Disappearance::Disconnected),
+                (GUEST, Disappearance::Away { secs: 301 }),
+            ],
+        };
+
+        on_disappeared(&mut world, &disappeared);
+
+        let times = |player| {
+            let punishes = world.get::<MatchPunish>(player);
+            punishes
+                .and_then(|held| held.entries.get(&MATCH))
+                .map(|entry| entry.times)
+        };
+        assert_eq!((times(owner), times(guest)), (Some(1), Some(2)));
     }
 
     #[test]

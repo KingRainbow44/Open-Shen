@@ -532,6 +532,15 @@ fn on_disconnect(cx: &mut WorldCx<'_>, uid: Uid) {
     if cx.registry.plugins().contains(&combat) {
         open_shen_world_combat::stamina::on_disconnect(cx.world, uid);
     }
+
+    #[cfg(feature = "world-play")]
+    if cx
+        .registry
+        .plugins()
+        .contains(&open_shen_world_play::PLUGIN.name)
+    {
+        open_shen_world_play::multistage::hide_and_seek::on_disconnect(cx.world, uid);
+    }
 }
 
 #[cfg(test)]

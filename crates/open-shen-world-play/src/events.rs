@@ -122,6 +122,25 @@ pub struct HideAndSeekEntered {
 
 impl Event for HideAndSeekEntered {}
 
+/// Official `doPlayerDisappearPunish`'s players at a matched seek's settle, for the game to ban.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HideAndSeekDisappeared {
+    pub activity_id: u32,
+    pub match_id: u32,
+    pub players: Vec<(Uid, Disappearance)>,
+}
+
+impl Event for HideAndSeekDisappeared {}
+
+/// How a player standing in the play's scene at the settle went missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Disappearance {
+    /// Still disconnected at the settle.
+    Disconnected,
+    /// Back, after missing this much of the seek.
+    Away { secs: u32 },
+}
+
 /// Official `ScenePlayBattleSettleEvent` to every world player, plus its result event on a win.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScenePlayBattleSettled {

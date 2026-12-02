@@ -262,6 +262,7 @@ message H5ActivityBin
   field 5 watcher_progress map<uint32,uint32> repeated
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
+  field 2 disappear_time uint32 implicit
 message IrodoriChessLevelBin
   field 1 normal_best_score uint32 implicit
   field 2 hard_best_score uint32 implicit
