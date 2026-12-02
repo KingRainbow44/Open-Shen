@@ -47,6 +47,7 @@ use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::send_to;
 use crate::spice;
+use crate::transfer_point::{self, Interaction};
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
@@ -144,6 +145,12 @@ pub(crate) enum CondAction {
     /// `OPERATE_SCENE_TAG_VEC`'s tags in param order; each tag's row names its scene.
     SceneTags(Vec<(TagOp, u32)>),
     NotifyBanner,
+    /// The main world without a scene param.
+    TransferPoint {
+        scene: SceneId,
+        point: PointId,
+        interaction: Interaction,
+    },
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -305,9 +312,9 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::ModifyActivityCondDefault => cond_default(params)?,
         Action::OperateSceneTagVec => CondAction::SceneTags(tag_ops(params)?),
         Action::ActivityBannerNotify => CondAction::NotifyBanner,
-        Action::UnregisterAllGroupBundle
-        | Action::DisableTransferPointInteraction
-        | Action::EnableTransferPointInteraction => return Err(ExecError::Unsupported),
+        Action::DisableTransferPointInteraction => transfer_point(params, Interaction::Disabled)?,
+        Action::EnableTransferPointInteraction => transfer_point(params, Interaction::Enabled)?,
+        Action::UnregisterAllGroupBundle => return Err(ExecError::Unsupported),
     };
 
     Ok(parsed)
@@ -424,6 +431,21 @@ fn points_hidden(params: &[String], visibility: PointVisibility) -> Result<CondA
         scene: SceneId(*scene),
         points: points.iter().copied().map(PointId).collect(),
         visibility,
+    })
+}
+
+/// `[point]` or `[point, scene]`.
+fn transfer_point(params: &[String], interaction: Interaction) -> Result<CondAction, ExecError> {
+    let point = PointId(nth(params, 0)?);
+    let scene = match params.len() {
+        0 | 1 => MAIN_WORLD_SCENE,
+        _ => SceneId(nth(params, 1)?),
+    };
+
+    Ok(CondAction::TransferPoint {
+        scene,
+        point,
+        interaction,
     })
 }
 
@@ -702,6 +724,11 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::SceneTags(ops) => set_scene_tags(world, uid, activity, &ops),
         CondAction::NotifyBanner => notify_banner(world, player, activity),
+        CondAction::TransferPoint {
+            scene,
+            point,
+            interaction,
+        } => transfer_point::change(world, player, activity, (scene, point), interaction),
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
 }
@@ -1324,6 +1351,22 @@ mod tests {
                 exec(Action::ActivityBannerNotify, &[]),
                 CondAction::NotifyBanner,
             ),
+            (
+                exec(Action::DisableTransferPointInteraction, &["357"]),
+                CondAction::TransferPoint {
+                    scene: MAIN_WORLD_SCENE,
+                    point: PointId(357),
+                    interaction: Interaction::Disabled,
+                },
+            ),
+            (
+                exec(Action::EnableTransferPointInteraction, &["417", "5"]),
+                CondAction::TransferPoint {
+                    scene: SceneId(5),
+                    point: PointId(417),
+                    interaction: Interaction::Enabled,
+                },
+            ),
         ];
         for (exec, expected) in checks {
             assert_eq!(parse(&exec), Ok(expected), "{exec:?}");
@@ -1419,6 +1462,14 @@ mod tests {
             ),
             (
                 exec(Action::OperateSceneTagVec, &["1:x"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::DisableTransferPointInteraction, &[]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::EnableTransferPointInteraction, &["417", "x"]),
                 ExecError::BadParams,
             ),
         ];

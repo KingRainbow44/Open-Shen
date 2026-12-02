@@ -28,6 +28,7 @@ use crate::record::{Activities, ActivityRecord, CondActive, CondState};
 use crate::region_search;
 use crate::sale;
 use crate::send_to;
+use crate::transfer_point;
 
 const DAY: Duration = Duration::from_secs(86_400);
 
@@ -282,6 +283,8 @@ fn apply_changes(
         notify_proto.activated_sale_id_list = sale::activated_in(world, player, &[activity])
             .into_iter()
             .collect();
+        notify_proto.disable_transfer_point_interaction_list =
+            transfer_point::disabled_in(world, player, &[activity]);
         send_to(world, player, notify_proto);
     }
 

@@ -2,10 +2,12 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::UnixMillis;
+use open_shen_types::{PointId, SceneId, UnixMillis};
 
 use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
-use crate::proto::{ActivitiesCompBin, ActivityRecordBin, CondOverrideBin, CondStateBin};
+use crate::proto::{
+    ActivitiesCompBin, ActivityRecordBin, CondOverrideBin, CondStateBin, ScenePointBin,
+};
 use crate::record::{
     Activities, ActivityPhase, ActivityRecord, BannerState, CondActive, CondState, OpenAnim,
 };
@@ -92,6 +94,15 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
         notify_mail_sent: record.notify_mail_sent,
         score_limit: record.score_limit,
         content_closed: record.content_closed,
+        disabled_transfer_points: record
+            .disabled_transfer_points
+            .iter()
+            .map(|&(scene, point)| ScenePointBin {
+                scene_id: scene.0,
+                point_id: point.0,
+                ..ScenePointBin::default()
+            })
+            .collect(),
         ..ActivityRecordBin::default()
     }
 }
@@ -161,6 +172,11 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
         activated_sales: bin.activated_sales.into_iter().collect(),
         notify_mail_sent: bin.notify_mail_sent,
         content_closed: bin.content_closed,
+        disabled_transfer_points: bin
+            .disabled_transfer_points
+            .into_iter()
+            .map(|pair| (SceneId(pair.scene_id), PointId(pair.point_id)))
+            .collect(),
     }
 }
 
@@ -211,6 +227,7 @@ mod tests {
             activated_sales: BTreeSet::from([8]),
             notify_mail_sent: true,
             content_closed: true,
+            disabled_transfer_points: BTreeSet::from([(SceneId(3), PointId(357))]),
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);

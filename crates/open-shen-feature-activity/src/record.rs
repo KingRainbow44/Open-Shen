@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::UnixMillis;
+use open_shen_types::{PointId, SceneId, UnixMillis};
 use tracing::warn;
 
 use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
@@ -58,6 +58,8 @@ pub struct ActivityRecord {
     pub notify_mail_sent: bool,
     /// Official `is_common_content_closed_`, set by the `COMMON_CLOSE_CONTENT` exec.
     pub content_closed: bool,
+    /// Official `disable_transfer_point_interaction_set_`: scene and point.
+    pub disabled_transfer_points: BTreeSet<(SceneId, PointId)>,
 }
 
 impl ActivityRecord {
@@ -84,6 +86,7 @@ impl ActivityRecord {
             activated_sales: BTreeSet::new(),
             notify_mail_sent: false,
             content_closed: false,
+            disabled_transfer_points: BTreeSet::new(),
         }
     }
 

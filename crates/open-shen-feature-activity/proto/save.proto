@@ -41,6 +41,13 @@ message ActivityRecordBin {
   repeated uint32 finished_watchers = 21;
   // Official `is_common_content_closed_`.
   bool content_closed = 22;
+  // Ascending; official `disable_transfer_point_interaction_set_`.
+  repeated ScenePointBin disabled_transfer_points = 23;
+}
+
+message ScenePointBin {
+  uint32 scene_id = 1;
+  uint32 point_id = 2;
 }
 
 message CondStateBin {
