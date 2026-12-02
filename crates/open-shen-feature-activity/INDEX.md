@@ -53,8 +53,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
   bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the Crucible's
   `CrucibleDetailBin` and `CrucibleBattleUidBin` (the best battle and its players), the
-  sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
-  `OpActivityRecordBin`, the web events' `H5ActivitiesCompBin` and `H5ActivityBin`; pinned by
+  sign-ins' `SignInsCompBin` and `SignInRecordBin`, the bonus activities'
+  `BonusActivitiesCompBin` and `BonusActivityRecordBin`, the op activities' `OpActivitiesCompBin`
+  and `OpActivityRecordBin`, the web events' `H5ActivitiesCompBin` and `H5ActivityBin`; pinned by
   `proto/schema.lock`.
 - `src/ability_group.rs`: Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup` for
   every kind: an activity's `ActivityAbilityGroupExcelConfigData` rows naming both an avatar and a
@@ -79,6 +80,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
   `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
+- `src/avatar_selection.rs`: `select_avatar_card`, official `BaseActivity::selectAvatarCard`:
+  the `NewActivityAvatarSelectionExcelConfigData` row's cond, watchers and single pick, its cost
+  and the picked reward.
 - `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity`): the material, story,
   level and develop module unlock execs in `BartenderDetailBin`, the story tasks a parent quest
   finishes, the default and quest formula unlocks,
@@ -88,10 +92,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `BartenderGetFormulaReq`, `BartenderCompleteOrderReq` and `BartenderCancelOrderReq` answers.
 - `src/blessing.rs`: `BlessingAcceptGivePicReq` (official `BlessingActivity`): no base command
   gives a picture, so the accept finds none and answers -1, echoing the sender and index.
-- `src/bonus.rs`: Bonus activities open to the player (`OpenBonuses`, runtime only, official
-  `BONUS_ACTIVITY_STATE_UNFINISHED`: conds met, and with `bonus_activity_windows` an open
-  `Server/BonusActivitySchedule` window), each holding its row as a `BonusActivity` watcher until it
-  closes, and their `OpActivityStateNotify` tags.
+- `src/bonus.rs`: Bonus activities (official `BonusActivityRecord`): `BonusActivities`, the saved
+  `feature-activity/bonus-activities` part of each row's `BonusState`, opened while its conds
+  hold (and with `bonus_activity_windows` an open `Server/BonusActivitySchedule` window) with its
+  row as a `BonusActivity` watcher, unrewarded on the watcher's finish with
+  `BonusActivityUpdateNotify`, their `OpActivityStateNotify` tags and finished list, and the
+  `BonusActivityInfoReq` and `GetBonusActivityRewardReq` answers.
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
@@ -349,8 +355,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
   `GetActivityScheduleReq` (the notify's list), `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
-  `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
-  client's `ActivityPlayOpenAnimNotify`.
+  `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` (the
+  pick is `avatar_selection.rs`'s) and the client's `ActivityPlayOpenAnimNotify`.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
   cleared on a new schedule), the saved hider count and hunter pick (`hider_count`,
@@ -494,8 +500,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   re-sending it and the sign-in tags when a window moves, and for the game seam's
   reward statues and blossom chests `pick_op_bonus` (official `tryGetMaxDropCountIn*`),
   `over_double_limit` (official `checkDropBonus`'s 698) and `use_op_bonus` (the extra rolls
-  counted, `OpActivityUpdateNotify`); `GetOpActivityInfoReq` answers the data notify's list;
-  the bonus activity requests answer not open.
+  counted, `OpActivityUpdateNotify`); `GetOpActivityInfoReq` answers the data notify's list.
 - `src/photo.rs`: The `PHOTO` kind (official `PhotoActivity` without its view and finish
   requests): positions laid out at start (those whose watchers the row lists), opened and their
   held bundles unloaded by `change_positions` (`PhotoChange`), the `FINISH_PHOTO_POS_ID` cond,

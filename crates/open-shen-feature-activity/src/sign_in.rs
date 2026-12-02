@@ -214,9 +214,11 @@ pub(crate) fn notify_tags(world: &mut World, player: Entity) {
     let sign_ins = world.get::<SignIns>(player).cloned().unwrap_or_default();
 
     let mut tags = sign_in_tags(&data.activity().op, &sign_ins, level);
-    tags.extend(bonus::bonus_tags(world, player));
+    let (bonus_tags, finished_bonuses) = bonus::bonus_tags(world, player);
+    tags.extend(bonus_tags);
     let notify = OpActivityStateNotify {
         opened_op_activity_info_list: tags,
+        finished_bonus_activity_id_list: finished_bonuses,
         ..OpActivityStateNotify::default()
     };
     send_to(world, player, notify);

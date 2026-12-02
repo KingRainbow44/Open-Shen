@@ -16,6 +16,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, Retcode};
 use tracing::debug;
 
+use crate::avatar_selection::select_avatar_card;
 use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
 use crate::info::{activity_info, schedule_list};
@@ -247,19 +248,21 @@ pub(crate) fn on_banner_clear(
     }
 }
 
-/// Stores the choice; the reward it picks is a kind's to grant.
+/// Official `onActivitySelectAvatarCardReq`: only an open activity's answer echoes the pick.
 pub(crate) fn on_select_avatar_card(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ActivitySelectAvatarCardReq,
 ) -> ActivitySelectAvatarCardRsp {
-    let retcode = match open_record(world, ctx.player, ActivityId(req.activity_id)) {
-        None => Retcode::ACTIVITY_CLOSE,
-        Some(record) => {
-            record.selected_avatar_reward = Some(req.reward_id);
-            Retcode::SUCC
-        }
-    };
+    let activity = ActivityId(req.activity_id);
+    if open_record(world, ctx.player, activity).is_none() {
+        return ActivitySelectAvatarCardRsp {
+            retcode: Retcode::ACTIVITY_CLOSE.0,
+            ..ActivitySelectAvatarCardRsp::default()
+        };
+    }
+
+    let retcode = select_avatar_card(world, ctx.player, activity, req.reward_id);
 
     ActivitySelectAvatarCardRsp {
         activity_id: req.activity_id,

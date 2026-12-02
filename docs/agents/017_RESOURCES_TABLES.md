@@ -1899,3 +1899,10 @@ character's stats at level 1 and after a level and ascension).
   tests per row and the pack test
   `the_real_pack_world_home_and_play_table_readers_match_the_7_2_data`.
 - [12-02-2026] (19:27:32) Corrected: 7.2's `isEnableMpPrepare` is 3.4's mp prepare switch.
+- [12-02-2026] On `feat/feature-activity-table-readers` for 062: `ActivityTables::time_groups`
+  reads `NewActivityTimeGroupExcelConfigData` (`excel/activity_time_group.rs`, 7 rows in 7.2; a
+  window not of two hours in the day or a group in two rows fails the load, as official
+  `checkNewActivityTimeGroupConfig`), `ActivityTables::avatar_selections` reads
+  `NewActivityAvatarSelectionExcelConfigData` by schedule (`excel/avatar_selection.rs`, 32 rows),
+  `ActivityItemLimits::avatar` the avatar limit type, and `BonusActivityRow` its
+  `rewardItemList`.

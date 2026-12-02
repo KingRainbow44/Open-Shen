@@ -8,8 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
-    BonusActivityInfoReq, BonusActivityInfoRsp, BonusOpActivityInfo, GetBonusActivityRewardReq,
-    GetBonusActivityRewardRsp, GetOpActivityInfoReq, GetOpActivityInfoRsp, OpActivityDataNotify,
+    BonusOpActivityInfo, GetOpActivityInfoReq, GetOpActivityInfoRsp, OpActivityDataNotify,
     OpActivityInfo, OpActivityUpdateNotify, op_activity_info,
 };
 use open_shen_protobuf::Message;
@@ -65,8 +64,6 @@ pub(crate) fn register(r: &mut Registrar) {
     r.persist(OP_ACTIVITIES);
     r.on_player(PlayerPhase::Login, on_login);
     r.on_event::<PlayerEvent>(on_player_event);
-    r.on_request(on_bonus_activity_info);
-    r.on_request(on_get_bonus_activity_reward);
     r.on_request(on_get_op_activity_info);
     r.login_notify(RANK_OP_ACTIVITY, notify_op_activities);
 }
@@ -334,25 +331,6 @@ fn covers(bonus: &OpActivityBonusRow, source: OpBonusSource) -> bool {
     match source {
         OpBonusSource::Dungeon(dungeon_id) => bonus.dungeons().contains(&dungeon_id),
         OpBonusSource::Blossom(refresh_id) => bonus.blossom_refreshes().contains(&refresh_id),
-    }
-}
-
-fn on_bonus_activity_info(
-    _: &mut World,
-    _: &HandlerCtx,
-    _: BonusActivityInfoReq,
-) -> BonusActivityInfoRsp {
-    BonusActivityInfoRsp::default()
-}
-
-fn on_get_bonus_activity_reward(
-    _: &mut World,
-    _: &HandlerCtx,
-    _: GetBonusActivityRewardReq,
-) -> GetBonusActivityRewardRsp {
-    GetBonusActivityRewardRsp {
-        retcode: Retcode::OP_ACTIVITY_NOT_OPEN.0,
-        ..GetBonusActivityRewardRsp::default()
     }
 }
 
@@ -837,28 +815,6 @@ mod tests {
         assert_eq!(closed.len(), 1);
         assert!(closed[0].op_activity_info_list.is_empty());
         assert!(op_records(&harness).0.is_empty());
-    }
-
-    #[test]
-    fn bonus_activity_info_answers_an_empty_list() {
-        let mut harness = Harness::new();
-
-        let ctx = harness.ctx();
-        let rsp = on_bonus_activity_info(&mut harness.world, &ctx, BonusActivityInfoReq::default());
-
-        assert!(rsp.bonus_activity_info_list.is_empty());
-        assert_eq!(rsp.retcode, Retcode::SUCC.0);
-    }
-
-    #[test]
-    fn bonus_rewards_answer_not_open() {
-        let mut harness = Harness::new();
-
-        let ctx = harness.ctx();
-        let req = GetBonusActivityRewardReq::default();
-        let bonus = on_get_bonus_activity_reward(&mut harness.world, &ctx, req);
-
-        assert_eq!(bonus.retcode, Retcode::OP_ACTIVITY_NOT_OPEN.0);
     }
 
     #[test]

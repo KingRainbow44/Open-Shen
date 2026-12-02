@@ -4745,6 +4745,29 @@ fn the_real_pack_sale_8_raises_weapon_13419_upgrades_by_half() {
 }
 
 #[test]
+fn the_real_pack_time_group_and_avatar_selection_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
+
+    let activity = resources.activity();
+    let counts = [activity.time_groups.len(), activity.avatar_selections.len()];
+    assert_eq!(counts, [7, 32]);
+    let night = activity.time_groups.get(5_024_005).unwrap();
+    assert_eq!(night.duration, [18, 24]);
+    assert_eq!(night.group_id_list, [GroupId(133_103_654)]);
+    let priced = activity.avatar_selections.get(2_008_001).unwrap();
+    assert_eq!(priced.avatar_reward_list, [RewardId(3_025_001)]);
+    assert_eq!(priced.cost_item_id_list, [ItemId(134)]);
+    assert_eq!(priced.watcher_id_list, [2_008_018]);
+    let watched = activity.avatar_selections.get(2_012_001).unwrap();
+    assert!(watched.is_free());
+    assert_eq!(watched.watcher_id_list.len(), 4);
+}
+
+#[test]
 fn the_real_pack_effigy_and_slab_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;

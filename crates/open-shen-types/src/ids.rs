@@ -102,6 +102,7 @@ impl ItemLimitType {
     pub const ENV_ANIMAL: Self = Self(39);
     pub const GATHER: Self = Self(40);
     pub const QUEST_ADD_ITEM: Self = Self(42);
+    pub const BONUS_ACTIVITY: Self = Self(43);
     pub const TOWER_MONTHLY: Self = Self(44);
     pub const BATTLE_PASS_LEVEL_REWARD: Self = Self(45);
     pub const SIGN_IN: Self = Self(46);

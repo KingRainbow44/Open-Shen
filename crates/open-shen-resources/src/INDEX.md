@@ -208,11 +208,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `id`, the master level; its scene, group, point, gallery and trial avatars), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the `time_groups`, the
+  `avatar_selections`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
   `NewActivitySaleType` and `WeaponUpgradeSale` (official `ActivityWeaponUpgradeSaleConfig`:
   the weapon and its upgrade exp ratio); a weapon upgrade row without both fails the load.
+- `excel/activity_time_group.rs`: `ActivityTimeGroupRow` (`NewActivityTimeGroupExcelConfigData`:
+  game hour window and groups); a window not of two hours in the day or a group in two rows fails
+  the load.
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/aster.rs`: 062's `AsterTables` (little stages and missions, mid refreshes and their
@@ -228,6 +232,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
   its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);
   `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/avatar_selection.rs`: `AvatarSelectionRow` (`NewActivityAvatarSelectionExcelConfigData`
+  by schedule: cond, watchers, rewards, cost) and `is_free`, the 7.2 stand-in for
+  `isNotConsumeItem`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/bartender.rs`: 062's `BartenderTables` (basic material counts and the official 3.4
@@ -515,7 +522,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   its main group may unload.
 - `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
-  `OpActivityRow`, `BonusActivityRow`, and the sign-in, op activity and bonus activity schedule
+  `OpActivityRow`, `BonusActivityRow` (conds, watcher and rewards), and the sign-in, op activity and bonus activity schedule
   overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load
   dropped (062); a bonus window ending at its begin loads, one naming an unknown id only warns.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.

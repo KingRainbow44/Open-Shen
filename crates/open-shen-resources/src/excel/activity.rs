@@ -6,7 +6,9 @@ use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
+use crate::excel::activity_time_group::{ActivityTimeGroupRow, check_time_groups};
 use crate::excel::aster::AsterTables;
+use crate::excel::avatar_selection::AvatarSelectionRow;
 use crate::excel::bartender::BartenderTables;
 use crate::excel::beyond::{BeyondHandbookWatcherRow, HANDBOOK_WATCHER_EXCEL};
 use crate::excel::bounce_conjuring::BounceConjuringTables;
@@ -106,6 +108,9 @@ const SUMMER_TIME_PREVIEW_EXCEL: &str = "ExcelBinOutput/ActivitySummerTimeExcelC
 const SUMMER_TIME_FLOAT_SIGNAL_EXCEL: &str =
     "ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json";
 const OP_ACTIVITY_BONUS_EXCEL: &str = "ExcelBinOutput/OpActivityBonusExcelConfigData.json";
+const TIME_GROUP_EXCEL: &str = "ExcelBinOutput/NewActivityTimeGroupExcelConfigData.json";
+const AVATAR_SELECTION_EXCEL: &str =
+    "ExcelBinOutput/NewActivityAvatarSelectionExcelConfigData.json";
 const FIND_HILICHURL_EXCEL: &str = "ExcelBinOutput/FindHilichurlExcelConfigData.json";
 const FIND_HILICHURL_LEVEL_EXCEL: &str = "ExcelBinOutput/FindHilichurlHiliWeiExcelConfigData.json";
 const FIND_HILICHURL_ASSIGNMENT_EXCEL: &str =
@@ -1417,6 +1422,10 @@ pub struct ActivityTables {
     pub irodori_poetry: IrodoriPoetryTables,
     pub irodori_chess: IrodoriChessTables,
     pub sales: Table<ActivitySaleRow>,
+    /// No 3.4 or 7.2 exec registers one; read by nothing yet.
+    pub time_groups: Table<ActivityTimeGroupRow>,
+    /// By schedule id, official `selectAvatarCard`'s rows.
+    pub avatar_selections: Table<AvatarSelectionRow>,
     pub arena_challenges: Table<ArenaChallengeRow>,
     pub arena_challenge_previews: Table<ArenaChallengePreviewRow>,
     pub effigy: EffigyTables,
@@ -1473,6 +1482,12 @@ impl ActivityTables {
             });
         let sales = read_rows(pack, SALE_EXCEL, Presence::Optional)
             .and_then(|rows| check_sales(SALE_EXCEL, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            });
+        let time_groups = read_rows(pack, TIME_GROUP_EXCEL, Presence::Optional)
+            .and_then(|rows| check_time_groups(TIME_GROUP_EXCEL, rows))
             .unwrap_or_else(|error| {
                 errors.push(error);
                 Table::default()
@@ -1548,6 +1563,8 @@ impl ActivityTables {
             irodori_poetry: IrodoriPoetryTables::load(pack, &mut errors),
             irodori_chess: IrodoriChessTables::load(pack, &mut errors),
             sales,
+            time_groups,
+            avatar_selections: table(pack, AVATAR_SELECTION_EXCEL, &mut errors),
             arena_challenges: table(pack, ARENA_CHALLENGE_EXCEL, &mut errors),
             arena_challenge_previews: table(pack, ARENA_CHALLENGE_PREVIEW_EXCEL, &mut errors),
             effigy: EffigyTables::load(pack, &mut errors),
@@ -1652,6 +1669,8 @@ impl ActivityTables {
             self.irodori_master_levels.len(),
             self.ability_groups.len(),
             self.sales.len(),
+            self.time_groups.len(),
+            self.avatar_selections.len(),
             self.arena_challenges.len(),
             self.arena_challenge_previews.len(),
         ];

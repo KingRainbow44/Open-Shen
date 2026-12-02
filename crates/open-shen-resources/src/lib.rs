@@ -126,6 +126,7 @@ pub use excel::activity::{
     VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
+pub use excel::activity_time_group::ActivityTimeGroupRow;
 pub use excel::aranara::{AranaraCollectionRow, AranaraCollectionType};
 pub use excel::aster::{
     AsterLittleRow, AsterMidGroupsRow, AsterMidRow, AsterMissionRow, AsterPreviewRow,
@@ -141,6 +142,7 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,
     TrialReliquaryRow,
 };
+pub use excel::avatar_selection::AvatarSelectionRow;
 pub use excel::bargain::BargainRow;
 pub use excel::bartender::{
     BartenderAffixRow, BartenderBasicRow, BartenderFormulaRow, BartenderLevelRow,
