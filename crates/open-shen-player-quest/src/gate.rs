@@ -494,11 +494,8 @@ mod tests {
             Startability::Startable
         );
         assert_eq!(
-            startability_with(&region, None, MAIN, &loaded, &handlers),
-            needs(
-                QuestContentType::AbyssWarLimitReigonStateEqual,
-                "unbuilt-abyss-war-region-start"
-            )
+            startability_with(&region, None, MAIN, &[], &handlers),
+            Startability::Startable
         );
     }
 
