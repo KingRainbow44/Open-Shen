@@ -396,8 +396,9 @@ keeps its battle object.
   loaded, official `Scene::findGroup`), with the owner as `uid`. Outside Lua they run at once
   (`Group::handleEvent`); under a Lua call they queue, and the clear that follows queues behind
   them, so a result handler of a win from Lua (Aster's `UpdateAsterProgress`) still reads the uid
-  values, as official runs it before `onBattleClear`. Every state change also sends
-  `ScenePlayBattleInfoNotify` to the scene.
+  values, as official runs it before `onBattleClear`. A stop always queues its clear behind
+  `ScenePlayBattleSettled`, Lua or not, so the seam feeds the settle before the clear's exits.
+  Every state change also sends `ScenePlayBattleInfoNotify` to the scene.
 - `ScenePlayBattleToggled` on each enable and clear lets the seam refresh 071's `MatchFacts`.
 - `direct_battle_running` answers 033's listing check 1227.
 
@@ -421,10 +422,10 @@ kept), moving the players to the born point at the prepare, the reborn point and
 on an interrupt, the direct-to-bag reward at the settle (`tryGrantReward`), cancelling the
 owner's match at the clear and the all-avatar-die and mp-mode observers. Joins, their watchers
 and ability groups and the immediate interrupt of a direct battle are under "Scene play battle
-joins", which also says why the combat statistics are not built. The logout interrupt's settle reaches no watcher
-of the leaving owner: the `Leaving` hooks only queue, and the queue drains after the extract
-(official feeds it before the save); no owned watcher counts an interrupt today. No activity
-action opens a scene play yet; only `sceneplay open` does.
+joins", which also says why the combat statistics are not built. The logout interrupt's settle
+reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue drains
+after the extract (official feeds it before the save); no owned watcher counts an interrupt
+today. No activity action opens a scene play yet; only `sceneplay open` does.
 
 ### As built against official 3.4 (agent)
 
@@ -2376,21 +2377,24 @@ pub struct ScenePlayBattle { /* ... */ pub joined: BTreeSet<Uid> }  // official 
 pub struct BattleWatchers {                    // the game seam's, no-ops until installed
     pub join: fn(&mut World, Uid, u32),        // the play's watchers, each held deleted first
     pub exit: fn(&mut World, Uid, u32),        // delWatcher, no notify
-    pub finished: fn(&World, Uid, u32) -> BTreeSet<u32>,
 }
-// SettledPlayer gains finished_watchers, read at the stop before the clear's exits.
+// stop queues the clear (ClearQueued) behind ScenePlayBattleSettled, so the seam's settle
+// handler feeds the settle and reads the finished watchers before the clear's exits.
 // 017: DungeonTables::mp_play_ability_groups (MpPlayAbilityGroupRow) and mp_play_watchers
 // (MpPlayWatcherRow); MpPlayGroupRow::ability_group_list; mp_play_ability_groups_of(play_id)
 // and mp_play_watchers_of(play_id).
 ```
 
 - **Join.** The prepare joins every world player after its info broadcast. From the prepare to
-  the clear a player entering the world (`PlayerPhase::Spawned`) joins too, except that a direct
+  the stop a player entering the world (`PlayerPhase::Spawned`) joins too, except that a direct
   battle is interrupted at once when the world then holds more than one player; before the
-  prepare only the 5 s count looks. A join runs the seam's watcher hook, then the play's ability
-  groups, then records the uid.
-- **Exit.** A player leaving the world (`PlayerPhase::Leaving`) exits every watched battle; the
-  clear exits every joined player before its reset. An exit drops the uid's values, runs the
+  prepare only the 5 s count looks, and a stopped battle whose clear is queued joins nobody. A
+  join runs the seam's watcher hook, then the play's ability groups, then records the uid.
+- **Exit.** A player leaving the world (`PlayerPhase::Leaving`) exits every battle from the
+  prepare until its clear runs, a queued clear included. A direct battle is interrupted first
+  when more than one player stays, as official counts the world after the leaver is gone; the
+  leaver then exits if the interrupt's clear has not run yet. The clear exits every joined
+  player before its reset. An exit drops the uid's values, runs the
   seam's exit hook and takes the groups off.
 - **Ability groups.** Every entry row of the play lists `abilityGroupList` indices into
   `MpPlayAbilityGroupExcelConfigData`; a row with no name is skipped, one with an avatar goes on
@@ -2401,8 +2405,11 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
 - **Watchers.** The seam's join hook takes the play's `MpPlayWatcherConfigData` rows that are not
   disused (official `findWatcherConfig` skips the disused map), highest `priority` first, ties by
   id: a held one is removed with its change notify and any dormant save dropped, then each is
-  added as a `MpPlay` watcher with its notify. The exit hook deletes them without a notify. The
-  finished hook lists the ones finished, which the settle hands to `REACH_MP_PLAY_RECORD`.
+  added as a `MpPlay` watcher with its notify. The exit hook deletes them without a notify.
+- **Settle.** As official `onBattleStop`, the seam's handler of `ScenePlayBattleSettled` first
+  feeds the settle to every settled player, which steps `MP_PLAY_GROUP_STATISTIC`, then on a win
+  reads each player's finished play watchers (`fireSettleResultEvent`'s set) and feeds the
+  result with them to `REACH_MP_PLAY_RECORD`. The clear's exits run after, as it queues behind.
 - **Statistics: not built, on purpose.** Official `onBattleInit` turns the play's
   `MpPlayStatisticConfigData` rows into kill and damage targets, `onMonsterHurt` and
   `onMonsterDie` count them per player and `calcPlayerBattleStat` folds them into
@@ -2418,11 +2425,15 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   `the_prepare_joins_the_world_s_players_to_the_play_s_watchers_and_named_ability_groups`,
   `a_player_entering_after_the_prepare_joins_and_one_leaving_exits_with_its_uid_values`,
   `a_player_entering_before_the_prepare_is_joined_by_the_prepare_alone`,
-  `a_win_reads_the_finished_watchers_then_the_clear_exits_every_joined_player`,
+  `a_stop_outside_lua_queues_the_clear_behind_the_settle`,
+  `a_player_leaving_while_the_clear_is_queued_still_exits`,
+  `a_leave_interrupts_a_direct_battle_only_while_two_players_stay`,
+  `a_leave_from_a_direct_battle_of_two_exits_without_an_interrupt`,
   `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`; resources
   `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
   `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first` and the row parse
-  tests; game `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`.
+  tests; game `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`,
+  `a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones`.
   In-game: WLD-413.
 
 ### Errors
@@ -3111,3 +3122,10 @@ None.
   to seed them (018) before a join grants one. `MpPlayStatisticConfigData` is not loaded: official
   3.4 computes its statistics and never reads them. Tests seen failing first. In-game checks under
   WLD-413, not run.
+- [12-01-2026] Review fixes on `feat/feature-match-mp-play-tables` (WLD-413), against official
+  3.4 `onBattleStop` and `onWorldPlayerChangeEvent`: a stop queues its clear behind the settle
+  event, whose seam handler feeds the settle to every player before it reads the finished
+  watchers, so `MP_PLAY_GROUP_STATISTIC` watchers progress and count at a win outside Lua too; a
+  leave interrupts a direct battle while more than one player stays; a battle keeps watching
+  leaves until its queued clear runs. Tests seen failing first. In-game checks under WLD-413,
+  not run.

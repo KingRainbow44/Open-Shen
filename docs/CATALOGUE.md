@@ -6866,10 +6866,12 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     2` are refused for not being in the own world, and the host's play and battle are untouched.
 - [x] **WLD-413** Scene play battle joins: the world's players join a battle at its prepare and
   on entering the world after it (a direct battle is interrupted at once instead), and exit on
-  leaving the world and at the clear; a join takes the play's `MpPlayWatcherConfigData` watchers
-  afresh, highest priority first and none disused, and its `MpPlayAbilityGroupExcelConfigData`
-  groups, on one avatar or on all; an exit drops its uid values, deletes the watchers without a
-  notify and takes the groups off; a win's settle hands the finished ones to
+  leaving the world, a queued clear included (a leave interrupts a direct battle while more than
+  one player stays), and at the clear; a join takes the play's `MpPlayWatcherConfigData`
+  watchers afresh, highest priority first and none disused, and its
+  `MpPlayAbilityGroupExcelConfigData` groups, on one avatar or on all; an exit drops its uid
+  values, deletes the watchers without a notify and takes the groups off; a stop feeds the settle
+  to every player before the clear, and a win then hands the finished ones to
   `REACH_MP_PLAY_RECORD`.
   - partial: joins, exits, watchers, ability groups and the finished set are built / the
     exhibition settle cards and the series clear at the join (`seriesId` plays, 062's
@@ -6880,22 +6882,27 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `the_prepare_joins_the_world_s_players_to_the_play_s_watchers_and_named_ability_groups`,
     `a_player_entering_after_the_prepare_joins_and_one_leaving_exits_with_its_uid_values`,
     `a_player_entering_before_the_prepare_is_joined_by_the_prepare_alone`,
-    `a_win_reads_the_finished_watchers_then_the_clear_exits_every_joined_player`,
+    `a_stop_outside_lua_queues_the_clear_behind_the_settle`,
+    `a_player_leaving_while_the_clear_is_queued_still_exits`,
+    `a_leave_interrupts_a_direct_battle_only_while_two_players_stay`,
+    `a_leave_from_a_direct_battle_of_two_exits_without_an_interrupt`,
     `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`; resources
     `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
     `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first`,
     `an_mp_play_group_row_reads_its_ability_group_indices`,
     `an_mp_play_ability_group_row_reads_its_name_and_any_avatar_as_zero`,
     `an_mp_play_watcher_row_reads_its_play_trigger_and_priority`; game
-    `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`
+    `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`,
+    `a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones`
   - plan: 051 ("Scene play battle joins"), 061
   - see also: WLD-352, QST-181
   - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
-    at the prepare the client gets a `WatcherChangeNotify` adding 2040401 to 2040408, and after
+    at the prepare the client gets a `WatcherChangeNotify` for each of 2040401 to 2040408, and after
     `sceneplay battle 4 2` the next login's `WatcherAllDataNotify` lists none of them.
-  - [ ] **In-game:** with Ganyu in the party, `sceneplay open 4` and `sceneplay battle 4 1` at the
-    Oceanid site; at the prepare Ganyu gains `AbilityGroup_Activity_Endora_AvatarUpBuff`'s
-    abilities and the other party members do not, and `sceneplay battle 4 2` takes them off.
+  - [ ] **In-game:** with Ganyu, Amber, Kaeya and Xiangling as the party, `sceneplay open 4` and
+    `sceneplay battle 4 1` at the Oceanid site; at the prepare Ganyu gains
+    `AbilityGroup_Activity_Endora_AvatarUpBuff`'s abilities and Amber, Kaeya and Xiangling (none
+    of rows 1 to 9's avatars) do not, and `sceneplay battle 4 2` takes them off.
     - blocked: prerequisite (the pack seeding `MpPlayAbilityGroupExcelConfigData`'s
       `abilityGroupName` from official 3.4)
   - [ ] **In-game:** two clients matched into play 4 (Oceanid); at the prepare both get the eight
