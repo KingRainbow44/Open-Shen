@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::basic::daily::{DailyRules, FirstLoginToday, boundaries_crossed};
 use open_shen_player_core::basic::time::register_time;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_watcher::{
@@ -54,10 +54,15 @@ pub(crate) struct H5Activities(pub BTreeMap<u32, H5Activity>);
 #[derive(Component)]
 struct RefreshTimer(TimerId);
 
+/// The refresh `daily` ran while this login spawned; the burst sends the ids for it.
+#[derive(Component)]
+struct LoginRefreshQueued;
+
 pub(crate) fn register(r: &mut Registrar) {
     r.persist(H5_ACTIVITIES);
     r.on_notify(on_set_red_dot_timestamp);
     r.on_request(on_get_all_h5_activity_info);
+    r.on_player(PlayerPhase::Spawned, on_spawned);
     r.on_player(PlayerPhase::Login, on_login);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event(on_progressed);
@@ -74,6 +79,12 @@ fn on_set_red_dot_timestamp(
     world.entity_mut(ctx.player).insert(red_dot);
 }
 
+fn on_spawned(world: &mut World, player: Entity) {
+    if world.get::<FirstLoginToday>(player).is_some() {
+        world.entity_mut(player).insert(LoginRefreshQueued);
+    }
+}
+
 /// Official `onLogin`; the burst sends the ids.
 fn on_login(world: &mut World, player: Entity) {
     refresh(world, player, Notify::Never);
@@ -88,7 +99,12 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
         PlayerEventKind::DailyRefresh { .. } => {
             refresh(world, event.player, Notify::Never);
-            notify_ids(world, event.player);
+            let at_login = world
+                .get_entity_mut(event.player)
+                .is_ok_and(|mut entity| entity.take::<LoginRefreshQueued>().is_some());
+            if !at_login {
+                notify_ids(world, event.player);
+            }
         }
         PlayerEventKind::LevelUp { .. } => refresh(world, event.player, Notify::OnAdd),
         _ => {}
