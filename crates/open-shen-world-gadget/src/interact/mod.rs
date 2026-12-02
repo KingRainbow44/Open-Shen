@@ -132,6 +132,14 @@ impl InteractReward {
             ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
         }
     }
+
+    /// The fixed lines; a drop's roll is the seam's.
+    pub fn items(&self) -> &[ItemCount] {
+        match self {
+            Self::Items { items, .. } => items,
+            Self::None | Self::Drop { .. } => &[],
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -256,12 +264,8 @@ pub fn plan(
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
-        let items = vec![ItemCount {
-            item: gather.item,
-            count: 1,
-        }];
         plan.reward = InteractReward::Items {
-            items,
+            items: gather.items(),
             limit: ItemLimit::Gather,
         };
         plan.effect = InteractEffect::Gather;
@@ -401,7 +405,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             }
         }
         InteractEffect::OpenChest => chest::open(world, gadget, plan.uid),
-        InteractEffect::Gather => gather::gather(world, gadget, plan.uid),
+        InteractEffect::Gather => gather::gather(world, gadget, plan.uid, plan.reward.items()),
         InteractEffect::Capture if plan.kind == InteractKind::GadgetEnvAnimal => {
             crate::env_animal::capture(world, gadget)
         }

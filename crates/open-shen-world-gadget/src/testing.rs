@@ -198,6 +198,9 @@ pub(crate) const TRANSIENT_RESIN: ItemId = ItemId(107012);
 pub(crate) const LOW_POINT: u32 = 1004;
 pub(crate) const OWN_POINT: u32 = 1005;
 pub(crate) const HIGH_POINT: u32 = 1006;
+/// A flower point whose row also grants `EXTRA_ITEM`, like 7.2's sky crystals.
+pub(crate) const EXTRA_POINT: u32 = 1007;
+pub(crate) const EXTRA_ITEM: ItemId = ItemId(101713);
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
@@ -457,6 +460,13 @@ fn gadget_tables() -> GadgetTables {
         gadget_id: FLOWER,
         item_id: FLOWER_ITEM,
         point_location: "POINT_AIR".into(),
+        ..GatherRow::default()
+    });
+    gathers.push(GatherRow {
+        point_type: EXTRA_POINT,
+        gadget_id: FLOWER,
+        item_id: FLOWER_ITEM,
+        extra_item_ids: vec![EXTRA_ITEM],
         ..GatherRow::default()
     });
     gathers.push(GatherRow {
