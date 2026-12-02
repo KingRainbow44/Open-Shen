@@ -577,6 +577,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
 - [ ] prerequisite (a handler: `RoguelikeTakeStageFirstPassRewardReq`, `RoguelikeGiveUpReq` and `RogueResumeDungeonReq` have no 7.2 command id and no base one): FEA-283 (test)
 - [ ] prerequisite (a handler: `RefreshRoguelikeDungeonCardReq` has no 7.2 command id and no base one): FEA-283 (test)
+- [ ] prerequisite (no 7.2 group or console command removes a seal mid-battle outside Lua): WLD-391 (test)
 - [ ] prerequisite (no 7.2 reader tells `AddNoGachaAvatarCardNotify` 12 and 2 apart, and the 7.2 new character card shows no level, 009 12-01): PRO-60, ACC-129 (test)
 - [ ] prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`): PRO-32 (test)
 - [ ] prerequisite (no seen 7.2 path query uses option 3): PRO-32 (test)

@@ -2982,3 +2982,6 @@ the feature each proves:
   a co-op player downed by a statue is reborn unless its current avatar stands (MP-24). The
   7.2 pack's scene 3 open area predates its map, so `check_unexpected_pos` stays off
   (079#scene-open-areas). Tests seen failing first, then passing.
+- [12-02-2026] (18:23:52) `despawn_entities` skips an entity a leaving hook already took out in a
+  nested despawn: its remaining hooks, its disappear and its despawn are left to the nested call
+  (051's seal end runs Lua there). Test seen failing first.

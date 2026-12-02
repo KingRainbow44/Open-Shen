@@ -231,6 +231,7 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
             run_leaving_hooks(world, *entity);
         }
     }
+    leaving.retain(|(entity, _)| world.get::<InScene>(*entity).is_some());
     remove_despawned(world, &leaving, vision, except);
     for (entity, _) in leaving {
         if world.get::<Avatar>(entity).is_some() {
@@ -743,5 +744,47 @@ mod tests {
 
         let seen = &harness.world.resource::<ViewersAtLeaving>().0;
         assert_eq!(*seen, [vec![harness.owner]]);
+    }
+
+    #[derive(Component)]
+    struct Removes(Vec<Entity>);
+
+    #[derive(Resource, Default)]
+    struct Left(Vec<Entity>);
+
+    fn remove_listed(world: &mut World, entity: Entity) {
+        let Some(Removes(listed)) = world.entity_mut(entity).take::<Removes>() else {
+            return;
+        };
+        despawn_entities(world, &listed, meet());
+    }
+
+    fn record_left(world: &mut World, entity: Entity) {
+        world.resource_mut::<Left>().0.push(entity);
+    }
+
+    #[test]
+    fn a_batch_entity_a_leaving_hook_despawns_is_skipped_by_the_outer_despawn() {
+        let mut harness = testing::harness();
+        harness.world.init_resource::<Left>();
+        let mut hooks = harness.world.resource_mut::<InfoHooks>();
+        hooks.leaving.push(remove_listed);
+        hooks.leaving.push(record_left);
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let first = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let second = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        harness
+            .world
+            .entity_mut(first)
+            .insert(Removes(vec![first, second]));
+        harness.clear_sent();
+
+        despawn_entities(&mut harness.world, &[first, second], meet());
+
+        assert_eq!(harness.world.resource::<Left>().0, [first, second]);
+        assert_eq!(harness.sent::<SceneEntityDisappearNotify>().len(), 1);
+        assert!(harness.world.get_entity(first).is_err());
+        assert!(harness.world.get_entity(second).is_err());
     }
 }
