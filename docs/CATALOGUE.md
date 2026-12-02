@@ -12193,8 +12193,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
       009 12-01, built on the base schema, q369 assumed)
 - [x] **FEA-246** Effigy challenge V2 (Hypostatic Symphony: Dissonant Verse): `EffigyChallengeV2EnterDungeonReq` (or `actdungeon effigy2`) enters the normal or challenge dungeon by difficulty; the gallery applies the difficulty's T uses and the room skill's team ability group while the host is in, and a won room moves its `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers up to its difficulty; the detail lists every level open from its day.
   - unit-tested: feature-activity `start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty`, `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`, `a_finished_room_moves_its_watchers_up_to_its_difficulty`, `a_room_off_a_v2_level_dungeon_moves_nothing`, `the_detail_lists_every_level_open_from_its_day`; script-feature-activity `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`
-  - partial: the room's 7.2 gallery info is unmapped; `EffigyChallengeV2ChooseSkillReq` is answered on the base schema (no 7.2 command id); room skill team ability groups apply only where the pack defines them (most `ActivityAbility_EffigyChallenge_V5_*` groups are undefined and skipped)
-  - waiting: server data (079 "Gallery and activity ability groups")
+  - partial: the room's 7.2 gallery info is unmapped; `EffigyChallengeV2ChooseSkillReq` is answered on the base schema (no 7.2 command id)
   - waiting: client recovery (IDA: the 7.2 command id of `EffigyChallengeV2EnterDungeonReq`, answered on the base schema, q369 assumed; the console enters)
   - unit-tested: feature-activity `a_skill_of_an_open_level_is_kept_as_its_last_and_resends_the_info`, `a_skill_of_a_closed_or_unknown_level_or_off_its_list_is_refused_with_the_pick_echoed`, `a_skill_without_the_open_content_echoes_nothing`
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
