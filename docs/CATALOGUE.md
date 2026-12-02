@@ -8333,7 +8333,8 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - plan: 059, 062 ("Roguelike runs and the rogue diary start")
   - unit-tested: player-quest `enter_rogue_dungeon_adds_1_on_entering_its_stage_only`, `activity_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** `quest accept 4002012 --force @<uid>` (main 40020) and enter the roguelike dungeon at stage 1; 4002012 finishes as the dungeon is entered.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
 - [x] **QST-59** The post-3.4 objectives the 7.2 data uses beyond `ITEM_NUM_*` and `PRESENT_AT_SPECIFIC_SCENE` (26 types over 205 steps of the 7.2.0 pack), each with a handler; a main whose content waits on a producer not built yet, or on exhibition rows the pack lacks, stays refused at accept. Recovered from the 7.2 client and data: `LEAVE_VEHICLE` (getting off the vehicle gadget `params[0]`, 0 for any; no refresh), the `*_FEATURE_TAG_VEHICLE` pair (boarding or getting off a vehicle whose `VehicleExcelConfigData` tag group holds the tag `params[0]`), `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` (their `_EQUAL` siblings with `!=`) and `ACTIVITY_END` (the schedule `params[0]` has ended, refreshed and set on an activity settle, with feature-activity).
   - crates: player-quest (`content/scene.rs`, `content/quest.rs`, `content/activity.rs`, `content/records.rs`, `content/player.rs`, `content/items.rs`, `content/craft.rs`, `content/gcg.rs`, `time_var.rs`, `trigger.rs`, `gate.rs`, `handler.rs`, `reads.rs`), resources (`excel/gcg.rs`, `excel/gadget.rs`, `excel/quest_place.rs`, `quest.rs`), feature-shop (`shop/buy.rs`), feature-achievement (`achievement/watch.rs`, `achievement/claim.rs`), feature-activity (`exhibition.rs`), feature-craft (`cook.rs`), world-gadget (`vehicle.rs`), game (seam `quest.rs`, `shop.rs`, `achievement.rs`, `activity.rs`, `widget.rs`, `craft.rs`)
   - unit-tested: player-quest `scenery_state_equal_reads_the_primary_s_state_and_none_for_one_never_activated`, `the_abyss_war_contents_read_a_level_or_region_s_state_and_0_when_unset`, `events_item_status_holds_once_every_listed_entry_has_the_status`, `unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them`, `quest_check_equal_reads_a_check_with_no_result_as_0_and_no_event_moves_it`, `unlock_any_trans_point_counts_the_listed_points_of_its_scene_unlocked`, `a_won_tutorial_level_sets_guide_progress_to_its_place_in_the_group`, `a_place_is_occupied_while_a_step_it_lists_runs_and_never_when_it_lists_none`, `avatar_capture_animal_counts_a_catch_of_its_animal_by_its_avatar`, `a_dish_cooked_at_its_pot_counts_when_any_dish_or_a_listed_one_does`, `misc_rename_complete_moves_on_a_rename_of_its_kind`, `shop_sell_out_moves_once_its_shop_type_sells_out`, `the_achievement_contents_read_the_status_an_achievement_moved_to`, `the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now`, `a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does`, `a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not`, `a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main`, on a real pack `a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded`, `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks`, `main_74025_stays_refused_while_its_exhibitions_have_no_row`, `boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other`, `leave_vehicle_counts_getting_off_its_vehicle_or_any_and_never_refreshes`, `the_feature_tag_vehicle_contents_count_a_vehicle_whose_tag_group_holds_the_tag`, `entering_a_feature_tag_vehicle_refreshes_while_one_is_ridden_and_leaving_never_does`, `a_refresh_policy_time_var_waits_for_the_policy_s_next_refresh`, `a_refresh_policy_time_var_content_moves_only_on_the_check`, `a_widget_attached_content_sets_once_its_widget_sits_in_a_slot`, `an_exhibition_content_follows_its_accumulable_value`, `a_train_call_counts_only_from_inside_the_content_s_range`, `global_var_not_equal_sets_and_refreshes_while_the_var_differs`, `quest_var_not_equal_moves_on_its_own_parents_var_differing`, `activity_end_sets_once_its_schedule_has_ended`, `every_recovered_entry_is_marked_recovered`, `a_shipped_step_of_each_recovered_post_3_4_content_moves`, `main_800_s_global_var_step_waits_until_every_var_differs_from_1`, `main_800_s_global_var_step_finishes_on_accept_when_every_var_already_differs`, `getting_off_the_hookwalker_fails_7508307`, `an_or_branch_step_fails_once_its_second_var_leaves_the_branch_and_an_and_one_stays`, `an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays`, and on a pack with the resource pack's post-3.4 fail combs `the_post_3_4_multi_content_fail_lists_read_logic_or`, `a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays`, `getting_off_the_staff_saurian_alone_fails_7526703`; world-gadget `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`; resources `a_vehicle_row_reads_its_gadget_and_tag_group_and_a_bare_one_none`; feature-shop `a_shop_sells_out_once_every_goods_of_it_is_at_its_limit`; feature-activity `an_accumulable_write_announces_the_value_after_it_and_a_replaceable_one_nothing`; feature-craft `each_dish_cooked_at_a_pot_is_published_with_the_pot`, `a_cook_naming_no_pot_publishes_nothing`; feature-achievement `the_status_code_reads_unfinished_finished_and_taken_and_none_off_the_pack`
@@ -8665,7 +8666,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD`: from a domain or a room, `quest accept 46110 --force @<uid>` (main 461, Kaeya's Troubles) and leave back to Teyvat; 46110 finishes as the big world loads.
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD_SCENE`: from a room, `quest accept 1302302 --force @<uid>` (main 13023) and leave to Teyvat (scene 3); 1302302 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_ROGUE_DUNGEON`: `quest accept 4002012 --force @<uid>` (main 40020, A Tricky Situation) and enter the roguelike dungeon at stage 1; 4002012 finishes.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [x] **In-game:** `QUEST_CONTENT_ENTER_ROOM`: `quest accept 1200202 --force @<uid>` (main 12002, Calm Before the Storm) while standing at the door (-539.5, 229, 362.5 in the scene); the forced accept moves the player into room 1034 by itself (`PlayerEnterSceneNotify`, no `PersonalSceneJumpReq`, so there is no door to walk through), and 1200202 finishes as the room's `PostEnterScene` is handled.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
@@ -12558,26 +12560,30 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     gate trace's next `ActivityInfoNotify` for 2008 has stage 1 in combat at level 1.
     - blocked: client recovery (the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5
       and 14 are unnamed)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** in that level, reach the exit whose group calls
     `ScriptLib.EnterRogueDungeonNextLevel`; `DungeonSettleNotify` carries the roguelike settle
     info for stage 1 level 1 and the client loads dungeon 3020 with the same copies, their HP as
     level 1 left them. Pass level 2 the same way; the stage reads passed and the player is back
     where the stage was started, with their own team.
 
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** leave level 1 of a started stage through the dungeon's quit button; the
     player's own team comes back and `EquipRoguelikeRuneReq` answers retcode 0. Starting stage 2
     then logs `cannot start roguelike stage 2` with `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`
     and loads nothing; starting stage 1 again loads dungeon 3017 with the run's own team, the
     stage still at level 1.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** with rune 101 equipped, start stage 1 and send `TriggerRoguelikeRuneReq`
     for 101 until it refuses; each reply carries rune 101 and one use fewer, the last
     `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH` (10037) at 0.
     - blocked: prerequisite (PRO-178: the 7.2 client lacks `TriggerRoguelikeRuneReq`, 009 11-27
       third pass; built on the base schema, q368 assumed)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** on day 1 of the 2008 schedule with no coin B, send
     `UpgradeRoguelikeShikigamiReq` for group 1 level 1; it answers
     `ROGUELIKE_COIN_B_NOT_ENOUGH` (10032), and level 2 answers -1.
@@ -12598,7 +12604,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `RG_LOG` error in the script log).
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** in that level, walk into a normal room; `RogueDungeonPlayerCellChangeNotify`
     names it, its challenge starts with the room's monster pool, and winning it sends
     `RogueCellUpdateNotify` with the room succeeded and an `ActivityInfoNotify` for 2008 with
@@ -12606,16 +12613,20 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     - blocked: prerequisite (the 7.2 client lacks `RogueDungeonPlayerCellChangeNotify` as a command,
       009 12-01)
     - blocked: client recovery (`RogueCellUpdateNotify` has no 7.2 command id)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** in that level, start a normal room's challenge, leave the dungeon mid-fight
     and resume stage 1; walking back into the room starts its challenge again.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** in that level, revive or teleport inside the dungeon so the scene is entered
     again; the start and boss rooms still hold one destination gadget each.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** in that level, walk to the room farthest from the start; its challenge starts
     on entry, so its group learned its room type though it loaded after the level's entry.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** start stage 1 with two avatars onstage and one backstage, walk into the
     spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
     backstage one current; the reply answers 0 and lists the other copy backstage, and the field
@@ -12633,7 +12644,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     three distinct cards of pool 1, the room staying at `SUCCESS`.
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
       reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** pick one card of that offer; `RogueCellUpdateNotify` shows the room at
     `FINISH`, its group hears `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id,
     `RoguelikeEffectDataNotify` lists the card, and a combat card's value shows on the team (its
@@ -12658,7 +12670,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     team value applies; a curse at its level limit no longer comes.
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
       009 12-01)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the
+      uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** pass level 1 with a resource card and a level-bound card picked; level 2's
     `EnterRoguelikeDungeonNotify` carries refresh cost 132 x 120 and the bonus, its
     `RoguelikeEffectDataNotify` drops the level-bound card, and a won room pays coin A raised by
@@ -16758,7 +16771,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - [ ] **In-game:** in a running roguelike level, swap an avatar on the team page; the gate trace shows `RogueSwitchAvatarReq` decoded on 1365 with the onstage guids after the swap and the current avatar's guid.
     - blocked: human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer)
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
       12-01)
