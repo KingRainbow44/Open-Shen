@@ -77,7 +77,7 @@ Recovering the next message mechanically:
 | [open-shen-script-world-ability](#open-shen-script-world-ability) | 0 | 0 | 0 | 0 |
 | [open-shen-script-world-gadget](#open-shen-script-world-gadget) | 2 | 2 | 0 | 0 |
 | [open-shen-script-world-play](#open-shen-script-world-play) | 0 | 0 | 0 | 0 |
-| [open-shen-world-scene](#open-shen-world-scene) | 59 | 58 | 1 | 0 |
+| [open-shen-world-scene](#open-shen-world-scene) | 59 | 59 | 0 | 0 |
 | [open-shen-world-group](#open-shen-world-group) | 11 | 11 | 0 | 0 |
 | [open-shen-world-gadget](#open-shen-world-gadget) | 34 | 33 | 1 | 0 |
 | [open-shen-world-ability](#open-shen-world-ability) | 12 | 11 | 1 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1248 | 40 | 128 |
-| **Distinct messages** | 1338 | 1177 | 34 | 127 |
+| **All rows** | 1416 | 1249 | 39 | 128 |
+| **Distinct messages** | 1338 | 1178 | 33 | 127 |
 
 ## open-shen-game
 
@@ -1140,7 +1140,7 @@ Folder `crates/open-shen-world-scene`. Scene entry, visibility, movement, time, 
 | `LevelTagDataNotify` | S->C | 25174 | level_tag_id_list | mapped | id and fields: dump name | `src/enter/burst.rs` `world_rows`; `src/tags.rs` `change_level_tag_jumping` |
 | `PlayerEnterSceneInfoNotify` | S->C | 21761 | team_enter_info, mp_level_entity_info, avatar_enter_info, cur_avatar_entity_id, enter_scene_token | mapped | id: dump name; fields: dump name (team_enter_info, mp_level_entity_info, avatar_enter_info); field shape (cur_avatar_entity_id); writer tags, dump name, field shape (enter_scene_token) | `src/team/notify.rs` `player_enter_scene_info` |
 | `PlayerEnterSceneNotify` | S->C | 27748 | scene_id, pos, type, prev_scene_id, prev_pos, enter_reason, target_uid, world_level, enter_scene_token, scene_begin_time, scene_transaction, is_first_login_enter_scene, dungeon_id, scene_tag_id_list, world_type | mapped | id: dump name; fields: dump name (scene_id, type, target_uid, scene_begin_time, scene_transaction, scene_tag_id_list, world_type); writer tags (pos, prev_scene_id, prev_pos, enter_reason, world_level, enter_scene_token, dungeon_id); field shape (is_first_login_enter_scene) | `src/enter/notify.rs` `player_enter_scene_notify` |
-| `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, sphere_radius, cubic_size, cylinder_size, polygon_size, is_use_eye_point, is_filter_stream_pos, region_shape, region_config_id*, region_entity_id, region_group_id* | partial | id and fields: dump name; is_use_eye_point, is_filter_stream_pos, region_shape, region_entity_id: client handler; not mapped: region_config_id, region_group_id (the 7.2 client never reads 13 or 14) | `src/aoi/eye.rs` `eye_notify` |
+| `PlayerEyePointStateNotify` | S->C | 28986 | eye_point_pos, fix_lod_level, sphere_radius, cubic_size, cylinder_size, polygon_size, is_use_eye_point, is_filter_stream_pos, region_shape, region_config_id, region_entity_id, region_group_id | mapped | id and fields: dump name; is_use_eye_point, is_filter_stream_pos, region_shape, region_entity_id: client handler; region_group_id at 13, region_config_id at 14: 7.2 behaviour (079 "Eye point region ids"), the 7.2 client reads neither | `src/aoi/eye.rs` `eye_notify` |
 | `PlayerGameTimeByLuaNotify` | S->C | 25690 | uid, game_time, sim_speed | mapped | id and fields: dump name | `src/time.rs` `skip_game_time` |
 | `PlayerGameTimeNotify` | S->C | 2518 | is_home, uid, game_time | mapped | id and fields: dump name | `src/time.rs` `game_time_notify` |
 | `PlayerWorldSceneInfoListNotify` | S->C | 29592 | info_list | mapped | id and fields: dump name | `src/area.rs` `world_scene_info_list` |
@@ -2136,7 +2136,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### World, combat and abilities
 
-32. `PlayerEyePointStateNotify` (world-scene, script): maps 10 of its 12 base fields, the region entity id at 15 among them: a region eye point lacks its config id and group id, which the 7.2 client never reads.
+32. `PlayerEyePointStateNotify` (world-scene, script): maps all 12 base fields, the region entity id at 15 among them; the group id at 13 and the config id at 14, which the 7.2 client never reads, follow 7.2 behaviour (079 "Eye point region ids").
 33. `EvtCreateGadgetNotify` (world-gadget): `is_async_load` is unmapped; `room_id` and `is_true_life_time_by_owner` were recovered, so a monster-fired gadget lands in its room and is tied to its owner.
 34. `AbilityInvocationFixedNotify` (world-ability): the id is mapped but none of the six invoke fields, so fixed invocations decode empty.
 35. `EntityFightPropChangeReasonNotify` (world-combat): `change_hp_debts` was recovered at 11 (009's field audit batch 2), so HP debt changes now reach the client with their reason.
