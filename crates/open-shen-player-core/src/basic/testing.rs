@@ -6,25 +6,25 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
-    AvatarExtraLevelRow, AvatarFlycloakRow, AvatarHeroEntityRow, AvatarIdentityType,
-    AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow,
-    AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
-    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, BirthdayMailRow, ConstValueRow,
-    ConstValues, CountRange, CraftTables, CurveInfo, DestroyRule, DropCountLimits, DropEntry,
-    DropRow, DropTables, EntityAbility, EquipAffixRow, ExclusivePlatform, ExclusiveRuleRow,
-    ExclusiveRuleType, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
-    ExpeditionTimeReward, ExpireRule, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
-    FetterRow, ForgeRow, FurnitureRow, GameplayRecommendationRow, InherentProudSkillOpen,
-    ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
-    LevelLockRow, LocalTime, MainPropShare, MaterialDeleteRow, MaterialRow, MaterialType,
-    MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OutputLimit,
-    OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
-    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, RecommendedMainProps,
-    RecommendedSkills, RecommendedWeapon, ReliquaryAffixRow, ReliquaryDecomposeRow,
-    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    AvatarExtraLevelRow, AvatarExtraPropRow, AvatarFlycloakRow, AvatarHeroEntityRow,
+    AvatarIdentityType, AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow,
+    AvatarRenameRow, AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
+    AvatarTables, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, BirthdayMailRow,
+    ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo, DestroyRule, DropCountLimits,
+    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExclusivePlatform,
+    ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
+    ExpeditionTimeReward, ExpireRule, ExtraProp, FetterCardRow, FetterCond, FetterCondType,
+    FetterLevelRow, FetterRow, ForgeRow, FurnitureRow, GameplayRecommendationRow,
+    InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
+    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MainPropShare, MaterialDeleteRow,
+    MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
+    OpenStateRow, OutputLimit, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
+    RecommendedMainProps, RecommendedSkills, RecommendedWeapon, ReliquaryAffixRow,
+    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin,
+    TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -276,6 +276,10 @@ pub(crate) const STARLIT_ITEM: ItemId = ItemId(140_002);
 pub(crate) const PSN_GLIDER: FlycloakId = FlycloakId(140_003);
 /// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
 pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
+/// Made up, as 7.2's 101963: `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` of `EXTRA_PROP` on the hero.
+pub(crate) const EXTRA_PROP_ITEM: ItemId = ItemId(900_320);
+/// Made up: 3 base ATK per use, at most 2 uses.
+pub(crate) const EXTRA_PROP: u32 = 1001;
 /// The 7.2 book 100178: `ITEM_USE_UNLOCK_CODEX` of books entry 50001001 on gain, stack limit 5.
 pub(crate) const BOOK: ItemId = ItemId(100_178);
 /// The 7.2 Oceanid card 330019: `ITEM_USE_GAIN_GCG_CARD` of card 2201 on gain, stack limit 1.
@@ -429,6 +433,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         costumes: Table::from_rows("costumes", costume_rows()).unwrap(),
         replace_costumes: Table::from_rows("replace costumes", vec![lumine_replace_costume()])
             .unwrap(),
+        extra_props: Table::from_rows("extra props", vec![extra_prop_row()]).unwrap(),
         flycloaks: Table::from_rows("flycloaks", flycloak_rows()).unwrap(),
         fetter_levels: Table::from_rows("fetter levels", fetter_level_rows()).unwrap(),
         fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
@@ -958,6 +963,15 @@ fn material_rows() -> Vec<MaterialRow> {
         usable(STRAY_COMBINE, ItemUseOp::UnlockCombine, &["4242"], 1),
         usable(BLANK_FORMULA, ItemUseOp::UnlockForge, &[""], 1),
         MaterialRow {
+            use_target: ItemUseTarget::PlayerAvatar,
+            ..usable(
+                EXTRA_PROP_ITEM,
+                ItemUseOp::AddAvatarExtraProperty,
+                &["1001"],
+                5,
+            )
+        },
+        MaterialRow {
             use_target: ItemUseTarget::CurTeam,
             ..usable(HP_ITEM, ItemUseOp::AddCurHp, &["300"], 2)
         },
@@ -1108,6 +1122,17 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
         aether,
     ]
+}
+
+fn extra_prop_row() -> AvatarExtraPropRow {
+    AvatarExtraPropRow {
+        id: EXTRA_PROP,
+        extra_props: vec![ExtraProp {
+            prop_type: FightProp::BaseAttack,
+            prop_value: 3.0,
+        }],
+        max_count: 2,
+    }
 }
 
 fn lumine_replace_costume() -> AvatarReplaceCostumeRow {

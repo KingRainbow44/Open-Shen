@@ -145,6 +145,8 @@ message AvatarBin {
   repeated EquipAffixCdBin equip_affix_cds = 23;
   // Official `FormalAvatarBin.is_focus`.
   bool is_focus = 24;
+  // Extra prop id to its use count, official `extra_prop_list`.
+  map<uint32, uint32> extra_props = 25;
 }
 
 // Official `AvatarEquipAffixBin` keeps the passed time; as for `SkillCdBin`, a start holds.

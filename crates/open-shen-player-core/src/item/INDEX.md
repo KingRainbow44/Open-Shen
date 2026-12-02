@@ -161,15 +161,17 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (all artifacts, fewer than taken), the artifacts paid and the rolled ones granted; the response
   lists their guids. A recipe without a drop id answers `FAIL`.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
-  seam's view of the field, the current and the chosen avatar), `check_use` (count, a weapon or
+  seam's view of the field, the current, the chosen and the born screen's avatar), `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the
   satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
   an unlock item whose param names no recipe, forge or combine row is `FAIL`), `consume` (pays, runs
-  `ADD_ITEM`, `OPEN_RANDOM_CHEST` and the 7.2 `ADD_GADGET_CHAIN_LEVEL`, returns `ItemEffect`s for
+  `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the 7.2 `ADD_GADGET_CHAIN_LEVEL` and, on the `PLAYER_AVATAR`
+  target (none is `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for
+  `ADD_AVATAR_EXTRA_PROPERTY`, returns `ItemEffect`s for
   the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
   satiation fill,
   emits `ItemUsed`, starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other
-  op or the `PLAYER_AVATAR` target answers `ITEM_NOT_USABLE` and is kept.
+  op or target answers `ITEM_NOT_USABLE` and is kept.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food

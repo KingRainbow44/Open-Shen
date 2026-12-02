@@ -7,6 +7,7 @@ use open_shen_types::{AvatarId, Guid, ItemId, QuestId, SkillDepotId, SkillId, Un
 use tracing::warn;
 
 use super::expedition::{AvatarExpedition, ExpeditionState};
+use super::extra_prop::AvatarExtraProps;
 use super::focus::AvatarFocus;
 use super::mirror::{MirrorAvatar, PendingGear, Removing, SnapshotKind};
 use super::rename::{AvatarRename, AvatarRenames, RenameAudit};
@@ -42,6 +43,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_objects::<Equipment>(cx)
         || changed_on_objects::<AvatarFashion>(cx)
         || changed_on_objects::<AvatarFocus>(cx)
+        || changed_on_objects::<AvatarExtraProps>(cx)
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_root::<AvatarRenames>(cx)
@@ -216,6 +218,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         }
         if avatar.is_focus {
             cx.world().entity_mut(entity).insert(AvatarFocus(true));
+        }
+        if !avatar.extra_props.is_empty() {
+            let extra = AvatarExtraProps(avatar.extra_props.into_iter().collect());
+            cx.world().entity_mut(entity).insert(extra);
         }
         if !avatar.taken_promote_rewards.is_empty() {
             let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
@@ -472,6 +478,10 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .map(|cooldowns| affix_cds_to_bin(cx, cooldowns))
             .unwrap_or_default(),
         is_focus: object.get::<AvatarFocus>().is_some_and(|focus| focus.0),
+        extra_props: object
+            .get::<AvatarExtraProps>()
+            .map(|extra| extra.0.clone().into_iter().collect())
+            .unwrap_or_default(),
         ..Default::default()
     })
 }
@@ -635,16 +645,19 @@ fn depot_from_bin(bin: DepotBin) -> (SkillDepotId, DepotState) {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::{ElementType, SkillId};
+    use open_shen_types::{ElementType, FightProp, SkillId};
 
     use super::*;
     use crate::avatar::anim::AnimHash;
     use crate::avatar::mirror::{SnapshotKind, mirror_of, remove_kind, snapshot};
-    use crate::avatar::{AddNotify, by_id, change_element, check_change_element_to, obtain};
+    use crate::avatar::{
+        AddNotify, AvatarExtraProps, by_id, change_element, check_change_element_to, obtain,
+    };
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_COSTUME, AETHER_TRACE, AETHER_WIND_DEPOT, BOW_SKIN, DULL_BLADE, Harness,
-        NOW, OTHER_AVATAR, OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, STARLIT, SWORD_SKIN, UID,
+        AETHER, AETHER_COSTUME, AETHER_TRACE, AETHER_WIND_DEPOT, BOW_SKIN, DULL_BLADE, EXTRA_PROP,
+        Harness, NOW, OTHER_AVATAR, OTHER_COSTUME, OTHER_TRACE, RELIC_NECKLACE, STARLIT,
+        SWORD_SKIN, UID,
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, Reliquary, TrialEquip, Weapon, grant_equipment};
@@ -1016,6 +1029,32 @@ mod tests {
         assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
         let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.weapon_skin_id, SWORD_SKIN.0);
+    }
+
+    #[test]
+    fn extra_props_round_trip_and_rebuild_the_extra_source() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        obtain(
+            &mut harness.world,
+            player,
+            AETHER,
+            ActionReasonType::ADD_AVATAR,
+            AddNotify::Skip,
+        );
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let extra = AvatarExtraProps([(EXTRA_PROP, 1)].into());
+        harness.world.entity_mut(aether).insert(extra.clone());
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        let aether = by_id(world, restored.player, AETHER).unwrap();
+        assert_eq!(world.get::<AvatarExtraProps>(aether), Some(&extra));
+        let sources = world.get::<PropSources>(aether).unwrap();
+        let props = &sources.get(PropSource::Extra).unwrap().0;
+        assert_eq!(props, &[(FightProp::BaseAttack, 3.0)]);
     }
 
     #[test]

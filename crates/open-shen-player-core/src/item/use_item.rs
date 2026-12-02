@@ -79,6 +79,8 @@ pub struct UseTargets {
     pub current: Option<UseTarget>,
     /// `target_guid`'s avatar, when it is one of the player's.
     pub chosen: Option<UseTarget>,
+    /// Official `getPlayerAvatarPtr`: the avatar chosen at the born screen.
+    pub player_avatar: Option<UseTarget>,
 }
 
 /// Ops a feature outside this module runs on `ItemUsed`; any other unbuilt op refuses the item.
@@ -109,8 +111,8 @@ impl UsePlan {
 
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
-/// Not built: the `PLAYER_AVATAR` target, an unknown target, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 10] = [
+/// Not built: an unknown target, unclaimed ops.
+const BUILT_OPS: [ItemUseOp; 11] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::MakeGadget,
@@ -121,6 +123,7 @@ const BUILT_OPS: [ItemUseOp; 10] = [
     ItemUseOp::ReliveAvatar,
     ItemUseOp::AddServerBuff,
     ItemUseOp::AddGadgetChainLevel,
+    ItemUseOp::AddAvatarExtraProperty,
 ];
 
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
@@ -196,7 +199,11 @@ fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarge
         ItemUseTarget::SpecifyAvatar
         | ItemUseTarget::SpecifyAliveAvatar
         | ItemUseTarget::SpecifyDeadAvatar => one(targets.chosen),
-        ItemUseTarget::PlayerAvatar | ItemUseTarget::Other => None,
+        ItemUseTarget::PlayerAvatar => {
+            let player_avatar = targets.player_avatar.ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+            Some(vec![player_avatar])
+        }
+        ItemUseTarget::Other => None,
     };
     let found = found.ok_or(Retcode::ITEM_INVALID_TARGET)?;
     let alive = found.iter().all(|target| target.life == LifeState::Alive);
@@ -228,10 +235,8 @@ fn is_built(world: &World, row: &MaterialRow) -> bool {
     let runs = |op: ItemUseOp| {
         BUILT_OPS.contains(&op) || claims.is_some_and(|claims| claims.0.contains(&op))
     };
-    !matches!(
-        row.use_target,
-        ItemUseTarget::PlayerAvatar | ItemUseTarget::Other
-    ) && row.item_use.iter().all(|item_use| runs(item_use.use_op))
+    row.use_target != ItemUseTarget::Other
+        && row.item_use.iter().all(|item_use| runs(item_use.use_op))
 }
 
 /// Official `checkItemUseConfig` and the chest's `checkFrontLooseGrantDropItems`.
@@ -359,6 +364,9 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
                 effects.extend(server_buff(item_use, row.use_target, &targets));
             }
             ItemUseOp::AddGadgetChainLevel => add_chain_levels(world, player, item_use, count),
+            ItemUseOp::AddAvatarExtraProperty if row.use_target == ItemUseTarget::PlayerAvatar => {
+                add_extra_props(world, player, item_use, count, &targets);
+            }
             _ => {}
         }
     }
@@ -455,6 +463,30 @@ fn add_chain_levels(world: &mut World, player: Entity, item_use: &ItemUse, count
 }
 
 /// Official `useItemMakeGadget` gives up on a param 0 that is no number.
+/// Official `internalUseItem`: param 0 is the extra prop id; a bad one is logged and skipped.
+fn add_extra_props(
+    world: &mut World,
+    player: Entity,
+    item_use: &ItemUse,
+    count: u32,
+    targets: &[Guid],
+) {
+    let Some(id) = item_use
+        .use_param
+        .first()
+        .and_then(|id| id.trim().parse().ok())
+    else {
+        warn!("extra prop item has no id in {:?}", item_use.use_param);
+        return;
+    };
+
+    for guid in targets {
+        if let Some(avatar) = crate::avatar::by_guid(world, player, *guid) {
+            crate::avatar::add_extra_prop(world, avatar, id, count);
+        }
+    }
+}
+
 fn made_gadget(item_use: &ItemUse) -> Option<ItemEffect> {
     let gadget_id = item_use.use_param.first()?.parse().ok()?;
     Some(ItemEffect::MakeGadget {
@@ -474,15 +506,19 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{GadgetChainLevelChangeNotify, ItemCdGroupTimeNotify};
     use open_shen_resources::{GadgetChainRow, Table};
+    use open_shen_types::FightProp;
 
     use super::*;
+    use crate::avatar::{AvatarExtraProps, by_guid};
     use crate::basic::testing::{
-        BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FORGE_FORMULA,
-        FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM, Harness, ITEM_CHAIN, LOOT_CHEST, ORE,
-        REVIVE_DISH, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE, STRAY_RECIPE, test_pack,
+        BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, EXTRA_PROP,
+        EXTRA_PROP_ITEM, FORGE_FORMULA, FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM, Harness,
+        ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE,
+        STRAY_RECIPE, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
+    use crate::team::tests::born;
 
     fn holding(items: &[(ItemId, u32)]) -> Harness {
         let mut harness = Harness::spawned();
@@ -549,7 +585,34 @@ mod tests {
             team: team.to_vec(),
             current: team.first().copied(),
             chosen,
+            ..UseTargets::default()
         }
+    }
+
+    #[test]
+    fn an_extra_prop_item_raises_the_hero_s_extra_props_up_to_the_rows_max_count() {
+        let mut harness = holding(&[(EXTRA_PROP_ITEM, 5)]);
+        let hero = born(&mut harness);
+        let refused = try_use(&mut harness, EXTRA_PROP_ITEM, 1);
+        assert_eq!(refused.unwrap_err(), Retcode::CAN_NOT_FIND_AVATAR);
+
+        let targets = UseTargets {
+            player_avatar: Some(UseTarget {
+                guid: hero,
+                ..ALIVE
+            }),
+            ..UseTargets::default()
+        };
+        use_on(&mut harness, EXTRA_PROP_ITEM, 1, &targets).unwrap();
+        use_on(&mut harness, EXTRA_PROP_ITEM, 2, &targets).unwrap();
+
+        let avatar = by_guid(&harness.world, harness.player, hero).unwrap();
+        let extra = harness.world.get::<AvatarExtraProps>(avatar).unwrap();
+        assert_eq!(extra.0, [(EXTRA_PROP, 2)].into());
+        let sources = harness.world.get::<PropSources>(avatar).unwrap();
+        let props = &sources.get(PropSource::Extra).unwrap().0;
+        assert_eq!(props, &[(FightProp::BaseAttack, 6.0)]);
+        assert_eq!(count(&harness.world, harness.player, EXTRA_PROP_ITEM), 2);
     }
 
     #[test]

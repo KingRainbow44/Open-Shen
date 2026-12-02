@@ -3,6 +3,7 @@
 mod anim;
 mod depot;
 pub mod expedition;
+mod extra_prop;
 mod fashion;
 pub mod fetter;
 mod focus;
@@ -31,6 +32,8 @@ use tracing::warn;
 pub use depot::{
     DepotPlan, change_element, check_change_element, check_change_element_to, element,
 };
+pub(crate) use extra_prop::add_extra_prop;
+pub use extra_prop::{AvatarExtraProps, extra_props};
 pub use fashion::{
     CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
     check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,
@@ -224,6 +227,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         props::rebuild_equip(world, avatar);
         props::rebuild_talent(world, avatar);
         props::rebuild_depot(world, avatar);
+        extra_prop::rebuild_extra(world, avatar);
         info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);

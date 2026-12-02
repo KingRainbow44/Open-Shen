@@ -43,6 +43,10 @@ the avatar save part and the avatar login notifies.
   answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
   login burst notify listing every formal avatar.
+- `extra_prop.rs`: `AvatarExtraProps` (official `ExtraPropComp`), `add_extra_prop` (official
+  `addExtraProp`, the count capped at the row's `maxCount`, an id without a row ignored),
+  `extra_props` (each prop the count times its value, truncated) and `rebuild_extra`, the `Extra`
+  source, run on `Spawned` and after each add.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
@@ -124,7 +128,7 @@ the avatar save part and the avatar login notifies.
   `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; skill cooldowns with
   at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`); equip affix cooldowns
   still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`); costumes, friendship,
-  taken promote rewards, expeditions, renames and the focus flag; mirrors with their kind, source and gear by value
+  taken promote rewards, expeditions, renames, the focus flag and extra props; mirrors with their kind, source and gear by value
   (`MirrorBin`), a mirror being removed left out.
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
   and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,

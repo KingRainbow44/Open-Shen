@@ -24,6 +24,7 @@ message AvatarBin
   field 22 skill_cds map<uint32,SkillCdBin> repeated
   field 23 equip_affix_cds EquipAffixCdBin repeated
   field 24 is_focus bool implicit
+  field 25 extra_props map<uint32,uint32> repeated
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 2 costumes uint32 repeated
