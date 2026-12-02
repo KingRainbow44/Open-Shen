@@ -5971,9 +5971,10 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
   - [x] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
-- [x] **WLD-317** Summons alive by their owner die with it.
+- [x] **WLD-317** Summons alive by their owner die with it; a group member that leaves the scene with its summoner without dying (no HP to take) leaves its group's member list too, as any member leaving its scene does (official `Group::delEntity`).
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
     `a_summon_alive_by_its_summoner_dies_with_it`; resources
+    `a_group_member_leaving_with_its_summoner_leaves_the_member_list`,
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
