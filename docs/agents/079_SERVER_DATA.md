@@ -3108,6 +3108,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   live in activity 5001's group 305001001, which official 3.4 holds and the 7.2 pack lacks, so
   the 7.2 Crucible waits on a build: a pack carrying that group and the server loading it as a
   head group.
+- [12-02-2026] FEA-386 and FEA-387: the pack now carries group 305001001 in scene 3's block 3003,
+  but official 3.4 never registers that head group (071 "Mp play battle"), so it stays unloaded
+  and its crucible gadget never spawns; loading it anyway waits on 071 open question 2.
 
 ### Gadget chain event groups
 

@@ -874,10 +874,23 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
   `battle` only while still in `Prepare`, official `onStartTimer`), 0 goes straight to `Battle`.
   The seam sends `MpPlayPrepareNotify { mp_play_id, prepare_end_time }` to the world and raises
   `EVENT_MP_PLAY_PREPARE` (`param1` the play id) on the entry's notify groups, then
-  `EVENT_MP_PLAY_BATTLE` the same way at `battle`.
+  `EVENT_MP_PLAY_BATTLE` the same way at `battle`. Each notify group is found as official
+  `notifyGroupEvent` finds it, through `Scene::findGroup` (world-group's `find_or_load_group`):
+  a group not loaded yet is loaded first, a dynamic group nobody registered is not.
 - An interrupt (official `interruptPrepareState`) is `clear`, `MpPlayPrepareInterruptNotify` to
   the world and `EVENT_MP_PLAY_PREPARE_INTERRUPT`; a close in `Prepare` interrupts first, as
   official `close`.
+- The head group. Official 3.4 `BaseMpPlay::open` and `onLogin` register only the entry's
+  `groupList` (`loadDynamicGroup`, unregistered by `close`). The born, reborn and reward groups
+  are read for their points from the group script alone (`findBornScenePosRot`,
+  `findRewardPosRot`), and otherwise reached only by `notifyGroupEvent`'s `Scene::findGroup`,
+  which refuses a dynamic group nobody registered (the 3.4 server's
+  `forbid_find_unregister_group`, on by default). Mp play 1's head group 305001001 sits in 3.4
+  activity 5001's block with `dynamic_load = true`; cond 500101's
+  `NEW_ACTIVITY_ACTION_ACTIVE_GROUP` names it, but official `isGroupValid` skips activity conds
+  for a dynamic group, and nothing registers it. So official 3.4 never loads it and its crucible
+  gadget never spawns; the pack's copy in scene 3's block 3003 stays unloaded here too. Loading
+  it anyway is open question 2.
 - The battle itself is the crucible gadget's play (051's `GadgetPlay`, official
   `GadgetCruciblePlay`): its start marks `battle_started` (official `onBattleStart`), its stop
   calls `settle` (official `onBattleStop`): `clear`, then on a win every world player owes a
@@ -1254,6 +1267,12 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
    refusing any nonzero phase. The value never leaves the server (`ScenePlayInfo` carries only
    `is_open`), so neither the 7.2 client nor a recorded packet holds it. Codes stay 0 to 3 until
    a source with the enum body turns up; a change then needs a re-map of saved `phase` values.
+2. Load mp play 1's head group 305001001 though official 3.4 never does ("Mp play battle", the
+   head group)? Its Lua expects its crucible gadget standing before the prepare (the prepare
+   turns its interact off, an interrupt back on), so the Crucible plays only with it loaded.
+   One way: register the entry's born, reborn and reward groups with its `groupList` at an open
+   and a login, unregister them at a close, behind a switch off by default. Nothing is built
+   until this is answered; FEA-386's and FEA-387's battle checks wait on it.
 
 ## Progress
 
@@ -1561,3 +1580,10 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   first and no guest it sends home, a shutdown or lost-save host leave bans no guest, a dissolve's
   guest counts as a logout for hide and seek, and only `TEAM_BACK` maps to `BACK_MY_WORLD`.
   Tests seen failing first. In-game checks added under FEA-388 and FEA-389, not run.
+- [12-02-2026] On `feat/feature-match-mp-play-head-group`, against official 3.4
+  `BaseMpPlay::open`, `onLogin`, `loadDynamicGroup`, `notifyGroupEvent`,
+  `SceneBlockGroupComp::findGroup` and `isGroupValid`: the mp play's group events reach a notify
+  group not loaded yet through `find_or_load_group`, as official `Scene::findGroup`. Official
+  never registers the head group 305001001 ("Mp play battle", the head group), so the pack's copy
+  stays unloaded and the Crucible's gadget waits on open question 2 (FEA-386, FEA-387). Test seen
+  failing first.
