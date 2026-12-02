@@ -3002,3 +3002,6 @@ achievements) under the feature each proves:
   `MIRACLE_RING_TAKE_REWARD` are `Leaf` entries, and 072's ring (FEA-372) reports each with one,
   as official 3.4's watchers add 1 on every place, delivery and taken reward. Test
   `the_miracle_ring_kinds_are_leaves_the_ring_reports`. In-game checks under FEA-372, not run.
+- [12-01-2026] `MpPlay` watchers have an owner: a scene play battle's join adds the play's
+  `MpPlayWatcherConfigData` rows and its exit deletes them (051 "Scene play battle joins",
+  WLD-413), so `REACH_MP_PLAY_RECORD` reads the set the player held finished at the win.

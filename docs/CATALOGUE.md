@@ -6813,11 +6813,11 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     scene, the thirteen calls answering from it, the general reward at each player's own world
     level, the invite's direct battle, the match's battle, the login group reload (own world, no
     relogin, no disabled entry), the logout interrupt and the GM `sceneplay` opener are built /
-    the play team entity, the born, reborn and safe point moves, joins, combat statistics, the
-    direct-to-bag reward at the settle, cancelling the owner's match at the clear, the
-    all-avatar-die and mp-mode observers, the immediate interrupt of a direct battle when a
-    player joins (the 5 s count finds it), the logout settle reaching the leaver's watchers and
-    the mp play watchers are not (051 "Scene play battles"); no activity action opens a scene
+    the play team entity, the born, reborn and safe point moves, the direct-to-bag reward at the
+    settle, cancelling the owner's match at the clear, the all-avatar-die and mp-mode observers
+    and the logout settle reaching the leaver's watchers are not (051 "Scene play battles");
+    joins, their watchers and ability groups and the immediate interrupt are WLD-413; official
+    3.4 reads no combat statistic (051 "Scene play battle joins"); no activity action opens a scene
     play, only `sceneplay open`
   - unit-tested: world-play `a_stage_is_the_last_threshold_reached_and_none_without_thresholds`,
     `a_direct_battle_with_its_owner_inside_prepares_at_once_and_readies_after_the_single_prepare`,
@@ -6867,6 +6867,42 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     groups unload.
   - [ ] **In-game:** as a guest in another player's world, `sceneplay open 2` and `sceneplay close
     2` are refused for not being in the own world, and the host's play and battle are untouched.
+- [x] **WLD-413** Scene play battle joins: the world's players join a battle at its prepare and
+  on entering the world after it (a direct battle is interrupted at once instead), and exit on
+  leaving the world and at the clear; a join takes the play's `MpPlayWatcherConfigData` watchers
+  afresh, highest priority first and none disused, and its `MpPlayAbilityGroupExcelConfigData`
+  groups, on one avatar or on all; an exit drops its uid values, deletes the watchers without a
+  notify and takes the groups off; a win's settle hands the finished ones to
+  `REACH_MP_PLAY_RECORD`.
+  - partial: joins, exits, watchers, ability groups and the finished set are built / the
+    exhibition settle cards and the series clear at the join (`seriesId` plays, 062's
+    exhibitions) and the halfway join's play team entity are not; official 3.4 computes the
+    `MpPlayStatisticConfigData` statistics but never reads them, so they are not built (051
+    "Scene play battle joins")
+  - unit-tested: world-play
+    `the_prepare_joins_the_world_s_players_to_the_play_s_watchers_and_named_ability_groups`,
+    `a_player_entering_after_the_prepare_joins_and_one_leaving_exits_with_its_uid_values`,
+    `a_player_entering_before_the_prepare_is_joined_by_the_prepare_alone`,
+    `a_win_reads_the_finished_watchers_then_the_clear_exits_every_joined_player`,
+    `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`; resources
+    `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
+    `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first`,
+    `an_mp_play_group_row_reads_its_ability_group_indices`,
+    `an_mp_play_ability_group_row_reads_its_name_and_any_avatar_as_zero`,
+    `an_mp_play_watcher_row_reads_its_play_trigger_and_priority`; game
+    `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`
+  - plan: 051 ("Scene play battle joins"), 061
+  - see also: WLD-352, QST-181
+  - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone;
+    at the prepare the client gets a `WatcherChangeNotify` adding 2040401 to 2040408, and after
+    `sceneplay battle 4 2` the next login's `WatcherAllDataNotify` lists none of them.
+  - [ ] **In-game:** with Ganyu in the party, `sceneplay open 4` and `sceneplay battle 4 1` at the
+    Oceanid site; at the prepare Ganyu gains `AbilityGroup_Activity_Endora_AvatarUpBuff`'s
+    abilities and the other party members do not, and `sceneplay battle 4 2` takes them off.
+    - blocked: prerequisite (the pack seeding `MpPlayAbilityGroupExcelConfigData`'s
+      `abilityGroupName` from official 3.4)
+  - [ ] **In-game:** two clients matched into play 4 (Oceanid); at the prepare both get the eight
+    watchers, and the guest leaving the world mid-battle loses them while the host keeps them.
 
 ## 7. Combat and abilities
 Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).
