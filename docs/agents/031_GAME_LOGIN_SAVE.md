@@ -697,26 +697,30 @@ Official 3.4 `Player::startCheckSegmentCrc` and `PlayerMiscHandler::onCheckSegme
   is official `SegmentCRCMgr::generateSegmentCRCTree`'s format: a JSON array of
   `[offset, size, crc]` string triples, offset and size in hex, breadth first over a full binary
   tree (`2^d - 1` nodes) whose left child is the parent's first half (`size >> 1`) and right child
-  the rest. A file that breaks this, or a `.json` whose stem is no number, refuses the start.
+  the rest. A file that breaks this, a node that repeats an earlier segment (a parent of size 0 or
+  1 would be overwritten by its child), a `.json` whose stem is no number, or a folder with no
+  `.json` at all refuses the start.
 - At login (`enter_world` and `rebind`, after the born notify or the burst, before
   `PlayerLoginRsp`, where official `Player::login` calls `startCheckSegmentCrc`), with trees
   loaded: the runtime-only `SegmentCrcCount` resets to 0 and `CheckSegmentCRCNotify` lists every
   tree's root as `{ module, offset, size }`.
-- `CheckSegmentCRCReq`, `on_notify`, ignored without trees: past 20 requests since login
-  (official `segment_crc_max_interact_count` default, checked `count <= 20` before the add) the
-  whole request is dropped. Each entry with a non-zero `retcode` is logged and skipped, one whose
-  module has no tree is skipped. A `crc` equal to the node's matches. Anything else (no such node,
+- `CheckSegmentCRCReq`, `on_notify`, ignored without trees: past 21 requests since login
+  (official `segment_crc_max_interact_count` default 20, checked `count <= 20` before the add)
+  the whole request is dropped. Each entry with a non-zero `retcode` is logged and skipped, one
+  whose module has no tree is skipped. A `crc` equal to the node's matches. Anything else (no such node,
   another crc) is logged at `warn!`, throttled, and a node with children asks for both halves
   in one `CheckSegmentCRCNotify` sent after the walk; once that list passes 99 segments the walk
   stops, as official does. Nothing else happens: a mismatch is only logged.
-- Ours: official keys trees by platform and `checksum_client_version` and checks only accounts
-  on its suspicious list (feature block type 3); this server serves one client, so one set of
-  trees is checked for every login while `dir` is set.
+- Ours: official keys trees by platform and `checksum_client_version` (a folder each, files named
+  by its configured module file names) and checks only accounts on its suspicious list (feature
+  block type 3); this server serves one client, so one flat folder of `<module>.json` trees is
+  checked for every login while `dir` is set, and official tree folders need their files renamed.
 - Client recovery: the 7.2 client's module numbers, its crc string format, and so trees for it,
   are not recovered statically (IDA); the v72 `SegmentInfo` and `SegmentCRCInfo` module and size
   numbers are read from the dump's obfuscated names (likely). Unit tests: the tree parse and its
   shape refusals, the walk (match, mismatch with and without children, retcode, unknown module,
-  the 99 cut), the request cap. In-game: PLT-312's check.
+  the 99 cut), the request cap, the repeated segment and empty folder refusals. In-game:
+  PLT-312's check.
 
 ### Client language and creation time (`language.rs`)
 
@@ -1102,7 +1106,7 @@ pub struct LoginSaveConfig {           // [game.login_save]
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SegmentCrcSection {         // [game.segment_crc]
     pub dir: Option<PathBuf>,          // None; official is_segment_crc_open with its crc_dir
 }
@@ -1238,13 +1242,15 @@ Unit tests:
 - `login/segment_crc.rs`: `a_tree_file_parses_breadth_first_into_halves`,
   `a_tree_that_is_not_full_is_refused`, `a_child_that_is_not_its_parents_half_is_refused`,
   `an_odd_parent_gives_its_right_child_the_larger_half`,
-  `an_offset_or_size_that_is_not_hex_is_refused`, `a_tree_file_is_named_by_its_module_number`,
+  `an_offset_or_size_that_is_not_hex_is_refused`,
+  `a_node_that_repeats_an_earlier_segment_is_refused`, `a_dir_without_trees_is_refused`,
+  `a_tree_file_is_named_by_its_module_number`,
   `a_matching_crc_asks_for_nothing`, `a_mismatch_asks_for_both_halves_of_its_node`,
   `a_mismatched_leaf_or_unknown_segment_asks_for_nothing`,
   `entries_with_a_retcode_or_an_unknown_module_are_skipped`,
   `the_walk_stops_once_the_list_passes_99_segments`, `login_sends_every_trees_root`,
   `without_trees_login_sends_nothing_and_requests_are_ignored`,
-  `requests_past_the_twentieth_since_login_are_dropped`.
+  `requests_past_the_twenty_first_since_login_are_dropped`.
 - `login/language.rs`: `set_language_zero_or_unknown_is_refused`,
   `set_language_updates_client_language`.
 - `login/driver.rs` (in-process broker, paused time, fake node and dbgate services):
