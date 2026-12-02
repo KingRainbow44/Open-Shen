@@ -215,7 +215,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/abyss_war.rs`: The assumed Abyss war execs on `ExecState`: `SET_ABYSS_WAR_LEVEL_STATE`
   (a `,` list of levels, then a state), `SET_ABYSS_WAR_LIMIT_REGION_STATE`,
   `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends; the four-param form logged and
-  skipped) and `CLEAR_ABYSS_WAR_DATA`.
+  skipped), `CLEAR_ABYSS_WAR_DATA` and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` (nothing).
 - `exec/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
   dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
   `MODIFY_DUNGEON_EXIT_POINT` (`SetDungeonExitPoint`), the weather exec asking for
@@ -284,8 +284,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/vehicle.rs`: The assumed vehicle execs: `ENTER_VEHICLE` and `CREATE_VEHICLE` (gadget,
   scene and a named or placed point, `exec.rs`'s `scene_point`, into `SpawnVehicle` with the
   player driving or nobody; refused outside the own world), `EXIT_VEHICLE` (`ExitVehicle`, `0` or
-  no param for any vehicle) and `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget), both
-  refused outside the own world too.
+  no param for any vehicle), `CLEAR_VEHICLE` (`ClearVehicle`: scene, then gadget) and
+  `CLEAR_FEATURE_TAG_VEHICLE` (a feature tag, then scene: one `ClearVehicle` per vehicle gadget
+  whose tag group holds it), all refused outside the own world too.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any

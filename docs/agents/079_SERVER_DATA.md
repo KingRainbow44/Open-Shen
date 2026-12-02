@@ -1819,6 +1819,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a
   fresh account and of one past Beyond level 3, and `WatcherChangeNotify` (down, 682) as the
   Beyond level rises: when 120013 and 120016 are first listed names the add.
+- [12-02-2026] `CLEAR_FEATURE_TAG_VEHICLE` (`["30010", "20238"]`, 501249) and
+  `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` (no params, 501308), built on assumed readings (059
+  12-02): the first as `CLEAR_VEHICLE` on every vehicle gadget whose tag group holds the tag, the
+  second as nothing. Still missing: whether official's clear reaches vehicles of the tag that are
+  not the player's own, and what official sends after the account performance finishes. A
+  recording of 501249 finishing in scene 20238 with a saurian out (`SceneEntityDisappearNotify`,
+  down) and of 501308 finishing (`QuestAbyssWarDataNotify`, down, 29802) settles both.
 
 ### Random tasks and encounter quests
 

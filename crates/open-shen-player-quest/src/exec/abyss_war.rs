@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
@@ -70,6 +70,15 @@ pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(),
     exec_state(cx.world, cx.player).abyss_war = AbyssWar::default();
     crate::abyss_war::notify_changed(cx.world, cx.player);
     update(cx.world, cx.player, ContentEvent::ExecState);
+    Ok(())
+}
+
+/// Assumed: nothing, as no account value reaches the client (29802's list at 12 is unmapped).
+pub(super) fn finish_abyss_war_account_performance(
+    _: &mut ExecCx,
+    _: &QuestExec,
+) -> Result<(), ExecError> {
+    debug!("Abyss war account performance finished: no account value was shown");
     Ok(())
 }
 
@@ -201,6 +210,21 @@ mod tests {
         assert!(four.is_ok());
         assert!(abyss_war(&harness).account.is_empty());
         assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
+    }
+
+    #[test]
+    fn finishing_the_account_performance_keeps_the_account_and_sends_nothing() {
+        let mut harness = Harness::new();
+        let add = add_abyss_war_account_data;
+        run_exec(&mut harness, QUEST, MAIN, add, &["1002", "150,150"]).unwrap();
+        harness.sent();
+
+        let finish = finish_abyss_war_account_performance;
+        run_exec(&mut harness, QUEST, MAIN, finish, &[]).unwrap();
+
+        let account = abyss_war(&harness).account;
+        assert_eq!(account, BTreeMap::from([(1002, 150)]));
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

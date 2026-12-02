@@ -3697,3 +3697,30 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Two execs the mains now reach have no handler and are skipped with a warning:
     `CLEAR_FEATURE_TAG_VEHICLE` (501249) and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` (501308).
     Neither blocks a step server-side; both stay queued.
+- [12-02-2026] Design, `feat/player-quest-abyss-war-execs` (QST-59, QST-77, QST-286): the two execs
+  5012 and 5013 reach with no handler. Neither is in official 3.4, and the 7.2 client runs no
+  quest exec, so both are built on assumed readings.
+  - `CLEAR_FEATURE_TAG_VEHICLE` (15 rows, `["30010", "20238"]`: a `FeatureTagExcelConfigData`
+    tag, then a scene): `CLEAR_VEHICLE` for every `VehicleExcelConfigData` gadget whose tag group
+    holds the tag (the reading the `*_FEATURE_TAG_VEHICLE` contents use), one `ClearVehicle` per
+    gadget in id order, so the seam and world-gadget's `clear_owned_vehicles` stay as they are.
+    Own world only, as `CLEAR_VEHICLE`; a tag of 0 (the tag groups' padding) or one no vehicle
+    holds clears nothing.
+  - `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` (501308 only, no params): does nothing. The account
+    values reach the client only on 29802's list at 12 and the 7658 reply, both unmapped (009
+    12-02), so the server holds no account presentation to finish; the step's own finish already
+    records that it ran. The account values stay as they are.
+  - Tests: `clear_feature_tag_vehicle_clears_each_vehicle_gadget_holding_the_tag`,
+    `clear_feature_tag_vehicle_with_tag_0_outside_the_own_world_or_short_asks_for_nothing`,
+    `finishing_the_account_performance_keeps_the_account_and_sends_nothing`; the handler table
+    tests list both as recovered. The seam is unchanged wiring. In-game checks under QST-77.
+- [12-02-2026] Built as designed above on `feat/player-quest-abyss-war-execs` (QST-77), each on
+  an assumed reading. `CLEAR_FEATURE_TAG_VEHICLE` (`exec/vehicle.rs`) asks for one `ClearVehicle`
+  per vehicle gadget holding the tag; `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE`
+  (`exec/abyss_war.rs`) logs at debug and succeeds. Both are recovered handlers, so 5012, 5013,
+  75083, 15040, 15047 and 15048 are no longer refused at accept for them. The
+  test pack now carries the tagged vehicle rows the feature tag content tests used. The three
+  tests were seen failing on `todo!()` stubs first. What official sends after either exec stays
+  unknown: 079 "Post-3.4 quest, talk and watcher server types" (12-02), and client recovery for
+  what the 7.2 client shows once the account performance finishes (29802's list at 12, the 7658
+  reply). In-game checks under QST-77, not run.
