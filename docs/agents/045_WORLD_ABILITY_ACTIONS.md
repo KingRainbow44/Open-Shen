@@ -665,27 +665,32 @@ Tests: the WLD-409 catalogue entry lists them (world-ability `area.rs`, resource
 
 ### Team ability zones
 
-The frigid levels (`_Lv2`, `_Lv3`, the `_HighPriority_*`), `_WarmArea`, `_SnezBookAvailable` and
-`V7_2_DynamicAbility_IceCreature_SkillDisable_Team` reach the team entity by where the player
-stands, not by area row; no client file names the zones (079 "Snezhnaya frigid"). The optional
-pack file `Server/TeamAbilityZone.json` (018) carries them as outlines:
+That the frigid levels (`_Lv2`, `_Lv3`, the `_HighPriority_*`), `_WarmArea`, `_SnezBookAvailable`
+and `V7_2_DynamicAbility_IceCreature_SkillDisable_Team` reach the team entity by where the player
+stands is an agent assumption (built: by position); no client file names zones (079 "Snezhnaya
+frigid"). `V7_2_DynamicAbility_IceCreature_SkillDisable_Team` is also reached through
+`DynamicAbility_IceCreature_V7_2_Team`, the group areas 60 and 61 name; `_SnezBookAvailable`'s
+attach is still missing in 079; `_HighPriority_TPS` comes from the gallery rows of scenes 51300
+and 51301. The optional pack file `Server/TeamAbilityZone.json` (018) carries the zones as
+outlines:
 `[{"abilityName", "sceneId", "bottom", "top", "points": [{"x", "y"}]}]`, `y` the world's z.
 
 - Resources, `server/team_ability_zone.rs`: `TeamAbilityZones::from_rows`, read strictly
-  (`deny_unknown_fields`; a `crossings` field is accepted and not read), a blank name or a
+  (`deny_unknown_fields`), a blank name or a
   `bottom` above `top` fails the load. `abilities_at(scene, pos)` lists the names whose outline
   holds `pos` on x and z (`AreaPolygon::contains`) between `bottom` and `top`, each once, in file
   order. An outline under three points holds nothing. `SceneTables::team_ability_zones`, empty
   without the file.
 - World-ability, `zone.rs`: `HeldZones` on the player, runtime only, the names it stands in. A
-  react system on a changed `PlayerLocation` or `ScenePresence` recomputes them and, on a change,
-  rebuilds the player's team entities (044's team refresh). A team entity's wanted list ends with
+  react system on a changed `PlayerLocation` or `ScenePresence` recomputes them before the area
+  sync, and a second one after it rebuilds the player's team entities (044's team refresh), so a
+  one-pass hand-off between an area group and a zone keeps the instance. A team entity's wanted list ends with
   the held zone names, each as an embryo of origin `Zone`, skipping a name the list already holds
   (an area group's `_Basic`), so a zone never doubles an ability and leaving it keeps one another
   source gives. The scene joining hook drops `HeldZones`, as the area hold does.
 - Tests: resources (the lookup, the height band, a short outline, the strict load);
   world-ability (attach on entering, removal on leaving, the height band, another scene, no
-  double with an area group, the scene change drop). In-game: WLD-417's checks.
+  double with an area group, a one-pass hand-off each way, the scene change drop). In-game: WLD-417's checks.
 
 ### Skill cooldowns
 
@@ -3466,5 +3471,7 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - Tests: resources `a_zone_holds_a_point_inside_its_outline_and_height_band`,
     `overlapping_zones_give_each_name_once_in_file_order`,
     `an_outline_under_three_points_holds_nothing`,
-    `a_blank_name_or_a_bottom_above_the_top_fails_the_load`; world-ability's seven `zone.rs`
-    tests, each seen failing first.
+    `a_blank_name_or_a_bottom_above_the_top_fails_the_load`, each seen failing first, and
+    `a_misspelt_field_or_a_missing_band_is_refused`, which serde's derive passes from the start;
+    world-ability's nine `zone.rs` tests, each seen failing first (the two one-pass hand-offs
+    under a single system order).
