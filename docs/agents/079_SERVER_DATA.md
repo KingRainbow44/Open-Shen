@@ -4378,6 +4378,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   points of chapter 108301: 10830105 and 10830106 with an `endQuestList`, and end points 10830191
   to 10830193 with an `endMainCoop`. 44 of the 114 newer points have a row (30 with an
   `endQuestList`, 14 end points); the other 70 still have none.
+- `[12-02-2026]` QST-134: the pack carries `Server/QuestCoopPoint.json`, 927 rows. It maps every
+  step of 110 hangout mains, which keep their rows: the 3.4 hangouts and, of the newer ones,
+  19058, 19093, 19180 and 19184. 17 newer mains (19073, 19079, 19080, 19094 to 19096, 19098,
+  19151, 19154, 19155, 19170 to 19173, 19182, 19185 and 19187) are mapped in part and keep none.
+  Still missing: the `coopPointList` of every newer hangout but those four (`docs/wave77-unblocks`).
 
 ### Avatar rename mails
 
