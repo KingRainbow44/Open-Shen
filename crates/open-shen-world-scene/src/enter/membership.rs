@@ -305,14 +305,15 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     if presence.kind != SceneKind::Dungeon {
         keep_world_share(world, player, uid, &avatars);
     }
-    let mut leaving = avatars.clone();
     let mut owned = world.query::<(Entity, &PlayerOwned, &InScene)>();
-    leaving.extend(
-        owned
-            .iter(world)
-            .filter(|(_, owner, in_scene)| owner.0 == uid && in_scene.scene == presence.scene)
-            .map(|(entity, _, _)| entity),
-    );
+    let mut owned: Vec<(u32, Entity)> = owned
+        .iter(world)
+        .filter(|(_, owner, in_scene)| owner.0 == uid && in_scene.scene == presence.scene)
+        .map(|(entity, _, in_scene)| (in_scene.id.raw(), entity))
+        .collect();
+    owned.sort_unstable();
+    let mut leaving = avatars.clone();
+    leaving.extend(owned.into_iter().map(|(_, entity)| entity));
     reset_view(world, player);
     let members = players_in_scene(world, presence.scene);
     if let Some(team) = team_entity(world, uid, presence.scene) {
