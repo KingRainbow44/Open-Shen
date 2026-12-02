@@ -7164,8 +7164,8 @@ All `on_request`, so notifies precede the response (020).
   (`ITEM_COUNT_NOT_ENOUGH` 609), which it takes; the pick is kept on the record and the reward
   granted through the reward output check. Every priced 7.2 row costs an activity's own
   `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); 122 goes through the
-  slab kind, the rest through player-core's `ActivityCoins` counter (activity token spend task
-  below). The 7.2 rows lack `isNotConsumeItem`; official 3.4
+  slab kind, 134 (coin C) through the roguelike kind, the rest through player-core's
+  `ActivityCoins` counter (activity token spend task below). The 7.2 rows lack `isNotConsumeItem`; official 3.4
   sets it on exactly the rows without a cost, so a row with neither cost list is free (client
   recovery would settle whether the 7.2 client still holds the column). The 7.2 rows'
   `trialAvatarIdList` and a scrambled list on schedules 6010001 to 6016001 have no 3.4 reader.
@@ -8251,9 +8251,14 @@ most need an operator calendar entry, set through admin:
   plays and the water spirit kind" (FEA-173).
 - [x] Activity token spend: count and take the activities' own `ITEM_VIRTUAL` tokens (115, 127,
   128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, so priced avatar picks
-  succeed (FEA-339). Built as one per-player counter, player-core's `ActivityCoins`, saved with
-  the items; official keeps each in its activity (`addActivityCoin` and its kin), so the counts
-  are not cleared when the activity ends and no activity info shows them yet.
+  succeed (FEA-339). 134 is the roguelike's coin C: player-core's `RoguelikeCoinSpend`, installed
+  by the roguelike kind, checks and takes it from `RoguelikeDetailBin` (official
+  `RoguelikeDungeonActivity::checkSubActivityCoin` and `subActivityCoin`); a grant of 134 is
+  still refused, as no add path reaches the kind. The rest live on one per-player counter,
+  player-core's `ActivityCoins`, saved with the items; official keeps each in its activity
+  (`addActivityCoin` and its kin), so the counts are not cleared when the activity ends, a grant
+  is not refused while its activity is closed (official refuses one when the activity is absent,
+  and 151 to 154 need it open), and no activity info shows them yet.
 
 ## Open questions
 
@@ -10014,3 +10019,10 @@ most need an operator calendar entry, set through admin:
   showing the counts in each activity's info wait on those kinds. The failing run before the
   implementation was cut by the run deadline; main's
   `a_pick_priced_in_an_activity_token_no_spend_covers_is_refused` pinned the refusal it replaces.
+- [12-02-2026] (22:07:00) On `feat/player-core-activity-token-spend`: item 134 moved off
+  `ActivityCoins` to `AppliedVirtual::RoguelikeCoinC`, checked and taken through player-core's
+  `RoguelikeCoinSpend`, which the roguelike kind installs over its `RoguelikeDetailBin` coin C
+  (closed: `FAIL`, short: `ROGUELIKE_COIN_C_NOT_ENOUGH`, then `ActivityCoinInfoNotify`, as
+  official `subVirtualItem`); a priced pick still maps any cost refusal to 609. A grant of 134
+  stays refused with `FAIL` until an add path reaches the kind. The roguelike pick test ran
+  against `todo!()` stubs first.
