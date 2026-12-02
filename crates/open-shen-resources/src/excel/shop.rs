@@ -290,8 +290,22 @@ pub enum ShopPrecondition {
     QuestFinishAll,
     #[serde(rename = "SHOP_PRECONDITION_QUEST_FINISH_ANY")]
     QuestFinishAny,
+    /// The trust rank at least the param, which a realm depot read installs.
+    #[serde(rename = "SHOP_PRECONDITION_HOME_LEVEL")]
+    HomeLevel,
     #[serde(other)]
     Other,
+}
+
+/// Official `LimitStrategy`: `limit_num` replaces a lower buy limit once its cond holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LimitStrategy {
+    pub limit_cond_type: ShopPrecondition,
+    pub limit_cond_param: u32,
+    /// 7.2 scrambles the key; official 3.4's realm depot rows match it by value.
+    #[serde(alias = "PNPPNFOPPIJ")]
+    pub limit_num: u32,
 }
 
 /// `ShopExcelConfigData`, keyed by shop type code; a name without a known code is dropped.
@@ -340,6 +354,8 @@ pub struct ShopGoodsRow {
     pub min_player_level: u32,
     pub max_player_level: u32,
     pub precondition: ShopPrecondition,
+    /// The trust rank of `HomeLevel`.
+    pub precondition_param: u32,
     /// Slot 0 holds the quest ids, `"1200608,7218505"`.
     pub precondition_param_list: Vec<String>,
     pub refresh_type: ShopRefreshType,
@@ -347,6 +363,8 @@ pub struct ShopGoodsRow {
     /// 0 is not rotating.
     pub rotate_id: u32,
     pub secondary_sheet_id: u32,
+    /// Read only for the realm depot, as official `changeBuyLimitByLimitCondition`.
+    pub limit_strategy_list: Vec<LimitStrategy>,
 }
 
 impl Row for ShopGoodsRow {
@@ -1148,13 +1166,34 @@ mod tests {
     #[test]
     fn a_goods_row_without_times_or_precondition_is_unbounded_and_open() {
         let json = r#"{"goodsId": 1002001, "shopType": 20005, "itemId": 101, "itemCount": 1,
-            "precondition": "SHOP_PRECONDITION_HOME_LEVEL"}"#;
+            "precondition": "SHOP_PRECONDITION_GCG_LEVEL"}"#;
 
         let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.begin_time, row.end_time), (None, None));
         assert_eq!(row.precondition, ShopPrecondition::Other);
         assert_eq!(row.refresh_type, ShopRefreshType::None);
+    }
+
+    #[test]
+    fn a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num() {
+        let json = r#"{"buyLimit": 5, "goodsId": 213201, "shopType": 1048,
+            "limitStrategyList": [{"PNPPNFOPPIJ": 10, "limitCondParam": 10,
+                "limitCondType": "SHOP_PRECONDITION_HOME_LEVEL"}],
+            "precondition": "SHOP_PRECONDITION_HOME_LEVEL", "preconditionParam": 1}"#;
+
+        let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
+
+        let raised = LimitStrategy {
+            limit_cond_type: ShopPrecondition::HomeLevel,
+            limit_cond_param: 10,
+            limit_num: 10,
+        };
+        assert_eq!(row.limit_strategy_list, [raised]);
+        assert_eq!(
+            (row.precondition, row.precondition_param),
+            (ShopPrecondition::HomeLevel, 1)
+        );
     }
 
     #[test]
