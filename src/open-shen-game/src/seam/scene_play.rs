@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::mp_play::{ScenePlayChange, ToggleScenePlay};
+use open_shen_feature_activity::mp_play::{ScenePlayChange, ScenePlayOpened, ToggleScenePlay};
 use open_shen_feature_match::play::{
     PlayKind, PlayPhase, PlayRecord, PlayRecords, notify_scene_plays, on_play_closed,
     on_play_opened,
@@ -66,10 +66,13 @@ fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
         return;
     }
 
-    if let Some(replaced) = intent.replaces
-        && let Err(error) = close(world, player, replaced)
-    {
-        warn!("{intent:?}: the replaced play stays: {error}");
+    if intent.change == ScenePlayChange::Open {
+        let opened = ScenePlayOpened {
+            uid: intent.uid,
+            activity_id: intent.activity_id,
+            play_id: intent.play_id,
+        };
+        emit(world, opened);
     }
 }
 
@@ -524,42 +527,5 @@ mod tests {
         assert_eq!(loaded(&world), (true, true));
         assert!(by_guest.is_err());
         assert_eq!(record(&world, guest, PLAY), None);
-    }
-
-    #[cfg(feature = "feature-activity")]
-    #[test]
-    fn an_activity_open_closes_the_play_it_replaces_only_once_it_opens() {
-        let (mut world, host, _) = world();
-        activate(&mut world, host, PLAY).unwrap();
-        open(&mut world, host, PLAY).unwrap();
-        let toggle = |play_id, change, replaces| ToggleScenePlay {
-            uid: Uid(1),
-            play_id,
-            change,
-            replaces,
-        };
-
-        toggle_by_activity(
-            &mut world,
-            toggle(BARE_PLAY, ScenePlayChange::Open, Some(PLAY)),
-        );
-        let refused = record(&world, host, PLAY);
-        toggle_by_activity(
-            &mut world,
-            toggle(BARE_PLAY, ScenePlayChange::Activate, None),
-        );
-        toggle_by_activity(
-            &mut world,
-            toggle(BARE_PLAY, ScenePlayChange::Open, Some(PLAY)),
-        );
-
-        assert_eq!(refused, Some((PlayPhase::Open.code(), false)));
-        assert_eq!(
-            record(&world, host, PLAY).map(|(_, closed)| closed),
-            Some(true)
-        );
-        assert_eq!(loaded(&world), (false, false));
-        let bare = record(&world, host, BARE_PLAY);
-        assert_eq!(bare, Some((PlayPhase::Open.code(), false)));
     }
 }

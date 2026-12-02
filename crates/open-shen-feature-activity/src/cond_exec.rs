@@ -1071,7 +1071,7 @@ mod tests {
             uid: UID,
             play_id: 2,
             change,
-            replaces: None,
+            activity_id: OTHER,
         };
         let expected = [
             toggle(ScenePlayChange::Activate),

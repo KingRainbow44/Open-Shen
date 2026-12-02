@@ -5,7 +5,7 @@ use open_shen_resources::NewActivityType;
 
 use crate::ids::ActivityId;
 use crate::kind::ActivityKind;
-use crate::mp_play::{ScenePlayChange, ToggleScenePlay};
+use crate::mp_play::{ScenePlayChange, ScenePlayOpened, ToggleScenePlay};
 use crate::proto::WaterSpiritDetailBin;
 use crate::record::{read_detail, write_detail};
 use crate::region_search;
@@ -30,14 +30,16 @@ pub(crate) fn closed(world: &mut World, player: Entity, activity: ActivityId, pl
     forget(world, player, activity, play_id, region_search_play);
 }
 
-/// Official `execAction(OPEN_SCENE_MP_PLAY)`: the play held before, which the open replaces.
-pub(crate) fn scene_play_opened(
-    world: &mut World,
-    player: Entity,
-    activity: ActivityId,
-    play_id: u32,
-) -> Option<u32> {
-    hold(world, player, activity, play_id, scene_play)
+/// Official `execAction(OPEN_SCENE_MP_PLAY)` once the open went through: the held play closes.
+pub(crate) fn on_scene_play_opened(world: &mut World, event: &ScenePlayOpened) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let activity = ActivityId(event.activity_id);
+
+    if let Some(replaced) = hold(world, player, activity, event.play_id, scene_play) {
+        ask_close_scene_play(world, player, activity, replaced);
+    }
 }
 
 /// Official `execAction(CLOSE_SCENE_MP_PLAY)` forgets the held play when it is the one closed.
@@ -66,11 +68,11 @@ fn close_held_play(world: &mut World, player: Entity, activity: ActivityId) {
         region_search::ask_close(world, player, region_search);
     }
     if scene != 0 {
-        ask_close_scene_play(world, player, scene);
+        ask_close_scene_play(world, player, activity, scene);
     }
 }
 
-fn ask_close_scene_play(world: &mut World, player: Entity, play_id: u32) {
+fn ask_close_scene_play(world: &mut World, player: Entity, activity: ActivityId, play_id: u32) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -78,7 +80,7 @@ fn ask_close_scene_play(world: &mut World, player: Entity, play_id: u32) {
         uid,
         play_id,
         change: ScenePlayChange::Close,
-        replaces: None,
+        activity_id: activity.0,
     };
     request(world, close);
 }
@@ -210,26 +212,68 @@ mod tests {
         harness.settle();
     }
 
-    fn scene_plays(harness: &Harness) -> Vec<(ScenePlayChange, u32, Option<u32>)> {
+    /// The seam's answer to an open that went through.
+    fn answer_open(harness: &mut Harness, play_id: u32) {
+        let opened = ScenePlayOpened {
+            uid: UID,
+            activity_id: WATER_SPIRIT,
+            play_id,
+        };
+        emit(&mut harness.world, opened);
+        harness.settle();
+    }
+
+    fn scene_plays(harness: &Harness) -> Vec<(ScenePlayChange, u32)> {
         let toggles = harness.caught().scene_plays.iter();
-        let toggles = toggles.map(|toggle| (toggle.change, toggle.play_id, toggle.replaces));
-        toggles.collect()
+        toggles
+            .map(|toggle| (toggle.change, toggle.play_id))
+            .collect()
+    }
+
+    fn held_scene_play(harness: &Harness) -> u32 {
+        let activity = ActivityId(WATER_SPIRIT);
+        let detail = read_detail::<WaterSpiritDetailBin>(&harness.world, harness.player, activity);
+        detail.unwrap().scene_play_id
     }
 
     #[test]
-    fn a_scene_play_open_replaces_the_one_held_before_but_not_itself() {
+    fn a_scene_play_open_closes_the_one_held_before_but_not_itself() {
         let mut harness = Harness::open(WATER_SPIRIT);
 
         scene_play(&mut harness, ScenePlayChange::Activate, 4);
         scene_play(&mut harness, ScenePlayChange::Open, 4);
+        answer_open(&mut harness, 4);
         scene_play(&mut harness, ScenePlayChange::Open, 5);
+        answer_open(&mut harness, 5);
         scene_play(&mut harness, ScenePlayChange::Open, 5);
+        answer_open(&mut harness, 5);
 
         let expected = [
-            (ScenePlayChange::Activate, 4, None),
-            (ScenePlayChange::Open, 4, None),
-            (ScenePlayChange::Open, 5, Some(4)),
-            (ScenePlayChange::Open, 5, None),
+            (ScenePlayChange::Activate, 4),
+            (ScenePlayChange::Open, 4),
+            (ScenePlayChange::Open, 5),
+            (ScenePlayChange::Close, 4),
+            (ScenePlayChange::Open, 5),
+        ];
+        assert_eq!(scene_plays(&harness), expected);
+        assert_eq!(held_scene_play(&harness), 5);
+    }
+
+    #[test]
+    fn a_refused_scene_play_open_keeps_the_play_held_before() {
+        let mut harness = Harness::open(WATER_SPIRIT);
+        scene_play(&mut harness, ScenePlayChange::Open, 4);
+        answer_open(&mut harness, 4);
+
+        scene_play(&mut harness, ScenePlayChange::Open, 5);
+        let held = held_scene_play(&harness);
+        harness.apply_next(Vec::new());
+
+        assert_eq!(held, 4);
+        let expected = [
+            (ScenePlayChange::Open, 4),
+            (ScenePlayChange::Open, 5),
+            (ScenePlayChange::Close, 4),
         ];
         assert_eq!(scene_plays(&harness), expected);
     }
@@ -238,27 +282,26 @@ mod tests {
     fn settle_closes_the_held_scene_play_once() {
         let mut harness = Harness::open(WATER_SPIRIT);
         scene_play(&mut harness, ScenePlayChange::Open, 4);
+        answer_open(&mut harness, 4);
 
         harness.apply_next(Vec::new());
         harness.apply_next(Vec::new());
 
         let closes = scene_plays(&harness).into_iter().skip(1);
         let closes: Vec<_> = closes.collect();
-        assert_eq!(closes, [(ScenePlayChange::Close, 4, None)]);
+        assert_eq!(closes, [(ScenePlayChange::Close, 4)]);
     }
 
     #[test]
     fn a_closed_scene_play_is_forgotten_and_not_closed_again_at_settle() {
         let mut harness = Harness::open(WATER_SPIRIT);
         scene_play(&mut harness, ScenePlayChange::Open, 4);
+        answer_open(&mut harness, 4);
         scene_play(&mut harness, ScenePlayChange::Close, 4);
 
         harness.apply_next(Vec::new());
 
-        let expected = [
-            (ScenePlayChange::Open, 4, None),
-            (ScenePlayChange::Close, 4, None),
-        ];
+        let expected = [(ScenePlayChange::Open, 4), (ScenePlayChange::Close, 4)];
         assert_eq!(scene_plays(&harness), expected);
     }
 

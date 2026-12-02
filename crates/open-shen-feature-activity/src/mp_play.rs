@@ -28,11 +28,20 @@ pub struct ToggleScenePlay {
     pub uid: Uid,
     pub play_id: u32,
     pub change: ScenePlayChange,
-    /// Closed once this play opens, as official `WaterSpiritActivity` does with the one it held.
-    pub replaces: Option<u32>,
+    pub activity_id: u32,
 }
 
 impl Intent for ToggleScenePlay {}
+
+/// The seam's answer to a `ToggleScenePlay` open that went through; a refused one gets none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScenePlayOpened {
+    pub uid: Uid,
+    pub activity_id: u32,
+    pub play_id: u32,
+}
+
+impl Event for ScenePlayOpened {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScenePlayChange {
@@ -41,7 +50,7 @@ pub enum ScenePlayChange {
     Close,
 }
 
-/// Official `execAction`'s scene mp play execs, the water spirit's held play kept as it opens.
+/// Official `execAction`'s scene mp play execs; the water spirit swaps its held play on the answer.
 pub(crate) fn toggle_scene_play(
     world: &mut World,
     player: Entity,
@@ -52,20 +61,15 @@ pub(crate) fn toggle_scene_play(
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-    let replaces = match change {
-        ScenePlayChange::Open => water_spirit::scene_play_opened(world, player, activity, play_id),
-        ScenePlayChange::Close => {
-            water_spirit::scene_play_closed(world, player, activity, play_id);
-            None
-        }
-        ScenePlayChange::Activate => None,
-    };
+    if change == ScenePlayChange::Close {
+        water_spirit::scene_play_closed(world, player, activity, play_id);
+    }
 
     let toggle = ToggleScenePlay {
         uid,
         play_id,
         change,
-        replaces,
+        activity_id: activity.0,
     };
     request(world, toggle);
 }

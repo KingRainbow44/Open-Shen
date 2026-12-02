@@ -459,7 +459,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   and `level` (the `ActivityMistTrialLevelDataExcelConfigData` row of a schedule and dungeon).
 - `src/mp_play.rs`: `ToggleMpPlay` and `MpPlayChange`, the `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`
   intent, and `ToggleScenePlay` and `ScenePlayChange`, the three scene mp play execs' intent, which
-  the seam runs on 071's play records.
+  the seam runs on 071's play records, answering an open that went through with `ScenePlayOpened`.
 - `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
   schedule, its bonus count reset each reset day, `OpActivityDataNotify`, the 60 s refresh timer
@@ -662,7 +662,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ACTIVITY_SCORE_EXCEED_VALUE` report of each score add (with its refresh on add).
 - `src/water_spirit.rs`: The `WATER_SPIRIT_CHALLENGE` kind (official `WaterSpiritActivity`) cut
   to its region search and scene plays: the play of each it holds (`WaterSpiritDetailBin`),
-  replaced by a later open and closed at settle.
+  replaced by a later open (a scene play only on the seam's `ScenePlayOpened`) and closed at settle.
 - `src/winter_camp.rs`: The `WINTER_CAMP` kind (official `WinterCampActivity`): the open and
   close execs; explore, battle and race stages started by priority or day once opened (again at
   login and each daily refresh), each started stage's group link bundle registered with 069 and
