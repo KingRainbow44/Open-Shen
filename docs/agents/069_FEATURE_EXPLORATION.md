@@ -498,10 +498,9 @@ pick: once got, a point counts for good). All agent picks on that analogy:
   client sends it only for offering 6.
 - `PlayerOfferingData` carries `OfferingPariDetailData { is_taken_finish_reward }` for an
   offering with a pari row. Its uint32 at 13 has no known reader and stays unset (client
-  recovery). The pack's hint group scripts lack most of offering 6's hint gadgets and its blocks
-  list few hint groups, so the unlisted groups never load and their points cannot be got (079
-  "Pari search hint gadgets"): both searches stay closed and offering 6's reward unpaid until they
-  are there.
+  recovery). The pack's hint group scripts lack most of offering 6's hint gadgets (079 "Pari
+  search hint gadgets"), so its search stays closed and its reward unpaid until they are there;
+  every hint group of both offerings loads, so offering 8's search can open.
 
 ### `explore` (stage 2)
 

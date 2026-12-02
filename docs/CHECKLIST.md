@@ -393,7 +393,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
-- [ ] **WLD 2.10** Areas, scene unlocks and forces (9 tests): WLD-74, WLD-78, WLD-407, WLD-409
+- [ ] **WLD 2.10** Areas, scene unlocks and forces (10 tests): WLD-74, WLD-78, WLD-407, WLD-409, WLD-417
 - [ ] **WLD 2.11** Weather and climate (7 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84, WLD-398
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
@@ -645,12 +645,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
-- [ ] build (a pack carrying `Server/FishDrop.json` for the fish newer than 3.4, 079 "Fish catch drops"): FEA-318
 - [ ] build (hide and seek's force quit calling FEA-216's hook; official mp play battles never call it, FEA-386): FEA-328 (test), FEA-216 (test)
 - [ ] build (a bounce conjuring general match start): FEA-389 (test)
 - [ ] build (official `onGeneralMatchSucc`'s char amusement case: the matched dungeon entry with its match id): FEA-390 (test)
-- [ ] build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, which AstaPS-Resource's ability groups carry): CMB-33 (test)
-- [ ] build (a pack carrying `Server/TeamAbilityZone.json`): WLD-417 (test), CMB-116 (test)
 - [ ] build (a pack carrying `Server/GameplayRecommendation.json`, 079 "Gameplay recommendation config"): ACC-177 (test)
 - [ ] build (a pack carrying the 23 level tag series 079 "Level tag series beyond the client table" lists): WLD-99
 - [ ] build (a pack fixing two boss chests, 079 "Boss and blossom chests": group 133719015's config 15002 with `monster_config_id` 15001 and `life_time` 600, group 220258004's config 4060 with `monster_config_id` 4063): WLD-239, DUN-44
@@ -767,6 +764,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
+- [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
 - [ ] server data (079 "General match limit lists", 079 "Hide and seek play open and map unlock execs"): FEA-382
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)

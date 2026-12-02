@@ -343,6 +343,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and elite flags entries (settled), and under the trial avatar combat force, level tag series, boss
   and blossom chests, challenge settle and gameplay recommendation entries (partly settled, with
   what is still missing) (`docs/server-data-new-cases`).
+- [12-02-2026] Dated lines under the server group Lua, pari search hint gadget, regional play,
+  fish catch drop, Snezhnaya frigid and Stygian Onslaught entries: what the live pack now holds,
+  and the pack rule for on-demand groups (`docs/wave78-unblocks`).
 
 ## Entries
 
@@ -480,6 +483,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Q70132601`, which no pack Lua sends. Packets: `SceneEntityAppearNotify` (down, 4469) carrying
   the trigger gadget and a player train, with their group and config ids or owner, and the
   `AbilityInvocationsNotify` (up, 4433) entry with argument 78 that the press sends.
+- [12-02-2026] The live pack places all but 441 of the group scripts no block listed in a block
+  of their scene, at their members' centre. Among them are main 4004's 133405030 and 133405031
+  (block 3405) and 133401651 (3401), so 400427 to 400431's group execs find them, and scene
+  1019's official 3.4 groups 201019001 to 201019004 (block 1019). Pack rule: a placed group
+  loads on demand (`dynamic_load`) only when pack data names it (quests, talks, activities,
+  galleries, group links), else statically. A group placed in a block file its scene's block
+  list lacks stays unloaded until the list names it. Still missing: 133403169, 133403174 and
+  133603022, the 441, and the new groups' triggers, regions and variables
+  (`docs/wave78-unblocks`).
 
 ### Common Lua module bodies
 
@@ -3684,6 +3696,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isTeam` and the official maximums; 069 caps dirty water at `CONST_VALUE_DIRTY_WATER_PARAM` slot
   0 and moon fatigue at 100 until a recording of `RegionalPlayInfoNotify` at the cap settles them
   (`feat/feature-exploration-newer-regional-plays`).
+- [12-02-2026] FEA-176: the live pack's `Server/ConfigRegionalPlay.json` carries the `DirtyWater`
+  and `MoonFatigue` rows with their play and var types only. Still missing: what starts each, the
+  vars' `initValue`, `abilityGroupNameList`, `isTeam` and the official maximums
+  (`docs/wave78-unblocks`).
 
 ### Activity group loading execs
 
@@ -3955,6 +3971,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] FEA-318: the load now fails a row for a 3.4 fish and a line whose item a pool
   stocking the fish can drop (the pool's `dropIdList` pays it already), so the derivation's pool
   drop rolls must be gone from every line, as must unknown item ids.
+- [12-02-2026] FEA-318: the live pack carries `Server/FishDrop.json`, with rows for fish 30 to
+  33, 48 and 55. Still missing: the drops of the fish newer than 3.4 (`docs/wave78-unblocks`).
 
 ### Dungeon strengthen points
 
@@ -4163,6 +4181,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   built on the optional pack file `Server/TeamAbilityZone.json` (018), one outline per zone; the
   team entity holds a zone's ability while its player stands inside. Still missing: the official
   zone shapes themselves, for which the file's outlines stand in.
+- [12-02-2026] WLD-417, CMB-116: the live pack carries `Server/TeamAbilityZone.json`, outlines
+  for the basic, `_Lv2`, `_Lv3`, `_HighPriority_*`, `_WarmArea` and `_SnezBookAvailable` frigid
+  abilities and `V7_2_DynamicAbility_IceCreature_SkillDisable_Team`, so the zone attach runs on
+  it. Still missing: the official zone shapes, for which the outlines stand in, and the meter
+  rules (`docs/wave78-unblocks`).
 
 ### Card game card count limits
 
@@ -5400,6 +5423,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   character refusal (14287) and which domains count as visited for 5027. Packets: 22026 and 9785
   with `ItemAddHintNotify` under 1202 and 1203 across a claim that crosses 120, and 5027 from a
   player who never entered some domains.
+- [12-02-2026] FUT-12: the live pack's `Server/LeyLineFight.json` carries season 5269013's
+  difficulties 4 to 6, one row per boss with its dungeon and monsters: 20000 on 4, 20002 on 6
+  and for boss 1006063 on 5. Still missing: difficulties 1 to 3, the other seasons, the fights'
+  challenges, the scene groups that run the fights, the popular lists and the claim drops
+  (`docs/wave78-unblocks`).
 
 ### Hide and seek reply command ids
 
@@ -6187,6 +6215,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (hint gadgets, positions and block entries full; the pick and scatter
   rules from enough Reveals; the got rule from the disappear notifies).
 - **Recorded:** `[12-02-2026]` plan 069, `feat/feature-exploration-pari-search` (FEA-173).
+- [12-02-2026] Partly settled: every hint group of both offerings is in a listed scene 3 block,
+  loaded statically, so all 42 of offering 8's hint gathers can be got against its limit of 40
+  and its search can open. Still missing: offering 6's hint gadgets (6 in its 36 groups against
+  a limit of 30), and official's pick, scatter and got rules (`docs/wave78-unblocks`).
 
 ### Ranked match level scores
 
