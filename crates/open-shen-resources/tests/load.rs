@@ -2121,6 +2121,9 @@ fn the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load() {
     assert!(!rewards.is_empty());
     let waypoint = rewards.get((SceneId(3), PointId(6))).unwrap();
     assert_eq!(waypoint.reward_id, RewardId(220310));
+    let area_door = rewards.get((SceneId(3), PointId(241))).unwrap();
+    assert_eq!(area_door.unlock_area_id_vec, [16]);
+    assert!(area_door.group_id_vec.is_empty());
     let entrance = resources.dungeon().entries.get(1).unwrap();
     assert_eq!(entrance.reward_data_id, RewardId(220404));
 }
