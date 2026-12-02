@@ -82,19 +82,20 @@ pub fn kill_monsters(
             .get::<PlayerView>(player)
             .is_some_and(|view| view.visible.contains_key(&entity)),
     };
-    let doomed: Vec<Entity> = monsters
+    let mut doomed: Vec<(u32, Entity)> = monsters
         .iter(world)
         .filter(|(entity, monster, in_scene, from)| {
             in_scene.scene == scene
                 && monster.kind != MonsterKind::Partner
                 && in_scope(*entity, *from)
         })
-        .map(|(entity, ..)| entity)
+        .map(|(entity, _, in_scene, _)| (in_scene.id.raw(), entity))
         .collect();
+    doomed.sort_unstable();
 
     let killer_uid = killer.and_then(|killer| original_player(world, killer));
     let mut killed = 0;
-    for monster in doomed {
+    for (_, monster) in doomed {
         match kill(world, monster, reason, killer) {
             HpOutcome::Killed { .. } => killed += 1,
             // No HP to take: world-gadget's script kill runs the pipeline straight away.
