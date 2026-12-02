@@ -84,13 +84,17 @@ fn draw(rng: &mut WorldRng, first: i32, second: i32) -> i64 {
 mod tests {
     use std::collections::BTreeMap;
 
+    use open_shen_proto::game as wire;
+
     use super::*;
     use crate::api;
     use crate::exec_state::{ABYSS_WAR_STARTED, ExecState};
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
-    use crate::testing::{ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST, Harness, MAIN, QUEST, run_exec};
+    use crate::testing::{
+        ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST, Harness, MAIN, QUEST, of, run_exec,
+    };
 
     fn abyss_war(harness: &Harness) -> AbyssWar {
         harness
@@ -200,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_the_abyss_war_empties_every_map() {
+    fn clearing_the_abyss_war_empties_every_map_and_tells_the_client() {
         let mut harness = Harness::new();
         run_exec(
             &mut harness,
@@ -218,9 +222,12 @@ mod tests {
             &["1001", "3,3"],
         )
         .unwrap();
+        harness.sent();
 
         run_exec(&mut harness, QUEST, MAIN, clear_abyss_war_data, &[]).unwrap();
 
         assert_eq!(abyss_war(&harness), AbyssWar::default());
+        let sent: Vec<wire::QuestAbyssWarDataNotify> = of(&harness.sent());
+        assert_eq!(sent, [wire::QuestAbyssWarDataNotify::default()]);
     }
 }

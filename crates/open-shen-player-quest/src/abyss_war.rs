@@ -179,11 +179,11 @@ mod tests {
     }
 
     #[test]
-    fn login_sends_the_states_and_a_write_during_its_refresh_sends_nothing() {
+    fn the_quest_login_burst_sends_the_states_and_a_write_during_its_refresh_sends_nothing() {
         let mut harness = Harness::new();
         let player = harness.player;
-        notify_all(&mut harness.world, player);
-        let empty: wire::QuestAbyssWarDataNotify = harness.only_sent();
+        crate::notify::notify_all(&mut harness.world, player);
+        let empty: Vec<wire::QuestAbyssWarDataNotify> = of(&harness.sent());
 
         harness.world.entity_mut(player).insert(Refreshing);
         let world = &mut harness.world;
@@ -197,12 +197,13 @@ mod tests {
         harness.settle();
         harness.world.entity_mut(player).remove::<Refreshing>();
         let refreshing = harness.sent();
-        notify_all(&mut harness.world, player);
-        let list: wire::QuestAbyssWarDataNotify = harness.only_sent();
+        crate::notify::notify_all(&mut harness.world, player);
+        let list: Vec<wire::QuestAbyssWarDataNotify> = of(&harness.sent());
 
-        assert_eq!(empty, wire::QuestAbyssWarDataNotify::default());
+        assert_eq!(empty, [wire::QuestAbyssWarDataNotify::default()]);
         assert!(of::<wire::QuestAbyssWarDataNotify>(&refreshing).is_empty());
-        let regions = list.limit_region_info_list;
+        assert_eq!(list.len(), 1);
+        let regions = &list[0].limit_region_info_list;
         assert_eq!(regions.len(), 1);
         assert_eq!(regions[0].limit_region_id, 20238015);
     }
