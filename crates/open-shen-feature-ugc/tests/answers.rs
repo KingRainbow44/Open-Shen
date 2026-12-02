@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
 use open_shen_proto::game::{
     BackPlayCustomDungeonOfficialReq, BackPlayCustomDungeonOfficialRsp, ChangeCustomDungeonRoomReq,
     ChangeCustomDungeonRoomRsp, CheckUgcDungeonFeatureSwitchReq, CheckUgcDungeonFeatureSwitchRsp,
@@ -19,16 +20,24 @@ use open_shen_proto::game::{
     TryCustomDungeonRsp, UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp,
     UgcDungeonOpStarredDungeonReq, UgcDungeonOpStarredDungeonRsp, UgcDungeonOpStarredRoomReq,
     UgcDungeonOpStarredRoomRsp, UgcDungeonStarredDungeonAndRoomNotify, UgcItemInfo, UgcNotify,
-    UgcPlayerBuyItemInShopReq, UgcPlayerBuyItemInShopRsp, UgcType,
+    UgcPlayerBuyItemInShopReq, UgcPlayerBuyItemInShopRsp, UgcType, WatcherEventTypeNotify,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarTables, ItemTables, NameIndex, ResourcePack, SceneTables, WeaponTables,
+    ActivityTables, AvatarTables, BeyondHandbookWatcherRow, ItemTables, NameIndex, ResourcePack,
+    SceneTables, Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{ClientSeq, Retcode, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
 const DUNGEON_GUID: u64 = 0x0000_2711_0000_0042;
+/// The 7.2 handbook's subscribe and personal edit watchers, and its disused hall edit one.
+const SUBSCRIBE: u32 = 120_013;
+const EDIT_PERSONAL: u32 = 120_016;
+const HALL_EDIT: u32 = 120_017;
+/// Keep in sync with `v72/client_codes.toml`.
+const SUBSCRIBE_CODE: u32 = 6111;
+const EDIT_PERSONAL_CODE: u32 = 6113;
 
 fn registry() -> Registry {
     let mut registrar = Registrar::new();
@@ -64,6 +73,7 @@ fn test_pack() -> ResourcePack {
     pack.set_weapon(WeaponTables::default());
     pack.set_scene(SceneTables::default());
     pack.set_names(NameIndex::default());
+    pack.set_watcher(WatcherTables::default());
     pack
 }
 
@@ -344,4 +354,104 @@ fn login_sends_ugc_notify_with_publishing_closed() {
         UgcDungeonStarredDungeonAndRoomNotify::default().into(),
     ];
     assert_eq!(sent, expected);
+}
+
+fn handbook_row(id: u32, trigger: WatcherTriggerType, progress: u32) -> BeyondHandbookWatcherRow {
+    BeyondHandbookWatcherRow {
+        id,
+        is_disuse: id == HALL_EDIT,
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(trigger),
+            ..TriggerConfig::default()
+        },
+        progress,
+    }
+}
+
+/// A restored player past the login hooks, over the 7.2 handbook's client rows and a disused one.
+fn handbook_login() -> (Arc<Registry>, World, Entity) {
+    let rows = vec![
+        handbook_row(SUBSCRIBE, WatcherTriggerType::ClientSubscribeBeyondLevel, 5),
+        handbook_row(
+            EDIT_PERSONAL,
+            WatcherTriggerType::ClientOpenEditBeyondPersonal,
+            1,
+        ),
+        handbook_row(HALL_EDIT, WatcherTriggerType::EnterBeyondHallEdit, 1),
+    ];
+    let mut pack = test_pack();
+    pack.set_activity(ActivityTables {
+        beyond_handbook_watchers: Table::from_rows("handbook", rows).unwrap(),
+        ..ActivityTables::default()
+    });
+    let registry = Arc::new(registry());
+    let init = WorldInit {
+        owner: UID,
+        kind: WorldKind::Big,
+        seed: 1,
+        data: Arc::new(pack),
+        now: UnixMillis(1_700_000_000_000),
+    };
+
+    let mut world = registry.new_world(&init, &|_| {}).world;
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+
+    (registry, world, player)
+}
+
+fn report_type(registry: &Registry, world: &mut World, player: Entity, code: u32) {
+    let Some(Handler::Notify(handle)) = registry.handler(WatcherEventTypeNotify::KIND) else {
+        panic!("WatcherEventTypeNotify has no notify handler");
+    };
+    let ctx = HandlerCtx {
+        uid: UID,
+        player,
+        client_seq: ClientSeq(7),
+        sent_ms: None,
+    };
+    let notify = WatcherEventTypeNotify {
+        watcher_trigger_type: code,
+        add_progress: 1,
+        ..WatcherEventTypeNotify::default()
+    };
+
+    handle(world, &ctx, notify.into());
+}
+
+fn handbook(world: &World, player: Entity, id: u32) -> Option<watcher::WatcherProgress> {
+    watcher::progress(world, player, WatcherId::new(WatcherKind::Beyond, id))
+}
+
+#[test]
+fn a_login_adds_every_handbook_watcher_but_the_disused_one() {
+    let (_, world, player) = handbook_login();
+
+    assert_eq!(
+        handbook(&world, player, SUBSCRIBE).map(|live| live.cur),
+        Some(0)
+    );
+    assert_eq!(
+        handbook(&world, player, EDIT_PERSONAL).map(|live| live.cur),
+        Some(0)
+    );
+    assert!(handbook(&world, player, HALL_EDIT).is_none());
+}
+
+#[test]
+fn the_clients_subscribe_and_edit_reports_step_the_handbook_watchers() {
+    let (registry, mut world, player) = handbook_login();
+
+    report_type(&registry, &mut world, player, SUBSCRIBE_CODE);
+    report_type(&registry, &mut world, player, EDIT_PERSONAL_CODE);
+
+    let subscribe = handbook(&world, player, SUBSCRIBE).unwrap();
+    let edit = handbook(&world, player, EDIT_PERSONAL).unwrap();
+    assert_eq!(
+        (subscribe.cur, subscribe.status),
+        (1, WatcherStatus::InProgress)
+    );
+    assert_eq!(edit.status, WatcherStatus::Finished);
 }
