@@ -13,12 +13,14 @@ use open_shen_proto::game::{
     CrystalLinkEnterDungeonReq, CrystalLinkEnterDungeonRsp,
     ElectroherculesBattleSelectDifficultyReq, ElectroherculesBattleSelectDifficultyRsp,
     FleurFairMusicGameStartReq, FleurFairMusicGameStartRsp, FleurFairReplayMiniGameReq,
-    FleurFairReplayMiniGameRsp, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
-    SeaLampContributeItemReq, SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq,
-    SeaLampTakeContributionRewardRsp, SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp,
-    SelectAsterMidDifficultyReq, SelectAsterMidDifficultyRsp, StartArenaChallengeLevelReq,
-    StartArenaChallengeLevelRsp, StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp,
-    SumoSwitchTeamReq, SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    FleurFairReplayMiniGameRsp, GetAuthSalesmanInfoReq, GetAuthSalesmanInfoRsp,
+    RogueSwitchAvatarReq, RogueSwitchAvatarRsp, SalesmanDeliverItemReq, SalesmanDeliverItemRsp,
+    SalesmanTakeSpecialRewardReq, SalesmanTakeSpecialRewardRsp, SeaLampContributeItemReq,
+    SeaLampContributeItemRsp, SeaLampTakeContributionRewardReq, SeaLampTakeContributionRewardRsp,
+    SeaLampTakePhaseRewardReq, SeaLampTakePhaseRewardRsp, SelectAsterMidDifficultyReq,
+    SelectAsterMidDifficultyRsp, StartArenaChallengeLevelReq, StartArenaChallengeLevelRsp,
+    StartBuoyantCombatGalleryReq, StartBuoyantCombatGalleryRsp, SumoSwitchTeamReq,
+    SumoSwitchTeamRsp, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -60,8 +62,11 @@ activity_stubs! {
     FleurFairMusicGameStartReq => FleurFairMusicGameStartRsp,
     // The game seam answers it only with world-play; this covers the builds without.
     FleurFairReplayMiniGameReq => FleurFairReplayMiniGameRsp,
+    GetAuthSalesmanInfoReq => GetAuthSalesmanInfoRsp,
     // The game seam answers it only with world-dungeon; this covers the builds without.
     RogueSwitchAvatarReq => RogueSwitchAvatarRsp,
+    SalesmanDeliverItemReq => SalesmanDeliverItemRsp,
+    SalesmanTakeSpecialRewardReq => SalesmanTakeSpecialRewardRsp,
     SeaLampContributeItemReq => SeaLampContributeItemRsp,
     SeaLampTakeContributionRewardReq => SeaLampTakeContributionRewardRsp,
     SeaLampTakePhaseRewardReq => SeaLampTakePhaseRewardRsp,
