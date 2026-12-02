@@ -22,4 +22,5 @@ message PlayRecordBin {
   bool closed = 4;
   uint32 phase = 5;
   repeated uint32 reward_remaining_uids = 6;
+  map<uint32, uint32> reward_world_levels = 7;
 }

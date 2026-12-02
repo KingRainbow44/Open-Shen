@@ -11,6 +11,7 @@ message PlayRecordBin
   field 4 closed bool implicit
   field 5 phase uint32 implicit
   field 6 reward_remaining_uids uint32 repeated
+  field 7 reward_world_levels map<uint32,uint32> repeated
 message PunishBin
   field 1 match_id uint32 implicit
   field 2 times uint32 implicit

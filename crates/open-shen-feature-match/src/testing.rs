@@ -23,6 +23,7 @@ use crate::facts::MatchFacts;
 use crate::join::{JoinHostWorld, PreApproveGuests, SetWorldMpMode, StartMatchedPlay};
 use crate::match_state::{Confirming, MatchState, MatchTarget};
 use crate::mp_play::JumpMpPlay;
+use crate::play::{PlayRecord, PlayRecords};
 use crate::punish::{self, MatchPunish, PunishEntry};
 use crate::request::{CancelMatch, ConfirmMatch, ReportMatchMember, StartMatch, SyncMatchUnit};
 use crate::scene_play::EnableDirectBattle;
@@ -336,6 +337,16 @@ impl Harness {
 
     pub fn set_state(&mut self, state: MatchState) {
         self.world.entity_mut(self.host).insert(state);
+    }
+
+    pub fn set_mp_play(&mut self, player: Entity, play_id: u32, record: PlayRecord) {
+        let mut entity = self.world.entity_mut(player);
+        let mut records = entity.entry::<PlayRecords>().or_default().into_mut();
+        records.mp_plays.insert(play_id, record);
+    }
+
+    pub fn mp_play(&self, player: Entity, play_id: u32) -> PlayRecord {
+        self.world.get::<PlayRecords>(player).unwrap().mp_plays[&play_id].clone()
     }
 
     pub fn enter_setting(&self) -> MpSettingType {

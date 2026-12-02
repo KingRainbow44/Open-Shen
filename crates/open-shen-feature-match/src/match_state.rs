@@ -13,7 +13,7 @@ use open_shen_types::{DungeonId, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::request::{CancelMatch, MatchPlayer};
-use crate::{invite, join};
+use crate::{invite, join, mp_play_battle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MatchTarget {
@@ -257,6 +257,7 @@ pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
     if state.is_idle() {
         return;
     }
+    let target = state.target();
     *state = MatchState::Idle;
 
     join::stop_sync(world, player);
@@ -267,6 +268,11 @@ pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
     };
     send(world, Recipient::World { except: None }, notify);
     set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
+    if let Some(MatchTarget::MpPlay(play_id)) = target
+        && reason != MatchReason::FINISH
+    {
+        mp_play_battle::revert_middle_state(world, player, play_id);
+    }
 }
 
 /// A match ended by a join or a formed general team: `Idle`, no stop, closed again.
