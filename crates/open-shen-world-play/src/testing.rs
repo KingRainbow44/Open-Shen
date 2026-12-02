@@ -1177,9 +1177,13 @@ impl Harness {
 
     /// The guest joined at scene 3's born point.
     pub fn add_guest(&mut self) -> Entity {
-        self.restore(GUEST, WorldRole::Guest);
-        self.give_avatar(GUEST);
-        let player = self.player(GUEST);
+        self.add_guest_as(GUEST)
+    }
+
+    pub fn add_guest_as(&mut self, uid: Uid) -> Entity {
+        self.restore(uid, WorldRole::Guest);
+        self.give_avatar(uid);
+        let player = self.player(uid);
         let arrival = Arrival {
             dest: TransferDest::Born {
                 scene_id: BIG_WORLD,
@@ -1188,7 +1192,7 @@ impl Harness {
             from: ArrivalFrom::Elsewhere,
         };
         begin_arrival(&mut self.world, player, arrival).unwrap();
-        self.arrive(GUEST);
+        self.arrive(uid);
         set_mode(&mut self.world, WorldMode::Multi);
         player
     }
