@@ -622,6 +622,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (PRO-159: the 7.2 client starts an arena level with `CheckArenaChallengeLevelReq` and `EnterArenaChallengeLevelReq`, not `StartArenaChallengeLevelReq`, DUN-113): FEA-285 (test)
 - [ ] prerequisite (the rogue diary's scene side: the dungeon entry and its fight and repair gadgets): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no winter camp gift, wish or accept request, 009 12-02): FEA-343
+- [ ] prerequisite (tower defense V4 activity 5313 is a limited one-off 6.4 event with no 7.2 schedule, and only it sets the towers' element level global value): CMB-128 (test)
 - [ ] server data (079 "Activity group loading execs": a limited event that never reruns): WLD-331, FEA-256
 - [ ] server data (079 "Aster mission rewards": a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Char amusement overall server fields": a limited event that never reruns): WLD-346, FEA-249
@@ -649,7 +650,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
-- [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
