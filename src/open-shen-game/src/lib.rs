@@ -43,6 +43,7 @@ pub use config::{GameConfig, GameSections, load_config};
 use console::handle::Console;
 use console::{CommandRegistry, ConsoleHandle};
 use login::LoginService;
+use login::segment_crc::{self, SegmentTrees, TreeFileError};
 use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, VisionError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::offline::OfflineOpTable;
@@ -81,6 +82,8 @@ pub enum GameError {
     EnvAnimal(#[from] NoEnvAnimalRefresh),
     #[error("resources: {0}")]
     Vision(#[from] VisionError),
+    #[error("{0}")]
+    SegmentCrc(#[from] TreeFileError),
 }
 
 impl GameServer {
@@ -158,6 +161,7 @@ impl GameServer {
         let preset = preset.with_activity_kinds(self.activity_kinds.clone());
         #[cfg(feature = "feature-exploration")]
         let preset = preset.with_death_zones(&data);
+        let preset = preset.with_segment_trees(load_segment_trees(&config.game).await?);
         let preset = Arc::new(preset);
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
@@ -333,6 +337,17 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
 }
 
 type LoadedPack = (Arc<ResourcePack>, SceneLayouts, VisionTable, GroupScripts);
+
+async fn load_segment_trees(game: &GameSections) -> Result<SegmentTrees, GameError> {
+    let Some(dir) = game.segment_crc.dir.clone() else {
+        return Ok(SegmentTrees::default());
+    };
+
+    let trees = tokio::task::spawn_blocking(move || segment_crc::load(&dir)).await??;
+    info!("segment crc check on, {} module trees", trees.len());
+
+    Ok(trees)
+}
 
 /// A bad scene meta script, a missing env animal refresh row or a bad vision file refuses start.
 async fn load_pack(

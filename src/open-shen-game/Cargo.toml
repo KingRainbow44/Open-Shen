@@ -107,6 +107,7 @@ open-shen-world-scene = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
@@ -122,7 +123,6 @@ open-shen-protobuf-compiler = { workspace = true }
 open-shen-protobuf-compiler = { workspace = true }
 open-shen-script-player-quest = { workspace = true }
 open-shen-script-world-gadget = { workspace = true }
-serde_json = { workspace = true }
 tokio = { workspace = true, features = [
     "io-util",
     "macros",
