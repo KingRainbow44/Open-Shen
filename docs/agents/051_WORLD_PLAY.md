@@ -1677,9 +1677,10 @@ pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut Scene
   co-op factor. A gear already gone resets the foundation and answers `FAIL`.
 - A gear that dies any other way (official `procFoundationOnDie`, every reason but
   `CHANGE_HP_SUB_GEAR`: `DestroyIrodoriChessTower`, a monster's attack, `KILL_GEARS`) frees its
-  foundation without a refund. `KILL_GEARS` resets and tells at once; any other death is found at
-  the foundation's next request (reset and told before the checks) or appear (shown as init), as
-  no gadget death hook carries its reason.
+  foundation without a refund and tells its viewers at once, on world-combat's `CreatureDied`,
+  whose reason stands in for official's `ChangeHpContext`. A gear gone without a death (a silent
+  removal carries no reason) is found at the foundation's next request (reset and told before the
+  checks) or appear (shown as init).
 - Rebuild: status built (9255), a play (860), both gear rows (5), the new gear's limit unless it
   is the same gadget (9265), the total at most the limit (9264), the cost less the refund within
   the points (9254, nothing when the refund covers it); then a demolish and a build.
@@ -2996,3 +2997,9 @@ None.
   with the play, the chess `KILL_GEARS` card kills towers, Irodori's `ADD_TARGET_GEAR_NUM` and
   `MOD_REFUND_BY_COST` cards apply, and `MultistagePlayFinishStageReq` handles its event before
   answering. Tests seen failing first. In-game checks under WLD-387, not run.
+- [12-01-2026] Foundations reset at the gear's death on `feat/world-play-foundation-death-reset`,
+  against official 3.4 `Gadget::onDie` and `Gadget::procFoundationOnDie`: a gear dying by any
+  reason but `HpReason::SubGear` frees its foundation and sends `FoundationNotify` at once, read
+  from `CreatureDied`'s reason rather than a new gadget die hook argument; the read-time check
+  stays for a gear gone without a death. Tests seen failing on `todo!()` first. In-game check
+  under WLD-387, not run.

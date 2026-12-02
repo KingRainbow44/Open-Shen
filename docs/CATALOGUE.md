@@ -6453,11 +6453,12 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     a chess or Irodori chess play, with official's checks and codes: lock and unlock (a locker
     gone from the scene holds no lock), build (the gear spawned on the foundation's point with the
     play's tower values, then the points spent), demolish (the gear killed, the refund back
-    without the co-op factor) and rebuild, a gear dying another way freeing its foundation (seen
-    at the foundation's next request or appear), the chess `KILL_GEARS` card, Irodori's cards
+    without the co-op factor) and rebuild, a gear dying another way freeing its foundation and
+    telling its viewers at once (one gone without a death at the foundation's next request or
+    appear), the chess `KILL_GEARS` card, Irodori's cards
     that add towers of a gear and refund by cost, `FoundationNotify` (27524) to the viewers and
     `foundation_info` while the play runs; a mechanicus foundation answers 860 / the rotate's turn
-    (its checks answer, then `FAIL`), the `FoundationNotify` at a gear's death, the chess cards
+    (its checks answer, then `FAIL`), the chess cards
     that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2 card
     carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
   - unit-tested: world-play `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
@@ -6483,6 +6484,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits`,
     `irodori_cards_raise_a_gears_limit_and_refund_by_its_cost`,
     `a_gear_dying_another_way_frees_its_foundation_without_a_refund`,
+    `a_gear_killed_by_anything_but_a_demolish_frees_its_foundation_and_tells_at_once`,
+    `a_gear_dying_by_sub_gear_is_left_to_the_demolish_and_shows_init_when_asked`,
     `a_lock_held_by_a_player_who_left_the_scene_is_no_lock`,
     `a_gear_that_fails_to_spawn_spends_nothing`, `a_foundation_whose_play_ended_tells_nothing`,
     `killing_random_gears_kills_that_many_towers_and_frees_their_foundations`,
@@ -6508,6 +6511,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
       listed for the next pack), so run this on that pack.
   - [ ] **In-game:** in an Irodori chess dungeon, place a tower and let the monsters destroy it;
     placing a tower on that foundation again answers retcode 0.
+  - [ ] **In-game:** in chess dungeon 7401, place a tower and let the monsters destroy it; as it
+    dies, before any further `FoundationReq`, the gate trace shows a `FoundationNotify` (27524)
+    for that foundation with status 1, and the foundation offers a build again.
   - [ ] **In-game:** enter an Irodori chess dungeon with card 46 (two more of gear 1's tower) and
     place gear 1's tower on foundations until refused; two more builds answer retcode 0 than the
     map's own limit allows, then the next answers 9265.
