@@ -84,6 +84,10 @@ listen = "mem"
 save_drain_timeout_ms = 60000
 ping_checks = false
 
+[game.segment_crc]
+# Off unset; a folder of official segment CRC trees, one `<module>.json` each, checked at login.
+# dir = "segment-crc"
+
 [game.lua]
 memory_bytes = 67108864
 instructions_per_call = 5000000
