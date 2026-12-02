@@ -793,19 +793,27 @@ the ball gadget 70331081 (items 2030 and 2031) and attach point `ElementAbsorb` 
 - The server's answer refills a value the client does not choose (079 "Human-dragon phlogiston
   ball pick"), so it is built on the assumed answer: the ball item's `ITEM_USE_ADD_PHLOGISTON`
   param 0 (20 in the pack) times the trifle's count onto the saurian's own value, clamped to
-  `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` (50 when the pack lacks the row), and the ball despawned
-  as a picked trifle. A pick at the limit still takes the ball.
-- Design: resources gains `MixinKind::HumanDragonCollabPickPhlogistonBall` (no params read);
-  world-gadget registers its `on_invoke`, `phlogiston_ball::pick_ball`. The saurian is the vehicle
-  the sender drives (`riding`, driver seat) and must hold its own phlogiston (ACC-305's
+  `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, and the ball despawned as a picked trifle. A pick at the
+  limit still takes the ball.
+- Design: resources gains `MixinKind::HumanDragonCollabPickPhlogistonBall` with
+  `PickPhlogistonBallParams` (the ball gadget, 7.2 key `PHPBJNLNFGJ`; a site without it is
+  `Invalid`); world-gadget registers its `on_invoke`, `phlogiston_ball::pick_ball`. The saurian is
+  the vehicle the sender drives (`riding`, driver seat) and must hold its own phlogiston (ACC-305's
   `Vehicle::cur_phlogiston`); the ball is `ball_entity_id` in that vehicle's scene and must be a
-  `Trifle` the sender owns (`Visibility::OwnerOnly`) whose material's first use is
-  `ITEM_USE_ADD_PHLOGISTON`. Anything else is refused with a debug line and changes nothing.
-  The new value goes to the driver in `VehiclePhlogistonNotify`, as ACC-305's spends do.
+  `Trifle` of the mixin's ball gadget the sender owns (`Visibility::OwnerOnly`) whose material's
+  first use is `ITEM_USE_ADD_PHLOGISTON`, so a forged pick cannot take a dropped 120961. Anything
+  else is refused with a debug line and changes nothing. The refill goes through ACC-305's
+  `on_phlogiston_changed`, so the driver is told in `VehiclePhlogistonNotify` as for a spend.
+- Gap: the client reads the collaboration's saurian as operated (`OperateEntityMixin` on the
+  modifier), but the server has no notion of an operated entity or its operator. The pick is
+  accepted from the driver seat only, as ACC-305's notify is; if operating does not seat the
+  player, every pick is refused and nothing is told (ACC-306's in-game check shows which).
 - Tests (world-gadget `phlogiston_ball.rs`): a pick refills by the item param, tells the driver
-  and despawns the ball; a pick stops at the limit; a pick naming no phlogiston ball (unknown id,
-  another kind of trifle, another player's ball) changes nothing; a pick from a player driving no
-  phlogiston saurian changes nothing. Resources: the mixin's type name round trips. The answer
+  and despawns the ball; a pick stops at the limit; a second pick of the same ball is refused; a
+  pick naming no phlogiston ball (unknown id, another kind of trifle, a phlogiston item of another
+  gadget, another player's ball) changes nothing; a pick from a player driving no phlogiston
+  saurian changes nothing. Resources: the mixin reads its ball gadget, and a site without it is
+  `Invalid`. The answer
   itself is an in-game check (ACC-306).
 
 ### Skill cooldowns
