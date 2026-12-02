@@ -3204,6 +3204,29 @@ fn every_real_pack_monster_weapon_carries_an_attach_point() {
 }
 
 #[test]
+fn the_real_pack_reads_poly_drops_widget_actives_and_first_meetings() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Monster, Area::Widget, Area::Npc]).unwrap();
+
+    let monster = resources.monster();
+    let activated = monster.poly_drop_tag(MonsterId(26090101), |_| Some(1.0));
+    assert_eq!(activated, Some("异化蕈兽"));
+    assert_eq!(
+        monster.drop_tag_limits.get("异化蕈兽"),
+        ItemLimitType::ELITE_MONSTER_DIE
+    );
+    let camera = resources.widget().active(ItemId(220063)).unwrap();
+    assert!(camera.guest_can_activate);
+    assert_eq!(camera.cities, BTreeSet::from([4]));
+    assert_eq!(resources.widget().actives.len(), 8);
+    let amber = resources.npc().npcs.get(NpcId(1002)).unwrap();
+    assert_eq!(amber.first_met_id, 21);
+}
+
+#[test]
 fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
     let Some(config) = real_pack() else {
         return;

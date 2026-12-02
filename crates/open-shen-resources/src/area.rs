@@ -82,7 +82,7 @@ use crate::excel::monster::{
     MonsterPolyDrops, MonsterRelOverloadRow, MonsterRelationshipRow, MonsterRow,
     MonsterSpecialNameRow,
 };
-use crate::excel::npc::NpcRow;
+use crate::excel::npc::{NpcFirstMetRow, NpcRow, check_first_mets};
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
@@ -352,6 +352,7 @@ const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfig
 const CAPTURE_EXCEL: &str = "ExcelBinOutput/CaptureExcelConfigData.json";
 const CAPTURE_TAGS_EXCEL: &str = "ExcelBinOutput/CaptureTagsExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
+const NPC_FIRST_MET_EXCEL: &str = "ExcelBinOutput/NpcFirstMetExcelConfigData.json";
 const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
@@ -601,8 +602,8 @@ pub struct MonsterTables {
     /// Keyed by capture type, `CaptureTag::capture_type`.
     pub capture_tag_configs: Table<CaptureTagsRow>,
     pub drop_tag_limits: MonsterDropTagLimits,
-}
     pub poly_drops: MonsterPolyDrops,
+}
 
 #[derive(Debug, Default)]
 pub struct NpcTables {
@@ -1395,10 +1396,10 @@ impl MonsterTables {
                     load.errors.push(error);
                     MonsterDropTagLimits::default()
                 });
-        let tables = Self {
         if let Err(error) = drop_tag_limits.add_overloads(MONSTER_REL_OVERLOAD_EXCEL, &overloads) {
             load.errors.push(error);
         }
+        let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
             describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
@@ -1414,8 +1415,8 @@ impl MonsterTables {
             captures: load.read_table(CAPTURE_EXCEL),
             capture_tag_configs: load.read_table(CAPTURE_TAGS_EXCEL),
             drop_tag_limits,
-        };
             poly_drops,
+        };
         load.finish(tables)
     }
 
@@ -1468,16 +1469,21 @@ impl MonsterTables {
     }
 }
 
-impl NpcTables {
 /// Official `getMonsterTypeId`: digits 2 to 6 of the id.
 fn monster_type_id(monster_id: MonsterId) -> Option<u32> {
     monster_id.0.to_string().get(1..6)?.parse().ok()
 }
 
+impl NpcTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let npcs: Vec<NpcRow> = load.rows(NPC_EXCEL);
+        let first_mets: Table<NpcFirstMetRow> = load.optional_table(NPC_FIRST_MET_EXCEL);
+        if let Err(error) = check_first_mets(NPC_EXCEL, &npcs, &first_mets) {
+            load.errors.push(error);
+        }
         let tables = Self {
-            npcs: load.read_table(NPC_EXCEL),
+            npcs: load.table(NPC_EXCEL, npcs),
         };
         load.finish(tables)
     }
@@ -2499,12 +2505,6 @@ mod tests {
     }
 
     #[test]
-    fn special_names_group_by_their_lab() {
-        let rows = parse(
-            r#"[{"specialNameID": 2120101, "specialNameLabID": 1201},
-                {"specialNameID": 10002, "specialNameLabID": 10001},
-                {"specialNameID": 10001, "specialNameLabID": 10001}]"#,
-    #[test]
     fn a_poly_drop_tag_is_read_by_digits_two_to_six_of_the_monster_id() {
         let relationships = parse(
             r#"[{"LOLEANKNHEC": true, "id": 60901, "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER",
@@ -2526,6 +2526,12 @@ mod tests {
         assert_eq!(tag(60901), None);
     }
 
+    #[test]
+    fn special_names_group_by_their_lab() {
+        let rows = parse(
+            r#"[{"specialNameID": 2120101, "specialNameLabID": 1201},
+                {"specialNameID": 10002, "specialNameLabID": 10001},
+                {"specialNameID": 10001, "specialNameLabID": 10001}]"#,
         );
         let names: MultiTable<MonsterSpecialNameRow> = MultiTable::from_rows("names", rows);
         let lab = |id| -> Vec<u32> {

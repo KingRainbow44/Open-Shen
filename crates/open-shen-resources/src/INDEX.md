@@ -480,7 +480,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity, the overload
   tags' too); `MonsterRelOverloadRow`, `PolyMonsterDrop` and `MonsterPolyDrops` (the poly drop
   types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
-- `excel/npc.rs`: `NpcRow`, the id alone.
+- `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
   `checkDb*Config`, rows ended at load dropped (062).
