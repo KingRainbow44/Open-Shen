@@ -11,7 +11,7 @@ use open_shen_resources::{
 use open_shen_types::Vec3;
 use tracing::debug;
 
-use crate::cond_exec;
+use crate::cond_exec::{self, CondAction};
 use crate::group_bundle;
 use crate::ids::ActivityId;
 use crate::info::send_info;
@@ -22,7 +22,7 @@ use crate::record::{Activities, read_detail, write_detail};
 pub(crate) const KIND: ActivityKind = ActivityKind {
     on_pre_start: lay_out_positions,
     on_settle: close_content,
-    on_daily_refresh: send_info,
+    on_daily_refresh: refresh_info,
     content_closed,
     cond: finish_pos_cond,
     detail,
@@ -37,6 +37,10 @@ pub(crate) enum PhotoChange {
 
 /// Official `onPreStart`: the positions whose watchers the row lists stand in for its photo row's.
 fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
+    if !opens_positions(world, activity) {
+        return;
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.activity().activities.get(activity.0) else {
         return;
@@ -55,6 +59,15 @@ fn lay_out_positions(world: &mut World, player: Entity, activity: ActivityId) {
         ..PhotoDetailBin::default()
     };
     write_detail(world, player, activity, &saved);
+}
+
+/// 3.4's photo kind; a later activity whose conds open no position (5350) runs as the base.
+fn opens_positions(world: &World, activity: ActivityId) -> bool {
+    cond_exec::any_meet(world, activity, opens)
+}
+
+fn opens(action: &CondAction) -> bool {
+    matches!(action, CondAction::PhotoPositions(_, PhotoChange::Open))
 }
 
 /// `OPEN_PHOTO_POS_ID` opens each position, `CLOSE_PHOTO_POS_ID` drops its held bundle.
@@ -106,6 +119,10 @@ fn close_positions(world: &mut World, player: Entity, activity: ActivityId, posi
 
 /// Official `closeContent`, at settle: once, and every bundle of the schedule unloads.
 fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
+    if !opens_positions(world, activity) {
+        return;
+    }
+
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
@@ -121,6 +138,12 @@ fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     cond_exec::unregister_activity_bundles(world, uid, player, activity, GroupUnload::Now);
 }
 
+fn refresh_info(world: &mut World, player: Entity, activity: ActivityId) {
+    if opens_positions(world, activity) {
+        send_info(world, player, activity);
+    }
+}
+
 fn content_closed(world: &World, player: Entity, activity: ActivityId) -> bool {
     let saved = read_detail::<PhotoDetailBin>(world, player, activity);
     saved.is_some_and(|saved| saved.is_content_closed)
@@ -133,7 +156,8 @@ fn finish_pos_cond(
     activity: ActivityId,
     item: &ActivityCondItem,
 ) -> Option<bool> {
-    if item.cond_type != TypeName::Known(NewActivityCondType::FinishPhotoPosId) {
+    let finish_pos = TypeName::Known(NewActivityCondType::FinishPhotoPosId);
+    if item.cond_type != finish_pos || !opens_positions(world, activity) {
         return None;
     }
 
@@ -150,6 +174,10 @@ fn finish_pos_cond(
 
 /// Official `toClient`: each position with its open time and its bundle's hint group as center.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
+    if !opens_positions(world, activity) {
+        return None;
+    }
+
     let saved = read_detail::<PhotoDetailBin>(world, player, activity)?;
     let begin = world.get::<Activities>(player)?.get(activity)?.begin;
     let rules = *world.resource::<DailyRules>();
@@ -203,7 +231,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_resources::{NewActivityRow, ResourcePack, Table};
+    use open_shen_resources::{
+        ActivityCondExec, ActivityCondRow, NewActivityActionType, NewActivityRow, ResourcePack,
+        Table,
+    };
 
     use super::*;
     use crate::group_bundle::UnregisterActivityBundles;
@@ -213,17 +244,54 @@ mod tests {
     /// Position 15's group link bundle.
     const BUNDLE: u32 = 51_080_101;
     const CENTER: Vec3 = Vec3::new(10.0, 200.0, -30.0);
+    /// 5350's shape: its conds register its positions' bundles and open none.
+    const LATER: u32 = 5350;
+
+    fn photo_row(activity_id: u32, watchers: Vec<u32>) -> NewActivityRow {
+        NewActivityRow {
+            activity_id,
+            activity_type: TypeName::Known(NewActivityType::Photo),
+            watchers,
+            ..NewActivityRow::default()
+        }
+    }
+
+    fn day_cond(
+        cond_id: u32,
+        day: &str,
+        action: NewActivityActionType,
+        param: &str,
+    ) -> ActivityCondRow {
+        ActivityCondRow {
+            cond_id,
+            items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &[day])],
+            meet_exec: vec![ActivityCondExec {
+                exec_type: TypeName::Known(action),
+                param: param.split(',').map(str::to_owned).collect(),
+            }],
+            ..ActivityCondRow::default()
+        }
+    }
 
     fn pack() -> ResourcePack {
+        pack_opening_on("7")
+    }
+
+    /// 5108's day `day` cond opens positions 15 and 16.
+    fn pack_opening_on(day: &str) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
-        activities.push(NewActivityRow {
-            activity_id: PHOTO,
-            activity_type: TypeName::Known(NewActivityType::Photo),
-            watchers: vec![15_108_001, 15_108_002, 15_108_003],
-            ..NewActivityRow::default()
-        });
+        activities.push(photo_row(PHOTO, vec![15_108_001, 15_108_002, 15_108_003]));
+        activities.push(photo_row(LATER, vec![15_350_001]));
         tables.activities = Table::from_rows("activities", activities).unwrap();
+        let open = NewActivityActionType::OpenPhotoPosId;
+        add_cond(&mut tables, PHOTO, day_cond(5_108_001, day, open, "15,16"));
+        let register = NewActivityActionType::RegisterGroupBundle;
+        add_cond(
+            &mut tables,
+            LATER,
+            day_cond(5_350_013, "1", register, "53500101"),
+        );
         let position = |id, group_link_id, open_day, watcher_id| PhotoPosRow {
             id,
             group_link_id,
@@ -235,6 +303,7 @@ mod tests {
             position(15, BUNDLE, 1, 15_108_001),
             position(16, 51_080_102, 2, 15_108_002),
             position(17, 51_080_103, 2, 15_108_003),
+            position(81, 53_500_101, 1, 15_350_001),
         ];
         tables.photo.positions = Table::from_rows("photo positions", positions).unwrap();
         let mut pack = test_pack();
@@ -384,5 +453,20 @@ mod tests {
         };
         assert_eq!(harness.caught().activity_bundle_drops, [expected]);
         assert!(content_closed(&harness.world, player, ActivityId(PHOTO)));
+    }
+
+    #[test]
+    fn a_photo_activity_whose_conds_open_no_position_runs_as_the_base() {
+        let mut harness = Harness::open_in(LATER, pack());
+        let (player, activity) = (harness.player, ActivityId(LATER));
+
+        (KIND.on_daily_refresh)(&mut harness.world, player, activity);
+        close_content(&mut harness.world, player, activity);
+        harness.settle();
+
+        assert!(detail(&harness.world, player, activity).is_none());
+        assert!(harness.sent_of::<ActivityInfoNotify>().is_empty());
+        assert!(harness.caught().activity_bundle_drops.is_empty());
+        assert!(!content_closed(&harness.world, player, activity));
     }
 }

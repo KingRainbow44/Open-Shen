@@ -600,6 +600,21 @@ pub(crate) fn replay(world: &mut World, player: Entity, activity: ActivityId) {
     }
 }
 
+/// Whether a meet exec of any of the activity's conds is one `keep` picks.
+pub(crate) fn any_meet(world: &World, activity: ActivityId, keep: fn(&CondAction) -> bool) -> bool {
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let index = world.resource::<ActivityIndex>();
+    let rows = index
+        .activity_conds(activity)
+        .iter()
+        .filter_map(|cond| conds.get(cond.0));
+    let mut actions = rows
+        .flat_map(|row| &row.meet_exec)
+        .filter_map(|exec| parse(exec).ok());
+
+    actions.any(|action| keep(&action))
+}
+
 fn run_planned(
     world: &mut World,
     player: Entity,
