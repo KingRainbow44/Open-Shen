@@ -679,6 +679,7 @@ fn const_values() -> ConstValues {
             "CONST_VALUE_VEHICLE_CONFIG",
             &["30", "5", "1", "50", "10", ""],
         ),
+        row("CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT", &["50", ""]),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }

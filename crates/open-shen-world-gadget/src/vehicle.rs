@@ -14,7 +14,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ConstValues, VehicleConfig, VehicleStamina, VehicleType};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
-use open_shen_world_ability::init_gadget_abilities;
+use open_shen_world_ability::{PhlogistonChange, VehiclePhlogistonChanged, init_gadget_abilities};
 use open_shen_world_combat::{
     Blocked, BuffId, CreatureDied, FightProps, HpOutcome, HpReason, Life, add_team_buff,
     adjust_monster_level, del_team_buff_id, init_gadget_props, kill,
@@ -62,6 +62,8 @@ pub struct Vehicle {
     /// Official `slot_player_map`.
     pub seats: BTreeMap<u32, Rider>,
     pub cur_stamina: f32,
+    /// A Natlan saurian's own bar; the 7.2 client links it to the rider's.
+    pub cur_phlogiston: f32,
     /// Scene ms of the last cost, official `last_cost_stamina_time_ms_`; recovery waits on it.
     pub last_cost_ms: u64,
     /// Official `Entity::motion_state_`, kept from the driver's moves of the vehicle.
@@ -169,6 +171,17 @@ impl Vehicle {
         (self.cur_stamina - old).abs() > f32::EPSILON
     }
 
+    /// Clamped to 0..`limit`; a change that is not finite moves nothing.
+    pub fn change_phlogiston(&mut self, change: PhlogistonChange, limit: f32) {
+        let next = match change {
+            PhlogistonChange::By(delta) => self.cur_phlogiston + delta,
+            PhlogistonChange::To(value) => value,
+        };
+        if next.is_finite() {
+            self.cur_phlogiston = next.clamp(0.0, limit);
+        }
+    }
+
     /// Official `procVehicleStamina` over `interval`: a dash costs, else recovery after the wait.
     pub fn proc_stamina(
         &mut self,
@@ -263,9 +276,15 @@ pub fn create_player_vehicle(
         mark_flag: 0,
         interact_id: None,
     };
+    let full_phlogiston = world
+        .get_resource::<VehicleLimits>()
+        .and_then(|limits| limits.phlogiston_limit)
+        .unwrap_or(0.0);
+    // A guess: official's start value is server data.
     let vehicle = Vehicle {
         owner: Some(spawn.owner),
         cur_stamina: config.stamina.upper_limit,
+        cur_phlogiston: full_phlogiston,
         ..Vehicle::default()
     };
     let begin = StateBeginTime(now_s(world));
@@ -360,6 +379,7 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
 }
 
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
+const PHLOGISTON_LIMIT: &str = "CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT";
 
 /// Recorded boardings put official `getEnterVehicleMaxDistance` in slot 0 (30 m in 7.2).
 const ENTER_SLOT: usize = 0;
@@ -374,7 +394,7 @@ const CREATE_CD_SLOT: usize = 2;
 /// Guessed, the slot left over; stricter than official if official's is slot 4.
 const TRANSFER_SLOT: usize = 1;
 
-/// Official `CONST_VALUE_VEHICLE_CONFIG` getters; a missing slot leaves its check off.
+/// Official `CONST_VALUE_VEHICLE_CONFIG` getters and the phlogiston limit; a missing one is off.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct VehicleLimits {
     pub enter_m: Option<f32>,
@@ -385,6 +405,8 @@ pub struct VehicleLimits {
     pub ride_m: Option<f32>,
     /// Official `getVehicleTransferMaxDistance`, from a same-scene teleport's end to the vehicle.
     pub transfer_m: Option<f32>,
+    /// Without the row a vehicle holds no phlogiston and none moves.
+    pub phlogiston_limit: Option<f32>,
 }
 
 impl VehicleLimits {
@@ -397,6 +419,7 @@ impl VehicleLimits {
             create_cd_s: values.u32_at(VEHICLE_CONFIG, CREATE_CD_SLOT),
             ride_m: metres(RIDE_SLOT),
             transfer_m: metres(TRANSFER_SLOT),
+            phlogiston_limit: values.u32(PHLOGISTON_LIMIT).map(|limit| limit as f32),
         }
     }
 }
@@ -594,6 +617,25 @@ fn notify_stamina(world: &mut World, vehicle: Entity) {
     };
 
     send(world, Recipient::Player(driver), notify);
+}
+
+/// World-ability's `Vehicle` target spend; no notify, as the protocol has no 7.2 mapping yet.
+pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogistonChanged) {
+    let Some(limit) = world
+        .get_resource::<VehicleLimits>()
+        .and_then(|limits| limits.phlogiston_limit)
+    else {
+        return;
+    };
+    let Some(mut held) = world.get_mut::<Vehicle>(event.vehicle) else {
+        debug!(
+            "{}: vehicle phlogiston on no vehicle, dropped",
+            event.vehicle
+        );
+        return;
+    };
+
+    held.change_phlogiston(event.change, limit);
 }
 
 /// 042's `VehicleStaminaHooks::tick`: the timer step of the vehicle the player drives.
@@ -1143,6 +1185,7 @@ mod tests {
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const SKIFF_STAMINA: f32 = 240.0;
+    const VEHICLE_PHLOGISTON: f32 = 50.0;
 
     fn spawn(
         harness: &mut Harness,
@@ -1292,6 +1335,68 @@ mod tests {
         assert_eq!(vehicle.leave(OWNER), Some((0, rider(OWNER))));
         assert!(vehicle.seats.is_empty());
         assert_eq!(vehicle.slot_of(OWNER), None);
+    }
+
+    #[test]
+    fn vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value() {
+        let mut vehicle = Vehicle {
+            cur_phlogiston: 10.0,
+            ..Vehicle::default()
+        };
+
+        vehicle.change_phlogiston(PhlogistonChange::By(-2.5), VEHICLE_PHLOGISTON);
+        assert_eq!(vehicle.cur_phlogiston, 7.5);
+        vehicle.change_phlogiston(PhlogistonChange::By(-20.0), VEHICLE_PHLOGISTON);
+        assert_eq!(vehicle.cur_phlogiston, 0.0);
+        vehicle.change_phlogiston(PhlogistonChange::By(80.0), VEHICLE_PHLOGISTON);
+        assert_eq!(vehicle.cur_phlogiston, VEHICLE_PHLOGISTON);
+        vehicle.change_phlogiston(PhlogistonChange::To(12.0), VEHICLE_PHLOGISTON);
+        assert_eq!(vehicle.cur_phlogiston, 12.0);
+    }
+
+    #[test]
+    fn a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value() {
+        let mut vehicle = Vehicle {
+            cur_phlogiston: 10.0,
+            ..Vehicle::default()
+        };
+
+        vehicle.change_phlogiston(PhlogistonChange::By(f32::NAN), VEHICLE_PHLOGISTON);
+        vehicle.change_phlogiston(PhlogistonChange::To(f32::INFINITY), VEHICLE_PHLOGISTON);
+
+        assert_eq!(vehicle.cur_phlogiston, 10.0);
+    }
+
+    #[test]
+    fn a_player_vehicle_starts_with_its_phlogiston_at_the_limit() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+
+        let held = harness.world.get::<Vehicle>(skiff).unwrap();
+        assert_eq!(held.cur_phlogiston, VEHICLE_PHLOGISTON);
+    }
+
+    #[test]
+    fn a_vehicle_phlogiston_change_moves_only_its_vehicles_value() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+
+        let spent = |vehicle| VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-12.5),
+        };
+        emit(&mut harness.world, spent(skiff));
+        emit(&mut harness.world, spent(avatar));
+        harness.settle();
+
+        let held = harness.world.get::<Vehicle>(skiff).unwrap();
+        assert_eq!(held.cur_phlogiston, 37.5);
+        assert!(harness.world.get::<Vehicle>(avatar).is_none());
     }
 
     #[test]
@@ -1578,10 +1683,16 @@ mod tests {
     fn vehicle_limits_read_each_getter_from_its_slot() {
         let values = ConstValues::from_rows(
             "ConstValueExcelConfigData.json",
-            vec![ConstValueRow {
-                name: "CONST_VALUE_VEHICLE_CONFIG".into(),
-                value: ["30", "5", "1", "50", "10", ""].map(String::from).to_vec(),
-            }],
+            vec![
+                ConstValueRow {
+                    name: "CONST_VALUE_VEHICLE_CONFIG".into(),
+                    value: ["30", "5", "1", "50", "10", ""].map(String::from).to_vec(),
+                },
+                ConstValueRow {
+                    name: "CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT".into(),
+                    value: ["50", ""].map(String::from).to_vec(),
+                },
+            ],
         )
         .unwrap();
 
@@ -1593,6 +1704,7 @@ mod tests {
             create_cd_s: Some(1),
             ride_m: Some(10.0),
             transfer_m: Some(5.0),
+            phlogiston_limit: Some(VEHICLE_PHLOGISTON),
         };
         assert_eq!(limits, expected);
     }
