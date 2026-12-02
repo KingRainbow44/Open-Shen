@@ -505,16 +505,18 @@ fn arm_fail_timer(world: &mut World, player: Entity, fail_at: u32) {
 /// A begun chase keeps the time it had left and is told again, as official's scene entry repair.
 pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
     let back = rewound.back_secs();
-    let mut hunts = world.query::<(Entity, &mut OngoingHunt)>();
+    let mut hunts = world.query::<(Entity, &PlayerUid, &mut OngoingHunt)>();
     let mut moved = Vec::new();
-    for (player, mut hunt) in hunts.iter_mut(world) {
+    for (player, uid, mut hunt) in hunts.iter_mut(world) {
         if hunt.started && !hunt.finished {
             hunt.fail_at = hunt.fail_at.saturating_sub(back);
-            moved.push((player, hunt.fail_at));
+            moved.push((uid.0, player, hunt.fail_at));
         }
     }
+    // Equal deadlines fire in timer id order, which these schedules hand out.
+    moved.sort_unstable();
 
-    for (player, fail_at) in moved {
+    for (_, player, fail_at) in moved {
         arm_fail_timer(world, player, fail_at);
         notify_ongoing(world, player);
     }
