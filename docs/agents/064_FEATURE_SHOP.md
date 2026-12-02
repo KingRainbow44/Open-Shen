@@ -167,6 +167,11 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   `BuyGoodsRsp` lists the whole group by goods id (official `fillNChooseOneGoodsData`). 7.2's one
   group, 1003001 (goods 1003105 to 1003110), sits behind the treasure hunt region precondition
   this crate cannot read yet.
+- `ShopSpecialKeysDataExcelConfigData` (official `fillShopGoodsData`): a goods with a row there
+  gets `ShopGoods.single_limit`, its `singleLimit` capped by the buy limit left (the limit after
+  strategies, minus the shown bought count), the row's own value for an unlimited goods. It is
+  the most one buy may take in the client's picker; official checks no buy against it. 7.2
+  scrambles `singleLimit` (`MLLJAOFLIBO`); official 3.4's rows match it by value.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
   `Shop.next_refresh_time`; goods keep their own cycles.
 
@@ -1501,3 +1506,9 @@ recharge) under the feature each proves:
   `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`,
   `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources
   `a_city_shop_row_reads_its_reputation_discount`. In-game check under FEA-378, not run.
+- [12-01-2026] Same branch (FEA-379): `ShopSpecialKeysDataExcelConfigData`, the single buy
+  limit official `fillShopGoodsData` sends (design under "Shop: goods and limits"); 017 loads the
+  table as `ShopTables::special_keys`. Tests seen failing first: feature-shop
+  `a_single_limit_is_capped_by_what_a_limited_goods_has_left`,
+  `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources
+  `a_7_2_special_keys_row_reads_its_scrambled_single_limit`. In-game check under FEA-379, not run.
