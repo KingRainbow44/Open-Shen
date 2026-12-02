@@ -413,7 +413,9 @@ Team pools: general teams form from the row's min player count (`updateMatchTeam
 general team keeps the params its units share (official `addMatchUnit`: a team with params takes
 only a unit sharing one, a team without takes any and stays without) and draws one at its
 confirm (`onMatchSucc`), sent as `MatchTeamConfirm.param`, 0 without; each member carries its
-`hide_and_seek_hider_count` for 071's hunter pick. The
+`hide_and_seek_hider_count` for 071's hunter pick. Each pass, in uid order, a unit joins the
+first forming team it fits or starts one of its own (`processSingleMatchUnit`), so a unit sharing
+no param with the others never holds them back. The
 card game pool copies the official `gcg_match_pool` and `gcg_match_team`: it pairs two
 one-player units (071 adds the player alone) and confirms within 60 s
 (`GCGMatchTeam::refreshConfirm`). `TeamConfirm` carries both members' profiles, from which 071
@@ -1630,3 +1632,6 @@ each proves:
   `GeneralMatchTeam::addMatchUnit` and `onMatchSucc`; `AddMatchUnitReq.params`,
   `MatchTeamConfirm.param` and `MatchPlayerInfo.hide_and_seek_hider_count` added. Tests seen
   failing on a stub first.
+- [12-02-2026] (05:00:00) Review fix on `feat/feature-match-general-match-start` (FEA-382): a
+  general pass forms several teams, each unit joining the first it fits or starting its own, as
+  official `GeneralMatchPool::processSingleMatchUnit`. Test seen failing first.

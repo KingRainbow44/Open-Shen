@@ -249,7 +249,8 @@ unit's params (official `sendAddMatchUnitReq`'s `match_param_list`) and whether 
 them; `MATCH_SUB_TYPE_NONE` sends the client's params, unlimited, as no 7.2 row has a limit list.
 The game's hook knows `MATCH_SUB_TYPE_HIDE` (official's case): the opening hide and seek activity
 (`ACTIVITY_CLOSE`), no client params (`FAIL`), then as limits the activity's maps whose conds hold
-(official `getMeetMatchLimit` over the row's `match_limit_list`, server-only,
+(official `isMeetMatchCond`: a map unlock read in the player's current scene, an unknown cond type
+unmet; official `getMeetMatchLimit` over the row's `match_limit_list`, server-only,
 [079](079_SERVER_DATA.md#general-match-limit-lists); the activity's `mapList` stands in).
 `canStartHideAndSeek` and `isMeetMatchLimit`'s unlocked maps read server-only execs
 ([079](079_SERVER_DATA.md#hide-and-seek-play-open-and-map-unlock-execs)): the play counts as open
@@ -257,7 +258,10 @@ and every map unlocked while the activity is opening. Island party (official: th
 activity, a scene, one param naming an open stage) is not built: no island party activity kind
 exists here. Multi keeps a general team to units sharing a param and draws one at its confirm
 (official `GeneralMatchTeam::addMatchUnit` and `onMatchSucc`); the draw comes back on
-`MatchEvent::TeamConfirm` and replaces the target's param. `MATCH_TYPE_MP_PLAY` and unknown
+`MatchEvent::TeamConfirm` and replaces the target's param. The unit's params stay on the
+`Starting`, `Queued` and `Confirming` states, and `PlayerMatchInfoNotify.match_param_list` lists
+them (official `match_param_vec`, from multi's start notify), the draw never.
+`MATCH_TYPE_MP_PLAY` and unknown
 types answer `FAIL`, as official, which only matches mp plays from their invite. Not built for
 want of a fact: the mp block end (1226), mp availability (1204), an apply in flight (1564), the
 allowed-guest count (1213) and other players pre-entering (1216). A `Gcg` target's own checks (open state, bans, the match row, a valid
@@ -744,9 +748,10 @@ game team goes to 074's table, never through `StartMatchedPlay`.
   with no battle gets a Match battle) and official `onGeneralMatchSucc`'s hide and seek case for
   a general match of `MATCH_SUB_TYPE_HIDE`: `startHideAndSeekByMatch` on the host with the drawn
   param as the map and the team's profiles (`StartMatchedPlay::players`, kept from the confirm)
-  for the hider counts: the world owner (`MP_NOT_IN_MY_WORLD`), the map's conds
-  (`HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN`), the hunter the first member with the most hider plays,
-  then `initHideAndSeekPlay` on the team with the match id kept on the play. Official's
+  for the hider counts: the world owner (`MP_NOT_IN_MY_WORLD`), the map's conds, a map unlock
+  read in the map's own scene (`getMapMatchLimitIndexVec`, `HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN`),
+  the hunter the first member with the most hider plays, then `initHideAndSeekPlay` on the team,
+  `HideAndSeekStart::match_id` kept on the play. Official's
   `checkMpModeAvailability` first is not built. Anything else only logs, as official does for a
   play that is not open. The game's executor fills each `MatchPlayer`'s
   `hide_and_seek_hider_count` (official `fillMatchPlayer`) on a start and a sync. `JumpMpPlay` is only
@@ -1253,3 +1258,10 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   map unlock execs are server-only (079). Ranked match 2050 is not a general match (its levels
   enter dungeons), so nothing is built for it. Tests seen failing first. In-game checks recorded,
   not run.
+- [12-02-2026] (05:00:00) Review fixes on `feat/feature-match-general-match-start` (FEA-382,
+  FEA-383): multi's general pool forms several teams per pass, a unit joining the first it fits
+  or starting its own (official `processSingleMatchUnit`); the info notify lists the unit's params
+  kept on the match state; an unknown cond type is unmet and a map unlock reads the current scene
+  at the match start, the map's at the matched start (`isMeetMatchCond`,
+  `getMapMatchLimitIndexVec`); the matched start's match id rides on `HideAndSeekStart`; unused
+  retcode 9160 dropped. Tests seen failing first.

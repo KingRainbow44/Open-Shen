@@ -5912,7 +5912,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** the client never checks a match's limits; only the server's start does.
 - **Packets:** `PlayerMatchInfoNotify` (down, 29576) after `PlayerStartMatchReq` (up,
   20106) for match 1001 with a hide and seek activity open, from an account that meets every map
-  cond; `PlayerMatchSuccNotify` (down, 20579) of a formed team.
+  cond, standing in the maps' scene; `PlayerMatchSuccNotify` (down, 20579) of a formed team.
 - **Derivation:** the info notify's `match_param_list` is the unit's met limits, so an account
   meeting every cond lists the whole limit list; the success notify's
   `general_match_info.match_param` is one drawn limit. One recording per activity schedule.
