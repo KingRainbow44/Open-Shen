@@ -2546,7 +2546,8 @@ feature each proves:
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
-  Blocked: client recovery; v72 still maps none of the seven.
+  Blocked: client recovery for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify`; the 7.2 client lacks the other four as commands (009 12-01).
 - [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.

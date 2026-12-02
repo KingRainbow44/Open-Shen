@@ -7375,3 +7375,69 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Still unmapped: the set entry's two uint32 lists (14, 6) and two maps (4, 5), the reliquary
     responses' two-uint32 pairs (7, 9) and 9326's set lists at 2 and 8, which base lacks (which
     of the two is the element one is unread).
+- [12-01-2026] (19:37:31) `docs/settle-static-client-recovery`, the catalogue's client recovery
+  lines that a static audit of the 7.2 version dump (the dump) and the single-file export (the
+  export) settles, by the census rule of the 11-27 (19:35:17) entry: an export class without a
+  `CmdId` has no 7.2 command, and a field's obfuscated name is the same in every class. Nothing
+  enters `overrides.json`; the settled catalogue and checklist lines move to `prerequisite`.
+  - Absent from 7.2 as commands:
+    - `StartEffigyChallengeReq`, `SelectEffigyChallengeConditionReq` and
+      `TakeEffigyFirstPassRewardReq` (FEA-245, FEA-367, PRO-160): their classes have no `CmdId`,
+      nor has any of the five classes holding the condition pick's names; the dump names the
+      first pass reward request without one.
+    - `CrystalLinkEnterDungeonReq` (FEA-255): named by the dump without a `CmdId`; its team info
+      sits only in command-less classes.
+    - The Channeller Slab loop dungeon and assist requests (PRO-161, FEA-247, FEA-248): named by
+      the dump without a `CmdId`, as are the classes holding their fields.
+    - `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq` (PRO-179, FEA-279), beside
+      the start the 11-27 census settled: the four classes holding the combo and score names have
+      no `CmdId`, and the dump names the replay without one.
+    - `ElectroherculesBattleSelectDifficultyReq` (FEA-285): none of the classes holding its names
+      has a `CmdId`, and the dump names its reply without one.
+    - `SelectAsterMidDifficultyReq` and `AsterMidCampInfoNotify` (FEA-285); `AsterLittleInfoNotify`,
+      `AsterMidInfoNotify` and `AsterLargeInfoNotify` have no class at all, their detail types
+      sitting only in a command-less class.
+    - `LanternRiteDoFireworksReformReq` (FEA-285, PRO-177), `FungusRenameReq` (PRO-176) and
+      `VintageMarketDeliverItemReq` (FEA-341, PRO-175): the one class holding their fields has no
+      `CmdId`.
+    - `BartenderLevelProgressNotify`, `BartenderGetFormulaReq` and `BartenderCancelOrderReq`
+      (FEA-285, PRO-173): named by the dump without a `CmdId`. The cancel is the weaker case, read
+      from its reply's class having none.
+    - `GachaActivityPercentNotify` and the take reward pair (FEA-346): no `CmdId` on their classes.
+    - `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` (FEA-358): the one
+      command holding their names is 28314, the fungus training settle; the master settle info
+      rides `DungeonSettleNotify` (26907) at 1352 instead.
+    - `BuoyantCombatSettleNotify` (FEA-285): the only commands holding its names are 1700 and
+      7464, both mapped home settles.
+    - `RogueDungeonPlayerCellChangeNotify` (FEA-283): the classes of its shape have no `CmdId`.
+    - `GalleryBalloonShootNotify`, `GalleryBulletHitNotify`, `GalleryFlowerCatchNotify` and
+      `GalleryFallCatchNotify` (PRO-184, WLD-344): the first two's classes have no `CmdId`; the one
+      command holding the flower catch's names is 6303, `HomeBalloonGalleryScoreNotify`; no class
+      holds the fall catch's names, the weaker case.
+    - `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq` (PRO-174): no class holds
+      `config_id` with `activity_id`, and the commands holding the contribution's names are reward
+      batch replies.
+  - Unreachable rather than unplaced: the rogue diary's room, repair, reset and settle messages
+    (FEA-283), as no 7.2 run starts (`StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify`
+    are absent, the 12-01 roguelike entry); `GetActivityScheduleReq` and `GetOpActivityInfoReq`
+    (FEA-228), which no 7.2 module sends (062's live trace); `PlayerGetForceQuitBanInfoReq`
+    (FEA-331), sent only from a hide and seek play's leave flow that no 7.2 play reaches (071
+    11-29); the custom dungeon list, enter and save requests (FEA-223), which no 7.2 command
+    carries (073 11-28); `StartArenaChallengeLevelReq`, replaced by the 7.2-only check and enter
+    requests (PRO-159, DUN-113).
+  - Settled earlier, only the catalogue wording lagged: `GCGLimitsInfo` maps `limit_type` 4 and
+    `limit_value` 13 (GCG-96); the rune equip and trigger requests (11-27 third pass), the coin
+    collect skill choice, the salvage mark and the blessing accept (11-27 census).
+  - `GadgetPlayInfo` (1 to 6, `crucible_info` 21), `GadgetCrucibleInfo` (`mp_play_id` 1,
+    `prepare_end_time` 2) and `SceneGadgetInfo.play_info` (100) carry their shared numbers in the
+    dump, so `play_info` goes out right on 7.2 (WLD-202). The golden
+    `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100` pins it; it passed on its
+    first run, as nothing was unmapped.
+  - `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) is not fieldless in 7.2: the dump gives
+    `stage_id` 7 and two uint64 lists at 12 and 8. Which list is onstage is not read, so v72
+    maps none of the three yet (FEA-283, PRO-178, QST-260, QST-286).
+  - Still client recovery: `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` (its
+    reply is 22650), `StartBuoyantCombatGalleryReq`, `FungusCultivateReq`, `RogueCellUpdateNotify`,
+    the Vintage Market store requests, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify`,
+    `GalleryBrokenFloorFallNotify`, `SeaLampTakePhaseRewardReq`, the gacha activity's create
+    robot, reset, next stage and element messages, and the UGC requests.
