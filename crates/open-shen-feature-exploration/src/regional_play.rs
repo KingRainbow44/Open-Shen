@@ -3,10 +3,14 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::claim_use_op;
 use open_shen_proto::game::{RegionalPlayInfoNotify, RegionalPlayVar as VarProto};
-use open_shen_resources::{RegionalPlayConfig, RegionalPlayType, RegionalPlayVarType};
+use open_shen_resources::{
+    ItemUse, ItemUseOp, RegionalPlayConfig, RegionalPlayType, RegionalPlayVarType,
+};
 use open_shen_types::SceneId;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::{offering, send_to};
 
@@ -198,6 +202,49 @@ pub fn add_var(
     set_var(world, player, var, value)
 }
 
+pub(crate) fn claim_item_use(world: &mut World, _: &WorldInit) {
+    claim_use_op(world, ItemUseOp::AddRegionalPlayVar);
+}
+
+/// Official `ITEM_USE_ADD_REGIONAL_PLAY_VAR` use: the item is already gone, so a bad param logs.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let PlayerEventKind::ItemUsed { item, count } = event.kind else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.item().materials.get(item) else {
+        return;
+    };
+
+    let uses = row.item_use.iter();
+    for item_use in uses.filter(|item_use| item_use.use_op == ItemUseOp::AddRegionalPlayVar) {
+        let Some((var, amount)) = var_change(item_use, count) else {
+            warn!(
+                "item {item} names no var and amount: {:?}",
+                item_use.use_param
+            );
+            continue;
+        };
+        if let Err(refused) = add_var(world, event.player, var, amount) {
+            debug!("item {item} added {amount} to no var {var:?}: {refused:?}");
+        }
+    }
+}
+
+/// `["LightStoneEnergy", "1"]`: the var, then the amount each use adds.
+fn var_change(item_use: &ItemUse, count: u32) -> Option<(RegionalPlayVarType, f32)> {
+    let [name, amount, ..] = &item_use.use_param[..] else {
+        return None;
+    };
+    let var = RegionalPlayVarType::from_name(name)?;
+    let amount = amount
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|amount| amount.is_finite())?;
+    Some((var, amount * count as f32))
+}
+
 /// Official `MichiaeMatsuriRegionalPlay::setDarkPressureLevel` on the player's last play.
 pub fn set_dark_pressure_level(
     world: &mut World,
@@ -358,7 +405,10 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
-    use crate::testing::{Harness, LIGHT_STONE_SCENE, MICHIAE_OFFERING, MICHIAE_SCENE};
+    use crate::testing::{
+        CRYSTAL_DRAIN_ITEM, Harness, LIGHT_STONE_ENERGY_ITEM, LIGHT_STONE_SCENE, MICHIAE_OFFERING,
+        MICHIAE_SCENE, NEWER_VAR_ITEM, NO_AMOUNT_ITEM,
+    };
 
     const DARK_PRESSURE: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriDarkPressure;
     const CRYSTAL: RegionalPlayVarType = RegionalPlayVarType::MichiaeMatsuriCrystalEnergy;
@@ -608,6 +658,57 @@ mod tests {
 
         assert_eq!(topped, 3.0);
         assert_eq!(var_value(world, player, ENERGY), 2.0);
+    }
+
+    #[test]
+    fn a_gained_light_stone_energy_item_adds_its_amount_times_the_count() {
+        let mut harness = Harness::new();
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        harness
+            .world
+            .insert_resource(LightStoneLimit(|_, _| Some(5.0)));
+
+        harness.give(LIGHT_STONE_ENERGY_ITEM, 3);
+        let added = var_value(&harness.world, harness.player, ENERGY);
+        harness.give(LIGHT_STONE_ENERGY_ITEM, 4);
+
+        assert_eq!(added, 3.0);
+        assert_eq!(var_value(&harness.world, harness.player, ENERGY), 5.0);
+        assert_eq!(harness.count(LIGHT_STONE_ENERGY_ITEM), 0);
+    }
+
+    #[test]
+    fn a_negative_item_amount_takes_off_the_var() {
+        let mut harness = Harness::new();
+        enter(&mut harness, MICHIAE_SCENE);
+        harness.give(CRYSTAL_DRAIN_ITEM, 2);
+        assert_eq!(var_value(&harness.world, harness.player, CRYSTAL), 200.0);
+    }
+
+    #[test]
+    fn an_item_naming_a_newer_var_or_no_amount_changes_nothing() {
+        let mut harness = Harness::new();
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        harness
+            .world
+            .insert_resource(LightStoneLimit(|_, _| Some(5.0)));
+
+        harness.give(NEWER_VAR_ITEM, 1);
+        harness.give(NO_AMOUNT_ITEM, 1);
+
+        assert_eq!(var_value(&harness.world, harness.player, ENERGY), 0.0);
+        assert_eq!(harness.count(NO_AMOUNT_ITEM), 0);
+    }
+
+    #[test]
+    fn a_non_finite_item_amount_names_no_change() {
+        for amount in ["nan", "inf", "-inf"] {
+            let item_use = ItemUse {
+                use_op: ItemUseOp::AddRegionalPlayVar,
+                use_param: vec!["LightStoneEnergy".into(), amount.into()],
+            };
+            assert_eq!(var_change(&item_use, 1), None, "{amount}");
+        }
     }
 
     #[test]

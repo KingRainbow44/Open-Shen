@@ -3,6 +3,7 @@ use std::io::ErrorKind;
 
 use open_shen_types::SceneId;
 use serde::Deserialize;
+use serde::de::value::StrDeserializer;
 use tracing::warn;
 
 use crate::error::PackError;
@@ -58,6 +59,12 @@ impl RegionalPlayVarType {
 
     pub fn from_id(id: u32) -> Option<Self> {
         Self::ALL.into_iter().find(|var| var.id() == id)
+    }
+
+    /// Official `enumStrToVal`, as ability actions and item uses name a var.
+    pub fn from_name(name: &str) -> Option<Self> {
+        let name = StrDeserializer::<serde::de::value::Error>::new(name);
+        Self::deserialize(name).ok()
     }
 }
 
@@ -213,6 +220,20 @@ mod tests {
 
     fn plays(json: &str) -> Result<RegionalPlayConfigs, PackError> {
         RegionalPlayConfigs::new(PATH, serde_json::from_str(json).unwrap())
+    }
+
+    #[test]
+    fn a_var_is_found_by_its_official_name_and_a_newer_name_is_none() {
+        let energy = RegionalPlayVarType::from_name("LightStoneEnergy");
+        let crystal = RegionalPlayVarType::from_name("MichiaeMatsuriCrystalEnergy");
+
+        assert_eq!(energy, Some(RegionalPlayVarType::LightStoneEnergy));
+        assert_eq!(
+            crystal,
+            Some(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy)
+        );
+        assert_eq!(RegionalPlayVarType::from_name("MoonFatigueValue"), None);
+        assert_eq!(RegionalPlayVarType::from_name(""), None);
     }
 
     #[test]

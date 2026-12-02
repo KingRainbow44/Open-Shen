@@ -116,7 +116,8 @@ list).
   before a guest's reset and `RegionalPlayInfoNotify`), `leave_scene` (held plays end, their
   groups through `detach` before the notify), `var_value`, `set_var` and `add_var` (clamped into
   the play's range; a guest's own map; the light stone energy locked and capped by the seam's
-  `LightStoneLimit` read), `set_dark_pressure_level`.
+  `LightStoneLimit` read), `set_dark_pressure_level`, and the claimed item use
+  `ITEM_USE_ADD_REGIONAL_PLAY_VAR` on `ItemUsed` (`add_var` of the amount times the count).
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups (also from a granted city exp item,
   official `addExpItem`), entrances, `GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`,
   the level, explore and parent quest claims and `CityReputationDataNotify` (rank 3900).

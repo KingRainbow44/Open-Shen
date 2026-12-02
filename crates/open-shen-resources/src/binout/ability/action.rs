@@ -32,6 +32,7 @@ impl std::fmt::Display for ConfigTypeName {
 pub enum ActionKind {
     AddClimateMeter,
     AddHpDebts,
+    AddRegionalPlayVarValue,
     AddServerBuff,
     AttachAbilityStateResistance,
     AttackByEnergy,
@@ -78,6 +79,7 @@ pub enum ActionKind {
     SetOvergrowDamgeToGlobalValue,
     SetOverrideMapValue,
     SetRandomOverrideMapValue,
+    SetRegionalPlayVarValue,
     SetSystemValueToOverrideMap,
     SetTeamFightPropertyToOverrideMapKey,
     Summon,
@@ -93,9 +95,10 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 57] = [
+    pub const SERVER: [Self; 59] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
+        Self::AddRegionalPlayVarValue,
         Self::AddServerBuff,
         Self::AttachAbilityStateResistance,
         Self::AttackByEnergy,
@@ -142,6 +145,7 @@ impl ActionKind {
         Self::SetOvergrowDamgeToGlobalValue,
         Self::SetOverrideMapValue,
         Self::SetRandomOverrideMapValue,
+        Self::SetRegionalPlayVarValue,
         Self::SetSystemValueToOverrideMap,
         Self::SetTeamFightPropertyToOverrideMapKey,
         Self::Summon,
@@ -164,6 +168,7 @@ impl ActionKind {
         match self {
             Self::AddClimateMeter => "AddClimateMeter",
             Self::AddHpDebts => "AddHPDebts",
+            Self::AddRegionalPlayVarValue => "AddRegionalPlayVarValue",
             Self::AddServerBuff => "AddServerBuff",
             Self::AttachAbilityStateResistance => "AttachAbilityStateResistance",
             Self::AttackByEnergy => "AttackByEnergy",
@@ -210,6 +215,7 @@ impl ActionKind {
             Self::SetOvergrowDamgeToGlobalValue => "SetOvergrowDamgeToGlobalValue",
             Self::SetOverrideMapValue => "SetOverrideMapValue",
             Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
+            Self::SetRegionalPlayVarValue => "SetRegionalPlayVarValue",
             Self::SetSystemValueToOverrideMap => "SetSystemValueToOverrideMap",
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
             Self::Summon => "Summon",
@@ -292,6 +298,8 @@ pub enum ActionParams {
     ClimateMeter(ClimateMeterParams),
     EnviroWeather(EnviroWeatherParams),
     StateResistance(StateResistanceParams),
+    /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
+    RegionalPlayVar(RegionalPlayVarParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -925,6 +933,15 @@ pub struct UseItemParams {
     pub item_num: u32,
 }
 
+/// `varType` names a `RegionalPlayVarType`; the set's `varValue` or the add's `addValue`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RegionalPlayVarParams {
+    pub var_type: String,
+    #[serde(alias = "addValue")]
+    pub var_value: f32,
+}
+
 /// `AddClimateMeter`; `climateType` names a `JsonClimateType`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1070,6 +1087,9 @@ impl ActionParams {
             ActionKind::AddClimateMeter => typed(object).map(Self::ClimateMeter),
             ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
             ActionKind::AttachAbilityStateResistance => typed(object).map(Self::StateResistance),
+            ActionKind::AddRegionalPlayVarValue | ActionKind::SetRegionalPlayVarValue => {
+                typed(object).map(Self::RegionalPlayVar)
+            }
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
@@ -2177,6 +2197,33 @@ mod tests {
             (ActionKind::UseItem, ActionParams::UseItem(expected))
         );
         assert_eq!(cook, (ActionKind::RequestEscoffierFood, ActionParams::None));
+    }
+
+    #[test]
+    fn the_regional_play_var_actions_read_their_var_and_value() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+            (kind, ActionParams::parse(kind, &object))
+        };
+
+        let add = parse(
+            r#"{ "$type": "AddRegionalPlayVarValue", "addValue": -1.0,
+                 "target": "CurLocalAvatar", "varType": "LightStoneEnergy" }"#,
+        );
+        let set = parse(
+            r#"{ "$type": "SetRegionalPlayVarValue", "varType": "LightStoneEnergy",
+                 "varValue": 2.0 }"#,
+        );
+
+        let params = |var_value| {
+            ActionParams::RegionalPlayVar(RegionalPlayVarParams {
+                var_type: "LightStoneEnergy".to_owned(),
+                var_value,
+            })
+        };
+        assert_eq!(add, (ActionKind::AddRegionalPlayVarValue, params(-1.0)));
+        assert_eq!(set, (ActionKind::SetRegionalPlayVarValue, params(2.0)));
     }
 
     #[test]

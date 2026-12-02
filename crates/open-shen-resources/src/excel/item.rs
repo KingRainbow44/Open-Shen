@@ -496,6 +496,9 @@ pub enum ItemUseOp {
     /// The `AvatarExtraPropExcelConfigData` id; one use per count.
     #[serde(rename = "ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY")]
     AddAvatarExtraProperty,
+    /// The var's `RegionalPlayVarType` name, then the amount each use adds.
+    #[serde(rename = "ITEM_USE_ADD_REGIONAL_PLAY_VAR")]
+    AddRegionalPlayVar,
     #[serde(other)]
     Other,
 }
@@ -1314,6 +1317,18 @@ mod tests {
 
         assert_eq!(row.item_use[0].use_op, ItemUseOp::MakeGadget);
         assert_eq!(row.item_use[0].use_param[0], "70300080");
+    }
+
+    #[test]
+    fn a_light_stone_energy_material_reads_its_regional_play_var_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 101713, "useOnGain": true, "materialType": "MATERIAL_CONSUME",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_REGIONAL_PLAY_VAR",
+                "useParam": ["LightStoneEnergy", "1", "", "", ""]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddRegionalPlayVar);
+        assert_eq!(row.item_use[0].use_param[..2], ["LightStoneEnergy", "1"]);
     }
 
     #[test]
