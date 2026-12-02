@@ -32,7 +32,7 @@ struct Node {
     halves: Option<[Segment; 2]>,
 }
 
-/// One module's tree; `parse` builds only a full tree whose children halve their parent.
+/// One module's tree; `parse` builds only a full tree of distinct halving segments.
 #[derive(Debug)]
 pub struct SegmentTree {
     root: Segment,
@@ -67,6 +67,10 @@ pub enum TreeError {
     NotFull(usize),
     #[error("node {0} is not its parent's half")]
     NotAHalf(usize),
+    #[error("node {0} repeats an earlier segment")]
+    Repeated(usize),
+    #[error("no <module>.json tree")]
+    NoTrees,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -110,7 +114,12 @@ impl SegmentTree {
         for (index, [_, _, crc]) in rows.into_iter().enumerate() {
             let left = 2 * index + 1;
             let halves = segments.get(left).map(|&first| [first, segments[left + 1]]);
-            nodes.insert(segments[index], Node { crc, halves });
+            if nodes
+                .insert(segments[index], Node { crc, halves })
+                .is_some()
+            {
+                return Err(TreeError::Repeated(index));
+            }
         }
 
         Ok(Self {
@@ -146,7 +155,7 @@ fn is_half(segments: &[Segment], index: usize, child: Segment) -> bool {
     child.offset == parent.offset.wrapping_add(half) && child.size == parent.size - left.size
 }
 
-/// Each `<module>.json` in `dir`; one bad tree refuses the whole set.
+/// Each `<module>.json` in `dir`; one bad tree, or none at all, refuses the whole set.
 pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
     let in_dir = |error: io::Error| TreeFileError {
         path: dir.to_owned(),
@@ -161,6 +170,12 @@ pub fn load(dir: &Path) -> Result<SegmentTrees, TreeFileError> {
         }
         let (module, tree) = load_file(&path).map_err(|error| TreeFileError { path, error })?;
         trees.insert(module, tree);
+    }
+    if trees.is_empty() {
+        return Err(TreeFileError {
+            path: dir.to_owned(),
+            error: TreeError::NoTrees,
+        });
     }
 
     Ok(SegmentTrees(Arc::new(trees)))
@@ -432,6 +447,38 @@ mod tests {
     }
 
     #[test]
+    fn a_node_that_repeats_an_earlier_segment_is_refused() {
+        let tree = r#"[
+            ["0", "2", "a"], ["0", "1", "b"], ["1", "1", "c"],
+            ["0", "0", "d"], ["0", "1", "e"], ["1", "0", "f"], ["1", "1", "g"]
+        ]"#;
+
+        assert!(matches!(
+            SegmentTree::parse(tree),
+            Err(TreeError::Repeated(4))
+        ));
+    }
+
+    #[test]
+    fn a_dir_without_trees_is_refused() {
+        let dir =
+            std::env::temp_dir().join(format!("open-shen-segment-crc-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("readme.txt"), "").unwrap();
+
+        let loaded = load(&dir);
+
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(matches!(
+            loaded,
+            Err(TreeFileError {
+                error: TreeError::NoTrees,
+                ..
+            })
+        ));
+    }
+
+    #[test]
     fn a_tree_file_is_named_by_its_module_number() {
         assert_eq!(module_of(Path::new("trees/2.json")), Some(2));
         assert_eq!(module_of(Path::new("trees/user.json")), None);
@@ -514,7 +561,7 @@ mod tests {
     }
 
     #[test]
-    fn requests_past_the_twentieth_since_login_are_dropped() {
+    fn requests_past_the_twenty_first_since_login_are_dropped() {
         let (mut world, ctx) = world_with(trees(2));
         start(&mut world, ctx.player, UID);
         sent(&mut world);

@@ -57,7 +57,8 @@ node bookkeeping, kicks, ping and the client language.
   the gate's `sent_ms` (`PingClock`, `TIMESCALE_LIMIT`), both counted in
   `open_shen_game_ping_check_failures_total`.
 - `segment_crc.rs`: Official 3.4's segment CRC check: `SegmentTree` (official tree file parse,
-  refusing a tree that is not full or whose children do not halve their parent), `SegmentTrees`
-  (`load`, one `<module>.json` per module), `start` (every root in `CheckSegmentCRCNotify` at
-  login), the `CheckSegmentCRCReq` handler (20 requests per login, each mismatch logged and asked
-  again by halves until the notify passes 99 segments).
+  refusing a tree that is not full, whose children do not halve their parent or that repeats a
+  segment), `SegmentTrees` (`load`, one `<module>.json` per module, refusing a folder with none),
+  `start` (every root in `CheckSegmentCRCNotify` at login), the `CheckSegmentCRCReq` handler (21
+  requests per login, each mismatch logged and asked again by halves until the notify passes 99
+  segments).
