@@ -645,14 +645,17 @@ pub(crate) fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
         .collect()
 }
 
-/// Official `fillClientInfo`; an offering with a pari row carries its finish reward flag.
+/// Official `fillClientInfo`; a pari offering also carries its finish reward flag and got count.
 fn client_data(
     tables: &ExplorationTables,
     offering_id: u32,
     record: &OfferingRecord,
 ) -> PlayerOfferingData {
+    // The 7.2 Amrita Pool page shows Reveal once this reaches the pari row's threshold.
+    let got_count = u32::try_from(record.pari_got.len()).unwrap_or(u32::MAX);
     let pari = OfferingPariDetailData {
         is_taken_finish_reward: record.pari_finish_taken,
+        jdccojleibp: got_count,
         ..OfferingPariDetailData::default()
     };
     let detail = tables
@@ -1157,6 +1160,29 @@ mod tests {
         assert_eq!(detail(OFFERING_STEP), pari(true));
         assert_eq!(detail(OFFERING_AUTO), pari(false));
         assert_eq!(detail(OFFERING_CONTINUOUS), None);
+    }
+
+    #[test]
+    fn a_pari_offering_counts_its_kept_hint_gadgets() {
+        let mut harness = Harness::new();
+        let mut offerings = harness.world.get_mut::<Offerings>(harness.player).unwrap();
+        let got = [(GroupId(1), ConfigId(1)), (GroupId(1), ConfigId(2))];
+        offerings.0.get_mut(&OFFERING_STEP).unwrap().pari_got = BTreeSet::from(got);
+
+        notify_all(&mut harness.world, harness.player);
+
+        let [notify] = harness
+            .sent_of::<PlayerOfferingDataNotify>()
+            .try_into()
+            .unwrap();
+        let step = notify
+            .offering_data_list
+            .iter()
+            .find(|data| data.offering_id == OFFERING_STEP);
+        let Some(Detail::OfferingPariDetailData(pari)) = step.unwrap().detail.clone() else {
+            panic!("the pari offering carries no pari detail");
+        };
+        assert_eq!(pari.jdccojleibp, 2);
     }
 
     #[test]
