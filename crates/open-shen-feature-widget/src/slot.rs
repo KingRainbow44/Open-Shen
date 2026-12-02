@@ -129,9 +129,12 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     let mut entity = world.entity_mut(player);
     let mut slots = entity.entry::<WidgetSlots>().or_default().into_mut();
     let changes = set_slot(&mut slots, &data, &config, req.op);
-    let after = slot_list(&slots);
+    active::arm(world, player);
+
+    let after = slot_list(world, player, &data);
     for &change in &changes {
-        send_to(world, player, change_notify(change));
+        let is_active = active::shown_active(world, player, &data, change.material);
+        send_to(world, player, change_notify(change, is_active));
     }
 
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -220,16 +223,16 @@ fn take_off(
     attach_group::clear(world, player, &config)
 }
 
-pub(crate) fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
-    // Official sends material 0 on a detach.
-    let material = match change.op {
-        WidgetSlotOp::DETACH => ItemId(0),
-        _ => change.material,
+/// `is_active` is the attached widget's; official's detach sends material 0, active.
+pub(crate) fn change_notify(change: SlotChange, is_active: bool) -> WidgetSlotChangeNotify {
+    let (material, is_active) = match change.op {
+        WidgetSlotOp::DETACH => (ItemId(0), true),
+        _ => (change.material, is_active),
     };
     let slot = WidgetSlotData {
         tag: tag_to_client(change.tag),
         material_id: material.0,
-        is_active: true,
+        is_active,
         ..WidgetSlotData::default()
     };
     WidgetSlotChangeNotify {
@@ -247,13 +250,15 @@ pub(crate) fn tag_to_client(tag: SlotTag) -> WidgetSlotTag {
 }
 
 /// Official `packSlotInfo`: quick use, then attach avatar, an empty one as material 0, inactive.
-pub fn slot_list(slots: &WidgetSlots) -> Vec<WidgetSlotData> {
+pub fn slot_list(world: &World, player: Entity, data: &ResourcePack) -> Vec<WidgetSlotData> {
+    let slots = world.get::<WidgetSlots>(player);
     let slot = |tag: SlotTag| {
-        let material = slots.get(tag);
+        let material = slots.and_then(|slots| slots.get(tag));
         WidgetSlotData {
             tag: tag_to_client(tag),
             material_id: material.map_or(0, |material| material.0),
-            is_active: material.is_some(),
+            is_active: material
+                .is_some_and(|material| active::shown_active(world, player, data, material)),
             ..WidgetSlotData::default()
         }
     };
