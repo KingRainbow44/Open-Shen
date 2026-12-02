@@ -5769,7 +5769,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   guess slot 0 is the speed and slot 1 the angle: a tower's rotate turns it 90 degrees at 180
   degrees a second and refuses another rotate for half a second.
 - **Why server-side:** the client holds the row, but the getters that pick its slots are server
-  code the 3.4 sources do not include.
+  code the 3.4 sources do not include. The 7.2 client's const value lookups never ask for it
+  (they ask for its neighbour, the card param), so the client settles nothing (009 12-01).
 - **Packets:** `FoundationReq` (up, 21412) with op `ROTATE` on a built rotating tower (chess gear
   4 or 11, Irodori gear 4 or 11), then the `PlatformStartRouteNotify` (down) for the tower and the
   `FoundationRsp` (down, 20266); a second rotate sent at once.

@@ -7490,3 +7490,39 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     the Vintage Market store requests, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify`,
     `GalleryBrokenFloorFallNotify`, `SeaLampTakePhaseRewardReq`, the gacha activity's create
     robot, reset, next stage and element messages, and the UGC requests.
+- [12-01-2026] (01:57:17) `fix/proto-v72-client-recovery-batch-1`, static analysis of the 7.2
+  client (protocol 22f99e7 to a7007b1).
+  - Pari search (FEA-173), mapped with goldens seen failing first. The pari search module's
+    dispatcher handles `OfferingPariSearchRsp` 22277 (retcode 3, `offering_id` 4),
+    `OfferingPariSearchResultNotify` 7387 (`hint_center_pos` 9, `offering_id` 8, `group_id` 2,
+    `config_id` 7, `hint_radius` 12, the uint32 it makes the hint mark's radius; 4 and 11 are
+    7.2-only) and `OfferingPariSearchFinishNotify` 21119 (`offering_id` 2, `group_id` 6,
+    `config_id` 8). Its sender builds `OfferingPariSearchReq` 4168 (`offering_id` 3), the only
+    one of the three unmapped `offering_id`-only commands it builds. The offering module sends
+    `OfferingPariTakeFinishRewardReq` 28497 (`offering_id` 7) with offering 6, the pari row of
+    `OfferingPariExcelConfigData`, and handles `OfferingPariTakeFinishRewardRsp` 6529
+    (`item_list` 15, retcode 11, `offering_id` 7). `OfferingPariDetailData` at 571 holds one bool
+    (2, `is_taken_finish_reward`) and one uint32 (13). Base gives the request, the hint notify
+    and the reward request commands 2001 to 2003.
+  - The custom gadget edit sender switches on the root's custom gadget type, numbered as the 6.7
+    to 7.1 clients' type enum: furniture (1) and fairy tales (10) send
+    `HomeEditCustomFurnitureReq` 2609, the flower (2) a cmd-less class with activity 2200's
+    schedule, island mountain (5) 23830, cat cafe (8) and fairy tales big world (11) cmd-less
+    classes, adventurer statue (12) 28663. No case covers the snowman (3), the Irodori flower (4)
+    or the Graven Innocence carve (6), so the 7.2 client sends neither
+    `WinterCampEditSnowmanCombinationReq` (FEA-343) nor `IrodoriEditFlowerCombinationReq`
+    (FEA-358, QST-286): prerequisite. 27629 keeps its Irodori module handler.
+  - `RoguelikeSelectAvatarAndEnterDungeonReq` (9347): no 7.2 code builds it (its type is
+    reached only by its clone, its parser and the message registry), and a module dispatcher
+    takes it from the server, copying the list at 12 and the list at 8 into two module lists
+    and raising client event 2248. The 7.2 client sends no roguelike entry: prerequisite
+    (FEA-283, PRO-178, QST-260, QST-286). Which list is onstage stays unread; v72 maps none.
+  - `SetH5ActivityRedDotTimestampReq` (4759): no 7.2 code builds it either, so FEA-373's check is
+    blocked on a prerequisite and its reply and `GetAllH5ActivityInfoReq` have no sender to
+    place them by. Base gives `GetAllH5ActivityInfoReq` 2004 and
+    `SetH5ActivityRedDotTimestampRsp` 2005 (the assumed answer, as the world watcher messages
+    got).
+  - `CONST_VALUE_MECHANICUS_ROTATION_PARAM` (229 in the 7.1 client's enum): the 7.2 client's two
+    const value lookups are called with about 150 ids, 230 (the card param) among them, never
+    229, so the client does not read the rotation slots; 079 "Mechanicus rotation slots" stays
+    server data (WLD-387).
