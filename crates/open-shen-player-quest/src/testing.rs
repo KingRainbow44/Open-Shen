@@ -25,11 +25,11 @@ use open_shen_resources::{
     MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
     OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
-    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
-    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
-    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow,
-    TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestResCollectionRow,
+    QuestTables, RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent,
+    RandomQuestElem, RandomQuestRow, RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow,
+    ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, SubQuestRow, Table,
+    TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -104,9 +104,16 @@ pub(crate) const REWIND: QuestId = QuestId(90501);
 pub(crate) const REWIND_NEXT: QuestId = QuestId(90502);
 /// Begins `HIGH_CHAPTER`, which needs adventure rank `HIGH_LEVEL`.
 pub(crate) const HIGH_QUEST: QuestId = QuestId(90601);
-const HIGH_MAIN: MainQuestId = MainQuestId(906);
+pub(crate) const HIGH_MAIN: MainQuestId = MainQuestId(906);
 pub(crate) const HIGH_CHAPTER: ChapterId = ChapterId(9002);
 pub(crate) const HIGH_LEVEL: u32 = 30;
+/// While open, `HIGH_CHAPTER` is pre-open and needs only `IN_ACTIVITY_LEVEL`.
+pub(crate) const HIGH_ACTIVITY: u32 = 5001;
+/// Resource collections: `MAIN` alone, `HIGH_MAIN` with `SINGLE`, and one no main names.
+pub(crate) const MAIN_COLLECTION: u32 = 1001;
+pub(crate) const PAIR_COLLECTION: u32 = 1002;
+pub(crate) const EMPTY_COLLECTION: u32 = 1003;
+pub(crate) const IN_ACTIVITY_LEVEL: u32 = 20;
 /// Made up: no chapter row, only the Tribal Chronicles row `TRIBAL_ROW`.
 pub(crate) const TRIBAL_CHAPTER: ChapterId = ChapterId(9005);
 pub(crate) const TRIBAL_ROW: u32 = 1;
@@ -491,11 +498,17 @@ fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
         HIGH_MAIN => Some(HIGH_CHAPTER),
         _ => None,
     };
+    let res_id = match id {
+        MAIN => MAIN_COLLECTION,
+        HIGH_MAIN | SINGLE => PAIR_COLLECTION,
+        _ => 0,
+    };
     let reward_id_list = if id == MAIN { vec![REWARD] } else { Vec::new() };
     MainQuestRow {
         id,
         active_mode,
         chapter_id,
+        res_id,
         reward_id_list,
         ..MainQuestRow::default()
     }
@@ -925,7 +938,8 @@ pub(crate) fn test_tables() -> QuestTables {
             begin_quest_id: HIGH_QUEST,
             end_quest_id: QuestId(0),
             need_player_level: HIGH_LEVEL,
-            ..ChapterRow::default()
+            activity_id: HIGH_ACTIVITY,
+            in_activity_need_player_level: IN_ACTIVITY_LEVEL,
         },
     ];
     let global_vars = vec![
@@ -957,6 +971,9 @@ pub(crate) fn test_tables() -> QuestTables {
         Table::from_rows("global vars", global_vars).unwrap(),
     );
     tables.inference = test_inference();
+    let collections =
+        [MAIN_COLLECTION, PAIR_COLLECTION, EMPTY_COLLECTION].map(|id| QuestResCollectionRow { id });
+    tables.res_collections = Table::from_rows("res collections", collections.into()).unwrap();
     tables.talk = test_talks();
     tables.giving = test_givings();
     tables.bargains = Table::from_rows("bargains", vec![test_bargain()]).unwrap();

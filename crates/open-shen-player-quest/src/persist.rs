@@ -72,6 +72,11 @@ pub(crate) fn to_bin(book: &QuestBook) -> QuestCompBin {
             .map(|(&key, &value)| (key, value))
             .collect(),
         last_dungeon_settle: last_dungeon_settle(book),
+        pre_open_chapters: book
+            .pre_open_chapters
+            .iter()
+            .map(|chapter| chapter.0)
+            .collect(),
         ..Default::default()
     }
 }
@@ -188,6 +193,7 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
         );
     }
     book.global_vars = bin.global_vars.into_iter().collect();
+    book.pre_open_chapters = bin.pre_open_chapters.into_iter().map(ChapterId).collect();
     for (dungeon, code) in bin.last_dungeon_settle {
         let settle = DungeonSettle::from_code(code).ok_or(PartError::Invalid("dungeon settle"))?;
         book.last_dungeon_settle.insert(DungeonId(dungeon), settle);
@@ -261,8 +267,8 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::Done;
     use crate::testing::{
-        CHAPTER, DUNGEON_QUEST, Harness, MAIN, NEXT, QUEST, ROWLESS_REWIND, ROWLESS_STEP,
-        test_tables,
+        CHAPTER, DUNGEON_QUEST, HIGH_CHAPTER, Harness, MAIN, NEXT, QUEST, ROWLESS_REWIND,
+        ROWLESS_STEP, test_tables,
     };
     use crate::trigger::{QuestTrigger, trigger};
 
@@ -317,6 +323,7 @@ mod tests {
             },
         );
         book.global_vars.insert(9002, -7);
+        book.pre_open_chapters.insert(HIGH_CHAPTER);
         book.last_dungeon_settle
             .insert(DungeonId(1001), DungeonSettle::Finished);
         book.last_dungeon_settle

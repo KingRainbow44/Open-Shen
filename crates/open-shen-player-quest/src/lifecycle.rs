@@ -161,6 +161,7 @@ fn accept(
         chapter::set_state(world, player, chapter, ChapterState::UnableToBegin);
     }
     insert_unstarted(world, player, &row, now)?;
+    chapter::record_pre_open(world, player, row.main);
 
     start(world, player, quest)
 }

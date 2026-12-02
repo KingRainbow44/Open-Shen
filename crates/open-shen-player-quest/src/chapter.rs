@@ -8,6 +8,7 @@ use tracing::warn;
 
 use crate::event::ChapterStateChanged;
 use crate::notify::{audience, uid};
+use crate::reads::WorldReads;
 use crate::state::{Chapter, ChapterState, Notified, QuestBook};
 use crate::tables;
 
@@ -75,13 +76,48 @@ pub(crate) fn begun_by_quest(
     (chapter.begin_quest_id == quest).then_some(chapter.id)
 }
 
-/// Official `canStartParentQuest` on the chapter's level; the activity pre-open is not read.
+/// Official `canStartParentQuest` on the chapter's level.
 pub(crate) fn can_start_parent(world: &World, player: Entity, main: MainQuestId) -> bool {
     let data = tables(world);
     let Some(chapter) = chapter_of(data.quest(), main) else {
         return true;
     };
-    open_shen_player_core::basic::level(world, player) >= chapter.need_player_level
+    open_shen_player_core::basic::level(world, player) >= need_level(world, player, chapter)
+}
+
+/// Official `isChapterPreOpen`: accepted into while pre-open, or its activity is open.
+pub(crate) fn is_pre_open(world: &World, player: Entity, chapter: &ChapterRow) -> bool {
+    let book = world.get::<QuestBook>(player);
+    if book.is_some_and(|book| book.pre_open_chapters.contains(&chapter.id)) {
+        return true;
+    }
+
+    let activity_open = WorldReads::of(world).activity_open;
+    chapter.activity_id != 0 && activity_open(world, player, chapter.activity_id)
+}
+
+/// The level official reads: `in_activity_need_player_level` while pre-open.
+pub(crate) fn need_level(world: &World, player: Entity, chapter: &ChapterRow) -> u32 {
+    if is_pre_open(world, player, chapter) {
+        chapter.in_activity_need_player_level
+    } else {
+        chapter.need_player_level
+    }
+}
+
+/// Official `tryRecordChapterPreOpenByQuestId`: a pre-open chapter stays so once accepted into.
+pub(crate) fn record_pre_open(world: &mut World, player: Entity, main: MainQuestId) {
+    let data = tables(world);
+    let Some(chapter) = chapter_of(data.quest(), main) else {
+        return;
+    };
+    if !is_pre_open(world, player, chapter) {
+        return;
+    }
+
+    if let Some(mut book) = world.get_mut::<QuestBook>(player) {
+        book.pre_open_chapters.insert(chapter.id);
+    }
 }
 
 /// Official `tryNotifyAllBeginChapter`: every begun chapter the client has not heard yet.
@@ -138,11 +174,9 @@ fn need_player_level(
         return None;
     }
 
-    let need = tables(world)
-        .quest()
-        .chapters
-        .get(chapter)?
-        .need_player_level;
+    let data = tables(world);
+    let row = data.quest().chapters.get(chapter)?;
+    let need = need_level(world, player, row);
     let level = open_shen_player_core::basic::level(world, player);
 
     (need > level).then(|| wire::chapter_state_notify::NeedPlayerLevel {
@@ -155,8 +189,34 @@ fn need_player_level(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gate::Gate;
     use crate::notify::Refreshing;
-    use crate::testing::{CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, Harness};
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::QuestState;
+    use crate::testing::{
+        CHAPTER, HIGH_ACTIVITY, HIGH_CHAPTER, HIGH_LEVEL, HIGH_MAIN, HIGH_QUEST, Harness,
+        IN_ACTIVITY_LEVEL,
+    };
+
+    fn activity_open(harness: &mut Harness) {
+        let reads = WorldReads {
+            activity_open: |_, _, activity| activity == HIGH_ACTIVITY,
+            ..WorldReads::default()
+        };
+        harness.world.insert_resource(reads);
+    }
+
+    fn accept_high(harness: &mut Harness) {
+        harness.push(QuestOp::Accept {
+            quest: HIGH_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+    }
+
+    fn high_state(harness: &Harness) -> QuestState {
+        harness.book().quest(HIGH_QUEST).unwrap().state
+    }
 
     #[test]
     fn a_chapter_moving_back_takes_the_new_state_and_is_told_again() {
@@ -251,5 +311,62 @@ mod tests {
 
         let notify: wire::ChapterStateNotify = harness.only_sent();
         assert_eq!(notify.need_player_level, None);
+    }
+
+    #[test]
+    fn an_open_activity_starts_its_chapter_at_the_in_activity_level() {
+        let mut harness = Harness::new();
+        harness.set_level(IN_ACTIVITY_LEVEL);
+        activity_open(&mut harness);
+
+        accept_high(&mut harness);
+
+        assert_eq!(high_state(&harness), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn a_closed_activity_leaves_its_chapter_at_the_need_level() {
+        let mut harness = Harness::new();
+        harness.set_level(IN_ACTIVITY_LEVEL);
+
+        accept_high(&mut harness);
+
+        assert_eq!(high_state(&harness), QuestState::Unstarted);
+    }
+
+    #[test]
+    fn a_pre_open_chapter_under_its_in_activity_level_names_that_level() {
+        let mut harness = Harness::new();
+        activity_open(&mut harness);
+        let (world, player) = (&mut harness.world, harness.player);
+
+        set_state(world, player, HIGH_CHAPTER, ChapterState::UnableToBegin);
+
+        let notify: wire::ChapterStateNotify = harness.only_sent();
+        let need = notify.need_player_level.expect("the level lock is named");
+        assert_eq!(need.config_need_player_level, IN_ACTIVITY_LEVEL);
+    }
+
+    #[test]
+    fn a_chapter_accepted_into_while_pre_open_stays_so_after_its_activity_closes() {
+        let mut harness = Harness::new();
+        activity_open(&mut harness);
+        accept_high(&mut harness);
+        assert_eq!(high_state(&harness), QuestState::Unstarted);
+
+        harness.world.insert_resource(WorldReads::default());
+        harness.set_level(IN_ACTIVITY_LEVEL);
+
+        assert!(harness.book().pre_open_chapters.contains(&HIGH_CHAPTER));
+        assert!(can_start_parent(&harness.world, harness.player, HIGH_MAIN));
+    }
+
+    #[test]
+    fn a_chapter_accepted_into_while_closed_is_not_recorded() {
+        let mut harness = Harness::new();
+
+        accept_high(&mut harness);
+
+        assert!(harness.book().pre_open_chapters.is_empty());
     }
 }

@@ -20,9 +20,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   step; `calibrate` scores each rule by main kind and source against official 3.4's rows, and
   `infer` writes rows only where a cell matches 85% of at least 20 cases.
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
-  `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
-  player-core evaluators for `QuestFinished` and `MainQuestFinished`. A `force_finish` that ends
-  its main runs the `SET_IS_FLYABLE` finish exec of each step it skipped (35604 of main 356).
+  `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`,
+  `parent_state`, `is_quest_finished`, `finished_res_collections` (official
+  `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
+  `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
+  each step it skipped (35604 of main 356).
 - `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
   and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
   `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
@@ -37,7 +39,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (`ExecFinding`, `Missing`) and `render_json`.
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
-  `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
+  `is_pre_open`, `need_level` and `record_pre_open` (official `isChapterPreOpen`, the in-activity
+  level and `tryRecordChapterPreOpenByQuestId`), `notify_unsent` (begun chapters only) and
+  `ChapterStateNotify`, sent once per state.
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   and `holds` (an unknown or unsupported cond holds, as official `checkCond`'s `default:`, or is
   false under `QuestConfig`'s `strict_unsupported_cond`; its type logged once per process), the
@@ -389,12 +393,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RAND_TASKS` (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`,
   also seeding the locked set) and `COOP` (`player-quest/coop`).
 - `personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,
-  `check_unlockable` (start time 8006, chapter level 8005, then, for a line with a start quest,
-  pre quests 8007 with the lowest-level chapter under the level limit), `unlock` (open state 57,
-  one story key, `PersonalLineUnlocked`), `redeem` (8003, the key cap), the rewarded commission
-  counter and prop 10041, `all_data` (repairs lines whose start quest was accepted), `refresh`
-  (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before), the
-  `PERSONAL_LINE_UNLOCK` cond and the three request handlers.
+  `check_unlockable` (start time 8006, chapter level 8005 or the in-activity one, then, for a line
+  with a start quest, pre quests 8007 with the lowest-level chapter under the level limit), `unlock`
+  (open state 57, one story key, `PersonalLineUnlocked`), `redeem` (8003, the key cap), the rewarded
+  commission counter and prop 10041, `all_data` (repairs lines whose start quest was accepted),
+  `refresh` (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before),
+  the `PERSONAL_LINE_UNLOCK` cond (also held in a pre-open chapter) and the three request handlers.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary), `reward` (the drop and the count under a cap,
@@ -403,10 +407,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   entrance and samples, the entrance filters, run-time ids, placeholder-filled rows), `accept`,
   `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, and the `sub_row` and
   `main_row` lookups the lifecycle and contents read a random step through.
-- `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  group position, current avatar on scene, current avatar dead, group reach, current dungeon,
-  dummy point, own world, city level, reputation request, Aranara state, activity cond, activity
-  schedule, activity quest content, exhibition accumulable value, learned recipe, achievement
+- `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene, group
+  position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point,
+  own world, city level, reputation request, Aranara state, activity cond, activity schedule,
+  activity open, activity quest content, exhibition accumulable value, learned recipe, achievement
   status, shop sell-out, widget slot, current vehicle, Invokation exp overflow, group region and
   talked-to gadget reads the seam installs.
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
