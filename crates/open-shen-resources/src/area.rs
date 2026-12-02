@@ -136,6 +136,7 @@ use crate::server::reward_control::RewardControlRow;
 use crate::server::role_combat_act::{RoleCombatActRollRow, RoleCombatActRow};
 use crate::server::strengthen::{StrengthenBasePointRow, StrengthenPointRow, StrengthenPointType};
 use crate::server::subfield::SubfieldDrops;
+use crate::server::team_ability_zone::TeamAbilityZones;
 use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::viewpoint_oneoff::ViewpointOneoffs;
 use crate::server::vision::VisionRows;
@@ -432,6 +433,7 @@ const OPEN_AREA_SUFFIX: &str = "_open_area.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 pub const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
+const TEAM_ABILITY_ZONE_OVERLAY: &str = "Server/TeamAbilityZone.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const REWARD_CONTROL_OVERLAY: &str = "Server/RewardOutputControl.json";
@@ -890,6 +892,8 @@ pub struct SceneTables {
     pub refresh_policies: Table<RefreshPolicyRow>,
     /// Viewpoints one-off against their script; empty when the pack has none.
     pub viewpoint_oneoffs: ViewpointOneoffs,
+    /// Empty when the pack has no `Server/TeamAbilityZone.json`.
+    pub team_ability_zones: TeamAbilityZones,
     /// Empty when the pack has no `ServerMessageExcelConfigData`.
     pub server_messages: ServerMessages,
 }
@@ -2089,6 +2093,12 @@ impl SceneTables {
                 load.errors.push(error);
                 ViewpointOneoffs::default()
             });
+        let team_ability_zones = read_rows(pack, TEAM_ABILITY_ZONE_OVERLAY, Presence::Optional)
+            .and_then(|rows| TeamAbilityZones::from_rows(TEAM_ABILITY_ZONE_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                TeamAbilityZones::default()
+            });
         let files = read_dir::<ScenePointFile>(pack, SCENE_POINT_DIR).unwrap_or_else(|errors| {
             load.errors.extend(errors);
             Vec::new()
@@ -2178,6 +2188,7 @@ impl SceneTables {
             hexenzirkel_topics,
             refresh_policies,
             viewpoint_oneoffs,
+            team_ability_zones,
             server_messages,
         })
     }
@@ -2237,6 +2248,7 @@ impl SceneTables {
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
             self.viewpoint_oneoffs.len(),
+            self.team_ability_zones.len(),
             self.server_messages.len(),
         ]
     }

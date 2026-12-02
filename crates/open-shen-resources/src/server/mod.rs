@@ -40,6 +40,7 @@ pub(crate) mod role_combat_act;
 pub(crate) mod sign_in_schedule;
 pub(crate) mod strengthen;
 pub(crate) mod subfield;
+pub(crate) mod team_ability_zone;
 pub(crate) mod tower_override;
 pub(crate) mod video_key;
 pub(crate) mod viewpoint_oneoff;

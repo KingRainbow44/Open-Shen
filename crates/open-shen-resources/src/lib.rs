@@ -502,6 +502,7 @@ pub use server::subfield::{
     DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
     SubfieldEntry,
 };
+pub use server::team_ability_zone::{TeamAbilityZoneRow, TeamAbilityZones, ZonePoint};
 pub use server::tower_override::TowerScheduleOverride;
 pub use server::viewpoint_oneoff::{ViewpointOneoffRow, ViewpointOneoffs};
 pub use server::vision::{VisionRow, VisionRows};
