@@ -8,7 +8,7 @@ use open_shen_data::{
     SaveOutcome, SealedBlob, Store, UidRow,
 };
 use open_shen_types::{AccountId, BlockId, Retcode, Uid, UnixMillis};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::paging;
 pub use crate::paging::BlockPage;
@@ -142,8 +142,19 @@ pub async fn player_uid(
     Ok(UidOutcome::Ready {
         uid: row.uid,
         created: false,
-        finished_res_collections: store.player_finished_res_collections(row.uid).await?,
+        finished_res_collections: finished_res_collections(store, row.uid).await?,
     })
+}
+
+/// A corrupt column reads as none, as official dbgate answers a list it fails to parse.
+async fn finished_res_collections(store: &Store, uid: Uid) -> Result<Vec<u32>, DataError> {
+    match store.player_finished_res_collections(uid).await {
+        Err(error @ DataError::Corrupt { .. }) => {
+            warn!("answering no finished res collections for uid {uid}: {error}");
+            Ok(Vec::new())
+        }
+        read => read,
+    }
 }
 
 pub async fn load_player(store: &Store, uid: Uid, page: u32) -> Result<LoadedPlayer, DataError> {

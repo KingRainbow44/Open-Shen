@@ -581,6 +581,59 @@ async fn a_reactivate_that_loses_to_the_purge_is_refused() {
     assert_eq!(refused, None);
 }
 
+/// Six bytes, off the 4-byte id stride: a hand-edited or half-restored row.
+const CORRUPT_FINISHED: &str = "UPDATE player SET finished_res_collections = x'010203040506'";
+
+#[tokio::test]
+async fn a_corrupt_finished_res_collections_column_answers_none_and_still_imports() {
+    let path = std::env::temp_dir().join(format!(
+        "open-shen-dbgate-ops-finished-{}.db",
+        std::process::id()
+    ));
+    let url = format!("sqlite://{}", path.display());
+    let config = DatabaseConfig {
+        url: url.clone(),
+        ..DatabaseConfig::default()
+    };
+    let store = Store::connect(&config).await.unwrap();
+    let uid = uid_for(&store, 1).await;
+    ops::save_player(&store, player(uid, 1, "Aether"), NOW)
+        .await
+        .unwrap();
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::raw_sql(CORRUPT_FINISHED)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let outcome = ops::player_uid(&store, AccountId(1), FIRST, NOW).await;
+    let import = ImportRequest {
+        uid,
+        expected: DataVersion(1),
+        summary: PlayerSummary {
+            nickname: "imported".into(),
+            level: 9,
+        },
+        blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+    };
+    let imported = ops::import_player(&store, import, NOW).await;
+    pool.close().await;
+    store.close().await;
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+
+    assert_eq!(
+        outcome.unwrap(),
+        UidOutcome::Ready {
+            uid,
+            created: false,
+            finished_res_collections: Vec::new(),
+        }
+    );
+    assert_eq!(imported.unwrap(), SaveResult::Written);
+}
+
 #[tokio::test]
 async fn reactivating_a_player_that_is_not_deleted_answers_its_standing() {
     let store = store().await;
