@@ -3669,6 +3669,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Tests: `a_listed_level_the_map_asks_for_runs_and_finishes_the_step_waiting_on_it`,
     `a_finished_level_runs_again_and_one_with_no_row_never_does`,
     `the_notify_lists_every_level_and_region_with_its_state_in_id_order`,
-    `login_sends_the_states_and_a_write_during_its_refresh_sends_nothing` and the gate test's
-    level and region cases, seen failing on `todo!()` first; resources
-    `an_abyss_war_level_reads_its_level_id`. In-game checks under QST-77 and QST-286, not run.
+    `the_quest_login_burst_sends_the_states_and_a_write_during_its_refresh_sends_nothing` (through
+    `notify::notify_all`), `clearing_the_abyss_war_empties_every_map_and_tells_the_client` and the
+    gate test's level and region cases, seen failing on `todo!()` or with the send removed first;
+    resources `an_abyss_war_level_reads_its_level_id`. In-game checks under QST-77 and QST-286,
+    not run.
