@@ -37,7 +37,8 @@ pub use exec::actions::{
     modifier_applier, notify_affix_cooldowns, set_server_override,
 };
 pub use exec::mixins::{
-    MixinSlot, MixinSource, MixinState, MixinStates, ShieldSourceNumUpdated, area_level_override,
+    MixinSlot, MixinSource, MixinState, MixinStates, PhlogistonChange, PhlogistonChanged,
+    ShieldSourceNumUpdated, area_level_override,
 };
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,

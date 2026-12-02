@@ -189,7 +189,7 @@ fn player_of(world: &World, entity: Entity) -> Option<Entity> {
 }
 
 /// The ticking entity's player, else the player whose avatar or team applied its modifier.
-fn meter_owner(world: &World, ctx: &ExecCtx) -> Option<Entity> {
+pub(super) fn meter_owner(world: &World, ctx: &ExecCtx) -> Option<Entity> {
     if let Some(player) = player_of(world, ctx.entity) {
         return Some(player);
     }

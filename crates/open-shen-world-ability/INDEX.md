@@ -91,7 +91,8 @@ authorities read.
   `ReviveElemEnergyMixin` (`energy.rs`), Snezhnaya's `ChangeSnezhnayaFrigidVarMixin` ticks,
   `ResistSnezhnayaFrigidMixin` and `SnezhnayaFrigidMixin` on the player's `FrigidMeter`, shown as
   the team entity's `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`, the highest-priority site
-  per tick window acting (`frigid.rs`),
+  per tick window acting (`frigid.rs`), 7.2's `ChangePhlogistonMixin` ticks emitting
+  `PhlogistonChanged` for the frigid tick's player, none on target `Vehicle` (`phlogiston.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   kept only for their recover info (`recover.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official

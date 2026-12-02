@@ -7,6 +7,7 @@ pub(crate) mod debt;
 mod debug;
 mod energy;
 mod frigid;
+mod phlogiston;
 mod recover;
 mod shield;
 mod stamina;
@@ -35,13 +36,19 @@ use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
 pub use area_level::area_level_override;
 pub(crate) use climate::climate_resist_ratio;
+use frigid::meter_owner;
+pub use phlogiston::{PhlogistonChange, PhlogistonChanged};
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 20] = [
+    let own: [(MixinKind, MixinHooks); 21] = [
         (MixinKind::AreaLevelOverride, area_level::HOOKS),
         (MixinKind::AvatarCombat, combat::HOOKS),
         (MixinKind::AvatarSteerByCamera, steer::HOOKS),
+        (
+            MixinKind::ChangePhlogiston,
+            invoke_only(phlogiston::change_phlogiston),
+        ),
         (MixinKind::ChangeSnezhnayaFrigidVar, frigid::CHANGE),
         (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
         (MixinKind::Debug, debug::HOOKS),
