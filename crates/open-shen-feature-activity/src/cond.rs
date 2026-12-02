@@ -28,6 +28,7 @@ use crate::record::{Activities, ActivityRecord, CondActive, CondState};
 use crate::region_search;
 use crate::sale;
 use crate::send_to;
+use crate::transfer_point;
 
 const DAY: Duration = Duration::from_secs(86_400);
 
@@ -260,13 +261,6 @@ fn apply_changes(
     for &(cond, state) in changes {
         record.conds.insert(cond, state);
     }
-    let mut notify_proto = ActivityCondStateChangeNotify {
-        activity_id: activity.0,
-        schedule_id: record.schedule_id.0,
-        meet_cond_list: record.conds_in(CondState::Met),
-        expire_cond_list: record.conds_in(CondState::Expired),
-        ..ActivityCondStateChangeNotify::default()
-    };
     for &(cond_id, state) in changes {
         let changed = ActivityCondChanged {
             uid,
@@ -278,14 +272,37 @@ fn apply_changes(
     }
     cond_exec::run_changed(world, player, activity, changes);
     if notify == Notify::Send {
-        // Official lists the sales after the execs, so the meet that activated one carries it.
-        notify_proto.activated_sale_id_list = sale::activated_in(world, player, &[activity])
-            .into_iter()
-            .collect();
-        send_to(world, player, notify_proto);
+        send_cond_lists(world, player, activity);
     }
 
     true
+}
+
+/// Official `notifyCondIdLists`, read after the execs, which can move conds and sales.
+fn send_cond_lists(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return;
+    };
+    let notify = ActivityCondStateChangeNotify {
+        activity_id: activity.0,
+        schedule_id: record.schedule_id.0,
+        meet_cond_list: record.conds_in(CondState::Met),
+        expire_cond_list: record.conds_in(CondState::Expired),
+        activated_sale_id_list: sale::activated_in(world, player, &[activity])
+            .into_iter()
+            .collect(),
+        disable_transfer_point_interaction_list: transfer_point::disabled_in(
+            world,
+            player,
+            &[activity],
+        ),
+        ..ActivityCondStateChangeNotify::default()
+    };
+
+    send_to(world, player, notify);
 }
 
 /// `Finished` is official `checkCondVecIsMeet` on a finished activity: no cond holds.

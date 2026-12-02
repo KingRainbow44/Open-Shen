@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::UnixMillis;
+use open_shen_types::{PointId, SceneId, UnixMillis};
 use tracing::warn;
 
 use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
@@ -46,7 +46,7 @@ pub struct ActivityRecord {
     pub selected_avatar_reward: Option<u32>,
     /// The kind's own bytes; the base never reads them.
     pub detail: Vec<u8>,
-    /// Official `cond_state_map_`, set by quest execs.
+    /// Official `cond_state_map_`, set by quest execs and `MODIFY_ACTIVITY_COND_DEFAULT`.
     pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
     /// Recorded push tips ids; all `START`, as 7.2 has no request that reads one.
     pub push_tips: BTreeSet<u32>,
@@ -58,6 +58,8 @@ pub struct ActivityRecord {
     pub notify_mail_sent: bool,
     /// Official `is_common_content_closed_`, set by the `COMMON_CLOSE_CONTENT` exec.
     pub content_closed: bool,
+    /// Official `disable_transfer_point_interaction_set_`: scene and point.
+    pub disabled_transfer_points: BTreeSet<(SceneId, PointId)>,
 }
 
 impl ActivityRecord {
@@ -84,6 +86,7 @@ impl ActivityRecord {
             activated_sales: BTreeSet::new(),
             notify_mail_sent: false,
             content_closed: false,
+            disabled_transfer_points: BTreeSet::new(),
         }
     }
 
@@ -161,7 +164,7 @@ pub enum BannerState {
     Cleared,
 }
 
-/// Quest execs `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE`.
+/// Quest execs `ACTIVE_`/`INACTIVE_ACTIVITY_COND_STATE` and `MODIFY_ACTIVITY_COND_DEFAULT`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CondActive {
     Active,

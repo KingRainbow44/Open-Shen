@@ -448,12 +448,10 @@ one, on each `processIsOngoingActivity`. Here the login does it for each opening
 refresh, and the first calendar for the records it did not just open; the quest accepts and every
 other type stay done.
 
-Not run, logged and left to their plans: `MODIFY_ACTIVITY_COND_DEFAULT` (its second param is a
-Chinese enum name, `否` in every 7.2 row, whose mapping official reads through `enumStrToVal`),
-`HIDE_`/`SHOW_SCENE_POINT`, `UNREGISTER_`/`UNLOAD_`/`UNREGISTER_ALL_GROUP_BUNDLE`, the game time
-and business-info group types, the transfer point interaction pair,
-`ACTIVITY_BANNER_NOTIFY` and every kind's own `OPEN_*`/`CLOSE_*` type (each kind stands in for its
-own, see the kinds above).
+Not run, logged and left to their plans: the game time and business-info group types and every
+kind's own `OPEN_*`/`CLOSE_*` type that no kind wires (each kind stands in for its own, see the
+kinds above). `MODIFY_ACTIVITY_COND_DEFAULT`, the scene point, world scene, bundle unregister,
+giving, scene tag list, banner and transfer point types run since "More base execs" below.
 
 `OPEN_REGION_SEARCH` and `CLOSE_REGION_SEARCH` (the play id at 0) run on every activity, as
 official `BaseActivity::execAction`: `region_search.rs` asks `OpenRegionSearch { uid, play_id,
@@ -537,6 +535,196 @@ the leftover divided by it, and an upgrade under a registered `WeaponSaleRatio` 
 at the same Mora. Resources: the sale rows, an unreadable weapon upgrade param refused at load, and
 the real pack's sale 8 (weapon 13419, 1.5). Types: `wall_clock_text` on a zone. In-game: FEA-349's
 sale and mail checks.
+
+#### More base execs (`cond_exec.rs`, agent, FEA-391 and FEA-392, build-first sprint)
+
+Read against official 3.4 `BaseActivity::execAction`, `setCondDefaultState`,
+`execOperateSceneTagVec`, `tryNotifyBanner` and `onGetActivityInfoReq`. Every one runs on any
+activity, as official's base switch.
+
+```rust
+pub(crate) enum CondAction {
+    // ... the types above, and:
+    // NEW_ACTIVIYT_ACTION_REFRESH_GROUP_SUITE
+    RefreshSuite { scene: SceneId, group: GroupId, suite: u32 },
+    // HIDE_/SHOW_SCENE_POINT
+    PointsHidden { scene: SceneId, points: Vec<PointId>, visibility: PointVisibility },
+    WorldScene { scene: SceneId, lock: PointLock }, // LOCK_/UNLOCK_PLAYER_WORLD_SCENE
+    // UNREGISTER_ (WhenOutOfRange) and UNLOAD_GROUP_BUNDLE (Now)
+    UnregisterBundles(Vec<u32>, GroupUnload),
+    UnregisterActivityBundles(GroupUnload),        // UNREGISTER_ALL_GROUP_BUNDLE
+    ActivateGivings(Vec<u32>),                     // ACTIVE_ITEM_GIVING
+    DeactivateGivings(Vec<u32>),                   // DEACTIVE_ITEM_GIVING
+    // MODIFY_ACTIVITY_COND_DEFAULT
+    CondDefault { cond: ActivityCondId, state: CondActive },
+    SceneTags(Vec<(Option<TagOp>, u32)>),          // OPERATE_SCENE_TAG_VEC
+    NotifyBanner,                                  // ACTIVITY_BANNER_NOTIFY
+    // DISABLE_/ENABLE_TRANSFER_POINT_INTERACTION
+    TransferPoint { scene: SceneId, point: PointId, interaction: Interaction },
+}
+
+/// Per scene ascending, its adds then its deletes; `None` when a tag has no `SceneTagConfig` row.
+pub(crate) fn scene_tag_changes(ops: &[(Option<TagOp>, u32)],
+    scene_of: impl Fn(u32) -> Option<SceneId>) -> Option<Vec<(SceneId, u32, TagOp)>>;
+```
+
+- `REFRESH_GROUP_SUITE` (official's misspelt `NEW_ACTIVIYT_` name, which 017 reads as is):
+  `[group, suite]` on the main world scene, or `[group, suite, scene]`; fewer than two params or
+  one that does not read refuses it. The scene must be a world or room scene (official
+  `isPlayerScene`), else it is refused here, since the shared quest seam would also take a dungeon
+  the player stands in. Then it asks player-quest's `RefreshGroupSuite` intent, which the game
+  seam runs as the quest exec's: the player's own world or room, the group loaded when missing
+  (official `Scene::findGroup`).
+- `HIDE_SCENE_POINT` and `SHOW_SCENE_POINT`: `[scene, point, ...]`, every param a number and at
+  least one point, else refused. They run player-core's `set_points_hidden` (official `hidePoint`
+  and `unhidePoint` with the notify), one `ScenePointUnlockNotify` per list.
+- `LOCK_PLAYER_WORLD_SCENE` and `UNLOCK_PLAYER_WORLD_SCENE`: `[scene]`, player-core's
+  `lock_scene` and `unlock_scene` (official `lockPlayerWorldScene` and `unlockPlayerWorldScene`);
+  a refused one is logged.
+- `UNREGISTER_GROUP_BUNDLE` and `UNLOAD_GROUP_BUNDLE`: a non-empty id list; each bundle 069
+  holds (official `isGroupBundleRegistered`) goes through `UnregisterGroupBundle`, `force` false
+  for the first and true for the second. `UNREGISTER_ALL_GROUP_BUNDLE`: `[force]`, non-zero
+  forcing; `UnregisterActivityBundles { uid, activity_id, schedule_id, force }`, which the game
+  seam runs as 069's `unregister_by_activity`, every bundle registered under the record's activity
+  and schedule (official `unregisterGroupBundleByActivity`).
+- `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING`: a non-empty list of `GivingExcelConfigData` ids,
+  each through player-quest's `giving::activate` (a refusal logged) or `giving::deactivate`
+  (official `activeItemGiving` and `deactiveItemGiving`).
+- `MODIFY_ACTIVITY_COND_DEFAULT`: `[cond, state]`, the state one of the two names official's
+  `enumStrToVal` takes for `NewActivityCondDefaultStateType` (`是` true, `否` false; any other
+  refuses). `set_cond_default`: a cond the activity does not list, or a record that is missing,
+  changes nothing; a state equal to the current one (the override, else the row's default)
+  changes nothing; otherwise the record's `cond_overrides` takes it and the record's conds are
+  re-read at once without a notify (official `updateCond`), so the edited cond meets or expires
+  inside the exec list that changed it. The pass running the exec reads its cond lists after
+  every exec ran and sends the one notify (official `internalUpdateAllConds` diffing after its
+  loop). Known deviation: official updates conds one by one, each running its execs before the
+  next is read, while here a pass reads every change first and then runs them. A cond whose
+  default an earlier cond of the same pass turns off still runs its stale meet execs after the
+  nested expire. No 7.2 row hits it: every one targets a lower cond id, read earlier in the pass.
+  The override is saved with the record (field 15) and gone
+  with the next schedule's fresh record, as official's `cond_state_map_`.
+- `OPERATE_SCENE_TAG_VEC`: each param `op:tag[:tag...]`, op 1 adding and 2 deleting; another
+  op's tags (`None`) are only looked up, as official files them under their op and its
+  `processSceneTag` reads only those two; a param with no tag or a part that does not read refuses
+  the list. At run time each tag's `SceneTagConfig` row names its scene;
+  one tag without a row refuses the whole list before any change, as official fills its map
+  first. Then per scene ascending, its adds and then its deletes, each a `SetSceneTag` intent.
+- `ACTIVITY_BANNER_NOTIFY`: official `tryNotifyBanner`, `ActivityBannerNotify { activity_id,
+  schedule_id }` unless the record's banner is cleared. Not built: official
+  `checkAndTryNotifyBanner` at login (the banner again when a cond carrying this exec is met, or
+  expired for an expire list).
+- Transfer point interaction (FEA-392): `DISABLE_` and `ENABLE_TRANSFER_POINT_INTERACTION`,
+  `[point]` on the main world scene or `[point, scene]`. `ActivityRecord::disabled_transfer_points:
+  BTreeSet<(SceneId, PointId)>` (official `disable_transfer_point_interaction_set_`), saved as
+  `ActivityRecordBin` field 23 (`repeated ScenePointBin`, ascending), empty on each fresh
+  record. Disable inserts the pair, enable removes it, each then sending
+  `ActivityDisableTransferPointInteractionNotify { scene_point_pair: { key: scene, value: point },
+  is_disable }` whether or not the set changed. `ActivityCondStateChangeNotify` lists the
+  record's pairs after the change's execs ran, and `GetActivityInfoRsp` the union over the
+  requested opening records, both as `disable_transfer_point_interaction_list`, as official
+  `notifyCondIdLists` and `onGetActivityInfoReq` do for the sales.
+- Not built, logged as unsupported: `LOAD_` and `UNLOAD_SPECIFY_BUSINESSINFO_DYNAMIC_GROUP`
+  (official `findDynamicGroupMapByDetailType` keys the block scripts' groups by `business.type`
+  and a sub type the Lua loader does not read; 7.2 rows only on Echo shell 5084, a one-off),
+  `OPEN_` and `CLOSE_CUSTOM_DUNGEON`, `OPEN_UGC`, `UNLOCK_OFFICIAL_CUSTOM_DUNGEON`, `OPEN_` and
+  `CLOSE_MUSIC_GAME_UGC` (the UGC crate keeps no per-player custom dungeon or UGC state to switch;
+  UGC 5065 and music game 5072), and `OPEN_MECHANICUS`, `CLOSE_MECHANICUS` and
+  `OPEN_MECHANICUS_SEQUENCE` (Lantern Rite 2002, a one-off that never reruns).
+- Tests (`cond_exec.rs`): the new rows of `each_run_exec_reads_its_params` and
+  `an_exec_the_base_cannot_run_or_read_is_refused`;
+  `a_suite_exec_asks_the_seam_to_refresh_the_group`,
+  `a_suite_exec_refuses_a_scene_that_is_no_player_scene`,
+  `the_bundle_execs_drop_only_held_bundles_and_unload_forces`,
+  `the_unregister_all_exec_asks_for_the_records_schedule`,
+  `a_cond_default_exec_switches_its_cond_off_and_expires_it`,
+  `a_cond_default_exec_in_a_pass_leaves_one_notify_with_the_final_lists`,
+  `a_cond_default_exec_on_a_cond_of_another_activity_changes_nothing`,
+  `scene_tag_ops_go_per_scene_adds_first_and_a_rowless_tag_stops_them_all`,
+  `the_banner_exec_sends_the_banner_until_it_is_cleared`; transfer points
+  `a_disabled_transfer_point_is_notified_kept_and_listed_until_enabled`,
+  `activity_info_lists_the_disabled_transfer_points_of_the_opening_records_asked_for`, and the
+  save round trip; exploration `unregister_by_activity_drops_only_that_schedules_bundles`;
+  resources' name test. In-game: FEA-391's and FEA-392's checks.
+
+#### Kind execs from the 7.2 cond rows (agent, b140 triage, build-first sprint)
+
+The 7.2 pack's `NewActivityCondExcelConfigData` meet and expire lists and `NewActivityExec` day
+rows name 87 exec types that no arm here read before this change. Seventeen are the base types
+above. The rest, by activity, with what happens to each:
+
+| Exec types | Activity (kind) | State |
+|---|---|---|
+| `OPEN_MIST_TRIAL_DUNGEON_CHALLENGE` | Mist trial 5022, 5054, 5114 (reruns) | built, "Mist trial level execs" below |
+| `OPEN_`/`CLOSE_HIDE_AND_SEEK`, `UNLOCK_HIDE_AND_SEEK_MAP` | Hide and seek 5023, 5111 (reruns) | not wired: its kind keeps no open or map state to switch |
+| `OPEN_`/`CLOSE_CHANNELLER_SLAB_STAGE`, `OPEN_`/`CLOSE_CHANNELLER_SLAB_LOOP_DUNGEON_STAGE`, `OPEN_CHANNELLER_SLAB_LOOP_DUNGEON` | Channeller slab 2004, 5053 (reruns) | not wired: open days stand in ("Slab detail") |
+| `CLOSE_EXPEDITION_CONTENT` | Expedition 5017, 5044 (reruns) | not wired: the client's close time stands in |
+| `OPEN_BOUNCE_CONJURING_STAGE`, `CLOSE_BOUNCE_CONJURING_CONTENT` | Bounce conjuring 5032 | not wired: open days stand in |
+| `OPEN_CHAR_AMUSEMENT_STAGE` | Char amusement 5099 | not wired: open days stand in |
+| `OPEN_EFFIGY_CHALLENGE_V2_STAGE` | Effigy challenge V2 5107 (post-3.4 name) | not wired: open days stand in |
+| `OPEN_FUNGUS_FIGHTER_FUNGUS_CAMP`, `_PLOT`, `_TRAINING` | Fungus fighter 2017 | not wired: unlock days stand in |
+| `OPEN_IRODORI_FLOWER_STAGE`, `OPEN_IRODORI_POETRY_STAGE` | Irodori 2012 | not wired: open days stand in |
+| `OPEN_TREASURE_SEELIE_REGION` | Treasure seelie 5091 | not wired: open days stand in |
+| `OPEN_VINTAGE_CAMP_STAGE`, `OPEN_VINTAGE_PRESENT_STAGE` | Vintage 2016 | not wired: open days stand in |
+| `OPEN_SUMMER_TIME_STAGE`, `CLOSE_SUMMER_TIME_CONTENT`, `CLOSE_SEA_MIST` | Summer time 2005 | not wired |
+| `LANV2_OPEN_SALVAGE_STAGE`, `LANV2_OPEN_FIREWORKS_STAGE`, `LANV2_OPEN_PROJECTION_STAGE`, `LANV2_CLOSE_PROJECTION_CONTENT`, `OPEN_MINI_ELDRITCH` | Lantern Rite 2010 (post-3.4 names but `OPEN_MINI_ELDRITCH`) | not wired: open days stand in |
+| `ACTIVATE_BLESSING`, `CLOSE_BLESSING_CONTENT` | Blessing 5016 | not wired: no kind |
+| `OPEN_SUMO_STAGE` | Sumo 5040, 5076, 5094 (reruns) | not built: no kind |
+| `OPEN_PHOTO_POS_ID`, `CLOSE_PHOTO_POS_ID` | Photo 5068, 5108 (reruns) | not built: no kind |
+| `UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY` | Music game 5050, 5072 (reruns) | not built: no kind |
+| `OPEN_DRAGON_SPINE_PHASE`, `CLOSE_DRAGON_SPINE_CONTENT` | Dragonspine 3001 | one-off, never reruns: skipped |
+| `OPEN_BLITZ_RUSH_STAGE`, `OPEN_BLITZ_RUSH_DUNGEON`, `CLOSE_BLITZ_RUSH_CONTENT` | Blitz rush 2006 | one-off: skipped |
+| `BRICK_OPEN_STAGE`, `_DUNGEON`, `_WORLD` | Brick breaker 2018 | one-off: skipped |
+| `SEA_LAMP_OPEN_PHASE`, `SEA_LAMP_CLOSE` | Lantern Rite 2002 | one-off: skipped |
+| `OPEN_SEA_LAMP_V3_RACE_LEVEL` | Lantern Rite 2019 | one-off: skipped |
+| `OPEN_MICHIAE_STAGE` | Michiae matsuri 2011 | one-off: skipped |
+| `OPEN_SUMMER_V2_BOAT_STAGE`, `OPEN_SUMMER_V2_DUNGEON_STAGE` | Summer time 2014 | one-off: skipped |
+| `OPEN_HACHI_STAGE` | Hachi 5051 | one-off: skipped |
+| `OPEN_INSTABLE_SPRAY_STAGE` | Instable spray 5087 | one-off: skipped |
+| `OPEN_ISLAND_PARTY_STAGE` | Island party 5083 | one-off: skipped |
+| `OPEN_MUQADAS_POTION_LEVEL` | Muqadas potion 5090 | one-off: skipped |
+| `OPEN_POTION_STAGE` | Potion 5058 | one-off: skipped |
+| `OPEN_ROCK_BOARD_EXPLORE_STAGE` | Rock board explore 5096 | one-off: skipped |
+| `TEAM_CHAIN_OPEN_STAGE` | Team chain 5116 | one-off: skipped |
+| `OPEN_WIND_FIELD_STAGE` | Wind field 5095 | one-off: skipped |
+| `DUEL_HEART_OPEN_LEVEL` | Duel heart 5117 | one-off: skipped |
+| `CLOSE_PLANT_FLOWER_CONTENT` | Plant flower 5047 | one-off: skipped |
+| `CLOSE_TANUKI_TRAVEL` | Tanuki travel 5055 | one-off: skipped |
+
+Every other type here stays an unsupported exec (one `debug!` per type) until its kind reads it.
+
+#### Mist trial level execs (`mist_trial.rs`, agent, FEA-250, build-first sprint)
+
+Read against official 3.4 `MistTrialActivity::execAction`, `openLevel` and `isTrialLevelOpen`.
+
+```rust
+// cond_exec.rs
+CondAction::OpenMistTrialLevels(Vec<u32>), // ActivityMistTrialLevelDataExcelConfigData ids
+// mist_trial.rs
+/// Each `openLevel`, then the info; a level not of the schedule stops the list there, unsent.
+pub(crate) fn open_levels(world: &mut World, player: Entity, activity: ActivityId, levels: &[u32]);
+message MistTrialDetailBin { ..; repeated uint32 opened_levels = 2; } // ascending
+```
+
+- Parse: the params as official's `strToNum` loop reads them, one that does not read skipped, none
+  at all refused (`readable`).
+- `open_levels`: each level row must be of the record's schedule (official's `level_data_map_`),
+  else a `warn!` and the list stops there with no info, keeping the levels opened before it, as
+  official returns -1 mid-loop. An open level stays open; the rest join `opened_levels`. Then the
+  info goes out (official `notifyClientData`). The level watchers official adds at `openLevel`
+  are the activity's own list in 7.2, which the base registers already.
+- Openness (`is_open`): when a cond of the activity carries the exec in its meet or expire list,
+  a level is open only once its exec ran (`opened_levels`); otherwise the row's `openDay` stands
+  in as before. The 7.2 pack's rows carry the exec for 5022, 5054 and 5114; 5167 has none.
+  Start, settle and detail all read it.
+- Login catch-up (`on_login`): a record whose level conds were met before the exec ran (a save
+  from before it was built) opens the levels of its met conds' execs through `met_actions`, as
+  coin collect and aster do, with the same stop at a foreign level, and no info of its own.
+- Tests: `a_level_opens_by_its_exec_where_the_activity_has_one_else_from_its_day`,
+  `only_a_cond_carrying_the_level_exec_makes_the_levels_wait_for_it`,
+  `the_level_exec_opens_the_schedules_levels_and_stops_at_a_foreign_one`,
+  `a_record_whose_level_conds_met_before_their_exec_ran_opens_them_on_login`, and the parse rows.
+  In-game: FEA-250's.
 
 ### Watchers
 
@@ -2803,7 +2991,8 @@ pub enum MistTrialLend { Trial(TrialId), Formal(Guid) }
   of the level stands for `FAIL`. A second pick of an avatar id is `FAIL`. The start is the
   level's dungeon with the context, no revise level.
 - A level is open from its row's `openDay` of the schedule, standing in for official's
-  `NEW_ACTIVITY_ACTION_OPEN_MIST_TRIAL_DUNGEON_CHALLENGE` execs (`079#mist-trial-level-execs`).
+  `NEW_ACTIVITY_ACTION_OPEN_MIST_TRIAL_DUNGEON_CHALLENGE` execs (`079#mist-trial-level-execs`),
+  unless the activity's conds carry that exec ("Mist trial level execs" under "Cond execs").
 - The detail (official `toClient`): every level row of the record's schedule by id, with
   `level_id` the row id, `is_open`, `open_time` (the begin of its `openDay`), `first_pass_time`,
   `best_avatar_list` and an empty `best_hit_avatar`; resent at the daily refresh.

@@ -81,6 +81,7 @@ mod stubs;
 pub mod summer_time;
 #[cfg(test)]
 mod testing;
+mod transfer_point;
 pub mod treasure_map;
 pub mod treasure_seelie;
 pub mod trial_avatar;

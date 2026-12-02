@@ -24,6 +24,7 @@ message ActivityRecordBin
   field 20 score_limit uint32 implicit
   field 21 finished_watchers uint32 repeated
   field 22 content_closed bool implicit
+  field 23 disabled_transfer_points ScenePointBin repeated
 message AsterDetailBin
   field 1 is_little_open bool implicit
   field 2 is_mid_open bool implicit
@@ -321,6 +322,7 @@ message MistTrialBestAvatarBin
   field 3 costume_id uint32 implicit
 message MistTrialDetailBin
   field 1 levels map<uint32,MistTrialLevelBin> repeated
+  field 2 opened_levels uint32 repeated
 message MistTrialLevelBin
   field 1 first_pass_time uint32 implicit
   field 2 shortest_success_s uint32 implicit
@@ -452,6 +454,9 @@ message SalesmanMpDetailBin
   field 9 obtained_special_drops uint32 repeated
   field 10 finished_talks uint32 repeated
   field 11 deliver_day_indexes uint32 repeated
+message ScenePointBin
+  field 1 scene_id uint32 implicit
+  field 2 point_id uint32 implicit
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

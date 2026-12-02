@@ -11,7 +11,9 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::intent::SendMail;
 use open_shen_player_core::item;
-use open_shen_player_quest::intent::{RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup};
+use open_shen_player_quest::intent::{
+    RefreshGroupSuite, RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup,
+};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
@@ -83,7 +85,7 @@ use crate::expedition_path::SendExpeditionAssist;
 use crate::graven_innocence::RefreshPhotoGroups;
 use crate::group_bundle::{
     ActivateGroupBundle, GroupBundleReads, RegisterGroupBundle, ShowGroupBundleMark,
-    UnregisterGroupBundle,
+    UnregisterActivityBundles, UnregisterGroupBundle,
 };
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
@@ -810,7 +812,7 @@ pub(crate) const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
 const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
 
-fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
+pub(crate) fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
     ActivityCondItem {
         cond_type: TypeName::Known(cond_type),
         params: params.iter().map(|param| (*param).into()).collect(),
@@ -843,22 +845,29 @@ pub(crate) fn add_day_one_cond(
     cond_id: u32,
     execs: Vec<ActivityCondExec>,
 ) {
-    let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
-    let row = activities
-        .iter_mut()
-        .find(|row| row.activity_id == activity);
-    row.expect("the activity has a row")
-        .cond_group
-        .push(cond_id);
-    tables.activities = Table::from_rows("activities", activities).unwrap();
-
-    let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
-    conds.push(ActivityCondRow {
+    let row = ActivityCondRow {
         cond_id,
         items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         meet_exec: execs,
         ..ActivityCondRow::default()
-    });
+    };
+    add_cond(tables, activity, row);
+}
+
+/// Appends `row` to the conds and its id to `activity`'s cond group.
+pub(crate) fn add_cond(tables: &mut ActivityTables, activity: u32, row: ActivityCondRow) {
+    let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
+    let listed = activities
+        .iter_mut()
+        .find(|listed| listed.activity_id == activity);
+    listed
+        .expect("the activity has a row")
+        .cond_group
+        .push(row.cond_id);
+    tables.activities = Table::from_rows("activities", activities).unwrap();
+
+    let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
+    conds.push(row);
     tables.conds = Table::from_rows("conds", conds).unwrap();
 }
 
@@ -3859,6 +3868,8 @@ pub(crate) struct Caught {
     pub scene_tags: Vec<SetSceneTag>,
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
+    pub suite_refreshes: Vec<RefreshGroupSuite>,
+    pub activity_bundle_drops: Vec<UnregisterActivityBundles>,
     pub bundle_marks: Vec<ShowGroupBundleMark>,
     pub bundle_activations: Vec<ActivateGroupBundle>,
     pub photo_refreshes: Vec<RefreshPhotoGroups>,
@@ -4035,6 +4046,15 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: LockRoomScene| {
             world.resource_mut::<Caught>().room_locks.push(intent)
+        });
+        r.on_intent(|world, intent: RefreshGroupSuite| {
+            world.resource_mut::<Caught>().suite_refreshes.push(intent)
+        });
+        r.on_intent(|world, intent: UnregisterActivityBundles| {
+            world
+                .resource_mut::<Caught>()
+                .activity_bundle_drops
+                .push(intent)
         });
     },
 };

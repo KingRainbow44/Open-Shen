@@ -1,16 +1,23 @@
 //! Cond meet and expire execs: official `BaseActivity::execAction` and `refreshAction`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::intent::{MailContent, MailImportance, OutgoingMail, SendMail};
-use open_shen_player_core::scene_progress::{lock_point, unlock_point};
-use open_shen_player_quest::intent::{AreaState, GroupUnload, SetSceneTag, SetWeatherArea, TagOp};
-use open_shen_player_quest::{AcceptSource, api};
-use open_shen_proto::game::ActionReasonType;
-use open_shen_resources::{ActivityCondExec, ActivityCondRow, NewActivityActionType, TypeName};
+use open_shen_player_core::scene_progress::{
+    PointVisibility, lock_point, lock_scene, set_points_hidden, unlock_point, unlock_scene,
+};
+use open_shen_player_quest::intent::{
+    AreaState, GroupUnload, RefreshGroupSuite, SetSceneTag, SetWeatherArea, TagOp,
+};
+use open_shen_player_quest::{AcceptSource, api, giving};
+use open_shen_proto::game::{ActionReasonType, ActivityBannerNotify};
+use open_shen_resources::{
+    ActivityCondDefaultState, ActivityCondExec, ActivityCondRow, LogicType, NewActivityActionType,
+    TypeName,
+};
 use open_shen_types::{GroupId, ItemLimitType, MainQuestId, PointId, QuestId, SceneId, Uid};
 use tracing::{debug, warn};
 
@@ -18,25 +25,30 @@ use crate::MAIN_WORLD_SCENE;
 use crate::aster::{self, AsterExec};
 use crate::bartender::{self, BartenderExec};
 use crate::coin_collect;
+use crate::cond::{Notify, update_record_conds};
 use crate::electrohercules;
 use crate::fleur_fair::{self, FleurFairExec};
 use crate::fungus_fighter;
 use crate::gacha_activity;
 use crate::gear;
 use crate::graven_innocence::{self, GravenExec};
-use crate::group_bundle;
+use crate::group_bundle::{self, UnregisterActivityBundles, UnregisterGroupBundle};
 use crate::ids::{ActivityCondId, ActivityId};
+use crate::index::ActivityIndex;
 use crate::info::send_info;
 use crate::irodori;
 use crate::kind::kind_of;
+use crate::mist_trial;
 use crate::mp_play::{self, MpPlayChange, ScenePlayChange, ToggleMpPlay};
-use crate::record::{Activities, CondState};
+use crate::record::{Activities, BannerState, CondActive, CondState};
 use crate::region_search;
 use crate::rogue_diary;
 use crate::roguelike;
 use crate::sale::{self, SaleChange};
 use crate::score;
+use crate::send_to;
 use crate::spice;
+use crate::transfer_point::{self, Interaction};
 use crate::vintage;
 use crate::vintage_booth;
 use crate::vintage_hunting;
@@ -92,6 +104,8 @@ pub(crate) enum CondAction {
     OpenRoguelikeStage(u32),
     /// A `RogueDiaryStageExcelConfigData` id.
     OpenRogueDiaryStage(u32),
+    /// `ActivityMistTrialLevelDataExcelConfigData` ids.
+    OpenMistTrialLevels(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     Aster(AsterExec),
@@ -106,6 +120,42 @@ pub(crate) enum CondAction {
     MpPlay(u32, MpPlayChange),
     /// A scene play id, an `MpPlayMatchExcelConfigData` id as well.
     ScenePlay(u32, ScenePlayChange),
+    /// The main world without a scene param.
+    RefreshSuite {
+        scene: SceneId,
+        group: GroupId,
+        suite: u32,
+    },
+    PointsHidden {
+        scene: SceneId,
+        points: Vec<PointId>,
+        visibility: PointVisibility,
+    },
+    WorldScene {
+        scene: SceneId,
+        lock: PointLock,
+    },
+    /// `WhenOutOfRange` is `UNREGISTER_GROUP_BUNDLE`, `Now` is `UNLOAD_GROUP_BUNDLE`.
+    UnregisterBundles(Vec<u32>, GroupUnload),
+    /// The record's activity and schedule; `Now` for a non-zero param.
+    UnregisterActivityBundles(GroupUnload),
+    /// `GivingExcelConfigData` ids.
+    ActivateGivings(Vec<u32>),
+    DeactivateGivings(Vec<u32>),
+    /// Official `setCondDefaultState` on a cond of this activity.
+    CondDefault {
+        cond: ActivityCondId,
+        state: CondActive,
+    },
+    /// `OPERATE_SCENE_TAG_VEC`'s tags in param order; each tag's row names its scene.
+    SceneTags(Vec<(TagOp, u32)>),
+    NotifyBanner,
+    /// The main world without a scene param.
+    TransferPoint {
+        scene: SceneId,
+        point: PointId,
+        interaction: Interaction,
+    },
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -227,6 +277,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
+        Action::OpenMistTrialDungeonChallenge => CondAction::OpenMistTrialLevels(readable(params)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -251,6 +302,31 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenSceneMpPlay => CondAction::ScenePlay(nth(params, 0)?, ScenePlayChange::Open),
         Action::CloseSceneMpPlay => CondAction::ScenePlay(nth(params, 0)?, ScenePlayChange::Close),
+        Action::RefreshGroupSuite => refresh_suite(params)?,
+        Action::HideScenePoint => points_hidden(params, PointVisibility::Hidden)?,
+        Action::ShowScenePoint => points_hidden(params, PointVisibility::Shown)?,
+        Action::LockPlayerWorldScene => world_scene(params, PointLock::Lock)?,
+        Action::UnlockPlayerWorldScene => world_scene(params, PointLock::Unlock)?,
+        Action::UnregisterGroupBundle => {
+            CondAction::UnregisterBundles(listed(params)?, GroupUnload::WhenOutOfRange)
+        }
+        Action::UnloadGroupBundle => {
+            CondAction::UnregisterBundles(listed(params)?, GroupUnload::Now)
+        }
+        Action::ActiveItemGiving => CondAction::ActivateGivings(listed(params)?),
+        Action::DeactiveItemGiving => CondAction::DeactivateGivings(listed(params)?),
+        Action::ModifyActivityCondDefault => cond_default(params)?,
+        Action::OperateSceneTagVec => CondAction::SceneTags(tag_ops(params)?),
+        Action::ActivityBannerNotify => CondAction::NotifyBanner,
+        Action::DisableTransferPointInteraction => transfer_point(params, Interaction::Disabled)?,
+        Action::EnableTransferPointInteraction => transfer_point(params, Interaction::Enabled)?,
+        Action::UnregisterAllGroupBundle => {
+            let unload = match nth(params, 0)? {
+                0 => GroupUnload::WhenOutOfRange,
+                _ => GroupUnload::Now,
+            };
+            CondAction::UnregisterActivityBundles(unload)
+        }
     };
 
     Ok(parsed)
@@ -335,6 +411,120 @@ fn scene_tag(params: &[String], op: TagOp) -> Result<CondAction, ExecError> {
 fn weather_area(params: &[String], state: AreaState) -> Result<CondAction, ExecError> {
     let area = nth(params, 0)?;
     Ok(CondAction::WeatherArea { area, state })
+}
+
+/// `[group, suite]` or `[group, suite, scene]`; official refuses fewer than two.
+fn refresh_suite(params: &[String]) -> Result<CondAction, ExecError> {
+    let group = GroupId(nth(params, 0)?);
+    let suite = nth(params, 1)?;
+    let scene = match params.len() {
+        2 => MAIN_WORLD_SCENE,
+        _ => SceneId(nth(params, 2)?),
+    };
+
+    Ok(CondAction::RefreshSuite {
+        scene,
+        group,
+        suite,
+    })
+}
+
+/// `[scene, point, ...]`, at least one point.
+fn points_hidden(params: &[String], visibility: PointVisibility) -> Result<CondAction, ExecError> {
+    let ids = ids(params)?;
+    let [scene, points @ ..] = ids.as_slice() else {
+        return Err(ExecError::BadParams);
+    };
+    if points.is_empty() {
+        return Err(ExecError::BadParams);
+    }
+
+    Ok(CondAction::PointsHidden {
+        scene: SceneId(*scene),
+        points: points.iter().copied().map(PointId).collect(),
+        visibility,
+    })
+}
+
+/// `[point]` or `[point, scene]`.
+fn transfer_point(params: &[String], interaction: Interaction) -> Result<CondAction, ExecError> {
+    let point = PointId(nth(params, 0)?);
+    let scene = match params.len() {
+        0 | 1 => MAIN_WORLD_SCENE,
+        _ => SceneId(nth(params, 1)?),
+    };
+
+    Ok(CondAction::TransferPoint {
+        scene,
+        point,
+        interaction,
+    })
+}
+
+fn world_scene(params: &[String], lock: PointLock) -> Result<CondAction, ExecError> {
+    let scene = SceneId(nth(params, 0)?);
+    Ok(CondAction::WorldScene { scene, lock })
+}
+
+/// `[cond, state]`, the state an `enumStrToVal` alias: `是` true, `否` false.
+fn cond_default(params: &[String]) -> Result<CondAction, ExecError> {
+    let cond = ActivityCondId(nth(params, 0)?);
+    let state = match params.get(1).map(|param| param.trim()) {
+        Some("是") => CondActive::Active,
+        Some("否") => CondActive::Inactive,
+        _ => return Err(ExecError::BadParams),
+    };
+
+    Ok(CondAction::CondDefault { cond, state })
+}
+
+/// Each param `op:tag[:tag...]`, op 1 adding and 2 deleting; official skips any other op.
+fn tag_ops(params: &[String]) -> Result<Vec<(TagOp, u32)>, ExecError> {
+    let mut ops = Vec::new();
+    for param in params {
+        let numbers: Vec<u32> = param
+            .split(':')
+            .map(|part| part.trim().parse().map_err(|_| ExecError::BadParams))
+            .collect::<Result<_, _>>()?;
+        let [op, tags @ ..] = numbers.as_slice() else {
+            return Err(ExecError::BadParams);
+        };
+        if tags.is_empty() {
+            return Err(ExecError::BadParams);
+        }
+
+        let op = match op {
+            1 => TagOp::Add,
+            2 => TagOp::Del,
+            _ => continue,
+        };
+        ops.extend(tags.iter().map(|&tag| (op, tag)));
+    }
+
+    Ok(ops)
+}
+
+/// Official `execOperateSceneTagVec`: per scene, adds then deletes; one rowless tag refuses all.
+pub(crate) fn scene_tag_changes(
+    ops: &[(TagOp, u32)],
+    scene_of: impl Fn(u32) -> Option<SceneId>,
+) -> Option<Vec<(SceneId, u32, TagOp)>> {
+    let mut by_scene: BTreeMap<SceneId, (Vec<u32>, Vec<u32>)> = BTreeMap::new();
+    for &(op, tag) in ops {
+        let (adds, dels) = by_scene.entry(scene_of(tag)?).or_default();
+        match op {
+            TagOp::Add => adds.push(tag),
+            TagOp::Del => dels.push(tag),
+        }
+    }
+
+    let mut changes = Vec::new();
+    for (scene, (adds, dels)) in by_scene {
+        changes.extend(adds.into_iter().map(|tag| (scene, tag, TagOp::Add)));
+        changes.extend(dels.into_iter().map(|tag| (scene, tag, TagOp::Del)));
+    }
+
+    Some(changes)
 }
 
 /// The actions a cond now in `state` runs: met its meet list, expired its expire list.
@@ -483,6 +673,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenRogueDiaryStage(stage) => {
             rogue_diary::open_stage(world, player, activity, stage)
         }
+        CondAction::OpenMistTrialLevels(levels) => {
+            mist_trial::open_levels(world, player, activity, &levels)
+        }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::Aster(exec) => aster::run_exec(world, player, activity, exec),
         CondAction::Bartender(exec) => bartender::run_exec(world, player, activity, exec),
@@ -507,8 +700,190 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
+        CondAction::RefreshSuite {
+            scene,
+            group,
+            suite,
+        } => {
+            let refresh = RefreshGroupSuite {
+                uid,
+                scene_id: scene,
+                group_id: group,
+                suite,
+            };
+            request(world, refresh);
+        }
+        CondAction::PointsHidden {
+            scene,
+            points,
+            visibility,
+        } => set_points_hidden(world, player, scene, &points, visibility),
+        CondAction::WorldScene { scene, lock } => set_world_scene(world, player, scene, lock),
+        CondAction::UnregisterBundles(bundles, unload) => {
+            unregister_bundles(world, uid, player, &bundles, unload)
+        }
+        CondAction::UnregisterActivityBundles(unload) => {
+            unregister_activity_bundles(world, uid, player, activity, unload)
+        }
+        CondAction::ActivateGivings(givings) => {
+            for giving_id in givings {
+                if let Err(retcode) = giving::activate(world, player, giving_id) {
+                    debug!("activity {activity:?}: giving {giving_id} refused: {retcode:?}");
+                }
+            }
+        }
+        CondAction::DeactivateGivings(givings) => {
+            for giving_id in givings {
+                giving::deactivate(world, player, giving_id);
+            }
+        }
+        CondAction::CondDefault { cond, state } => {
+            set_cond_default(world, player, activity, cond, state)
+        }
+        CondAction::SceneTags(ops) => set_scene_tags(world, uid, activity, &ops),
+        CondAction::NotifyBanner => notify_banner(world, player, activity),
+        CondAction::TransferPoint {
+            scene,
+            point,
+            interaction,
+        } => transfer_point::change(world, player, activity, (scene, point), interaction),
         CondAction::Nothing => debug!("activity {activity:?}: a group exec official only logs"),
     }
+}
+
+fn set_world_scene(world: &mut World, player: Entity, scene: SceneId, lock: PointLock) {
+    let done = match lock {
+        PointLock::Unlock => unlock_scene(world, player, scene),
+        PointLock::Lock => lock_scene(world, player, scene),
+    };
+    if !done {
+        debug!("world scene {scene}: {lock:?} refused");
+    }
+}
+
+/// Official checks `isGroupBundleRegistered` before each unregister.
+fn unregister_bundles(
+    world: &mut World,
+    uid: Uid,
+    player: Entity,
+    bundles: &[u32],
+    unload: GroupUnload,
+) {
+    let is_registered = group_bundle::reads(world).is_registered;
+    for &bundle_id in bundles {
+        if !is_registered(world, player, bundle_id) {
+            continue;
+        }
+        let unregister = UnregisterGroupBundle {
+            uid,
+            bundle_id,
+            force: unload == GroupUnload::Now,
+        };
+        request(world, unregister);
+    }
+}
+
+fn unregister_activity_bundles(
+    world: &mut World,
+    uid: Uid,
+    player: Entity,
+    activity: ActivityId,
+    unload: GroupUnload,
+) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(activity))
+    else {
+        return;
+    };
+
+    let unregister = UnregisterActivityBundles {
+        uid,
+        activity_id: activity.0,
+        schedule_id: record.schedule_id.0,
+        force: unload == GroupUnload::Now,
+    };
+    request(world, unregister);
+}
+
+/// Official `setCondDefaultState`: a cond of this activity, re-read only when the state changes.
+pub(crate) fn set_cond_default(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    cond: ActivityCondId,
+    state: CondActive,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.activity().conds.get(cond.0) else {
+        return;
+    };
+    let listed = world
+        .resource::<ActivityIndex>()
+        .cond(cond)
+        .contains(&activity);
+    let Some(mut activities) = world.get_mut::<Activities>(player) else {
+        return;
+    };
+    let Some(record) = activities.records.get_mut(&activity).filter(|_| listed) else {
+        debug!("activity {activity:?}: cond {cond:?} is not its own, default not changed");
+        return;
+    };
+
+    let current = record
+        .cond_overrides
+        .get(&cond)
+        .copied()
+        .unwrap_or(match row.default_state {
+            Some(ActivityCondDefaultState::Active) => CondActive::Active,
+            Some(ActivityCondDefaultState::Inactive) => CondActive::Inactive,
+            // As `eval_group` reads a cond without a server row.
+            None if row.cond_comb == LogicType::Or => CondActive::Inactive,
+            None => CondActive::Active,
+        });
+    if current == state {
+        return;
+    }
+    record.cond_overrides.insert(cond, state);
+    // Official `updateCond` sends nothing; the pass running this exec notifies once.
+    update_record_conds(world, player, activity, Notify::Silent);
+}
+
+fn set_scene_tags(world: &mut World, uid: Uid, activity: ActivityId, ops: &[(TagOp, u32)]) {
+    let data = world.resource::<GameData>().0.clone();
+    let scene_tags = &data.scene().scene_tags;
+    let scene_of = |tag: u32| scene_tags.get(tag).map(|row| row.scene_id);
+    let Some(changes) = scene_tag_changes(ops, scene_of) else {
+        warn!("activity {activity:?}: a scene tag of {ops:?} has no row, none changed");
+        return;
+    };
+
+    for (scene_id, tag, op) in changes {
+        let tag = SetSceneTag {
+            uid,
+            scene_id,
+            tag,
+            op,
+        };
+        request(world, tag);
+    }
+}
+
+/// Official `tryNotifyBanner`: nothing once the player cleared the banner.
+fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(activity));
+    let Some(record) = record.filter(|record| record.banner != BannerState::Cleared) else {
+        return;
+    };
+
+    let notify = ActivityBannerNotify {
+        activity_id: activity.0,
+        schedule_id: record.schedule_id.0,
+        ..ActivityBannerNotify::default()
+    };
+    send_to(world, player, notify);
 }
 
 /// Official `commonCloseContent`: once per schedule, the kind's hook, then the info.
@@ -638,10 +1013,8 @@ fn unsupported(exec: &ActivityCondExec) {
 mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
-    use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_resources::{
-        ActivityCondDefaultState, NewActivityActionType as Action, TypeName,
-    };
+    use open_shen_proto::game::{ActivityCondStateChangeNotify, ActivityInfoNotify};
+    use open_shen_resources::{NewActivityActionType as Action, NewActivityCondType, TypeName};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -817,6 +1190,10 @@ mod tests {
                 CondAction::OpenRogueDiaryStage(3),
             ),
             (
+                exec(Action::OpenMistTrialDungeonChallenge, &["1", "x", "2"]),
+                CondAction::OpenMistTrialLevels(vec![1, 2]),
+            ),
+            (
                 exec(Action::CloseRogueDiaryContent, &[]),
                 CondAction::Kind(Action::CloseRogueDiaryContent),
             ),
@@ -929,6 +1306,121 @@ mod tests {
                 exec(Action::CloseWinterCampContent, &[]),
                 CondAction::Kind(Action::CloseWinterCampContent),
             ),
+            (
+                exec(Action::RefreshGroupSuite, &["133209018", "2"]),
+                CondAction::RefreshSuite {
+                    scene: MAIN_WORLD_SCENE,
+                    group: GroupId(133_209_018),
+                    suite: 2,
+                },
+            ),
+            (
+                exec(Action::RefreshGroupSuite, &["133004927", "1", "5"]),
+                CondAction::RefreshSuite {
+                    scene: SceneId(5),
+                    group: GroupId(133_004_927),
+                    suite: 1,
+                },
+            ),
+            (
+                exec(Action::HideScenePoint, &["4", "14", "15"]),
+                CondAction::PointsHidden {
+                    scene: SceneId(4),
+                    points: vec![PointId(14), PointId(15)],
+                    visibility: PointVisibility::Hidden,
+                },
+            ),
+            (
+                exec(Action::ShowScenePoint, &["4", "28"]),
+                CondAction::PointsHidden {
+                    scene: SceneId(4),
+                    points: vec![PointId(28)],
+                    visibility: PointVisibility::Shown,
+                },
+            ),
+            (
+                exec(Action::LockPlayerWorldScene, &["7"]),
+                CondAction::WorldScene {
+                    scene: SceneId(7),
+                    lock: PointLock::Lock,
+                },
+            ),
+            (
+                exec(Action::UnlockPlayerWorldScene, &["9"]),
+                CondAction::WorldScene {
+                    scene: SceneId(9),
+                    lock: PointLock::Unlock,
+                },
+            ),
+            (
+                exec(Action::UnregisterGroupBundle, &["20070101", "20070102"]),
+                CondAction::UnregisterBundles(
+                    vec![20_070_101, 20_070_102],
+                    GroupUnload::WhenOutOfRange,
+                ),
+            ),
+            (
+                exec(Action::UnloadGroupBundle, &["50800101"]),
+                CondAction::UnregisterBundles(vec![50_800_101], GroupUnload::Now),
+            ),
+            (
+                exec(Action::UnregisterAllGroupBundle, &["1"]),
+                CondAction::UnregisterActivityBundles(GroupUnload::Now),
+            ),
+            (
+                exec(Action::UnregisterAllGroupBundle, &["0"]),
+                CondAction::UnregisterActivityBundles(GroupUnload::WhenOutOfRange),
+            ),
+            (
+                exec(Action::ActiveItemGiving, &["6900812", "6900912"]),
+                CondAction::ActivateGivings(vec![6_900_812, 6_900_912]),
+            ),
+            (
+                exec(Action::DeactiveItemGiving, &["6900812"]),
+                CondAction::DeactivateGivings(vec![6_900_812]),
+            ),
+            (
+                exec(Action::ModifyActivityCondDefault, &["2005051", "否"]),
+                CondAction::CondDefault {
+                    cond: ActivityCondId(2_005_051),
+                    state: CondActive::Inactive,
+                },
+            ),
+            (
+                exec(Action::ModifyActivityCondDefault, &["2005051", "是"]),
+                CondAction::CondDefault {
+                    cond: ActivityCondId(2_005_051),
+                    state: CondActive::Active,
+                },
+            ),
+            (
+                exec(Action::OperateSceneTagVec, &["1:156", "2:155"]),
+                CondAction::SceneTags(vec![(TagOp::Add, 156), (TagOp::Del, 155)]),
+            ),
+            (
+                exec(Action::OperateSceneTagVec, &["3:7", "1:3:4"]),
+                CondAction::SceneTags(vec![(TagOp::Add, 3), (TagOp::Add, 4)]),
+            ),
+            (
+                exec(Action::ActivityBannerNotify, &[]),
+                CondAction::NotifyBanner,
+            ),
+            (
+                exec(Action::DisableTransferPointInteraction, &["357"]),
+                CondAction::TransferPoint {
+                    scene: MAIN_WORLD_SCENE,
+                    point: PointId(357),
+                    interaction: Interaction::Disabled,
+                },
+            ),
+            (
+                exec(Action::EnableTransferPointInteraction, &["417", "5"]),
+                CondAction::TransferPoint {
+                    scene: SceneId(5),
+                    point: PointId(417),
+                    interaction: Interaction::Enabled,
+                },
+            ),
         ];
         for (exec, expected) in checks {
             assert_eq!(parse(&exec), Ok(expected), "{exec:?}");
@@ -939,10 +1431,7 @@ mod tests {
     fn an_exec_the_base_cannot_run_or_read_is_refused() {
         let refusals = [
             (
-                unknown(
-                    "NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT",
-                    &["1", "否"],
-                ),
+                unknown("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE", &["1"]),
                 ExecError::Unsupported,
             ),
             (exec(Action::ActivateSale, &[]), ExecError::BadParams),
@@ -992,6 +1481,57 @@ mod tests {
             (exec(Action::CloseSceneMpPlay, &[]), ExecError::BadParams),
             (
                 exec(Action::OpenIrodoriMasterStage, &["1", "two"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::RefreshGroupSuite, &["1"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::RefreshGroupSuite, &["1", "2", "x"]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::HideScenePoint, &["4"]), ExecError::BadParams),
+            (
+                exec(Action::ShowScenePoint, &["4", "x"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::LockPlayerWorldScene, &[]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::UnloadGroupBundle, &[]), ExecError::BadParams),
+            (
+                exec(Action::UnregisterAllGroupBundle, &[]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::OpenMistTrialDungeonChallenge, &[]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::ActiveItemGiving, &["x"]), ExecError::BadParams),
+            (
+                exec(Action::ModifyActivityCondDefault, &["2005051"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::ModifyActivityCondDefault, &["2005051", "maybe"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::OperateSceneTagVec, &["1"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::OperateSceneTagVec, &["1:x"]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::DisableTransferPointInteraction, &[]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::EnableTransferPointInteraction, &["417", "x"]),
                 ExecError::BadParams,
             ),
         ];
@@ -1246,5 +1786,197 @@ mod tests {
         harness.apply_next(vec![next]);
 
         assert_eq!(mail_configs(&harness), [VAR_MAIL, VAR_MAIL]);
+    }
+
+    #[test]
+    fn a_suite_exec_asks_the_seam_to_refresh_the_group() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+
+        let refresh = CondAction::RefreshSuite {
+            scene: MAIN_WORLD_SCENE,
+            group: VAR_GROUP,
+            suite: 2,
+        };
+        run(&mut harness.world, player, ActivityId(OTHER), refresh);
+        harness.settle();
+
+        let expected = RefreshGroupSuite {
+            uid: UID,
+            scene_id: MAIN_WORLD_SCENE,
+            group_id: VAR_GROUP,
+            suite: 2,
+        };
+        assert_eq!(harness.caught().suite_refreshes, [expected]);
+    }
+
+    #[test]
+    fn the_bundle_execs_drop_only_held_bundles_and_unload_forces() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+        harness.world.resource_mut::<Caught>().held = BTreeSet::from([1, 3]);
+
+        let unregister = CondAction::UnregisterBundles(vec![1, 2], GroupUnload::WhenOutOfRange);
+        run(&mut harness.world, player, ActivityId(OTHER), unregister);
+        let unload = CondAction::UnregisterBundles(vec![3], GroupUnload::Now);
+        run(&mut harness.world, player, ActivityId(OTHER), unload);
+        harness.settle();
+
+        let dropped = harness.caught().unregistered_bundles.iter();
+        let dropped: Vec<_> = dropped
+            .map(|intent| (intent.bundle_id, intent.force))
+            .collect();
+        assert_eq!(dropped, [(1, false), (3, true)]);
+    }
+
+    #[test]
+    fn the_unregister_all_exec_asks_for_the_records_schedule() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+
+        let all = CondAction::UnregisterActivityBundles(GroupUnload::Now);
+        run(&mut harness.world, player, ActivityId(OTHER), all);
+        harness.settle();
+
+        let expected = UnregisterActivityBundles {
+            uid: UID,
+            activity_id: OTHER,
+            schedule_id: 1,
+            force: true,
+        };
+        assert_eq!(harness.caught().activity_bundle_drops, [expected]);
+    }
+
+    #[test]
+    fn a_cond_default_exec_switches_its_cond_off_and_expires_it() {
+        let mut harness = met_var_cond();
+        let player = harness.player;
+
+        let off = CondAction::CondDefault {
+            cond: ActivityCondId(COND_VAR),
+            state: CondActive::Inactive,
+        };
+        run(&mut harness.world, player, ActivityId(OTHER), off);
+        harness.settle();
+
+        let record = harness.record(OTHER);
+        assert_eq!(record.conds_in(CondState::Expired), [COND_VAR]);
+        let state = record.cond_overrides.get(&ActivityCondId(COND_VAR));
+        assert_eq!(state, Some(&CondActive::Inactive));
+    }
+
+    #[test]
+    fn a_cond_default_exec_in_a_pass_leaves_one_notify_with_the_final_lists() {
+        const KEY: u32 = 41;
+        const TARGET: u32 = 5_073_011;
+        const SOURCE: u32 = 5_073_012;
+        let var_cond = |cond_id, meet_exec| ActivityCondRow {
+            cond_id,
+            items: vec![cond_item(
+                NewActivityCondType::QuestGlobalVarEqual,
+                &[&KEY.to_string(), "1"],
+            )],
+            meet_exec,
+            ..ActivityCondRow::default()
+        };
+        let mut tables = activity_tables();
+        add_cond(&mut tables, OTHER, var_cond(TARGET, Vec::new()));
+        let off = exec(
+            Action::ModifyActivityCondDefault,
+            &[&TARGET.to_string(), "否"],
+        );
+        add_cond(&mut tables, OTHER, var_cond(SOURCE, vec![off]));
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(OTHER, pack);
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(QuestBook::default());
+
+        set_global_var(&mut harness.world, player, KEY, 1);
+        harness.settle();
+
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].meet_cond_list, [SOURCE]);
+        assert_eq!(notifies[0].expire_cond_list, [TARGET]);
+    }
+
+    #[test]
+    fn a_cond_default_exec_on_a_cond_of_another_activity_changes_nothing() {
+        let mut harness = met_var_cond();
+        let player = harness.player;
+
+        let off = CondAction::CondDefault {
+            cond: ActivityCondId(COND_VAR),
+            state: CondActive::Inactive,
+        };
+        run(&mut harness.world, player, ActivityId(FUNGUS), off);
+        harness.settle();
+
+        let record = harness.record(OTHER);
+        assert_eq!(record.conds_in(CondState::Met), [COND_VAR]);
+        assert!(record.cond_overrides.is_empty());
+    }
+
+    #[test]
+    fn scene_tag_ops_go_per_scene_adds_first_and_a_rowless_tag_stops_them_all() {
+        let scene_of = |tag: u32| match tag {
+            155 | 156 => Some(SceneId(3)),
+            9 => Some(SceneId(1)),
+            _ => None,
+        };
+        let ops = [(TagOp::Del, 155), (TagOp::Add, 156), (TagOp::Add, 9)];
+
+        let changes = scene_tag_changes(&ops, scene_of);
+        let rowless = scene_tag_changes(&[(TagOp::Add, 156), (TagOp::Add, 7)], scene_of);
+
+        let expected = vec![
+            (SceneId(1), 9, TagOp::Add),
+            (SceneId(3), 156, TagOp::Add),
+            (SceneId(3), 155, TagOp::Del),
+        ];
+        assert_eq!(changes, Some(expected));
+        assert_eq!(rowless, None);
+    }
+
+    #[test]
+    fn the_banner_exec_sends_the_banner_until_it_is_cleared() {
+        let mut harness = Harness::open(OTHER);
+        let (player, activity) = (harness.player, ActivityId(OTHER));
+
+        run(
+            &mut harness.world,
+            player,
+            activity,
+            CondAction::NotifyBanner,
+        );
+        harness.settle();
+        let first = harness.sent_of::<ActivityBannerNotify>();
+        harness
+            .world
+            .get_mut::<Activities>(player)
+            .unwrap()
+            .records
+            .get_mut(&activity)
+            .unwrap()
+            .banner = BannerState::Cleared;
+        run(
+            &mut harness.world,
+            player,
+            activity,
+            CondAction::NotifyBanner,
+        );
+        harness.settle();
+
+        let expected = ActivityBannerNotify {
+            activity_id: OTHER,
+            schedule_id: 1,
+            ..ActivityBannerNotify::default()
+        };
+        assert_eq!(first, [expected]);
+        assert!(harness.sent_of::<ActivityBannerNotify>().is_empty());
     }
 }

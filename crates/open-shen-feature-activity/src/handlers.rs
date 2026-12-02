@@ -25,6 +25,7 @@ use crate::record::{Activities, ActivityRecord, BannerState, OpenAnim};
 use crate::sale;
 use crate::score::{take_all_score_rewards, take_score_reward};
 use crate::send_to;
+use crate::transfer_point;
 use crate::watcher::take_watcher_reward;
 
 /// Rank 2300 of the login burst: what the login settled or removed, then every entry not ended.
@@ -77,10 +78,12 @@ pub(crate) fn on_get_activity_info(world: &mut World, ctx: &HandlerCtx, req: Get
         .filter_map(|&activity| activity_info(world, ctx.player, activity))
         .collect();
     let sales = sale::activated_in(world, ctx.player, &opened);
+    let disabled_points = transfer_point::disabled_in(world, ctx.player, &opened);
 
     let rsp = GetActivityInfoRsp {
         activity_info_list,
         activated_sale_id_list: sales.into_iter().collect(),
+        disable_transfer_point_interaction_list: disabled_points,
         ..GetActivityInfoRsp::default()
     };
     world.resource_mut::<Outbox>().respond(ctx, rsp);

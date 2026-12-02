@@ -30,11 +30,22 @@ pub enum BundleTold {
 pub struct UnregisterGroupBundle {
     pub uid: Uid,
     pub bundle_id: u32,
-    /// The groups unload at once; only Vintage hunting's stop and login ask it.
+    /// The groups unload at once: Vintage hunting's stop and login, the `UNLOAD_` exec.
     pub force: bool,
 }
 
 impl Intent for UnregisterGroupBundle {}
+
+/// Official `unregisterGroupBundleByActivity`; the seam runs 069's `unregister_by_activity`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnregisterActivityBundles {
+    pub uid: Uid,
+    pub activity_id: u32,
+    pub schedule_id: u32,
+    pub force: bool,
+}
+
+impl Intent for UnregisterActivityBundles {}
 
 /// Official `updateBundleMarkShowState(bundle_id, is_show)`; the seam runs 069's `set_mark_shown`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
