@@ -185,7 +185,7 @@ and info hooks, and the moderation callout.
   player-core's `dungeon_records::entry_info`, both from the world owner, and the roster pools
   of player-core's `dungeon_records::roster_dungeons` at the wall clock. The
   `GetDailyDungeonEntryInfoReq`
-  handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
+  handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `default_main_scene` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
   level, point unlocks and finished quests, each recommendation filled by
   `dungeon_records::entry_info` for the requester, the 7.2 `is_explorable` set from the
