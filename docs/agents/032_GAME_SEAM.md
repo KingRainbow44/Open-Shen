@@ -2173,3 +2173,11 @@ None.
   `seam/craft.rs` `register_quest`, with feature-craft and player-quest, also routes craft's
   `cook::FoodCooked { uid, group_id, config_id, item_id }` to `QuestTrigger::FoodCooked` through
   the `PlayerIndex` lookup, as it does `RecipeUnlocked`. Docs only.
+- [12-01-2026] (19:27:35) On `feat/game-to-the-moon-obstacle-h5-red-dot`: `pathfinding.rs` answers
+  `ToTheMoonAddObstacleReq` (6159) with `ToTheMoonAddObstacleRsp` (6133) as official
+  `ToTheMoonHandler::onToTheMoonAddObstacleReq` does on success: the `query_id` echoed, retcode 0
+  and `DynamicNodes` set. Official adds the obstacle to the player's voxel nav data and lists
+  every dynamic node of it; with no flyer nav data loaded (WLD-105) there is nothing to add to, so
+  the list is empty. `ToTheMoonRemoveObstacleReq` has no 7.2 id and stays unhandled. Test
+  `an_added_obstacle_echoes_its_query_with_no_dynamic_nodes` failed on `todo!()` first. In-game
+  check under WLD-411, not run.
