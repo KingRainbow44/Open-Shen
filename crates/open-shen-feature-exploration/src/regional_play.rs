@@ -231,7 +231,11 @@ fn var_change(item_use: &ItemUse, count: u32) -> Option<(RegionalPlayVarType, f3
         return None;
     };
     let var = RegionalPlayVarType::from_name(name)?;
-    let amount: f32 = amount.trim().parse().ok()?;
+    let amount = amount
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|amount| amount.is_finite())?;
     Some((var, amount * count as f32))
 }
 
@@ -650,6 +654,17 @@ mod tests {
 
         assert_eq!(var_value(&harness.world, harness.player, ENERGY), 0.0);
         assert_eq!(harness.count(NO_AMOUNT_ITEM), 0);
+    }
+
+    #[test]
+    fn a_non_finite_item_amount_names_no_change() {
+        for amount in ["nan", "inf", "-inf"] {
+            let item_use = ItemUse {
+                use_op: ItemUseOp::AddRegionalPlayVar,
+                use_param: vec!["LightStoneEnergy".into(), amount.into()],
+            };
+            assert_eq!(var_change(&item_use, 1), None, "{amount}");
+        }
     }
 
     #[test]
