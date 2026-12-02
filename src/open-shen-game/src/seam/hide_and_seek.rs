@@ -55,7 +55,7 @@ pub(crate) fn start_hide_and_seek(
     map_id: u32,
 ) -> Result<u32, Retcode> {
     let (activity, start) = check_start(world, player, map_id)?;
-    init_play(world, player, activity, start, 0)
+    init_play(world, player, activity, start)
 }
 
 /// Official `startHideAndSeekByMatch`: `team` is the match's players and hider counts, host first.
@@ -66,8 +66,8 @@ pub(crate) fn start_hide_and_seek_by_match(
     map_id: u32,
     team: &[(Uid, u32)],
 ) -> Result<u32, Retcode> {
-    let (activity, start) = check_match_start(world, player, map_id, team)?;
-    init_play(world, player, activity, start, match_id)
+    let (activity, start) = check_match_start(world, player, match_id, map_id, team)?;
+    init_play(world, player, activity, start)
 }
 
 /// The world's players as a match's team, the owner first, each with its hider count.
@@ -83,25 +83,18 @@ pub(crate) fn world_team(world: &World) -> Vec<(Uid, u32)> {
     team
 }
 
-/// Official `initHideAndSeekPlay` from its counter on; the play keeps `match_id`.
+/// Official `initHideAndSeekPlay` from its counter on.
 fn init_play(
     world: &mut World,
     player: Entity,
     activity: ActivityId,
     start: HideAndSeekStart,
-    match_id: u32,
 ) -> Result<u32, Retcode> {
     let map_id = start.map_id;
     let play_index = next_play_index(world, player, activity)?;
-    let play = match hide_and_seek::start(world, play_index, start) {
-        Ok(play) => play,
-        Err(error) => {
-            warn!("hide and seek play {play_index} on map {map_id} refused: {error}");
-            return Err(Retcode::FAIL);
-        }
-    };
-    if let Some(mut held) = world.get_mut::<HideAndSeekPlay>(play) {
-        held.match_id = match_id;
+    if let Err(error) = hide_and_seek::start(world, play_index, start) {
+        warn!("hide and seek play {play_index} on map {map_id} refused: {error}");
+        return Err(Retcode::FAIL);
     }
 
     set_in_play(world, player, activity, map_id);
@@ -113,6 +106,7 @@ fn init_play(
 fn check_match_start(
     world: &World,
     player: Entity,
+    match_id: u32,
     map_id: u32,
     team: &[(Uid, u32)],
 ) -> Result<(ActivityId, HideAndSeekStart), Retcode> {
@@ -133,6 +127,7 @@ fn check_match_start(
         owner: uid,
         hunter,
         players,
+        match_id,
     };
 
     Ok((activity, start))
@@ -350,6 +345,7 @@ fn check_start(
         owner: uid,
         hunter: hunter_of(world, &players).expect("two players at least"),
         players,
+        match_id: 0,
     };
 
     Ok((activity, start))
@@ -465,6 +461,7 @@ mod tests {
     const AWAY_MAP: u32 = 1_001_031;
     /// The minimal pack's level 1 area of scene 3.
     const AREA: u32 = 4;
+    const MATCH: u32 = 1001;
     const UNFINISHED_QUEST: u32 = 201_310;
     const THIRD: Uid = Uid(3);
     /// 2026-11-18 03:00 UTC.
@@ -599,6 +596,7 @@ mod tests {
             owner: OWNER,
             hunter: OWNER,
             players: BTreeSet::from([OWNER, GUEST]),
+            match_id: 0,
         };
         assert_eq!(start, expected);
     }
@@ -725,7 +723,7 @@ mod tests {
         open(&mut world);
         let team = [(OWNER, 0), (THIRD, 1), (GUEST, 1)];
 
-        let (activity, start) = check_match_start(&world, owner, MAP, &team).unwrap();
+        let (activity, start) = check_match_start(&world, owner, MATCH, MAP, &team).unwrap();
 
         assert_eq!(activity, ActivityId(ACTIVITY));
         let expected = HideAndSeekStart {
@@ -734,6 +732,7 @@ mod tests {
             owner: OWNER,
             hunter: THIRD,
             players: BTreeSet::from([OWNER, GUEST, THIRD]),
+            match_id: MATCH,
         };
         assert_eq!(start, expected);
     }
@@ -744,8 +743,9 @@ mod tests {
         let guest = guest.unwrap();
         open(&mut world);
         let team = [(OWNER, 0), (GUEST, 0)];
-        let refusal =
-            |player, map, team: &[(Uid, u32)]| check_match_start(&world, player, map, team).err();
+        let refusal = |player, map, team: &[(Uid, u32)]| {
+            check_match_start(&world, player, MATCH, map, team).err()
+        };
 
         assert_eq!(
             refusal(guest, MAP, &team),
@@ -791,7 +791,7 @@ mod tests {
         let team = [(OWNER, 0), (GUEST, 0)];
 
         let met = check_general_match(&world, owner, HIDE_MATCH_SUB_TYPE, &[]).unwrap();
-        let refused = check_match_start(&world, owner, UNKNOWN_COND_MAP, &team).err();
+        let refused = check_match_start(&world, owner, MATCH, UNKNOWN_COND_MAP, &team).err();
 
         assert!(!met.params.contains(&UNKNOWN_COND_MAP));
         assert_eq!(refused, Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN));
@@ -805,7 +805,7 @@ mod tests {
         let team = [(OWNER, 0), (GUEST, 0)];
 
         let met = check_general_match(&world, owner, HIDE_MATCH_SUB_TYPE, &[]).unwrap();
-        let refused = check_match_start(&world, owner, AWAY_MAP, &team).err();
+        let refused = check_match_start(&world, owner, MATCH, AWAY_MAP, &team).err();
 
         assert_eq!(met.params, [MAP, AWAY_MAP]);
         assert_eq!(refused, Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN));
