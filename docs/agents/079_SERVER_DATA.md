@@ -4757,7 +4757,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Distance check const slot order
 
 - **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `interact/check.rs`, the seam's
-  `GadgetInteractReq` in `interact.rs`).
+  `GadgetInteractReq` in `interact.rs`); `039_WORLD_SCENE_CORE.md` (the seam's `SpringUseReq` in
+  `spring.rs`).
 - **Missing:** which of the two `CONST_VALUE_DISTANCE_CHECK` slots (const id 145, `[50, 900]` in
   7.2) official `getDefaultCheckDistance` reads and which `getCheckDistanceAnticheatLogInterval`
   reads. Open Shen takes the first as the reject distance
@@ -5864,11 +5865,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `039_WORLD_SCENE_CORE.md` "Statues, the safe point and the main scene" (world-scene
   `unexpected_pos.rs`, resources `SceneOpenArea`).
-- **Missing:** `Scripts/Scene/<s>/scene<s>_open_area.json`, the xz polygon official
-  `checkUnexpectedPos` keeps players inside, for every big world scene. Without a file a scene
-  holds everything, so the off-by-default `[game.world] check_unexpected_pos` moves nobody.
-  AstaPS-Resource carries the 3.x files of scene 3 and the homes, which predate the regions added
-  since, so they would send players in those regions to the safe point.
+- **Missing:** a current `Scripts/Scene/3/scene3_open_area.json`, the xz polygon official
+  `checkUnexpectedPos` keeps players inside. The 7.2 pack holds the files of scenes 3 to 7, 9
+  and 2001 to 2005, but scene 3's outline predates the regions added since 3.x, so turning
+  `[game.world] check_unexpected_pos` on with this pack sends players in those regions to the
+  safe point every 15 s. That is why the switch stays off by default. A scene without a file
+  holds everything.
 - **Why server-side:** a server scene script file; the client never loads it.
 - **Packets:** none carries the polygon. A recording only shows where official stops a player:
   `PlayerEnterSceneNotify` (down) with enter reason `GM` and the scene row's safe point position,

@@ -1590,30 +1590,38 @@ pub fn play_cut_scene(world: &mut World, scene: Entity, cutscene: CutScene)
   region; `PlayerPropNotify` carries `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` in hundredths
   (official `buildHundredIntProp`), to the entering player on a big world entry (official
   `playerEnter`) and to the owner on each change. An owner unlocking a `TOWER` point adds its
-  volume to the pool and hears both props.
+  volume to the pool and hears the pool, then the max, in two notifies. The pool lives in the
+  owner's `OwnedWorld`, marked changed only when the pool or its clock moves; the max is cached
+  per scene and dropped on the owner's statue unlock and on each big world entry. Each heal's
+  `EntityFightPropChangeReasonNotify` carries reason `STATUE_RECOVER` and the statue point in
+  `param_list` (0 for a manual use), as official `useSpring`.
 - **`SpringUseReq`** (official `onSpringUseReq`, in order): the guid's avatar of the requester
   (`CAN_NOT_FIND_AVATAR`), a big world scene (`FAIL`), a current avatar (`FAIL`), the player's
   level 1 area row (`FAIL`), its `towerPointId` (`NO_SPRING_IN_AREA` when 0), that trans point
   of the scene (`FAIL`), a `TOWER` without `isForbidAvatarAutoUseSpring` (`FAIL`), the current
-  avatar within `CONST_VALUE_DISTANCE_CHECK` slot 0 (50 m) of the point (`DISTANCE_LONG`), then a
-  manual `useSpring` on the guid's avatar. `SpringUseRsp` echoes the guid. The 7.2 client's
-  `SpringUseReq` id is not recovered (009), so the handler waits on it.
+  avatar within `CONST_VALUE_DISTANCE_CHECK` slot 0 (50 m, 079#distance-check-const-slot-order)
+  of the point (`DISTANCE_LONG`), then a manual `useSpring` on the guid's avatar. `SpringUseRsp`
+  echoes the guid. The 7.2 client's `SpringUseReq` id is not recovered (009), so the handler
+  waits on it.
 - **Region revive and auto heal** (official `onEnterTransPointRegionNotify`,
   `onExitTransPointRegionNotify`, `checkAvatarState`): entering a `TOWER` point's region revives
   the dead field avatars but the current one at `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (unless
   `isForbidAvatarRevive`), each with `ShowMessageNotify` `AVATAR_REVIVE_BY_STATUE` in the main
-  scene only, and records the point and time; leaving forgets them. Each second a player whose
+  scene only, and records the point and time; leaving the region or the scene forgets them.
+  Each second a player whose
   current avatar stands within 30 m on the plane of that point, unlocked by the player, is
   revived again, and once `CONST_VALUE_SPRING_AUTO_RECOVER_DELAY` has passed and the owner's
-  `IS_SPRING_AUTO_USE` is on, each field avatar auto uses the spring while the pool lasts (unless
-  `isForbidAvatarAutoUseSpring`).
+  `IS_SPRING_AUTO_USE` is on (player-core born sets it, as official), each field avatar auto
+  uses the spring while the pool lasts (unless `isForbidAvatarAutoUseSpring`). A co-op player
+  downed there is still reborn after the wait while its current avatar stays dead.
 - **Unexpected positions** (official `checkUnexpectedPos`, every 15 s, behind
   `[game.world] check_unexpected_pos`, off as official's `is_check_unexpected_pos`): a player in a
   big world scene, not mid-transfer, whose current avatar stands outside the scene's open area
   (`Scripts/Scene/<s>/scene<s>_open_area.json`, an xz polygon; no file holds everything) jumps
   with reason `Gm` to the scene row's `safePoint` trans point, at its `tranPos` and `tranRot`, or
-  its own pose when `tranPos` is zero. The 7.2 pack carries no open area file
-  (079#scene-open-areas), so with the switch on nothing moves yet.
+  its own pose when `tranPos` is zero. The 7.2 pack's scene 3 outline predates the regions
+  added since 3.x, so with the switch on players in those regions are moved; it stays off by
+  default until a current outline lands (079#scene-open-areas).
 - **Terrain type.** 017's `SceneTables::terrain_type(level2_area)` is official
   `SceneAreaComp::getTerrainType`; its only 3.4 reader is `PlayerBoredComp::isEnabled` (the bored
   play runs only on `AREA_TERRAIN_OUTDOOR`), which is not built.
@@ -1760,8 +1768,9 @@ notify the invocation packet caused (they are pushed last).
 - `WorldExcelConfigData` (present, 4 rows): `id`, `mainSceneId`, `subSceneIdVec`, `type`.
 - `SceneExcelConfigData.safePoint` (present on 12 7.2 rows); scene point `maxSpringVolume`,
   `isForbidAvatarRevive`, `isForbidAvatarAutoUseSpring` (present on the `TOWER` points).
-- `Scripts/Scene/<s>/scene<s>_open_area.json` (absent from the 7.2 pack): official's scene open
-  area polygon, read by `in_open_area` (079#scene-open-areas).
+- `Scripts/Scene/<s>/scene<s>_open_area.json` (present for scenes 3 to 7, 9 and 2001 to 2005;
+  scene 3's predates the 7.2 map): official's scene open area polygon, read by `in_open_area`
+  (079#scene-open-areas).
 - `SceneTagConfigData` (present): `id`, `sceneId`, `isDefaultValid`, `cond`, `isSkipLoading`
   (absent on 331 of the 1,236 7.2 rows, which reload the terrain).
 - `LevelTagExcelConfigData` (present): `id`, `sceneId`, `addSceneTagIdList`,
@@ -2964,3 +2973,12 @@ the feature each proves:
   built. Not done here: the scene 3 constants of feature-activity, player-core scene progress,
   player-quest, player-watcher and world-dungeon (their own crates); the 7.2 `SpringUseReq` id
   (client recovery, 009). Tests seen failing first, then passing.
+- [12-01-2026] (22:31:36) Review fixes on `feat/world-scene-spring-safe-point`: the spring pool
+  reads and writes the owner's `OwnedWorld` (it read the world root, so it never moved) and
+  marks it changed only when the pool or its clock moves; a new player's `IS_SPRING_AUTO_USE`
+  starts at 1 (player-core born, as official); each heal's notify carries `STATUE_RECOVER` and
+  the point (world-combat `PropChangeParam`); a statue unlock sends `CUR_SPRING_VOLUME`, then
+  `MAX_SPRING_VOLUME`; the max is cached per scene; leaving a scene forgets the statue region;
+  a co-op player downed by a statue is reborn unless its current avatar stands (MP-24). The
+  7.2 pack's scene 3 open area predates its map, so `check_unexpected_pos` stays off
+  (079#scene-open-areas). Tests seen failing first, then passing.
