@@ -1012,10 +1012,10 @@ mod tests {
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, GCG_CARD,
-        Harness, ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR,
-        OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT,
-        STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC,
-        VIRTUAL_CHAIR,
+        Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM, ON_GAIN,
+        ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PICTURE_ITEM, RELIC, SINGLE,
+        SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID,
+        UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -2157,6 +2157,23 @@ mod tests {
         let used = PlayerEventKind::ItemUsed {
             item: PICTURE_ITEM,
             count: 1_000,
+        };
+        assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_regional_play_var_material_is_used_on_gain_and_never_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(LIGHT_STONE_ENERGY, 3)]);
+        harness.settle();
+
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, player, LIGHT_STONE_ENERGY), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: LIGHT_STONE_ENERGY,
+            count: 3,
         };
         assert!(harness.events().contains(&used));
     }
