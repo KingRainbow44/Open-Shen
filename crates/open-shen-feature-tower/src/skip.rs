@@ -471,6 +471,37 @@ mod tests {
     }
 
     #[test]
+    fn the_answer_reads_the_running_periods_skip_not_the_last_ones() {
+        let mut harness = Harness::new();
+        harness.set_tower(skipping_tables());
+        let skipped_last_period = MonthlySummary {
+            skip_to_floor_index: 3,
+            ..summary(4, 3)
+        };
+        set_summary(&mut harness, PREVIOUS_SCHEDULE, skipped_last_period);
+        visit(&mut harness);
+
+        let later = visit(&mut harness);
+
+        assert_eq!(later.skip_floor_state, TowerSkipFloorState::CAN_NOT_SKIP);
+        assert_eq!(later.skip_to_floor_index, 0);
+    }
+
+    #[test]
+    fn a_look_before_the_periods_first_visit_sends_can_not_skip() {
+        let mut harness = Harness::new();
+        harness.set_tower(skipping_tables());
+        set_summary(&mut harness, PREVIOUS_SCHEDULE, full_stars(4));
+
+        let looked: TowerAllDataRsp = harness.request(TowerAllDataReq::default());
+
+        assert_eq!(looked.skip_floor_state, TowerSkipFloorState::CAN_NOT_SKIP);
+        assert_eq!(looked.skip_to_floor_index, 0);
+        let previous = &records(&harness).summaries[&TowerScheduleId(PREVIOUS_SCHEDULE)];
+        assert!(!previous.interacted);
+    }
+
+    #[test]
     fn the_first_visit_grants_the_last_periods_commemorative_reward() {
         let mut harness = Harness::new();
         let mut tables = tower_tables();
