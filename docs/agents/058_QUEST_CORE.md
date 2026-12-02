@@ -1912,11 +1912,20 @@ its permission node).
   - `RandomQuestRow` reads `exclusiveNpcList` and `sharedNpcList` as official's text (comma
     separated ids or `{Name}` placeholders, filled and split on `,` at the main's accept, official
     `replaceElemContent` and `splitToList`); an id list reads as the same text, an absent column
-    as empty, so the 7.2 rows load unchanged until the pack carries the 3.4 lists.
+    as empty, so the 7.2 rows load unchanged until the pack carries the 3.4 lists. A bare id reads
+    as that id, `null` as empty.
   - `occupancy.rs`: `Occupancy` is official `occupied_npc_map_` and its place twin (NPC or place to
-    the started steps holding it, `registerOccupiedNpc`, `unregisterOccupiedNpc`);
-    `is_npc_held_by_other` is `isNpcOccupied(npc, quest)` and `all_npcs_free_for` is
-    `checkIsQuestNpcAllAvailable` over a step's exclusive and shared NPCs.
+    the started steps holding it, each NPC holder with its main, `registerOccupiedNpc`,
+    `unregisterOccupiedNpc`); `is_npc_occupied` is `isNpcOccupied(npc, quest)` and
+    `all_npcs_free_for` is `checkIsQuestNpcAllAvailable` over a step's exclusive and shared NPCs.
+    Official `getNpcOccupiedQuest`: the NPC is free when the asking step has no position for it;
+    otherwise a holder of another main occupies it when the NPC is daily, or when one of the
+    holder's positions shares a scene (not 0) and root with one of the asker's and lies under
+    `CONST_VALUE_NPC_CONFLICT_DISTANCE` on the plane. A holder of the same main never does.
+  - `NpcFacts` carries what that check reads outside the map, which player-quest does not load:
+    `NpcExcelConfigData.isDaily` and the const (both in the 7.2 rows), and official
+    `getNpcConfigPostion`, the step's NPC positions from its main's share config `quest_data`, a
+    random main's own NPC data, else a daily NPC's scene born positions. The wiring fills them.
   - `waiting_order` is `internalUnregisterResource`'s candidate comparator: a step of the freeing
     main's series first, then one with exclusive places, one with exclusive NPCs, one of the
     freeing main itself, the lower `exclusive_npc_priority`, the earlier accept time, the lower
