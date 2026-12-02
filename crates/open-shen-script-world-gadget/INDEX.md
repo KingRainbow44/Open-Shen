@@ -23,8 +23,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `OnBeHurt(context, element_type, 0, is_host)` with the attacker's uid on world-combat's
   `CreatureHurt` (every controller that has it, monuments, torches and trees among them), and `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
   for `ScriptLib.ExecuteGadgetLua` or `GadgetLuaNotifyGroup`: their 7.2 callers (groups 133003554
-  to 133003557, `Crucible.lua`) aim at crucible 70330024 and group 305001001, which no 7.2 scene
-  places; no gadget is known to send `ExecuteGadgetLuaReq` in 7.2.
+  to 133003557, `Crucible.lua`) aim at crucible 70330024 and group 305001001, which the pack
+  places in scene 3 block 3003 but the server never loads (071 open question 2); no gadget is
+  known to send `ExecuteGadgetLuaReq` in 7.2.
 - `src/env_animal.rs`: `SwitchSceneEnvAnimal` (-1 off the big world or past type 2; 2 enables
   world-gadget's scene env animal pass, 1 disables it, 0 disables it and clears the animals).
 - `src/gadget.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
