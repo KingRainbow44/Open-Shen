@@ -84,3 +84,22 @@ fn the_7_2_recommend_tab_lists_the_welkin_card_from_level_1() {
     assert_eq!(row.cond_vec[0].cond_type, RecommendCondType::PlayerLevelGe);
     assert_eq!(row.cond_vec[0].param, "1");
 }
+
+#[test]
+fn the_7_2_realm_depot_limits_city_discounts_and_single_limits_read_their_keys() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let tables = data.shop();
+    let depot = tables.goods.get(213202).unwrap();
+    let grocery = tables.shops.get(1004).unwrap();
+    let special = tables.special_keys.get(201013).unwrap();
+
+    assert_eq!(depot.limit_strategy_list[0].limit_num, 20);
+    assert_eq!(depot.precondition_param, 1);
+    assert_eq!(
+        (grocery.city_discount_level, grocery.scoin_discount_rate),
+        (4, 90)
+    );
+    assert_eq!(special.single_limit, 300);
+}

@@ -713,9 +713,10 @@ and info hooks, and the moderation callout.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
-  calendar's entry times, so activity shop sheets list for an opening schedule. With player-quest
-  too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out` `WorldReads` over
-  feature-shop's `is_sold_out`.
+  calendar's entry times, so activity shop sheets list for an opening schedule. With feature-home
+  too, the shop's `HomeReads` over `HomeSnapshot::level`, the realm depot's trust rank. With
+  player-quest too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out`
+  `WorldReads` over feature-shop's `is_sold_out`.
 - `spring.rs`: Statues of The Seven (039): the `SpringUseReq` handler (official
   `onSpringUseReq`), the region notifies (official `onEnterTransPointRegionNotify` and its exit:
   the statue revive with `AVATAR_REVIVE_BY_STATUE`), the 1 s timer (each big world scene's pool

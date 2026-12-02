@@ -1681,6 +1681,7 @@ fn assert_fixture_tower_rows(resources: &ResourcePack) {
         RewardId(1)
     );
     assert_eq!(tower.buffs.get(1).unwrap().buff_id, 9001);
+    assert_eq!(tower.skip_floors.get(11).unwrap().cur_level_index, 9);
     let pinned = tower.overrides.get(1).unwrap();
     assert_eq!(pinned.schedule_id, 1);
     assert_eq!(pinned.start, UnixMillis(1_925_006_400_000));
@@ -2383,6 +2384,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
         ("AreaLevelOverrideMixin", (1, 0)),
+        ("AttachAbilityStateResistance", (790, 0)),
         ("AttackByEnergy", (19, 0)),
         ("AvatarCombatMixin", (46, 0)),
         ("AvatarShareCDSkillStart", (52, 0)),

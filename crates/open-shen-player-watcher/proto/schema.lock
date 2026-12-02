@@ -16,6 +16,7 @@ message WatcherCompBin
   field 6 relic_levels RelicLevelCountsBin repeated
   field 7 records RecordValueBin implicit
   field 8 gadget_interacts map<uint32,uint32> repeated
+  field 9 taken_world_watcher uint32 repeated
 message WatcherProgressBin
   field 1 kind uint32 implicit
   field 2 id uint32 implicit

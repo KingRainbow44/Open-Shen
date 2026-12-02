@@ -140,6 +140,7 @@ pub struct Watchers {
     /// Saved progress no owner has re-added yet; saved again as it is.
     pub(crate) dormant: BTreeMap<WatcherId, Saved>,
     pub(crate) finished_global: BTreeSet<u32>,
+    pub(crate) taken_world: BTreeSet<u32>,
     pub(crate) counters: UpgradeCounters,
     pub(crate) records: Records,
     pub(crate) announced: Announced,

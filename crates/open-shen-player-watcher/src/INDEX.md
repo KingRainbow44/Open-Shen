@@ -19,7 +19,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `add_raw` (official
   `tryAddWatcherProgress` on a bare row id), `Step` (`Mark` also records a var, `Sub` stops at 0), and
-  `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
+  `apply`, which emits `WatcherProgressed` and retires a finished global watcher, and
+  `pay_rewards` (rewards checked together, the caller's mark, then each reward the output limits
+  allow).
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
   `WatcherEventTypeNotify` (client watchers of the 3.4 type code, or of a post-3.4 type by its
   7.2 code from the protocol's client codes, whose filled params, as numbers, equal the list),
@@ -81,8 +83,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   adds the world watchers, the `Login` hook that starts the stats timer.
 - `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant with
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`; the upgrade
-  counters, the interact counts and the records ride along (an older save loads none of the last
-  two).
+  counters, the interact counts, the records and the taken world watchers ride along (an older
+  save loads none of the last three).
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips` (`state`), `start` (official `internalAddPushTips`
   and its change notify), `read_finish` (official `onPushTipsReadFinish`: a held tip not
@@ -90,8 +92,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   echoes the tip after the notify), `PushTipsAllDataNotify`, `take_reward` and its
   `GetPushTipsRewardReq` (official `takePushTipsReward`:
   every tip known, started and not finished or the batch is refused, the rewards checked together
-  under `PUSH_TIPS_REWARD`, then every tip `Finish`, the grant, one change notify; the response
-  echoes the list).
+  under `PUSH_TIPS_REWARD` through `pay_rewards`, then every tip `Finish`, the grant, one change
+  notify; the response echoes the list).
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
 - `stage.rs`: `COMBAT_MULTICOND_CONFIG_COMMON` (official `CombatMulticondConfigCommonWatcher`):
@@ -262,3 +264,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   artifact set with an off-set circlet, worn through player-core's `wear` and `takeoff`.
 - `world_watcher.rs`: `on_spawned`, the owner of 7.2's `WorldWatcherConfigData`: every row not
   disused is a `World` watcher from spawn, and a finished one stays live.
+  `WorldWatcherAllDataNotify` in the login burst, `UpdateWorldWatcherNotify` on a change once the
+  burst ran, `take` and its `TakeWorldWatcherRewardReq` and batch request (a row known, not
+  disused, finished and not taken is marked taken, then its reward granted under `WORLD_WATCHER`;
+  the batch takes each row on its own and its reply lists only the taken ones).
