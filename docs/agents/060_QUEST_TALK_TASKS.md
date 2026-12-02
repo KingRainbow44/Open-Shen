@@ -1594,3 +1594,13 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   amounts only `_Lv3` chests change points (200 to 100). The eight chests official 3.4 names off
   their digit are listed under Earning as a known gap. Points per tier keep the defaults
   (`079#encounter-point-amounts`). In-game check under QST-123 reworded, not run.
+- [12-01-2026] First-met NPCs (`NpcFirstMetExcelConfigData`, QST-294), design: official 3.4
+  `onMeetNpcReq` reads the NPC row's `firstMetId`, puts it in `MeetNpcRsp`, and
+  `tryAddFisrtMetNpc` records it in the met set the burst's `MetNpcIdListNotify` lists: `SUCC` the
+  first time, `FAIL` for 0 or one already met; an NPC with no row is `NOT_FOUND_CONFIG`. Official
+  `checkConfig` fails the load when an NPC names a first meeting the table lacks. The table's
+  `subQuestIdList` feeds only official's data version upgrades for accounts from before 1.4 and
+  2.1 (`checkAndModifyMetNpcIdSet`), which no Open Shen save needs. Resources: `NpcRow::first_met_id`,
+  `NpcFirstMetRow`, `check_first_mets`; player-quest: `talk::on_meet_npc`. Unit tests for the
+  rows, the load check and the handler; the 7.2 client's `MeetNpcReq` id is not in the protocol
+  map, so the in-game check waits on client recovery. Tests seen failing first; not run in game.
