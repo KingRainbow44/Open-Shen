@@ -1,4 +1,4 @@
-//! 055's `CUR_PHLOGISTON` prop shown on the owner's team entity, where the 7.2 phlogiston bar reads.
+//! 055's `CUR_PHLOGISTON` prop on the owner's team entity, where the 7.2 phlogiston bar reads.
 
 use std::collections::BTreeMap;
 
