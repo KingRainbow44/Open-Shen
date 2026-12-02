@@ -597,6 +597,12 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - [ ] **In-game:** in the quest that grants `Avatar_PlayerBoy_FindCatThrow`, throw holding item 100084; one 100084 leaves the bag. Throw again holding none; the throw plays, nothing is taken.
 - [x] **ACC-115** A feature that owns an item op claims it (`UseOpClaims`): the item is used up and the effect left to that feature.
   - unit-tested: player-core `a_claimed_op_is_used_up_and_left_to_its_feature`
+- [x] **ACC-299** An extra prop item (`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY`, target `PLAYER_AVATAR`) adds its `AvatarExtraPropExcelConfigData` row's props to the avatar chosen at the born screen, once per use up to the row's `maxCount`, each prop the count times its value truncated, saved with the avatar; without that avatar the use is `CAN_NOT_FIND_AVATAR`, and an id without a row takes the item and adds nothing (official `ExtraPropComp::addExtraProp`).
+  - unit-tested: player-core `each_prop_adds_its_value_times_the_count_truncated_and_capped_at_max_count`, `an_extra_prop_item_raises_the_hero_s_extra_props_up_to_the_rows_max_count`, `extra_props_round_trip_and_rebuild_the_extra_source`; resources `an_extra_prop_row_reads_its_props_and_cap_under_the_scrambled_keys`
+  - plan: 056
+  - [ ] **In-game:** give yourself two Activated·Canned Knowledge (101963) from the console, note the traveler's base ATK on the attributes page, then use both from the bag; both leave the bag, base ATK rises by 3 once (row 1001's `maxCount` is 1) and stays raised after a relog.
+  - [ ] **In-game:** use item 121273 from the bag; the traveler's attributes page shows the row's props added.
+    - blocked: server data (079 "Avatar extra props": rows 1002 to 1004)
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.

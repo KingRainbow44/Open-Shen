@@ -130,7 +130,7 @@ pub struct AvatarFetter { pub level: u32, pub exp: u32, pub rewarded: BTreeSet<u
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AvatarExtraProps(pub BTreeMap<u32, u32>);   // AvatarExtraPropExcel id to count
-/// `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY`; stored now, applied once the excel's props are named.
+/// `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY`, official `addExtraProp`: capped at the row's `maxCount`.
 pub fn add_extra_prop(world: &mut World, avatar: Entity, id: u32, count: u32);
 
 // Equipment part, saved as guids: equip/mod.rs
@@ -1244,7 +1244,9 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
   `AvatarTraceEffectExcelConfigData` (25 rows: `avatarId`, `itemId`).
 - `MaterialExcelConfigData` row 104300 (Masterless Stella Fortuna, `MATERIAL_RARE_GROWTH_MATERIAL`).
 - `TrialAvatarExcelConfigData`, `TrialAvatarTemplateExcelConfigData`.
-- `AvatarExtraPropExcelConfigData`: its prop list is obfuscated (`ELFNAOBKMPA`), blocked.
+- `AvatarExtraPropExcelConfigData`: its prop list and cap under the scrambled `ELFNAOBKMPA` and
+  `OJLPEBLFIHA`, read by alias (`extraProps`, `maxCount`); rows 1002 to 1004 are missing
+  (`079#avatar-extra-props`).
 - `WorldAreaConfigData.elementType`, `ReliquarySetExcelConfigData` (`setNeedNum`,
   `equipAffixId`), `EquipAffixExcelConfigData` (`affixId`, `addProps`, `openConfig`,
   `paramList`), `ConstValueExcelConfigData` (`CONST_VALUE_AVATAR_UPGRADE_COST_RATIO`,
@@ -2598,3 +2600,17 @@ feature each proves:
   `a_trial_wears_its_rows_costume_else_its_avatars_replace_costume_else_the_default` (renamed from
   `a_trial_wears_its_rows_specified_costume_and_otherwise_the_default`). In-game check under
   ACC-172, not run.
+- [12-01-2026] `feat/player-core-main-prop-guarantee` (ACC-299): extra props are built as
+  official `ExtraPropComp`. `UseTargets.player_avatar` (the seam fills it from `ChooseAvatar`,
+  official `getPlayerAvatarPtr`) serves the `PLAYER_AVATAR` target, none being
+  `CAN_NOT_FIND_AVATAR`; `ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` raises the row's count on that
+  avatar by the used count, capped at `maxCount` (an id without a row adds nothing, the item still
+  taken). `AvatarExtraProps` is saved at `AvatarBin` 25 and feeds `PropSource::Extra`: each prop
+  `trunc(count * value)` with the count capped at `maxCount`, rebuilt on `Spawned`. The 7.2 items
+  121273 to 121275 name rows the 7.2 table lacks (`079#avatar-extra-props`). Tests seen failing
+  first on `todo!()` stubs: player-core
+  `each_prop_adds_its_value_times_the_count_truncated_and_capped_at_max_count`,
+  `an_extra_prop_item_raises_the_hero_s_extra_props_up_to_the_rows_max_count`,
+  `extra_props_round_trip_and_rebuild_the_extra_source`; resources
+  `an_extra_prop_row_reads_its_props_and_cap_under_the_scrambled_keys`. In-game checks under
+  ACC-299, not run.

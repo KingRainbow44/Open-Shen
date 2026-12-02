@@ -359,7 +359,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.13** Bag limits and overflow (18 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
-- [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
+- [ ] **ACC 1.16** Item use and cooldowns (3 tests): ACC-107, ACC-114, ACC-299
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
@@ -765,6 +765,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Aster mission rewards"): FEA-285 (test)
 - [ ] server data (079 "Avatar rename mails"): ACC-175
+- [ ] server data (079 "Avatar extra props"): ACC-299 (test)
 - [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test), GCG-65 (test)
 - [ ] server data (079 "Bartender formula unlocks", the bar room's `sceneId` from official 3.4 data): FEA-285 (test)
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267

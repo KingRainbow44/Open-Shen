@@ -5754,3 +5754,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   confirms the wait. One recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 051, `feat/world-play-foundation-rotate` (WLD-387).
+
+### Avatar extra props
+
+- **Plans:** `056_PLAYER_AVATAR.md` (player-core `avatar/extra_prop.rs`).
+- **Missing:** `AvatarExtraPropExcelConfigData` rows 1002, 1003 and 1004, which the 7.2 items
+  121273, 121274 and 121275 add (`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` on the player's avatar).
+  The 7.2 table holds only 1001 (3 base ATK, at most once), the one official 3.4 row. Using one of
+  the three items today takes it and adds nothing, as official does for an unknown id.
+- **Why server-side:** unknown: the client table lacks the rows its own items name, so either the
+  client table is trimmed or the rows live only in the server's excel. A 7.2 client file holding
+  them would settle it.
+- **Packets:** `UseItemReq` (up) and `UseItemRsp` (down) for one of the three items, then the
+  `AvatarFightPropUpdateNotify` (down) of the player's avatar that follows; the item used again
+  until the notify stops.
+- **Derivation:** each fight prop the notify raises over its value before, divided by the uses so
+  far and truncated as official, is a prop and its value per use; the use after which nothing
+  rises gives `maxCount`. One recording per item.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 056, `feat/player-core-main-prop-guarantee` (ACC-299).
