@@ -1918,6 +1918,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   another), enough to check the built counting and to feed the controller-fed counts without the
   controller Lua. Still missing: the server's use of `isSuccessWhenNotSettled` and the exit-sight
   flag of challenges newer than 3.4 (`docs/server-data-new-cases`).
+- [12-02-2026] Built (`feat/feature-challenge-count-table`, DUN-12): the optional
+  `Server/ChallengeCount.json`, one row per challenge id naming the monster or gadget whose
+  death, or the gadget whose state change, raises its count, in its own group or another
+  (`challengeId`, `counts` of `event`, `param`, `state`, `otherGroup`). World-group feeds it to
+  the first trigger or Lua condition of a running challenge whose group holds no trigger counting
+  it (047). Still missing: the server's use of `isSuccessWhenNotSettled` and the exit-sight flag
+  of challenges newer than 3.4.
 
 ### Lua key server messages
 

@@ -657,7 +657,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] build (a pack carrying official 3.4's group 305001001, the Crucible's born and reward points and its gadget, and the server loading that head group): FEA-386 (test), FEA-387 (test)
-- [ ] build (feeding each challenge's count from the events 079 "Challenge settle and counting" says raise it, in place of the missing controller Lua): DUN-12 (test)
+- [ ] build (a pack carrying `Server/ChallengeCount.json`, 079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -810,7 +810,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
-- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test)
+- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test), DUN-12 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Spiral Abyss floor skip"): DUN-115 (test)

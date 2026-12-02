@@ -1232,3 +1232,10 @@ each proves:
     counted by its gadget's death and state; another group's member counted only by an
     `otherGroup` count; a group with the counting trigger counted once. Resources: the loader's
     accepts and refusals. In-game: DUN-12's checks, waiting on a pack that carries the table.
+- [12-02-2026] (06:44:22) Built as designed above (DUN-12): `Server/ChallengeCount.json` read as
+  `DungeonTables::challenge_counts`; `challenge/count.rs` runs from `dispatch` after each group
+  event, and `Cond::on_table_count` and `Cond::counts_trigger` share `on_trigger`'s count and
+  match. Every test above was seen failing on `todo!()` stubs first, then passing. The table's
+  rows come with the pack, not this branch. DUN-12's barrel check and a new check on challenge
+  282 wait on that pack, the second also on its group's Lua (079 "Server group, block and scene
+  Lua"); neither was run.
