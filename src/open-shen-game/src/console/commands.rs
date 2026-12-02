@@ -543,6 +543,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(hide_and_seek),
     });
+    #[cfg(feature = "feature-activity")]
+    specs.push(CommandSpec {
+        name: "rankedmatch",
+        aliases: &[],
+        usage: RANKEDMATCH_USAGE,
+        summary: "win the ranked match level of a gallery with a score",
+        node: Some("command.rankedmatch"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(ranked_match),
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "fungustrain",
@@ -1660,6 +1670,43 @@ fn hide_and_seek_arg(args: &[String]) -> Result<HideAndSeekAction, String> {
         ("end", []) => Ok(HideAndSeekAction::End),
         _ => Err(usage()),
     }
+}
+
+#[cfg(feature = "feature-activity")]
+const RANKEDMATCH_USAGE: &str = "rankedmatch finish <gallery_id> <score>";
+
+/// Ours: reports a won level of the ranked match play naming the gallery, as its settle would.
+#[cfg(feature = "feature-activity")]
+fn ranked_match(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::play_level::ranked_match_settled;
+
+    let (gallery_id, score) = ranked_match_arg(args)?;
+    let data = world.resource::<GameData>().0.clone();
+    let (play, level) = data
+        .activity()
+        .ranked_match
+        .level_of_gallery(gallery_id)
+        .ok_or_else(|| format!("no ranked match level names gallery {gallery_id}"))?;
+
+    ranked_match_settled(world, player, gallery_id, true, score, 0);
+    Ok(vec![format!("won {play} level {level} with {score}")])
+}
+
+#[cfg(feature = "feature-activity")]
+fn ranked_match_arg(args: &[String]) -> Result<(u32, u32), String> {
+    let usage = || format!("usage: {RANKEDMATCH_USAGE}");
+    let [action, numbers @ ..] = args else {
+        return Err(usage());
+    };
+    if numbers.len() != 2 || !action.eq_ignore_ascii_case("finish") {
+        return Err(usage());
+    }
+
+    let mut reader = ArgReader::new(numbers);
+    let text = |error: ArgError| error.to_string();
+    let gallery_id = reader.u32("gallery_id").map_err(text)?;
+    let score = reader.u32("score").map_err(text)?;
+    Ok((gallery_id, score))
 }
 
 #[cfg(feature = "feature-activity")]
@@ -2958,6 +3005,27 @@ mod tests {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("start x").is_err());
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn rankedmatch_parses_a_finish_and_refuses_a_bad_line() {
+        let parse = |line: &str| ranked_match_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("finish 90402 4000"), Ok((90_402, 4000)));
+        assert_eq!(parse("FINISH 90606 0"), Ok((90_606, 0)));
+        let usage = Err(format!("usage: {RANKEDMATCH_USAGE}"));
+        for refused in [
+            "",
+            "finish",
+            "finish 90402",
+            "finish 90402 1 2",
+            "start 90402 1",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("finish x 1").is_err());
+        assert!(parse("finish 90402 -1").is_err());
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
