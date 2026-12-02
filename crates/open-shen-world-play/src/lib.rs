@@ -64,6 +64,8 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::irodori_chess::on_dungeon_settled);
     r.on_event(multistage::irodori_chess::on_monster_died);
     r.on_event(scene_play::on_clear_queued);
+    r.on_player(PlayerPhase::Leaving, scene_play::on_player_leaving);
+    r.on_player(PlayerPhase::Spawned, scene_play::on_player_spawned);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_clock_rewound);
     r.on_event(seal::on_left_scene);
@@ -79,6 +81,7 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<GalleryKinds>();
     world.init_resource::<gallery::coin_collect::CoinCollectChoice>();
+    world.init_resource::<scene_play::BattleWatchers>();
     world.init_resource::<SealBattles>();
     world.init_resource::<gallery::TransactionCounter>();
     register_gallery_kind(world, gallery::balloon::DEF);

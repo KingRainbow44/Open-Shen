@@ -222,8 +222,12 @@ seek, Irodori chess and mechanicus kinds.
   clear, the state, stage, result and interrupt events to the entry's notify groups (found or
   loaded, run at once outside Lua; under a Lua call they queue and the clear queues behind them,
   `ClearQueued`), `ScenePlayBattleInfoNotify` to the scene and
-  `direct_battle_running` (co-op listing 1227); team entities, born transfers, joins, combat
-  statistics and rewards are not built.
+  `direct_battle_running` (co-op listing 1227), joins (`joined`: the world's players at the
+  prepare, a player entering after it on `PlayerPhase::Spawned`, a direct battle interrupted
+  instead; the play's ability group rows on their avatar or all, and `BattleWatchers`, the game's
+  mp play watcher hooks) and exits (on `PlayerPhase::Leaving` and at the clear: the uid values,
+  the watchers and the groups), the settle's finished watchers per player; team entities, born
+  transfers and rewards are not built.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster, energy charge with its kill charges and 50 m reach),
   the one second tick, `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,
