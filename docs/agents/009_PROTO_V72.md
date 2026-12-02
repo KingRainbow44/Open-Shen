@@ -7721,3 +7721,21 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   as 7.2 sends them (079 "Eye point region ids"), the reverse of the 11-30 guess. The golden test
   was seen failing first. Open Shen sets both by name in world-scene `eye_notify`, so the group
   and config ids reach the swapped numbers with no change there.
+- [12-02-2026] `feat/player-quest-abyss-war-region-start`, static analysis of the 7.2 client
+  (protocol 3bdae1a, QST-59, QST-77, QST-286), the golden test seen failing first.
+  - `QuestAbyssWarSetLimitRegionReq` is 1708 (getter `mov ax,6ACh`, class DMIDENNMBID), base
+    command 2014: one uint32 at 11 under the obfuscated name of the region entry's
+    `limit_region_id`. Its one sender (0x1534A4A10, quest module) is called by the Abyss war map
+    page (0x1536BB1A0) with the region of a level in state 3, both when a running level is picked
+    and once a level it asked to start runs, and by the in-level region watcher (0x1499FEBF0) with
+    0 once the avatar has stayed outside every watched region for 5 s. No other message carries
+    the region id's name and the quest module handles no reply for it, so the client expects only
+    a 29802 update.
+  - The watcher reads the regions in states 2, 3 and 4 from 29802's list at 6 (confirmed) and,
+    when the avatar enters one, the quest module (0x15348F070) sends 9393 (class JKPDFEDHAGB, one
+    uint32 at 6). Left unmapped: nothing on the server needs it yet.
+  - 29802's list at 12 has the entry type of the list the 7658 reply carries, whose handler raises
+    the client's `AbyssWarAccountRsp` event, so it is the account values; the entry's uint32 at 2,
+    int32s at 6 and 14 and list at 11 are not told apart. The list at 4 (a uint32 at 4 and
+    `is_open` at 1) is copied into the Abyss war data with nothing found reading it further, and
+    nothing found reads the uint32 at 11. All three stay unmapped.
