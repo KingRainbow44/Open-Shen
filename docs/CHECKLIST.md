@@ -648,6 +648,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a pack carrying `Server/FishDrop.json` for the fish newer than 3.4, 079 "Fish catch drops"): FEA-318
 - [ ] build (an mp play battle calling FEA-216's force quit hook): FEA-328 (test)
 - [ ] build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, which AstaPS-Resource's ability groups carry): CMB-33 (test)
+- [ ] build (a pack carrying `Server/TeamAbilityZone.json`): WLD-417 (test), CMB-116 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
 - [ ] build (the ranked match play reporting its level finishes to the watchers): QST-145 (test)
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
@@ -810,7 +811,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
-- [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
+- [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Spiral Abyss floor skip"): DUN-115 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264

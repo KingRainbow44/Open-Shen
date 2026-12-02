@@ -7,6 +7,7 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile, scene_levels};
 use crate::group::{GroupTarget, group_wanted};
 use crate::instance::Origin;
+use crate::zone::zone_wanted;
 
 /// `InfoHooks::spawned`: the `ConfigGlobalCombat` lists, then a scene's level `abilities`.
 pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: ServerEntity) {
@@ -14,7 +15,7 @@ pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: Ser
     reconcile(world, entity, &wanted);
 }
 
-/// A team entity's list ends with its owner's team ability groups.
+/// A team entity's list ends with its owner's team ability groups, then its zones.
 pub(crate) fn server_entity_wanted(
     world: &World,
     entity: Entity,
@@ -46,6 +47,8 @@ pub(crate) fn server_entity_wanted(
         && let Some(player) = world.resource::<PlayerIndex>().get(owner)
     {
         wanted.extend(group_wanted(world, player, GroupTarget::Team));
+        let zones = zone_wanted(world, player, &wanted);
+        wanted.extend(zones);
     }
 
     wanted

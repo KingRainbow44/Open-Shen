@@ -15,7 +15,8 @@ use open_shen_resources::{
     GadgetRow, GadgetTables, ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow,
     MonsterTables, OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow,
     SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table,
-    TalentMixin, WorldAreaRow, WorldAreaType, key_hash,
+    TalentMixin, TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint,
+    key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -100,6 +101,10 @@ pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test
 /// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`; 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
 pub(crate) const GROUP_AREA: u32 = 1;
 pub(crate) const WIDER_GROUP_AREA: u32 = 2;
+/// Inside the scene 3 zone of `TEAM_GROUP_B_ABILITY`, from 40 to 50 on x and z, 0 to 10 on y.
+pub(crate) const IN_ZONE: Vec3 = Vec3::new(45.0, 5.0, 45.0);
+/// Inside the scene 3 zone of `TEAM_GROUP_ABILITY`, from 20 to 30 on x and z, 0 to 10 on y.
+pub(crate) const IN_GROUP_ZONE: Vec3 = Vec3::new(25.0, 5.0, 25.0);
 /// Element, default, item and server buff lists, one each, in that order.
 pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
     AbilityHash::of("Level_Element"),
@@ -472,6 +477,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", world_areas()).unwrap(),
+        team_ability_zones: team_ability_zones(),
         climate: ClimateConfig {
             length: 100.0,
             ..ClimateConfig::default()
@@ -566,6 +572,26 @@ fn world_areas() -> Vec<WorldAreaRow> {
             &[AVATAR_GROUP, TEAM_GROUP],
         ),
     ]
+}
+
+fn team_ability_zones() -> TeamAbilityZones {
+    let square = |name: &str, low: f32| TeamAbilityZoneRow {
+        ability_name: name.to_owned(),
+        scene_id: BIG_WORLD,
+        bottom: 0.0,
+        top: 10.0,
+        points: [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+            .map(|(x, y)| ZonePoint {
+                x: low + x,
+                y: low + y,
+            })
+            .to_vec(),
+    };
+    let rows = vec![
+        square("Group_Test_Team_B", 40.0),
+        square("Group_Test_Team", 20.0),
+    ];
+    TeamAbilityZones::from_rows("Server/TeamAbilityZone.json", rows).unwrap()
 }
 
 pub(crate) fn ability_groups() -> AbilityGroupTable {

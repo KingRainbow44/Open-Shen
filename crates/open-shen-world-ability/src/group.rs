@@ -212,7 +212,7 @@ fn names_wanted<'a>(world: &World, names: impl IntoIterator<Item = &'a String>) 
 }
 
 /// Official `tryRefreshAbilityGroup`: rebuilds the target's embryos, as `sync_granted_abilities`.
-fn refresh(world: &mut World, player: Entity, target: GroupTarget) {
+pub(crate) fn refresh(world: &mut World, player: Entity, target: GroupTarget) {
     let entities = match target {
         GroupTarget::Avatars => avatars_of(world, player),
         GroupTarget::Team => teams_of(world, player),

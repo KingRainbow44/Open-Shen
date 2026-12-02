@@ -883,6 +883,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `sourceType` item limit type) and
   `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
   `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
+- `server/team_ability_zone.rs`: `TeamAbilityZones` over the optional
+  `Server/TeamAbilityZone.json` (`TeamAbilityZoneRow`: ability name, scene, `bottom`, `top` and an
+  outline of `ZonePoint`s), read as `SceneTables::team_ability_zones`; `abilities_at` lists the
+  names whose outline and height band hold a position; a blank name or a `bottom` above `top`
+  fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
 - `server/video_key.rs`: The optional `Server/QuestVideoKey.json` overlay (`parentQuestId`, the

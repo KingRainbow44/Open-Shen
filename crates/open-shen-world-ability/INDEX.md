@@ -206,8 +206,8 @@ authorities read.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the `abilities` of every level config the scene holds, dungeons too,
   and on a team entity the `teamAbilities` of every level config its scene holds, then its
-  owner's team ability groups (`server_entity_wanted`); `level_configs_changed` rebuilds the
-  scene entity's list on `InfoHooks::level_configs_changed`.
+  owner's team ability groups, then its held zone abilities (`server_entity_wanted`);
+  `level_configs_changed` rebuilds the scene entity's list on `InfoHooks::level_configs_changed`.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
   `GlobalValues`, `ServerGlobalValues`, `key_of`,
@@ -221,5 +221,10 @@ authorities read.
   keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
   (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
   the value actions share.
+- `src/zone.rs`: `sync_zone_abilities`, the `Server/TeamAbilityZone.json` names whose zone holds
+  the player's position, kept as `HeldZones` before the area sync; `refresh_zone_abilities`, which
+  gives them to its team entities after it (`zone_wanted` skips a name the list already holds);
+  and `drop_on_scene_change`, the joining hook that drops them before a new scene's team entity
+  builds.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
   then its config abilities).

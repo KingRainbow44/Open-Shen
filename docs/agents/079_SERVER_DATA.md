@@ -4071,7 +4071,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   swimming, then burning and wet, then near a warm point and a crystal, then with an energy
   item used, separate each rule. One recording per zone level and mode.
 - **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
-  (bounded by the crossing points).
+  (each an outline approximating the official shape).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
   above all; CMB-116 stays unbuilt, since every frigid piece is reached only through the zone
@@ -4090,6 +4090,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and whether the `CostEnergy_Once`, `SmallNerve_TryCostEnergy_Active` and
   `NervePlant_TryCostEnergy_Active` `Cost` sites raise the bar at zero energy (built: they only
   drain energy). Their ticks against the `SGV_` changes after them settle both.
+- `[12-02-2026]` plan 045, `feat/world-ability-team-ability-zones` (WLD-417): the zone attach is
+  built on the optional pack file `Server/TeamAbilityZone.json` (018), one outline per zone; the
+  team entity holds a zone's ability while its player stands inside. Still missing: the official
+  zone shapes themselves, for which the file's outlines stand in.
 
 ### Card game card count limits
 
@@ -5650,6 +5654,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-409, CMB-116: the pack's `BinOutput/AbilityGroup/AbilityGroup_WorldArea.json`
   defines the other 44 groups the area rows name, `DynamicAbility_IceCreature_V7_0_Team` among
   them, so the Snezhnaya frigid attaches in areas 55 to 61.
+- [12-02-2026] WLD-409, WLD-417: a pack's `Server/TeamAbilityZone.json` may also place
+  `V7_2_DynamicAbility_IceCreature_SkillDisable_Team` by zone; the team entity then holds it
+  inside those outlines without the group, and never twice should the group give it too.
 
 ### Gacha activity targets
 
