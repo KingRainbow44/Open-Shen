@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::cond::{CondKind, register_cond};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::intent::{SendMail, SendOverflowMail};
@@ -90,6 +91,10 @@ pub(crate) const DEPOT_RAISED_AT: u32 = 10;
 pub(crate) const PICK_ONE_SHOP: u32 = 3001;
 pub(crate) const PICK_ONE_A: u32 = 600_001;
 pub(crate) const PICK_ONE_B: u32 = 600_002;
+/// 1000 Mora in `CITY`, which takes 90 percent from its city's reputation level `DISCOUNT_LEVEL`.
+pub(crate) const DISCOUNTED: u32 = 100_006;
+pub(crate) const DISCOUNT_CITY: u32 = 1;
+pub(crate) const DISCOUNT_LEVEL: u32 = 4;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -206,7 +211,12 @@ pub(crate) fn shop_tables() -> ShopTables {
     };
     let shops = vec![
         shop(PAIMON, 0),
-        shop(CITY, CITY_OPEN_STATE),
+        ShopRow {
+            city_id: DISCOUNT_CITY,
+            city_discount_level: DISCOUNT_LEVEL,
+            scoin_discount_rate: 90,
+            ..shop(CITY, CITY_OPEN_STATE)
+        },
         shop(CARD_SHOP, 0),
         shop(SELL_OUT_SHOP, 0),
         shop(RECOMMEND, 0),
@@ -259,6 +269,11 @@ pub(crate) fn shop_tables() -> ShopTables {
         high_level,
         rotating,
         goods(CITY_GOODS, CITY, LIMITED_ITEM),
+        ShopGoodsRow {
+            cost_items: Vec::new(),
+            cost_scoin: 1000,
+            ..goods(DISCOUNTED, CITY, LIMITED_ITEM)
+        },
         goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
         goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
         ShopGoodsRow {
@@ -809,6 +824,18 @@ impl Harness {
         });
     }
 
+    /// Registers a `CityReputationLevel` evaluator holding `DISCOUNT_CITY` at `level`.
+    pub(crate) fn set_city_reputation(&mut self, level: u32) {
+        if !self.world.contains_resource::<CityLevel>() {
+            register_cond(
+                &mut self.world,
+                CondKind::CityReputationLevel,
+                city_level_at_least,
+            );
+        }
+        self.world.insert_resource(CityLevel(level));
+    }
+
     /// Installs `HomeReads` answering `level` for every player.
     pub(crate) fn set_home_level(&mut self, level: u32) {
         self.world.insert_resource(TrustRank(level));
@@ -823,3 +850,10 @@ struct Windows(BTreeMap<u32, ScheduleWindow>);
 
 #[derive(Resource)]
 struct TrustRank(u32);
+
+#[derive(Resource)]
+struct CityLevel(u32);
+
+fn city_level_at_least(world: &World, _: Entity, [city, level]: [u32; 2]) -> bool {
+    city == DISCOUNT_CITY && world.resource::<CityLevel>().0 >= level
+}

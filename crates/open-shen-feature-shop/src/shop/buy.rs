@@ -1,6 +1,7 @@
 //! Buying one goods row as a single transaction: every check first, then pay, grant and record.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::cond::{self, CondKey, CondKind};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props;
@@ -8,7 +9,7 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::{ShopGoodsRow, ShopTables};
+use open_shen_resources::{ShopGoodsRow, ShopRow, ShopTables};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
 use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility, choose_one_bought};
@@ -44,16 +45,35 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
     let record = records.and_then(|records| records.goods.get(&row.goods_id));
     let finished = |quest| is_quest_finished(world, player, quest);
     let home = world.get_resource::<HomeReads>();
+    let data = &world.resource::<GameData>().0;
+    let shop = data.shop().shops.get(row.shop_type);
     let cx = GoodsCtx {
         now: world.resource::<WallClock>().now(),
         player_level: props::level(world, player),
         home_level: home.map_or(0, |reads| (reads.level)(world, player)),
         choose_one_bought: choose_one_closed(world, records, row),
+        scoin_discount_rate: shop.map_or(0, |shop| scoin_discount_rate(world, player, shop)),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
         sheet_shown: sheet_gate(world, row).shows(),
     };
     goods::goods_view(row, record, &cx)
+}
+
+/// Official `getShopScoinDiscountRate`: the shop's rate once its city's reputation level reaches it.
+fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
+    if shop.city_id == 0 || shop.city_discount_level == 0 {
+        return 0;
+    }
+    let reached = CondKey {
+        kind: CondKind::CityReputationLevel,
+        params: [shop.city_id, shop.city_discount_level],
+    };
+    if cond::eval(world, player, reached) {
+        shop.scoin_discount_rate
+    } else {
+        0
+    }
 }
 
 /// Official `isNChooseOneBought` over `row`'s pick-one group; false outside one.
@@ -145,7 +165,7 @@ pub fn check_buy(
     }
 
     let item = selling(world, row).ok_or(Retcode::FAIL)?;
-    if !content_matches(row, item, client) {
+    if !content_matches(row, item, view.scoin, client) {
         return Err(Retcode::SHOP_CONTENT_NOT_MATCH);
     }
 
@@ -158,7 +178,7 @@ pub fn check_buy(
         return Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
     }
 
-    let cost = cost_of(row, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
+    let cost = cost_of(row, view.scoin, count).ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
     let cost = check_cost(world, player, &cost, SHOP).map_err(|code| Retcode(code.0))?;
     let amount = row.item_count.checked_mul(count);
     let amount = amount.ok_or(Retcode::GOODS_BUY_NUM_ERROR)?;
@@ -186,14 +206,14 @@ pub fn check_buy(
 }
 
 /// Official `checkBuyGoods`; a 0 coin price is not compared, as 7.2 sends no Mora or Genesis one.
-fn content_matches(row: &ShopGoodsRow, item: ItemId, client: &ShopGoods) -> bool {
+fn content_matches(row: &ShopGoodsRow, item: ItemId, scoin: u32, client: &ShopGoods) -> bool {
     let sent_item = client.goods_item.as_ref().map_or(0, |goods| goods.item_id);
     if sent_item != 0 && sent_item != item.0 {
         return false;
     }
 
     let coins = [
-        (client.scoin, row.cost_scoin),
+        (client.scoin, scoin),
         (client.hcoin, row.cost_hcoin),
         (client.mcoin, row.cost_mcoin),
     ];
@@ -220,10 +240,10 @@ fn content_matches(row: &ShopGoodsRow, item: ItemId, client: &ShopGoods) -> bool
     sent == price
 }
 
-/// The cost items and coin prices times `count`; `None` past the u32 range.
-fn cost_of(row: &ShopGoodsRow, count: u32) -> Option<Cost> {
+/// The cost items and coin prices, Mora at `scoin`, times `count`; `None` past the u32 range.
+fn cost_of(row: &ShopGoodsRow, scoin: u32, count: u32) -> Option<Cost> {
     let coins = [
-        (Currency::Mora, row.cost_scoin),
+        (Currency::Mora, scoin),
         (Currency::Primogem, row.cost_hcoin),
         (Currency::Genesis, row.cost_mcoin),
     ];

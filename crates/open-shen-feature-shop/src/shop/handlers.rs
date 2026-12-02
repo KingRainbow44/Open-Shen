@@ -280,7 +280,7 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
         hcoin: row.cost_hcoin,
         begin_time: window.begin.map_or(0, secs),
         buy_limit: view.buy_limit,
-        scoin: row.cost_scoin,
+        scoin: view.scoin,
         ..ShopGoods::default()
     })
 }
@@ -597,5 +597,38 @@ mod tests {
         assert_eq!(other.retcode, Retcode::GOODS_BUY_NUM_NOT_ENOUGH.0);
         assert_eq!(harness.count(CARD_B_ITEM), 1);
         assert_eq!(harness.count(CARD_A_ITEM), 0);
+    }
+
+    #[test]
+    fn a_city_shop_lists_and_charges_its_reputation_discounted_mora_price() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 10_000);
+        let ctx = harness.ctx();
+        let price = |harness: &Harness| harness.client_goods(DISCOUNTED).scoin;
+        let buy = |harness: &mut Harness, scoin| {
+            let goods = ShopGoods {
+                scoin,
+                ..harness.client_goods(DISCOUNTED)
+            };
+            let req = BuyGoodsReq {
+                goods: Some(goods),
+                shop_type: CITY,
+                buy_count: 2,
+                ..BuyGoodsReq::default()
+            };
+            on_buy_goods(&mut harness.world, &ctx, req).retcode
+        };
+
+        harness.set_city_reputation(DISCOUNT_LEVEL - 1);
+        let full = price(&harness);
+        harness.set_city_reputation(DISCOUNT_LEVEL);
+        let discounted = price(&harness);
+        let stale = buy(&mut harness, full);
+        let bought = buy(&mut harness, discounted);
+
+        assert_eq!((full, discounted), (1000, 900));
+        assert_eq!(stale, Retcode::SHOP_CONTENT_NOT_MATCH.0);
+        assert_eq!(bought, 0);
+        assert_eq!(harness.count(MORA), 10_000 - 2 * 900);
     }
 }

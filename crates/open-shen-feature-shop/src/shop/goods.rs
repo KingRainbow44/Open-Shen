@@ -18,6 +18,8 @@ pub struct GoodsCtx<'a> {
     pub home_level: u32,
     /// Official `isNChooseOneBought` of a pick-one goods; false for any other.
     pub choose_one_bought: bool,
+    /// Official `getShopScoinDiscountRate` of the goods' shop; 0 is none.
+    pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
@@ -44,6 +46,8 @@ pub struct GoodsView {
     pub bought: u32,
     /// After the realm depot's limit strategies; 0 is unlimited.
     pub buy_limit: u32,
+    /// The Mora price after the city reputation discount.
+    pub scoin: u32,
     pub remaining: Remaining,
     pub next_refresh: Option<UnixMillis>,
 }
@@ -65,6 +69,7 @@ pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCt
         visible: visibility(row, cx),
         bought,
         buy_limit,
+        scoin: discount_scoin(cx.scoin_discount_rate, row.cost_scoin),
         remaining,
         next_refresh,
     }
@@ -87,6 +92,20 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     } else {
         Visibility::Shown
     }
+}
+
+/// Official `getDiscountScoin`: down to a multiple of 5; a price cut to 5 or less stays whole.
+fn discount_scoin(rate: u32, scoin: u32) -> u32 {
+    if rate == 0 || rate > 99 {
+        return scoin;
+    }
+    let discounted = u64::from(scoin) * u64::from(rate) / 100;
+    let discounted = u32::try_from(discounted).expect("a rate under 100 lowers the price");
+    if discounted <= 5 {
+        return scoin;
+    }
+
+    discounted - discounted % 5
 }
 
 /// Official `changeBuyLimitByLimitCondition`: a cond other than the trust rank always holds.
@@ -213,6 +232,7 @@ mod tests {
             player_level: level,
             home_level,
             choose_one_bought: false,
+            scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
             sheet_shown: true,
@@ -536,6 +556,7 @@ mod tests {
             player_level: 30,
             home_level: 0,
             choose_one_bought,
+            scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
             sheet_shown: true,
@@ -550,5 +571,19 @@ mod tests {
 
         assert_eq!((open.bought, open.remaining), (0, Remaining::Unlimited));
         assert_eq!((closed.bought, closed.remaining), (1, Remaining::Left(0)));
+    }
+
+    #[test]
+    fn the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5() {
+        assert_eq!(discount_scoin(90, 1000), 900);
+        assert_eq!(discount_scoin(90, 870), 780);
+        assert_eq!(discount_scoin(90, 97), 85);
+    }
+
+    #[test]
+    fn a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price() {
+        assert_eq!(discount_scoin(90, 6), 6);
+        assert_eq!(discount_scoin(0, 1000), 1000);
+        assert_eq!(discount_scoin(100, 1000), 1000);
     }
 }
