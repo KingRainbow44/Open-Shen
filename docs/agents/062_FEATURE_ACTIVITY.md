@@ -551,22 +551,24 @@ pub(crate) enum CondAction {
     DeactivateGivings(Vec<u32>),                   // DEACTIVE_ITEM_GIVING
     // MODIFY_ACTIVITY_COND_DEFAULT
     CondDefault { cond: ActivityCondId, state: CondActive },
-    SceneTags(Vec<(TagOp, u32)>),                  // OPERATE_SCENE_TAG_VEC
+    SceneTags(Vec<(Option<TagOp>, u32)>),          // OPERATE_SCENE_TAG_VEC
     NotifyBanner,                                  // ACTIVITY_BANNER_NOTIFY
     // DISABLE_/ENABLE_TRANSFER_POINT_INTERACTION
     TransferPoint { scene: SceneId, point: PointId, interaction: Interaction },
 }
 
 /// Per scene ascending, its adds then its deletes; `None` when a tag has no `SceneTagConfig` row.
-pub(crate) fn scene_tag_changes(ops: &[(TagOp, u32)],
+pub(crate) fn scene_tag_changes(ops: &[(Option<TagOp>, u32)],
     scene_of: impl Fn(u32) -> Option<SceneId>) -> Option<Vec<(SceneId, u32, TagOp)>>;
 ```
 
 - `REFRESH_GROUP_SUITE` (official's misspelt `NEW_ACTIVIYT_` name, which 017 reads as is):
   `[group, suite]` on the main world scene, or `[group, suite, scene]`; fewer than two params or
-  one that does not read refuses it. It asks player-quest's `RefreshGroupSuite` intent, which the
-  game seam runs as the quest exec's: the player's own world or room, or a dungeon they stand in,
-  the group loaded when missing (official `Scene::findGroup`).
+  one that does not read refuses it. The scene must be a world or room scene (official
+  `isPlayerScene`), else it is refused here, since the shared quest seam would also take a dungeon
+  the player stands in. Then it asks player-quest's `RefreshGroupSuite` intent, which the game
+  seam runs as the quest exec's: the player's own world or room, the group loaded when missing
+  (official `Scene::findGroup`).
 - `HIDE_SCENE_POINT` and `SHOW_SCENE_POINT`: `[scene, point, ...]`, every param a number and at
   least one point, else refused. They run player-core's `set_points_hidden` (official `hidePoint`
   and `unhidePoint` with the notify), one `ScenePointUnlockNotify` per list.
@@ -587,12 +589,19 @@ pub(crate) fn scene_tag_changes(ops: &[(TagOp, u32)],
   refuses). `set_cond_default`: a cond the activity does not list, or a record that is missing,
   changes nothing; a state equal to the current one (the override, else the row's default)
   changes nothing; otherwise the record's `cond_overrides` takes it and the record's conds are
-  re-read at once with their notify (official `updateCond`), so the edited cond meets or expires
-  inside the exec list that changed it. The override is saved with the record (field 15) and gone
+  re-read at once without a notify (official `updateCond`), so the edited cond meets or expires
+  inside the exec list that changed it. The pass running the exec reads its cond lists after
+  every exec ran and sends the one notify (official `internalUpdateAllConds` diffing after its
+  loop). Known deviation: official updates conds one by one, each running its execs before the
+  next is read, while here a pass reads every change first and then runs them. A cond whose
+  default an earlier cond of the same pass turns off still runs its stale meet execs after the
+  nested expire. No 7.2 row hits it: every one targets a lower cond id, read earlier in the pass.
+  The override is saved with the record (field 15) and gone
   with the next schedule's fresh record, as official's `cond_state_map_`.
-- `OPERATE_SCENE_TAG_VEC`: each param `op:tag[:tag...]`, op 1 adding and 2 deleting, another op
-  skipped as official's `processSceneTag` reads only those two; a param with no tag or a part that
-  does not read refuses the list. At run time each tag's `SceneTagConfig` row names its scene;
+- `OPERATE_SCENE_TAG_VEC`: each param `op:tag[:tag...]`, op 1 adding and 2 deleting; another
+  op's tags (`None`) are only looked up, as official files them under their op and its
+  `processSceneTag` reads only those two; a param with no tag or a part that does not read refuses
+  the list. At run time each tag's `SceneTagConfig` row names its scene;
   one tag without a row refuses the whole list before any change, as official fills its map
   first. Then per scene ascending, its adds and then its deletes, each a `SetSceneTag` intent.
 - `ACTIVITY_BANNER_NOTIFY`: official `tryNotifyBanner`, `ActivityBannerNotify { activity_id,
@@ -619,9 +628,11 @@ pub(crate) fn scene_tag_changes(ops: &[(TagOp, u32)],
 - Tests (`cond_exec.rs`): the new rows of `each_run_exec_reads_its_params` and
   `an_exec_the_base_cannot_run_or_read_is_refused`;
   `a_suite_exec_asks_the_seam_to_refresh_the_group`,
+  `a_suite_exec_refuses_a_scene_that_is_no_player_scene`,
   `the_bundle_execs_drop_only_held_bundles_and_unload_forces`,
   `the_unregister_all_exec_asks_for_the_records_schedule`,
   `a_cond_default_exec_switches_its_cond_off_and_expires_it`,
+  `a_cond_default_exec_in_a_pass_leaves_one_notify_with_the_final_lists`,
   `a_cond_default_exec_on_a_cond_of_another_activity_changes_nothing`,
   `scene_tag_ops_go_per_scene_adds_first_and_a_rowless_tag_stops_them_all`,
   `the_banner_exec_sends_the_banner_until_it_is_cleared`; transfer points
@@ -700,9 +711,13 @@ message MistTrialDetailBin { ..; repeated uint32 opened_levels = 2; } // ascendi
   a level is open only once its exec ran (`opened_levels`); otherwise the row's `openDay` stands
   in as before. The 7.2 pack's rows carry the exec for 5022, 5054 and 5114; 5167 has none.
   Start, settle and detail all read it.
+- Login catch-up (`on_login`): a record whose level conds were met before the exec ran (a save
+  from before it was built) opens the levels of its met conds' execs through `met_actions`, as
+  coin collect and aster do, with the same stop at a foreign level, and no info of its own.
 - Tests: `a_level_opens_by_its_exec_where_the_activity_has_one_else_from_its_day`,
   `only_a_cond_carrying_the_level_exec_makes_the_levels_wait_for_it`,
-  `the_level_exec_opens_the_schedules_levels_and_stops_at_a_foreign_one`, and the parse rows.
+  `the_level_exec_opens_the_schedules_levels_and_stops_at_a_foreign_one`,
+  `a_record_whose_level_conds_met_before_their_exec_ran_opens_them_on_login`, and the parse rows.
   In-game: FEA-250's.
 
 ### Watchers
