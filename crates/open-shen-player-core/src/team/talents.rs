@@ -30,7 +30,7 @@ pub fn rebuild(world: &mut World) {
     let benched: Vec<Entity> = world
         .query::<(Entity, &GrantedTalents)>()
         .iter(world)
-        .filter(|(avatar, talents)| !field.contains(avatar) && has_team_talent(talents))
+        .filter(|(avatar, talents)| !is_member(&members, *avatar) && has_team_talent(talents))
         .map(|(avatar, _)| avatar)
         .collect();
 
@@ -48,6 +48,10 @@ pub fn rebuild(world: &mut World) {
     if changed {
         world.resource_mut::<SignalQueue>().rerun_react();
     }
+}
+
+fn is_member(members: &[Member], avatar: Entity) -> bool {
+    members.iter().any(|member| member.avatar == avatar)
 }
 
 fn member(world: &World, data: &ResourcePack, avatar: Entity) -> Option<Member> {
@@ -312,5 +316,24 @@ mod tests {
 
         assert_eq!(before, 0);
         assert_eq!(harness.world.resource::<WorldPhaseSaw>().0, 1);
+    }
+
+    #[test]
+    fn a_field_avatar_that_stops_being_a_member_loses_its_team_passive() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let owner = avatar_of(&mut harness, player, 9001, &[TEAM_PASSIVE]);
+        let mate = avatar_of(&mut harness, player, 9002, &[]);
+        harness
+            .world
+            .insert_resource(FieldAvatars(vec![owner, mate]));
+        rebuild(&mut harness.world);
+        let before = team_talents(&harness.world, mate);
+
+        harness.world.entity_mut(mate).remove::<ObjectGuid>();
+        rebuild(&mut harness.world);
+
+        assert_eq!(before, [TEAM_PASSIVE_ABILITY]);
+        assert!(team_talents(&harness.world, mate).is_empty());
     }
 }
