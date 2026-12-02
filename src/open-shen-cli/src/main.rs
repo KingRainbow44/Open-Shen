@@ -365,6 +365,7 @@ async fn player(
             items,
             expire_days,
             sender,
+            item_limit_type,
         } => {
             let mail = v1::SendMail {
                 title: title.clone(),
@@ -372,6 +373,7 @@ async fn player(
                 sender: sender.clone(),
                 items: items.iter().copied().map(stack).collect(),
                 expire_days: *expire_days,
+                item_limit_type: *item_limit_type,
             };
             (*uid, Op::SendMail(mail))
         }
@@ -570,6 +572,7 @@ async fn global_mail(
                 sender: sender.clone(),
                 items: items.iter().copied().map(stack).collect(),
                 expire_days: *expire_days,
+                item_limit_type: 0,
             };
             let begin = begin.unwrap_or_else(OffsetDateTime::now_utc);
             let request = v1::SendGlobalMailRequest {
