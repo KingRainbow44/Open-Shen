@@ -30,8 +30,13 @@ impl PlayerIndex {
         self.0.get(&uid).copied()
     }
 
+    /// In uid order; the map's own order changes from one process to the next.
     pub fn iter(&self) -> impl Iterator<Item = (Uid, Entity)> + '_ {
-        self.0.iter().map(|(uid, entity)| (*uid, *entity))
+        let mut players: Vec<(Uid, Entity)> =
+            self.0.iter().map(|(uid, entity)| (*uid, *entity)).collect();
+        players.sort_unstable();
+
+        players.into_iter()
     }
 
     pub fn len(&self) -> usize {
@@ -185,6 +190,22 @@ mod tests {
         world.despawn(player);
         assert_eq!(world.resource::<PlayerIndex>().get(Uid(10001)), None);
         assert!(world.resource::<PlayerIndex>().is_empty());
+    }
+
+    #[test]
+    fn player_index_iterates_in_uid_order() {
+        let mut world = world();
+        let uids = [9, 3, 12, 1, 7, 15, 4, 10];
+        for uid in uids {
+            spawn_player(&mut world, Uid(uid)).unwrap();
+        }
+
+        let listed: Vec<u32> = world
+            .resource::<PlayerIndex>()
+            .iter()
+            .map(|(uid, _)| uid.0)
+            .collect();
+        assert_eq!(listed, [1, 3, 4, 7, 9, 10, 12, 15]);
     }
 
     #[test]
