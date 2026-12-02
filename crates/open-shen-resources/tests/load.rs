@@ -2413,6 +2413,8 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("CaptureAnimalByAvatar", (2, 0)),
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
+        ("ChangePhlogiston", (212, 0)),
+        ("ChangePhlogistonMixin", (43, 0)),
         ("ChangeSnezhnayaFrigidVarMixin", (19, 0)),
         ("ChangeTag", (1_062, 0)),
         ("ClearShareCD", (3, 0)),
