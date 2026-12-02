@@ -1787,6 +1787,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   assumed answer (059 12-02): the server starts every region a `QuestAbyssWarLevelExcelConfigData`
   row names, whatever its state, and ignores 0 and 9393. Still missing: whether official checks
   that the region's level runs, and what 0 and 9393 make it do; the same packets settle it.
+- [12-02-2026] What the missing running-level check above costs (059 12-02): levels 17 and 22
+  both name region 20238015, and no exec or step ends level 17. Once 501225 (5012) sets the
+  region to 4, picking level 17 on the map before 5013 starts sends 1708 and puts it back at 3,
+  so 501302 (5013, waiting on it at 3) finishes at accept, before level 22 runs. A recording of 1708 for a region
+  at 4 whose first level still runs settles whether official checks the level.
 - [12-02-2026] When the server adds the Beyond handbook's watchers
   (`BeyondHandbookWatcherExcelConfigData`, 073 "Beyond handbook watchers", QST-148). Built as every
   row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a

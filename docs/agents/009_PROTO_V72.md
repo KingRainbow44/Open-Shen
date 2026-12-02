@@ -7729,8 +7729,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     page (0x1536BB1A0) with the region of a level in state 3, both when a running level is picked
     and once a level it asked to start runs, and by the in-level region watcher (0x1499FEBF0) with
     0 once the avatar has stayed outside every watched region for 5 s. No other message carries
-    the region id's name and the quest module handles no reply for it, so the client expects only
-    a 29802 update.
+    the region id's name and the quest module handles no reply for it, so the client waits on no
+    reply; the server's 29802 is assumed.
   - The watcher reads the regions in states 2, 3 and 4 from 29802's list at 6 (confirmed) and,
     when the avatar enters one, the quest module (0x15348F070) sends 9393 (class JKPDFEDHAGB, one
     uint32 at 6). Left unmapped: nothing on the server needs it yet.
