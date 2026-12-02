@@ -5843,13 +5843,18 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
   `MonsterRelOverloadExcelConfigData` row picks by the listened ability value
   (`_MONSTER_FUNGUSSTATE_` 0 the plain tag, 1 and 2 the activated one), else its relationship's
   own tag, and without a `drop_id` its drops count under that tag's rarity type (official
-  `getCurrentMonsterDropTag`); a poly type without an overload row, or an overload tag given two
-  rarities, fails the load.
+  `getCurrentMonsterDropTag`). A fungus whose group script gives it another drop tag dies with
+  the fungus tag and its rarity limit too, as official. A poly type without an overload row, an
+  overload row without its relationship row, of a listen type other than `MONSTER_POLY_DROP_GV`
+  or listing a value twice, or an overload tag given two rarities, fails the load (official
+  `checkMonsterRelOverloadExcelConfig`).
   - unit-tested: resources `the_relationship_and_overload_rows_read_their_obfuscated_keys`,
     `a_poly_type_takes_the_tag_listing_its_value_else_its_own_tag`,
     `another_listen_type_keeps_the_relationship_s_own_tag`,
     `a_poly_type_without_an_overload_row_fails_naming_its_row`,
     `each_overload_tag_takes_its_rarity_s_limit_type_and_a_clash_fails`,
+    `the_fungus_overload_rows_pass_the_check`,
+    `an_overload_row_without_its_type_another_listen_type_or_a_repeated_param_fails`,
     `a_poly_drop_tag_is_read_by_digits_two_to_six_of_the_monster_id`; world-gadget
     `a_tagged_poly_drop_monster_dies_with_the_tag_and_limit_its_value_picks`,
     `a_poly_drop_monster_with_a_drop_id_keeps_its_spawn_limit`,
@@ -11151,7 +11156,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `a_quick_use_without_a_slotted_widget_is_refused`, `a_param_that_does_not_match_the_kind_is_refused`, `an_ability_group_generator_has_no_quick_use`, `a_widget_with_no_known_kind_is_an_invalid_material`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`, `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`
   - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
 - [x] **FEA-321** The widget use checks end in official `checkIsWidgetActive`: a widget of `businessType` `Activity` answers `WIDGET_NOT_ACTIVE` unless its `WidgetActiveExcelConfigData` row lets the place (the player's own scene, or any with the row's guest flag; then a running gallery of the scene, a region holding the current avatar, the scene, or the city of the current level 1 area the row lists); a slot still takes it. Activity widget kinds (coin collect, water sprite, miracle ring, dig scanner) still answer `WIDGET_NOT_ACTIVE` to a quick use, as their plays are not built.
-  - unit-tested: resources `an_active_row_reads_its_obfuscated_lists_and_region_pairs`, `an_active_region_entry_not_of_two_numbers_fails_naming_its_row`, `a_row_reads_its_business_type_and_none_is_resident`; feature-widget `any_listed_gallery_region_scene_or_city_makes_the_widget_active`, `a_guest_matches_only_when_the_row_lets_guests_activate`, `an_empty_row_matches_nowhere`, `an_activity_widget_is_usable_only_where_its_active_row_says`, `an_inactive_activity_widget_still_takes_its_slot`, `an_activity_widget_answers_not_active`
+  - unit-tested: resources `an_active_row_reads_its_obfuscated_lists_and_region_pairs`, `an_active_region_entry_not_of_two_numbers_fails_naming_its_row`, `a_row_reads_its_business_type_and_none_is_resident`, `an_unknown_business_type_loads_as_unknown`; feature-widget `any_listed_gallery_region_scene_or_city_makes_the_widget_active`, `a_guest_matches_only_when_the_row_lets_guests_activate`, `an_empty_row_matches_nowhere`, `an_activity_widget_is_usable_only_where_its_active_row_says`, `an_inactive_activity_widget_still_takes_its_slot`, `an_activity_widget_answers_not_active`
   - partial: the use checks / not built: official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify` (the slot data's `is_active` stays set)
   - see also: FEA-372 (the miracle ring is used through its own requests, never a quick use)
   - [ ] **In-game:** with the Graven scan camera 220063 (row: city 4, guests too) in the quick-use slot, quick-use it in Mondstadt, then in Sumeru City; the gate trace shows `QuickUseWidgetRsp` retcode 1587 (`WIDGET_NOT_ACTIVE`) in Mondstadt, and past it in Sumeru the scan camera's own answer.
@@ -11165,7 +11170,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [ ] **In-game:** place the ring, then teleport to a waypoint far away in the same scene; the ring is gone at once with `MiracleRingDestroyNotify`, and placing it again after the cooldown succeeds.
   - [ ] **In-game:** place the ring, then enter a domain or the Serenitea Pot and come back; `MiracleRingDestroyNotify` arrives on leaving and placing it again after the cooldown succeeds.
   - plan: 072, 061
-- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
+- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown once the use checks pass; the crystal widget 220049 is an `Activity` widget whose active row lists only scene 7, so outside it the FEA-321 check answers `WIDGET_NOT_ACTIVE`; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
   - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts

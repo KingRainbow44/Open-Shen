@@ -1833,3 +1833,9 @@ feature each proves:
   World-gadget: `item_limit::death_drop` over the dying `Monster`, read in `kill_monster_as`. Unit
   tests for the row reads, the pick, the load checks and `death_drop`, seen failing first; the
   drop itself is an in-game check (WLD-411), not run.
+- [12-01-2026] (19:23:18) Poly drop review fixes (WLD-411): `MonsterPolyDrops::check_overloads`
+  adds official `checkMonsterRelOverloadExcelConfig` to the monster load (an overload row without
+  its relationship row, of a listen type other than `MONSTER_POLY_DROP_GV`, or listing a value
+  twice across its drops fails it). WLD-411 now says a fungus whose group script gives it another
+  drop tag dies with the fungus tag and its rarity limit, as official. Tests on a `todo!()` stub
+  failed first.

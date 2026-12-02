@@ -1746,3 +1746,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   is an in-game check. Not built: official's 1 s active check timer of a slotted activity widget
   and its `WidgetActiveChangeNotify` (`is_active` of the slot data). Tests seen failing first;
   the in-game check under FEA-321 is not run.
+- [12-01-2026] (19:23:18) Widget active review fixes (FEA-321): the place reads a city only from
+  a current area in the player's current scene, through feature-exploration's `city_of_area` (no
+  city without that feature); `WidgetBusinessType` takes any other value as `Unknown`, which needs
+  an active row as official treats every type but `Resident`. FEA-322 notes that the crystal
+  widget 220049 is an activity widget, active only in scene 7. The business type test failed
+  first.
