@@ -1737,6 +1737,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   501116 finishing, and between 501123 and 501124 finishing (level 10), name the start and what
   sets it off. Until then only the GM `abysswar start` starts one, and the gate keeps 5011 to
   5013 refused at accept.
+- [12-02-2026] The client half of the entry above (009 12-02): the 7.2 Abyss war map asks to start
+  a level with `QuestAbyssWarStartLevelReq` (1864, the level id) and sends the level's region on
+  1708 once the level runs. Still missing: whether the server accepts every level asked for or
+  checks its quest first, and what 1708 makes it do with the region; the same packets settle it.
 - [12-02-2026] When the server adds the Beyond handbook's watchers
   (`BeyondHandbookWatcherExcelConfigData`, 073 "Beyond handbook watchers", QST-148). Built as every
   row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a

@@ -3354,3 +3354,6 @@ None.
   groups lack most hint gadgets and most hint groups are in no block (079 "Pari search hint
   gadgets") and `OfferingPariDetailData`'s uint32 at 13 is unset (client recovery). In-game checks
   under FEA-173, not run.
+- [12-02-2026] On `fix/proto-v72-capture-abyss-pari` (FEA-173): the pari search command ids
+  hold (009 12-02); the hint notify's 4 is `map_layer_id` (left 0) and `OfferingPariDetailData`'s
+  uint32 at 13 has no direct caller found, so it stays unset.

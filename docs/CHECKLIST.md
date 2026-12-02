@@ -341,7 +341,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): ACC-149, QST-158, QST-167, QST-172, QST-175, FEA-123, FEA-124, FEA-125, FEA-131, FEA-141, FEA-142, FEA-143, FEA-144, FEA-148, FEA-151, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (50 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, QST-166, FEA-195, QST-292
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (27 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
+- [ ] **Batch 13** Gadgets and widgets (28 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
 - [ ] **Batch 14** Shop, gacha, battle pass (14 tests): FEA-10, FEA-36, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255, FEA-375, FEA-376, FEA-378, FEA-379, QST-145
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (34 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-167, WLD-204, WLD-321, FEA-287, FEA-176, WLD-203, WLD-364, WLD-340
 - [ ] **Batch 16** Other (53 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14, QST-129, PRO-60, CMB-132
@@ -472,7 +472,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (23 tests): QST-61, QST-62, QST-217, QST-290, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223, QST-222
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
-- [ ] **QST 9.7** The startability gate and quest accept data (125 tests): QST-85, QST-87, QST-88, QST-224, QST-225, QST-258, QST-282, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285
+- [ ] **QST 9.7** The startability gate and quest accept data (126 tests): QST-85, QST-87, QST-88, QST-224, QST-225, QST-258, QST-282, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
@@ -654,6 +654,8 @@ queued: builds, client recovery by method, then server data.
 
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
+- [ ] build (sending the 7.2 `AvatarLinneaSkillCaptureNotify` (5923) with a net catch's retcode, 009 12-02): FEA-385
+- [ ] build (handling the 7.2 `QuestAbyssWarStartLevelReq` (1864) and sending `QuestAbyssWarDataNotify` (29802), 009 12-02): QST-59, QST-77 (test), QST-286
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -683,7 +685,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the 7.2 `SpringUseReq` cmd id and fields): CMB-171 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
-- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
+- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; the Abyss war notify's lists at 4 and 12): QST-77 (test), QST-102 (test)
 - [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
 - [ ] client recovery (IDA: Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
 - [ ] client recovery (IDA: which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
@@ -710,7 +712,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes): CMB-168 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: whether it sends `CaptureAnimalByAvatar` as an ability invoke aimed at the animal): QST-286 (test), FEA-385 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: 7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
 - [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, the select-avatar and card requests that move a run from `READY_SELECT_AVATAR` and `READY_SELECT_CARD` on (unpaired, so 29804 is taken from every ready state and 312 sends both as `READY_ENTER_FIGHT`), what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the rewards claim, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)

@@ -1794,3 +1794,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   wiki's constant is gone; the target must be in the sender's view; the count is checked before
   the roll; the group capture events are raised; the GM `widget catch` reports the refusal. Tests
   seen failing on `todo!()` first. In-game checks under FEA-385, not run.
+- [12-02-2026] On `fix/proto-v72-capture-abyss-pari` (FEA-385): the 7.2 client sends
+  `CaptureAnimalByAvatar` as an ability invoke (static, likely; 009 12-02), so the aimed shot
+  check no longer waits on client recovery. `AvatarLinneaSkillCaptureNotify` is mapped on 5923
+  with only its retcode read; the server does not send it yet.
