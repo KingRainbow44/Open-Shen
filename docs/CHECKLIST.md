@@ -810,7 +810,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Scene climate areas"): WLD-86
 - [ ] server data (079 "Scene open areas"): WLD-415
-- [ ] server data (079 "Scene environment zones"): WLD-286
+- [ ] server data (079 "Scene environment zones": the animal zones of scene 3's level-1 areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4 and 9): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test)

@@ -5531,7 +5531,9 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `candidates_keep_weighted_rows_alive_at_the_hour_and_not_excluded`,
     `the_ring_point_is_the_radius_away_on_the_plane_at_the_avatars_height`,
     `exclude_weathers_read_the_chinese_and_climate_names`
-  - waiting: server data (079 "Scene environment zones")
+  - waiting: server data (079 "Scene environment zones": the animal zones of scene 3's level-1
+    areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4
+    and 9)
   - [x] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
     sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to 40 m
     away.
