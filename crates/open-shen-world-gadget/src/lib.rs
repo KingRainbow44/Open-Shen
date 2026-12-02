@@ -248,6 +248,8 @@ fn init(world: &mut World, _: &WorldInit) {
             fish_pool::FishingRules::default()
         });
     world.insert_resource(fishing);
+    let crucible = play::CrucibleScoring::from_const_values(&data.item().const_values);
+    world.insert_resource(crucible);
     match env_animal::EnvAnimalRules::from_const_values(&data.item().const_values) {
         Ok(rules) => {
             world.insert_resource(rules);

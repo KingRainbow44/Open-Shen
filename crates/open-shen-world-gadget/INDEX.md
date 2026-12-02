@@ -327,8 +327,11 @@ monster weapons and the monster death pipeline.
   `add_progress` (`GadgetPlayStageChanged`, `GadgetPlayDataNotify`, a win at the last stage),
   `stop` and the leaving hook (`GadgetPlayStopNotify`), uid values, `notify_uid_op`, and the
   `EVENT_GADGET_PLAY_START`, `_START_CD` and `_STOP` group events; the start and stop reach the
-  mp play's battle through `MpPlayBattleHooks` (`MpPlayBattleEnd`), and `MpPlayRewardPoint` is
-  the mp play reward gadget's appear content.
+  mp play's battle through `MpPlayBattleHooks` (`MpPlayBattleEnd`), the stop scored first:
+  `CrucibleScoring` (`CONST_VALUE_CRUCIBLE_CONFIG`; official `getBattleScore` and
+  `calculateBattleInfo`'s `BattleInfo`), `assign_titles` and `BattleTitle`, and the stop notify's
+  team score and per-player title; `MpPlayRewardPoint` is the mp play reward gadget's appear
+  content.
 - `src/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's screen
   to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.

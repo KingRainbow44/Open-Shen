@@ -1,5 +1,6 @@
 //! Official `BaseMpPlay`'s battle over 071's records: the jump, prepare, battle and its reward.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -14,22 +15,27 @@ use open_shen_lua::ScriptEvent;
 use open_shen_player_core::item::{
     ActionReason, Cost, check_cost, check_grant, flush_item_notifies, grant, pay,
 };
+use open_shen_player_watcher::WatcherEvent;
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MpPlayPrepareInterruptNotify, MpPlayPrepareNotify,
     MpPlayRewardInfo, Retcode, VisionType,
 };
-use open_shen_resources::MpPlayGroupRow;
+use open_shen_resources::{MpPlayGroupRow, MpPlayWatcherRow, TypeName, WatcherTriggerType};
 use open_shen_types::{
     ConfigId, EntityId, GadgetId, GroupId, ItemCount, ItemId, SceneId, Uid, Vec3,
 };
 use open_shen_world_gadget::Interactable;
 use open_shen_world_gadget::gadget::{GadgetSpawn, leave_dead_as, spawn_gadget};
 use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
-use open_shen_world_gadget::play::{MpPlayBattleEnd, MpPlayBattleHooks, MpPlayRewardPoint};
+use open_shen_world_gadget::play::{
+    BattleInfo, BattleTitle, MpPlayBattleEnd, MpPlayBattleHooks, MpPlayRewardPoint, TitleTrigger,
+    assign_titles,
+};
 use open_shen_world_group::api::find_or_load_group;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::load::block_group_script;
+use open_shen_world_play::scene_play::BattleWatchers;
 use open_shen_world_scene::enter::{
     Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
 };
@@ -42,6 +48,7 @@ use tracing::warn;
 
 use super::quest_exec::own_world;
 use super::scene_play::entry;
+use super::watcher::{feed_uid, finished_mp_play_watchers};
 
 const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
@@ -68,6 +75,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         let hooks = MpPlayBattleHooks {
             start: battle_started,
+            scored: battle_scored,
             stop: battle_stopped,
         };
         world.insert_resource(hooks);
@@ -321,18 +329,91 @@ pub(super) fn on_closed(world: &mut World, play_id: u32, closed: ClosedMpPlay) {
     }
 }
 
-/// Official `GadgetCruciblePlay::onBattleStart` into the world owner's play, closed or not.
+/// Official `GadgetCruciblePlay::onBattleStart`: the play marked, each player's watchers joined.
 fn battle_started(world: &mut World, _scene: Entity, play_id: u32) {
     let Some(player) = owner(world) else {
         return;
     };
 
-    with_record(world, player, play_id, |record| {
+    let held = with_record(world, player, play_id, |record| {
         record.battle.battle_started = true;
     });
+    if held.is_none() {
+        return;
+    }
+    let Some(watchers) = world.get_resource::<BattleWatchers>().copied() else {
+        return;
+    };
+
+    for uid in world_uids(world) {
+        (watchers.join)(world, uid, play_id);
+    }
 }
 
-/// Official `BaseMpPlay::onBattleStop`: the settle, the reward gadget, a match for it cancelled.
+/// Official `calculateBattleInfo`'s events, then each title from the battle watchers they moved.
+fn battle_scored(
+    world: &mut World,
+    _scene: Entity,
+    play_id: u32,
+    info: &BattleInfo,
+) -> BTreeMap<Uid, BattleTitle> {
+    for (uid, event) in crucible_events(info) {
+        feed_uid(world, uid, &event);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let rows = data.dungeon().mp_play_watchers_of(play_id);
+    let ids: Vec<u32> = rows.iter().map(|row| row.id).collect();
+    let players = world_uids(world);
+    let finished: BTreeMap<Uid, _> = players
+        .iter()
+        .map(|&uid| (uid, finished_mp_play_watchers(world, uid, play_id)))
+        .collect();
+    let titles = assign_titles(&ids, &players, |uid, id| {
+        finished.get(&uid).is_some_and(|done| done.contains(&id))
+    });
+
+    let title = |(uid, watcher_id)| {
+        let row = rows.iter().find(|row| row.id == watcher_id).copied();
+        let trigger = row.map_or(TitleTrigger::Other, title_trigger);
+        let title = BattleTitle {
+            watcher_id,
+            trigger,
+        };
+        (uid, title)
+    };
+    titles.into_iter().map(title).collect()
+}
+
+/// Official `calculateBattleInfo`'s events in its order: the top score, the balls, the most balls.
+fn crucible_events(info: &BattleInfo) -> Vec<(Uid, WatcherEvent)> {
+    let mut events = Vec::new();
+    if let Some((uid, _)) = info.max_score {
+        events.push((uid, WatcherEvent::CrucibleMaxScore));
+    }
+    for ball in &info.balls {
+        let submitted = WatcherEvent::CrucibleBallSubmitted {
+            element_type: ball.element.code(),
+            num: ball.num,
+        };
+        events.push((ball.uid, submitted));
+    }
+    if let Some((uid, _)) = info.max_ball {
+        events.push((uid, WatcherEvent::CrucibleMaxBall));
+    }
+
+    events
+}
+
+fn title_trigger(row: &MpPlayWatcherRow) -> TitleTrigger {
+    match row.trigger_config.trigger {
+        TypeName::Known(WatcherTriggerType::CrucibleMaxScore) => TitleTrigger::MaxScore,
+        TypeName::Known(WatcherTriggerType::CrucibleMaxBall) => TitleTrigger::MaxBall,
+        _ => TitleTrigger::Other,
+    }
+}
+
+/// Official `BaseMpPlay::onBattleStop`, then the crucible's `onPlayerExit` for each player.
 fn battle_stopped(world: &mut World, _scene: Entity, end: MpPlayBattleEnd) {
     let Some(player) = owner(world) else {
         return;
@@ -346,10 +427,17 @@ fn battle_stopped(world: &mut World, _scene: Entity, end: MpPlayBattleEnd) {
     };
     release(world, Some(cleared));
 
-    let owed = live_or_closed(world, player, play_id)
-        .is_some_and(|record| !record.reward_remaining.is_empty());
+    let record = live_or_closed(world, player, play_id);
+    let owed = record.is_some_and(|record| !record.reward_remaining.is_empty());
+    let play_type = record.map_or(0, |record| record.play_type);
     if owed && let Err(error) = create_reward_gadget(world, player, play_id) {
         warn!("mp play {play_id}: reward gadget not created: {error}");
+    }
+
+    let battle_world_level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);
+    for uid in world_uids(world) {
+        let settled = settle_event(&end, play_type, battle_world_level, uid);
+        feed_uid(world, uid, &settled);
     }
 
     let target = world.get::<MatchState>(player).and_then(MatchState::target);
@@ -359,6 +447,38 @@ fn battle_stopped(world: &mut World, _scene: Entity, end: MpPlayBattleEnd) {
         let reason = RemoveReason::Cancelled;
         request(world, CancelMatch { uid, reason });
     }
+
+    if let Some(watchers) = world.get_resource::<BattleWatchers>().copied() {
+        for uid in world_uids(world) {
+            (watchers.exit)(world, uid, play_id);
+        }
+    }
+}
+
+/// Official `MpPlayBattleSettleEvent` for one world player, its own element score included.
+fn settle_event(
+    end: &MpPlayBattleEnd,
+    play_type: u32,
+    battle_world_level: u32,
+    uid: Uid,
+) -> WatcherEvent {
+    WatcherEvent::MpPlayBattleSettled {
+        play_type,
+        is_win: end.is_win,
+        score: end.uid_scores.get(&uid).copied().unwrap_or(0),
+        team_score: end.team_score,
+        battle_world_level,
+    }
+}
+
+fn world_uids(world: &World) -> Vec<Uid> {
+    let mut uids: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    uids.sort_unstable();
+    uids
 }
 
 /// Official reads each player's own world level, 0 when that fails.
@@ -646,6 +766,78 @@ mod tests {
 
     /// The fixture's plain gadget.
     const PLAIN_GADGET: GadgetId = GadgetId(70_220_001);
+
+    #[test]
+    fn the_crucible_events_run_top_score_then_balls_then_most_balls() {
+        use open_shen_types::ElementType;
+        use open_shen_world_gadget::play::SubmittedBalls;
+
+        let guest = Uid(HOST.0 + 1);
+        let ball = |uid, element, num| SubmittedBalls { uid, element, num };
+        let info = BattleInfo {
+            max_score: Some((guest, 90)),
+            balls: vec![
+                ball(HOST, ElementType::Fire, 2),
+                ball(guest, ElementType::Rock, 5),
+            ],
+            max_ball: Some((guest, 5)),
+            ..BattleInfo::default()
+        };
+
+        let events = crucible_events(&info);
+
+        let submitted =
+            |element_type, num| WatcherEvent::CrucibleBallSubmitted { element_type, num };
+        let expected = [
+            (guest, WatcherEvent::CrucibleMaxScore),
+            (HOST, submitted(1, 2)),
+            (guest, submitted(8, 5)),
+            (guest, WatcherEvent::CrucibleMaxBall),
+        ];
+        assert_eq!(events, expected);
+        assert!(crucible_events(&BattleInfo::default()).is_empty());
+    }
+
+    #[test]
+    fn a_settle_event_carries_the_players_own_score_and_the_teams() {
+        let guest = Uid(HOST.0 + 1);
+        let end = MpPlayBattleEnd {
+            mp_play_id: 1,
+            is_win: true,
+            cost_time: 240,
+            team_score: 660,
+            uid_scores: BTreeMap::from([(HOST, 1_200)]),
+        };
+        let settled = |score| WatcherEvent::MpPlayBattleSettled {
+            play_type: 1,
+            is_win: true,
+            score,
+            team_score: 660,
+            battle_world_level: 8,
+        };
+
+        assert_eq!(settle_event(&end, 1, 8, HOST), settled(1_200));
+        assert_eq!(settle_event(&end, 1, 8, guest), settled(0));
+    }
+
+    #[test]
+    fn only_the_top_score_and_most_balls_watchers_show_a_value() {
+        let row = |trigger| MpPlayWatcherRow {
+            trigger_config: open_shen_resources::TriggerConfig {
+                trigger: TypeName::Known(trigger),
+                ..Default::default()
+            },
+            ..MpPlayWatcherRow::default()
+        };
+
+        let max_score = title_trigger(&row(WatcherTriggerType::CrucibleMaxScore));
+        let max_ball = title_trigger(&row(WatcherTriggerType::CrucibleMaxBall));
+        let submit = title_trigger(&row(WatcherTriggerType::CrucibleSubmitBall));
+
+        assert_eq!(max_score, TitleTrigger::MaxScore);
+        assert_eq!(max_ball, TitleTrigger::MaxBall);
+        assert_eq!(submit, TitleTrigger::Other);
+    }
 
     #[derive(Resource, Default)]
     struct Prepared(Vec<GroupId>);
