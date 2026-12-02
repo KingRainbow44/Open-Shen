@@ -426,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.3** Monster death and drops (10 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334
-- [ ] **WLD 6.3** Multistage plays (9 tests): WLD-345, WLD-387
+- [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **WLD 6.5** Scene play battles (6 tests): WLD-352
 - [ ] **CMB 7.1** Fight properties and the attributes page (4 tests): CMB-1, CMB-3, CMB-7, CMB-9
