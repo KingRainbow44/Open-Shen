@@ -257,7 +257,11 @@ fn drop_gone_vision_regions(world: &mut World) {
         .flat_map(|(player, types)| types.regions().map(move |region| (player, region)))
         .filter(|(_, region)| world.get::<ScriptRegion>(*region).is_none())
         .collect();
-    gone.sort_unstable();
+    // A gone region has no entity id left to sort by, so its own entity breaks the tie.
+    gone.sort_unstable_by_key(|&(player, region)| {
+        let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+        (uid, region)
+    });
     for (player, region) in gone {
         let scene = world
             .get::<ScenePresence>(player)
