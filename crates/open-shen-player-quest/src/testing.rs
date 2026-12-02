@@ -60,10 +60,10 @@ use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey,
-    ItemLimits, OutputLimit, QuestPlaceRow, SubSceneryRow, TalkExec, TalkExecType, TalkRow,
-    TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
+    ItemLimits, NpcRow, NpcTables, OutputLimit, QuestPlaceRow, SubSceneryRow, TalkExec,
+    TalkExecType, TalkRow, TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
-use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, TalkId, Vec3};
+use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, NpcId, TalkId, Vec3};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -1540,6 +1540,11 @@ fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) 
 /// `GCGGameGroupExcelConfigData`'s one 7.2 row: the card game tutorial, levels in play order.
 pub(crate) const GCG_GUIDE_GROUP: i64 = 1;
 
+/// An NPC whose first meeting is `MET_NPC_FIRST_MET`; `UNMET_NPC` names none.
+pub(crate) const MET_NPC: NpcId = NpcId(501);
+pub(crate) const MET_NPC_FIRST_MET: u32 = 14;
+pub(crate) const UNMET_NPC: NpcId = NpcId(502);
+
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let open_state = |id| OpenStateRow {
@@ -1662,6 +1667,11 @@ fn test_pack() -> ResourcePack {
         ..GcgTables::default()
     });
     pack.set_dungeon(dungeon_tables());
+    let npc = |id, first_met_id| NpcRow { id, first_met_id };
+    let npcs = vec![npc(MET_NPC, MET_NPC_FIRST_MET), npc(UNMET_NPC, 0)];
+    pack.set_npc(NpcTables {
+        npcs: Table::from_rows("npcs", npcs).unwrap(),
+    });
     pack
 }
 

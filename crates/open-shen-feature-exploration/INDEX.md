@@ -43,12 +43,13 @@ list).
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
   `RegionSearchFinished`, `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
-  game seam), `NotifyOfferingGroup`, `HuntingAbilityGroup`, `NotifyHuntingFinal`,
-  `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
+  game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
+  `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `add_points_once` (a
   waypoint or temple pays an area once), the waypoint unlock feed (`CONST_VALUE_EXPLORE` times
   the point's `exploreRatio`), the unlock reward (`unlock_reward`: the point's
-  `TransPointRewardConfigData` row, else its domain entrance's `rewardDataId`),
+  `TransPointRewardConfigData` row, else its domain entrance's `rewardDataId`; the row also
+  tells its groups and unlocks its areas),
   `add_item_points`, `city_explore_percent` (sectional or pooled by the first area's ratio),
   `pooled_areas_percent` and `GetAreaExplorePointReq`; every points add re-reads the explore
   percent watchers.

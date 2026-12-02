@@ -15,6 +15,7 @@ use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::actions::state_duration_ratio;
 use crate::exec::mixins::{attach_ability, detach_ability};
 use crate::exec::{ExecError, eval_with, run_lose_hp};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
@@ -356,12 +357,15 @@ fn modifier_change(
         .as_ref()
         .map(|ratio| eval("Actor_HpThresholdRatio", ratio));
     let ability_properties = props::evaluate(modifier_config, &eval);
+    let resisted = modifier_config
+        .state
+        .map_or(1.0, |state| state_duration_ratio(world, entity, state));
     let duration = modifier_config
         .duration
         .as_ref()
         .map(|duration| eval_from(holder, "duration", duration))
         .filter(|seconds| *seconds > 0.0)
-        .and_then(|seconds| Duration::try_from_secs_f32(seconds).ok());
+        .and_then(|seconds| Duration::try_from_secs_f32(seconds * resisted).ok());
     let element = modifier_config.element.as_ref().map(|element| {
         (
             element.element,
@@ -498,6 +502,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::exec::actions::{ResistanceContext, attach_resistance};
     use crate::instance::add_ability;
     use crate::state::AbilityStates;
     use crate::sync::ability_control_block;
@@ -726,6 +731,46 @@ mod tests {
     }
 
     #[test]
+    fn a_resisted_state_shortens_the_modifier_duration_on_its_holder() {
+        let mut meta = Meta::new();
+        let world = &mut meta.harness.world;
+        let id = add_ability(
+            world,
+            meta.avatar,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let context = ResistanceContext::Ability(id);
+        let frozen = vec![AbilityState::ElementFrozen];
+        attach_resistance(world, meta.avatar, context, meta.avatar, frozen, 0.5);
+
+        for (modifier_id, local_id) in [(7, 5), (8, 3)] {
+            let head = AbilityInvokeEntryHead {
+                instanced_ability_id: id.0,
+                instanced_modifier_id: modifier_id,
+                ..AbilityInvokeEntryHead::default()
+            };
+            let change = AbilityMetaModifierChange {
+                modifier_local_id: local_id,
+                ..AbilityMetaModifierChange::default()
+            };
+            meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+                .unwrap();
+        }
+
+        assert_eq!(
+            meta.modifier(7).unwrap().duration,
+            Some(Duration::from_millis(2500))
+        );
+        assert_eq!(
+            meta.modifier(8).unwrap().duration,
+            Some(Duration::from_secs(5))
+        );
+    }
+
+    #[test]
     fn modifier_change_removed_removes_the_modifier() {
         let mut meta = Meta::new();
         add_guarded(&mut meta, 7).unwrap();
@@ -852,7 +897,7 @@ mod tests {
         let mut meta = Meta::new();
         let change = AbilityMetaModifierChange {
             parent_ability_name: Some(named("Test_Guarded")),
-            modifier_local_id: 5,
+            modifier_local_id: 6,
             ..AbilityMetaModifierChange::default()
         };
 
@@ -863,7 +908,7 @@ mod tests {
             )
             .unwrap_err();
 
-        assert!(matches!(error, AbilityError::NoModifierConfig(hash, 5) if hash == GUARDED));
+        assert!(matches!(error, AbilityError::NoModifierConfig(hash, 6) if hash == GUARDED));
     }
 
     #[test]

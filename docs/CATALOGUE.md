@@ -2744,6 +2744,15 @@ Crates: game seam (`pathfinding.rs`). Plans: 032. Milestones: M3.
   - [x] **In-game:** stay in the realm until the gate trace shows `PathfindingLeaveSceneReq` on
     2343; it is answered once by `PathfindingLeaveSceneRsp` on 2359 with retcode 0 and not repeated
     every 3 s.
+- [x] **WLD-412** `ToTheMoonAddObstacleReq` (6159) is answered on `ToTheMoonAddObstacleRsp` (6133)
+  with its `query_id`, retcode 0 and an empty `DynamicNodes`, as official's success reply with no
+  voxel nav data to add the obstacle to.
+  - partial: answered / the obstacle is not kept, as no flyer nav data is loaded (WLD-105)
+  - unit-tested: game `an_added_obstacle_echoes_its_query_with_no_dynamic_nodes`
+  - see also: WLD-105, PRO-31
+  - [ ] **In-game:** play until the gate trace shows `ToTheMoonAddObstacleReq` on 6159; each one
+    is answered once by `ToTheMoonAddObstacleRsp` on 6133 with the same `query_id` and retcode 0,
+    and flying monsters nearby keep chasing the avatar.
 
 ## 3. World: groups and scripts
 Crates: world-group (all but `challenge/`), lua, script, script-world-gadget. Plans: 019, 046, 053. Milestones: M2, M3, M5, M6, M7, M8.
@@ -4215,10 +4224,10 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     then load the group holding such a gadget; its appear carries the tags in `tag_list` and no
     `EntityTagChangeNotify` follows.
     - blocked: prerequisite (a 7.2 gadget config that lists `entityTags.initTags`; none does)
-- [x] **WLD-410** Projector gadgets (`ProjectorOptionReq` 1140, answered on 6901 with the op and entity echoed): op 1 raises the screen (state 201), op 2 lowers it (state 0), each only from the other state; a home world, an unknown op, another gadget type or one outside a group is `FAIL`, a missing entity or one that is not a gadget `ENTITY_NOT_EXIST`. A guest may operate it, as official; `[game.world] strict_projector_owner` (off by default) refuses a guest with `MP_NOT_IN_MY_WORLD`.
-  - partial: the state change / official's group store of the projector's entity id for its `Screen` gadgets' `ScreenInfo` is not built, nor is the screen gadget info
-  - unit-tested: world-gadget `create_raises_the_screen_and_destroy_lowers_it_each_only_once`, `an_unknown_op_a_missing_entity_and_another_gadget_type_are_refused`, `an_entity_that_is_not_a_gadget_does_not_exist`, `a_home_world_refuses_before_the_owner_check`, `a_guest_operates_the_projector_unless_strict_projector_owner_is_on`; game `a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections`
+- [x] **WLD-410** Projector gadgets (`ProjectorOptionReq` 1140, answered on 6901 with the op and entity echoed): op 1 raises the screen (state 201), op 2 lowers it (state 0), each only from the other state; a home world, an unknown op, another gadget type or one outside a group (or whose group is gone) is `FAIL`, a missing entity or one that is not a gadget `ENTITY_NOT_EXIST`. A guest may operate it, as official; `[game.world] strict_projector_owner` (off by default) refuses a guest with `MP_NOT_IN_MY_WORLD`. Op 1 first stores the projector's entity id on its group, kept until the group unloads; a `Screen` gadget (type 59) appears with `ScreenInfo`: its script's first argument as `live_id` and its group's projector at its creation, never updated after, as official.
+  - unit-tested: world-gadget `create_stores_the_projector_on_its_group_and_destroy_leaves_it`, `a_screen_carries_the_projector_its_group_held_when_it_was_created`, `create_raises_the_screen_and_destroy_lowers_it_each_only_once`, `an_unknown_op_a_missing_entity_and_another_gadget_type_are_refused`, `an_entity_that_is_not_a_gadget_does_not_exist`, `a_projector_whose_group_is_gone_is_refused`, `a_home_world_refuses_before_the_owner_check`, `a_guest_operates_the_projector_unless_strict_projector_owner_is_on`; game `a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections`
   - [ ] **In-game:** `tp 2988 336 -1083 1` to the projector of scene 1's group 111101178 (config 178001, gadget 70360275) and use it to show its screen, then to hide it; the gate trace shows 1140 answered on 6901 with `retcode` 0 each time and `GadgetStateNotify` with state 201, then 0.
+  - [ ] **In-game:** at the same projector, use it to show its screen; the screen (config 178002, gadget 70360278) appears, and the gate trace shows its `SceneEntityAppearNotify` with `screen_info` `live_id` 1 and `projector_entity_id` the projector's entity id.
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
@@ -5838,6 +5847,30 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
     (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
     guest gets no drop, the host does. 82001 is one-off: one run per host world.
+- [x] **WLD-411** A poly drop monster (its type's relationship row sets `is_poly_drop`: the
+  Sumeru fungi, types 60901 to 60910 and 61201 to 61204) holding a drop tag dies with the tag its
+  `MonsterRelOverloadExcelConfigData` row picks by the listened ability value
+  (`_MONSTER_FUNGUSSTATE_` 0 the plain tag, 1 and 2 the activated one), else its relationship's
+  own tag, and without a `drop_id` its drops count under that tag's rarity type (official
+  `getCurrentMonsterDropTag`). A fungus whose group script gives it another drop tag dies with
+  the fungus tag and its rarity limit too, as official. A poly type without an overload row, an
+  overload row without its relationship row, of a listen type other than `MONSTER_POLY_DROP_GV`
+  or listing a value twice, or an overload tag given two rarities, fails the load (official
+  `checkMonsterRelOverloadExcelConfig`).
+  - unit-tested: resources `the_relationship_and_overload_rows_read_their_obfuscated_keys`,
+    `a_poly_type_takes_the_tag_listing_its_value_else_its_own_tag`,
+    `another_listen_type_keeps_the_relationship_s_own_tag`,
+    `a_poly_type_without_an_overload_row_fails_naming_its_row`,
+    `each_overload_tag_takes_its_rarity_s_limit_type_and_a_clash_fails`,
+    `the_fungus_overload_rows_pass_the_check`,
+    `an_overload_row_without_its_type_another_listen_type_or_a_repeated_param_fails`,
+    `a_poly_drop_tag_is_read_by_digits_two_to_six_of_the_monster_id`; world-gadget
+    `a_tagged_poly_drop_monster_dies_with_the_tag_and_limit_its_value_picks`,
+    `a_poly_drop_monster_with_a_drop_id_keeps_its_spawn_limit`,
+    `an_untagged_or_plain_monster_keeps_its_spawn_tag_and_limit`
+  - [ ] **In-game:** at group 133301003 (scene 3, near x -495, z 3997), kill one fungus as it is
+    and one after it turns activated; the plain one drops its `蕈兽` row's items, the activated
+    one its `异化蕈兽` row's (the elite fungus drop), both at its level.
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.
@@ -6453,13 +6486,14 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     a chess or Irodori chess play, with official's checks and codes: lock and unlock (a locker
     gone from the scene holds no lock), build (the gear spawned on the foundation's point with the
     play's tower values, then the points spent), demolish (the gear killed, the refund back
-    without the co-op factor) and rebuild, a gear dying another way freeing its foundation (seen
-    at the foundation's next request or appear), the chess `KILL_GEARS` card, Irodori's cards
-    that add towers of a gear and refund by cost, `FoundationNotify` (27524) to the viewers and
-    `foundation_info` while the play runs; a mechanicus foundation answers 860 / the rotate's turn
-    (its checks answer, then `FAIL`), the `FoundationNotify` at a gear's death, the chess cards
-    that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2 card
-    carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
+    without the co-op factor) and rebuild, a gear dying another way freeing its foundation and
+    telling its viewers at once (one gone without a death at the foundation's next request or
+    appear), the chess `KILL_GEARS` card, Irodori's cards that add towers of a gear and refund by
+    cost, `FoundationNotify` (27524) to the viewers, `foundation_info` while the play runs and
+    rotate (a rotating gear spawns as a point array platform and turns by the mechanicus rotation
+    constants, one turn at a time, 9266 meanwhile); a mechanicus foundation answers 860 / the
+    chess cards that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2
+    card carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
   - unit-tested: world-play `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
     `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
     `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
@@ -6476,20 +6510,25 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_build_past_the_players_points_is_refused_and_spends_nothing`,
     `demolish_kills_the_gear_refunds_its_points_and_frees_the_foundation`,
     `rebuild_swaps_the_gear_for_its_cost_less_the_refund`,
-    `rotate_needs_a_rotating_gear_and_its_turn_is_not_built`,
+    `a_rotating_gear_turns_by_the_mechanicus_angle_one_turn_at_a_time`,
+    `a_rotating_gear_without_its_platform_does_not_turn`,
     `a_foundation_without_a_tower_play_builds_nothing`,
     `a_far_avatar_or_an_unknown_gadget_is_refused`,
     `the_gadget_info_carries_the_foundation_under_a_play`,
     `an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits`,
     `irodori_cards_raise_a_gears_limit_and_refund_by_its_cost`,
     `a_gear_dying_another_way_frees_its_foundation_without_a_refund`,
+    `a_gear_killed_by_anything_but_a_demolish_frees_its_foundation_and_tells_at_once`,
+    `a_gear_dying_by_sub_gear_is_left_to_the_demolish_and_shows_init_when_asked`,
     `a_lock_held_by_a_player_who_left_the_scene_is_no_lock`,
     `a_gear_that_fails_to_spawn_spends_nothing`, `a_foundation_whose_play_ended_tells_nothing`,
     `killing_random_gears_kills_that_many_towers_and_frees_their_foundations`,
     `a_kill_gears_card_asks_for_its_count_of_towers_on_its_pick`; resources
     `a_chess_gear_and_the_map_limit_read_their_7_2_shapes`,
     `the_irodori_gear_costs_and_limits_read_and_7_2_leaves_them_unset`,
-    `an_irodori_card_reads_its_effect_and_extra_effects`
+    `an_irodori_card_reads_its_effect_and_extra_effects`; world-gadget
+    `a_rotation_turns_a_point_array_platform_in_place_and_raises_its_one_way_end`,
+    `only_a_point_array_platform_rotates`
   - see also: FEA-345
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
@@ -6508,11 +6547,19 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
       listed for the next pack), so run this on that pack.
   - [ ] **In-game:** in an Irodori chess dungeon, place a tower and let the monsters destroy it;
     placing a tower on that foundation again answers retcode 0.
+  - [ ] **In-game:** in chess dungeon 7401, place a tower and let the monsters destroy it; as it
+    dies, before any further `FoundationReq`, the gate trace shows a `FoundationNotify` (27524)
+    for that foundation with status 1, and the foundation offers a build again.
   - [ ] **In-game:** enter an Irodori chess dungeon with card 46 (two more of gear 1's tower) and
     place gear 1's tower on foundations until refused; two more builds answer retcode 0 than the
     map's own limit allows, then the next answers 9265.
   - [ ] **In-game:** in chess dungeon 7401 with a tower built, take the pick whose curse is card
     95; one tower dies and its foundation takes a tower again.
+  - [ ] **In-game:** in chess dungeon 7401, build gear 4's tower and rotate it; `FoundationRsp`
+    answers retcode 0, a `PlatformStartRouteNotify` for the tower follows and the tower turns a
+    quarter turn in about half a second; a second rotate at once answers 9266.
+    - blocked: server data (079 "Mechanicus rotation slots": which slots are the speed and the
+      angle; built on the guess speed 180 then angle 90)
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the
@@ -6978,7 +7025,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with the same switch and log level, fire Amber's charged shot at a hilichurl from close range; the HP bar moves by the client's number and the log has no "bulletWane" keep line. From long range, on a pack with the named wane keys, the HP bar again moves by the client's (waned) number with no "bulletWane" keep line.
 - [ ] **CMB-31** Golden recompute test (not written): recorded 7.2 hits, each with both creatures' fight props and levels and the client's number, prove the server formula matches the client's numbers.
   - blocked: client recovery (a recorded 7.2 session of hits with their client numbers)
-- [x] **CMB-32** The S4 damage side left, under recompute: an avatar's `GlobalSubShieldMixin` hands its hit to the team entity's `GlobalMainShieldMixin` whose `childShieldModifierName` names the sub shield's modifier; elite and global main shields heal the hit creature by `amountByGetDamage` of what they absorb (capped by the caster's and, for a main shield, the hit creature's max HP ratio, times the heal bonuses; an avatar's heal goes to `SwitchHealToHPDebtsMixin` first, as `HealHP`'s); every absorb emits `ShieldAbsorbed` (DUN-79). The heal and the event land only when the hit's mixins all resolve it. The resistance actions have no reader (official reads them only on a modifier the server adds itself, which this server never does), and a damage mixin 7.2 still hides a field of keeps the client's number (CMB-131; the `elementTypeModifier` ones are read, CMB-128).
+- [x] **CMB-32** The S4 damage side left, under recompute: an avatar's `GlobalSubShieldMixin` hands its hit to the team entity's `GlobalMainShieldMixin` whose `childShieldModifierName` names the sub shield's modifier; elite and global main shields heal the hit creature by `amountByGetDamage` of what they absorb (capped by the caster's and, for a main shield, the hit creature's max HP ratio, times the heal bonuses; an avatar's heal goes to `SwitchHealToHPDebtsMixin` first, as `HealHP`'s); every absorb emits `ShieldAbsorbed` (DUN-79). The heal and the event land only when the hit's mixins all resolve it. `AttachAbilityStateResistance` is CMB-168; `AttachElementTypeResistance` has no reader yet, and a damage mixin 7.2 still hides a field of keeps the client's number (CMB-131; the `elementTypeModifier` ones are read, CMB-128).
   - unit-tested: resources `the_s1_mixins_read_their_params`; world-ability `a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier`, `a_shield_heals_its_holder_by_the_absorbed_damage`, `the_absorb_heal_is_capped_by_the_caster_and_the_hit_creature_max_hp`, `a_team_main_shield_heals_the_hit_avatar_capped_by_the_caster_and_the_avatar_max_hp`, `the_absorb_heal_adds_the_caster_heal_bonus_and_the_healed_bonus`, `a_dead_or_heal_locked_defender_takes_no_absorb_heal`, `an_absorb_heal_on_an_avatar_in_debt_pays_the_debt_first`, `an_absorb_heal_on_an_avatar_holding_a_heal_switch_turns_into_debt`, `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`, `shield_absorbed_names_the_top_owner_of_a_gadget_attacker`, `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits`, `a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, cast Zhongli's Jade Shield, let a hilichurl hit the active avatar, then swap and let it hit another; one shared shield bar drops on each hit, no HP is lost until it breaks, and the log has no "keeps the client damage" line for those hits.
   - [ ] **In-game:** with the same switch and Zhongli at constellation 6, let a hilichurl hit the shielded active avatar after it lost some HP; the avatar heals by part of each absorbed hit.
@@ -7279,6 +7326,10 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - unit-tested: world-ability `a_talent_modify_ability_resolves_percent_params`, `a_modify_ability_with_the_unnamed_condition_is_left_out`, `an_ability_granted_after_init_gets_only_the_server_talent_override`, `a_talent_change_refreshes_only_the_server_overrides`, `a_talent_removed_off_scene_rebuilds_the_server_overrides`, `a_talent_change_in_scene_only_overwrites_the_server_overrides`, `an_unlock_talent_param_lands_in_talent_params`, `a_talent_change_after_init_refreshes_the_owner`, `server_overrides_sync_over_the_client_ones_only_under_the_switch`
   - [x] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second constellation through admin commands and drop him below 70% HP; Energy Recharge on the attributes page rises by 30%.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the field, then use its skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
+- [x] **CMB-169** `AbilityOverrideExcelConfigData`: each row's `paramValueList` values are added to the specials its `paramNameList` names (after a talent's `ModifyAbility` change), as official `getAbilitySpecial`, in the server override map of each ability instance the server grants; lists of two lengths fail the pack load, as official. Read only under `[game.ability] use_server_override_map` (off).
+  - partial: server-granted abilities get the row's values / an ability the client adds never gets them, where official applies them to every ability
+  - unit-tested: resources `ability_overrides_key_each_named_param_by_ability_and_special`, `name_and_value_lists_of_two_lengths_fail_the_table`; world-ability `an_ability_override_row_adds_after_the_talent_change`, `an_ability_override_row_seeds_an_entity_without_talents`
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, enter a Spiral Abyss chamber whose blessing grants `LevelEntityTowerBuff_HighEnergyAtkUp_Multiple` and fight with a full-energy avatar; ATK on the attributes page rises as with the switch off, and the server log has no `AbilityInvocationFailNotify`.
 - [x] **CMB-89** Monsters and gadgets get their common abilities in official `getAllCommonAbility` order (pre-affixes, the non-humanoid move list, config, elite, affixes, a monster's repeated entry once as the 7.2 client builds it) with excel feature tags; while the pack leaves `nonHumanoidMoveAbilities` unnamed a monster or moving gadget gets none, and a gadget whose move type 7.2 obfuscates gets none.
   - unit-tested: world-ability `a_monster_gets_pre_affixes_the_non_humanoid_list_config_elite_then_affixes`, `a_light_config_monster_leaves_out_light_weight_entries`, `a_monster_gets_no_abilities_while_the_non_humanoid_list_is_unnamed`, `a_monster_gets_its_excel_feature_tags_even_without_abilities`, `a_moving_gadget_gets_the_non_humanoid_list_before_its_config`, `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`, `a_gadget_with_an_obfuscated_move_gets_no_abilities`, `a_still_gadget_gets_its_config_even_with_the_list_unnamed`, `a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities`, `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client`, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`
   - [x] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
@@ -7317,8 +7368,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
-- [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene; a change notify with `is_init_hash` on an already inited avatar (the 7.2 client's re-init on a revival, which drops every modifier stored on the avatar, other parents' too, and re-adds what still applies under new ids) first drops its client modifiers, so one it never re-adds stops acting; a team entity keeps its modifiers.
-  - unit-tested: world-ability `init_finish_dispatches_then_forwards_once`, `init_finish_caps_invokes_by_entity_kind`, `init_finish_from_a_non_authority_is_ignored`, `combined_init_finishes_every_entity_and_forwards_once`, `a_team_entity_init_finish_reaches_the_other_players`, `a_team_entity_change_notify_reaches_every_other_scene_player`, `a_change_notify_handles_its_first_500_invokes_and_finishes_init`, `removals_sent_while_a_reload_begins_leave_the_avatar_whole`, `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`, `a_change_notify_for_a_monster_is_ignored`, `finishing_an_entity_an_invoke_despawned_is_a_no_op`, `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs`, `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter`
+- [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps (an init finish handles 50 invokes, 200 for a monster whose row's `securityLevel` is `BOSS`, 500 for a team entity), finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene; a change notify with `is_init_hash` on an already inited avatar (the 7.2 client's re-init on a revival, which drops every modifier stored on the avatar, other parents' too, and re-adds what still applies under new ids) first drops its client modifiers, so one it never re-adds stops acting; a team entity keeps its modifiers.
+  - unit-tested: world-ability `init_finish_dispatches_then_forwards_once`, `init_finish_caps_invokes_by_entity_kind`, `a_boss_monster_s_init_finish_handles_200_invokes`, `init_finish_from_a_non_authority_is_ignored`, `combined_init_finishes_every_entity_and_forwards_once`, `a_team_entity_init_finish_reaches_the_other_players`, `a_team_entity_change_notify_reaches_every_other_scene_player`, `a_change_notify_handles_its_first_500_invokes_and_finishes_init`, `removals_sent_while_a_reload_begins_leave_the_avatar_whole`, `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`, `a_change_notify_for_a_monster_is_ignored`, `finishing_an_entity_an_invoke_despawned_is_a_no_op`, `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs`, `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter`
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, fight a world boss (the Electro Hypostasis); the server log has no "init of ... only 50 handled" line for it.
   - see also: WLD-83
   - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [x] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the guest's monsters play their idle and attack abilities in sync with the host's.
@@ -7434,6 +7486,10 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, crystallize a Pyro-affected hilichurl with Geo and pick the shard up; the shield holds the same HP as with the switch off, and the server log has no "no element coeff row" line.
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `[game.combat] recompute_damage = true`, get hit in the open world by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers.
     - blocked: client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none)
+- [x] **CMB-168** `AttachAbilityStateResistance` shields its target from the action's `resistanceBuffDebuffs` and the states of its `AbilityStateResistanceByIDExcelConfigData` row until the modifier or ability that ran it detaches; a modifier change of a listed state on that target keeps `1 - durationRatio` of its `duration` per resistance (official `getAbilityStateDurationRatio`). The duration is read only by the code switch `expire_modifiers` (CMB-94).
+  - unit-tested: resources `the_state_resistance_action_reads_its_list_states_and_ratio`, `a_state_resistance_row_drops_its_none_padding`; world-ability `a_resistance_joins_its_list_row_to_its_own_states_on_the_target`, `an_unknown_list_keeps_the_action_s_own_states_and_full_immunity_is_zero`, `two_resistances_on_one_state_multiply`, `removing_the_modifier_that_attached_it_drops_the_resistance`, `a_resistance_whose_holder_is_gone_no_longer_counts`, `a_resisted_state_shortens_the_modifier_duration_on_its_holder`
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, cast Bennett's elemental burst; the server log has a `resists` line naming the target of the burst's `isGhost` modifier and no "AttachAbilityStateResistance not implemented" line.
+    - blocked: client recovery (whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
   - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
@@ -8935,6 +8991,9 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
   - unit-tested: player-quest `the_login_burst_sends_met_npcs_then_finished_talks`, `talks_round_trip_without_the_running_talk`
   - [ ] **In-game:** once main 3030 runs, finish talk 303006 with NPC 3162 (finish exec `SAVE_TALK_ID`), relog and talk to NPC 3162 again; talk 303006 is not offered.
     - blocked: server data (079 "Quest accept data")
+- [x] **QST-294** Meeting an NPC (`MeetNpcReq`, official `onMeetNpcReq`) records the NPC row's `firstMetId` once in the met NPCs the burst's `MetNpcIdListNotify` lists and answers it in `MeetNpcRsp`: `FAIL` for an NPC naming none or met before, `NOT_FOUND_CONFIG` for an unknown NPC. An NPC naming a first meeting `NpcFirstMetExcelConfigData` lacks fails the load. The table's sub quest lists feed only official's data version upgrades of pre-2.1 accounts, which no save here needs.
+  - unit-tested: resources `an_npc_naming_a_first_meeting_needs_its_row`; player-quest `meeting_an_npc_records_its_first_meeting_once`, `meeting_an_npc_without_a_first_meeting_or_a_row_records_nothing`
+  - [ ] **In-game:** on a fresh account, walk up to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
@@ -10683,12 +10742,12 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     then a second interact adds nothing.
   - [x] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
     `give 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
-- [x] **FEA-370** Unlocking a waypoint grants its `TransPointRewardConfigData` reward, or a domain entrance without a row its `rewardDataId`, to the world owner on each fresh unlock (`UNLOCK_POINT_REWARD`, limit types `UNLOCK_TRANS_POINT` and `UNLOCK_DUNGEON`), shown by `ItemAddHintNotify`.
-  - unit-tested: feature-exploration `the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s`, `unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason`; resources `a_trans_point_reward_row_reads_its_point_and_reward_past_unknown_fields`, `the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load`
-  - partial: the row's `groupIdVec` event (`EVENT_UNLOCK_TRANS_POINT` to each group) and its area unlock list
+- [x] **FEA-370** Unlocking a waypoint grants its `TransPointRewardConfigData` reward, or a domain entrance without a row its `rewardDataId`, to the world owner on each fresh unlock (`UNLOCK_POINT_REWARD`, limit types `UNLOCK_TRANS_POINT` and `UNLOCK_DUNGEON`), shown by `ItemAddHintNotify`; the row also raises `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas.
+  - unit-tested: feature-exploration `the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s`, `unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason`, `a_waypoint_row_tells_its_groups_and_unlocks_its_areas_once`; resources `a_trans_point_reward_row_reads_its_reward_groups_and_unlock_areas`, `the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load`
   - see also: ACC-192, WLD-15
   - [ ] **In-game:** on a fresh account, unlock a locked Mondstadt waypoint (scene 3 point 6 grants reward 220310, the others mostly 220311); the reward popup shows Adventure EXP (and 5 Primogems for 220311), and a relog then walking up to it again grants nothing more.
   - [ ] **In-game:** walk up to a locked domain entrance whose `DungeonEntryExcelConfigData` row has a `rewardDataId` (entry 1, scene 3 point 48, reward 220404) and unlock it; 5 Primogems and 50 Adventure EXP pop up once.
+  - [ ] **In-game:** on a fresh account, unlock scene 3 point 241 without first walking into level 1 area 16; the area's name banner shows at the unlock and the map reveals area 16 at once, also after a relog.
 - [x] **FEA-149** A city's exploration percent is sectional or pooled by the first area's ratio, read from the player's own points.
   - unit-tested: feature-exploration `a_pooled_city_divides_its_points_by_every_area_total`, `a_sectional_city_weights_each_area_percent_by_its_ratio`, `the_city_percent_reads_the_players_own_points`
   - [ ] **In-game:** open a common chest in Mondstadt, then the map's exploration progress for Mondstadt; the percent moves by that area's share (sectional cities weight each area by its ratio).
@@ -11155,9 +11214,11 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-186** Quick use and bag use (`QuickUseWidgetReq`, `WidgetDoBagReq`) run official `commonCheckWidgetBeforeUse`, the kind's checks and the world checks, then the effect; only an anchor point, bonfire, buff toy or gadget creator is used from the bag; a successful use raises the quest's `UseWidget` with its material.
   - unit-tested: feature-widget `a_quick_use_without_a_slotted_widget_is_refused`, `a_param_that_does_not_match_the_kind_is_refused`, `an_ability_group_generator_has_no_quick_use`, `a_widget_with_no_known_kind_is_an_invalid_material`, `only_an_anchor_point_bonfire_buff_or_creator_widget_is_used_from_the_bag`, `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`
   - [x] **In-game:** `give 220018 1` and use the Kamera from the gadget bag if the client offers it; the use is refused and nothing changes.
-- [x] **FEA-321** Activity widgets (coin collect, water sprite, miracle ring, dig scanner) answer `WIDGET_NOT_ACTIVE` to a quick use while no activity runs them.
-  - unit-tested: feature-widget `an_activity_widget_answers_not_active`
+- [x] **FEA-321** The widget use checks end in official `checkIsWidgetActive`: a widget of `businessType` `Activity` answers `WIDGET_NOT_ACTIVE` unless its `WidgetActiveExcelConfigData` row lets the place (the player's own scene, or any with the row's guest flag; then a running gallery of the scene, a region holding the current avatar, the scene, or the city of the current level 1 area the row lists); a slot still takes it. Activity widget kinds (coin collect, water sprite, miracle ring, dig scanner) still answer `WIDGET_NOT_ACTIVE` to a quick use, as their plays are not built.
+  - unit-tested: resources `an_active_row_reads_its_obfuscated_lists_and_region_pairs`, `an_active_region_entry_not_of_two_numbers_fails_naming_its_row`, `a_row_reads_its_business_type_and_none_is_resident`, `an_unknown_business_type_loads_as_unknown`; feature-widget `any_listed_gallery_region_scene_or_city_makes_the_widget_active`, `a_guest_matches_only_when_the_row_lets_guests_activate`, `an_empty_row_matches_nowhere`, `an_activity_widget_is_usable_only_where_its_active_row_says`, `an_inactive_activity_widget_still_takes_its_slot`, `an_activity_widget_answers_not_active`
+  - partial: the use checks / not built: official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify` (the slot data's `is_active` stays set)
   - see also: FEA-372 (the miracle ring is used through its own requests, never a quick use)
+  - [ ] **In-game:** with the Graven scan camera 220063 (row: city 4, guests too) in the quick-use slot, quick-use it in Mondstadt, then in Sumeru City; the gate trace shows `QuickUseWidgetRsp` retcode 1587 (`WIDGET_NOT_ACTIVE`) in Mondstadt, and past it in Sumeru the scan camera's own answer.
 - [x] **FEA-372** The miracle ring (220021, official `PlayerMiracleRingComp`): `UseMiracleRingReq` op 1 places its gadget (70500020) after official's checks (open state 1407, no dungeon, the ring's own use cooldown from its group 13, the reward cooldown `CONST_VALUE_MIRACLE_RING_CD`, no placed ring, the spot within 20 m of the avatar, no fighting avatar within its `combatDestroyDistance`), op 2 retracts it silently, and each use sends the material's `WidgetCoolDownNotify`; `MiracleRingDeliverItemReq` takes items whose `miracleValue` total reaches `CONST_VALUE_MIRACLE_RING_DELIVER_VALUE` and stays under it plus the largest item's value, counts their tags that have a drop and sets the ring to state 201; the ring's death rolls `CONST_VALUE_MIRACLE_RING_DROP_COUNT` drops, each a random tag's drop at `CONST_VALUE_MIRACLE_RING_RANDOM_DROP_PROB` and else one weighted by the delivered tags, puts what the bag takes in it (the `CONST_VALUE_MIRACLE_RING_ITEM_ADD_PACK` materials always) and drops the rest at the ring, a reward item other than a weapon, reliquary, virtual item or material failing the whole reward, then starts the reward cooldown and sends `MiracleRingDropResultNotify`; the ring goes with `MiracleRingDestroyNotify` when its owner's avatar starts a fight, the owner loses sight of it or leaves its scene (also when the scene despawned it first), or the avatar stands over 100 m away at the 60 s check; `MiracleRingTakeRewardReq` answers success as official does; `MiracleRingDataNotify` goes out at login once 1407 is open, on each change of 1407 and of the ring; the reward time and delivered tags are saved, the placed ring is not.
   - unit-tested: feature-widget `the_rules_read_the_ring_row_its_group_and_the_const_values`, `a_reward_time_past_now_or_within_the_cd_is_cooling`, `a_use_is_checked_in_official_order`, `a_place_needs_no_ring_a_near_spot_and_no_fight_around`, `only_a_placed_ring_is_retracted`, `a_delivery_is_checked_in_official_order`, `a_delivery_reaching_the_value_counts_each_tag_with_a_drop`, `a_delivery_short_of_the_value_or_a_whole_item_past_it_is_refused`, `an_empty_untagged_or_zero_delivery_fails`, `a_random_roll_picks_any_tag_with_a_drop_and_the_other_follows_the_delivery`, `a_reward_fills_the_bag_and_spills_the_rest_except_the_bag_only_items`, `a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room`, `a_food_equip_is_refused_when_locked_then_when_a_weapon_cannot_feed`, `the_data_notify_carries_the_ring_and_the_reward_cd`, `the_miracle_ring_keeps_its_reward_time_and_tags_but_not_the_placed_ring`, `the_7_2_miracle_ring_reads_its_row_values_and_drops`; resources `a_row_keeps_its_real_tags_and_value`, `a_drop_row_names_its_first_drop`, `tag_codes_follow_the_3_4_enum`
   - partial: the requests, checks, delivery, reward roll, destroy rules, notifies and save / the third drop roll official makes only for the ground drop's parameters, and the reward cooldown the 7.2 `MiracleRingDataNotify` has no field for (072 Tasks, client recovery)
@@ -11168,7 +11229,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - [ ] **In-game:** place the ring, then teleport to a waypoint far away in the same scene; the ring is gone at once with `MiracleRingDestroyNotify`, and placing it again after the cooldown succeeds.
   - [ ] **In-game:** place the ring, then enter a domain or the Serenitea Pot and come back; `MiracleRingDestroyNotify` arrives on leaving and placing it again after the cooldown succeeds.
   - plan: 072, 061
-- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
+- [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown once the use checks pass; the crystal widget 220049 is an `Activity` widget whose active row lists only scene 7, so outside it the FEA-321 check answers `WIDGET_NOT_ACTIVE`; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
   - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
     it near a few trees; the gate trace shows `QuickUseWidgetReq` answered by `QuickUseWidgetRsp`
     for 220059 with retcode 0 and `WidgetCoolDownNotify` for group 30, and the cooldown ring counts
@@ -11712,6 +11773,11 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - unit-tested: game `the_stock_build_answers_the_brief_as_not_activated`, `a_plugin_answering_the_brief_wins_over_the_fallback`
   - see also: FUT-13, PRO-21
   - [ ] **In-game:** on the stock build (no `feature-reunion`), log in and open the Paimon menu; the gate trace shows `ReunionBriefInfoReq` (4610) answered by `ReunionBriefInfoRsp` on 20945 with `retcode` 0 and `is_activate` false, and no Stellar Reunion icon shows.
+- [x] **FEA-373** Web event red dot: `SetH5ActivityRedDotTimestampReq` (4759) stores the client's timestamp unchecked, as official, in the `feature-activity/h5-activities` save part, kept across relogs. No reply goes out: neither schema gives `SetH5ActivityRedDotTimestampRsp` a command id, and `GetAllH5ActivityInfoReq`, whose reply carries the stored timestamp back, has none either.
+  - unit-tested: feature-activity `a_set_red_dot_timestamp_is_kept_across_a_relog`, `a_later_red_dot_timestamp_replaces_the_kept_one_even_when_older`, `h5_activities_part_matches_the_golden_bytes`
+  - partial: the stored timestamp / its replies (`SetH5ActivityRedDotTimestampRsp`, `GetAllH5ActivityInfoRsp`) and the web event list itself (official `PlayerH5ActivityComp`'s schedules, `H5ActivityIdsNotify`)
+  - [ ] **In-game:** open the events menu and its web event tab so the client sends `SetH5ActivityRedDotTimestampReq` (4759), relog and open it again; the server log shows each 4759 handled, not unhandled, and the client shows no error. The red dot after the relog proves nothing yet, as no reply sends the stored timestamp back.
+    - blocked: client recovery (the 7.2 ids of `SetH5ActivityRedDotTimestampRsp` and `GetAllH5ActivityInfoReq`)
 - [x] **FEA-364** Sign-in and op activity schedules come from the pack (`Server/SignInSchedule`, `Server/OpActivitySchedule`, pack format 2.18), checked at load as official. Each player keeps a sign-in record per open schedule (`feature-activity/sign-ins`): signed in once a reset day at login, the daily refresh, a level up or the 60 s timer while the next day has a row and the conds hold; `GetSignInRewardReq` (7846) claims a signed day's rewards (`SIGN_IN_RECORD_NOT_FOUND` 1506 without a record, `NOT_FOUND_CONFIG` without the day's row, `FAIL` unsigned, `SIGN_IN_REWARDED` 1510 claimed) and answers the record. `SignInInfoRsp` lists the records whose conds hold with their signed and claimed days (with no record, the next schedules), and `OpActivityDataNotify` (1348, login burst rank 4900) lists an op activity record per open schedule with the bonus count left today (`feature-activity/op-activities`), re-sent at the daily refresh, a level up and a window edge.
   - unit-tested: resources `a_sign_in_schedule_row_reads_its_window_as_utc_instants`, `a_sign_in_schedule_row_refuses_a_zone_less_time_or_an_unknown_field`, `sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `a_sign_in_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `a_sign_in_schedule_naming_a_config_without_conds_fails_the_load`, `op_activity_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `an_op_activity_schedule_naming_an_unknown_activity_fails_the_load`, `two_overlapping_schedules_of_one_op_activity_fail_the_load`, `a_sign_in_schedule_ended_by_the_load_is_dropped_before_its_config_is_checked`, `an_ended_sign_in_schedule_still_fails_on_a_bad_window_or_a_repeated_id`, `an_op_activity_schedule_ended_by_the_load_skips_the_activity_and_overlap_checks`, `sign_in_rows_read_their_conds_and_day_rewards_without_padding`, `an_op_activity_row_reads_its_bonus_value_and_bonuses`; feature-activity `an_open_schedule_gains_a_record_and_a_closed_one_loses_its_own`, `a_record_signs_in_once_per_reset_day`, `a_clock_moved_back_a_day_signs_nothing_new`, `no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet`, `a_claim_of_an_unsigned_or_already_claimed_day_is_refused`, `a_claim_without_a_record_or_a_day_row_is_refused`, `an_open_sign_in_lists_its_window_record_and_each_day_reward_in_day_order`, `with_records_only_those_whose_conds_hold_are_listed`, `with_no_record_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`, `a_level_cond_without_params_is_unmet`, `logging_in_signs_day_one_and_claiming_it_adds_its_reward`, `the_daily_refresh_signs_the_next_day_and_resends_the_tags`, `a_level_up_meeting_the_cond_signs_in_and_resends_the_tags`, `sign_ins_survive_a_relog`, `sign_ins_part_matches_the_golden_bytes`, `an_open_schedule_of_a_known_activity_gains_a_record_and_a_new_day_resets_its_count`, `an_open_op_activity_lists_its_window_and_the_bonus_count_left`, `an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing`, `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`, `op_activity_records_survive_a_relog`, `op_activities_part_matches_the_golden_bytes`, `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`
   - partial: the tables, their checks, sign-in records, auto sign-in, claims, op activity bonus counts and the mid-session re-sends / the quest, parent quest, avatar level and avatar count sign-in conds (no 7.2 row uses one) and their events, operator overrides (062 Open questions), the table rows; the unmapped 7.2 `OpActivityInfo` list at 4 (PRO-128)
@@ -13015,6 +13081,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     the cutscene's end, the trial is gone, the team is back, the group unloads and the next
     `ActivityInfoNotify` shows the best time and difficulty 2 unlocked once difficulty 1 is won.
     - blocked: client recovery (`IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` have no 7.2 command id)
+- [ ] **FEA-374** Brick breaker (3.x limited event): `SingleStartBrickBreakerReq` (5980) checks the chosen avatars and skills and starts the world or dungeon level, as official `BrickBreakerActivity`.
+  - blocked: client recovery (`SingleStartBrickBreakerRsp` has no 7.2 command id; the 7.2 request maps only `is_dungeon`, not `chosen_skill_list`, `chosen_avatar_list` or `level_id`)
+  - blocked: prerequisite (a limited 3.x event the 7.2 client sends this for only while one is scheduled)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -14800,6 +14869,8 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - unit-tested: client `protect_stub_head_decrements_the_neighbours_syscall_number`, `a_head_is_unhooked_while_its_stub_prefix_is_intact`, `a_neighbour_that_is_not_a_stub_gives_no_head`
   - [ ] **In-game:** on native Windows, start the patched client; the log shows `NtProtectVirtualMemory` left alone or rebuilt and `patched: 9 hooks`.
 - [x] **PLT-12** The patch logs to `open-shen-patch.log` beside the executable (and a console with `console = "shown"`), naming the keys used, the origin and every installed hook.
+- [ ] **PLT-312** `CheckSegmentCRCReq` (8753): the client's code segment checksums, compared as official 3.4 does, a mismatch only logged.
+  - blocked: prerequisite (the client sends it only after `CheckSegmentCRCNotify` (5951), which Open Shen never sends)
 
 ### 14.2 Keys and crypto
 Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.

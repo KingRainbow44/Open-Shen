@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
-use open_shen_resources::KillSelfType;
+use open_shen_resources::{KillSelfType, key_hash};
 use open_shen_types::{
     ConfigId, DropId, ElementType, EntityId, GroupId, ItemLimitType, MonsterId, Uid, Vec3,
 };
+use open_shen_world_ability::dynamic_value;
 use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
@@ -21,6 +22,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
 use crate::guest_ban::{GuestBanDrop, drop_players};
+use crate::item_limit::death_drop;
 use crate::monster::hate::{engaged_players, in_monster_scene};
 use crate::monster::summon::on_summon_died;
 use crate::monster::{
@@ -50,7 +52,7 @@ pub struct MonsterDied {
     pub kind: MonsterKind,
     /// The script's `drop_id`.
     pub drop: Option<DropId>,
-    /// The script's `drop_tag`, read at `level` only without `drop`.
+    /// The script's `drop_tag`, a poly drop type's picked at death; read only without `drop`.
     pub drop_tag: Option<String>,
     /// The item limit type `drop` or `drop_tag` counts under, `Monster::drop_limit`.
     pub drop_limit: ItemLimitType,
@@ -142,6 +144,9 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         GuestBanDrop::MONSTER_DIE_EXCEL,
         owners.clone(),
     );
+    let data = world.resource::<GameData>().0.clone();
+    let value = |key: &str| dynamic_value(world, monster, key_hash(key));
+    let (drop_tag, drop_limit) = death_drop(data.monster(), &state, value);
     let died = MonsterDied {
         scene: in_scene.scene,
         entity_id: in_scene.id,
@@ -157,8 +162,8 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         kill_drop_owners,
         kind: state.kind,
         drop: state.drop,
-        drop_tag: state.drop_tag.clone(),
-        drop_limit: state.drop_limit,
+        drop_tag,
+        drop_limit,
         level: state.level,
         kill_drop: kill_drop(world, monster, state.monster_id),
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),

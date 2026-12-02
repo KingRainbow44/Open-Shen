@@ -41,7 +41,9 @@ authorities read.
   `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
   `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
-  in `mixins/mod.rs`.
+  in `mixins/mod.rs`, and `AttachAbilityStateResistance` (`resistance.rs`: official
+  `ConfigBuffDebuffResistance` on the target until its modifier or ability detaches, and
+  `state_duration_ratio`, official `getAbilityStateDurationRatio`).
 - `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
   hook returns at once): `DamageHooks.attack` (official `fromClient`: the attacker config's anim
   event by `hashed_anim_event_id`, a gadget's damage trigger action, else the hit's
@@ -113,7 +115,8 @@ authorities read.
   `GrantedTalents` change (config abilities, the `avatarAbilities` of each level entity config
   its scene holds, in order (`scene_levels`), `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
   groups;
-  talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
+  talent `ModifyAbility` specials, then `AbilityOverrideExcelConfigData` values (any holder), into
+  the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `sync_field_grants` (official `RefreshAbilityGuard` of a team change: the same sync for every
   listed avatar, run by the seam before a team change's scene team update so it carries every
@@ -137,7 +140,7 @@ authorities read.
   for a changed, initialised entity in a scene; a name the pack lacks warns once per world.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
-  `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
+  `ClientAbilityChangeNotify` handlers with official's caps (200 for a `securityLevel` BOSS monster); each dispatches, finishes init and
   forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
   (every other scene player for a change notify), dropped for the sender's own entities while
   its entry is still `Notified`; `clear_abilities`, official's `clearAbilityComp` on
@@ -154,7 +157,7 @@ authorities read.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
   `CombatSet::Recalc` and world-scene's `ResonanceResend`) and the `InfoHooks` it registers.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
-  properties, `duration` and `elementDurability` evaluated on the parent instance, the last two
+  properties, `duration` (shortened by the holder's state resistances) and `elementDurability` evaluated on the parent instance, the last two
   with the holder's global values after the override map, ahead of the specials, under a level
   element or global value ability, as official `addModifierOnIndex`; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and

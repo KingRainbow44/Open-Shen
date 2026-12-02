@@ -5726,3 +5726,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row's ATK percent for that player count; one recording per count from 2 to 4.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).
+
+### Mechanicus rotation slots
+
+- **Plans:** `051_WORLD_PLAY.md` "Foundations and `FoundationReq`" (world-play
+  `multistage/foundation.rs`).
+- **Missing:** which slots of `CONST_VALUE_MECHANICUS_ROTATION_PARAM` (`180`, `90`, `-180`, `90`)
+  official's `getMechanicusRotation1Speed` and `getMechanicusRotation1Angle` read. Built on the
+  guess slot 0 is the speed and slot 1 the angle: a tower's rotate turns it 90 degrees at 180
+  degrees a second and refuses another rotate for half a second.
+- **Why server-side:** the client holds the row, but the getters that pick its slots are server
+  code the 3.4 sources do not include.
+- **Packets:** `FoundationReq` (up, 21412) with op `ROTATE` on a built rotating tower (chess gear
+  4 or 11, Irodori gear 4 or 11), then the `PlatformStartRouteNotify` (down) for the tower and the
+  `FoundationRsp` (down, 20266); a second rotate sent at once.
+- **Derivation:** the notify's lone route point: its `rotation_speed` `w` in degrees is the speed,
+  its yaw less the tower's yaw before is the angle; the second rotate's retcode (9266 or 0)
+  confirms the wait. One recording settles it.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 051, `feat/world-play-foundation-rotate` (WLD-387).

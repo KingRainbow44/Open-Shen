@@ -59,6 +59,12 @@ pub struct TransPointRewardRow {
     pub scene_id: SceneId,
     pub point_id: PointId,
     pub reward_id: RewardId,
+    /// Agent pick: the 7.2 row's only other list; empty in every row.
+    #[serde(rename = "MNGLFLKHIDK")]
+    pub group_id_vec: Vec<GroupId>,
+    /// Level 1 areas of the scene; 7.2 names the column `groupIdVec`, 3.4 data says areas.
+    #[serde(rename = "groupIdVec")]
+    pub unlock_area_id_vec: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -623,14 +629,16 @@ mod tests {
     }
 
     #[test]
-    fn a_trans_point_reward_row_reads_its_point_and_reward_past_unknown_fields() {
-        let json = r#"{"MNGLFLKHIDK": [], "groupIdVec": [16], "pointId": 241,
+    fn a_trans_point_reward_row_reads_its_reward_groups_and_unlock_areas() {
+        let json = r#"{"MNGLFLKHIDK": [133003010], "groupIdVec": [16], "pointId": 241,
                        "rewardId": 220311, "sceneId": 3}"#;
 
         let row: TransPointRewardRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.key(), (SceneId(3), PointId(241)));
         assert_eq!(row.reward_id, RewardId(220311));
+        assert_eq!(row.group_id_vec, [GroupId(133003010)]);
+        assert_eq!(row.unlock_area_id_vec, [16]);
     }
 
     #[test]

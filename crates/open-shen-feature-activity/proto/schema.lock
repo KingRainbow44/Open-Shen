@@ -251,6 +251,8 @@ message GravenInnocenceDetailBin
 message GravenPhotoObjectBin
   field 1 param uint32 implicit
   field 2 finish_time uint32 implicit
+message H5ActivitiesCompBin
+  field 1 client_red_dot_timestamp uint32 implicit
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriChessLevelBin

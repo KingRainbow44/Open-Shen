@@ -5,12 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::ActionReason;
+use open_shen_player_core::scene_progress;
 use open_shen_proto::game::{ActionReasonType, GetAreaExplorePointReq, GetAreaExplorePointRsp};
 use open_shen_resources::{
     ExplorationTables, ResourcePack, ScenePoint, ScenePointKind, TransPointType,
 };
-use open_shen_types::{ConfigId, GroupId, ItemId, ItemLimitType, PointId, RewardId, SceneId};
+use open_shen_types::{ConfigId, GroupId, ItemId, ItemLimitType, PointId, RewardId, SceneId, Uid};
 
+use crate::events::NotifyTransPointGroup;
 use crate::{CityId, reward};
 
 /// Official `explore_unlock_point_`, matched by name: 7.2 has no other explore const.
@@ -106,6 +108,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 
     on_waypoint_unlocked(world, event.player, *scene_id, *point_id);
     grant_unlock_reward(world, event.player, *scene_id, *point_id);
+    apply_reward_row(world, event.player, event.uid, *scene_id, *point_id);
 }
 
 fn on_waypoint_unlocked(world: &mut World, owner: Entity, scene: SceneId, point: PointId) {
@@ -149,6 +152,27 @@ fn grant_unlock_reward(world: &mut World, owner: Entity, scene: SceneId, point: 
     };
     let reason = ActionReason::limited(ActionReasonType::UNLOCK_POINT_REWARD, item_limit);
     reward::grant(world, owner, reward_id, reason);
+}
+
+/// The rest of official `Scene::onTransferPointUnlocked`; a row with reward 0 still applies.
+fn apply_reward_row(world: &mut World, owner: Entity, uid: Uid, scene: SceneId, point: PointId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.scene().trans_point_rewards.get((scene, point)) else {
+        return;
+    };
+
+    for &group_id in &row.group_id_vec {
+        let notify = NotifyTransPointGroup {
+            uid,
+            scene_id: scene,
+            point_id: point,
+            group_id,
+        };
+        request(world, notify);
+    }
+    for &area in &row.unlock_area_id_vec {
+        scene_progress::unlock_area(world, owner, scene, area);
+    }
 }
 
 /// Official `Area::onItemAdd`: the item's `ExploreExcelConfigData` exp.
@@ -275,7 +299,6 @@ fn records_owner(world: &World, player: Entity) -> Option<Entity> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::scene_progress;
     use open_shen_proto::game::ItemAddHintNotify;
     use open_shen_resources::{
         DungeonEntryRow, DungeonTables, ExploreAreaTotalRow, SceneTables, Table,
@@ -391,6 +414,7 @@ mod tests {
             scene_id: SceneId(3),
             point_id: PointId(point),
             reward_id: RewardId(reward),
+            ..TransPointRewardRow::default()
         };
         let entry = |id, point, reward| DungeonEntryRow {
             id,
@@ -437,6 +461,30 @@ mod tests {
         assert_eq!(harness.count(GEM), gems + WAYPOINT_GEMS);
         let reason = ActionReasonType::UNLOCK_POINT_REWARD.0 as u32;
         assert!(hints.iter().any(|hint| hint.reason == reason));
+    }
+
+    #[test]
+    fn a_waypoint_row_tells_its_groups_and_unlocks_its_areas_once() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let (scene, point) = (SceneId(CITY_SCENE), PointId(REWARD_POINT));
+        let unlocked =
+            |world: &World| scene_progress::is_area_unlocked(world, player, scene, AREA_2);
+        let locked_before = !unlocked(&harness.world);
+
+        scene_progress::unlock_point(&mut harness.world, player, scene, point);
+        harness.settle();
+        scene_progress::unlock_point(&mut harness.world, player, scene, point);
+        harness.settle();
+
+        let notify = NotifyTransPointGroup {
+            uid: UID,
+            scene_id: scene,
+            point_id: point,
+            group_id: WAYPOINT_GROUP,
+        };
+        assert_eq!(harness.intents_of::<NotifyTransPointGroup>(), [notify]);
+        assert!(locked_before && unlocked(&harness.world));
     }
 
     #[test]
