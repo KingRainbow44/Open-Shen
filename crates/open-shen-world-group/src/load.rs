@@ -397,6 +397,9 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
         return false;
     };
     let scene_id = groups.scene.scene;
+    let Some(owner) = scene_owner(world, scene_id) else {
+        return false;
+    };
     if is_dead(world, scene_id, id) {
         return false;
     }
@@ -435,7 +438,13 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
     {
         return false;
     }
-    !forbidden_by_activity(world, scene_id, id)
+    !forbidden_by_activity(world, owner, id)
+}
+
+/// Official `Scene::getOwnPlayer`: a held (disconnected) owner still exists, a departed one not.
+fn scene_owner(world: &World, scene_id: SceneId) -> Option<Entity> {
+    let root = world.get::<SceneRoot>(scene_entity(world, scene_id)?)?;
+    world.resource::<PlayerIndex>().get(root.owner)
 }
 
 /// Official `cond_mmap`'s `FORBID_GROUP` entries; the seam inserts it with 062, absent: none.
@@ -487,21 +496,16 @@ pub fn forbidding_conds<'a>(
 }
 
 /// Official `isGroupValid`'s `cond_mmap` read for the scene owner.
-fn forbidden_by_activity(world: &World, scene_id: SceneId, id: GroupId) -> bool {
+fn forbidden_by_activity(world: &World, owner: Entity, id: GroupId) -> bool {
     let Some(gate) = world.get_resource::<ActivityGroupGate>() else {
         return false;
     };
     let Some(conds) = gate.forbidding.get(&id) else {
         return false;
     };
-    let owner = scene_entity(world, scene_id)
-        .and_then(|scene| world.get::<SceneRoot>(scene))
-        .and_then(|root| world.resource::<PlayerIndex>().get(root.owner));
-    owner.is_some_and(|owner| {
-        conds
-            .iter()
-            .any(|cond| (gate.cond_met)(world, owner, *cond))
-    })
+    conds
+        .iter()
+        .any(|cond| (gate.cond_met)(world, owner, *cond))
 }
 
 /// Official `isGroupVisionTypeValidInScene`: some player of the scene holds it; 0 needs a player.
@@ -1487,6 +1491,7 @@ mod tests {
     use std::time::Instant;
 
     use open_shen_ecs::persist::WorldRole;
+    use open_shen_ecs::seam::Disconnected;
     use open_shen_resources::{ActivityCondExec, TypeName};
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::{SceneSight, add_group_vision_types};
@@ -2193,6 +2198,44 @@ function action_ping(context, evt) Record(context, "ping") end
         harness.enter(GUEST, scene, NEAR);
         harness.tick();
         assert_eq!(loaded(&harness, scene), [1, 4]);
+    }
+
+    fn guest_in_scene(groups: &[(u32, Vec3, &str)]) -> (Harness, Entity) {
+        let (mut harness, scene) = harness(groups, &[], GroupLoadConfig::default());
+        let registry = harness.registry().clone();
+        registry
+            .restore_player(
+                &mut harness.world,
+                GUEST,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        (harness, scene)
+    }
+
+    #[test]
+    fn no_group_is_valid_while_the_scene_owner_does_not_exist() {
+        let (mut harness, scene) = guest_in_scene(&[(1, NEAR, PLAIN)]);
+        let owner = harness.player(OWNER);
+        harness.world.despawn(owner);
+
+        harness.enter(GUEST, scene, NEAR);
+        harness.tick();
+
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn a_held_scene_owner_still_exists_for_the_group_load() {
+        let (mut harness, scene) = guest_in_scene(&[(1, NEAR, PLAIN)]);
+        let owner = harness.player(OWNER);
+        harness.world.entity_mut(owner).insert(Disconnected);
+
+        harness.enter(GUEST, scene, NEAR);
+        harness.tick();
+
+        assert_eq!(loaded(&harness, scene), [1]);
     }
 
     fn exec(action: NewActivityActionType, params: &[&str]) -> ActivityCondExec {

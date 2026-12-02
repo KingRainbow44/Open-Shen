@@ -26,6 +26,7 @@ use open_shen_world_scene::enter::{
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::debug;
 
 use crate::def::{DungeonDef, DungeonKind, HACHI, Involve};
@@ -229,8 +230,10 @@ fn avatar_entity(world: &World, guid: Guid) -> Option<Entity> {
     world.get_resource::<GuidIndex>()?.get(guid)
 }
 
+/// Official `isInMpMode` for the host: the world's flag, which counts no players, held or gone.
 fn is_host_in_mp(world: &World, uid: Uid) -> bool {
-    world.resource::<WorldOwner>().uid == uid && world.resource::<PlayerIndex>().len() > 1
+    world.resource::<WorldOwner>().uid == uid
+        && world.resource::<WorldState>().mode == WorldMode::Multi
 }
 
 fn is_member(world: &World, uid: Uid) -> bool {
@@ -1010,6 +1013,7 @@ mod tests {
     use open_shen_proto::{Command, MessageKind};
     use open_shen_types::AvatarId;
     use open_shen_world_combat::{DieInfo, set_life_state};
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
     use crate::testing::{
@@ -1019,10 +1023,11 @@ mod tests {
 
     const THIRD: Uid = Uid(3);
 
-    /// The owner and a guest whose avatars differ from the owner's.
+    /// The owner and a guest whose avatars differ from the owner's, the world turned multiplayer.
     fn co_op() -> Harness {
         let mut harness = Harness::new();
         harness.add_guest();
+        set_mode(&mut harness.world, WorldMode::Multi);
         let guest = harness.player(GUEST);
         let avatars = harness
             .world
@@ -1173,6 +1178,39 @@ mod tests {
     }
 
     #[test]
+    fn a_host_left_alone_in_a_multiplayer_world_still_creates_a_team() {
+        let mut harness = co_op();
+        let guest = harness.player(GUEST);
+        harness.world.despawn(guest);
+
+        let host = create(&mut harness, OWNER, COOP);
+
+        assert_eq!(host, Retcode::SUCC);
+    }
+
+    #[test]
+    fn a_host_whose_world_is_not_multiplayer_yet_creates_no_team() {
+        let mut harness = co_op();
+        set_mode(&mut harness.world, WorldMode::Single);
+
+        let host = create(&mut harness, OWNER, COOP);
+
+        assert_eq!(host, Retcode::FAIL);
+        assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn a_host_whose_only_guest_is_held_still_creates_a_team() {
+        let mut harness = co_op();
+        let held = harness.player(GUEST);
+        harness.world.entity_mut(held).insert(Disconnected);
+
+        let host = create(&mut harness, OWNER, COOP);
+
+        assert_eq!(host, Retcode::SUCC);
+    }
+
+    #[test]
     fn a_chess_dungeon_limits_the_team_to_two() {
         let mut harness = co_op();
 
@@ -1239,6 +1277,7 @@ mod tests {
     fn an_avatar_chosen_twice_blocks_entry() {
         let mut harness = Harness::new();
         harness.add_guest();
+        set_mode(&mut harness.world, WorldMode::Multi);
         joined(&mut harness, COOP);
         ready(&mut harness, GUEST);
 

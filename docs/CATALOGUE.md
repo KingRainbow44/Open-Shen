@@ -2917,13 +2917,16 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   owner (official `isGroupValid` over `rewriteGroupAction`'s `cond_mmap`; `ACTIVE_GROUP` never
   changes the verdict in 3.4; a group named again in one cond counts once). A group with
   `rely_start_world_level_limit_activity_id` loads, as official only reads that key for its
-  monsters' world level limit.
+  monsters' world level limit. No group loads while the scene owner's player does not exist
+  (official `isGroupValid`'s `getOwnPlayer` check); a held owner still exists.
   - unit-tested: world-group `a_single_load_group_loads_only_out_of_coop`,
     `a_multi_load_group_loads_only_in_coop`, `a_group_with_a_world_level_limit_activity_still_loads`,
     `a_group_a_met_cond_of_the_owner_forbids_does_not_load`,
     `a_met_cond_of_a_guest_does_not_forbid`, `only_a_forbid_group_meet_exec_holds_a_group_back`,
     `a_group_named_again_in_one_cond_keeps_its_first_mention`,
-    `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`
+    `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`,
+    `no_group_is_valid_while_the_scene_owner_does_not_exist`,
+    `a_held_scene_owner_still_exists_for_the_group_load`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`
     and relog so Crucible 5001 is open. Cond 500103 (whose meet exec forbids group 133003151)
     defaults to false, so `quest accept 4091101 --force` and `quest finish 4091101` (its finish
@@ -2933,6 +2936,9 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
     back; the server log shows it never loading while the world is in co-op.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world, drop A's client with `relog @<A's uid>`
+    on stdin so A is held, then B walks to an area it has not loaded yet; its groups' members
+    appear for B as before.
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
   listed.
   - unit-tested: world-group `a_weathers_group_loads_only_where_the_climate_is_listed`
@@ -8100,10 +8106,12 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
 
 ### 8.12 Co-op domains: candidate teams
 Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 032. Milestones: M7.
-- [x] **DUN-45** The co-op domain lobby (official `DungeonCandidateTeam`): only the host in co-op creates it, invites and replies fill it, members ready up, and entering takes every member, leader first.
-  - unit-tested: world-dungeon `only_the_host_in_mp_can_create_a_team`, `an_invite_to_a_full_team_is_refused`, `entering_takes_every_member_leader_first`, `a_successful_invite_emits_candidate_team_started`, `a_refused_invite_emits_no_candidate_team_started`
+- [x] **DUN-45** The co-op domain lobby (official `DungeonCandidateTeam`): only the host in co-op creates it, invites and replies fill it, members ready up, and entering takes every member, leader first. In co-op means the world's multiplayer flag (official `isInMpMode`), not its player count: a held guest or a host left alone in a multiplayer world still creates a team.
+  - unit-tested: world-dungeon `only_the_host_in_mp_can_create_a_team`, `an_invite_to_a_full_team_is_refused`, `entering_takes_every_member_leader_first`, `a_successful_invite_emits_candidate_team_started`, `a_refused_invite_emits_no_candidate_team_started`, `a_host_left_alone_in_a_multiplayer_world_still_creates_a_team`, `a_host_whose_world_is_not_multiplayer_yet_creates_no_team`, `a_host_whose_only_guest_is_held_still_creates_a_team`
   - [x] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team invite; the guest's invite prompt shows, accepting puts the guest on the team panel with their avatars, both press ready and the host's challenge button takes both players in.
   - [x] **In-game:** with two 7.2 clients, A opens Domain 5008's panel at point 42 and starts co-op matching, B matches and confirms (A's jump in place goes out while A's panel is open), A forms the team, invites B, B accepts, swaps an avatar and readies, and A presses Start without closing the panel first; both load into the domain on the first press, with no `Retcode(170)` in the game log, and B fields the swapped avatar.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world, drop B's client with `relog @<B's uid>` on stdin so B is held, then A opens a co-op domain's panel at its entrance and forms a team; the team panel opens.
+  - [ ] **In-game:** with two 7.2 clients, B joins A's world and then returns to its own world, leaving A alone in its multiplayer world; A opens a co-op domain's panel at its entrance and forms a team; the team panel opens.
 - [x] **DUN-97** Lobby slots follow the player count: two each for two players, the leader two of three, and a chess dungeon takes two players.
   - unit-tested: world-dungeon `two_players_get_two_slots_each`, `three_players_give_the_leader_two_slots`, `a_chess_dungeon_limits_the_team_to_two`
 - [x] **DUN-98** The leader can kick a member; the team info goes out before the leave notify.

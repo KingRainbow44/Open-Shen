@@ -825,10 +825,11 @@ The kinds are `DUNGEON_FLEUR_FAIR`, `DUNGEON_CHANNELLER_SLAB_LOOP`, `DUNGEON_BLI
 Theatre Mechanicus player state.
 
 - `DungeonCandidateTeamCreateReq { point_id, dungeon_id }`: the sender is the host in its own
-  world, the world has more than one player, the dungeon allows co-op (`isCanMulEnter`:
-  `SingleMultiple`), `point_id` is a dungeon entry of the sender's scene, the activity check
-  passes for the sender (below; its refusal is the answer), and no gallery runs in the sender's
-  scene (`RETCODE_ANY_GALLERY_STARTED`). The team
+  world, the world is multiplayer (official `isInMpMode`: `WorldState.mode`, which counts no
+  players, so a held guest or a host left alone in it passes; invite and kick check the same),
+  the dungeon allows co-op (`isCanMulEnter`: `SingleMultiple`), `point_id` is a dungeon entry
+  of the sender's scene, the activity check passes for the sender (below; its refusal is the
+  answer), and no gallery runs in the sender's scene (`RETCODE_ANY_GALLERY_STARTED`). The team
   is reset with `player_limit` 4, or 2 for `DUNGEON_CHESS` and `DUNGEON_WIND_FIELD` dungeons, and
   the leader joins ready.
 - `DungeonCandidateTeamInviteReq { player_uids }`: leader only; a full team
@@ -2620,3 +2621,9 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   refuses, a held guest and a guest under the level limit are left out; a host whose only guest is
   held is refused; the team info goes out once. The console wiring and the level are in-game only
   (DUN-116, WLD-302).
+- [12-02-2026] (09:20:00) The candidate team's host check matches official 3.4 `isInMpMode`
+  (`fix/world-group-owner-and-mp-held`): create, invite and kick read the world's multiplayer flag
+  instead of counting the world's players. A held guest never mattered to official, and still
+  passes; a host left alone in its multiplayer world now creates a team, and a host whose first
+  guest has not entered yet (the world still single) no longer does. `form_by_gm` keeps its own
+  check. In-game: DUN-45.
