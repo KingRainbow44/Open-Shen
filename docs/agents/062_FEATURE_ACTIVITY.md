@@ -7032,8 +7032,10 @@ message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
   Agent pick: the detail takes the new play when the open is asked, so a refused open of another
   play still moves it (official keeps the old id); 7.2 has one play.
 - The kind also holds the scene play its `OPEN_SCENE_MP_PLAY` exec opened (`scene_play_id`,
-  field 2) the same way: a later open names it as `ToggleScenePlay::replaces`, a close of it
-  forgets it, settle closes it (071 "Mp play and scene play", FEA-384).
+  field 2), but only once the seam answers the open with `ScenePlayOpened`: then the play held
+  before closes and the new one is held, a refused open keeping the old one (official returns
+  before touching it); a close of it forgets it, settle closes it (071 "Mp play and scene play",
+  FEA-384).
 - Not built: the water spirit's coins and phase, and its `checkCondIsMeet` override
   (`FINISH_WATER_SPIRIT_PHASE`).
 - Tests: the two cond types over the reads; a finished search and play meeting their conds on

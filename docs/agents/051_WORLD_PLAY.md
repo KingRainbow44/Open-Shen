@@ -413,7 +413,9 @@ disabled entry skip it, as official `onLogin`), the logout interrupt, and the GM
 `sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` through the seam's
 `activate` and `open` (record, both group lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the
 activate groups, `ScenePlayInfoListNotify` after each as official `notifyAllData`), `close` runs
-`close` (interrupt and unload); the activity cond execs run the same three (071, FEA-384);
+`close` (interrupt and unload); the activity cond execs run the same three (071, FEA-384). An
+open before the main world scene exists (official always has it) raises its event on the owner's
+next `SceneInitFinished` there, and the GM `open` says so;
 `battle <play> <1|2|3|4>` mirrors official's operations (1 needs the play open, as
 `enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
 settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
