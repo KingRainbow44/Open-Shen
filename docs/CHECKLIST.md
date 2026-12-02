@@ -771,6 +771,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "GCG Heated Battle Mode rules"): GCG-104 (test), GCG-107 (test), GCG-108 (test), GCG-111 (test)
 - [ ] server data (079 "GCG pick draft rules"): GCG-104 (test)
 - [ ] server data (079 "GCG PvE affix skills"): GCG-103 (test)
+- [ ] server data (079 "GCG PvE stage rule cards"): GCG-103 (test)
 - [ ] server data (079 "GCG skill configs"): GCG-65 (test)
 - [ ] server data (079 "GCG tavern character quests"): GCG-41 (test)
 - [ ] server data (079 "GCG week guest open conditions"): GCG-43 (test)

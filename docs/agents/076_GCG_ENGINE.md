@@ -4115,3 +4115,13 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Artistry settle detail (7.2 1843) is not added: only the single-file export gives it, so it is
   a client recovery item (009 Tasks). Tests seen failing first. In-game checks under GCG-65, not
   run.
+- [12-02-2026] GCG-103 on `feat/gcg-engine-pve-infinite-puzzle-rules`: Endless Swarm rules (074
+  "Endless Swarm and puzzle stages"). `SeatSetup::reserve` (`Reserve`: cards and repeats, `None`
+  without end): a defeated character of a side with a reserve card left turns into it in place
+  once its `CharacterDefeated` triggers are collected (full HP, no energy, aura, attachments,
+  round or match skill uses; one `CardHenshin`, agent pick), so an active one stays active, and
+  a side loses only once every character is defeated and its reserve spent.
+  `DuelSetup::last_round` ends the duel with `RoundLimit` after that round's End Phase (the rule
+  limit lowered to `last_round + 1`). `DuelStats::defeated_cards` lists each side's defeated
+  cards in order. Both setup fields ride in `DuelSetupBin` (10) and `SeatSetupBin` (9, 10).
+  Tests seen failing first. In-game checks under GCG-103, not run.

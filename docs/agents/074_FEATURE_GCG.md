@@ -1540,12 +1540,40 @@ scrambled key, each with a repeat count.
     duel and the old run scores nothing, as with a `GCG_PVE` start (ordering not verified).
   - A game binary from before these fields drops `GcgPveCompBin` fields 3 and 4 on its resave,
     so a downgrade loses the Endless Swarm bests and won puzzles; the save still loads.
-- Not built:
-  - The Endless Swarm duel itself: the reserve lineup entering as each enemy falls and the round
-    limit (`MIAEMIBMCNM` is the likely count, unplaced) are engine rules; the duel runs as a plain
-    PvE duel of the active lineup, so the score caps at the active lineup's cards.
-  - The puzzles' own victory and defeat conditions (the wiki's "special victory and defeat
-    conditions") are the games' rules in the engine.
+- Endless Swarm duel rules (built 12-02-2026; official 3.4 has no Endless Swarm, so the shape is
+  the wiki's "Defeat as many opponents as possible within the Round limit" and its reserve
+  lineups):
+  - Reserve lineup: `GCGDeckExcelConfigData`'s `initHpList` (`GcgDeckRow::reserve`) holds the
+    enemy deck's reserve as `{id, condCount}` entries in the wiki's reserve order (stage 1001's
+    3201, 3406, 3202, 3204, 3404 against the wiki's Hydro Abyss Mage, Electro Slime, Hydro
+    Samachurl, Hydro Slime, Electro Abyss Mage). For a duel of business type 16, multi gives the
+    AI seat that list (`SeatSetup::reserve`, padding entries dropped), run the first entry's
+    `condCount` times, without end when it is 0 (agent reading: every Endless Swarm row's entries
+    share one count; the wiki says "repeats" for stage 1002, whose row has none, and "9 times"
+    for stage 1001, whose row has 3).
+  - In the engine a defeated character of a side with a reserve card left turns into that card
+    in place, after its `CharDie` and its `CharacterDefeated` triggers are collected: same guid
+    and slot, the new card's full HP and maximum energy, no energy, aura, attachments or round
+    uses, sent as one `CardHenshin` (agent pick: how the 7.2 client shows the entry is not
+    recovered). An active character that turns stays active, so no defeat replacement is asked.
+    A side whose characters are all defeated loses only once its reserve is spent.
+  - Each defeat lists its card in `DuelStats::defeated_cards`, and multi's settle reads the
+    other seat's from there, so a run scores every defeated reserve card, not only the board's.
+  - Round limit: the stage row's `MIAEMIBMCNM` (`GcgPveStageRow::rounds`, 3 to 5) is the round
+    count (agent reading of an unnamed column); multi sets the duel's `last_round` to the stage's
+    by its game, and the duel ends with `ROUND_LIMIT` and no winner after that round's End
+    Phase, so every run ends by its count unless the player's side falls first.
+  - Not built: the stage's special rules (the level row's three rule texts); no 7.2 table links
+    a stage to its cards (079 "GCG PvE stage rule cards").
+- Puzzle win conditions (not built, 12-02-2026): the puzzle stage row holds the game and the
+  enemy's cards only (`PKLBKIDOIFD`, the deck's characters then most of its reserve), and no 7.2
+  game, deck or stage column names a victory or defeat condition. The wiki's conditions ("If
+  none of your characters have been defeated by the end of the second Round, you win") are rule
+  cards such as 423025 "Game of Wits: Enduring Victory", which no 7.2 row puts in a stage's duel
+  (079 "GCG PvE stage rule cards"); the engine's `FinishDuel` effect runs one once its card and
+  script are known. A puzzle duel gets no reserve either: its rows' `condCount`s differ within
+  one list, so their meaning is not read. A puzzle still plays as a plain duel won by defeating
+  every enemy character.
 
 **Pick duels (GCG-104, business type `ACTIVITY_JOURNEY`, level type `JOURNEY`).** Data:
 `ActivityJourneyGCGPickStageExcelConfigData` (four stages: `normalLevelId` and `hardLevelId`,
@@ -3588,3 +3616,11 @@ proves:
   now carries its mode open flag (`GCGAutoBattleCardDetailInfo.is_mode_open`, 7.2 1, the bool
   the page's open check reads at 0x38), true while its schedule opens the mode, as Heated Battle
   Mode's flag (062). In-game check under GCG-65, not run.
+- [12-02-2026] GCG-103 on `feat/gcg-engine-pve-infinite-puzzle-rules`: the Endless Swarm duel
+  rules ("Endless Swarm and puzzle stages"): the enemy deck's reserve lineup enters as each enemy
+  falls and the stage's round count ends the run, engine (`Reserve`, `DuelSetup::last_round`,
+  `DuelStats::defeated_cards`), resources (`GcgDeckRow::reserve`, `GcgPveStageRow::rounds`) and
+  multi (an Endless Swarm AI seat's setup, the settle's defeats). Agent readings: the reserve's
+  repeat count and the round column. Not built: the puzzles' win conditions and the stages'
+  special rules, as no 7.2 row links a stage to its rule cards (079 "GCG PvE stage rule cards").
+  Tests seen failing first. In-game checks under GCG-103, not run.
