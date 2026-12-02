@@ -2823,6 +2823,7 @@ fn music_info() -> MusicInfoRow {
     MusicInfoRow {
         music_id: 1,
         level_id: vec![1, 2, 3, 0],
+        ..MusicInfoRow::default()
     }
 }
 

@@ -115,6 +115,8 @@ pub struct MusicInfoRow {
     #[serde(rename = "musicID")]
     pub music_id: u32,
     pub level_id: Vec<u32>,
+    /// One per difficulty; official's music game steps each one's predecessor.
+    pub watcher_list: Vec<u32>,
 }
 
 impl Row for MusicInfoRow {
@@ -245,6 +247,7 @@ mod tests {
         };
         assert_eq!(basic, expected);
         assert_eq!((info.music_id, info.level_id), (1, vec![1, 2, 3, 0]));
+        assert_eq!(info.watcher_list, [15_072_001, 15_072_002, 15_072_003]);
     }
 
     #[test]

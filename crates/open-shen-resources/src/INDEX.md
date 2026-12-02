@@ -334,7 +334,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   grades fail the load. `FleurFairChapterRow`, `FleurFairMiniGameRow` (a balloon or fall
   minigame's `configId` is its gallery, a music one's its music), `FleurFairPreviewRow` (the stay
   in days), `MusicGameBasicRow` (a music level and its score levels) and `MusicInfoRow` (a
-  music's levels in order).
+  music's levels in order and their watchers).
 - `excel/fungus_fighter.rs`: 062's `FungusTables` (fungus with its names, camp with its quest task, cultivate
   with its min step and quest task, base, training dungeon (with its final score terms) and plot dungeon
   rows, every file optional) and
@@ -515,6 +515,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load
   dropped (062); a bonus window ending at its begin loads, one naming an unknown id only warns.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
+- `excel/photo.rs`: 062's `PhotoTables` (`ActivityPhotographPosExcelConfigData`: each photo
+  position's bundle, open day, scene and watcher).
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
@@ -622,6 +624,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   tracks (`track_of` by scene and gadget) and the track curves' route ids (`route_lines`).
 - `excel/spice.rs`: 062's `SpiceTables` (`ActivitySpiceExcelConfigData` with `spice_of`, the
   stage rows' materials, fetter limit and open day).
+- `excel/sumo.rs`: 062's `SumoTables` (`ActivitySumoStageExcelConfigData`: each stage's schedule,
+  open day and watchers, `stages_of` a schedule).
 - `excel/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without padding,
   the client's begin conds as `TalkCond` with trailing blank params dropped, and their comb),
   `TalkExec`, `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
