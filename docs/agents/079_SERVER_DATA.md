@@ -3137,6 +3137,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   entry in scene 3 block 3003 (`dynamic_load`), so its born and reward points resolve. The
   Crucible still waits on a build: the server loading it as a head group, since no mp play group
   list names it (`docs/wave79-unblocks`).
+- [12-02-2026] FEA-386 and FEA-387: the pack now carries group 305001001 in scene 3's block 3003,
+  but official 3.4 never registers that head group (071 "Mp play battle"), so it stays unloaded
+  and its crucible gadget never spawns; loading it anyway waits on 071 open question 2.
 
 ### Gadget chain event groups
 

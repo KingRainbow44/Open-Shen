@@ -26,7 +26,7 @@ use open_shen_world_gadget::Interactable;
 use open_shen_world_gadget::gadget::{GadgetSpawn, leave_dead_as, spawn_gadget};
 use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
 use open_shen_world_gadget::play::{MpPlayBattleEnd, MpPlayBattleHooks, MpPlayRewardPoint};
-use open_shen_world_group::api::find_group;
+use open_shen_world_group::api::find_or_load_group;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::load::block_group_script;
@@ -540,7 +540,7 @@ fn release(world: &mut World, cleared: Option<Cleared>) {
     }
 }
 
-/// Official `notifyGroupEvent`: the entry's notify groups loaded on the main world scene.
+/// Official `notifyGroupEvent`: each notify group through `Scene::findGroup`, which may load it.
 fn raise_on_notify_groups(world: &mut World, row: &MpPlayGroupRow, kind: EventType, play_id: u32) {
     let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
         warn!("mp play {play_id}: no main world scene for {kind:?}");
@@ -552,7 +552,7 @@ fn raise_on_notify_groups(world: &mut World, row: &MpPlayGroupRow, kind: EventTy
     };
 
     for group_id in row.notify_groups() {
-        if let Some(group) = find_group(world, scene, group_id) {
+        if let Some(group) = find_or_load_group(world, scene, group_id) {
             let event = GroupEvent::new(kind, GroupTarget::Group(group), evt.clone());
             raise_now(world, event);
         }
@@ -633,15 +633,44 @@ mod tests {
 
     use open_shen_proto::Packet;
     use open_shen_proto::game::{scene_entity_info, scene_gadget_info};
+    use open_shen_world_group::api::find_group;
+    use open_shen_world_group::event::GroupEventHooks;
     use open_shen_world_scene::aoi::{PlayerView, SceneSight, ViewState};
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::coop::testing::{self, HOST};
     use crate::preset::vision_table;
+    use crate::seam::mp_play;
+    use crate::seam::mp_play::tests::{GROUP, PLAY};
 
     /// The fixture's plain gadget.
     const PLAIN_GADGET: GadgetId = GadgetId(70_220_001);
+
+    #[derive(Resource, Default)]
+    struct Prepared(Vec<GroupId>);
+
+    fn hear_prepare(world: &mut World, group: GroupId, event: &GroupEvent) {
+        if event.kind == EventType::MpPlayPrepare {
+            world.resource_mut::<Prepared>().0.push(group);
+        }
+    }
+
+    #[test]
+    fn a_notify_loads_a_registered_group_but_not_an_unregistered_dynamic_one() {
+        let (mut world, host, _) = mp_play::tests::world();
+        world.init_resource::<Prepared>();
+        world.resource_mut::<GroupEventHooks>().0.push(hear_prepare);
+        let scene = get_or_spawn_scene(&mut world, MAIN_WORLD_SCENE).unwrap();
+        mp_play::open(&mut world, host, PLAY).unwrap();
+        let loaded_before = find_group(&world, scene, GROUP).is_some();
+        let row = entry(&world, 1).unwrap();
+
+        raise_on_notify_groups(&mut world, &row, EventType::MpPlayPrepare, PLAY);
+
+        assert!(!loaded_before);
+        assert_eq!(world.resource::<Prepared>().0, [GROUP]);
+    }
 
     fn appeared_gadgets(sent: Vec<(Recipient, Packet)>) -> Vec<Option<scene_gadget_info::Content>> {
         sent.into_iter()

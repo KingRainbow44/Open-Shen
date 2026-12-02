@@ -573,6 +573,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer): FEA-283 (test), PRO-178 (test)
 - [ ] human decision (066 open question 1: retire FEA-92): FEA-92
 - [ ] human decision (068 Q3): FEA-106
+- [ ] human decision (071 open question 2: load the Crucible's head group 305001001, which official 3.4 never registers): FEA-386 (test), FEA-387 (test)
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a lone draft with no round time whose player never returns; the two-player rejoin built on q364): GCG-104 (test)
 - [ ] human decision (082 open question 9, q362 assumed: the Theater run's state machine as official): FUT-11
