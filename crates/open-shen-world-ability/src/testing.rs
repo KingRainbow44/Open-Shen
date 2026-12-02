@@ -14,8 +14,8 @@ use open_shen_resources::{
     CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups,
     GadgetRow, GadgetTables, ItemTables, LevelEntity, ModifierElement, MonsterAffixRow, MonsterRow,
     MonsterTables, OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow,
-    SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, Table, TalentMixin,
-    WorldAreaRow, WorldAreaType, key_hash,
+    SceneTables, ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table,
+    TalentMixin, WorldAreaRow, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -237,6 +237,12 @@ pub(crate) fn ability_tables() -> AbilityTables {
                 }),
                 ..plain_modifier()
             },
+            ConfigModifier {
+                name: "F_Frozen".to_owned(),
+                state: Some(AbilityState::ElementFrozen),
+                duration: Some(DynamicFloat::Const(5.0)),
+                ..plain_modifier()
+            },
         ],
         specials: BTreeMap::from([
             (key_hash("LimboHPRatio"), 0.25),
@@ -320,6 +326,14 @@ pub(crate) fn ability_tables() -> AbilityTables {
             vec![FeatureTagGroupRow {
                 group_id: FEATURE_GROUP,
                 tag_ids: vec![1051, 0],
+            }],
+        )
+        .unwrap(),
+        state_resistances: Table::from_rows(
+            "AbilityStateResistanceByIDExcelConfigData.json",
+            vec![StateResistanceRow {
+                id: 14002,
+                ability_states: vec![AbilityState::ElementFreeze],
             }],
         )
         .unwrap(),
