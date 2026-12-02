@@ -9,8 +9,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 ---
 
 - `abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a level
-  with a level row to state 3, assumed), and `QuestAbyssWarDataNotify` with both state lists
-  whole, in the login burst (`notify_all`) and after each level or region write (`notify_changed`).
+  with a level row to state 3, assumed), `on_set_limit_region` (`QuestAbyssWarSetLimitRegionReq`,
+  a region a level row names to state 3, assumed; 0 does nothing), and `QuestAbyssWarDataNotify`
+  with both state lists whole, in the login burst (`notify_all`) and after each level or region
+  write (`notify_changed`).
 - `accept_text.rs`: Accept rows for steps with no accept row from text facts (the client's
   successor links, the wiki's requirement): a main's first step waits on each named main's single
   `finishParent` step and the named adventure rank, a shown step right after a shown step on that
@@ -137,8 +139,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/records.rs`: The assumed contents on `ExecState`, moved by its exec writes and
   refreshed: `SCENERY_STATE_EQUAL` (a primary scenery's state code in `param_str`, `NONE` until
   activated), `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (unset reads
-  0; a level reaches state 3 from `QuestAbyssWarStartLevelReq`, a region from no play, so the
-  region content keeps their mains refused), `EVENTS_ITEM_STATUS` (every listed
+  0; a level reaches state 3 from `QuestAbyssWarStartLevelReq`, a region from
+  `QuestAbyssWarSetLimitRegionReq`), `EVENTS_ITEM_STATUS` (every listed
   entry unlocked, 1, or not, 0), and `QUEST_CHECK_EQUAL` (refresh only: nothing records a check,
   so every check reads 0 and its mains stay refused).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2

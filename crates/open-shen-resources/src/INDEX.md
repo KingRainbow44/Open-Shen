@@ -171,7 +171,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
 - `excel/abyss_war.rs`: `AbyssWarLevelRow` (`QuestAbyssWarLevelExcelConfigData`): the level id
-  alone; the other 7.2 columns are not read.
+  and its limit region (the 7.2 column `BCHJNHHBKMN`); the other 7.2 columns are not read.
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.

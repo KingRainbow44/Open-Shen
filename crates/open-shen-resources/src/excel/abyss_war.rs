@@ -7,6 +7,8 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct AbyssWarLevelRow {
     pub level_id: u32,
+    #[serde(alias = "BCHJNHHBKMN")]
+    pub limit_region_id: u32,
 }
 
 impl Row for AbyssWarLevelRow {
@@ -27,5 +29,14 @@ mod tests {
         let row: AbyssWarLevelRow = serde_json::from_str(row).unwrap();
 
         assert_eq!(row.key(), 1);
+    }
+
+    #[test]
+    fn an_abyss_war_level_reads_its_limit_region() {
+        let row = r#"{"BCHJNHHBKMN": 20238002, "levelId": 1, "markID": 1}"#;
+
+        let row: AbyssWarLevelRow = serde_json::from_str(row).unwrap();
+
+        assert_eq!(row.limit_region_id, 20238002);
     }
 }
