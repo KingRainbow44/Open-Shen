@@ -568,7 +568,9 @@ and info hooks, and the moderation callout.
   answered with its `query_id`, retcode 0 and no dynamic nodes, as no nav data keeps obstacles.
 - `phlogiston.rs`: 055's `CurPhlogiston` prop shown on the owner's team entities as the server
   global value `CONST_VALUE_PLAYER_PHLOGISTON_TEAM_SGV_KEY` names, set on each change and seeded
-  on a new team entity, where the 7.2 phlogiston bar reads it.
+  on a new team entity, where the 7.2 phlogiston bar reads it; world-ability's
+  `PhlogistonChanged` applied to the prop up to the limit, rounded up with the owed fraction held
+  and the exact value shown.
 - `quest.rs`: Quest routes when player-quest is registered: the `Login` hook taking a pending
   rewind move of the own world, a big-world one as the return location, a room one as the saved
   scene at the point (`SavedPresence.cur_scene` and the room's owner location), `WorldReads` (location, the owner's
