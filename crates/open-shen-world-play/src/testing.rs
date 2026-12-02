@@ -33,10 +33,10 @@ use open_shen_types::{
     PlayerDieType, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{AvatarDied, FightProps, HpGuards, Life, refresh};
-use open_shen_world_group::group::GroupOrigin;
+use open_shen_world_group::group::{Group, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
-use open_shen_world_group::{ScriptInputs, VmInstallers};
+use open_shen_world_group::{ScriptInputs, VmInstallers, member};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::enter::{
     Arrival, ArrivalFrom, Entering, LoginEnter, LoginEnterKind, TransferDest, TransferReason,
@@ -205,9 +205,9 @@ pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
 pub(crate) const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
-/// Group 9 records gallery, seal and multistage events with params; holds the seal gadget and the
-/// chess escape limit variable. Its `will_unload` trigger joins the suite only in the
-/// `dynamic_load` variants.
+/// Group 9 records gallery, seal and multistage events with params, a seal end only while the seal
+/// is still listed; holds the seal gadget and the chess escape limit variable. Its `will_unload`
+/// trigger joins the suite only in the `dynamic_load` variants.
 const CONTROL_SCRIPT: &str = r#"
 variables = { { config_id = 1, name = "max_escapable_monsters", value = 0, no_refresh = false } }
 gadgets = {
@@ -230,7 +230,7 @@ triggers = {
     { config_id = 4, name = "pass", event = EventType.EVENT_GALLERY_PROGRESS_PASS, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 8, name = "full", event = EventType.EVENT_GALLERY_PROGRESS_FULL, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 5, name = "leave", event = EventType.EVENT_GALLERY_PLAYER_LEAVE_SCENE, source = "", action = "action_record", trigger_count = 0 },
-    { config_id = 6, name = "seal", event = EventType.EVENT_SEAL_BATTLE_END, source = "", action = "action_record", trigger_count = 0 },
+    { config_id = 6, name = "seal", event = EventType.EVENT_SEAL_BATTLE_END, source = "", condition = "condition_seal_listed", action = "action_record", trigger_count = 0 },
     { config_id = 7, name = "decrease", event = EventType.EVENT_SEAL_BATTLE_PROGRESS_DECREASE, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 10, name = "stage_start", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_START, source = "", action = "action_stage", trigger_count = 0 },
     { config_id = 11, name = "stage_end", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_STAGE_END, source = "", action = "action_stage", trigger_count = 0 },
@@ -247,6 +247,9 @@ triggers = {
 }
 init_config = { suite = 1 }
 suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "difficulty", "end_stage_req", "play_state", "play_stage", "play_result", "play_interrupt" }, rand_weight = 100 } }
+function condition_seal_listed(context, evt)
+    return Listed(context, evt.param1)
+end
 function action_record(context, evt)
     Record(context, evt.type .. " " .. evt.param1 .. " " .. evt.param2)
 end
@@ -325,7 +328,29 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             path: "probe".into(),
             message: error.to_string(),
         })?;
-    vm.install_global("Record", Value::Function(record))
+    vm.install_global("Record", Value::Function(record))?;
+
+    let listed = vm
+        .lua()
+        .create_function(|_, (context, config): (Table, u32)| {
+            let group_id: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                let mut groups = world.query::<(Entity, &Group)>();
+                let group = groups
+                    .iter(world)
+                    .find(|(_, held)| held.key.group.0 == group_id)
+                    .map(|(group, _)| group);
+
+                group.is_some_and(|group| {
+                    member(world, group, MemberKind::Gadget, ConfigId(config)).is_some()
+                })
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("Listed", Value::Function(listed))
 }
 
 fn vision_table() -> VisionTable {

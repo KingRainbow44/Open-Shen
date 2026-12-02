@@ -1898,9 +1898,10 @@ its permission node).
     `api::finished_res_collections` is official `getAllFinishQuestResCollection`: a collection
     whose mains have each finished once; one no main names never is. Unit tests in `api.rs` and a
     pack test. Official hands the list to `GetPlayerTokenRsp.finish_collection_id_list` through a
-    summary the game saves beside the player and dbgate reads at the token. The gate copies
-    `GetPlayerUidRsp.finish_collection_id_list` into the reply (027); not built: the dbgate column
-    the game writes on save and dbgate filling the lookup from it (029).
+    summary the game saves beside the player and dbgate reads at the token. The game's player
+    save sends it in `SavePlayerReq.finish_collection_id_list` (`save::row_summary`), dbgate keeps
+    it in the player row's `finished_res_collections` and answers it at the uid lookup (029), and
+    the gate copies `GetPlayerUidRsp.finish_collection_id_list` into the reply (027).
   - `RandomQuestRow.exclusive_npc_priority` loads (QST-297). Official copies it onto the random
     step's config and reads it only in `internalUnregisterResource`'s order of the steps waiting
     on a freed exclusive NPC (lower first). Not built: exclusive NPC and place occupancy. The
@@ -1941,3 +1942,7 @@ its permission node).
     drain read, so the wiring waits on that read too.
   - Unit tests in `occupancy.rs` and `random_quest.rs`; the in-game check under QST-297 waits on
     the wiring and the pack seed.
+- [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): the game's
+  player save carries `finished_res_collections` to dbgate, which stores it on the player row and
+  answers it at the uid lookup, so `GetPlayerTokenRsp.finish_collection_id_list` is filled (029).
+  The in-game check under QST-295 stays open.

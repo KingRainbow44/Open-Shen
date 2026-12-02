@@ -106,6 +106,7 @@ pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidReq
         data_version: version(req.data_version)?,
         summary: summary(req.nickname, req.level)?,
         blob: SealedBlob::from_stored(req.blob),
+        finished_res_collections: req.finish_collection_id_list,
     })
 }
 
@@ -317,10 +318,15 @@ pub(crate) fn save_result(result: SaveResult) -> (proto::SaveResult, u32) {
 pub(crate) fn uid_rsp(outcome: UidOutcome) -> GetPlayerUidRsp {
     let retcode = outcome.retcode().0;
     match outcome {
-        UidOutcome::Ready { uid, created } => GetPlayerUidRsp {
+        UidOutcome::Ready {
+            uid,
+            created,
+            finished_res_collections,
+        } => GetPlayerUidRsp {
             retcode,
             uid: uid.0,
             created,
+            finish_collection_id_list: finished_res_collections,
             ..GetPlayerUidRsp::default()
         },
         UidOutcome::Banned { uid, until, reason } => GetPlayerUidRsp {
@@ -458,6 +464,16 @@ mod tests {
                 .collect(),
             ..TrimOfflineOpsReq::default()
         }
+    }
+
+    #[test]
+    fn a_save_carries_its_finished_res_collections_onto_the_row() {
+        let finished = SavePlayerReq {
+            finish_collection_id_list: vec![1001, 1002],
+            ..save(1)
+        };
+        let write = player_write(finished).unwrap();
+        assert_eq!(write.finished_res_collections, [1001, 1002]);
     }
 
     #[test]
@@ -772,8 +788,10 @@ mod tests {
         let ready = uid_rsp(UidOutcome::Ready {
             uid: Uid(7),
             created: true,
+            finished_res_collections: vec![1001],
         });
         assert_eq!((ready.retcode, ready.uid, ready.created), (0, 7, true));
+        assert_eq!(ready.finish_collection_id_list, [1001]);
         assert_eq!((ready.banned_until_ms, ready.ban_reason.as_str()), (0, ""));
         let deleted = uid_rsp(UidOutcome::Deleted);
         assert_eq!(deleted.retcode, Retcode::ACCOUNT_NOT_EXIST.0);

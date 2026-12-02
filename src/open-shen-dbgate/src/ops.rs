@@ -8,7 +8,7 @@ use open_shen_data::{
     SaveOutcome, SealedBlob, Store, UidRow,
 };
 use open_shen_types::{AccountId, BlockId, Retcode, Uid, UnixMillis};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::paging;
 pub use crate::paging::BlockPage;
@@ -33,6 +33,7 @@ pub enum UidOutcome {
     Ready {
         uid: Uid,
         created: bool,
+        finished_res_collections: Vec<u32>,
     },
     Banned {
         uid: Uid,
@@ -121,7 +122,11 @@ pub async fn player_uid(
 ) -> Result<UidOutcome, DataError> {
     let Some(row) = store.uid_for_account(account).await? else {
         let uid = store.allocate_uid(account, first, now).await?;
-        return Ok(UidOutcome::Ready { uid, created: true });
+        return Ok(UidOutcome::Ready {
+            uid,
+            created: true,
+            finished_res_collections: Vec::new(),
+        });
     };
     if let Some(until) = row.banned_until.filter(|until| *until > now) {
         let reason = row.ban_reason.unwrap_or_default();
@@ -137,7 +142,19 @@ pub async fn player_uid(
     Ok(UidOutcome::Ready {
         uid: row.uid,
         created: false,
+        finished_res_collections: finished_res_collections(store, row.uid).await?,
     })
+}
+
+/// A corrupt column reads as none, as official dbgate answers a list it fails to parse.
+async fn finished_res_collections(store: &Store, uid: Uid) -> Result<Vec<u32>, DataError> {
+    match store.player_finished_res_collections(uid).await {
+        Err(error @ DataError::Corrupt { .. }) => {
+            warn!("answering no finished res collections for uid {uid}: {error}");
+            Ok(Vec::new())
+        }
+        read => read,
+    }
 }
 
 pub async fn load_player(store: &Store, uid: Uid, page: u32) -> Result<LoadedPlayer, DataError> {
@@ -326,6 +343,7 @@ pub async fn import_player(
         data_version: DataVersion(request.expected.0.saturating_add(1)),
         summary: request.summary,
         blob: request.blob,
+        finished_res_collections: finished_res_collections(store, request.uid).await?,
     };
     save_player(store, write, now).await
 }
