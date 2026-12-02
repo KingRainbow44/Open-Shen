@@ -1,7 +1,7 @@
 //! The custom `killall`, `energy`, `hp` and `serverbuff` commands.
 
 use open_shen_ecs::prelude::{Entity, ObjectGuid, SignalQueue, World};
-use open_shen_player_core::intent::AddServerBuff;
+use open_shen_player_core::intent::{AddServerBuff, DelServerBuff};
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, LifeState};
 use open_shen_world_combat::{
@@ -17,7 +17,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
 const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
-const SERVER_BUFF_USAGE: &str = "usage: serverbuff add <buff_id>";
+const SERVER_BUFF_USAGE: &str = "usage: serverbuff add|del <buff_id>";
 const HP_USAGE: &str = "usage: hp <percent from 1 to 100>";
 
 /// Which monsters `killall` kills.
@@ -167,17 +167,18 @@ pub(super) fn hp(
     )])
 }
 
-/// Pushes player-core's `AddServerBuff` for the current avatar, as official `addServerBuff` buffs.
+/// Pushes player-core's `AddServerBuff` or `DelServerBuff` for the current avatar.
 pub(super) fn server_buff(
     world: &mut World,
     player: Entity,
     args: &[String],
 ) -> Result<Vec<String>, String> {
-    let buff_id = match args {
-        [action, id] if action.eq_ignore_ascii_case("add") => id.parse().ok(),
-        _ => None,
+    let (change, id) = match args {
+        [action, id] if action.eq_ignore_ascii_case("add") => (BuffChange::Add, id),
+        [action, id] if action.eq_ignore_ascii_case("del") => (BuffChange::Del, id),
+        _ => return Err(SERVER_BUFF_USAGE.to_owned()),
     };
-    let buff_id = buff_id.ok_or(SERVER_BUFF_USAGE)?;
+    let buff_id: u32 = id.parse().map_err(|_| SERVER_BUFF_USAGE)?;
 
     let avatar = current_avatar(world, player).ok_or("the player has no current avatar")?;
     let guid = world
@@ -185,17 +186,33 @@ pub(super) fn server_buff(
         .ok_or("the current avatar has no guid")?
         .0;
 
-    // 0 takes the buff row's own time.
-    let intent = AddServerBuff {
-        avatar: guid,
-        buff_id,
-        secs: 0.0,
+    let mut queue = world.resource_mut::<SignalQueue>();
+    let reply = match change {
+        BuffChange::Add => {
+            // 0 takes the buff row's own time.
+            queue.intent(AddServerBuff {
+                avatar: guid,
+                buff_id,
+                secs: 0.0,
+            });
+            format!("pushed server buff {buff_id} for avatar {guid}")
+        }
+        BuffChange::Del => {
+            queue.intent(DelServerBuff {
+                avatar: guid,
+                buff_id,
+            });
+            format!("pushed the removal of server buff {buff_id} from avatar {guid}")
+        }
     };
-    world.resource_mut::<SignalQueue>().intent(intent);
 
-    Ok(vec![format!(
-        "pushed server buff {buff_id} for avatar {guid}"
-    )])
+    Ok(vec![reply])
+}
+
+#[derive(Clone, Copy, Debug)]
+enum BuffChange {
+    Add,
+    Del,
 }
 
 #[cfg(test)]
@@ -629,22 +646,68 @@ mod tests {
         assert_eq!(server_buffs(&mut world), [(guid, 500301, 0.0)]);
     }
 
+    /// Every `DelServerBuff` waiting in the queue, as (avatar, buff).
+    fn server_buff_removals(world: &mut World) -> Vec<(Guid, u32)> {
+        #[derive(Resource, Default)]
+        struct Seen(Vec<(Guid, u32)>);
+
+        fn record(world: &mut World, intent: DelServerBuff) {
+            let seen = (intent.avatar, intent.buff_id);
+            world.resource_mut::<Seen>().0.push(seen);
+        }
+
+        let mut registrar = Registrar::new();
+        registrar.add(Plugin {
+            name: "server buff removals",
+            api: PLUGIN_API,
+            build: |r| r.on_intent(record),
+        });
+        let registry = registrar.finish().unwrap();
+        world.init_resource::<Seen>();
+
+        let limits = SettleLimits::default();
+        settle(world, registry.routes(), &mut Schedule::default(), limits);
+        world.remove_resource::<Seen>().unwrap().0
+    }
+
     #[test]
-    fn serverbuff_takes_add_and_one_buff_id() {
+    fn serverbuff_del_pushes_del_server_buff_for_the_current_avatar() {
         let (mut world, player, scene) = world();
         present(&mut world, player, scene, SceneKind::BigWorld);
-        let usage = Err("usage: serverbuff add <buff_id>".to_owned());
+        avatar(&mut world, player, scene, 2, Some(1));
+
+        let pushed = server_buff(&mut world, player, &args(&["DEL", "500301"]));
+
+        let guid = Guid::new(UID, 1);
+        assert_eq!(
+            pushed,
+            Ok(vec![format!(
+                "pushed the removal of server buff 500301 from avatar {guid}"
+            )])
+        );
+        assert_eq!(server_buff_removals(&mut world), [(guid, 500301)]);
+    }
+
+    #[test]
+    fn serverbuff_takes_add_or_del_and_one_buff_id() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        avatar(&mut world, player, scene, 2, Some(1));
+        world.resource_mut::<SignalQueue>().clear();
+        let usage = Err("usage: serverbuff add|del <buff_id>".to_owned());
 
         for line in [
             &[][..],
             &["add"],
-            &["del", "500301"],
+            &["del"],
+            &["remove", "500301"],
             &["add", "buff"],
+            &["del", "buff"],
             &["add", "1", "2"],
         ] {
             assert_eq!(server_buff(&mut world, player, &args(line)), usage);
         }
-        assert!(server_buffs(&mut world).is_empty());
+        assert!(world.resource::<SignalQueue>().is_empty());
     }
 
     #[test]

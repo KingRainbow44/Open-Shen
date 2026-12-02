@@ -193,8 +193,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "serverbuff",
             aliases: &[],
-            usage: "serverbuff add <buff_id>",
-            summary: "put a server buff on the current avatar, or the team for a team buff",
+            usage: "serverbuff add|del <buff_id>",
+            summary: "add a server buff to the current avatar or its team, or remove one",
             node: Some("command.serverbuff"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(combat::server_buff),
