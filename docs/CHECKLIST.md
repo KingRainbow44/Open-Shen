@@ -646,7 +646,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
-- [ ] build (hide and seek's force quit calling FEA-216's hook; official mp play battles never call it, FEA-386): FEA-328 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
@@ -772,7 +771,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget chain event groups"): WLD-369 (test)
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
-- [ ] server data (079 "Gallery and activity ability groups", the 348 of the 575 gallery names the pack does not define): WLD-331, FEA-246
+- [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331, FEA-246
 - [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and most weapons): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215

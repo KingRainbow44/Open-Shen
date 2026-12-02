@@ -310,9 +310,6 @@ and info hooks, and the moderation callout.
   count as a team server global value, the leave, the fungus deaths, each round's gallery settle
   (the dungeon settle, the transfer with enter reason 88, the fungus removed) and the spawner;
   the console's `fungustrain select`, `backup` and `clear`.
-- `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
-  `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
-  player-core's `ClientTimeLockChanged` to `set_client_lock`.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the
@@ -324,6 +321,9 @@ and info hooks, and the moderation callout.
   `Gathered` (the gatherer, the gather row's item) and `BossKilledByHate` (each uid on it) to
   062's gacha activity `update_target` with the player's quick-use widget (official
   `onGatherEvent` and `onMonsterBeKilledByHateListEvent`).
+- `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
+  `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
+  player-core's `ClientTimeLockChanged` to `set_client_lock`.
 - `gcg_festival.rs`: With feature-activity and feature-gcg, feature-gcg's `GcgFestivalReads`
   answered from 062's `open_mode_schedules`, for the festival match check.
 - `gcg_pve.rs`: With feature-activity and feature-gcg, the 7.2 `GCGPVEStartGameReq` (330): the
@@ -957,12 +957,6 @@ and info hooks, and the moderation callout.
   feature-achievement the Archive capture count and, when the widget's `enters_codex` is set,
   its entry, `EVENT_ANY_MONSTER_CAPTURE`, the monster gone
   with `CAPTURE_DISAPPEAR` and `EVENT_ANY_MONSTER_CAPTURE_AND_DISAPPEAR`.
-- `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
-  `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,
-  `pick_trees` (none `QUICK_HIT_TREE_EMPTY_TREES`), then per tree type player-core's
-  `quick_hit` on a copy of `HitTrees`, the drop's reachable items bag checked
-  (`ITEM_EXCEED_LIMIT` keeps that type's trees), the drop rolled once per owed drop straight to
-  the bag under `HIT_TREE_DROP`, `ObtainedWoodTypes` and the obtain wood watcher.
 - `widget/detect.rs`: The gather point search (official
   `searchNeareastAvailableOneoffGatherPoint`: avatar, every point of the type got against the
   main world scene 3, the Remote cells within `gridSearchRange`, the dead one-offs skipped, any
@@ -974,6 +968,12 @@ and info hooks, and the moderation callout.
   opening treasure map, then feature-activity's `detect` with the widget's probe, the cooldown on
   either outcome and `TreasureMapDetectorDataNotify` to the world on a find); the world
   owner's hint cleared on `Gathered` and `GadgetDied`.
+- `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
+  `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,
+  `pick_trees` (none `QUICK_HIT_TREE_EMPTY_TREES`), then per tree type player-core's
+  `quick_hit` on a copy of `HitTrees`, the drop's reachable items bag checked
+  (`ITEM_EXCEED_LIMIT` keeps that type's trees), the drop rolled once per owed drop straight to
+  the bag under `HIT_TREE_DROP`, `ObtainedWoodTypes` and the obtain wood watcher.
 - `widget/light_stone.rs`: With feature-exploration, the light stone's quick use (official
   `WidgetLightStone::onQuickUse`): feature-widget's `check_charge`, the energy left set through
   feature-exploration's `set_var`, `apply_use` (the level's group as success), then from the

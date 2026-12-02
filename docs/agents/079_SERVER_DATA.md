@@ -3287,7 +3287,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `AbilityGroupTable`), `051_WORLD_PLAY.md` (`open-shen-world-play` `gallery/ability.rs`).
 - **Missing:** the `abilityGroupTargetType`, `targetAbilities` and `targetTalents` of most names
   `GalleryExcelConfigData` lists in `abilityGroupList`, `teamAbilityGroupList`,
-  `selectableAbilityGroups` and `selectableTeamAbilityGroupList`: 406 of its 575 distinct names
+  `selectableAbilityGroups` and `selectableTeamAbilityGroupList`: 335 of its 575 distinct names
   have no definition in the pack's `BinOutput/AbilityGroup` (e.g. `Team_AbilityGroup_Party_Level5`,
   `ActivityAbility_EffigyChallenge_V5_AssistBuff_Level1`). `attach_ability_groups` skips each with
   one warning per world, so those galleries start and stop with only their known groups applied,
@@ -3331,6 +3331,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `TeamAbility_Natsaurus_Tribe_Visa`. 348 of the 575 gallery names stay undefined. Both names
   galleries 93001 to 93010 list are now defined, so their pair needs no split. No
   `ActivityAbility_EffigyChallenge_V5_*` group is defined yet (FEA-246) (`docs/wave77-unblocks`).
+- [12-02-2026] Recount on the live pack: 335 of the 575 gallery names stay undefined, 240 are
+  defined. Counted as the distinct non-empty names across the four lists of every
+  `GalleryExcelConfigData` row, against every entry with an `abilityGroupTargetType` in any
+  `BinOutput/AbilityGroup` file of the pack (the set `AbilityGroupTable` loads).
 
 ### Char amusement overall server fields
 
