@@ -1,7 +1,5 @@
 //! World watchers: 7.2's `WorldWatcherConfigData`, owned here as the global rows are.
 
-use std::collections::BTreeSet;
-
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::ActionReason;
 use open_shen_proto::Command;
@@ -11,6 +9,7 @@ use open_shen_proto::game::{
     WorldWatcherAllDataNotify, WorldWatcherInfo, WorldWatcherInfoUpdateNotify,
 };
 use open_shen_types::{ItemLimitType, RewardId};
+use tracing::debug;
 
 use crate::api::{add_all, is_announced, pay_rewards, progress};
 use crate::event::WatcherProgressed;
@@ -81,7 +80,7 @@ pub(crate) fn on_take(
     ctx: &HandlerCtx,
     req: TakeWorldWatcherRewardReq,
 ) -> TakeWorldWatcherRewardRsp {
-    let taken = take(world, ctx.player, &[req.watcher_id]);
+    let taken = take(world, ctx.player, req.watcher_id);
     if taken.is_ok() {
         let notify = UpdateWorldWatcherNotify {
             watcher_info: Some(info(world, ctx.player, req.watcher_id)),
@@ -97,59 +96,70 @@ pub(crate) fn on_take(
     }
 }
 
+/// Official `onActivityTakeWatcherRewardBatchReq`: a row that fails is skipped, not the batch.
 pub(crate) fn on_take_batch(
     world: &mut World,
     ctx: &HandlerCtx,
     req: TakeWorldWatcherRewardBatchReq,
 ) -> TakeWorldWatcherRewardBatchRsp {
-    let taken = take(world, ctx.player, &req.watcher_id_list);
-    if taken.is_ok() {
-        let watcher_info_list = req
-            .watcher_id_list
-            .iter()
-            .map(|&id| info(world, ctx.player, id))
-            .collect();
+    if req.watcher_id_list.is_empty() {
+        return TakeWorldWatcherRewardBatchRsp {
+            retcode: Retcode::FAIL.0,
+            ..Default::default()
+        };
+    }
+
+    let mut watcher_id_list = Vec::new();
+    for &id in &req.watcher_id_list {
+        match take(world, ctx.player, id) {
+            Ok(()) => watcher_id_list.push(id),
+            Err(retcode) => debug!("world watcher {id} not taken in a batch: {retcode:?}"),
+        }
+    }
+
+    if !watcher_id_list.is_empty() {
         let notify = WorldWatcherInfoUpdateNotify {
-            watcher_info_list,
+            watcher_info_list: watcher_id_list
+                .iter()
+                .map(|&id| info(world, ctx.player, id))
+                .collect(),
             ..Default::default()
         };
         notify_taken(world, ctx.player, notify);
     }
 
     TakeWorldWatcherRewardBatchRsp {
-        watcher_id_list: req.watcher_id_list,
-        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        watcher_id_list,
+        retcode: Retcode::SUCC.0,
         ..Default::default()
     }
 }
 
-/// All or nothing: a row listed twice is refused as taken, so no reward is paid twice.
-pub fn take(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), Retcode> {
+/// The row is marked taken before its reward is granted, as official `takeWatcherReward`.
+fn take(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let mut listed = BTreeSet::new();
-    let mut rewards = Vec::new();
-    for &id in ids {
-        let Some(row) = data.watcher().worlds.get(id).filter(|row| !row.is_disuse) else {
-            return Err(Retcode::NOT_FOUND_CONFIG);
-        };
-        let watcher = WatcherId::new(WatcherKind::World, id);
-        let finished = progress(world, player, watcher)
-            .is_some_and(|progress| progress.status == WatcherStatus::Finished);
-        if !finished {
-            return Err(Retcode::WORLD_WATCHER_REWARD_NOT_FINISHED);
-        }
-        if is_taken(world, player, id) || !listed.insert(id) {
-            return Err(Retcode::WORLD_WATCHER_REWARD_TAKEN);
-        }
-        if row.reward_id != 0 {
-            rewards.push(RewardId(row.reward_id));
-        }
+    let Some(row) = data.watcher().worlds.get(id).filter(|row| !row.is_disuse) else {
+        return Err(Retcode::FAIL);
+    };
+
+    let watcher = WatcherId::new(WatcherKind::World, id);
+    let finished = progress(world, player, watcher)
+        .is_some_and(|progress| progress.status == WatcherStatus::Finished);
+    if !finished {
+        return Err(Retcode::WORLD_WATCHER_REWARD_NOT_FINISHED);
+    }
+    if is_taken(world, player, id) {
+        return Err(Retcode::WORLD_WATCHER_REWARD_TAKEN);
     }
 
+    let rewards = (row.reward_id != 0)
+        .then_some(RewardId(row.reward_id))
+        .into_iter()
+        .collect();
     pay_rewards(world, player, rewards, REASON, |world| {
         let mut entity = world.entity_mut(player);
         let mut watchers = entity.entry::<Watchers>().or_default().into_mut();
-        watchers.taken_world.extend(listed);
+        watchers.taken_world.insert(id);
     })
 }
 
@@ -384,40 +394,66 @@ mod tests {
             unfinished.retcode,
             Retcode::WORLD_WATCHER_REWARD_NOT_FINISHED.0
         );
-        assert_eq!(unknown.retcode, Retcode::NOT_FOUND_CONFIG.0);
-        assert_eq!(disused.retcode, Retcode::NOT_FOUND_CONFIG.0);
+        assert_eq!(unknown.retcode, Retcode::FAIL.0);
+        assert_eq!(disused.retcode, Retcode::FAIL.0);
         assert_eq!(held(&harness), 0);
         assert!(!is_taken(&harness, OFFERING));
         assert!(harness.sent().is_empty());
     }
 
     #[test]
-    fn the_batch_takes_every_listed_world_watcher_or_none() {
+    fn the_batch_takes_each_world_watcher_it_can_and_lists_only_those() {
         let mut harness = harness();
         harness.login();
         finish(&mut harness, 13);
         harness.sent();
 
-        let partly = take_batch(&mut harness, vec![LEGEND.id, OFFERING.id]);
+        let partly = take_batch(&mut harness, vec![LEGEND.id, OFFERING.id, LEGEND.id]);
 
-        assert_eq!(partly.retcode, Retcode::WORLD_WATCHER_REWARD_NOT_FINISHED.0);
-        assert_eq!(partly.watcher_id_list, [LEGEND.id, OFFERING.id]);
-        assert!(!is_taken(&harness, LEGEND));
-        assert_eq!(held(&harness), 0);
-        assert!(of::<WorldWatcherInfoUpdateNotify>(&harness.sent()).is_empty());
+        assert_eq!(partly.retcode, Retcode::SUCC.0);
+        assert_eq!(partly.watcher_id_list, [LEGEND.id]);
+        assert!(is_taken(&harness, LEGEND));
+        assert!(!is_taken(&harness, OFFERING));
+        assert_eq!(held(&harness), 1);
+        let updates: Vec<WorldWatcherInfoUpdateNotify> = of(&harness.sent());
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].watcher_info_list, [info(LEGEND, 1, true)]);
 
         finish(&mut harness, 11);
         finish(&mut harness, 12);
         harness.sent();
-        let twice = take_batch(&mut harness, vec![LEGEND.id, LEGEND.id]);
-        let both = take_batch(&mut harness, vec![LEGEND.id, OFFERING.id]);
+        let rest = take_batch(&mut harness, vec![LEGEND.id, OFFERING.id]);
 
-        assert_eq!(twice.retcode, Retcode::WORLD_WATCHER_REWARD_TAKEN.0);
-        assert_eq!(both.retcode, Retcode::SUCC.0);
+        assert_eq!(rest.retcode, Retcode::SUCC.0);
+        assert_eq!(rest.watcher_id_list, [OFFERING.id]);
         assert_eq!(held(&harness), 2);
         let updates: Vec<WorldWatcherInfoUpdateNotify> = of(&harness.sent());
         assert_eq!(updates.len(), 1);
-        let taken = [info(LEGEND, 1, true), info(OFFERING, 1, true)];
-        assert_eq!(updates[0].watcher_info_list, taken);
+        assert_eq!(updates[0].watcher_info_list, [info(OFFERING, 1, true)]);
+    }
+
+    #[test]
+    fn a_batch_taking_nothing_succeeds_with_an_empty_list_and_no_notify() {
+        let mut harness = harness();
+        harness.login();
+        harness.sent();
+
+        let rsp = take_batch(&mut harness, vec![OFFERING.id, 999_999]);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.watcher_id_list.is_empty());
+        assert_eq!(held(&harness), 0);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn an_empty_batch_fails() {
+        let mut harness = finished();
+
+        let rsp = take_batch(&mut harness, Vec::new());
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(rsp.watcher_id_list.is_empty());
+        assert!(harness.sent().is_empty());
     }
 }
