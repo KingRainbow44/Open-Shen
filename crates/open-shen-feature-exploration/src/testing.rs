@@ -41,8 +41,8 @@ use open_shen_resources::{
     MaterialRow, MichiaeAntiErosionRow, MichiaeErosionAreaRow, NatlanBountyBundleRow,
     NatlanBountyMonsterRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
     OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow,
-    RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
+    OfferingPariRow, OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables,
+    RefreshPolicyRow, RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
     RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig,
     RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow,
     ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
@@ -54,8 +54,8 @@ use open_shen_resources::{
     WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId,
-    PointId, QuestId, RewardId, SceneId, Uid, UnixMillis, Vec3,
+    AvatarId, DropId, GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId,
+    MonsterId, PointId, QuestId, RewardId, SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
@@ -184,6 +184,11 @@ pub(crate) const SHRINE_CUTSCENE: u32 = 188;
 pub(crate) const SHRINE_VAR: u32 = 7603901;
 /// A stack-limit-1 widget.
 pub(crate) const WIDGET: ItemId = ItemId(220123);
+
+/// `OFFERING_STEP`'s pari groups, open at one got; `OFFERING_AUTO`'s row pays no finish reward.
+pub(crate) const PARI_GROUP: GroupId = GroupId(133316110);
+pub(crate) const PARI_SECOND_GROUP: GroupId = GroupId(133316121);
+pub(crate) const PARI_GADGET: GadgetId = GadgetId(70350496);
 
 /// `CITY`'s wealth blossom, one camp moving after every claim.
 pub(crate) const BLOSSOM_WEALTH: u32 = 1;
@@ -603,6 +608,24 @@ fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
         level_limit,
     };
     (open_states, vec![version(1, 2), version(2, 3)])
+}
+
+fn pari_rows() -> Vec<OfferingPariRow> {
+    let step = OfferingPariRow {
+        offering_id: OFFERING_STEP,
+        finish_reward: OFFERING_REWARD,
+        hint_gadget_id_list: vec![PARI_GADGET],
+        hint_group_id_list: vec![PARI_GROUP, PARI_SECOND_GROUP],
+        hint_position_offset: 50.0,
+        hint_radius: 80.0,
+        open_hint_gadget_limit: 1,
+    };
+    let auto = OfferingPariRow {
+        offering_id: OFFERING_AUTO,
+        finish_reward: RewardId(0),
+        ..step.clone()
+    };
+    vec![step, auto]
 }
 
 fn scene_tables() -> SceneTables {
@@ -1559,6 +1582,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         offering_levels: Table::from_rows("offering levels", offering_levels()).unwrap(),
         offering_open_states: Table::from_rows("offering opens", offering_open_states).unwrap(),
         offering_versions: Table::from_rows("offering versions", offering_versions).unwrap(),
+        offering_paris: Table::from_rows("offering paris", pari_rows()).unwrap(),
         explore_totals: Table::from_rows("totals", totals.to_vec()).unwrap(),
         reputation_cities: Table::from_rows("cities", vec![city]).unwrap(),
         reputation_levels: Table::from_rows(

@@ -13,16 +13,17 @@ use open_shen_player_core::scene_progress::{ChainNotify, set_chain_level, unlock
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::intent::{SetSceneTag, TagOp};
 use open_shen_player_quest::set_global_var;
+use open_shen_proto::game::player_offering_data::Detail;
 use open_shen_proto::game::{
     ActionReasonType, CutSceneBeginNotify, ItemParam, OfferingInteractReq, OfferingInteractRsp,
-    PlayerOfferingData, PlayerOfferingDataNotify, PlayerOfferingReq, PlayerOfferingRsp,
-    TakeOfferingLevelRewardReq, TakeOfferingLevelRewardRsp,
+    OfferingPariDetailData, PlayerOfferingData, PlayerOfferingDataNotify, PlayerOfferingReq,
+    PlayerOfferingRsp, TakeOfferingLevelRewardReq, TakeOfferingLevelRewardRsp,
 };
 use open_shen_resources::{
     ExplorationTables, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
     OfferingOpenStateRow,
 };
-use open_shen_types::{GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{ConfigId, GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::city::STAMINA_SCALE;
@@ -41,6 +42,9 @@ pub struct OfferingRecord {
     pub new_max_level: bool,
     pub last_version_max_level: u32,
     pub first_interact: bool,
+    pub pari_finish_taken: bool,
+    /// Pari hint gadgets got; a gather point respawns out of its group's dead list.
+    pub pari_got: BTreeSet<(GroupId, ConfigId)>,
 }
 
 fn tables(world: &World) -> std::sync::Arc<open_shen_resources::ResourcePack> {
@@ -118,11 +122,11 @@ pub fn level(world: &World, player: Entity, offering_id: u32) -> u32 {
     record(world, player, offering_id).map_or(0, |record| record.level)
 }
 
-fn record(world: &World, player: Entity, offering_id: u32) -> Option<OfferingRecord> {
+pub(crate) fn record(world: &World, player: Entity, offering_id: u32) -> Option<OfferingRecord> {
     world.get::<Offerings>(player)?.0.get(&offering_id).cloned()
 }
 
-fn update(
+pub(crate) fn update(
     world: &mut World,
     player: Entity,
     offering_id: u32,
@@ -134,7 +138,7 @@ fn update(
 }
 
 /// The gate every offering request shares, in official order; the open state row is the result.
-fn check_access(
+pub(crate) fn check_access(
     world: &World,
     player: Entity,
     offering_id: u32,
@@ -181,7 +185,8 @@ pub(crate) fn on_offering(
             rsp.retcode = outcome.retcode.0;
             rsp.item_list = item_list(&outcome.items);
             let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
-            rsp.offering_data = Some(client_data(req.offering_id, &record));
+            let data = tables(world);
+            rsp.offering_data = Some(client_data(data.exploration(), req.offering_id, &record));
         }
         Err(retcode) => rsp.retcode = retcode.0,
     }
@@ -622,13 +627,14 @@ pub(crate) fn on_interact(
         record.first_interact = true;
     });
     let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
+    let data = tables(world);
     OfferingInteractRsp {
-        offering_data: Some(client_data(req.offering_id, &record)),
+        offering_data: Some(client_data(data.exploration(), req.offering_id, &record)),
         ..OfferingInteractRsp::default()
     }
 }
 
-fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
+pub(crate) fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
     items
         .iter()
         .map(|line| ItemParam {
@@ -639,14 +645,28 @@ fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
         .collect()
 }
 
-/// Official `fillClientInfo`.
-fn client_data(offering_id: u32, record: &OfferingRecord) -> PlayerOfferingData {
+/// Official `fillClientInfo`; an offering with a pari row carries its finish reward flag.
+fn client_data(
+    tables: &ExplorationTables,
+    offering_id: u32,
+    record: &OfferingRecord,
+) -> PlayerOfferingData {
+    let pari = OfferingPariDetailData {
+        is_taken_finish_reward: record.pari_finish_taken,
+        ..OfferingPariDetailData::default()
+    };
+    let detail = tables
+        .offering_paris
+        .get(offering_id)
+        .map(|_| Detail::OfferingPariDetailData(pari));
+
     PlayerOfferingData {
         offering_id,
         level: record.level,
         taken_level_reward_list: record.taken_level_rewards.iter().copied().collect(),
         is_new_max_level: record.new_max_level,
         is_first_interact: record.first_interact,
+        detail,
         ..PlayerOfferingData::default()
     }
 }
@@ -654,10 +674,11 @@ fn client_data(offering_id: u32, record: &OfferingRecord) -> PlayerOfferingData 
 /// Official `notifyAllData`.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let offerings = world.get::<Offerings>(player).cloned().unwrap_or_default();
+    let data = tables(world);
     let offering_data_list = offerings
         .0
         .iter()
-        .map(|(&id, record)| client_data(id, record))
+        .map(|(&id, record)| client_data(data.exploration(), id, record))
         .collect();
     let notify = PlayerOfferingDataNotify {
         offering_data_list,
@@ -1101,6 +1122,41 @@ mod tests {
         assert!(data.is_first_interact && !data.is_new_max_level);
         let step = record(&harness, OFFERING_STEP);
         assert!(step.first_interact && !step.new_max_level);
+    }
+
+    #[test]
+    fn a_pari_offering_tells_whether_its_finish_reward_is_taken() {
+        let mut harness = Harness::new();
+        let mut offerings = harness.world.get_mut::<Offerings>(harness.player).unwrap();
+        offerings
+            .0
+            .get_mut(&OFFERING_STEP)
+            .unwrap()
+            .pari_finish_taken = true;
+
+        notify_all(&mut harness.world, harness.player);
+
+        let [notify] = harness
+            .sent_of::<PlayerOfferingDataNotify>()
+            .try_into()
+            .unwrap();
+        let detail = |id| {
+            let data = notify
+                .offering_data_list
+                .iter()
+                .find(|data| data.offering_id == id);
+            data.unwrap().detail.clone()
+        };
+        let pari = |is_taken_finish_reward| {
+            let data = OfferingPariDetailData {
+                is_taken_finish_reward,
+                ..OfferingPariDetailData::default()
+            };
+            Some(Detail::OfferingPariDetailData(data))
+        };
+        assert_eq!(detail(OFFERING_STEP), pari(true));
+        assert_eq!(detail(OFFERING_AUTO), pari(false));
+        assert_eq!(detail(OFFERING_CONTINUOUS), None);
     }
 
     #[test]

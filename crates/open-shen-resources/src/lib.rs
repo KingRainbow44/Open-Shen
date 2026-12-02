@@ -206,9 +206,9 @@ pub use excel::exploration::{
     InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MapMarkConditionType,
     MapMarkCreateCondition, MapMarkCreateType, MichiaeAntiErosionRow, MichiaeErosionAreaRow,
     MonsterCategory, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
-    OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
+    OfferingOpenStateRow, OfferingPariRow, OfferingVersionRow, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::fireworks::{

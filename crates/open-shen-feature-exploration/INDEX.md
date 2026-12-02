@@ -93,9 +93,14 @@ list).
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close, `SET_GADGET_CHAIN_LEVEL`, `SET_QUEST_GLOBAL_VAR` and
   `GRANT_UNIQUE_ITEM` actions, and the open state rows' `actionVec`, run when the row's open
-  state opens.
+  state opens; a pari row's offering carries `OfferingPariDetailData`.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
+- `src/pari.rs`: Pari search (069 `pari`): `PariPoint`s the seam reads from a pari row's groups,
+  `search` (`OfferingPariSearchResultNotify` near the nearest hint gadget not got, held in
+  `PariHints` until `point_got` sends `OfferingPariSearchFinishNotify`; `point_got` also keeps
+  the point got in `OfferingRecord::pari_got`) and `take_finish_reward` (a point in every hint
+  group, all got).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link`,
   `/region-search` and `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/natlan-bounty`,

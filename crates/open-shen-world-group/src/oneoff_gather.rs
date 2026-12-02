@@ -86,8 +86,24 @@ impl OneoffGatherPoints {
     }
 }
 
+/// Every gadget dead in `group`, one-off or not, loaded or saved.
+pub fn dead_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<ConfigId> {
+    dead_of(world, scene, group, Deaths::Any)
+}
+
 /// The one-off gadgets dead in `group`, loaded or saved; official `gadget_one_off_map`.
 pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTreeSet<ConfigId> {
+    dead_of(world, scene, group, Deaths::Oneoff)
+}
+
+/// Which of a group's dead lists a read takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Deaths {
+    Oneoff,
+    Any,
+}
+
+fn dead_of(world: &World, scene: SceneId, group: GroupId, deaths: Deaths) -> BTreeSet<ConfigId> {
     let loaded = scene_entity(world, scene)
         .and_then(|scene| {
             world
@@ -96,7 +112,13 @@ pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTr
         })
         .and_then(|entity| world.get::<GroupRecords>(entity));
     if let Some(records) = loaded {
-        return gadgets(records.oneoff_dead.keys().copied());
+        let oneoffs = records.oneoff_dead.keys().copied();
+        let others = records
+            .dead
+            .iter()
+            .copied()
+            .filter(|_| deaths == Deaths::Any);
+        return gadgets(oneoffs.chain(others));
     }
 
     let block = world.get_resource::<SceneScripts>().and_then(|scripts| {
@@ -105,7 +127,9 @@ pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTr
     });
     let saved = block.and_then(|block| world.get_resource::<BlockStore>()?.group(block, group));
 
-    saved.map_or_else(BTreeSet::new, |envelope| saved_oneoffs(envelope, group))
+    saved.map_or_else(BTreeSet::new, |envelope| {
+        saved_dead(envelope, group, deaths)
+    })
 }
 
 fn gadgets(members: impl Iterator<Item = (MemberKind, ConfigId)>) -> BTreeSet<ConfigId> {
@@ -116,22 +140,27 @@ fn gadgets(members: impl Iterator<Item = (MemberKind, ConfigId)>) -> BTreeSet<Co
 }
 
 /// An unreadable save holds none; the group's own load reports it.
-fn saved_oneoffs(envelope: &SaveEnvelope, group: GroupId) -> BTreeSet<ConfigId> {
+fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeSet<ConfigId> {
     let Some(blob) = envelope.components.get(GROUP_STATE.tag) else {
         return BTreeSet::new();
     };
     let bin = match GroupStateCompBin::decode(&blob.data[..]) {
         Ok(bin) => bin,
         Err(error) => {
-            warn!("group {group}: saved state unreadable, read as no one-offs: {error}");
+            warn!("group {group}: saved state unreadable, read as nothing dead: {error}");
             return BTreeSet::new();
         }
     };
-    let members = bin
+    let oneoffs = bin
         .oneoff_dead
         .iter()
         .filter_map(|record| member_key(record.member.as_ref()?));
-    gadgets(members)
+    let others = bin
+        .dead
+        .iter()
+        .filter(|_| deaths == Deaths::Any)
+        .filter_map(member_key);
+    gadgets(oneoffs.chain(others))
 }
 
 #[cfg(test)]
@@ -203,5 +232,25 @@ suites = { { gadgets = { 1, 2, 3, 4, 5 }, rand_weight = 100 } }
         assert_eq!(loaded, BTreeSet::from([ConfigId(1)]));
         assert_eq!(saved, loaded);
         assert!(dead_oneoff_gadgets(&harness.world, BIG_WORLD, GroupId(8)).is_empty());
+    }
+
+    #[test]
+    fn every_dead_gadget_of_a_group_is_read_loaded_then_saved() {
+        let mut harness = harness();
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        for config in [1, 2] {
+            let gadget = harness.member(group, MemberKind::Gadget, config).unwrap();
+            harness.kill(gadget);
+        }
+
+        let loaded = dead_gadgets(&harness.world, BIG_WORLD, GroupId(7));
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let saved = dead_gadgets(&harness.world, BIG_WORLD, GroupId(7));
+
+        assert_eq!(loaded, BTreeSet::from([ConfigId(1), ConfigId(2)]));
+        assert_eq!(saved, loaded);
+        assert!(dead_gadgets(&harness.world, BIG_WORLD, GroupId(8)).is_empty());
     }
 }

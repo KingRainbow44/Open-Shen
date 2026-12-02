@@ -82,6 +82,14 @@ message OfferingBin {
   bool is_need_notify_new_max = 4;
   uint32 last_version_max_level = 5;
   bool is_first_interact = 6;
+  // Official 3.6 `OfferingPariDetailData.is_taken_finish_reward`.
+  bool is_taken_pari_finish_reward = 7;
+  repeated PariPointBin pari_got_points = 8;
+}
+
+message PariPointBin {
+  uint32 group_id = 1;
+  uint32 config_id = 2;
 }
 
 // The `feature-exploration/blossom` part on the world owner, official `PlayerBlossomCompBin`.

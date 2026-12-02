@@ -17,6 +17,7 @@ pub mod natlan_bounty;
 pub mod natlan_donation;
 pub mod offering;
 mod open_state;
+pub mod pari;
 mod persist;
 pub mod proto;
 pub mod region_search;

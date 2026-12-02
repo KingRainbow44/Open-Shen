@@ -102,7 +102,8 @@ and the save parts.
 - `src/oneoff_gather.rs`: `OneoffGatherPoints` (official `calOneoffGatherPointTypeGrid`: each
   scene's one-off gadgets with a gather `point_type`, by type, filed in the Remote mesh) with
   `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
-  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store).
+  dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store)
+  and `dead_gadgets` (the same with the gadgets dead but not one-off).
 - `src/origin.rs`: `OriginOwner`, `origin_owner` (a member of a `force_clean_sub_entity` group is
   its own origin), `inherit_origin_owner` (a groupless spawn takes its owner's, first clearing
   an origin already holding more than 100, official `addSubEntityIdToOriginOwnerMap`) and

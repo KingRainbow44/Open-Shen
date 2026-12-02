@@ -84,6 +84,8 @@ mod mist_trial;
 mod monster_drop;
 #[cfg(feature = "world-play")]
 pub(crate) mod mp_play;
+#[cfg(feature = "feature-exploration")]
+mod pari;
 mod pathfinding;
 mod quest;
 mod quest_entity;
@@ -299,6 +301,7 @@ fn build(r: &mut Registrar) {
         exploration::register(r);
         fishing::register(r);
         hunting::register(r);
+        pari::register(r);
     }
     #[cfg(feature = "feature-exploration")]
     if r.has(open_shen_feature_exploration::PLUGIN.name)

@@ -444,9 +444,64 @@ player-quest's `SetSceneTag`; `UNLOCK_POINT` (`"<point>"` in the row's `sceneID`
 `GroupRequest::Refresh`, which the seam sends on as a `RefreshGroupSuite` in the group's own
 scene; `PLAY_CUTSCENE` (`"<cutscene>"`) a `CutSceneBeginNotify` to the player alone, nothing
 waited on. `open_state.rs` names the post-3.4 offerings' open states with the 7.2 client's
-`OpenStateType` constants. Pari search (`OfferingPariSearchReq`) asks the world for a hint
-(`FindOfferingHint { uid, offering_id }`, answered by `OfferingPariSearchResultNotify` from the
-seam) and is stage 3.
+`OpenStateType` constants. Pari search is under `pari`.
+
+### `pari` (stage 3): Paimon's hint, FEA-173
+
+```rust
+/// One hint gadget of a pari row's groups, as the seam read it from their scripts.
+pub struct PariPoint { pub group: GroupId, pub config: ConfigId, pub pos: Vec3, pub got: bool }
+/// The hint each offering's last search placed, until its gadget is got; not saved.
+#[derive(Component)] pub struct PariHints(pub BTreeMap<u32, PariHint>);
+pub struct PariHint { pub group: GroupId, pub config: ConfigId, pub centre: Vec3 }
+
+pub fn row(world: &World, offering_id: u32) -> Option<OfferingPariRow>;
+pub fn search(world: &mut World, player: Entity, offering_id: u32, points: &[PariPoint],
+              from: Option<Vec3>) -> Result<(), Retcode>;
+pub fn point_got(world: &mut World, player: Entity, group: GroupId, config: ConfigId,
+                 gadget: GadgetId);
+pub fn take_finish_reward(world: &mut World, player: Entity, offering_id: u32,
+                          points: &[PariPoint]) -> Result<Vec<ItemParam>, Retcode>;
+```
+
+Official 3.4 has no pari search: it came with 3.6's Gift of Amrita (offering 6, the 7.2 rows add
+offering 8). Its rules here follow the closest official system, the one-off gather point
+detector (official `WidgetOneoffGatherPointDetector::onQuickUse`), and the 7.2
+`OfferingPariExcelConfigData` row (017 reads it as `ExplorationTables::offering_paris`). The
+points are the gadgets of the row's `hintGroupIdList` whose gadget id is in `hintGadgetIdList`,
+read from each group's script in the scene whose block lists it, or, for a group no block lists,
+the scene of the row's first listed group. One is got when its group holds it dead, one-off or
+not (world-group's `dead_gadgets`, loaded or saved), or when `point_got` kept it in
+`OfferingRecord::pari_got` (saved, `OfferingBin` 8): a gathered hint gadget without `isOneoff`
+respawns after its gather refresh and leaves the dead list, so a kept point stays got (an agent
+pick: once got, a point counts for good). All agent picks on that analogy:
+
+- `OfferingPariSearchReq` (in the seam): `check_access` as every offering request, then no pari
+  row or fewer points got than `openHintGadgetLimit` answer `OFFERING_PARI_SEARCH_NOT_OPEN` (the
+  Fandom wiki: the Reveal button appears after 30 Plumes, the row's 30), every point got
+  `OFFERING_PARI_SEARCH_ALL_FINISH`, and no avatar in the own world's main scene
+  `AVATAR_NOT_ON_SCENE`. A held hint whose point is still live is sent again unchanged, as the
+  detector keeps its hint; otherwise the nearest live point on the plane is picked and its centre
+  scattered `sqrt(rand) * hintPositionOffset` from it at a random angle (the detector scatters by
+  half its hint radius), height kept. `OfferingPariSearchResultNotify` carries the centre, the
+  point's group and config and `hintRedius` as the radius, sent before the reply (the order is a
+  client recovery); the reply carries the offering and the retcode.
+- `point_got` (the seam's `Gathered` and `GadgetDied` on the world owner): a hint gadget of a
+  row's groups is kept got for that offering, then a held hint whose point that is sends
+  `OfferingPariSearchFinishNotify` with the offering, group and config and is dropped.
+- `OfferingPariTakeFinishRewardReq` (in the seam): `check_access`, then no pari row `FAIL`, no
+  `finishReward` `OFFERING_PARI_NO_FINISH_REWARD`, taken `OFFERING_PARI_FINISH_REWARD_HAS_TAKEN`,
+  no points, a hint group without one or one not got `OFFERING_PARI_NOT_FINISH`, so a pack
+  whose scripts lack some hint gadgets never pays; else the reward is paid under
+  `ACTION_REASON_OFFERING_PARI_FINISH_REWARD` with the open state row's item limit, as the level
+  rewards, and `OfferingRecord::pari_finish_taken` is set and saved (`OfferingBin` 7). The 7.2
+  client sends it only for offering 6.
+- `PlayerOfferingData` carries `OfferingPariDetailData { is_taken_finish_reward }` for an
+  offering with a pari row. Its uint32 at 13 has no known reader and stays unset (client
+  recovery). The pack's hint group scripts lack most of offering 6's hint gadgets and its blocks
+  list few hint groups, so the unlisted groups never load and their points cannot be got (079
+  "Pari search hint gadgets"): both searches stay closed and offering 6's reward unpaid until they
+  are there.
 
 ### `explore` (stage 2)
 
@@ -1941,15 +1996,15 @@ fn finishes_clue(tables: &ExplorationTables, hunt: &OngoingHunt, group: GroupId,
 ## Packets
 
 `on_request` in this crate: `LevelupCityReq`, `GetBlossomBriefInfoListReq`, `PlayerOfferingReq`,
-`TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `OfferingPariTakeFinishRewardReq`,
-`GetCityReputationInfoReq`, `GetCityReputationMapInfoReq`, `TakeCityReputationLevelRewardReq`,
+`TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `GetCityReputationInfoReq`,
+`GetCityReputationMapInfoReq`, `TakeCityReputationLevelRewardReq`,
 `TakeCityReputationParentQuestReq`, `TakeCityReputationExploreRewardReq`,
 `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`, `GetCityHuntingOfferReq`,
 `TakeHuntingOfferReq`, `GetHuntingOfferRewardReq`, `HuntingGiveUpReq`, `GetHuntingV2OfferReq`,
 `TakeHuntingV2OfferReq`, `HuntingV2GiveUpReq`, `TakeInvestigationRewardReq`,
 `TakeInvestigationTargetRewardReq`, `TakeRegionSearchRewardReq`, `GetRegionSearchReq`,
 `GetAreaExplorePointReq`. In the seam (world crossings): `GetInvestigationMonsterReq`,
-`OfferingPariSearchReq`, the fishing requests.
+`OfferingPariSearchReq`, `OfferingPariTakeFinishRewardReq`, the fishing requests.
 
 Tribal packets are unnamed in the 7.2 schema; only their retcodes are (`TRIBAL_REPUTATION_*`,
 7115 to 7119, 7201, 7202, 7210, and `CITY_REPUTATION_NOT_OPEN_TRIBAL`, 7203). Their names, cmd
@@ -2319,9 +2374,9 @@ feature each proves:
   23:30:00). Report to 018's owner (`tribeId` for `APMMIEAGIDA`) and 055's owner (tribe exp items
   emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
-- [ ] Stage 3 not built: pari search; the pack validation report lists the groups these stages
-  need whose scripts are missing. Pari search's 7.2 commands and `OfferingPariDetailData`'s
-  fields are mapped (009 12-01); only its server side is left.
+- [x] Stage 3: pari search, as designed under "`pari`" (FEA-173); the pack validation report
+  lists the groups these stages need whose scripts are missing, offering 6's hint gadgets among
+  them (079 "Pari search hint gadgets").
 - [x] `region_search.rs`: `plays_of_region` only, for 053's two region names.
 - [x] `region_search.rs` plays, as designed under "`region_search`": 017's region search rows and
   the two exec names, 062's `OpenRegionSearch` and `CloseRegionSearch`, the save part, the
@@ -3068,7 +3123,7 @@ None.
   - BLOCKED, kept open: `next_boss_chest_refresh_time` (client recovery: field 11 has no located
     reader, FEA-152); the daily investigation notify (client recovery: its ack has no 7.2 command,
     FEA-151); region search plays and pari search (079 "Activity schedules and conditions" and
-    "Death zone and regional play configs", FEA-173; pari search not built, its 7.2 ids mapped) and so region
+    "Death zone and regional play configs", FEA-173; pari search built since, 12-02) and so region
     search's save part; `isDefaultShowMark` (client recovery, PLT-175); `RoutineType`'s and
     `ReputationLevel`'s paired columns, open state 5016's params, the unused `TribalReputation`
     fields (FEA-315) and a zone id against `deathZoneId` (FEA-174), each a runtime read of the
@@ -3287,3 +3342,15 @@ None.
   a line naming an unknown item, and a line whose item a pool stocking the fish can drop, which a
   catch would pay twice (`check_fish_drop_items`, once the drop and item areas load). Tests seen
   failing first; the in-game check now stocks a newer fish in pool 1002 by a pack edit.
+- [12-02-2026] `feat/feature-exploration-pari-search` (FEA-173): pari search, as designed under
+  "`pari`". Official 3.4 has no pari search (it came with 3.6's Gift of Amrita), so its rules follow
+  the one-off gather point detector, each an agent pick: the search opens once `openHintGadgetLimit`
+  hint gadgets are got, hints near the nearest one not got (centre within `hintPositionOffset`),
+  sends a held hint again until its gadget is got, then sends the finish notify; the finish reward
+  pays once every hint group has hint gadgets and all are got, and a got one is kept past its
+  respawn (`OfferingBin` 8). Resources read `OfferingPariExcelConfigData` (`offering_paris`),
+  world-group reads every dead gadget of a group (`dead_gadgets`), types name retcodes 7085 to 7089,
+  and the offering save keeps the finish reward flag (`OfferingBin` 7). Left: offering 6's hint
+  groups lack most hint gadgets and most hint groups are in no block (079 "Pari search hint
+  gadgets") and `OfferingPariDetailData`'s uint32 at 13 is unset (client recovery). In-game checks
+  under FEA-173, not run.
