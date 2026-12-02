@@ -8,6 +8,7 @@ use open_shen_proto::game::{
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemId, Retcode};
 
+use crate::active;
 use crate::config::{SlotTag, WidgetConfig};
 use crate::kind::WidgetKind;
 use crate::use_plan::WidgetEffect;
@@ -46,7 +47,7 @@ pub struct SlotChange {
     pub material: ItemId,
 }
 
-/// Official `commonCheckWidgetBeforeUse`; an `Activity` kind stands in for the active check.
+/// Official `commonCheckWidgetBeforeUse`.
 pub fn check_usable(
     world: &World,
     player: Entity,
@@ -63,7 +64,7 @@ pub fn check_usable(
         return Err(Retcode::ITEM_COUNT_IS_ZERO);
     }
     let config = WidgetConfig::find(data, material).ok_or(Retcode::INVALID_QUICK_USE_WIDGET)?;
-    if config.kind == Some(WidgetKind::Activity) {
+    if !active::is_active(world, player, data, material) {
         return Err(Retcode::WIDGET_NOT_ACTIVE);
     }
 
@@ -263,8 +264,10 @@ pub fn slot_list(slots: &WidgetSlots) -> Vec<WidgetSlotData> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{GetWidgetSlotReq, GetWidgetSlotRsp};
+    use open_shen_types::SceneId;
 
     use super::*;
+    use crate::active::{WidgetPlace, WidgetPlaceRead};
     use crate::config::AbilityScope;
     use crate::testing::*;
     use crate::use_plan::WidgetEffect;
@@ -326,6 +329,53 @@ mod tests {
 
         assert_eq!(set, Retcode::SUCC);
         assert_eq!(harness.slots().quick_use, Some(RING));
+    }
+
+    #[test]
+    fn an_activity_widget_is_usable_only_where_its_active_row_says() {
+        let mut harness = Harness::new();
+        harness.give(CRYSTAL, 1);
+        let data = harness.world.resource::<GameData>().0.clone();
+        let usable = |harness: &Harness| {
+            check_usable(&harness.world, harness.player, &data, CRYSTAL).map(|_| ())
+        };
+
+        let placeless = usable(&harness);
+        harness.world.insert_resource(WidgetPlaceRead(|_, _| {
+            Some(WidgetPlace {
+                own_scene: true,
+                scene: CRYSTAL_SCENE,
+                ..WidgetPlace::default()
+            })
+        }));
+        let in_scene = usable(&harness);
+        harness.world.insert_resource(WidgetPlaceRead(|_, _| {
+            Some(WidgetPlace {
+                own_scene: true,
+                scene: SceneId(3),
+                ..WidgetPlace::default()
+            })
+        }));
+        let elsewhere = usable(&harness);
+
+        assert_eq!(placeless, Err(Retcode::WIDGET_NOT_ACTIVE));
+        assert_eq!(in_scene, Ok(()));
+        assert_eq!(elsewhere, Err(Retcode::WIDGET_NOT_ACTIVE));
+    }
+
+    #[test]
+    fn an_inactive_activity_widget_still_takes_its_slot() {
+        let mut harness = Harness::new();
+        harness.give(CRYSTAL, 1);
+
+        let set = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(CRYSTAL, WidgetSlotOp::ATTACH),
+        );
+
+        assert_eq!(set, Retcode::SUCC);
+        assert_eq!(harness.slots().quick_use, Some(CRYSTAL));
     }
 
     #[test]

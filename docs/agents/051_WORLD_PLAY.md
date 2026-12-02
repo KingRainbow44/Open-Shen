@@ -1677,16 +1677,36 @@ pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut Scene
   co-op factor. A gear already gone resets the foundation and answers `FAIL`.
 - A gear that dies any other way (official `procFoundationOnDie`, every reason but
   `CHANGE_HP_SUB_GEAR`: `DestroyIrodoriChessTower`, a monster's attack, `KILL_GEARS`) frees its
-  foundation without a refund. `KILL_GEARS` resets and tells at once; any other death is found at
-  the foundation's next request (reset and told before the checks) or appear (shown as init), as
-  no gadget death hook carries its reason.
+  foundation without a refund and tells its viewers at once, on world-combat's `CreatureDied`,
+  whose reason stands in for official's `ChangeHpContext`. A gear gone without a death (a silent
+  removal carries no reason) is found at the foundation's next request (reset and told before the
+  checks) or appear (shown as init).
 - Rebuild: status built (9255), a play (860), both gear rows (5), the new gear's limit unless it
   is the same gadget (9265), the total at most the limit (9264), the cost less the refund within
   the points (9254, nothing when the refund covers it); then a demolish and a build.
-- Rotate: status built (9255), a play (860), the gear row (5), rotation enabled (9263); the turn
-  itself, official's `PlatformComp::rotateBySpeedAndAngle` over the mechanicus rotation constants,
-  is not built, so a rotate past its checks answers `FAIL`, as official does for a gear with no
-  platform.
+- Rotate: status built (9255), a play (860), the gear row (5), rotation enabled (9263), the
+  standing gear and its platform (`FAIL`), then one turn at a time: the last turn's scene time
+  plus `|angle / speed|` seconds must have passed (9266, on the check pass too; the last turn
+  starts at 0, so a scene younger than one turn refuses the first rotate too). The real pass
+  turns the gear with 048's `rotate_by_speed_and_angle` (official
+  `PlatformComp::rotateBySpeedAndAngle`) and records the scene time; a failed turn is `FAIL`. A
+  gear whose row enables rotation spawns as a point array platform (official
+  `fillTowerGadgetParam` sets `MOVING_PLATFORM_ROUTE`).
+- The turn: a one way, turn mode point array route of one point (array 0, point 1, arrive range
+  2) to the gear's rotation with `angle` added to its yaw (`fmod` 360) at `speed` degrees a
+  second, set up and started as `SetPlatformPointArray` does (`PlatformStartRouteNotify`); its
+  one way end raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the gear's group.
+- Speed and angle are slots 0 and 1 of `CONST_VALUE_MECHANICUS_ROTATION_PARAM` (180 and 90).
+  Official reads them through `getMechanicusRotation1Speed` and `getMechanicusRotation1Angle`,
+  whose slots the 3.4 sources do not show; built on the guess that speed comes first (a quarter
+  turn in half a second, 079#mechanicus-rotation-slots). A missing slot is 0.
+
+```rust
+// world-gadget platform.rs (048)
+pub fn rotate_by_speed_and_angle(world: &mut World, gadget: Entity, degrees_per_s: f32,
+    angle: f32) -> Result<(), GadgetError>;   // NotAPlatform unless a point array platform
+// Foundation gains last_rotate_ms: u64, official last_rotate_scene_time_ms_
+```
 - `foundation_info` (official `toClient`, only while the play runs): the status, the locker, the
   builder alone once one built else every scene player, the tower id.
 - Costs and refunds are the rows' own; the chess card effects that scale them or change the tower
@@ -2307,9 +2327,8 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
 Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
 score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
 carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
-server data (079 "Gadget play configs"); the 7.2 field numbers of `GadgetPlayInfo` and
-`GadgetCrucibleInfo` are not in the v72 mapping, so `play_info` goes out on the base schema
-(client recovery).
+server data (079 "Gadget play configs"). `GadgetPlayInfo` and `GadgetCrucibleInfo` keep their
+shared numbers in 7.2 (009 12-01), so `play_info` goes out on the base schema unchanged.
 
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
@@ -2546,7 +2565,8 @@ feature each proves:
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
-  Blocked: client recovery; v72 still maps none of the seven.
+  Blocked: client recovery for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify`; the 7.2 client lacks the other four as commands (009 12-01).
 - [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
@@ -2996,3 +3016,23 @@ None.
   with the play, the chess `KILL_GEARS` card kills towers, Irodori's `ADD_TARGET_GEAR_NUM` and
   `MOD_REFUND_BY_COST` cards apply, and `MultistagePlayFinishStageReq` handles its event before
   answering. Tests seen failing first. In-game checks under WLD-387, not run.
+- [12-01-2026] Foundations reset at the gear's death on `feat/world-play-foundation-death-reset`,
+  against official 3.4 `Gadget::onDie` and `Gadget::procFoundationOnDie`: a gear dying by any
+  reason but `HpReason::SubGear` frees its foundation and sends `FoundationNotify` at once, read
+  from `CreatureDied`'s reason rather than a new gadget die hook argument; the read-time check
+  stays for a gear gone without a death. Tests seen failing on `todo!()` first. In-game check
+  under WLD-387, not run.
+- [12-01-2026] The foundation rotate on `feat/world-play-foundation-rotate`, as designed under
+  "Foundations and `FoundationReq`", against official 3.4 `FoundationComp::procRotate`,
+  `rotateBuildingGagdet`, `TowerDefensePlay::fillTowerGadgetParam` and
+  `PlatformComp::rotateBySpeedAndAngle`: a rotating gear spawns as a point array platform, a
+  rotate turns it by the mechanicus rotation constants (048's `rotate_by_speed_and_angle`) and
+  answers 9266 until the turn's time has passed. The constants' slots are a guess
+  (079#mechanicus-rotation-slots). Tests seen failing on `todo!()` first. In-game check under
+  WLD-387, not run.
+- [12-01-2026] WLD-202 on `docs/settle-static-client-recovery`: the 7.2 version dump gives
+  `GadgetPlayInfo`, `GadgetCrucibleInfo` and `SceneGadgetInfo.play_info` their shared numbers, so
+  the field number blocker is gone; the v72 golden
+  `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100` pins them. Four of the seven
+  Stage A score notifies are absent from 7.2 (009 12-01). In-game checks under WLD-202 and
+  WLD-344 reworded, not run.

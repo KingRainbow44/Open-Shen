@@ -503,8 +503,15 @@ The other official adds, built as official 3.4:
   no row grants its `DungeonEntryExcelConfigData` row's `rewardDataId` under
   `ITEM_LIMIT_UNLOCK_DUNGEON` (6). Player-core emits `PointUnlocked` only when the point enters
   the set, as official's insert, so it pays once per point unless a quest or GM relock takes the
-  point out again, as official. Not built: the row's `groupIdVec` (`EVENT_UNLOCK_TRANS_POINT` to
-  each group) and its unlock area list (official `unlock_area_id_vec`).
+  point out again, as official. Any row, a reward 0 one too, then raises `EVENT_UNLOCK_TRANS_POINT`
+  (`param1` the scene, `param2` the point, the owner's uid, the point id as source name) to each
+  of its groups loaded in the point's scene (official `findGroup`, no load; the
+  `NotifyTransPointGroup` intent, run by the game seam), and unlocks each of its areas through
+  player-core's `unlock_area` (official `unlockArea` with notify). Official 3.4 data holds the
+  unlock areas (level 1 areas of the point's scene) in the column the 7.2 dump names `groupIdVec`
+  and leaves the group column empty; the loader reads `groupIdVec` as the area list. Agent pick:
+  the group list is `MNGLFLKHIDK`, the row's only other list, empty in every 7.2 row (client
+  recovery: the 7.2 client's reader of the table would confirm it).
 - Temple (`GadgetInteractComp::interact`, then `Area::tryAddExplorePointOnTempleInteract`): the
   seam, on `GadgetInteracted` of kind `Consume` (a gadget its interact row drives) whose group script
   gadget has an `interact_id` and an `explore`, outside a pattern group, by the scene owner, pays
@@ -2292,9 +2299,8 @@ feature each proves:
   emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: pari search; the pack validation report lists the groups these stages
-  need whose scripts are missing. Blocked: pari search on client recovery (no 7.2 command id for
-  `OfferingPariSearchReq` or its replies, and the 7.2 `OfferingPariDetailData` has no field
-  mapped).
+  need whose scripts are missing. Pari search's 7.2 commands and `OfferingPariDetailData`'s
+  fields are mapped (009 12-01); only its server side is left.
 - [x] `region_search.rs`: `plays_of_region` only, for 053's two region names.
 - [x] `region_search.rs` plays, as designed under "`region_search`": 017's region search rows and
   the two exec names, 062's `OpenRegionSearch` and `CloseRegionSearch`, the save part, the
@@ -3041,7 +3047,7 @@ None.
   - BLOCKED, kept open: `next_boss_chest_refresh_time` (client recovery: field 11 has no located
     reader, FEA-152); the daily investigation notify (client recovery: its ack has no 7.2 command,
     FEA-151); region search plays and pari search (079 "Activity schedules and conditions" and
-    "Death zone and regional play configs", FEA-173; pari search on client recovery) and so region
+    "Death zone and regional play configs", FEA-173; pari search not built, its 7.2 ids mapped) and so region
     search's save part; `isDefaultShowMark` (client recovery, PLT-175); `RoutineType`'s and
     `ReputationLevel`'s paired columns, open state 5016's params, the unused `TribalReputation`
     fields (FEA-315) and a zone id against `deathZoneId` (FEA-174), each a runtime read of the
@@ -3210,3 +3216,8 @@ None.
   `SceneTables::trans_point_rewards` (optional, unknown columns ignored) and the entrance's
   `rewardDataId`; types gain official 3.4's limit codes 5 and 6 for the two sources. The row's
   group event and area unlock list are left for later. In-game checks under FEA-370, not run.
+- [12-01-2026] `feat/feature-exploration-unlock-point-groups` (FEA-370): the rest of official
+  `Scene::onTransferPointUnlocked`: a waypoint's `TransPointRewardConfigData` row raises
+  `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas, also when its
+  reward is 0 (under `explore`). The 7.2 `groupIdVec` column is the area list, as official 3.4
+  data shows; the group list is an agent pick. In-game check under FEA-370, not run.

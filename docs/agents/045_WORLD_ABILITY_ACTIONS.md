@@ -399,7 +399,8 @@ Actions:
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
 | `SetRegionalPlayVarValue`, `AddRegionalPlayVarValue`, `SetLogicStateValue`, `AddLogicStateValue` | 1, 11, 0, 0 | blocked | none | regional play and logic state belong to activities, stub-only; relayed |
 | `ModifyAvatarSkillCD` | 102 | S1 | ability | the queued skill cooldowns ("Skill cooldowns"); not behind `recompute_damage` |
-| `AttachAbilityStateResistance`, `AttachElementTypeResistance` | 654, 15 | S4 | ability | state and element resistance lists |
+| `AttachAbilityStateResistance` | 654 | S4 | ability | official `AttachAbilityStateResistanceImpl::doAction`: the action's `resistanceBuffDebuffs` joined with the `AbilityStateResistanceByIDExcelConfigData` row of `resistanceListID` (`None` padding dropped), with `durationRatio` (1 when absent), on the target until the modifier or ability that ran it detaches; a modifier change of a listed state takes `1 - durationRatio` of its `duration` per live resistance (official `getAbilityStateDurationRatio` in `addModifierOnIndex`) (`actions/resistance.rs`) |
+| `AttachElementTypeResistance` | 15 | S4 | ability | element type resistance list; not built (its only reader, `getElementTypeDurationRatio`, scales the same duration) |
 
 `AddServerBuff`, `ResetAbilitySpecial`, `ResetClimateMeter`, `SetLogicStateValue` and
 `AddLogicStateValue` do not appear in 7.2 ability files; they are kept because gadget, monster or
@@ -3346,3 +3347,42 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   documented guess: one player's team override sets the level for every target in that scene,
   co-op partners' monsters included.
 
+- [12-01-2026] (19:42:49) Unread ability tables on `feat/world-ability-state-resistance`
+  (CMB-168, CMB-169, CMB-95). Design, as built:
+  - `AttachAbilityStateResistance` (official `AttachAbilityStateResistanceImpl::doAction`, in the
+    official `AbilityConfigImplMgr::init` list, so a `ActionKind` of its own): the action's
+    `resistanceBuffDebuffs`, then each state of the `AbilityStateResistanceByIDExcelConfigData`
+    row of `resistanceListID` not already listed (no row: the action's own list alone),
+    `durationRatio` 1 when absent. It hangs on the target (`StateResistances`) under the context
+    that ran it, the invoke's modifier or else its ability instance, and leaves when that
+    modifier is removed or that instance detaches (official `detachFromOwner`); a resistance
+    whose holder is despawned stops counting. The excel loader drops `None` entries, as
+    official keeps only the filled `AbilityState<n>` columns.
+  - The reader: official `addModifierOnIndex`, reached from `metaHandlerModifierChange`, so the
+    client's modifier changes too (the S4 notes above that call it server-added only were wrong).
+    A modifier with a `state` and a positive `duration` keeps `1 - durationRatio` of it per
+    resistance on its holder naming that state. The duration feeds only `expire_modifiers`
+    (off); official's other uses (the freeze shorten prop, petrification's 0, the debuff
+    ratio property, `AttachElementTypeResistance`'s ratio and the element durability decay
+    `addModifierElementDurability`) are not built here.
+  - `MonsterExcelConfigData.securityLevel`: official `onClientAbilityInitFinishNotify` lets a
+    monster whose row is `BOSS` send 200 invokes; `init.rs` does so through `MonsterConfigId`.
+    It is official's only server reader of the column.
+  - `AbilityOverrideExcelConfigData`: official `rewriteConfig` builds an (ability, special)
+    to value map from `paramNameList` and `paramValueList` (an empty name skipped, two list
+    lengths failing the load), and `getAbilitySpecial` adds that value after the talent
+    `ModifyAbility` change in `refreshServerTalentOverrideMap` and
+    `initOverrideMapByOwnerAvatar`. `seed_talent_specials` now does the same for every entity it
+    seeds, talents or not. 7.2 carries a truncated `abilitySpecialParamConfig` copy too; the
+    full lists are read. Two rows naming one pair resolve in official hash order; the last row
+    wins here (agent pick; the 7.2 pack's one repeat holds equal values).
+  - Client recovery: whether the 7.2 client sends `AttachAbilityStateResistance` sites as
+    invokes at all; CMB-168's in-game check carries it.
+  - Tests: resources `the_state_resistance_action_reads_its_list_states_and_ratio`,
+    `a_state_resistance_row_drops_its_none_padding`,
+    `ability_overrides_key_each_named_param_by_ability_and_special`,
+    `name_and_value_lists_of_two_lengths_fail_the_table`; world-ability `resistance.rs` (five),
+    `a_resisted_state_shortens_the_modifier_duration_on_its_holder`,
+    `a_boss_monster_s_init_finish_handles_200_invokes`,
+    `an_ability_override_row_adds_after_the_talent_change`,
+    `an_ability_override_row_seeds_an_entity_without_talents`, each seen failing first.

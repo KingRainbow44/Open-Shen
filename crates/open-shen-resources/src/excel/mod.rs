@@ -1,3 +1,4 @@
+pub(crate) mod ability;
 pub(crate) mod ability_prop;
 pub(crate) mod achievement;
 pub(crate) mod activity;

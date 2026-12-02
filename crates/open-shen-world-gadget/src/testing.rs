@@ -842,6 +842,7 @@ fn monster_tables() -> MonsterTables {
     let hilichurl_relationship = MonsterRelationshipRow {
         tag_str: "丘丘人".to_owned(),
         monster_rarity: "MONSTER_RARITY_SMALL_MONSTER".to_owned(),
+        ..MonsterRelationshipRow::default()
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
@@ -1088,7 +1089,10 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_monster(monster_tables());
     pack.set_path_hashes(path_hashes());
     pack.set_exploration(exploration_tables());
-    let npcs = vec![NpcRow { id: NPC }];
+    let npcs = vec![NpcRow {
+        id: NPC,
+        ..NpcRow::default()
+    }];
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
     });

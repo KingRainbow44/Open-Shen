@@ -433,7 +433,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `NotifyGroupLua` finish with the talk id as the quest, a group with no scene or out of reach
   skipped, and the assumed `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` and `FINISH_ANECDOTE` on
   `ExecState`, a bad row of these logged and skipped), `NpcTalkReq` (its `entity_id` handed to the execs, no scene
-  `FAIL`, the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
+  `FAIL`, the current avatar off it 103), `MeetNpcReq` (official `onMeetNpcReq`: the NPC's first
+  meeting recorded once), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a

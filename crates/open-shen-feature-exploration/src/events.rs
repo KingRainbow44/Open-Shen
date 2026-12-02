@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::ActionReason;
-use open_shen_types::{GroupId, ItemCount, MonsterId, SceneId, Uid, Vec3};
+use open_shen_types::{GroupId, ItemCount, MonsterId, PointId, SceneId, Uid, Vec3};
 
 use crate::CityId;
 use crate::blossom::BagReward;
@@ -40,6 +40,17 @@ pub struct NotifyOfferingGroup {
 }
 
 impl Intent for NotifyOfferingGroup {}
+
+/// `EVENT_UNLOCK_TRANS_POINT` for a loaded group of the scene; `param1` scene, `param2` point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotifyTransPointGroup {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub point_id: PointId,
+    pub group_id: GroupId,
+}
+
+impl Intent for NotifyTransPointGroup {}
 
 /// One per level reached, official `OfferingLevelupEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

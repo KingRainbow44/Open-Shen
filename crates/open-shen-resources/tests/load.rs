@@ -2121,6 +2121,9 @@ fn the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load() {
     assert!(!rewards.is_empty());
     let waypoint = rewards.get((SceneId(3), PointId(6))).unwrap();
     assert_eq!(waypoint.reward_id, RewardId(220310));
+    let area_door = rewards.get((SceneId(3), PointId(241))).unwrap();
+    assert_eq!(area_door.unlock_area_id_vec, [16]);
+    assert!(area_door.group_id_vec.is_empty());
     let entrance = resources.dungeon().entries.get(1).unwrap();
     assert_eq!(entrance.reward_data_id, RewardId(220404));
 }
@@ -2380,6 +2383,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AddClimateMeter", (36, 0)),
         ("AddHPDebts", (22, 0)),
         ("AreaLevelOverrideMixin", (1, 0)),
+        ("AttachAbilityStateResistance", (790, 0)),
         ("AttackByEnergy", (19, 0)),
         ("AvatarCombatMixin", (46, 0)),
         ("AvatarShareCDSkillStart", (52, 0)),
@@ -3226,6 +3230,29 @@ fn every_real_pack_monster_weapon_carries_an_attach_point() {
         })
         .collect();
     assert_eq!(pointless, []);
+}
+
+#[test]
+fn the_real_pack_reads_poly_drops_widget_actives_and_first_meetings() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Monster, Area::Widget, Area::Npc]).unwrap();
+
+    let monster = resources.monster();
+    let activated = monster.poly_drop_tag(MonsterId(26090101), |_| Some(1.0));
+    assert_eq!(activated, Some("异化蕈兽"));
+    assert_eq!(
+        monster.drop_tag_limits.get("异化蕈兽"),
+        ItemLimitType::ELITE_MONSTER_DIE
+    );
+    let camera = resources.widget().active(ItemId(220063)).unwrap();
+    assert!(camera.guest_can_activate);
+    assert_eq!(camera.cities, BTreeSet::from([4]));
+    assert_eq!(resources.widget().actives.len(), 8);
+    let amber = resources.npc().npcs.get(NpcId(1002)).unwrap();
+    assert_eq!(amber.first_met_id, 21);
 }
 
 #[test]

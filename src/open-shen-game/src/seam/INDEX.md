@@ -225,7 +225,8 @@ and info hooks, and the moderation callout.
   the `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`: in the owner's
   world, each gadget of the old id in a loaded group of the city removed and made again from its
   config), world-gadget's `CityLevelRead` over the owner's statue levels, and the
-  `NotifyOfferingGroup`, `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
+  `NotifyOfferingGroup`, `NotifyTransPointGroup` (`EVENT_UNLOCK_TRANS_POINT` to a loaded group of
+  the point's scene), `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
   scene) and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
@@ -529,7 +530,8 @@ and info hooks, and the moderation callout.
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
   answered, once official's type and destination checks pass, with a straight line from the
   source to the first destination (`079#scene-nav-data`); the 7.2 `ToTheMoonQueryPathReq`
-  option `FIRST_CAN_GO` goes to the first of `destination_pos_list`.
+  option `FIRST_CAN_GO` goes to the first of `destination_pos_list`; `ToTheMoonAddObstacleReq`,
+  answered with its `query_id`, retcode 0 and no dynamic nodes, as no nav data keeps obstacles.
 - `quest.rs`: Quest routes when player-quest is registered: the `Login` hook taking a pending
   rewind move of the own world, a big-world one as the return location, a room one as the saved
   scene at the point (`SavedPresence.cur_scene` and the room's owner location), `WorldReads` (location, the owner's
@@ -711,9 +713,10 @@ and info hooks, and the moderation callout.
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
-  calendar's entry times, so activity shop sheets list for an opening schedule. With player-quest
-  too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out` `WorldReads` over
-  feature-shop's `is_sold_out`.
+  calendar's entry times, so activity shop sheets list for an opening schedule. With feature-home
+  too, the shop's `HomeReads` over `HomeSnapshot::level`, the realm depot's trust rank. With
+  player-quest too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out`
+  `WorldReads` over feature-shop's `is_sold_out`.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's
@@ -887,6 +890,7 @@ and info hooks, and the moderation callout.
   `AllWidgetDataNotify`. With player-quest, `WidgetSlotsChanged` as the `SPECIFIC_WIDGET_ATTACHED`
   trigger and the `widget_attached` `WorldReads` over the player's slots, installed only with
   world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
+  The world gets feature-widget's `WidgetPlaceRead` over `widget/place.rs`.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
@@ -929,6 +933,10 @@ and info hooks, and the moderation callout.
   hook (the tag-picked drops, the bag and ground split, `MiracleRingDropResultNotify`), and its
   destroy on the owner's combat, view exit (040's `ViewHooks`), scene leave or 100 m leash; the
   three miracle ring watchers.
+- `widget/place.rs`: `widget_place`, the player's place official `checkIsWidgetActive` reads:
+  own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
+  `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
+  current avatar.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then

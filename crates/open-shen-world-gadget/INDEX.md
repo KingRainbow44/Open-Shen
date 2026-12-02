@@ -198,7 +198,8 @@ monster weapons and the monster death pipeline.
   `InteractReward::item_limit` gives the seam the reward's official output limit code.
 - `src/item_limit.rs`: The item limit type a drop counts under: `SpawnedBy`, `gadget_limit`
   (official `getGadgetItemLimitType`), `monster_limit` (official `getMonsterItemLimitType`) and
-  their scene one-off and daily fallbacks.
+  their scene one-off and daily fallbacks, `death_drop` (a poly drop monster's tag and limit type
+  when it dies).
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
@@ -312,7 +313,9 @@ monster weapons and the monster death pipeline.
   view entry, and each exit while still in the scene's sight (not a despawn), runs an update, which
   arms a restored running platform's timer. `PointArray` platforms follow their `ArrayRoutePoint`
   legs, turning as they go, and reach with the array id and point id; `set_route_index_to_next` and
-  `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
+  `platform_point_array` back the two script calls. `rotate_by_speed_and_angle` (official
+  `rotateBySpeedAndAngle`) turns a point array platform in place on a one point route. `part`
+  saves a route platform simulated to the
   save, only past point 0 and off its temp route, and a point array platform's point id by its
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
   route index, turned to that point on a `ROT_ROUND` route, else in its script rotation. Every update writes the simulated rotation to the gadget,

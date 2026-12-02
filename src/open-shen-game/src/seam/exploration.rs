@@ -9,7 +9,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{self, BagReward, BlossomReads};
 use open_shen_feature_exploration::events::{
     AranaraStateChanged, CityActionRequested, CityLevelChanged, DropBundleReward,
-    GrantBlossomBagReward, NotifyOfferingGroup,
+    GrantBlossomBagReward, NotifyOfferingGroup, NotifyTransPointGroup,
 };
 use open_shen_feature_exploration::explore::PaidOnce;
 use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
@@ -100,6 +100,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(daily_investigation_on_entry);
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
+    r.on_intent(notify_trans_point_group);
     r.on_intent(city_action_requested);
     r.on_intent(group_request);
     r.on_intent(bundle_reward_drop);
@@ -1157,6 +1158,26 @@ fn notify_offering_group(world: &mut World, intent: NotifyOfferingGroup) {
         event_type: i64::from(EventType::OfferingLevelup.code()),
         param1: i64::from(intent.offering_id),
         param2: i64::from(intent.level),
+        ..ScriptEvent::default()
+    };
+
+    notify_lua(world, GroupTarget::Group(group), event);
+}
+
+/// Official `Scene::onTransferPointUnlocked`'s `findGroup`: a group not loaded hears nothing.
+fn notify_trans_point_group(world: &mut World, intent: NotifyTransPointGroup) {
+    let Some(group) = scene_entity(world, intent.scene_id)
+        .and_then(|scene| find_group(world, scene, intent.group_id))
+    else {
+        debug!("{intent:?} names no loaded group, ignored");
+        return;
+    };
+    let event = ScriptEvent {
+        event_type: i64::from(EventType::UnlockTransPoint.code()),
+        param1: i64::from(intent.scene_id.0),
+        param2: i64::from(intent.point_id.0),
+        uid: Some(intent.uid),
+        source_name: intent.point_id.0.to_string(),
         ..ScriptEvent::default()
     };
 
