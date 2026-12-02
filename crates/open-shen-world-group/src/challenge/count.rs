@@ -1,64 +1,164 @@
-//! The pack's `ChallengeCount` rows: counts no group trigger feeds, where the Lua is missing.
+//! The pack's `ChallengeCount` rows: counts a group's own triggers and Lua leave unmade.
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::GroupScript;
 use open_shen_resources::{ChallengeCount, ChallengeCountEvent, ChallengeCountRow, Table};
-use open_shen_types::ConfigId;
+use open_shen_types::{ConfigId, GroupId};
 use tracing::debug;
 
 use crate::challenge::cond::Cond;
 use crate::challenge::kind::CondKind;
-use crate::challenge::{ChallengeSlots, all_indices, apply, slots, with_cond};
+use crate::challenge::{Challenge, ChallengeIndex, apply, slots, with_cond};
 use crate::consts::EventType;
 use crate::event::GroupEvent;
-use crate::group::Group;
+use crate::group::{Group, GroupIndex};
 use crate::trigger::TriggerTable;
 
-/// A die or state change, named by the member's monster or gadget id.
+/// A die or state change, named by the member's monster or gadget id and its group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Seen {
     event: ChallengeCountEvent,
     id: u32,
     state: Option<u32>,
+    group: GroupId,
 }
 
-/// Whose member the event is, seen from the challenge's group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Whose {
-    Own,
-    Other,
+/// One count an event raises, taken before the member's group handles the event.
+pub(crate) struct Raised {
+    group: Entity,
+    index: ChallengeIndex,
+    trans_no: String,
+    position: usize,
+    before: Option<u32>,
 }
 
-/// After a group handled `event`: its own challenges, then every other group's of the scene.
-pub(crate) fn on_group_event(world: &mut World, group: Entity, event: &GroupEvent) {
-    let Some(held) = world.get::<Group>(group) else {
-        return;
+/// Before a group handles `event`: the counts it raises on the scene's running challenges.
+pub(crate) fn raised_by(world: &World, group: Entity, event: &GroupEvent) -> Vec<Raised> {
+    let rows = world
+        .get_resource::<GameData>()
+        .and_then(|data| data.0.try_dungeon())
+        .map(|dungeon| &dungeon.challenge_counts)
+        .filter(|rows| !rows.is_empty());
+    let (Some(rows), Some(held)) = (rows, world.get::<Group>(group)) else {
+        return Vec::new();
     };
-    let Some(seen) = seen(&held.script, event) else {
-        return;
+    let Some(seen) = seen(held, event).filter(|seen| named(rows, *seen)) else {
+        return Vec::new();
     };
-    let scene = held.key.scene;
 
-    let Some(data) = world.get_resource::<GameData>().map(|data| data.0.clone()) else {
-        return;
+    let groups = world.resource::<GroupIndex>().of_scene(held.key.scene);
+
+    groups
+        .into_iter()
+        .flat_map(|(_, challenge_group)| raised_in(world, challenge_group, rows, seen))
+        .collect()
+}
+
+/// After the group handled it: each count its own triggers and Lua did not make for it.
+pub(crate) fn feed(world: &mut World, raised: Vec<Raised>) {
+    for count in raised {
+        if !unmoved(world, &count) {
+            continue;
+        }
+        let (group, index, position) = (count.group, count.index, count.position);
+        let Some(effects) = with_cond(world, group, index, position, Cond::on_table_count) else {
+            continue;
+        };
+        debug!("challenge {} of {group} counted from the table", index.0);
+        apply(world, group, index, position, effects);
+    }
+}
+
+/// Still the run `count` was taken from, its condition unmoved by the group's triggers or Lua.
+fn unmoved(world: &World, count: &Raised) -> bool {
+    slots(world, count.group)
+        .and_then(|slots| slots.get(count.index))
+        .filter(|challenge| challenge.trans_no == count.trans_no)
+        .and_then(|challenge| challenge.conds.get(count.position))
+        .is_some_and(|cond| cond.notify_value() == count.before)
+}
+
+/// The counts `seen` raises on `group`'s running challenges, one per condition.
+fn raised_in(
+    world: &World,
+    group: Entity,
+    rows: &Table<ChallengeCountRow>,
+    seen: Seen,
+) -> Vec<Raised> {
+    let (Some(held), Some(slots)) = (world.get::<Group>(group), slots(world, group)) else {
+        return Vec::new();
     };
-    let Some(rows) = data.try_dungeon().map(|dungeon| &dungeon.challenge_counts) else {
-        return;
-    };
-    if rows.is_empty() {
-        return;
+    let running = slots
+        .challenges
+        .values()
+        .filter(|run| run.start_ms.is_some());
+
+    let mut raised: Vec<Raised> = Vec::new();
+    for challenge in running {
+        let Some(row) = rows.get(challenge.id.0) else {
+            continue;
+        };
+        let positions = row
+            .counts
+            .iter()
+            .filter(|count| raises(count, seen, held.key.group))
+            .filter_map(|count| counted_cond(challenge, count.param_index));
+        for position in positions {
+            let cond = &challenge.conds[position];
+            let repeated = raised
+                .iter()
+                .any(|done| done.index == challenge.index && done.position == position);
+            if repeated || fed_on_another_event(world, group, cond, seen.event) {
+                continue;
+            }
+            raised.push(Raised {
+                group,
+                index: challenge.index,
+                trans_no: challenge.trans_no.clone(),
+                position,
+                before: cond.notify_value(),
+            });
+        }
     }
 
-    count(world, group, rows, seen, Whose::Own);
-    for other in challenge_groups(world, scene) {
-        if other != group {
-            count(world, other, rows, seen, Whose::Other);
-        }
+    raised
+}
+
+/// The `Trigger` or `Lua` condition at `param_index`; no challenge type composes two.
+fn counted_cond(challenge: &Challenge, param_index: u32) -> Option<usize> {
+    challenge.conds.iter().position(|cond| {
+        matches!(cond.kind, CondKind::Trigger | CondKind::Lua) && cond.param_index == param_index
+    })
+}
+
+/// A trigger of the group's own counts `cond` on another event than the member's, raised later.
+fn fed_on_another_event(
+    world: &World,
+    group: Entity,
+    cond: &Cond,
+    member: ChallengeCountEvent,
+) -> bool {
+    let Some(table) = world.get::<TriggerTable>(group) else {
+        return false;
+    };
+    let member = i64::from(event_type(member).code());
+    table.scripts().any(|script| {
+        let event = u32::try_from(script.event).unwrap_or(0);
+        let tag = script.tag.as_deref().unwrap_or_default();
+        script.event != member && cond.counts_trigger(&[event], tag)
+    })
+}
+
+fn event_type(event: ChallengeCountEvent) -> EventType {
+    match event {
+        ChallengeCountEvent::MonsterDie => EventType::AnyMonsterDie,
+        ChallengeCountEvent::GadgetDie => EventType::AnyGadgetDie,
+        ChallengeCountEvent::GadgetState => EventType::GadgetStateChange,
     }
 }
 
 /// `param1` names the member, except a state change's: the state in 1, the member in 2.
-fn seen(script: &GroupScript, event: &GroupEvent) -> Option<Seen> {
+fn seen(held: &Group, event: &GroupEvent) -> Option<Seen> {
+    let script = &held.script;
     let evt = &event.evt;
     let config = |param: i64| ConfigId(u32::try_from(param).unwrap_or(0));
     let gadget_id = |param: i64| {
@@ -87,68 +187,27 @@ fn seen(script: &GroupScript, event: &GroupEvent) -> Option<Seen> {
         _ => return None,
     };
 
-    Some(Seen { event, id, state })
-}
-
-fn raises(count: &ChallengeCount, seen: Seen, whose: Whose) -> bool {
-    let whose_matches = count.other_group == (whose == Whose::Other);
-    let seen_matches = (count.event, count.param, count.state) == (seen.event, seen.id, seen.state);
-    whose_matches && seen_matches
-}
-
-/// The scene's groups holding a challenge.
-fn challenge_groups(world: &mut World, scene: Entity) -> Vec<Entity> {
-    let mut query = world.query::<(Entity, &Group, &ChallengeSlots)>();
-    query
-        .iter(world)
-        .filter(|(_, held, slots)| held.key.scene == scene && !slots.challenges.is_empty())
-        .map(|(group, _, _)| group)
-        .collect()
-}
-
-/// One count on the first trigger or Lua condition of each running challenge `seen` raises.
-fn count(
-    world: &mut World,
-    group: Entity,
-    rows: &Table<ChallengeCountRow>,
-    seen: Seen,
-    whose: Whose,
-) {
-    for index in all_indices(world, group) {
-        let Some(challenge) = slots(world, group).and_then(|slots| slots.get(index)) else {
-            continue;
-        };
-        let raised = rows
-            .get(challenge.id.0)
-            .is_some_and(|row| row.counts.iter().any(|count| raises(count, seen, whose)));
-        let counted = challenge
-            .conds
-            .iter()
-            .position(|cond| matches!(cond.kind, CondKind::Trigger | CondKind::Lua));
-        let Some(position) = counted.filter(|_| raised && challenge.start_ms.is_some()) else {
-            continue;
-        };
-        if fed_by_its_triggers(world, group, &challenge.conds[position]) {
-            continue;
-        }
-
-        let Some(effects) = with_cond(world, group, index, position, Cond::on_table_count) else {
-            continue;
-        };
-        debug!("challenge {} of {group} counted by {seen:?}", index.0);
-        apply(world, group, index, position, effects);
-    }
-}
-
-/// A trigger of the group's own that `cond` counts already feeds it.
-fn fed_by_its_triggers(world: &World, group: Entity, cond: &Cond) -> bool {
-    let Some(table) = world.get::<TriggerTable>(group) else {
-        return false;
-    };
-    table.scripts().any(|script| {
-        let event = u32::try_from(script.event).unwrap_or(0);
-        cond.counts_trigger(&[event], script.tag.as_deref().unwrap_or_default())
+    Some(Seen {
+        event,
+        id,
+        state,
+        group: held.key.group,
     })
+}
+
+fn names(count: &ChallengeCount, seen: Seen) -> bool {
+    (count.event, count.param, count.state) == (seen.event, seen.id, seen.state)
+}
+
+/// `count` raised by `seen`, on a challenge of `challenge_group`.
+fn raises(count: &ChallengeCount, seen: Seen, challenge_group: GroupId) -> bool {
+    let member_group = count.other_group.unwrap_or(challenge_group);
+    names(count, seen) && seen.group == member_group
+}
+
+fn named(rows: &Table<ChallengeCountRow>, seen: Seen) -> bool {
+    rows.iter()
+        .any(|row| row.counts.iter().any(|count| names(count, seen)))
 }
 
 #[cfg(test)]
@@ -158,17 +217,20 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
-    use crate::challenge::{
-        ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeResult, begin,
-    };
+    use crate::challenge::{ChallengeFinished, ChallengeId, ChallengeResult, add_progress, begin};
+    use crate::event::GroupTarget;
     use crate::testing::{Harness, OWNER, Setup};
 
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const TRIGGER_FED: u32 = 22;
     const LUA_FED: u32 = 23;
     const OTHER_GROUP_FED: u32 = 24;
+    const AVOID_FED: u32 = 25;
+    const INDEX: ChallengeIndex = ChallengeIndex(1);
     /// The state the test row 22 counts gadget 42 entering.
     const COUNTED_STATE: i64 = 201;
+    const OWN: GroupId = GroupId(8);
+    const NEIGHBOUR_GROUP: GroupId = GroupId(9);
 
     /// A group whose Lua holds members and nothing else.
     const STUB: &str = r#"
@@ -187,14 +249,28 @@ init_config = { suite = 1 }
 suites = { { gadgets = { 1 }, rand_weight = 100 } }
 "#;
 
-    /// A group whose own trigger counts its challenge, tag 7 on any gadget death.
+    /// Its own trigger counts its challenge, tag 7 on the death of gadget 1 alone.
     const COUNTING: &str = r#"
-gadgets = { { config_id = 1, gadget_id = 41, pos = { x = 154, y = 0, z = 150 }, level = 1 } }
+gadgets = {
+    { config_id = 1, gadget_id = 41, pos = { x = 154, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, gadget_id = 41, pos = { x = 155, y = 0, z = 150 }, level = 1 },
+}
 triggers = {
-    { config_id = 11, name = "smashed", event = EventType.EVENT_ANY_GADGET_DIE, source = "", trigger_count = 0, tag = "7" },
+    { config_id = 11, name = "smashed", event = EventType.EVENT_ANY_GADGET_DIE, source = "", condition = "condition_first", trigger_count = 0, tag = "7" },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
+suites = { { gadgets = { 1, 2 }, triggers = { "smashed" }, rand_weight = 100 } }
+function condition_first(context, evt) return evt.param1 == 1 end
+"#;
+
+    /// Its own trigger counts its challenge on a variable change, tag 8.
+    const VARIABLE: &str = r#"
+gadgets = { { config_id = 1, gadget_id = 41, pos = { x = 156, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 11, name = "counted", event = EventType.EVENT_VARIABLE_CHANGE, source = "smashed", trigger_count = 0, tag = "8" },
+}
+init_config = { suite = 1 }
+suites = { { gadgets = { 1 }, triggers = { "counted" }, rand_weight = 100 } }
 "#;
 
     struct Groups {
@@ -202,11 +278,17 @@ suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
         stub: Entity,
         neighbour: Entity,
         counting: Entity,
+        variable: Entity,
     }
 
     fn groups() -> Groups {
         let setup = Setup {
-            groups: &[(8, SPOT, STUB), (9, SPOT, NEIGHBOUR), (10, SPOT, COUNTING)],
+            groups: &[
+                (8, SPOT, STUB),
+                (9, SPOT, NEIGHBOUR),
+                (10, SPOT, COUNTING),
+                (11, SPOT, VARIABLE),
+            ],
             ..Setup::default()
         };
         let mut harness = Harness::new(setup);
@@ -214,38 +296,36 @@ suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
         harness.enter(OWNER, scene, SPOT);
         harness.avatar(OWNER, scene, SPOT);
         harness.tick();
+
         let loaded = |id| harness.group(scene, id).expect("loaded around the anchor");
-        let (stub, neighbour, counting) = (loaded(8), loaded(9), loaded(10));
+        let (stub, neighbour) = (loaded(8), loaded(9));
+        let (counting, variable) = (loaded(10), loaded(11));
+
         Groups {
             harness,
             stub,
             neighbour,
             counting,
+            variable,
         }
     }
 
     impl Groups {
         fn begin(&mut self, group: Entity, id: u32, params: &[u32]) {
-            let (index, id) = (ChallengeIndex(1), ChallengeId(id));
-            begin(&mut self.harness.world, group, index, id, params.to_vec()).unwrap();
+            let id = ChallengeId(id);
+            begin(&mut self.harness.world, group, INDEX, id, params.to_vec()).unwrap();
             self.harness.settle();
             self.harness.sent::<ChallengeDataNotify>();
         }
 
         fn gadget_died(&mut self, group: Entity, config: i64) {
-            let evt = ScriptEvent {
-                param1: config,
-                ..ScriptEvent::default()
-            };
-            self.harness.raise(group, EventType::AnyGadgetDie, evt);
+            self.harness
+                .raise(group, EventType::AnyGadgetDie, died(config));
         }
 
         fn monster_died(&mut self, group: Entity, config: i64) {
-            let evt = ScriptEvent {
-                param1: config,
-                ..ScriptEvent::default()
-            };
-            self.harness.raise(group, EventType::AnyMonsterDie, evt);
+            self.harness
+                .raise(group, EventType::AnyMonsterDie, died(config));
         }
 
         fn gadget_state(&mut self, group: Entity, config: i64, state: i64) {
@@ -268,17 +348,30 @@ suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
         }
     }
 
+    fn died(config: i64) -> ScriptEvent {
+        ScriptEvent {
+            param1: config,
+            ..ScriptEvent::default()
+        }
+    }
+
     fn count(event: ChallengeCountEvent, param: u32, state: Option<u32>) -> ChallengeCount {
         ChallengeCount {
             event,
             param,
             state,
-            other_group: false,
+            param_index: 1,
+            other_group: None,
         }
     }
 
     fn seen(event: ChallengeCountEvent, id: u32, state: Option<u32>) -> Seen {
-        Seen { event, id, state }
+        Seen {
+            event,
+            id,
+            state,
+            group: OWN,
+        }
     }
 
     #[test]
@@ -291,26 +384,35 @@ suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
         let entered = seen(ChallengeCountEvent::GadgetState, 42, Some(201));
         let entered_another = seen(ChallengeCountEvent::GadgetState, 42, Some(202));
 
-        assert!(raises(&died, gadget_died, Whose::Own));
-        assert!(!raises(&died, another_gadget_died, Whose::Own));
-        assert!(!raises(&died, monster_died, Whose::Own));
-        assert!(raises(&state, entered, Whose::Own));
-        assert!(!raises(&state, entered_another, Whose::Own));
+        assert!(raises(&died, gadget_died, OWN));
+        assert!(!raises(&died, another_gadget_died, OWN));
+        assert!(!raises(&died, monster_died, OWN));
+        assert!(raises(&state, entered, OWN));
+        assert!(!raises(&state, entered_another, OWN));
     }
 
     #[test]
-    fn an_other_group_count_matches_only_another_group_s_member() {
+    fn an_other_group_count_matches_only_a_member_of_the_group_it_names() {
         let own = count(ChallengeCountEvent::MonsterDie, 43, None);
         let other = ChallengeCount {
-            other_group: true,
+            other_group: Some(NEIGHBOUR_GROUP),
             ..own
         };
-        let died = seen(ChallengeCountEvent::MonsterDie, 43, None);
+        let died_at_home = seen(ChallengeCountEvent::MonsterDie, 43, None);
+        let died_next_door = Seen {
+            group: NEIGHBOUR_GROUP,
+            ..died_at_home
+        };
+        let died_elsewhere = Seen {
+            group: GroupId(10),
+            ..died_at_home
+        };
 
-        assert!(raises(&own, died, Whose::Own));
-        assert!(!raises(&own, died, Whose::Other));
-        assert!(raises(&other, died, Whose::Other));
-        assert!(!raises(&other, died, Whose::Own));
+        assert!(raises(&own, died_at_home, OWN));
+        assert!(!raises(&own, died_next_door, OWN));
+        assert!(raises(&other, died_next_door, OWN));
+        assert!(!raises(&other, died_elsewhere, OWN));
+        assert!(!raises(&other, died_at_home, OWN));
     }
 
     #[test]
@@ -349,12 +451,13 @@ suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
     }
 
     #[test]
-    fn another_group_s_member_counts_only_toward_an_other_group_count() {
+    fn only_the_named_group_s_member_counts_toward_an_other_group_count() {
         let mut groups = groups();
-        let (stub, neighbour) = (groups.stub, groups.neighbour);
+        let (stub, neighbour, counting) = (groups.stub, groups.neighbour, groups.counting);
         groups.begin(stub, OTHER_GROUP_FED, &[0, 0, 3]);
 
         groups.gadget_died(stub, 1);
+        groups.gadget_died(counting, 2);
         assert!(groups.counted().is_empty());
         groups.gadget_died(neighbour, 1);
         assert_eq!(groups.counted(), [1]);
@@ -379,5 +482,96 @@ suites = { { gadgets = { 1 }, triggers = { "smashed" }, rand_weight = 100 } }
 
         groups.gadget_died(counting, 1);
         assert_eq!(groups.counted(), [1]);
+    }
+
+    #[test]
+    fn a_member_its_group_s_trigger_condition_refuses_is_counted_by_the_table() {
+        let mut groups = groups();
+        let counting = groups.counting;
+        let any_gadget_die = EventType::AnyGadgetDie.code();
+        groups.begin(counting, TRIGGER_FED, &[any_gadget_die, 7, 3]);
+
+        groups.gadget_died(counting, 2);
+        assert_eq!(groups.counted(), [1]);
+        groups.gadget_died(counting, 1);
+        assert_eq!(groups.counted(), [2]);
+    }
+
+    #[test]
+    fn a_group_whose_trigger_counts_another_event_is_left_to_that_trigger() {
+        let mut groups = groups();
+        let variable = groups.variable;
+        let variable_change = EventType::VariableChange.code();
+        groups.begin(variable, TRIGGER_FED, &[variable_change, 8, 3]);
+
+        groups.gadget_died(variable, 1);
+        assert!(groups.counted().is_empty());
+    }
+
+    #[test]
+    fn lua_progress_on_the_same_event_is_not_counted_again() {
+        let mut groups = groups();
+        let stub = groups.stub;
+        groups.begin(stub, LUA_FED, &[3]);
+        let event = GroupEvent::new(EventType::AnyMonsterDie, GroupTarget::Group(stub), died(3));
+
+        let raised = raised_by(&groups.harness.world, stub, &event);
+        add_progress(&mut groups.harness.world, stub, INDEX, 1).unwrap();
+        feed(&mut groups.harness.world, raised);
+        groups.harness.settle();
+
+        assert_eq!(groups.counted(), [1]);
+    }
+
+    #[test]
+    fn the_event_that_starts_a_challenge_does_not_count_toward_it() {
+        let mut groups = groups();
+        let stub = groups.stub;
+        let event = GroupEvent::new(EventType::AnyGadgetDie, GroupTarget::Group(stub), died(1));
+
+        let raised = raised_by(&groups.harness.world, stub, &event);
+        groups.begin(stub, TRIGGER_FED, &[0, 0, 3]);
+        feed(&mut groups.harness.world, raised);
+        groups.harness.settle();
+        assert!(groups.counted().is_empty());
+
+        groups.gadget_died(stub, 1);
+        assert_eq!(groups.counted(), [1]);
+    }
+
+    #[test]
+    fn a_finished_challenge_counts_no_more() {
+        let mut groups = groups();
+        let stub = groups.stub;
+        groups.begin(stub, TRIGGER_FED, &[0, 0, 1]);
+
+        groups.gadget_died(stub, 1);
+        assert_eq!(groups.counted(), [1]);
+        groups.gadget_died(stub, 1);
+        assert!(groups.counted().is_empty());
+        assert_eq!(groups.results(), [ChallengeResult::Success]);
+    }
+
+    #[test]
+    fn a_count_feeds_the_condition_its_param_index_names() {
+        let mut groups = groups();
+        let stub = groups.stub;
+        groups.begin(stub, AVOID_FED, &[0, 0, 2, 0, 0, 2]);
+
+        groups.monster_died(stub, 3);
+        assert_eq!(groups.counted(), [1]);
+        groups.gadget_died(stub, 1);
+        assert!(groups.counted().is_empty());
+
+        let world = &groups.harness.world;
+        let challenge = slots(world, stub)
+            .and_then(|slots| slots.get(INDEX))
+            .unwrap();
+        let (avoided, succeeded) = (&challenge.conds[0], &challenge.conds[1]);
+        assert_eq!((avoided.param_index, avoided.notify_value()), (1, Some(1)));
+        assert_eq!(
+            (succeeded.param_index, succeeded.notify_value()),
+            (0, Some(1))
+        );
     }
 }

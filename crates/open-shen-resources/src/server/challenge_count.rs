@@ -1,9 +1,10 @@
+use open_shen_types::GroupId;
 use serde::Deserialize;
 
 use crate::error::PackError;
 use crate::table::{Row, Table};
 
-/// `{"challengeId": 202, "counts": [{"event": "GADGET_STATE", "param": 70211111, "state": 102}]}`.
+/// `{"challengeId": 202, "counts": [{"event": "GADGET_DIE", "param": 70220005, "paramIndex": 2}]}`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChallengeCountRow {
@@ -21,9 +22,11 @@ pub struct ChallengeCount {
     /// The gadget's new state; only `GADGET_STATE` has one.
     #[serde(default)]
     pub state: Option<u32>,
-    /// A member of a group other than the challenge's own counts, never one of its own.
+    /// The counted condition's `param_index`: 1 avoids, 0 successes on `TRIGGER2_AVOID_TRIGGER1`.
+    pub param_index: u32,
+    /// The member's group when not the challenge's own; absent, the challenge's own group.
     #[serde(default)]
-    pub other_group: bool,
+    pub other_group: Option<GroupId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -84,10 +87,11 @@ mod tests {
     fn challenge_count_rows_are_keyed_by_challenge_id() {
         let json = r#"[
             {"challengeId": 202, "counts": [
-                {"event": "GADGET_STATE", "param": 70211111, "state": 102},
-                {"event": "GADGET_DIE", "param": 70220005}]},
+                {"event": "GADGET_STATE", "param": 70211111, "state": 102, "paramIndex": 2},
+                {"event": "GADGET_DIE", "param": 70220005, "paramIndex": 2}]},
             {"challengeId": 5005008, "counts": [
-                {"event": "MONSTER_DIE", "param": 28030717, "otherGroup": true}]}
+                {"event": "MONSTER_DIE", "param": 21010101, "paramIndex": 1,
+                    "otherGroup": 133515079}]}
         ]"#;
         let table = counts(json).unwrap();
 
@@ -95,35 +99,53 @@ mod tests {
             event: ChallengeCountEvent::GadgetState,
             param: 70211111,
             state: Some(102),
-            other_group: false,
+            param_index: 2,
+            other_group: None,
         };
         let died = ChallengeCount {
             event: ChallengeCountEvent::GadgetDie,
             param: 70220005,
             state: None,
-            other_group: false,
+            param_index: 2,
+            other_group: None,
         };
         assert_eq!(table.get(202).unwrap().counts, [state, died]);
         let other = table.get(5005008).unwrap().counts[0];
         assert_eq!(other.event, ChallengeCountEvent::MonsterDie);
-        assert!(other.other_group);
+        assert_eq!(other.param_index, 1);
+        assert_eq!(other.other_group, Some(GroupId(133515079)));
         assert!(table.get(1).is_none());
     }
 
     #[test]
-    fn a_challenge_count_with_a_field_the_resource_lacks_is_refused() {
-        let json = r#"{"challengeId": 1, "counts": [], "groupId": 3}"#;
-        let error = serde_json::from_str::<ChallengeCountRow>(json).unwrap_err();
-        assert!(error.to_string().contains("groupId"), "{error}");
+    fn a_count_must_name_its_condition() {
+        let json = r#"{"event": "GADGET_DIE", "param": 70220005}"#;
+        let error = serde_json::from_str::<ChallengeCount>(json).unwrap_err();
+        assert!(error.to_string().contains("paramIndex"), "{error}");
+    }
 
-        let json = r#"{"event": "GADGET_DIE", "param": 1, "configId": 3}"#;
+    #[test]
+    fn a_count_with_an_unknown_event_is_refused() {
+        let json = r#"{"event": "GADGET_CREATE", "param": 70220005, "paramIndex": 1}"#;
+        let error = serde_json::from_str::<ChallengeCount>(json).unwrap_err();
+        assert!(error.to_string().contains("GADGET_CREATE"), "{error}");
+    }
+
+    #[test]
+    fn a_challenge_count_with_a_field_the_resource_lacks_is_refused() {
+        let json = r#"{"challengeId": 1, "counts": [], "sceneId": 3}"#;
+        let error = serde_json::from_str::<ChallengeCountRow>(json).unwrap_err();
+        assert!(error.to_string().contains("sceneId"), "{error}");
+
+        let json = r#"{"event": "GADGET_DIE", "param": 1, "paramIndex": 1, "configId": 3}"#;
         let error = serde_json::from_str::<ChallengeCount>(json).unwrap_err();
         assert!(error.to_string().contains("configId"), "{error}");
     }
 
     #[test]
     fn a_row_without_counts_fails_the_load() {
-        let json = r#"[{"challengeId": 1, "counts": [{"event": "GADGET_DIE", "param": 5}]},
+        let json = r#"[
+            {"challengeId": 1, "counts": [{"event": "GADGET_DIE", "param": 5, "paramIndex": 1}]},
             {"challengeId": 2, "counts": []}]"#;
         let error = counts(json).unwrap_err();
         assert!(
@@ -134,9 +156,10 @@ mod tests {
 
     #[test]
     fn a_state_belongs_to_gadget_state_alone() {
-        let missing = r#"[{"challengeId": 1, "counts": [{"event": "GADGET_STATE", "param": 5}]}]"#;
+        let missing = r#"[{"challengeId": 1, "counts": [
+            {"event": "GADGET_STATE", "param": 5, "paramIndex": 1}]}]"#;
         let stray = r#"[{"challengeId": 1, "counts": [
-            {"event": "MONSTER_DIE", "param": 5, "state": 201}]}]"#;
+            {"event": "MONSTER_DIE", "param": 5, "state": 201, "paramIndex": 1}]}]"#;
         for json in [missing, stray] {
             let error = counts(json).unwrap_err();
             assert!(
@@ -148,8 +171,9 @@ mod tests {
 
     #[test]
     fn a_challenge_listed_twice_fails_the_load() {
-        let json = r#"[{"challengeId": 7, "counts": [{"event": "GADGET_DIE", "param": 5}]},
-            {"challengeId": 7, "counts": [{"event": "GADGET_DIE", "param": 6}]}]"#;
+        let json = r#"[
+            {"challengeId": 7, "counts": [{"event": "GADGET_DIE", "param": 5, "paramIndex": 1}]},
+            {"challengeId": 7, "counts": [{"event": "GADGET_DIE", "param": 6, "paramIndex": 1}]}]"#;
         let error = counts(json).unwrap_err();
         assert!(
             matches!(&error, PackError::DuplicateKey { row: 1, .. }),

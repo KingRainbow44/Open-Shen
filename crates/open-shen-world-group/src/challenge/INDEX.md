@@ -13,11 +13,11 @@ finish and record notifies, the success, fail and pause events, father and child
   (`UnnaturalCount`, `DownLess` and `BeatenLess` built though no type composes them; the reaction
   counters, the freeze window and the shield absorb count), `Effect`, `CondState`, `RelaxKind`,
   `FatherProperty`, `Window`.
-- `count.rs`: The pack's `ChallengeCount` rows (079): after a group handles a monster or gadget
-  death or a gadget state change, each running challenge whose row names that member's id (in
-  its own group, or another group of the scene for an `otherGroup` count) counts once on its
-  first trigger or Lua condition; a trigger condition one of its group's own triggers counts is
-  left to them.
+- `count.rs`: The pack's `ChallengeCount` rows (079): `raised_by`, before a group handles a
+  monster or gadget death or a gadget state change, takes each already running challenge whose
+  row names that member (in its own group, or the `otherGroup` it names) and the condition at
+  the row's `paramIndex`; `feed`, after, counts those its group's triggers and Lua left unmoved.
+  A condition a group trigger counts on another event is left to that trigger.
 - `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
   and the child settle into the father's points.
 - `interrupt.rs`: The `DungeonInterruptChallengeReq` handler (official

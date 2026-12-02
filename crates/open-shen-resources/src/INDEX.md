@@ -734,8 +734,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/BonusActivitySchedule.json` (`bonusActivityId`, `beginTime`, `endTime` in UTC).
 - `server/challenge_count.rs`: `ChallengeCountRow`, `ChallengeCount` and `ChallengeCountEvent`,
   the optional `Server/ChallengeCount.json` (`challengeId`, `counts` of `event` `MONSTER_DIE`,
-  `GADGET_DIE` or `GADGET_STATE`, `param` the monster or gadget id, `state`, `otherGroup`: what
-  raises a challenge's count) read as `DungeonTables::challenge_counts`; an empty `counts`, a
+  `GADGET_DIE` or `GADGET_STATE`, `param` the monster or gadget id, `state`, `paramIndex` the
+  counted condition, `otherGroup` the member's group id: what raises a challenge's count) read as `DungeonTables::challenge_counts`; an empty `counts`, a
   `state` off `GADGET_STATE` or missing on it, a repeated id or an unknown field fails the load.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at

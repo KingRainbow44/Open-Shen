@@ -1722,6 +1722,24 @@ fn the_tower_override_is_optional() {
     assert!(resources.tower().overrides.is_empty());
 }
 
+#[test]
+fn the_challenge_count_table_is_optional() {
+    let rows = r#"[{"challengeId": 202, "counts": [
+        {"event": "GADGET_DIE", "param": 70220005, "paramIndex": 2}]}]"#;
+    let absent = TempPack::new("no-challenge-counts", &[]);
+    let present = TempPack::new(
+        "challenge-counts",
+        &[("Server/ChallengeCount.json", Some(rows))],
+    );
+
+    let without = absent.load_areas(&[Area::Dungeon]).unwrap();
+    let with = present.load_areas(&[Area::Dungeon]).unwrap();
+
+    assert!(without.dungeon().challenge_counts.is_empty());
+    let row = with.dungeon().challenge_counts.get(202).unwrap();
+    assert_eq!(row.counts[0].param, 70220005);
+}
+
 fn assert_fixture_player_rows(resources: &ResourcePack) {
     let avatar = resources.avatar();
     assert_eq!(

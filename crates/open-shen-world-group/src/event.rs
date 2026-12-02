@@ -102,10 +102,11 @@ pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
         if !count_in_loop(world, group, event.kind) {
             continue;
         }
+        let raised = crate::challenge::count::raised_by(world, group, event);
         if let Err(error) = evaluate(world, group, event) {
             warn!("{:?} on {group}: {error}", event.kind);
         }
-        crate::challenge::count::on_group_event(world, group, event);
+        crate::challenge::count::feed(world, raised);
 
         let hooks = world.resource::<GroupEventHooks>().0.clone();
         for hook in hooks {
