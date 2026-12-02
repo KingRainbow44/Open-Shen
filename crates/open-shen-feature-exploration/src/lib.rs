@@ -6,6 +6,7 @@ pub mod city;
 mod conds;
 mod daily;
 pub mod death_zone;
+pub mod death_zone_play;
 pub mod events;
 pub mod explore;
 pub mod fishing;

@@ -40,6 +40,8 @@ list).
   them (`match_zones`: each `DeathZone` polygon a closed level 0 zone over the death field groups
   only it holds), else 017's `death_zones` (`with_configs`); `polygon_at` and `zone_of_polygon`
   (official `getPolygonIdByPos` and `findDeathZoneIdByPolygonId`) for the seam's walk.
+- `src/death_zone_play.rs`: The death zone regional play (official `DeathZoneRegionalPlay`):
+  `on_check` starts, ticks and ends it from the seam's polygon check; `EROSION_LEVEL_SGV`.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
   `RegionSearchFinished`, `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the

@@ -12,7 +12,7 @@ use open_shen_resources::{
 use open_shen_types::SceneId;
 use tracing::{debug, warn};
 
-use crate::{death_zone, offering, send_to};
+use crate::{death_zone, death_zone_play, offering, send_to};
 
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
@@ -81,13 +81,29 @@ pub fn enter_scene(
     let Some(play) = data.exploration().regional_plays.of_scene(scene) else {
         return;
     };
-    let plays = world.get::<RegionalPlays>(player);
-    if plays.is_some_and(|plays| plays.plays.contains_key(&play.name)) {
+    if is_held(world, player, play) {
         return;
     }
 
+    enable(world, player, play, attach);
+    if !in_own_world(world, player) {
+        reset_guest_vars(world, player, play);
+    }
+    send_info(world, player, play);
+}
+
+/// Official `enable` up to its notify: the owner's vars start at their `initValue`.
+pub(crate) fn enable(
+    world: &mut World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    attach: impl FnOnce(&mut World, PlayGroups),
+) {
     let own_world = in_own_world(world, player);
-    let mut plays = plays.cloned().unwrap_or_default();
+    let mut plays = world
+        .get::<RegionalPlays>(player)
+        .cloned()
+        .unwrap_or_default();
     if own_world {
         for row in &play.var_list {
             plays.vars.entry(row.var_type).or_insert(row.init_value);
@@ -100,9 +116,45 @@ pub fn enter_scene(
     if let Some(groups) = play_groups(play) {
         attach(world, groups);
     }
-    if !own_world {
-        reset_guest_vars(world, player, play);
+}
+
+/// Official `disable` of one play, as a polygon change ends it.
+pub(crate) fn disable(
+    world: &mut World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    detach: impl FnOnce(&mut World, PlayGroups),
+) {
+    if let Some(mut plays) = world.get_mut::<RegionalPlays>(player) {
+        plays.plays.remove(&play.name);
     }
+
+    if let Some(groups) = play_groups(play) {
+        detach(world, groups);
+    }
+    send_info(world, player, play);
+}
+
+pub(crate) fn is_held(world: &World, player: Entity, play: &RegionalPlayConfig) -> bool {
+    let plays = world.get::<RegionalPlays>(player);
+    plays.is_some_and(|plays| plays.plays.contains_key(&play.name))
+}
+
+/// Writes a var as official's plays do internally: no range check and no notify.
+pub(crate) fn store_var(world: &mut World, player: Entity, var: RegionalPlayVarType, value: f32) {
+    let own_world = in_own_world(world, player);
+    let Some(mut plays) = world.get_mut::<RegionalPlays>(player) else {
+        return;
+    };
+
+    let vars = match own_world {
+        true => &mut plays.vars,
+        false => &mut plays.guest_vars,
+    };
+    vars.insert(var, value);
+}
+
+pub(crate) fn send_info(world: &mut World, player: Entity, play: &RegionalPlayConfig) {
     let notify = info_notify(world, player, play);
     send_to(world, player, notify);
 }
@@ -376,6 +428,8 @@ fn in_own_world(world: &World, player: Entity) -> bool {
 fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> RegionalPlayInfoNotify {
     let plays = world.get::<RegionalPlays>(player);
     let is_enabled = plays.is_some_and(|plays| plays.plays.contains_key(&play.name));
+    let outside = play.play_type == RegionalPlayType::DeathZone
+        && world.get::<death_zone_play::Outside>(player).is_some();
     let var = |row: &open_shen_resources::RegionalPlayVar| VarProto {
         r#type: row.var_type.id(),
         value: var_value(world, player, row.var_type),
@@ -386,7 +440,7 @@ fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> Regi
         var_list: play.var_list.iter().map(var).collect(),
         play_name: play.name.clone(),
         is_enabled,
-        is_in_region: is_enabled,
+        is_in_region: is_enabled && !outside,
         play_type: wire_type(play.play_type),
         ..RegionalPlayInfoNotify::default()
     }
