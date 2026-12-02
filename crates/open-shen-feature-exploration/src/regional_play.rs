@@ -17,7 +17,7 @@ use crate::{offering, send_to};
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
 
-/// Slot 0 taken as the erosion cap, as official's `CONST_VALUE_DEATH_ZONE_PARAM` is read.
+/// Slot 0 taken as the erosion cap, our pick after the death zone's 100/10 pair.
 pub const DIRTY_WATER_PARAM: &str = "CONST_VALUE_DIRTY_WATER_PARAM";
 
 /// No 7.2 table holds it; the client's fatigue abilities treat 100 as full.
