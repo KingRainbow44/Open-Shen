@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::ConstValues;
 use open_shen_types::SceneId;
 
-use crate::world::{OwnedWorld, WorldState};
+use crate::world::{owned_world, owned_world_mut};
 
 const RECOVER_TIME: &str = "CONST_VALUE_SPRING_RECOVER_TIME";
 const RECOVER_PARAM: &str = "CONST_VALUE_SPRING_RECOVER_PARAM";
@@ -143,9 +143,7 @@ pub fn recover(pool: &mut SpringPool, max: f32, now_ms: u64, rules: &SpringRules
 
 /// The pool of one of the owner's scenes; the default while the owner is away.
 pub fn spring_pool(world: &World, scene: SceneId) -> SpringPool {
-    let root = world.resource::<WorldState>().root;
-    world
-        .get::<OwnedWorld>(root)
+    owned_world(world)
         .and_then(|owned| owned.scenes.get(&scene))
         .map_or_else(SpringPool::default, |owned| owned.spring)
 }
@@ -156,12 +154,23 @@ pub fn edit_spring_pool(
     scene: SceneId,
     edit: impl FnOnce(&mut SpringPool) -> bool,
 ) -> bool {
-    let root = world.resource::<WorldState>().root;
-    let Some(mut owned) = world.get_mut::<OwnedWorld>(root) else {
+    let Some(mut owned) = owned_world_mut(world) else {
         return false;
     };
+    let pool = &mut owned
+        .bypass_change_detection()
+        .scenes
+        .entry(scene)
+        .or_default()
+        .spring;
+    let before = *pool;
 
-    edit(&mut owned.scenes.entry(scene).or_default().spring)
+    let moved = edit(pool);
+    if *pool != before {
+        owned.set_changed();
+    }
+
+    moved
 }
 
 #[cfg(test)]
@@ -169,9 +178,52 @@ mod tests {
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::plugin::BIG_WORLD_MAIN_SCENE;
+    use crate::testing;
+    use crate::world::OwnedWorld;
 
     fn rules() -> SpringRules {
         SpringRules::default()
+    }
+
+    #[test]
+    fn the_pool_is_kept_in_the_owners_saved_world() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        let moved = edit_spring_pool(&mut harness.world, BIG_WORLD_MAIN_SCENE, |pool| {
+            change_pool(pool, 100.0, 500.0)
+        });
+
+        assert!(moved);
+        assert_eq!(spring_pool(&harness.world, BIG_WORLD_MAIN_SCENE).cur, 100.0);
+        let owned = harness.world.get::<OwnedWorld>(owner).unwrap();
+        assert_eq!(owned.scenes[&BIG_WORLD_MAIN_SCENE].spring.cur, 100.0);
+    }
+
+    #[test]
+    fn only_a_moved_pool_or_clock_marks_the_save_changed() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let saved_at = |harness: &testing::Harness| {
+            let owned = harness.world.entity(owner).get_ref::<OwnedWorld>().unwrap();
+            owned.last_changed()
+        };
+        harness.world.increment_change_tick();
+        let before = saved_at(&harness);
+
+        let zero = edit_spring_pool(&mut harness.world, BIG_WORLD_MAIN_SCENE, |pool| {
+            change_pool(pool, 0.0, 500.0)
+        });
+        let untouched = saved_at(&harness);
+        edit_spring_pool(&mut harness.world, BIG_WORLD_MAIN_SCENE, |pool| {
+            pool.last_recover_ms = 15_000;
+            false
+        });
+
+        assert!(!zero);
+        assert_eq!(untouched, before);
+        assert_ne!(saved_at(&harness), before);
     }
 
     #[test]
