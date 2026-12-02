@@ -4168,6 +4168,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-24-2026]` plan 062, `feat/feature-activity-mist-trial-entry`.
 - [12-02-2026] Unobtainable: the post-3.4 mist trials are a limited event that never rerunss;
   FEA-250 stays `blocked:` with that reason.
+- [12-02-2026] The pack's server cond rows carry the exec for the 3.x mist trials 5022, 5054 and
+  5114, so their levels open through it (FEA-250); later mist trials keep the `openDay` stand-in.
 
 ### GCG match punish times
 

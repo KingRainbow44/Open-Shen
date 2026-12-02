@@ -155,8 +155,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   score limit, the vintage booth opening, the fungus cultivate unlock, the gacha, gear and vintage
   hunting stage opens, the Irodori master level opens, the common content close, the region
   search opens and closes, the mp play opens and closes (`ToggleMpPlay`), the notify mail once
-  per schedule with the schedule's end, and a kind's own execs through its `on_exec`); the login
-  replays only the met conds' dynamic groups. Other types are logged once and not run.
+  per schedule with the schedule's end, group suite refreshes, scene point hiding, world scene
+  locks, bundle unregisters, givings, cond default edits, scene tag lists, the banner, transfer
+  point interaction, mist trial level opens, and a kind's own execs through its `on_exec`); the
+  login replays only the met conds' dynamic groups. Other types are logged once and not run.
   `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
   schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
@@ -320,7 +322,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `RefreshPhotoGroups` when no bundle is left to mark), and the detail. Race scores, carve edits
   and coins are not built.
 - `src/group_bundle.rs`: `RegisterGroupBundle` and `UnregisterGroupBundle` (069's `register`
-  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login), `BundleTold`
+  and `unregister`, run by the seam; `force` for the Vintage hunting stop and login and the
+  `UNLOAD_` exec), `UnregisterActivityBundles` (069's `unregister_by_activity`), `BundleTold`
   (the notify the seam sends once a register succeeds), `ShowGroupBundleMark` (069's
   `set_mark_shown`), `ActivateGroupBundle` (069's `activate` and `deactivate`),
   `GroupBundleReads` (069's held and finished answers, the relogin read, the hint group and
@@ -451,7 +454,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   gallery settle keeps the best score, reports `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` on a new
   best and resends the record; the detail shows `best_score`.
 - `src/mist_trial.rs`: Official `MistTrialActivity`: the `MISTTRIAL` kind (the detail of every
-  level of the schedule, open from its `openDay` (079), resent at the daily refresh; lends
+  level of the schedule, open by its cond exec (`open_levels`) or else from its `openDay` (079),
+  resent at the daily refresh; lends
   `MIST_TRIAL_ACTIVITY` mirrors), `start_mist_trial` and `check_picks` (official
   `onMistTrialSelectAvatarAndEnterDungeonReq`'s checks, the picks as `MistTrialLend`s),
   `gallery_settled` (the level's first pass, success count, fastest success and its team,
@@ -615,6 +619,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the game seam): a listed chest of the earliest open region not yet done is recorded, and its
   last one finishes the region, moves `TREASURE_SEELIE_DONE_REGION` and rechecks the conds.
   Coins, orbs and the detail are not built.
+- `src/transfer_point.rs`: Official `disable_transfer_point_interaction_set_`: `change` (the
+  `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` execs and their notify) and `disabled_in` (the
+  pairs the cond notify and `GetActivityInfoRsp` list).
 - `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
   lists each index of the schedule row with its reward and passed and received flags;
   `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`
