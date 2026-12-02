@@ -111,6 +111,10 @@ Where this list and the sketches below disagree, this list is what the code does
 - The reaction, freeze, crystal and swirl types count `ElementReactionTriggered` on a monster of
   the challenge's own group (official `metaHandleUpdateElementReaction`); see the 11-27-2026
   (14:04:12) Progress entry for their rules.
+- `Trigger2AvoidTrigger1` never succeeds by its conditions: official `initChallengeCond` of
+  `ChallengeCondTrigger` sets no state, so the avoid trigger stays `NONE` and `onConditionMeet`'s
+  every-`isMeet` check fails after the goal's `setMeet`. The group Lua wins it with
+  `StopChallenge(..., 1)` on its goal trigger; the avoid trigger at its limit fails it.
 - Not built, as they need inputs or plans not on main: the shield type (043) and `ElementTrial`
   (refused by official too).
 
@@ -180,7 +184,7 @@ against a real script call. The number after each condition is its `param_index`
 | `GuardHp` | `AllTime` 2, `GuardHp` 1, `TimeDec` 0 |
 | `KillCountGuardHp` | `KillCount` 1, `GuardHp` 2 |
 | `TriggerInTimeFly` | `InTime` 2, `Trigger` 0, `TimeInc` 1 |
-| `Trigger2AvoidTrigger1` | `Trigger` (goal) 1, `Trigger` (limit) 0 |
+| `Trigger2AvoidTrigger1` | `Trigger` (avoid, `is_succ` param 6) 1, `Trigger` (goal, param 7) 0 |
 | `FatherSuccInTime` | `ChildSucc` 1, `ChildFail` 2, `InTime` 3 |
 | `MonsterDamageCount` .. `SwirlElementReactionCount` | the one condition of the same name, 1 |
 | `DieLessInTime` | `AllTime` 1, `DieLess` 2 |
@@ -274,8 +278,9 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
   included `Swirl*`; `FreezeEnemyInTime` meets on enough `Freeze` reactions inside its window.
   Only an avatar's reaction counts, but swirl counts any trigger's.
 - `Trigger`: `TriggerFired` with an equal tag counts; `Met` at `goal` (official
-  `ChallengeCondTrigger::isTriggerTagMatch`). In `Trigger2AvoidTrigger1` the second is a Limit:
-  its first count is `Broken`.
+  `ChallengeCondTrigger::isTriggerTagMatch`). In `Trigger2AvoidTrigger1` the first is the avoid
+  trigger: at its limit it is `Broken`. Both start `NONE`, so the goal meeting alone never
+  finishes the challenge; the group's `StopChallenge` wins it (see the 12-02-2026 entry).
 - `GuardHp`: `Broken` when the guarded gadget's percent drops below `min_percent`, or the gadget
   dies.
 - `Child`: counts settled children of the matching result; `ChildSucc` is a Goal, `ChildFail` a
@@ -594,6 +599,8 @@ Unit tests (as built):
   `a_script_stop_raises_its_event_but_sets_no_record`,
   `pause_finishes_with_a_pause_banner_and_event`,
   `a_trigger_count_challenge_counts_its_tagged_trigger`,
+  `an_avoid_trigger_challenge_meeting_its_goal_waits_for_its_script_to_win`,
+  `an_avoid_trigger_challenge_fails_when_its_avoid_trigger_reaches_its_limit`,
   `lua_progress_completes_a_lua_count_challenge`,
   `add_duration_moves_the_deadline_and_set_duration_replaces_it`,
   `the_last_viewer_leaving_fails_the_challenge`,
@@ -1265,3 +1272,13 @@ each proves:
   - DUN-12's barrel check runs today through its group's own trigger (group 133001565, tag
     874) and moved to the group challenge test batch; the challenge 282 check waits on the pack
     and its group Lua.
+- [12-02-2026] (07:30:59) `CHALLENGE_TRIGGER2_AVOID_TRIGGER1` (DUN-11) checked against official
+  3.4: its avoid `Trigger` starting `NONE` is official, not a bug. The base `ChallengeCondition`
+  constructor sets `CHALLENGE_COND_STATE_NONE`, `ChallengeCondTrigger::initChallengeCond` sets no
+  state, no `onChallengeBegin` override changes it, and `ChallengeComp::onConditionMeet` finishes
+  with success only when every condition `isMeet`. So the goal trigger at its limit meets but
+  leaves the challenge running, and the avoid trigger at its limit fails it. Every 7.2 group that
+  starts one (challenge 203, as `StartChallenge(context, 666, 203, ...)`) wins it itself with
+  `StopChallenge(context, 666, 1)` on the goal trigger's event. No code change; two challenge
+  tests pin it, and the composition table and `Trigger` rule above now name the first condition
+  (param 6, padded 0) as the avoid trigger and the second (param 7, padded 1) as the goal.
