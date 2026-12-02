@@ -40,6 +40,8 @@ use crate::irodori;
 use crate::kind::kind_of;
 use crate::mist_trial;
 use crate::mp_play::{self, MpPlayChange, ScenePlayChange, ToggleMpPlay};
+use crate::music_game;
+use crate::photo::{self, PhotoChange};
 use crate::record::{Activities, BannerState, CondActive, CondState};
 use crate::region_search;
 use crate::rogue_diary;
@@ -48,6 +50,7 @@ use crate::sale::{self, SaleChange};
 use crate::score;
 use crate::send_to;
 use crate::spice;
+use crate::sumo;
 use crate::transfer_point::{self, Interaction};
 use crate::vintage;
 use crate::vintage_booth;
@@ -106,6 +109,12 @@ pub(crate) enum CondAction {
     OpenRogueDiaryStage(u32),
     /// `ActivityMistTrialLevelDataExcelConfigData` ids.
     OpenMistTrialLevels(Vec<u32>),
+    /// An `ActivitySumoStageExcelConfigData` id.
+    OpenSumoStage(u32),
+    /// `ActivityPhotographPosExcelConfigData` ids.
+    PhotoPositions(Vec<u32>, PhotoChange),
+    /// A `MusicInfoConfigData` id.
+    UnlockMusic(u32),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     Aster(AsterExec),
@@ -278,6 +287,10 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
         Action::OpenMistTrialDungeonChallenge => CondAction::OpenMistTrialLevels(readable(params)?),
+        Action::OpenSumoStage => CondAction::OpenSumoStage(nth(params, 0)?),
+        Action::OpenPhotoPosId => CondAction::PhotoPositions(listed(params)?, PhotoChange::Open),
+        Action::ClosePhotoPosId => CondAction::PhotoPositions(listed(params)?, PhotoChange::Close),
+        Action::UnlockMusicByMusicGameActivity => CondAction::UnlockMusic(nth(params, 0)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -661,6 +674,11 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
             irodori::open_master_levels(world, player, activity, &levels)
         }
         CondAction::OpenSpiceStages(stages) => spice::open_stages(world, player, activity, &stages),
+        CondAction::OpenSumoStage(stage) => sumo::open_stage(world, player, activity, stage),
+        CondAction::PhotoPositions(positions, change) => {
+            photo::change_positions(world, player, activity, &positions, change)
+        }
+        CondAction::UnlockMusic(music) => music_game::unlock_music(world, player, activity, music),
         CondAction::OpenCoinCollectLevel(level) => {
             coin_collect::open_level(world, player, activity, level)
         }
@@ -762,7 +780,7 @@ fn set_world_scene(world: &mut World, player: Entity, scene: SceneId, lock: Poin
 }
 
 /// Official checks `isGroupBundleRegistered` before each unregister.
-fn unregister_bundles(
+pub(crate) fn unregister_bundles(
     world: &mut World,
     uid: Uid,
     player: Entity,
@@ -783,7 +801,7 @@ fn unregister_bundles(
     }
 }
 
-fn unregister_activity_bundles(
+pub(crate) fn unregister_activity_bundles(
     world: &mut World,
     uid: Uid,
     player: Entity,
@@ -1264,6 +1282,22 @@ mod tests {
                 CondAction::OpenSpiceStages(vec![2, 3]),
             ),
             (
+                exec(Action::OpenSumoStage, &["4"]),
+                CondAction::OpenSumoStage(4),
+            ),
+            (
+                exec(Action::OpenPhotoPosId, &["15", "16"]),
+                CondAction::PhotoPositions(vec![15, 16], PhotoChange::Open),
+            ),
+            (
+                exec(Action::ClosePhotoPosId, &["15"]),
+                CondAction::PhotoPositions(vec![15], PhotoChange::Close),
+            ),
+            (
+                exec(Action::UnlockMusicByMusicGameActivity, &["3"]),
+                CondAction::UnlockMusic(3),
+            ),
+            (
                 exec(Action::OpenRegionSearch, &["1001"]),
                 CondAction::OpenRegionSearch(1001),
             ),
@@ -1457,7 +1491,7 @@ mod tests {
     fn an_exec_the_base_cannot_run_or_read_is_refused() {
         let refusals = [
             (
-                unknown("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE", &["1"]),
+                unknown("NEW_ACTIVITY_ACTION_OPEN_DRAGON_SPINE_PHASE", &["1"]),
                 ExecError::Unsupported,
             ),
             (exec(Action::ActivateSale, &[]), ExecError::BadParams),
@@ -1468,6 +1502,12 @@ mod tests {
                 ExecError::BadParams,
             ),
             (exec(Action::OpenGearStage, &[]), ExecError::BadParams),
+            (exec(Action::OpenSumoStage, &["one"]), ExecError::BadParams),
+            (
+                exec(Action::OpenPhotoPosId, &["15", "x"]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::ClosePhotoPosId, &[]), ExecError::BadParams),
             (
                 exec(Action::VintageOpenMarketShop, &[]),
                 ExecError::BadParams,

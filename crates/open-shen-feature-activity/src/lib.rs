@@ -53,7 +53,9 @@ pub mod lifecycle;
 pub mod luminance;
 pub mod mist_trial;
 pub mod mp_play;
+mod music_game;
 mod op;
+mod photo;
 pub mod play;
 pub mod play_level;
 pub mod proto;
@@ -79,6 +81,7 @@ mod slab_loop;
 mod spice;
 mod stubs;
 pub mod summer_time;
+mod sumo;
 #[cfg(test)]
 mod testing;
 mod transfer_point;
