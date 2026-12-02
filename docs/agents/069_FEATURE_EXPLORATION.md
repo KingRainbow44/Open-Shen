@@ -1618,7 +1618,7 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   Matsuri sets dark pressure to 0 and the crystal to its maximum (`refreshVarToDefault`), the
   light stone copies the guest's own energy (refused while the widget is not built). Then
   `RegionalPlayInfoNotify` (7103: name, type 2500, 2600 or 3000 as official's play constructors
-  pass, each var's type and value) goes to the player: one for the owner, and a guest hears one
+  pass, 4100 or 6700 for 7.2's `DirtyWater` and `MoonFatigue`, each var's type and value) goes to the player: one for the owner, and a guest hears one
   more per var reset first.
 - `leave_scene`, official `onLeaveScene`: every held play ends, each with its groups through
   `detach` and then its notify, as official `disable`. The seam calls it on `LeftScene` (a
@@ -1633,7 +1633,10 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   slot 0 (`getDarkPressureAccumulateMaxLimit`; both slots hold 100, so the slot is an agent
   pick that changes nothing), the crystal `MichiaeAntiErosionExcelConfigData`'s
   `crystalEnergyMaxLimit` at the player's level of the play's `offeringID` (official 3.4 and the
-  7.2 pack: 300 to level 2, then 330, 360 and 390). A guest in another's world reads and writes
+  7.2 pack: 300 to level 2, then 330, 360 and 390), `DirtyWaterErosion` (4100)
+  `CONST_VALUE_DIRTY_WATER_PARAM` slot 0 (100; the slot is an agent pick after official's
+  `CONST_VALUE_DEATH_ZONE_PARAM`), `MoonFatigueValue` (6700) 100 (a guess: the 7.2 client's
+  fatigue abilities treat 100 as full). A guest in another's world reads and writes
   its own map (`mp_var_map_`); an add of 0 is refused.
 - `set_dark_pressure_level`: the last play, still held, must be Michiae Matsuri's and the level a
   `MichiaeErosionAreaExcelConfigData` area.
@@ -1657,7 +1660,10 @@ Not built:
   `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
   `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
   and `MichiaeMatsuriDarkPressureLevelUpdateNotify` (7.2 maps none).
-- The plays newer than 3.4 (`079#death-zone-and-regional-play-configs`).
+- What starts the plays newer than 3.4: `DirtyWater` and `MoonFatigue` load and their vars are
+  stored and synced while held, but no scene or polygon starts them; 7.2's other play types
+  (`MagneticLightning`, `ThunderSnow`, `MpForbidden`, `TheGrey`) still fail the load
+  (`079#death-zone-and-regional-play-configs`).
 
 Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
 `a_same_scene_reentry_leaves_the_held_play_alone`,
@@ -1666,11 +1672,13 @@ Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
 `the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`,
 `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`,
 `a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`,
+`the_newer_plays_store_their_vars_in_range_and_sync_them`,
 `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`,
 `regional_plays_save_the_own_vars_and_the_last_play_only`; 017's
 `the_official_plays_read_their_scene_vars_and_ability_groups`, `a_var_finds_its_play_and_row`,
 `a_var_type_two_plays_list_fails_the_load`, `a_scene_two_plays_bind_fails_the_load`,
-`an_unknown_var_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`. The seam's
+`an_unknown_var_type_is_refused`, `the_newer_plays_read_their_type_and_var_ids`,
+`an_unknown_play_type_is_refused`, `michiae_level_0_rows_without_their_key_are_kept`. The seam's
 call and the client's answer are in-game checks (FEA-176).
 
 ### `death_zone`: the zone map
@@ -3221,3 +3229,10 @@ None.
   `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas, also when its
   reward is 0 (under `explore`). The 7.2 `groupIdVec` column is the area list, as official 3.4
   data shows; the group list is an agent pick. In-game check under FEA-370, not run.
+- [12-01-2026] `feat/feature-exploration-newer-regional-plays` (FEA-176): 017 reads 7.2's
+  `DirtyWater` and `MoonFatigue` plays and their vars `DirtyWaterErosion` (4100) and
+  `MoonFatigueValue` (6700), the ids of the 7.2 client's play and var type enums; unknown names
+  still fail the load. `set_var` and `add_var` store and sync them like the others, capped as
+  designed under "`regional_play`: scene plays and their vars"; the 7.2 pack's abilities add to
+  both through `AddRegionalPlayVarValue`. Nothing starts either play yet (079). Tests written
+  first and seen failing on `todo!()` stubs. In-game checks under FEA-176, not run.

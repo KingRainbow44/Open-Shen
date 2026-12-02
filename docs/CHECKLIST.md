@@ -641,7 +641,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 - [ ] server data (079 "Summer time float signal order": a limited event that never reruns): FEA-268
 ### Waiting
-- [ ] build (the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and the item use that raises the light stone energy): FEA-204 (test)
+- [ ] build (the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and the item use that raises the light stone energy): FEA-204 (test), FEA-176 (test)
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
 - [ ] build (the Abyss war play writing state 3 when a level or limit region is cleared, an avatar's own animal capture, and the ability action `CallPlayerSnezhnayaTrain` with its gadget): QST-59 (test), QST-286 (test)
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
