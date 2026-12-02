@@ -1424,7 +1424,7 @@ pub enum FrigidPriority {
     Level6,
 }
 
-/// What a frigid tick's `speed` moves: `Cost` the bar (energy first), the other two the energy.
+/// Frigid's `Cost` moves the bar (energy first), the rest the energy; phlogiston's all the bar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FrigidCostType {
     #[default]
