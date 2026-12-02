@@ -328,6 +328,7 @@ fn install_quest_reads(world: &mut World) {
         |world, player, cond| any_cond_in(world, player, cond, CondState::Expired);
     reads.activity_schedule_cond_met = schedule_cond_met;
     reads.activity_schedule_ended = schedule_ended;
+    reads.activity_open = activity_open;
     reads.activity_quest_content =
         |world, player, activity, key| quest_content(world, player, ActivityId(activity), key);
     reads.exhibition_accumulable =
@@ -374,6 +375,16 @@ fn schedule_cond_met(world: &World, player: Entity, schedule: u32, cond: u32) ->
     let now = world.resource::<WallClock>().now();
 
     record.schedule_id == schedule && cond_in(record, now, ActivityCondId(cond), CondState::Met)
+}
+
+/// Official `isActivityOpen`: the player's record of the activity is opening.
+fn activity_open(world: &World, player: Entity, activity: u32) -> bool {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(ActivityId(activity)));
+    let now = world.resource::<WallClock>().now();
+
+    record.is_some_and(|record| record.is_opening(now))
 }
 
 /// Official `getScheduleEndTime` against now; one nobody entered has ended once a calendar arrived.
