@@ -1491,8 +1491,9 @@ Crates: game (`seam/routes.rs`, `seam/facts.rs`, `seam/intents.rs`). Plans: 032.
   - unit-tested: game `scene_unlock_facts_copy_unlocked_scenes_and_non_empty_forces`, `a_lone_owner_gets_single_player_facts`, `a_guest_puts_both_players_in_co_op`, `the_last_guest_leaving_writes_one_player_instead_of_removing_the_facts`, `a_dungeon_scene_sets_in_dungeon`, `match_facts_list_the_host_first_then_by_uid`, `field_avatars_list_every_players_field_in_slot_order`, `unchanged_facts_and_field_are_not_rewritten`
 - [x] **ACC-282** Every seam intent has exactly one executor; an intent for an unknown guid is dropped.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `an_intent_for_an_unknown_guid_is_dropped`
-- [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; nothing pushes it yet, so there is no in-game check.
-  - unit-tested: game `every_seam_intent_has_exactly_one_executor`
+- [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; the console's `serverbuff del <buff_id>` pushes it for the current avatar.
+  - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `serverbuff_del_pushes_del_server_buff_for_the_current_avatar`, `serverbuff_takes_add_or_del_and_one_buff_id`
+  - [ ] **In-game:** with the gate trace on, run `serverbuff add 1` (an avatar buff of 180 s), then `serverbuff del 1`; the trace shows `ServerBuffChangeNotify` taking 1 off the current avatar and the buff leaves the party display before its time runs out.
 
 ## 2. World: scenes, sight and movement
 Crates: world-scene, game seam (scene, pathfinding, climate, facts, routes). Plans: 039, 040, 041. Milestones: M1, M2, M5, M6, M8.
