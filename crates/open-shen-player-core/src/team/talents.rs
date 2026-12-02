@@ -33,13 +33,20 @@ pub fn rebuild(world: &mut World) {
         .filter(|(avatar, talents)| !field.contains(avatar) && has_team_talent(talents))
         .map(|(avatar, _)| avatar)
         .collect();
+
+    let mut changed = false;
     for avatar in benched {
-        write(world, avatar, Vec::new(), Vec::new());
+        changed |= write(world, avatar, Vec::new(), Vec::new());
     }
     for target in &members {
         let talents = shared_with(target, &members);
         let abilities = added_abilities(&data, &talents);
-        write(world, target.avatar, talents, abilities);
+        changed |= write(world, target.avatar, talents, abilities);
+    }
+
+    // world-ability's grant sync runs earlier in `Phase::World`, so it needs another pass.
+    if changed {
+        world.resource_mut::<SignalQueue>().rerun_react();
     }
 }
 
@@ -85,22 +92,36 @@ fn added_abilities(data: &ResourcePack, talents: &[GrantedTalent]) -> Vec<Abilit
 }
 
 fn has_team_talent(talents: &GrantedTalents) -> bool {
-    talents
-        .iter()
-        .any(|(source, _)| source == AbilitySource::TeamTalent)
+    team_talents_of(talents).next().is_some()
 }
 
+fn team_talents_of(talents: &GrantedTalents) -> impl Iterator<Item = &GrantedTalent> {
+    talents
+        .iter()
+        .filter(|(source, _)| *source == AbilitySource::TeamTalent)
+        .map(|(_, talent)| talent)
+}
+
+/// True when the team talents differ; abilities follow from them.
 fn write(
     world: &mut World,
     avatar: Entity,
     talents: Vec<GrantedTalent>,
     abilities: Vec<AbilityHash>,
-) {
+) -> bool {
     let mut entity = world.entity_mut(avatar);
+    let changed = entity
+        .get::<GrantedTalents>()
+        .map_or(!talents.is_empty(), |granted| {
+            !team_talents_of(granted).eq(talents.iter())
+        });
+
     let mut granted = entity.entry::<GrantedTalents>().or_default().into_mut();
     GrantedTalents::set(&mut granted, AbilitySource::TeamTalent, talents);
     let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
     GrantedAbilities::set(&mut granted, AbilitySource::TeamTalent, abilities);
+
+    changed
 }
 
 #[cfg(test)]
@@ -255,5 +276,41 @@ mod tests {
 
         assert!(before.is_empty());
         assert_eq!(team_talents(&harness.world, mate), [TEAM_PASSIVE_ABILITY]);
+    }
+
+    /// Mates holding a team passive, as a `Phase::World` system such as the grant sync sees them.
+    #[derive(Resource, Default)]
+    struct WorldPhaseSaw(usize);
+
+    fn record_world_phase(mut saw: ResMut<WorldPhaseSaw>, talents: Query<&GrantedTalents>) {
+        saw.0 = talents
+            .iter()
+            .filter(|talents| has_team_talent(talents))
+            .count();
+    }
+
+    #[test]
+    fn a_new_team_passive_reaches_the_world_phase_in_the_same_settle() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let owner = avatar_of(&mut harness, player, 9001, &[]);
+        let mate = avatar_of(&mut harness, player, 9002, &[]);
+        harness
+            .world
+            .insert_resource(FieldAvatars(vec![owner, mate]));
+        harness.world.init_resource::<WorldPhaseSaw>();
+        harness
+            .react
+            .add_systems(record_world_phase.in_set(Phase::World));
+        harness.settle();
+        let before = harness.world.resource::<WorldPhaseSaw>().0;
+
+        let mut depots = harness.world.get_mut::<AvatarDepots>(owner).unwrap();
+        let state = depots.depots.get_mut(&DEPOT).unwrap();
+        state.inherent_proud.insert(TEAM_PASSIVE);
+        harness.settle();
+
+        assert_eq!(before, 0);
+        assert_eq!(harness.world.resource::<WorldPhaseSaw>().0, 1);
     }
 }
