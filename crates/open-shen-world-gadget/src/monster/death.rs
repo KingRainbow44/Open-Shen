@@ -959,7 +959,7 @@ mod tests {
     }
 
     #[test]
-    fn a_group_member_leaving_with_its_summoner_leaves_the_member_list() {
+    fn a_group_member_leaving_with_its_summoner_leaves_the_list_and_stays_dead() {
         let (mut harness, group, summoner) = loaded(HILI);
         let summon = harness.monster(group, 2).unwrap();
         // Without HP the summon is not killed, it only leaves with the summoner.
@@ -981,6 +981,8 @@ mod tests {
 
         assert!(harness.world.get_entity(summon).is_err());
         assert_eq!(harness.monster(group, 2), None);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(2))));
     }
 
     #[test]

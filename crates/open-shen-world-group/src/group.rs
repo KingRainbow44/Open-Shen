@@ -198,17 +198,21 @@ impl GroupMembers {
     }
 }
 
-/// 039 `InfoHooks::leaving`, as official `Group::delEntity`: a leaving member drops off the list.
+/// Official `Group::delEntity`; unloads and suite swaps unlist through `remove_member` first.
 pub(crate) fn on_member_leaving(world: &mut World, entity: Entity) {
     let Some(from) = world.get::<FromGroup>(entity).copied() else {
         return;
     };
     let key = (from.kind, from.config_id);
-    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
-        && members.0.get(&key) == Some(&entity)
-    {
-        members.0.remove(&key);
+    let Some(mut members) = world.get_mut::<GroupMembers>(from.group) else {
+        return;
+    };
+    if members.0.get(&key) != Some(&entity) {
+        return;
     }
+
+    members.0.remove(&key);
+    crate::records::record_deleted(world, from);
 }
 
 /// 040 `ViewHooks`: counts the members entering each player's view.
