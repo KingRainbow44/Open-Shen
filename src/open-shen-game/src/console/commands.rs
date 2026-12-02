@@ -662,7 +662,7 @@ fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
 
 const ABYSSWAR_USAGE: &str = "abysswar start <level|region> <id>";
 
-/// What the Abyss war play does on starting a level or limit region; no server data drives it yet.
+/// The start the 1864 and 1708 handlers make, with none of their checks.
 fn abyss_war(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
     let (map, id) = abyss_war_arg(args)?;
 
