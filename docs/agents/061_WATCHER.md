@@ -157,6 +157,9 @@ is added and reports so through the add's `WatcherProgressed`.
 /// key is an error! and ignored.
 pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig);
 pub fn remove(world: &mut World, player: Entity, id: WatcherId);
+/// Official `addWatcher` with `initial_progress`: one not live starts at `cur`, not its save.
+pub fn add_from(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig,
+                cur: u32);
 pub fn progress(world: &World, player: Entity, id: WatcherId) -> Option<WatcherProgress>;
 /// Leaf entry for the common case: one param slot compared, progress added.
 pub fn report(world: &mut World, player: Entity, kind: WatcherTriggerType, param: u32,
@@ -3034,3 +3037,6 @@ achievements) under the feature each proves:
   follows official `onActivityTakeWatcherRewardBatchReq` and `takeWatcherReward` ("World
   watchers" item 3): the batch takes each row on its own and skips one that fails instead of all
   or nothing, a missing row is `FAIL`. Tests seen failing on `todo!()` stubs first. Not run.
+- [12-01-2026] `add_from` on `feat/feature-activity-h5-events`: official `addWatcher`'s initial
+  progress, for 062's web events, which keep each watcher's progress in their records. Its test
+  failed on a `todo!()` stub first.
