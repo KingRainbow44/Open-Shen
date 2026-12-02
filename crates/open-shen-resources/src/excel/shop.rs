@@ -321,6 +321,10 @@ pub struct ShopRow {
     pub refresh_type: ShopRefreshType,
     pub refresh_param: u32,
     pub city_id: u32,
+    /// The city's reputation level from which `scoin_discount_rate` applies; 0 is never.
+    pub city_discount_level: u32,
+    /// Percent of the Mora price charged; 0 or past 99 charges it whole.
+    pub scoin_discount_rate: u32,
 }
 
 impl Row for ShopRow {
@@ -1003,6 +1007,17 @@ mod tests {
         assert_eq!((row.shop_type, row.open_state), (1001, 1001));
         assert_eq!(row.refresh_type, ShopRefreshType::Monthly);
         assert_eq!(row.refresh_param, 1);
+    }
+
+    #[test]
+    fn a_city_shop_row_reads_its_reputation_discount() {
+        let json = r#"{"cityDiscountLevel": 4, "cityId": 1, "scoinDiscountRate": 90,
+            "shopId": 203, "shopType": "SHOP_TYPE_GROCERY"}"#;
+
+        let row: ShopRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.city_id, 1);
+        assert_eq!((row.city_discount_level, row.scoin_discount_rate), (4, 90));
     }
 
     #[test]
