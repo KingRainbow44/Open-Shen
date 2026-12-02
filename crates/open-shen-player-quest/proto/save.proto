@@ -147,6 +147,7 @@ message CoopChapterBin {
   repeated uint32 taken_rewards = 4;
   map<uint32, CoopPointBin> points = 5;
   map<uint32, uint32> seen_endings = 6;
+  repeated uint32 cgs = 7;
 }
 
 message CoopPointBin {

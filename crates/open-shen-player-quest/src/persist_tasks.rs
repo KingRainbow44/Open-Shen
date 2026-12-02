@@ -303,6 +303,7 @@ pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
             chapter_id,
             state: CHAPTER_ACCEPT,
             taken_rewards: chapter.taken_rewards.iter().copied().collect(),
+            cgs: chapter.cgs.iter().copied().collect(),
             points: chapter
                 .points
                 .iter()
@@ -353,6 +354,7 @@ pub(crate) fn coop_from_bin(bin: CoopCompBin) -> CoopBook {
             points: points.collect(),
             seen_endings: chapter.seen_endings.into_iter().collect(),
             taken_rewards: chapter.taken_rewards.into_iter().collect(),
+            cgs: chapter.cgs.into_iter().collect(),
         };
         (chapter.chapter_id, state)
     });
@@ -612,6 +614,7 @@ mod tests {
             points: BTreeMap::from([(10320101, point)]),
             seen_endings: BTreeMap::from([(101, 2)]),
             taken_rewards: BTreeSet::from([7, 8]),
+            cgs: BTreeSet::from([10320101]),
         };
         let book = CoopBook {
             chapters: BTreeMap::from([(103201, chapter)]),
