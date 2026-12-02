@@ -27,7 +27,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
 use open_shen_resources::{ItemUse, ItemUseOp, ResourcePack};
-use open_shen_types::{ItemId, ItemLimitType, ItemType};
+use open_shen_types::{DropId, ItemId, ItemLimitType, ItemType};
 use tracing::warn;
 
 pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
@@ -264,6 +264,9 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if runs && uses.iter().any(|item_use| lacks_slab_buff(pack, item_use)) {
         return Some(ItemClass::Material);
     }
+    if runs && uses.iter().any(|item_use| lacks_chest_drop(pack, item_use)) {
+        return None;
+    }
 
     runs.then_some(ItemClass::UsedOnGain)
 }
@@ -278,6 +281,17 @@ fn lacks_slab_buff(pack: &ResourcePack, item_use: &ItemUse) -> bool {
     let buff_id = param.and_then(|param| param.trim().parse::<u32>().ok());
     let buffs = pack.try_activity().map(|tables| &tables.slab.buffs);
     !buff_id.is_some_and(|buff_id| buffs.is_some_and(|buffs| buffs.contains(buff_id)))
+}
+
+/// A chest whose drop no table has would be paid for and give nothing, so it stays refused.
+fn lacks_chest_drop(pack: &ResourcePack, item_use: &ItemUse) -> bool {
+    if item_use.use_op != ItemUseOp::OpenRandomChest {
+        return false;
+    }
+
+    let param = item_use.use_param.first();
+    let drop = param.and_then(|param| param.parse().ok()).map(DropId);
+    !drop.is_some_and(|drop| pack.drops().drops.contains(drop))
 }
 
 /// Official `addVirtualItem` hands ids 314 to 317 to the reputation; the city table names them.

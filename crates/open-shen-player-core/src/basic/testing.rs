@@ -179,6 +179,8 @@ pub(crate) const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
 pub(crate) const GAIN_CHEST: ItemId = ItemId(101_689);
 /// The 7.2 phlogiston gather extra: `ITEM_USE_ADD_PHLOGISTON` 20, on gain.
 pub(crate) const PHLOGISTON: ItemId = ItemId(120_961);
+/// A made-up on-gain chest naming a drop no table has, as 7.2's 121427.
+pub(crate) const DROPLESS_CHEST: ItemId = ItemId(900_012);
 /// A made-up artifact: two weighted main props, three sub stats, two of them to start with.
 pub(crate) const RELIC: ItemId = ItemId(900_101);
 /// A made-up necklace of `RELIC`'s set, rank 5 like it.
@@ -1078,6 +1080,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec!["20".to_owned()],
             }],
             ..material(PHLOGISTON, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::OpenRandomChest,
+                use_param: vec!["9100099".to_owned()],
+            }],
+            ..material(DROPLESS_CHEST, 9999, true)
         },
         card(OTHER_CARD, ""),
         card(LEVEL_5_CARD, "5"),

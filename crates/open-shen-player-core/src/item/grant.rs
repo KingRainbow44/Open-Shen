@@ -1087,11 +1087,11 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, EXTRA_PROP,
-        EXTRA_PROP_GAIN_ITEM, GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD,
-        LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD,
-        OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT,
-        STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC,
+        AETHER, AQUILA_FAVONIA, BOOK, CHAIR, CONSTELLATION, COSTUME_ITEM, DROPLESS_CHEST,
+        DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM, GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE,
+        LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR,
+        OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM,
+        STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC,
         VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
@@ -2308,6 +2308,17 @@ mod tests {
         assert_eq!(raised, 40);
         assert_eq!(prop(&harness.world, player, PlayerProp::CurPhlogiston), 100);
         assert_eq!(count(&harness.world, player, PHLOGISTON), 0);
+    }
+
+    #[test]
+    fn a_gained_chest_whose_drop_no_table_has_is_refused_and_never_used() {
+        let mut harness = Harness::spawned();
+        let batch = items(&[(DROPLESS_CHEST, 1)]);
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(
+            give(&mut harness, &[(DROPLESS_CHEST, 1)]).unknown,
+            [DROPLESS_CHEST]
+        );
     }
 
     #[test]
