@@ -963,11 +963,13 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    co-op, friend records or the artifact claim (q274 asks for a plain refusal; with their replies
    unpaired there is no reply to refuse with).
 9. Which dungeon each boss runs in: the confirm names no boss and every season lists dungeons 1
-   to 3. Answered for difficulties 1 to 3 (orchestrator assumption, no human answer): the
-   `LeyLineDifficulty` row's `JNNKOLOIOMP` (20003 to 20005) is entered; difficulties 4 to 6 name
-   none and enter the season's first. Overlay round (agent pick): a recorded fight's dungeon
-   comes first, the lowest `levelConfigId`'s of the season and difficulty, since the confirm
-   still names no boss.
+   to 3. Answered (orchestrator assumption, no human answer; the fight row's precedence an agent
+   pick): the season and difficulty's `Server/LeyLineFight.json` row with the lowest
+   `levelConfigId` names the dungeon, since the confirm still names no boss; with no such row
+   the `LeyLineDifficulty` row's `JNNKOLOIOMP` (20003 to 20005 on difficulties 1 to 3) is
+   entered, and difficulties 4 to 6, which name none, enter the season's first. The fight row
+   wins: difficulty 3 enters 20002 from `Server/LeyLineFight.json` ahead of its difficulty
+   row's 20005.
 10. The team count limit. 14258 (`DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID`) exists, but no table
     or client value read so far gives the number, so no count is checked. A team is capped at
     four avatars (14256, orchestrator assumption). Answered (wave 2, the Fandom wiki's three
