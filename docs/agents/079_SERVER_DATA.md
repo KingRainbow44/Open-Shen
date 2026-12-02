@@ -362,6 +362,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   client (`feat/proto-v72-batch-r95`).
 - [12-02-2026] Human-dragon phlogiston ball pick entry (045, `feat/proto-v72-batch-r95`): which
   value a saurian's ball pick refills.
+- [12-02-2026] Human-dragon phlogiston ball pick: the assumed answer built
+  (`feat/world-gadget-phlogiston-ball`).
 
 ## Entries
 
@@ -6554,14 +6556,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Human-dragon phlogiston ball pick
 
-- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` "Human-dragon phlogiston ball pick" (world-ability
-  mixins, ACC-306).
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` "Human-dragon phlogiston ball pick" (world-gadget
+  `phlogiston_ball.rs`, ACC-306).
 - **Missing:** what official does when a saurian of the human-dragon collaboration
   (`Vehicle_Natsaurus_Common_HumanDragonCollaboration`) draws in a phlogiston ball (gadget
   70331081, items 2030 and 2031) and the client sends ability invoke argument 136 naming the
   ball: which value it refills (the saurian's own, `VehicleInfo.cur_phlogiston`, or the player's
   prop 10054 and `SGV_PlayerTeam_Phlogiston`), by how much, and whether the ball's item is
-  granted and hinted. Today the invoke decodes and nothing answers it.
+  granted and hinted.
 - **Why server-side:** the 7.2 client's pick (0x14C2EDCB0) only names the ball and changes no
   value; the refill is the server's answer.
 - **Packets:** with a saurian of the collaboration picking up a ball dropped near it:
@@ -6603,3 +6605,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   day of a schedule.
 - **Recoverable:** full for a schedule live while recording; the others only by their shape.
 - **Recorded:** `[12-02-2026]` plan 062, `feat/feature-activity-banner-and-reruns` (FEA-397).
+- `[12-02-2026]` `feat/world-gadget-phlogiston-ball`: built on the assumed answer, which stays
+  assumed until 7.2 behaviour confirms it: the ball item's `ITEM_USE_ADD_PHLOGISTON` param 0 (20)
+  onto the saurian's own value, clamped to `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` (50), told in
+  `VehiclePhlogistonNotify`, and the ball taken as a picked trifle with no item granted or hinted.
+  The rest stands.

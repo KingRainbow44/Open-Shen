@@ -41,12 +41,12 @@ pub use binout::ability::action::{
     GlobalValueV2Params, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType,
     KillServerGadgetParams, LimitHpDebtsParams, LoseHpParams, LuaCallParams, LuaCallType,
     MixinKind, MixinParams, ModifySkillCdByModifierCountParams, ModifySkillCdParams,
-    OvergrowDamageParams, OvergrowTrigger, PhlogistonTarget, REACTION_DAMAGE_SUFFIX,
-    RandomOverrideMapValueParams, RegionalPlayVarParams, ResetAbilitySpecialParams,
-    ResistClimateParams, ResistFrigidParams, ReviveDeadParams, ReviveElemEnergyParams,
-    ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams, ShieldParams,
-    SkillStartParams, StateResistanceParams, SteerParams, SubfieldParams, SummonParams,
-    SwitchHealParams, SystemValueParams, SystemValueType, TargetDistanceParams,
+    OvergrowDamageParams, OvergrowTrigger, PhlogistonTarget, PickPhlogistonBallParams,
+    REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams, RegionalPlayVarParams,
+    ResetAbilitySpecialParams, ResistClimateParams, ResistFrigidParams, ReviveDeadParams,
+    ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
+    ShieldParams, SkillStartParams, StateResistanceParams, SteerParams, SubfieldParams,
+    SummonParams, SwitchHealParams, SystemValueParams, SystemValueType, TargetDistanceParams,
     TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
 pub use binout::ability::attack::{

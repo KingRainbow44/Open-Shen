@@ -790,12 +790,31 @@ the ball gadget 70331081 (items 2030 and 2031) and attach point `ElementAbsorb` 
   an operated saurian); an operated saurian's is its own (0x14A9E41A0 reads the saurian entity's
   phlogiston), and the saurian's ability starts it with an `Add` of 50, the 7.2 const
   `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`.
-- Not built: the server's answer, which refills a value the client does not choose (079
-  "Human-dragon phlogiston ball pick"). The assumed answer is the ball item's `ITEM_USE_ADD_PHLOGISTON`
-  param (20) onto the saurian's own value, capped at 50, and the ball despawned. Main holds no
-  saurian value (ACC-305's `Vehicle` target drops its change) and does not parse the mixin, so
-  it waits for the saurian's held phlogiston (`VehicleInfo.cur_phlogiston`,
-  `VehiclePhlogistonNotify`).
+- The server's answer refills a value the client does not choose (079 "Human-dragon phlogiston
+  ball pick"), so it is built on the assumed answer: the ball item's `ITEM_USE_ADD_PHLOGISTON`
+  param 0 (20 in the pack) times the trifle's count onto the saurian's own value, clamped to
+  `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, and the ball despawned as a picked trifle. A pick at the
+  limit still takes the ball.
+- Design: resources gains `MixinKind::HumanDragonCollabPickPhlogistonBall` with
+  `PickPhlogistonBallParams` (the ball gadget, 7.2 key `PHPBJNLNFGJ`; a site without it is
+  `Invalid`); world-gadget registers its `on_invoke`, `phlogiston_ball::pick_ball`. The saurian is
+  the vehicle the sender drives (`riding`, driver seat) and must hold its own phlogiston (ACC-305's
+  `Vehicle::cur_phlogiston`); the ball is `ball_entity_id` in that vehicle's scene and must be a
+  `Trifle` of the mixin's ball gadget the sender owns (`Visibility::OwnerOnly`) whose material's
+  first use is `ITEM_USE_ADD_PHLOGISTON`, so a forged pick cannot take a dropped 120961. Anything
+  else is refused with a debug line and changes nothing. The refill goes through ACC-305's
+  `on_phlogiston_changed`, so the driver is told in `VehiclePhlogistonNotify` as for a spend.
+- Gap: the client reads the collaboration's saurian as operated (`OperateEntityMixin` on the
+  modifier), but the server has no notion of an operated entity or its operator. The pick is
+  accepted from the driver seat only, as ACC-305's notify is; if operating does not seat the
+  player, every pick is refused and nothing is told (ACC-306's in-game check shows which).
+- Tests (world-gadget `phlogiston_ball.rs`): a pick refills by the item param, tells the driver
+  and despawns the ball; a pick stops at the limit; a second pick of the same ball is refused; a
+  pick naming no phlogiston ball (unknown id, another kind of trifle, a phlogiston item of another
+  gadget, another player's ball) changes nothing; a pick from a player driving no phlogiston
+  saurian changes nothing. Resources: the mixin reads its ball gadget, and a site without it is
+  `Invalid`. The answer
+  itself is an in-game check (ACC-306).
 
 ### Skill cooldowns
 
@@ -3660,3 +3679,14 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   (079 "Human-dragon phlogiston ball pick").
   - Tests: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`, seen failing
     first.
+- [12-02-2026] Build-first sprint, `feat/world-gadget-phlogiston-ball` (ACC-306), "Human-dragon
+  phlogiston ball pick", built on the assumed answer 079 "Human-dragon phlogiston ball pick"
+  keeps: resources gains `MixinKind::HumanDragonCollabPickPhlogistonBall`; world-gadget answers
+  argument 136 by taking the sender's phlogiston ball and refilling the saurian it drives by the
+  ball item's param, up to `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, told in
+  `VehiclePhlogistonNotify`.
+  - Tests: resources `the_gadget_mixins_read_their_fields`; world-gadget
+    `a_pick_refills_the_driven_saurian_by_the_ball_items_param_and_takes_the_ball`,
+    `a_pick_stops_at_the_vehicle_phlogiston_limit`,
+    `a_pick_naming_no_phlogiston_ball_of_the_sender_changes_nothing`,
+    `a_pick_from_a_player_driving_no_phlogiston_saurian_changes_nothing`; each seen failing first.

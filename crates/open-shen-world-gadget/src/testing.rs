@@ -167,6 +167,11 @@ pub(crate) const FAKE_DROP: GadgetId = GadgetId(70590029);
 /// `useOnGain`, the energy particle: 2 energy for the whole team.
 pub(crate) const PARTICLE: ItemId = ItemId(2024);
 pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
+/// `ITEM_USE_ADD_PHLOGISTON` 20, as the 7.2 saurian's phlogiston ball.
+pub(crate) const PHLOGISTON_BALL: ItemId = ItemId(2030);
+pub(crate) const PHLOGISTON_BALL_DROP: GadgetId = GadgetId(70331081);
+/// The same use as `PHLOGISTON_BALL` but no `gadgetId`, as 7.2's consumable 120961.
+pub(crate) const PHLOGISTON_FOOD: ItemId = ItemId(120961);
 /// No `gadgetId`, so it drops as `DEFAULT_DROP`.
 pub(crate) const COIN: ItemId = ItemId(131);
 pub(crate) const SWORD: ItemId = ItemId(11101);
@@ -428,6 +433,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(ORE_DROP, "GatherObject", ""),
         gadget_row(FAKE_DROP, "Gadget", ""),
         gadget_row(PARTICLE_DROP, "EnergyBall", ""),
+        gadget_row(PHLOGISTON_BALL_DROP, "EnergyBall", ""),
         hp_row(SWORD_DROP, "Equip", "Weapon_Sword_Metal"),
         gadget_row(RELIC_DROP, "Gadget", ""),
         hp_row(CRATE, "Gadget", "Crate"),
@@ -952,6 +958,22 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec!["2".to_owned(), String::new()],
             }],
             ..row(PARTICLE, ItemType::Material, PARTICLE_DROP)
+        },
+        MaterialRow {
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddPhlogiston,
+                use_param: vec!["20".to_owned(), String::new()],
+            }],
+            ..row(PHLOGISTON_BALL, ItemType::Material, PHLOGISTON_BALL_DROP)
+        },
+        MaterialRow {
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddPhlogiston,
+                use_param: vec!["20".to_owned(), String::new()],
+            }],
+            ..row(PHLOGISTON_FOOD, ItemType::Material, GadgetId(0))
         },
         row(COIN, ItemType::Virtual, GadgetId(0)),
         row(LOST, ItemType::Material, GadgetId(70699999)),

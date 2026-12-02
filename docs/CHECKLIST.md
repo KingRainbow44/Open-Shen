@@ -323,7 +323,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
-- [ ] **ACC 1.16** Item use and cooldowns (M4, M5): ACC-306 (a saurian's phlogiston ball pick: the server's answer to argument 136 waits on held saurian phlogiston and 079 "Human-dragon phlogiston ball pick")
 
 
 ## 3. Test batches
@@ -729,7 +728,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
 - [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
-- [ ] client recovery (static read of the 7.2 client: what `AbilityMixinHumanDragonCollabPickPhlogistonBall`, ability invoke argument 136, carries in its uint32 at 12 and how much a picked ball refills the collaboration dragon's own phlogiston; unhandled): ACC-305
 - [ ] client recovery (the Snezhnaya train curves, which the pack lacks: an extraction of the 7.2 client's LevelDesign curve files; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)

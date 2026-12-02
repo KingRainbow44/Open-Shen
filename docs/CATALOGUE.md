@@ -688,10 +688,9 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     wind's `Team` refill applying while the team's `Natsaurus_Curent_Vehicle_Type` is 4
     - waiting: client recovery (static read of the 7.2 client: which bar a saurian's `Auto` spend
       lowers)
-  - partial: a vehicle's start value is a guess, and the collaboration dragon's phlogiston ball
-    pick (ability invoke argument 136) refills nothing
-    - waiting: server data (079 "Vehicle phlogiston start value"); client recovery (static read of
-      the 7.2 client: what argument 136's uint32 at 12 holds and how much a ball refills)
+  - partial: a vehicle's start value is a guess (the collaboration dragon's phlogiston ball pick
+    is ACC-306)
+    - waiting: server data (079 "Vehicle phlogiston start value")
   - see also: ACC-304, WLD-416
   - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
     another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
@@ -722,21 +721,37 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `VehiclePhlogistonNotify` (7.2 cmd 24894) lowers the saurian's own bar from 50 by 0.3 times
     the site's speed (1.5 climbing, 0.5 drilling) per tick, and the art ends as that bar runs out.
     - waiting: server data (079 "Vehicle phlogiston start value")
-- [ ] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
+- [x] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
   `HumanDragonCollabPickPhlogistonBallMixin` draws in a ball of gadget 70331081 and the client
   sends ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`, whose
-  `ball_entity_id` (12) names the ball; the client changes no value, so the server despawns the
-  ball and refills one.
+  `ball_entity_id` (12) names the ball; the client changes no value, so the server answers. Built
+  on the assumed answer: the ball (a trifle the sender owns of the mixin's ball gadget whose
+  item's first use is `ITEM_USE_ADD_PHLOGISTON`, in the saurian's scene) is taken as a picked
+  trifle, and the vehicle the sender drives, if it holds its own phlogiston (ACC-305), gains the
+  item's param 0 (20) times the count, clamped to `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, told to
+  the driver in `VehiclePhlogistonNotify`. Any other pick, a second one of the same ball included,
+  is refused with a debug line.
+  - partial: the driver's pick / an operated saurian: the 7.2 client reads the collaboration's
+    saurian as operated (`OperateEntityMixin`), but the server tracks no operator, so a pick from
+    a player not seated as the driver is refused and nobody is told
   - plan: 045 ("Human-dragon phlogiston ball pick")
-  - unit-tested: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`
-  - partial: the invoke decodes / the answer: the ball's despawn and the refill, assumed as the
-    ball item's 20 onto the saurian's own value up to 50; main holds no saurian value and does
-    not parse the mixin
+  - crates: resources (`MixinKind`, `PickPhlogistonBallParams`), world-gadget
+    (`phlogiston_ball.rs`, `vehicle.rs`)
+  - unit-tested: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`;
+    resources `the_gadget_mixins_read_their_fields`; world-gadget
+    `a_pick_refills_the_driven_saurian_by_the_ball_items_param_and_takes_the_ball`,
+    `a_pick_stops_at_the_vehicle_phlogiston_limit`,
+    `a_second_pick_of_the_same_ball_is_refused_and_refills_nothing`,
+    `a_pick_naming_no_phlogiston_ball_of_the_sender_changes_nothing`,
+    `a_pick_from_a_player_driving_no_phlogiston_saurian_changes_nothing`
   - see also: ACC-305
   - [ ] **In-game:** with a saurian of the human-dragon collaboration operated in Natlan, let it
     draw in a red phlogiston ball; the ball disappears and the saurian's phlogiston bar rises by
-    20, up to 50.
-    - waiting: server data (079 "Human-dragon phlogiston ball pick": which value the pick refills)
+    20, up to 50. The server only refills a saurian whose driver seat holds the player; if
+    operating it does not seat the player, the pick is refused, the bar stays and the server log
+    has the "driving no saurian" line.
+    - waiting: server data (079 "Human-dragon phlogiston ball pick": which value the pick refills
+      and by how much)
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.
