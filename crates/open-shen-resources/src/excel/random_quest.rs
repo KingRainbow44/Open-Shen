@@ -79,6 +79,8 @@ pub struct RandomQuestRow {
     pub finish_parent: bool,
     pub fail_parent: bool,
     pub is_rewind: bool,
+    /// Official: of the steps waiting on a freed exclusive NPC, the lower takes it first.
+    pub exclusive_npc_priority: u32,
 }
 
 impl Row for RandomQuestRow {
@@ -269,6 +271,20 @@ mod tests {
         let content = &row.finish_cond[0];
         assert_eq!((&*content.param_str, &*content.count), ("30033_fail", "1"));
         assert!(row.finish_parent && row.fail_parent && !row.is_rewind);
+    }
+
+    #[test]
+    fn a_random_step_reads_its_exclusive_npc_priority_and_none_reads_0() {
+        let priority = |json| {
+            let row: RandomQuestRow = serde_json::from_str(json).unwrap();
+            row.exclusive_npc_priority
+        };
+
+        assert_eq!(
+            priority(r#"{"exclusiveNpcPriority": 1100, "mainId": 30026, "subId": 3002601}"#),
+            1100
+        );
+        assert_eq!(priority(r#"{"mainId": 30000, "subId": 3000001}"#), 0);
     }
 
     #[test]

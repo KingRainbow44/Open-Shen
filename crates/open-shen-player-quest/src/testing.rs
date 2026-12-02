@@ -918,12 +918,14 @@ pub(crate) fn test_tables() -> QuestTables {
             begin_quest_id: QUEST,
             end_quest_id: NEXT,
             need_player_level: 1,
+            ..ChapterRow::default()
         },
         ChapterRow {
             id: HIGH_CHAPTER,
             begin_quest_id: HIGH_QUEST,
             end_quest_id: QuestId(0),
             need_player_level: HIGH_LEVEL,
+            ..ChapterRow::default()
         },
     ];
     let global_vars = vec![

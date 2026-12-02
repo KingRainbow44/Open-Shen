@@ -519,7 +519,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
-  `activeMode` the 7.2 binout omits, and the server-only `video_key` and `aes_key`), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
+  `activeMode` the 7.2 binout omits, `res_id`, and the server-only `video_key` and `aes_key`),
+  `ChapterRow` (with the pre-open `activity_id` and `in_activity_need_player_level`),
+  `QuestResCollectionRow` (`QuestResCollectionExcelConfigData`, its id), `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
@@ -535,7 +537,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
-  `RandomQuestCond` and `RandomQuestContent`), `RandomTemplateRow` with `RandomQuestElem`, and
+  `RandomQuestCond` and `RandomQuestContent`, and `exclusive_npc_priority`), `RandomTemplateRow` with `RandomQuestElem`, and
   `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
 - `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
   from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play
@@ -709,8 +711,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  `group_var_writers`, and the sub scenery, holy soil region, quest place and Abyss war level
-  tables (the last two optional, absent reads empty).
+  `group_var_writers`, the sub scenery, holy soil region, quest place, Abyss war level and quest
+  resource collection tables (the last three optional, absent reads empty), and
+  `mains_of_res_collection` (official `findParentQuestIdSetByResCollection`).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

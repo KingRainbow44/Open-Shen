@@ -104,6 +104,8 @@ pub struct MainQuestRow {
     pub repeatable: bool,
     #[serde(deserialize_with = "nonzero_chapter")]
     pub chapter_id: Option<ChapterId>,
+    /// Official `res_id`: the `QuestResCollectionExcelConfigData` row it belongs to, 0 for none.
+    pub res_id: u32,
     pub reward_id_list: Vec<RewardId>,
     pub lua_path: Option<Box<str>>,
     pub series: u32,
@@ -125,6 +127,17 @@ pub struct ChapterRow {
     pub begin_quest_id: QuestId,
     pub end_quest_id: QuestId,
     pub need_player_level: u32,
+    /// Official `related_activity_id`: while it is open the chapter is pre-open; 0 for none.
+    pub activity_id: u32,
+    /// Official `in_activity_need_player_level`, which replaces `need_player_level` when pre-open.
+    pub in_activity_need_player_level: u32,
+}
+
+/// `QuestResCollectionExcelConfigData`: official reads only the id; the 7.2 rest is scrambled.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct QuestResCollectionRow {
+    pub id: u32,
 }
 
 /// `TribalQuestChapterExcelConfigData`: a Tribal Chronicles row and the quest chapter it shows.
@@ -270,6 +283,13 @@ impl Row for ChapterRow {
     }
 }
 
+impl Row for QuestResCollectionRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 impl Row for TribalChapterRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -405,6 +425,38 @@ mod tests {
         assert_eq!(rows[0].groups, [610301006]);
         assert!(rows[1].groups.is_empty());
         assert_eq!(rows[1].default_value, -3);
+    }
+
+    #[test]
+    fn a_chapter_row_reads_its_activity_and_the_level_it_needs_while_that_is_open() {
+        let json = r#"{"activityId": 2005, "beginQuestId": 1020003, "endQuestId": 1020204,
+            "id": 2009, "inActivityNeedPlayerLevel": 21, "needPlayerLevel": 32}"#;
+
+        let row: ChapterRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            (row.activity_id, row.in_activity_need_player_level),
+            (2005, 21)
+        );
+        assert_eq!(row.need_player_level, 32);
+    }
+
+    #[test]
+    fn a_main_row_reads_its_resource_collection_and_none_reads_0() {
+        let main = |json| serde_json::from_str::<MainQuestRow>(json).unwrap().res_id;
+
+        assert_eq!(main(r#"{"id": 351, "resId": 1001}"#), 1001);
+        assert_eq!(main(r#"{"id": 352}"#), 0);
+    }
+
+    #[test]
+    fn a_resource_collection_row_reads_its_id() {
+        let json = r#"{"BONNOIPDHIO": 2001001, "KLMGMHCFGFF": 1001001, "NKMCHBAKIMA": true,
+            "id": 1001}"#;
+
+        let row: QuestResCollectionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.key(), 1001);
     }
 
     #[test]
