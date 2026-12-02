@@ -299,6 +299,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(scene::dungeon),
         },
         CommandSpec {
+            name: "dungeonteam",
+            aliases: &[],
+            usage: scene::DUNGEON_TEAM_USAGE,
+            summary: "form the host's ready co-op team of every world player for a dungeon",
+            node: Some("command.dungeonteam"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(scene::dungeon_team),
+        },
+        CommandSpec {
             name: "randtask",
             aliases: &[],
             usage: scene::RAND_TASK_USAGE,
