@@ -957,10 +957,30 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
   not move on an mp play battle.
 - The battle watchers, official `onPlayerJoin` and `onPlayerExit`: the battle start drops and
   re-adds each world player's battle watchers (051's `BattleWatchers`), the stop deletes them
-  after the settle. Not built: official's halfway joins and leaves
-  (`onWorldPlayerChangeEvent`) and the stop of a battle whose world leaves multiplayer
-  (`onWorldMpModeChangeEvent`), and the Crucible activity's best battle record
-  (`CrucibleActivity::onMpPlayBattleSettleEvent`, no Crucible activity kind here).
+  after the settle.
+- Halfway joins and leaves, official `GadgetCruciblePlay::onWorldPlayerChangeEvent`, while the
+  crucible play is started: a player spawning into the world joins it halfway (its battle
+  watchers dropped and re-added); a player leaving the world loses its uid values (official
+  also drops its score and title, which only the stop fills here) and its battle watchers.
+  World-gadget's `play.rs` runs them from `PlayerPhase::Spawned` and `Leaving` through two more
+  `MpPlayBattleHooks`, `join` and `exit`, which the game points at `BattleWatchers`.
+- Official `onWorldMpModeChangeEvent`: a started crucible play in a world no longer multiplayer
+  stops as a loss (`GadgetPlayBase::stop(false)`, the settle above). World-gadget's
+  `play::on_quit_mp_mode`, called by co-op's `quit_now` after the world turns single.
+- The Crucible activity's best battle, official `CrucibleActivity` (feature-activity's
+  `crucible.rs`, kind `NEW_ACTIVITY_CRUCIBLE`): the game hands each world player's opening
+  Crucible activity the settle as official `MpPlayBattleSettleEvent` sees it (`CrucibleSettle`:
+  play type, outcome, cost time, the world owner's world level and every world player's uid).
+  A won Crucible battle (play type 1) with a nonzero cost time replaces the record when none is
+  kept, its world level is higher, or at the same level its cost time is lower; the record keeps
+  the cost time, the world level and each world player's uid, nickname and head image
+  (`CrucibleDetailBin`, official `CrucibleScheduleBin`). Its detail (`CrucibleActivityDetailInfo`)
+  carries them with the `targetPosList` of the player's Crucible play (official
+  `findMpPlayPtrByType` and `findTargetPos`: the first mp play record of play type 1, open or
+  closed, through the seam's `MpPlayReads`). As official, no notify follows a new record. The
+  uids go in uid order (official walks the world's players in its own order). Not built:
+  official's `onSettle` group unload (no activity block groups here), its `SocialDetialEvent`
+  name refresh and the PSN online id (none here, sent empty).
 - `revert_middle_state`, official `tryRevertMiddleState` from `onMatchCancel` (a match stop
   that is not `FINISH` for a match with an mp play id, in the own world): `Jump` goes back to
   `None`; a `Battle` whose gadget never started, 30 s past its prepare end, goes back to `None`
@@ -1692,3 +1712,10 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   stay unbuilt: the island party galleries ban only a match-started gallery, which only their
   unbuilt transfer awaiter starts, and the transfer guard starts in no play here ("Punishment").
   Tests seen failing on `todo!()` stubs first. In-game check recorded under FEA-386, not run.
+- [12-02-2026] On `feat/feature-activity-crucible`, against official 3.4
+  `GadgetCruciblePlay::onWorldPlayerChangeEvent`, `onWorldMpModeChangeEvent`, `onPlayerJoin`,
+  `onPlayerExit`, `BaseMpPlay::onBattleStop`, `findTargetPos` and `CrucibleActivity`: the halfway
+  joins and leaves, the stop out of multiplayer and the Crucible activity's best battle, as "Mp
+  play battle" now says (FEA-386). Not built: the activity's settle group unload, its name
+  refresh and the online id. The head group stays unregistered (open question 2). Tests seen
+  failing on `todo!()` stubs first. In-game checks recorded under FEA-386, not run.
