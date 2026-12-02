@@ -1,4 +1,4 @@
-//! The shop glue: the calendar fetch for battle pass seasons, activity windows, quest sell-outs.
+//! The shop glue: battle pass calendar fetch, activity windows, the trust rank, quest sell-outs.
 
 use open_shen_ecs::prelude::{PlayerIndex, PlayerPhase, Registrar, World};
 use open_shen_feature_shop::shop::buy::{ShopSoldOut, is_sold_out};
@@ -10,6 +10,10 @@ pub(super) fn register(r: &mut Registrar) {
     #[cfg(feature = "feature-activity")]
     if r.has(open_shen_feature_activity::PLUGIN.name) {
         r.init_world(|world, _| world.insert_resource(activity::READS));
+    }
+    #[cfg(feature = "feature-home")]
+    if r.has(open_shen_feature_home::PLUGIN.name) {
+        r.init_world(|world, _| world.insert_resource(home::READS));
     }
     // Gacha's glue already fetches the calendar, and one fetch hands every kind to its owner.
     #[cfg(feature = "feature-gacha")]
@@ -57,5 +61,20 @@ mod activity {
             begin: entry.begin,
             end: entry.end,
         })
+    }
+}
+
+#[cfg(feature = "feature-home")]
+mod home {
+    use open_shen_ecs::prelude::{Entity, World};
+    use open_shen_feature_home::HomeSnapshot;
+    use open_shen_feature_shop::HomeReads;
+
+    pub(super) const READS: HomeReads = HomeReads { level };
+
+    fn level(world: &World, player: Entity) -> u32 {
+        world
+            .get::<HomeSnapshot>(player)
+            .map_or(1, HomeSnapshot::level)
     }
 }

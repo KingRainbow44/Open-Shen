@@ -2299,9 +2299,8 @@ feature each proves:
   emit `ItemsObtained` only).
 - [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
 - [ ] Stage 3 not built: pari search; the pack validation report lists the groups these stages
-  need whose scripts are missing. Blocked: pari search on client recovery (no 7.2 command id for
-  `OfferingPariSearchReq` or its replies, and the 7.2 `OfferingPariDetailData` has no field
-  mapped).
+  need whose scripts are missing. Pari search's 7.2 commands and `OfferingPariDetailData`'s
+  fields are mapped (009 12-01); only its server side is left.
 - [x] `region_search.rs`: `plays_of_region` only, for 053's two region names.
 - [x] `region_search.rs` plays, as designed under "`region_search`": 017's region search rows and
   the two exec names, 062's `OpenRegionSearch` and `CloseRegionSearch`, the save part, the
@@ -3048,7 +3047,7 @@ None.
   - BLOCKED, kept open: `next_boss_chest_refresh_time` (client recovery: field 11 has no located
     reader, FEA-152); the daily investigation notify (client recovery: its ack has no 7.2 command,
     FEA-151); region search plays and pari search (079 "Activity schedules and conditions" and
-    "Death zone and regional play configs", FEA-173; pari search on client recovery) and so region
+    "Death zone and regional play configs", FEA-173; pari search not built, its 7.2 ids mapped) and so region
     search's save part; `isDefaultShowMark` (client recovery, PLT-175); `RoutineType`'s and
     `ReputationLevel`'s paired columns, open state 5016's params, the unused `TribalReputation`
     fields (FEA-315) and a zone id against `deathZoneId` (FEA-174), each a runtime read of the

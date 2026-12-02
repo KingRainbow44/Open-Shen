@@ -142,17 +142,40 @@ Rules, from `ShopGoodsExcelConfigData` fields:
 - `Hidden` outside `beginTime..endTime` (strings `YYYY-MM-DD hh:mm:ss`, region local time; absent
   means unbounded), below `minShowLevel`, or with a precondition this crate cannot evaluate.
 - `Buyable` needs `minPlayerLevel <= level <= maxPlayerLevel` and the precondition. Evaluated
-  here: none, `SHOP_PRECONDITION_QUEST_FINISH`, `SHOP_PRECONDITION_QUEST_FINISH_ANY`. Every other
-  precondition (home level 1,138 rows, card game level 988, the rest under 40 each) reads another
-  leaf and hides the goods. When those leaves exist, the game seeds a small fact component for
-  this crate (032 mechanism 6), so the shop never depends on another leaf; each precondition is
-  evaluated from that component as it lands.
+  here: none, `SHOP_PRECONDITION_QUEST_FINISH`, `_ALL`, `_ANY`, and `SHOP_PRECONDITION_HOME_LEVEL`
+  (the trust rank at least `preconditionParam`, official `checkPreconditionSatisfy`; the realm
+  depot's goods). The trust rank comes through `HomeReads { level }` (032 mechanism 8), which the
+  game installs over `HomeSnapshot::level` when the home feature is in; without it the rank reads
+  0. It is read only for the realm depot and a trust rank precondition. A guest in another's world
+  reads its own rank, as official: the snapshot is a player part every guest loads. Every other precondition (card game level 988 rows, the rest under 40 each) reads another
+  leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
   boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
   cycle than now's, which only a clock rewind leaves, also counts: it holds through its own cycle
   (`still_counts`), the later clock rule.
 - `buyLimit` 0 or absent is `Unlimited`; `isBuyOnce` forces a limit of 1 with no refresh.
-- `limitStrategyList` entries (all of them home level gated in 7.2) are not applied.
+- `limitStrategyList` applies to the realm depot (shop type 1048) only, as official
+  `changeBuyLimitByLimitCondition`: each strategy whose cond holds (a cond other than
+  `SHOP_PRECONDITION_HOME_LEVEL` always holds; that one needs the trust rank at least
+  `limitCondParam`) raises the limit to `limitNum` if higher. 7.2 scrambles `limitNum`
+  (`PNPPNFOPPIJ`); the mapping rests on it being the strategy's only unknown key, as the 3.4
+  data has no shop 1048 rows to match by value. `GoodsView::buy_limit`
+  carries the result, which `GetShopReq` shows and `check_buy` counts against.
+- `chooseOneGroupId` (official `isNChooseOneBought`): a goods of a group closes while any goods
+  of the group was bought this cycle, or once it was itself ever bought (official keeps past
+  cycles' purchases in a history record; a record here keeps its count until the next buy, which
+  a closed goods never gets). A closed goods shows one bought and none left
+  (`GoodsCtx::choose_one_bought`), and `check_buy` refuses it with `GOODS_BUY_NUM_NOT_ENOUGH`.
+  `BuyGoodsRsp` lists the whole group by goods id, each member whether the player sees it or not,
+  up to a rotating member selling nothing (official `fillNChooseOneGoodsData`). 7.2's one
+  group, 1003001 (goods 1003105 to 1003110), sits behind the treasure hunt region precondition
+  this crate cannot read yet.
+- `ShopSpecialKeysDataExcelConfigData` (official `fillShopGoodsData`): a goods with a row there
+  gets `ShopGoods.single_limit`, its `singleLimit` capped by the buy limit left (the limit after
+  strategies, minus the shown bought count), the row's own value for an unlimited goods or one
+  bought past its limit (official subtracts unsigned and wraps). It is
+  the most one buy may take in the client's picker; official checks no buy against it. 7.2
+  scrambles `singleLimit` (`MLLJAOFLIBO`); official 3.4's rows match it by value.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
   `Shop.next_refresh_time`; goods keep their own cycles.
 
@@ -217,15 +240,17 @@ pub fn check_buy(world: &World, player: Entity, shop_type: u32, client: &ShopGoo
 pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan);
 ```
 
-`check_buy`, first failure answers: goods row exists in `shop_type` (`GOODS_NOT_EXIST`); the shop is
-open (`SHOP_NOT_OPEN`, from `openStateType` through `OpenStates::is_open`); visible and in time
-(`GOODS_NOT_IN_TIME`); precondition and level (`GOODS_PRECONDITION_NOT_SATISFIED`); the client's
-cost list and coin prices equal the row's (`SHOP_CONTENT_NOT_MATCH`, as the official `checkBuyGoods`
-compares them); `count >= 1` (`GOODS_BUY_NUM_ERROR`) and within `remaining`
-(`GOODS_BUY_NUM_NOT_ENOUGH`); cost `costItems * count` plus `costScoin`, `costHcoin`, `costMcoin`
-times count, built into one `Cost`, through `check_cost` (its retcode, `SCOIN_NOT_ENOUGH` and
-friends, comes back as is); room for `itemCount * count` through `check_grant`
-(`ITEM_EXCEED_LIMIT`).
+`check_buy`, first failure answers, in official `checkBuyGoods` order: goods row exists in
+`shop_type` (`GOODS_NOT_EXIST`); the shop is open (`SHOP_NOT_OPEN`, from `openStateType` through
+`OpenStates::is_open`); the player level in range and the activity sheet selling (`FAIL`); the
+selling item (`FAIL` for a rotating row selling nothing) equals the client's
+(`SHOP_CONTENT_NOT_MATCH`); visible and in time (`GOODS_NOT_IN_TIME`); `count >= 1`
+(`GOODS_BUY_NUM_ERROR`); within `remaining`, a closed pick-one goods having none
+(`GOODS_BUY_NUM_NOT_ENOUGH`); the precondition (`FAIL`, as official answers -1); the client's cost
+list and coin prices equal the row's, Mora at the discounted price (`SHOP_CONTENT_NOT_MATCH`); cost
+`costItems * count` plus the discounted Mora price, `costHcoin` and `costMcoin` times count, built
+into one `Cost`, through `check_cost` (its retcode, `SCOIN_NOT_ENOUGH` and friends, comes back as
+is); room for `itemCount * count` through `check_grant` (`ITEM_EXCEED_LIMIT`).
 
 `apply_buy`: `pay`, `grant(.., ActionReason::SHOP)`, update the record (`bought` reset first when
 the cycle moved), then the purchase goes to the shop watchers below.
@@ -233,8 +258,15 @@ the cycle moved), then the purchase goes to the shop watchers below.
 `BatchBuyGoodsReq` checks every entry first (one shop type, at most 20 entries,
 `SHOP_BATCH_BUY_COUNT_LIMIT` above that, agent) and applies all or none.
 
-No discounts: `discountRate`, `originalPrice` and city reputation discounts are display fields the
-client reads itself; prices charged are the row prices (agent).
+City reputation discount (official `getShopScoinDiscountRate`, `getDiscountScoin`): a shop row
+with `cityId` and `cityDiscountLevel` takes `scoinDiscountRate` percent of each Mora price once
+the city's reputation level reaches `cityDiscountLevel`, read through player-core's
+`CondKind::CityReputationLevel` (exploration's evaluator). The price rounds down to a multiple of
+5; a rate of 0 or past 99, or a cut to 5 or less, charges the row price. `GoodsView::scoin` is
+the price `GetShopReq` shows, `check_buy` compares with the client's and `Cost` charges. Official
+also needs the city's reputation open (`checkCityReputationOpen`); the cond reads the level only.
+`discountRate` and `originalPrice` stay display fields; `ShopmallGoodsSaleConfigData`'s timed
+sale prices are not applied.
 
 ### Shop: watcher reports
 
@@ -1450,3 +1482,39 @@ recharge) under the feature each proves:
   `unknown_02` (7.2 12, the same field as the notifies' `unknown_02`, now mapped at 10 and 8) and
   `unknown_03` (15), 009 same date. Nothing sets either until 079 "Battle pass reward plans" says
   when official does.
+- [12-01-2026] `feat/feature-shop-limit-strategy-discount` (FEA-375, FEA-376): the realm depot's
+  `SHOP_PRECONDITION_HOME_LEVEL` goods and limit strategies, as official `checkPreconditionSatisfy`
+  and `changeBuyLimitByLimitCondition` (design under "Shop: goods and limits"). 017 reads
+  `preconditionParam` and `limitStrategyList` (the scrambled `limitNum` by its 7.2 key); the game
+  installs `HomeReads` from the home feature's trust rank. Before this every realm depot goods
+  was hidden as an unknown precondition. Tests seen failing first: feature-shop
+  `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`,
+  `a_limit_strategy_outside_the_realm_depot_is_not_applied`,
+  `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`,
+  `a_home_level_precondition_needs_the_trust_rank`,
+  `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`;
+  resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`. In-game
+  checks under FEA-375 and FEA-376, not run.
+- [12-01-2026] Same branch (FEA-377): pick-one goods, official `isNChooseOneBought` and
+  `fillNChooseOneGoodsData` (design under "Shop: goods and limits"); 017 reads
+  `chooseOneGroupId`. Tests seen failing first: feature-shop
+  `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`,
+  `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`,
+  `a_closed_pick_one_goods_shows_one_bought_and_none_left`,
+  `a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest`. In-game check under
+  FEA-377, not run and blocked on its goods' precondition.
+- [12-01-2026] Same branch (FEA-378): the city reputation Mora discount, official
+  `getShopScoinDiscountRate` and `getDiscountScoin` (design under "Shop: buying"); 017 reads
+  `cityDiscountLevel` and `scoinDiscountRate`. Not built: the reputation open check (the cond
+  reads the level only) and official `Shop.city_reputation_level`, which the 7.2 `Shop` message
+  has no field for. Tests seen failing first: feature-shop
+  `the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5`,
+  `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`,
+  `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources
+  `a_city_shop_row_reads_its_reputation_discount`. In-game check under FEA-378, not run.
+- [12-01-2026] Same branch (FEA-379): `ShopSpecialKeysDataExcelConfigData`, the single buy
+  limit official `fillShopGoodsData` sends (design under "Shop: goods and limits"); 017 loads the
+  table as `ShopTables::special_keys`. Tests seen failing first: feature-shop
+  `a_single_limit_is_capped_by_what_a_limited_goods_has_left`,
+  `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources
+  `a_7_2_special_keys_row_reads_its_scrambled_single_limit`. In-game check under FEA-379, not run.

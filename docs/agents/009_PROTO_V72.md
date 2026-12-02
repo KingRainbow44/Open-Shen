@@ -7375,3 +7375,154 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Still unmapped: the set entry's two uint32 lists (14, 6) and two maps (4, 5), the reliquary
     responses' two-uint32 pairs (7, 9) and 9326's set lists at 2 and 8, which base lacks (which
     of the two is the element one is unread).
+- [12-01-2026] (19:04:13) `fix/proto-v72-world-watcher-ugc-fields`, static analysis of the 7.2
+  client (QST-292, PRO-322, PRO-276).
+  - The world watcher messages exist in 7.2 (base commands 1994 to 2000, `names.toml`): every
+    command class has a 16-byte-aligned cmd id getter, and the version dump's export holds a class
+    for each of 4012 cmd ids, the world watcher ones among them, unnamed. Their module (methods
+    0x14D1D2710 to 0x14D1D3A50) has one dispatcher (0x14D1D3630) for 932, 6688, 20830, 22037 and
+    22676: 932 clears the module's table (0x14D1D2C60) and refills it, 6688 and 20830 upsert into
+    it (0x14D1D3040, keyed by the info's uint32 at offset 0x20), 22676 and 22037 only show a
+    non-zero retcode's text. The take sender (0x14D1D2850, twelve call sites) builds the class on
+    9080, the batch sender (0x14D1D33C0) the class on 2124. A watcher missing from the table reads
+    as 0 of its row's progress, not taken (0x14D1D2AD0).
+  - Mapped: `WorldWatcherAllDataNotify` 932 (list 6), `UpdateWorldWatcherNotify` 20830 (info 3),
+    `WorldWatcherInfoUpdateNotify` 6688 (list 1), `TakeWorldWatcherRewardReq` 9080 (id 2) and
+    `Rsp` 22676 (id 5, retcode 15), `TakeWorldWatcherRewardBatchReq` 2124 (list 3) and `Rsp`
+    22037 (list 6, retcode 12). `WorldWatcherInfo` is the class the dump labels
+    `FleurFairGallerySettleInfo`: its fields share the obfuscated names of `ActivityWatcherInfo`'s
+    `watcher_id` 14, `cur_progress` 4, `total_progress` 15 and `is_taken_reward` 1, and only the
+    world watcher notifies hold it, so base `FleurFairGallerySettleInfo` is unpaired (its
+    `energy_stat_map` 10 mapping goes) and the map at 10 is `gallery_state_map`, no reader found.
+    `ACTION_REASON_TYPE_WORLD_WATCHER` (1206) joins base from the dump's action reason enum.
+  - `UgcMusicBriefInfo`, settled from the client: the `SaveUgcRsp` handler (0x14983CF30) stores
+    the returned brief in the beatmap list (0x149838140), matching an entry by the uint64 at
+    offset 0x48, field 5, and the `SaveUgcReq` sender (0x14982C8B0) writes the beatmap's own guid
+    there and a second guid at 0x70, field 8. So `ugc_guid` 5 and `import_from_ugc_guid` 8 hold,
+    the overrides cite the client and `name_translation.toml`'s swapped pair is corrected. Not
+    settled: `is_played` 13, `is_published` 3, `is_psn_platform` 4, `is_changed_after_publish`
+    10, `publish_time` 2 and `save_time` 15 keep their AstaPS numbers. The sender writes none of
+    them (only the guids, `music_id` 1, `max_score` 11 and fields base lacks: 6, 54, 759, 1353,
+    1763, 2018), they are server-filled, and no reader of the bools at 0x88 to 0x8B was located in
+    the UGC module. The server never fills the brief (FEA-222), so nothing reaches the wire.
+  - Tests (proto-v72 golden, each failing before its mapping):
+    `v72_world_watcher_all_data_notify_lists_the_infos_at_6_on_932`,
+    `v72_update_world_watcher_notify_carries_the_info_at_3_on_20830`,
+    `v72_world_watcher_info_update_notify_lists_the_infos_at_1_on_6688`,
+    `v72_take_world_watcher_reward_takes_9080_and_22676`,
+    `v72_take_world_watcher_reward_batch_takes_2124_and_22037`. Generator `--check` passes, bun
+    tests pass. Protocol `a79c79f`. In-game checks under PRO-322 and QST-292, not run.
+- [12-01-2026] (19:30:43) `fix/proto-v72-world-watcher-ugc-fields`, `MeetNpcReq` from the 7.2
+  client (PRO-323).
+  - The class on 25332 (cmd id getter 0x153D9B850) holds one uint32 at 8 (instance offset 0x18),
+    which the dump names `npc_id`. Its sender (0x14B9B3B60) walks the module's pending NPC ids and
+    sends one request for each id not yet in the module's met set; the same module's `MeetNpcRsp`
+    2738 handler (0x14B9B5F50) adds `npc_first_met_id` to that set when the retcode is 0, and its
+    dispatcher also takes `MetNpcIdListNotify` 4368. So `MeetNpcReq` is 25332 with `npc_id` 8.
+  - Test (proto-v72 golden, failing before its mapping):
+    `v72_meet_npc_req_takes_the_npc_at_8_on_25332`. Protocol `22f99e7`. In-game check under PRO-323,
+    not run.
+- [12-01-2026] (19:37:31) `docs/settle-static-client-recovery` (protocol 9abc8ea to 2bb3cf7; the
+  bump also carries fb9e2fc, 08e0cf2 and a79c79f, the world watcher messages and the music brief
+  guids): the catalogue's client recovery lines that a static audit of the 7.2 version dump (the
+  dump) and the single-file export (the export) settles, by the census rule of the 11-27
+  (19:35:17) entry: an export class without a `CmdId` has no 7.2 command, and a field's
+  obfuscated name is the same in every class. Nothing enters `overrides.json`; the settled
+  catalogue and checklist lines move to `prerequisite`.
+  - Absent from 7.2 as commands:
+    - `StartEffigyChallengeReq`, `SelectEffigyChallengeConditionReq` and
+      `TakeEffigyFirstPassRewardReq` (FEA-245, FEA-367, PRO-160): their classes have no `CmdId`,
+      nor has any of the five classes holding the condition pick's names; the dump names the
+      first pass reward request without one.
+    - `CrystalLinkEnterDungeonReq` (FEA-255): named by the dump without a `CmdId`; its team info
+      sits only in command-less classes.
+    - The Channeller Slab loop dungeon and assist requests (PRO-161, FEA-247, FEA-248): named by
+      the dump without a `CmdId`, as are the classes holding their fields.
+    - `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq` (PRO-179, FEA-279), beside
+      the start the 11-27 census settled: the four classes holding the combo and score names have
+      no `CmdId`, and the dump names the replay without one.
+    - `ElectroherculesBattleSelectDifficultyReq` (FEA-285): none of the classes holding its names
+      has a `CmdId`, and the dump names its reply without one.
+    - `SelectAsterMidDifficultyReq` and `AsterMidCampInfoNotify` (FEA-285); `AsterLittleInfoNotify`,
+      `AsterMidInfoNotify` and `AsterLargeInfoNotify` have no class at all, their detail types
+      sitting only in a command-less class.
+    - `LanternRiteDoFireworksReformReq` (FEA-285, PRO-177), `FungusRenameReq` (PRO-176) and
+      `VintageMarketDeliverItemReq` (FEA-341, PRO-175): the one class holding their fields has no
+      `CmdId`.
+    - `BartenderLevelProgressNotify`, `BartenderGetFormulaReq` and `BartenderCancelOrderReq`
+      (FEA-285, PRO-173): named by the dump without a `CmdId`. The cancel is the weaker case, read
+      from its reply's class having none.
+    - `GachaActivityPercentNotify` and the take reward pair (FEA-346): no `CmdId` on their classes.
+    - `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` (FEA-358): the one
+      command holding their names is 28314, the fungus training settle; the master settle info
+      rides `DungeonSettleNotify` (26907) at 1352 instead.
+    - `BuoyantCombatSettleNotify` (FEA-285): the only commands holding its names are 1700 and
+      7464, both mapped home settles.
+    - `RogueDungeonPlayerCellChangeNotify` (FEA-283): the classes of its shape have no `CmdId`.
+    - `GalleryBalloonShootNotify`, `GalleryBulletHitNotify`, `GalleryFlowerCatchNotify` and
+      `GalleryFallCatchNotify` (PRO-184, WLD-344): the first two's classes have no `CmdId`; the one
+      command holding the flower catch's names is 6303, `HomeBalloonGalleryScoreNotify`; the only
+      class holding four of the fall catch's names has no `CmdId`.
+    - `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq` (PRO-174): no class holds
+      `config_id` with `activity_id`, and the commands holding the contribution's names are reward
+      batch replies.
+  - Unreachable rather than unplaced: the rogue diary's room, repair, reset and settle messages
+    (FEA-283), as no 7.2 run starts (`StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify`
+    are absent, the 12-01 roguelike entry); `GetActivityScheduleReq` and `GetOpActivityInfoReq`
+    (FEA-228), which no 7.2 module sends (062's live trace); `PlayerGetForceQuitBanInfoReq`
+    (FEA-331), sent only from a hide and seek play's leave flow that no 7.2 play reaches (071
+    11-29); the custom dungeon list, enter and save requests (FEA-223), which no 7.2 command
+    carries (073 11-28); `StartArenaChallengeLevelReq`, replaced by the 7.2-only check and enter
+    requests (PRO-159, DUN-113).
+  - Settled earlier, only the catalogue wording lagged: `GCGLimitsInfo` maps `limit_type` 4 and
+    `limit_value` 13 (GCG-96); the rune equip and trigger requests (11-27 third pass), the coin
+    collect skill choice, the salvage mark and the blessing accept (11-27 census).
+  - `GadgetPlayInfo` (1 to 6, `crucible_info` 21), `GadgetCrucibleInfo` (`mp_play_id` 1,
+    `prepare_end_time` 2) and `SceneGadgetInfo.play_info` (100) carry their shared numbers in the
+    dump, so `play_info` goes out right on 7.2 (WLD-202). The golden
+    `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100` pins it; it passed on its
+    first run, as nothing was unmapped.
+  - `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) is not fieldless in 7.2: the dump gives
+    an unnamed uint32 at 7 (likely the stage) and two uint64 lists at 12 and 8. Which list is
+    onstage is not read, so v72 maps none of the three yet (FEA-283, PRO-178, QST-260, QST-286).
+  - Still client recovery: `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` (its
+    reply is 22650), `StartBuoyantCombatGalleryReq`, `FungusCultivateReq`, `RogueCellUpdateNotify`,
+    the Vintage Market store requests, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify`,
+    `GalleryBrokenFloorFallNotify`, `SeaLampTakePhaseRewardReq`, the gacha activity's create
+    robot, reset, next stage and element messages, and the UGC requests.
+- [12-01-2026] (01:57:17) `fix/proto-v72-client-recovery-batch-1`, static analysis of the 7.2
+  client (protocol 22f99e7 to a7007b1).
+  - Pari search (FEA-173), mapped with goldens seen failing first. The pari search module's
+    dispatcher handles `OfferingPariSearchRsp` 22277 (retcode 3, `offering_id` 4),
+    `OfferingPariSearchResultNotify` 7387 (`hint_center_pos` 9, `offering_id` 8, `group_id` 2,
+    `config_id` 7, `hint_radius` 12, the uint32 it makes the hint mark's radius; 4 and 11 are
+    7.2-only) and `OfferingPariSearchFinishNotify` 21119 (`offering_id` 2, `group_id` 6,
+    `config_id` 8). Its sender builds `OfferingPariSearchReq` 4168 (`offering_id` 3), the only
+    one of the three unmapped `offering_id`-only commands it builds. The offering module sends
+    `OfferingPariTakeFinishRewardReq` 28497 (`offering_id` 7) with offering 6, the pari row of
+    `OfferingPariExcelConfigData`, and handles `OfferingPariTakeFinishRewardRsp` 6529
+    (`item_list` 15, retcode 11, `offering_id` 7). `OfferingPariDetailData` at 571 holds one bool
+    (2, `is_taken_finish_reward`) and one uint32 (13). Base gives the request, the hint notify
+    and the reward request commands 2001 to 2003.
+  - The custom gadget edit sender switches on the root's custom gadget type, numbered as the 6.7
+    to 7.1 clients' type enum: furniture (1) and fairy tales (10) send
+    `HomeEditCustomFurnitureReq` 2609, the flower (2) a cmd-less class with activity 2200's
+    schedule, island mountain (5) 23830, cat cafe (8) and fairy tales big world (11) cmd-less
+    classes, adventurer statue (12) 28663. No case covers the snowman (3), the Irodori flower (4)
+    or the Graven Innocence carve (6), so the 7.2 client sends neither
+    `WinterCampEditSnowmanCombinationReq` (FEA-343) nor `IrodoriEditFlowerCombinationReq`
+    (FEA-358, QST-286): prerequisite. 27629 keeps its Irodori module handler.
+  - `RoguelikeSelectAvatarAndEnterDungeonReq` (9347): no 7.2 code builds it (its type is
+    reached only by its clone, its parser and the message registry), and a module dispatcher
+    takes it from the server, copying the list at 12 and the list at 8 into two module lists
+    and raising client event 2248. The 7.2 client sends no roguelike entry: prerequisite
+    (FEA-283, PRO-178, QST-260, QST-286). Which list is onstage stays unread; v72 maps none.
+  - `SetH5ActivityRedDotTimestampReq` (4759): no 7.2 code builds it either, so FEA-373's check is
+    blocked on a prerequisite and its reply and `GetAllH5ActivityInfoReq` have no sender to
+    place them by. Base gives `GetAllH5ActivityInfoReq` 2004 and
+    `SetH5ActivityRedDotTimestampRsp` 2005 (the assumed answer, as the world watcher messages
+    got).
+  - `CONST_VALUE_MECHANICUS_ROTATION_PARAM` (229 in the 7.1 client's enum): the 7.2 client's two
+    const value lookups are called with about 150 ids, 230 (the card param) among them, never
+    229, so the client does not read the rotation slots; 079 "Mechanicus rotation slots" stays
+    server data (WLD-387).

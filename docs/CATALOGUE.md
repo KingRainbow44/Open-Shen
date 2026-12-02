@@ -4009,7 +4009,8 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
     `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
     `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`,
-    `adding_zero_progress_answers_minus_one_even_on_a_started_play`
+    `adding_zero_progress_answers_minus_one_even_on_a_started_play`; proto-v72
+    `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100`
   - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`, Aster
     2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and submit
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
@@ -4022,7 +4023,6 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `GadgetPlayStopNotify` (25600) at the end, with the client showing the play's timer and bar.
     - blocked: server data (079 "Gadget play configs")
     - blocked: prerequisite (an mp play battle that opens the scene owner's mp play)
-    - blocked: client recovery (the 7.2 field numbers of `GadgetPlayInfo` and `GadgetCrucibleInfo`)
 - [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).
   - unit-tested: script-world-gadget
@@ -4279,8 +4279,8 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`
-  - partial: the pack's `Server/ChestDropFix.json` gives 1,032 chests whose script has no drop a
-    drop tag (2,223 entries in 1,838 groups, 1,785 of them in scene 3; the other 1,191 name a chest
+  - partial: the pack's `Server/ChestDropFix.json` gives 1,038 chests whose script has no drop a
+    drop tag (2,242 entries in 1,852 groups, 1,801 of them in scene 3; the other 1,204 name a chest
     its group script lacks) / the other chests without a drop
   - blocked: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
@@ -6218,7 +6218,11 @@ Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051,
   - see also: WLD-335, WLD-336, WLD-337, WLD-338, PRO-184
   - [ ] **In-game:** play a balloon shooting, a fall, a catch flower, a bullet and a broken floor
     gallery; each hit, catch or fall shows its score or count on screen as it happens.
-    - blocked: client recovery (the 7.2 command ids of the seven gallery score notifies)
+    - blocked: prerequisite (the 7.2 client lacks `GalleryBalloonShootNotify`,
+      `GalleryBulletHitNotify`, `GalleryFlowerCatchNotify` and `GalleryFallCatchNotify` as commands,
+      009 12-01)
+    - blocked: client recovery (the 7.2 command ids of `GalleryBalloonScoreNotify`,
+      `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`)
 
 ### 6.3 Multistage plays
 Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_and_seek.rs`, `tower_defense.rs`). Plans: 051, 053, 062. Milestones: M8.
@@ -6542,9 +6546,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** in the same dungeon, demolish the tower, then build and rebuild another one;
     each answers retcode 0, the demolish gives back its refund and the rebuild swaps the tower.
   - [ ] **In-game:** in an Irodori chess dungeon (`actdungeon irodori`), place a tower; the build
-    answers retcode 0 and the building points drop by official 3.4's cost.
-    - the live pack lacks the gears' costs and refunds and the maps' totals (official 3.4 values,
-      listed for the next pack), so run this on that pack.
+    answers retcode 0 and the building points drop by official 3.4's cost (the pack's gear rows
+    carry their `buildCost` and `demolitionRefund`, and every map its `allGearLimits` 14).
   - [ ] **In-game:** in an Irodori chess dungeon, place a tower and let the monsters destroy it;
     placing a tower on that foundation again answers retcode 0.
   - [ ] **In-game:** in chess dungeon 7401, place a tower and let the monsters destroy it; as it
@@ -6900,7 +6903,7 @@ Crates: world-combat (`props/`, `lib.rs`), world-ability (`props.rs`, `lib.rs`).
   - unit-tested: world-combat `a_two_player_monster_gets_the_first_mp_percent_column`, `a_monster_naming_a_10x_mp_row_scales_by_the_player_count`, `refresh_mp_props_rescales_and_keeps_the_hp_ratio`, `refresh_mp_props_ignores_a_monster_without_an_mp_row`, `adjusted_level_follows_the_official_formula`, `a_non_positive_adjusted_level_falls_back_to_the_base_level`; resources `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`
   - see also: MP-24, MP-26
   - [ ] **In-game:** capturing packets, note a hilichurl's `FIGHT_PROP_MAX_HP` in its appear info while alone, then let a co-op guest join; its `EntityFightPropUpdateNotify` raises max HP by the two-player MP percent (1.5 times) and `FIGHT_PROP_CUR_ATTACK` 1.1 times, the HP bar keeps the same fraction, and the values fall back once the guest leaves.
-    - 2026-12-01: unticked for a rerun; the percents now come from `EntityMultiPlayerExcelConfigData`. Official 3.4 gives row 1 the ATK percents 0.1, 0.25 and 0.4; the 7.2 client table has 0 there and the next pack restores the 3.4 values, so run this on that pack.
+    - 2026-12-01: unticked for a rerun; the percents now come from `EntityMultiPlayerExcelConfigData`. The pack's row 1 carries official 3.4's ATK percents 0.1, 0.25 and 0.4.
   - [ ] **In-game:** capturing packets, `spawn monster 26140105 1 90` (a `Golem_Centaur` row, `mpPropID` 106) alone, then again with one co-op guest in the world; the second one's appear info carries 1.7 times the first one's `FIGHT_PROP_MAX_HP` and 1.15 times its `FIGHT_PROP_CUR_ATTACK`.
 - [x] **CMB-7** Gadgets get props as official `Gadget::assignProp`: the prop row's curve-scaled bases, else the config's flat props, else copied from their creator (base layer and level); a gadget with HP starts alive at full HP under its config's lock and invincible piles.
   - unit-tested: world-combat `a_prop_row_scales_each_base_by_its_curve`, `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`, `a_config_property_gives_flat_props`, `a_creator_property_gadget_takes_its_props_from_the_creator`, `a_creator_property_gadget_copies_the_creators_unbuffed_props_and_level`, `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`, `a_gadget_at_zero_hp_has_props_but_no_life`, `a_gadget_without_props_is_left_alone`
@@ -7025,7 +7028,7 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - [ ] **In-game:** with the same switch and log level, fire Amber's charged shot at a hilichurl from close range; the HP bar moves by the client's number and the log has no "bulletWane" keep line. From long range, on a pack with the named wane keys, the HP bar again moves by the client's (waned) number with no "bulletWane" keep line.
 - [ ] **CMB-31** Golden recompute test (not written): recorded 7.2 hits, each with both creatures' fight props and levels and the client's number, prove the server formula matches the client's numbers.
   - blocked: client recovery (a recorded 7.2 session of hits with their client numbers)
-- [x] **CMB-32** The S4 damage side left, under recompute: an avatar's `GlobalSubShieldMixin` hands its hit to the team entity's `GlobalMainShieldMixin` whose `childShieldModifierName` names the sub shield's modifier; elite and global main shields heal the hit creature by `amountByGetDamage` of what they absorb (capped by the caster's and, for a main shield, the hit creature's max HP ratio, times the heal bonuses; an avatar's heal goes to `SwitchHealToHPDebtsMixin` first, as `HealHP`'s); every absorb emits `ShieldAbsorbed` (DUN-79). The heal and the event land only when the hit's mixins all resolve it. The resistance actions have no reader (official reads them only on a modifier the server adds itself, which this server never does), and a damage mixin 7.2 still hides a field of keeps the client's number (CMB-131; the `elementTypeModifier` ones are read, CMB-128).
+- [x] **CMB-32** The S4 damage side left, under recompute: an avatar's `GlobalSubShieldMixin` hands its hit to the team entity's `GlobalMainShieldMixin` whose `childShieldModifierName` names the sub shield's modifier; elite and global main shields heal the hit creature by `amountByGetDamage` of what they absorb (capped by the caster's and, for a main shield, the hit creature's max HP ratio, times the heal bonuses; an avatar's heal goes to `SwitchHealToHPDebtsMixin` first, as `HealHP`'s); every absorb emits `ShieldAbsorbed` (DUN-79). The heal and the event land only when the hit's mixins all resolve it. `AttachAbilityStateResistance` is CMB-168; `AttachElementTypeResistance` has no reader yet, and a damage mixin 7.2 still hides a field of keeps the client's number (CMB-131; the `elementTypeModifier` ones are read, CMB-128).
   - unit-tested: resources `the_s1_mixins_read_their_params`; world-ability `a_global_sub_shield_hit_costs_the_team_main_shield_of_its_modifier`, `a_shield_heals_its_holder_by_the_absorbed_damage`, `the_absorb_heal_is_capped_by_the_caster_and_the_hit_creature_max_hp`, `a_team_main_shield_heals_the_hit_avatar_capped_by_the_caster_and_the_avatar_max_hp`, `the_absorb_heal_adds_the_caster_heal_bonus_and_the_healed_bonus`, `a_dead_or_heal_locked_defender_takes_no_absorb_heal`, `an_absorb_heal_on_an_avatar_in_debt_pays_the_debt_first`, `an_absorb_heal_on_an_avatar_holding_a_heal_switch_turns_into_debt`, `an_absorbing_shield_emits_shield_absorbed_naming_the_attacker`, `shield_absorbed_names_the_top_owner_of_a_gadget_attacker`, `an_absorb_on_a_hit_a_later_mixin_leaves_unresolved_neither_heals_nor_emits`, `a_sub_shield_off_an_avatar_or_outside_a_modifier_does_nothing`
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, cast Zhongli's Jade Shield, let a hilichurl hit the active avatar, then swap and let it hit another; one shared shield bar drops on each hit, no HP is lost until it breaks, and the log has no "keeps the client damage" line for those hits.
   - [ ] **In-game:** with the same switch and Zhongli at constellation 6, let a hilichurl hit the shielded active avatar after it lost some HP; the avatar heals by part of each absorbed hit.
@@ -7326,6 +7329,10 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - unit-tested: world-ability `a_talent_modify_ability_resolves_percent_params`, `a_modify_ability_with_the_unnamed_condition_is_left_out`, `an_ability_granted_after_init_gets_only_the_server_talent_override`, `a_talent_change_refreshes_only_the_server_overrides`, `a_talent_removed_off_scene_rebuilds_the_server_overrides`, `a_talent_change_in_scene_only_overwrites_the_server_overrides`, `an_unlock_talent_param_lands_in_talent_params`, `a_talent_change_after_init_refreshes_the_owner`, `server_overrides_sync_over_the_client_ones_only_under_the_switch`
   - [x] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second constellation through admin commands and drop him below 70% HP; Energy Recharge on the attributes page rises by 30%.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the field, then use its skill and burst; both play and hit, and the server log has no `AbilityInvocationFailNotify`.
+- [x] **CMB-169** `AbilityOverrideExcelConfigData`: each row's `paramValueList` values are added to the specials its `paramNameList` names (after a talent's `ModifyAbility` change), as official `getAbilitySpecial`, in the server override map of each ability instance the server grants; lists of two lengths fail the pack load, as official. Read only under `[game.ability] use_server_override_map` (off).
+  - partial: server-granted abilities get the row's values / an ability the client adds never gets them, where official applies them to every ability
+  - unit-tested: resources `ability_overrides_key_each_named_param_by_ability_and_special`, `name_and_value_lists_of_two_lengths_fail_the_table`; world-ability `an_ability_override_row_adds_after_the_talent_change`, `an_ability_override_row_seeds_an_entity_without_talents`
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, enter a Spiral Abyss chamber whose blessing grants `LevelEntityTowerBuff_HighEnergyAtkUp_Multiple` and fight with a full-energy avatar; ATK on the attributes page rises as with the switch off, and the server log has no `AbilityInvocationFailNotify`.
 - [x] **CMB-89** Monsters and gadgets get their common abilities in official `getAllCommonAbility` order (pre-affixes, the non-humanoid move list, config, elite, affixes, a monster's repeated entry once as the 7.2 client builds it) with excel feature tags; while the pack leaves `nonHumanoidMoveAbilities` unnamed a monster or moving gadget gets none, and a gadget whose move type 7.2 obfuscates gets none.
   - unit-tested: world-ability `a_monster_gets_pre_affixes_the_non_humanoid_list_config_elite_then_affixes`, `a_light_config_monster_leaves_out_light_weight_entries`, `a_monster_gets_no_abilities_while_the_non_humanoid_list_is_unnamed`, `a_monster_gets_its_excel_feature_tags_even_without_abilities`, `a_moving_gadget_gets_the_non_humanoid_list_before_its_config`, `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`, `a_gadget_with_an_obfuscated_move_gets_no_abilities`, `a_still_gadget_gets_its_config_even_with_the_list_unnamed`, `a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities`, `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client`, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`
   - [x] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
@@ -7364,8 +7371,9 @@ Crates: world-ability (`instance.rs`, `grant.rs`, `team.rs`, `init.rs`, `invoke.
   - [x] **In-game:** capturing packets, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default_as_official`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected_as_official`
-- [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps, finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene; a change notify with `is_init_hash` on an already inited avatar (the 7.2 client's re-init on a revival, which drops every modifier stored on the avatar, other parents' too, and re-adds what still applies under new ids) first drops its client modifiers, so one it never re-adds stops acting; a team entity keeps its modifiers.
-  - unit-tested: world-ability `init_finish_dispatches_then_forwards_once`, `init_finish_caps_invokes_by_entity_kind`, `init_finish_from_a_non_authority_is_ignored`, `combined_init_finishes_every_entity_and_forwards_once`, `a_team_entity_init_finish_reaches_the_other_players`, `a_team_entity_change_notify_reaches_every_other_scene_player`, `a_change_notify_handles_its_first_500_invokes_and_finishes_init`, `removals_sent_while_a_reload_begins_leave_the_avatar_whole`, `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`, `a_change_notify_for_a_monster_is_ignored`, `finishing_an_entity_an_invoke_despawned_is_a_no_op`, `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs`, `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter`
+- [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps (an init finish handles 50 invokes, 200 for a monster whose row's `securityLevel` is `BOSS`, 500 for a team entity), finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene; a change notify with `is_init_hash` on an already inited avatar (the 7.2 client's re-init on a revival, which drops every modifier stored on the avatar, other parents' too, and re-adds what still applies under new ids) first drops its client modifiers, so one it never re-adds stops acting; a team entity keeps its modifiers.
+  - unit-tested: world-ability `init_finish_dispatches_then_forwards_once`, `init_finish_caps_invokes_by_entity_kind`, `a_boss_monster_s_init_finish_handles_200_invokes`, `init_finish_from_a_non_authority_is_ignored`, `combined_init_finishes_every_entity_and_forwards_once`, `a_team_entity_init_finish_reaches_the_other_players`, `a_team_entity_change_notify_reaches_every_other_scene_player`, `a_change_notify_handles_its_first_500_invokes_and_finishes_init`, `removals_sent_while_a_reload_begins_leave_the_avatar_whole`, `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`, `a_change_notify_for_a_monster_is_ignored`, `finishing_an_entity_an_invoke_despawned_is_a_no_op`, `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs`, `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter`
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, fight a world boss (the Electro Hypostasis); the server log has no "init of ... only 50 handled" line for it.
   - see also: WLD-83
   - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [x] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the guest's monsters play their idle and attack abilities in sync with the host's.
@@ -7481,6 +7489,10 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, crystallize a Pyro-affected hilichurl with Geo and pick the shard up; the shield holds the same HP as with the switch off, and the server log has no "no element coeff row" line.
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `[game.combat] recompute_damage = true`, get hit in the open world by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers.
     - blocked: client recovery (the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none)
+- [x] **CMB-168** `AttachAbilityStateResistance` shields its target from the action's `resistanceBuffDebuffs` and the states of its `AbilityStateResistanceByIDExcelConfigData` row until the modifier or ability that ran it detaches; a modifier change of a listed state on that target keeps `1 - durationRatio` of its `duration` per resistance (official `getAbilityStateDurationRatio`). The duration is read only by the code switch `expire_modifiers` (CMB-94).
+  - unit-tested: resources `the_state_resistance_action_reads_its_list_states_and_ratio`, `a_state_resistance_row_drops_its_none_padding`; world-ability `a_resistance_joins_its_list_row_to_its_own_states_on_the_target`, `an_unknown_list_keeps_the_action_s_own_states_and_full_immunity_is_zero`, `two_resistances_on_one_state_multiply`, `removing_the_modifier_that_attached_it_drops_the_resistance`, `a_resistance_whose_holder_is_gone_no_longer_counts`, `a_resisted_state_shortens_the_modifier_duration_on_its_holder`
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, cast Bennett's elemental burst; the server log has a `resists` line naming the target of the burst's `isGhost` modifier and no "AttachAbilityStateResistance not implemented" line.
+    - blocked: client recovery (whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes)
 - [x] **CMB-110** `ChangeTag` adds and removes entity tags with an `EntityTagChangeNotify` to the whole scene (none off any scene); the tags ride in `SceneEntityInfo.tag_list`.
   - unit-tested: world-ability `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`, `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing`, `entity_info_carries_the_entity_tags`
   - [x] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and when the field ends it leaves both clients through `SceneEntityDisappearNotify` with no `EntityTagChangeNotify` `is_add` false (official 3.4 erases a tag only through `ChangeTag`, which the field's ability never runs with `isAdd` false).
@@ -8386,7 +8398,8 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - plan: 059, 062 ("Roguelike runs and the rogue diary start")
   - unit-tested: player-quest `enter_rogue_dungeon_adds_1_on_entering_its_stage_only`, `activity_entries_are_official_and_need_its_plugin`
   - [ ] **In-game:** `quest accept 4002012 --force @<uid>` (main 40020) and enter the roguelike dungeon at stage 1; 4002012 finishes as the dungeon is entered.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
 - [x] **QST-59** The post-3.4 objectives the 7.2 data uses beyond `ITEM_NUM_*` and `PRESENT_AT_SPECIFIC_SCENE` (26 types over 205 steps of the 7.2.0 pack), each with a handler; a main whose content waits on a producer not built yet, or on exhibition rows the pack lacks, stays refused at accept. Recovered from the 7.2 client and data: `LEAVE_VEHICLE` (getting off the vehicle gadget `params[0]`, 0 for any; no refresh), the `*_FEATURE_TAG_VEHICLE` pair (boarding or getting off a vehicle whose `VehicleExcelConfigData` tag group holds the tag `params[0]`), `QUEST_GLOBAL_VAR_NOT_EQUAL` and `QUEST_VAR_NOT_EQUAL` (their `_EQUAL` siblings with `!=`) and `ACTIVITY_END` (the schedule `params[0]` has ended, refreshed and set on an activity settle, with feature-activity).
   - crates: player-quest (`content/scene.rs`, `content/quest.rs`, `content/activity.rs`, `content/records.rs`, `content/player.rs`, `content/items.rs`, `content/craft.rs`, `content/gcg.rs`, `time_var.rs`, `trigger.rs`, `gate.rs`, `handler.rs`, `reads.rs`), resources (`excel/gcg.rs`, `excel/gadget.rs`, `excel/quest_place.rs`, `quest.rs`), feature-shop (`shop/buy.rs`), feature-achievement (`achievement/watch.rs`, `achievement/claim.rs`), feature-activity (`exhibition.rs`), feature-craft (`cook.rs`), world-gadget (`vehicle.rs`), game (seam `quest.rs`, `shop.rs`, `achievement.rs`, `activity.rs`, `widget.rs`, `craft.rs`)
   - unit-tested: player-quest `scenery_state_equal_reads_the_primary_s_state_and_none_for_one_never_activated`, `the_abyss_war_contents_read_a_level_or_region_s_state_and_0_when_unset`, `events_item_status_holds_once_every_listed_entry_has_the_status`, `unlocking_the_last_listed_events_item_finishes_the_step_waiting_on_them`, `quest_check_equal_reads_a_check_with_no_result_as_0_and_no_event_moves_it`, `unlock_any_trans_point_counts_the_listed_points_of_its_scene_unlocked`, `a_won_tutorial_level_sets_guide_progress_to_its_place_in_the_group`, `a_place_is_occupied_while_a_step_it_lists_runs_and_never_when_it_lists_none`, `avatar_capture_animal_counts_a_catch_of_its_animal_by_its_avatar`, `a_dish_cooked_at_its_pot_counts_when_any_dish_or_a_listed_one_does`, `misc_rename_complete_moves_on_a_rename_of_its_kind`, `shop_sell_out_moves_once_its_shop_type_sells_out`, `the_achievement_contents_read_the_status_an_achievement_moved_to`, `the_achievement_and_sell_out_contents_refresh_to_what_the_world_reads_now`, `a_wired_post_3_4_content_opens_with_its_plugin_and_an_unwired_one_never_does`, `a_step_failing_on_a_running_scenery_refuses_its_main_and_one_on_another_state_does_not`, `a_step_waiting_on_an_exhibition_with_no_row_refuses_its_main`, on a real pack `a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded`, `the_quest_pot_mains_open_once_feature_craft_raises_their_cooks`, `main_74025_stays_refused_while_its_exhibitions_have_no_row`, `boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other`, `leave_vehicle_counts_getting_off_its_vehicle_or_any_and_never_refreshes`, `the_feature_tag_vehicle_contents_count_a_vehicle_whose_tag_group_holds_the_tag`, `entering_a_feature_tag_vehicle_refreshes_while_one_is_ridden_and_leaving_never_does`, `a_refresh_policy_time_var_waits_for_the_policy_s_next_refresh`, `a_refresh_policy_time_var_content_moves_only_on_the_check`, `a_widget_attached_content_sets_once_its_widget_sits_in_a_slot`, `an_exhibition_content_follows_its_accumulable_value`, `a_train_call_counts_only_from_inside_the_content_s_range`, `global_var_not_equal_sets_and_refreshes_while_the_var_differs`, `quest_var_not_equal_moves_on_its_own_parents_var_differing`, `activity_end_sets_once_its_schedule_has_ended`, `every_recovered_entry_is_marked_recovered`, `a_shipped_step_of_each_recovered_post_3_4_content_moves`, `main_800_s_global_var_step_waits_until_every_var_differs_from_1`, `main_800_s_global_var_step_finishes_on_accept_when_every_var_already_differs`, `getting_off_the_hookwalker_fails_7508307`, `an_or_branch_step_fails_once_its_second_var_leaves_the_branch_and_an_and_one_stays`, `an_or_ride_step_fails_on_getting_off_its_vehicle_and_an_and_one_stays`, and on a pack with the resource pack's post-3.4 fail combs `the_post_3_4_multi_content_fail_lists_read_logic_or`, `a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays`, `getting_off_the_staff_saurian_alone_fails_7526703`; world-gadget `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`; resources `a_vehicle_row_reads_its_gadget_and_tag_group_and_a_bare_one_none`; feature-shop `a_shop_sells_out_once_every_goods_of_it_is_at_its_limit`; feature-activity `an_accumulable_write_announces_the_value_after_it_and_a_replaceable_one_nothing`; feature-craft `each_dish_cooked_at_a_pot_is_published_with_the_pot`, `a_cook_naming_no_pot_publishes_nothing`; feature-achievement `the_status_code_reads_unfinished_finished_and_taken_and_none_off_the_pack`
@@ -8632,8 +8645,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
-- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (1,006 of 4,507 mains in the live pack).
-  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,091 of the 34,249 sub quests have accept data in the live pack, on every step of 3,501 mains / 1,158 sub quests in 1,006 mains still have none, listed in 079's open list (080 C1)
+- [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (997 of 4,507 mains in the live pack).
+  - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,100 of the 34,249 sub quests have accept data in the live pack, on every step of 3,510 mains / 1,149 sub quests in 997 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
@@ -8675,7 +8688,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 - [x] **QST-286** The client touchpoint pass over QST-279's touchpoint kinds: each kind is traced from the 7.2 request or notify behind it to the server handler that raises its quest content event or accept check, and each param mapping matches official 3.4's `isParamMatch` and `checkCond`. `QUEST_COND_IS_DAYTIME`, which official 3.4's `checkCond` has no case for, holds as its `default:` does, so world quest 20742's three steps accept at any hour.
   - plan: 080 (Progress, 11-28, the touchpoint pass), 059
   - unit-tested: player-quest `is_daytime_holds_whatever_its_param`, `an_is_daytime_accept_cond_is_the_server_s_and_no_touchpoint`, `every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage`, `parent_quest_state_equal_moves_on_its_main_reaching_the_state`, `parent_quest_state_equal_reads_an_absent_main_as_state_0`, `a_main_finishing_finishes_a_step_waiting_on_its_parent_state`, `a_step_on_an_already_finished_parent_finishes_as_it_starts`, `a_step_on_state_0_of_a_never_accepted_main_finishes_as_it_starts`, `a_main_s_record_removed_moves_a_step_waiting_on_its_state_0`
-  - partial: every 3.4 kind has its handler, `ENTER_ROGUE_DUNGEON` raised on each roguelike level entry (QST-260, FEA-283; the pack carries the level weights), and all but `ENTER_ROGUE_DUNGEON` and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON`'s entry waits on the 7.2 fields of `RoguelikeSelectAvatarAndEnterDungeonReq` (9347), the Irodori flower and poetry contents on 7.2 ids for their requests, and the post-3.4 kinds QST-59 handles whose producer is not built (Abyss war state 3, an avatar's own catch, a quest check result, the 7.2 player train) on that producer
+  - partial: every 3.4 kind has its handler, `ENTER_ROGUE_DUNGEON` raised on each roguelike level entry (QST-260, FEA-283; the pack carries the level weights), and all but `ENTER_ROGUE_DUNGEON` and the three Irodori contents a client path / `ENTER_ROGUE_DUNGEON`'s entry and the Irodori flower and poetry contents have no 7.2 request (009 12-01 and before), and the post-3.4 kinds QST-59 handles whose producer is not built (Abyss war state 3, an avatar's own catch, a quest check result, the 7.2 player train) on that producer
   - [x] **In-game:** talk: `quest accept 45102 --force @<uid>` (main 451, Wolves' Territory) and talk to the NPC its marker points at; talk 45101 plays to its end, `NpcTalkRsp` carries retcode 0 and 45102 finishes.
   - [x] **In-game:** plot: `quest accept 45107 --force @<uid>` (main 451) and walk into the marker; the cutscene plays, the client sends `AddQuestContentProgressReq` with content type `FINISH_PLOT` and param 45107, and 45107 finishes.
   - [x] **In-game:** Lua notify: `quest accept 45103 --force @<uid>` (main 451) and do what the objective asks at group 133004256; the group's Lua raises key `133004256`, the progress shows 1 of 1 and 45103 finishes.
@@ -8718,7 +8731,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD`: from a domain or a room, `quest accept 46110 --force @<uid>` (main 461, Kaeya's Troubles) and leave back to Teyvat; 46110 finishes as the big world loads.
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_WORLD_SCENE`: from a room, `quest accept 1302302 --force @<uid>` (main 13023) and leave to Teyvat (scene 3); 1302302 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_ROGUE_DUNGEON`: `quest accept 4002012 --force @<uid>` (main 40020, A Tricky Situation) and enter the roguelike dungeon at stage 1; 4002012 finishes.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [x] **In-game:** `QUEST_CONTENT_ENTER_ROOM`: `quest accept 1200202 --force @<uid>` (main 12002, Calm Before the Storm) while standing at the door (-539.5, 229, 362.5 in the scene); the forced accept moves the player into room 1034 by itself (`PlayerEnterSceneNotify`, no `PersonalSceneJumpReq`, so there is no door to walk through), and 1200202 finishes as the room's `PostEnterScene` is handled.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_VEHICLE`: `quest accept 7902714 --force @<uid>` (main 79027, The Final Treasure) and board a Waverider (gadget 45001001); the client sends `VehicleInteractReq` and 7902714 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_EVENTS_ITEM_STATUS`: `quest accept 400207 --force @<uid>` (main 4002, When All Return to the Waters) and collect the event items its param lists; 400207 finishes.
@@ -8735,7 +8749,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_GCG_LEVEL_WIN`: `quest accept 7052602 --force @<uid>` (main 70526, Come Try Genius Invokation TCG!) and win card game level 30105; 7052602 finishes on the settle.
   - [x] **In-game:** `QUEST_CONTENT_INTERACT_GADGET`: `quest accept 1010044 --force @<uid>` (main 10100, Troublesome Work) and interact with quest gadget 70700005; the client sends `GadgetInteractReq` and 1010044 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION`: `quest accept 7268702 --force @<uid>` (main 72687, The Floral Courtyard: Part I) and finish flower theme 1 in the arrangement screen; 7268702 finishes.
-    - blocked: client recovery (the flower edit request has no 7.2 command id, so only the GM finish raises it, 059)
+    - blocked: prerequisite (the 7.2 client has no flower edit request, so only the GM finish
+      raises it, 059, 009 12-01)
   - [ ] **In-game:** `QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY`: `quest accept 7269104 --force @<uid>` (main 72691, Irodori Poetry: Part I) and fill theme 1's poem; 7269104 finishes.
     - blocked: client recovery (`IrodoriFillPoetryReq` has no 7.2 command id, 059)
   - [ ] **In-game:** `QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS`: `quest accept 7269102 --force @<uid>` (main 72691, Irodori Poetry: Part I) and scan theme 1's inspirations; 7269102 finishes.
@@ -9180,7 +9195,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 - [x] **QST-132** Confirming an ending (`FinishMainCoopReq`) needs an end save point reached from the current point; it finishes the coop, and its reward is taken once (`TakeCoopRewardReq`).
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`, `an_ending_without_an_end_point_finishes_the_coop_alone`, `the_point_and_end_conds_read_the_points`, `a_coop_reward_is_granted_once`
 - [x] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
-  - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data), and 11 newer end points of chapters 101501, 107401, 107601 and 108301 theirs / the other end points newer than 3.4 have none, so their endings finish no end point
+  - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data), and 14 newer end points of chapters 101501, 107401, 107601 and 108301 theirs / the other end points newer than 3.4 have none, so their endings finish no end point
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`
   - blocked: server data (079 "Coop point ends and quest coop points"), for the hangouts newer than 3.4
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
@@ -9400,13 +9415,15 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
   - unit-tested: player-watcher `every_world_watcher_row_not_disused_is_live_from_spawn`, `a_finish_quest_and_world_watcher_steps_once_its_quests_finish_and_stays_live`; resources `the_real_pack_world_watcher_rows_load`, `a_world_watcher_row_reads_its_trigger_target_and_reward`
   - plan: 061 ("World watchers")
   - [ ] **In-game:** log in with the gate trace on; the burst's `WatcherAllDataNotify` lists world watcher 100001001 (`FINISH_QUEST_AND` quest 7600341), the client log shows no error for the world watcher ids, and the achievements menu still opens with its counts.
-  - [ ] **In-game:** finish quest 7600341 on an account that has not; world watcher 100001001 reaches 1 of 1 (relog: the burst still lists it, and its progress shows done wherever the 7.2 client shows world watchers).
-    - blocked: client recovery (the world watcher notifies have no base or 7.2 message, QST-292)
+  - [ ] **In-game:** finish quest 7600341 on an account that has not; world watcher 100001001 reaches 1 of 1: the gate trace shows `UpdateWorldWatcherNotify` (20830) with it at 1 of 1, and after a relog the burst still lists it and `WorldWatcherAllDataNotify` (932) carries it done.
     - blocked: human decision (061 open question 3: what `condId` gates)
-- [ ] **QST-292** A finished world watcher's reward is taken (`TakeWorldWatcherRewardReq` and its batch form: refused while unfinished or once taken, else the row's `rewardID` under its rewarded goal's item limit), the taken flag is saved, and the client is told each world watcher's progress and taken flag (`WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify`).
-  - blocked: client recovery (the world watcher messages are named in the v65, v66 and v70 `name_translation.toml` but in neither the base schema nor the 7.2 dump, so their 7.2 command ids are not recovered; the reward's action reason and item limit types have no base code)
+- [x] **QST-292** A finished world watcher's reward is taken (`TakeWorldWatcherRewardReq` and `TakeWorldWatcherRewardBatchReq`: a missing or disused row `FAIL`, one unfinished `WORLD_WATCHER_REWARD_NOT_FINISHED`, one taken `WORLD_WATCHER_REWARD_TAKEN`, else the row marked taken and its `rewardID` granted under `ACTION_REASON_TYPE_WORLD_WATCHER`; as official `onActivityTakeWatcherRewardBatchReq` the batch takes each row on its own, skips one that fails, lists only the taken rows and fails only on an empty list), the taken flag is saved, and the client is told each world watcher's progress and taken flag (`WorldWatcherAllDataNotify` in the burst, `UpdateWorldWatcherNotify` on a change or a take, `WorldWatcherInfoUpdateNotify` after a batch take).
+  - unit-tested: player-watcher `the_burst_lists_every_world_watcher_not_disused_with_its_progress`, `a_world_watcher_s_progress_is_notified_once_the_burst_ran`, `taking_a_finished_world_watcher_grants_its_reward_once_and_marks_it_taken`, `an_unfinished_unknown_or_disused_world_watcher_is_refused`, `the_batch_takes_each_world_watcher_it_can_and_lists_only_those`, `a_batch_taking_nothing_succeeds_with_an_empty_list_and_no_notify`, `an_empty_batch_fails`, `watchers_round_trip_through_their_save_bin`
+  - partial: the take and the notifies / the rewarded goals' item limits: none of the seven names has a 3.4 code, so the grant passes under no limit type (server data, 079 "Item output limits": the world watcher limit types' codes and caps)
   - plan: 061 ("World watchers")
-  - [ ] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once and a second claim is refused.
+  - see also: PRO-322
+  - [ ] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once, the entry shows claimed, and a second claim is refused with the taken text.
+  - [ ] **In-game:** relog after the claim; the burst's `WorldWatcherAllDataNotify` (932) carries 100001001 taken and the page still shows it claimed.
 
 ### 9.21 Watcher triggers: characters and equipment
 Crates: player-watcher (`table/avatar.rs`, `table/equip.rs`, `counters.rs`). Plans: 061. Milestones: M5, M8.
@@ -9936,13 +9953,13 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [x] **In-game:** open Paimon's Bargains and look at the monthly character goods; the characters
     on sale match the official rotation for the current month from the 2020-10-01 anchor.
   - [ ] **In-game:** set `[game.shop] rotate_anchor = "2020-09-01T04:00:01+08:00"`, restart, open Paimon's Bargains; the monthly characters on sale are the pair the default rotation shows next month.
-- [x] **FEA-36** `BuyGoodsReq` checks in official `checkBuyGoods` order (shop, time, level, remaining count, the client's cost), then pays, grants, records the count and saves; a refused buy charges nothing. Item and Mora prices both reach the 7.2 client (the Mora purchase at Blanche's shop 1004 is PRO-120's ticked check).
-  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
-  - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
+- [x] **FEA-36** `BuyGoodsReq` checks in official `checkBuyGoods` order (shop, level, the sold item, time, count, remaining count, precondition, the client's prices), then pays, grants, records the count and saves; a refused buy charges nothing. Item and Mora prices both reach the 7.2 client (the Mora purchase at Blanche's shop 1004 is PRO-120's ticked check).
+  - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `the_buy_count_and_limit_answer_before_a_failed_precondition`, `a_failed_precondition_answers_before_a_price_mismatch`, `a_sold_item_mismatch_answers_before_the_goods_window`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
+  - [ ] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
-  - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
+  - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
     limit and nothing is charged.
-  - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
+  - [ ] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
 - [x] **FEA-37** The Recommended tab lists the goods and mall products of every `ShopmallRecommendRow` whose conditions hold, and buys through the goods' own shop.
   - unit-tested: feature-shop `the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold`, `a_recommend_tab_buy_goes_through_the_goods_own_shop`, `the_7_2_recommend_tab_lists_the_welkin_card_from_level_1`
@@ -9983,6 +10000,34 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: resources `the_7_2_client_s_shop_types_carry_its_codes`
   - [ ] **In-game:** talk to the NPC Macuahuitl and open the shop (shop 712); the gate trace shows
     `GetShopReq` with shop type 1125 answered with its goods, where before it was refused.
+- [x] **FEA-375** Realm depot goods (shop type 1048) gated by `SHOP_PRECONDITION_HOME_LEVEL` are listed, and sold once the owner's trust rank reaches the row's `preconditionParam`; below it they show but cannot be bought (official `checkPreconditionSatisfy`). Without the home feature the trust rank reads 0.
+  - unit-tested: feature-shop `a_home_level_precondition_needs_the_trust_rank`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
+  - crates: feature-shop, game (`seam/shop.rs`, the trust rank read)
+  - [ ] **In-game:** at trust rank 1, talk to Tubby in the realm and open the Realm Depot; its goods
+    (the furnishing blueprints and materials of shop 1048) are listed with prices, and a goods
+    gated at rank 8 shows but buying it is refused.
+- [x] **FEA-376** A realm depot goods' buy limit rises to its limit strategy's `limitNum` once the trust rank reaches the strategy's `limitCondParam` (official `changeBuyLimitByLimitCondition`, the realm depot only); `GetShopReq` shows the raised limit and `BuyGoodsReq` allows it.
+  - unit-tested: feature-shop `a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy`, `a_limit_strategy_outside_the_realm_depot_is_not_applied`, `a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit`, `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`; resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`
+  - crates: feature-shop, game (`seam/shop.rs`, the trust rank read)
+  - [ ] **In-game:** at trust rank 9, open the Realm Depot; goods 213202 shows a daily limit of 3.
+    Reach trust rank 10 and reopen it; the limit shows 20,
+    and buying 4 in one day succeeds.
+- [x] **FEA-379** Goods with a `ShopSpecialKeysDataExcelConfigData` row carry its `singleLimit`, capped by what a limited goods has left, as `ShopGoods.single_limit` (official `fillShopGoodsData`); the client stops its count picker there. Official checks no buy against it.
+  - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `a_single_limit_past_an_overbought_limit_is_the_rows`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
+  - see also: PRO-120 (`single_limit` at 1983)
+  - [ ] **In-game:** with quest 7415801 finished, open shop 1103 and pick goods 603002 (buy limit
+    2, single limit 2); the count picker stops at 2. Buy one and reopen the shop; it stops at 1.
+- [x] **FEA-378** A city shop with `cityDiscountLevel` and `scoinDiscountRate` (Mondstadt's, Liyue's, Inazuma's, Sumeru's and Fontaine's grocers and restaurants) sells its Mora goods at the rate once the city's reputation reaches that level, rounded down to a multiple of 5 and whole when the cut leaves 5 or less (official `getShopScoinDiscountRate` and `getDiscountScoin`); `GetShopReq` shows the discounted price and `BuyGoodsReq` compares and charges it.
+  - unit-tested: feature-shop `the_city_discount_takes_its_rate_and_rounds_down_to_a_multiple_of_5`, `a_discount_to_5_mora_or_less_or_a_rate_of_0_or_past_99_charges_the_whole_price`, `a_city_shop_lists_and_charges_its_reputation_discounted_mora_price`; resources `a_city_shop_row_reads_its_reputation_discount`
+  - crates: feature-shop, feature-exploration (the `CityReputationLevel` cond)
+  - [ ] **In-game:** with Mondstadt reputation below level 4, open Blanche's general goods (shop
+    1004) and note a Mora price; raise Mondstadt reputation to level 4 and reopen it; the price
+    shows 90 percent of it, rounded down to a multiple of 5, and buying one takes that much Mora.
+- [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, shown or not, as official `fillNChooseOneGoodsData`.
+  - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest`
+  - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open, buy one of
+    goods 1003105 to 1003110; `BuyGoodsRsp` lists all six, and the other five show sold out.
+    - blocked: prerequisite (their precondition `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` reads a treasure hunt region this crate has no read for, so the six stay hidden)
 
 ### 10.3 Battle pass
 Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (missions). Plans: 064, 036, 035, 061. Milestone: M8.
@@ -11021,8 +11066,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     activity 5049 (see `console/INDEX.md`'s `grouplink`), then `grouplink finish 50490101`; a second
     101582 lies on the ground at the avatar and the bag still holds one.
 - [x] **FEA-173** Region search plays (`AddRegionSearchProgress`, `AddRegionRecycleProgress`, `RegionSearchNotify` with plays) and pari search.
-  - partial: plays open and close through the activity cond execs, searches start on their conds, fill, pay their rewards and draw their recycle groups, saved and sent at login, on `GetRegionSearchReq` and on each change, a finished search refreshes 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` conds, Endora's water spirit kind closes its play at settle and when a later open replaces it, a settle's expiring cond closes it through its expire exec, a guest's opens and closes land at its own world's login / the play's ability group and 3 s timer and pari search (client recovery) not built
-  - blocked: client recovery (pari search: no 7.2 command id for `OfferingPariSearchReq` or its replies, 069 Tasks)
+  - partial: plays open and close through the activity cond execs, searches start on their conds, fill, pay their rewards and draw their recycle groups, saved and sent at login, on `GetRegionSearchReq` and on each change, a finished search refreshes 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` conds, Endora's water spirit kind closes its play at settle and when a later open replaces it, a settle's expiring cond closes it through its expire exec, a guest's opens and closes land at its own world's login / the play's ability group and 3 s timer and pari search not built (its 7.2 commands are mapped, 009 12-01)
   - unit-tested: feature-exploration `a_region_maps_to_the_plays_of_its_search_groups`, `opening_a_play_starts_the_searches_whose_conds_hold_and_registers_their_groups`, `a_play_held_or_without_a_row_is_refused`, `a_play_whose_activity_cond_fails_starts_no_search`, `search_progress_finishes_a_search_into_its_reward_and_starts_the_next`, `search_progress_past_a_finished_search_adds_nothing_more`, `search_progress_without_a_play_answers_minus_one`, `recycle_progress_redraws_the_recycle_groups_at_its_param`, `recycle_progress_in_a_region_whose_row_is_gone_is_kept_without_a_draw`, `the_draw_skips_held_groups_near_the_avatar`, `entering_a_region_marks_its_play_and_searches_entered`, `taking_a_reward_pays_it_and_finishes_the_search`, `taking_a_reward_refuses_a_missing_or_unready_search`, `closing_a_play_unregisters_its_groups_and_drops_it`, `a_daily_refresh_starts_a_search_whose_cond_now_holds_and_tells_the_world`, `a_daily_refresh_without_a_play_sends_nothing`, `the_notify_lists_each_play_with_its_searches`, `login_registers_every_held_group_again`, `a_waiting_search_without_a_reward_finishes_but_answers_minus_one`, `login_registers_no_group_of_a_play_whose_row_is_gone`, `finishing_a_search_announces_it_once`, `a_play_finishes_once_every_search_of_its_group_has`, `an_open_closes_the_play_it_replaces_only_once_it_opens`, `a_guests_changes_wait_for_its_own_world`, `region_searches_round_trip`, `pending_region_search_changes_round_trip`; feature-activity `an_open_carries_the_records_schedule_and_a_close_the_play`, `an_open_without_the_record_asks_for_nothing`, `a_finished_search_and_play_meet_their_conds_at_once`, `finish_region_search_reads_the_play_and_its_logic_twin_the_search`, `an_open_replaces_the_play_held_before_but_not_itself`, `settle_closes_the_held_play_once`, `a_closed_play_is_not_closed_again_at_settle`, `an_expiring_cond_closes_its_region_search_play_at_settle`, `another_kind_replaces_and_closes_nothing`, `each_run_exec_reads_its_params`; resources `a_region_search_cond_row_reads_its_group_and_regions`, `a_region_row_reads_its_groups_and_recycle_rule`; script-feature-exploration `region_progress_is_0_for_a_searched_region_and_minus_one_otherwise`, `a_search_add_tells_the_world_and_a_recycle_add_does_not`
   - [ ] **In-game:** with a calendar entry for Endora's activity 5020, log in; the gate trace shows
     `RegionSearchNotify` (28985) listing play 1001 with search 10010101 started, and the map shows
@@ -11139,8 +11183,8 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [x] **In-game:** at the pond of pool 1002 (`tp 1850 196 -1271 3`) cast near a fish with a bait
 - [x] **FEA-318** A won fish battle pays the fish's reward row, then the pool's drop, with the bag checks.
   - unit-tested: game `a_catch_owes_its_merged_reward_then_the_fishs_drops_before_the_pools`, `a_fish_without_a_reward_owes_only_the_drops`, `a_reward_with_no_row_is_refused_as_a_full_bag`, `a_fish_with_no_row_pays_nothing_and_names_no_reason`, `the_grant_is_the_reward_then_the_drops_and_the_reply_lists_each_part`
-  - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it)
-  - blocked: server data (079 "Fish catch drops")
+  - partial: the reward row and the pool drop pay / the fish's own `dropIdList` (no 7.2 fish row has it; official 3.4 leaves it empty on all 57 of its fish, so only the 64 newer fish could carry one)
+  - blocked: server data (079 "Fish catch drops"), for the fish newer than 3.4
 - [x] **FEA-319** A catch unlocks the fish's compound at the cooking pot (FEA-110).
   - [x] **In-game:** catch a fish whose compound is still locked, then open a cooking pot; the compound is listed and `CompoundUnlockNotify` arrived once.
 - [x] **FEA-320** A catch moves the `FishingSucc` quest trigger and the fishing watchers, read with their furniture, other world and tag params.
@@ -11460,7 +11504,7 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - partial: the answer is built / only a matched hide and seek start gives a play a match id and none is built, so it answers empty in practice
   - [ ] **In-game:** with a hide and seek play started by a match and one earlier force quit from that match, open the play's leave flow; the gate trace shows the ban info answered with the match id and the second punish row's length.
     - blocked: prerequisite (a matched hide and seek start; 7.2 schedules no hide and seek and none is built)
-    - blocked: client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id: 26756 is sent only by a co-op quick interaction with a cooldown, 375 on opening the co-op player list and 7857 as a cancel-match toggle, so none fits; the class Starlight-Protocol's 7.0 tree gives the name is the `ChangeWorldToSingleModeReq` lineage, 009 11-27; the 26490 reply's handler sends `BackMyWorldReq` when no ban applies, so the request opens the leave flow, 009 11-27 second pass; 375 is sent by the setup of an mp play avatar page, so it is ruled out too, and the mp module sends no other unmapped empty request, 009 11-28; official answers it from the current hide and seek multistage play's match, so its sender is that play's leave flow, which no 7.2 play reaches, 071 11-29)
+    - blocked: prerequisite (official answers `PlayerGetForceQuitBanInfoReq` from the current hide and seek play's match, so only that play's leave flow sends it, which no 7.2 play reaches, 071 11-29; its 7.2 command id stays unplaced, 009 11-27 and 11-28)
 - [x] **FEA-217** Scene plays: the login burst's `ScenePlayInfoListNotify` (rank 4200) lists activated and open plays, even empty; a closed play keeps its record.
   - unit-tested: feature-match `a_closed_play_keeps_its_record_marked_closed`, `the_login_list_holds_the_activated_and_open_scene_plays_open_only_when_open`, `a_player_without_scene_plays_still_gets_an_empty_list`, `the_scene_play_burst_rank_matches_the_game_table`
   - partial: phase codes are the declaration order / official `ScenePlayPhase` values (071 open question 1)
@@ -11523,7 +11567,8 @@ Crates: feature-ugc. Plans: 073. Milestone: M8 (last).
   - plan: 073 (tasks "Give the other requests a base `command`", "Add each 7.2-only request")
   - unit-tested: feature-ugc `read_requests_answer_success_with_nothing_in_them`, `a_brief_lookup_by_guid_finds_nothing`, `custom_dungeon_reads_answer_not_open_with_nothing_in_them`, `beatmap_publish_and_delete_answer_ugc_not_open`, `every_custom_dungeon_write_answers_not_open_and_echoes_its_ids`
   - partial: every request of 073's answer table but the UGC dungeon writes past the four FEA-222 answers (they have no base `command`) / answered on base commands 1928 to 1969 only, as no 7.2 request of them has a known cmd id / the 7.2-only requests wait on the in-game checks
-  - blocked: client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`; 073 Progress 11-28 11:10)
+  - blocked: prerequisite (the 7.2 client has no counterpart of the custom dungeon list, enter and save requests, 073 Progress 11-28 11:10)
+  - blocked: client recovery (the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`; 073 Progress 11-28 11:10)
   - blocked: server data (079 "Custom dungeon tables and stages")
   - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
     it; it shows its not-open refusal or opens empty, never a spinner, and creating or entering a
@@ -11585,7 +11630,7 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
     operator calendar entry open; the reply lists the same entries as the login's
     `ActivityScheduleInfoNotify`, retcode 0. Likewise `GetOpActivityInfoReq` lists the login's
     `OpActivityDataNotify` entries.
-    - blocked: client recovery (a 7.2 sender and cmd id of `GetActivityScheduleReq` or `GetOpActivityInfoReq`; 062 Progress 11-28 15:38; 11-29: neither the activity nor the op activity module sends one, 062's live trace)
+    - blocked: prerequisite (the 7.2 client sends neither `GetActivityScheduleReq` nor `GetOpActivityInfoReq`: neither the activity nor the op activity module sends one, 062's live trace 11-29)
 - [x] **FEA-229** Every official activity type has its type code (the 128 post-3.4 codes recovered from the 7.2 client); a registered kind is found before the base, and any other scheduled activity runs on the base kind (its conds, watchers and score rewards).
   - unit-tested: feature-activity `a_registered_kind_is_found_before_the_base`, `registering_a_type_twice_is_refused`, `a_3_4_type_reports_its_own_code_and_a_later_one_its_recovered_code`, `the_7_2_activity_tables_load_with_their_scrambled_cond_params`
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
@@ -11746,11 +11791,12 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - unit-tested: game `the_stock_build_answers_the_brief_as_not_activated`, `a_plugin_answering_the_brief_wins_over_the_fallback`
   - see also: FUT-13, PRO-21
   - [ ] **In-game:** on the stock build (no `feature-reunion`), log in and open the Paimon menu; the gate trace shows `ReunionBriefInfoReq` (4610) answered by `ReunionBriefInfoRsp` on 20945 with `retcode` 0 and `is_activate` false, and no Stellar Reunion icon shows.
-- [x] **FEA-373** Web event red dot: `SetH5ActivityRedDotTimestampReq` (4759) stores the client's timestamp unchecked, as official, in the `feature-activity/h5-activities` save part, kept across relogs. No reply goes out: neither schema gives `SetH5ActivityRedDotTimestampRsp` a command id, and `GetAllH5ActivityInfoReq`, whose reply carries the stored timestamp back, has none either.
+- [x] **FEA-373** Web event red dot: `SetH5ActivityRedDotTimestampReq` (4759) stores the client's timestamp unchecked, as official, in the `feature-activity/h5-activities` save part, kept across relogs. No reply goes out: the 7.2 schema gives `SetH5ActivityRedDotTimestampRsp` no command id (base gives it 2005), and `GetAllH5ActivityInfoReq` (base 2004), whose reply carries the stored timestamp back, has none either.
   - unit-tested: feature-activity `a_set_red_dot_timestamp_is_kept_across_a_relog`, `a_later_red_dot_timestamp_replaces_the_kept_one_even_when_older`, `h5_activities_part_matches_the_golden_bytes`
   - partial: the stored timestamp / its replies (`SetH5ActivityRedDotTimestampRsp`, `GetAllH5ActivityInfoRsp`) and the web event list itself (official `PlayerH5ActivityComp`'s schedules, `H5ActivityIdsNotify`)
   - [ ] **In-game:** open the events menu and its web event tab so the client sends `SetH5ActivityRedDotTimestampReq` (4759), relog and open it again; the server log shows each 4759 handled, not unhandled, and the client shows no error. The red dot after the relog proves nothing yet, as no reply sends the stored timestamp back.
-    - blocked: client recovery (the 7.2 ids of `SetH5ActivityRedDotTimestampRsp` and `GetAllH5ActivityInfoReq`)
+    - blocked: prerequisite (the 7.2 client sends no `SetH5ActivityRedDotTimestampReq`: no code
+      builds 4759, 009 12-01)
 - [x] **FEA-364** Sign-in and op activity schedules come from the pack (`Server/SignInSchedule`, `Server/OpActivitySchedule`, pack format 2.18), checked at load as official. Each player keeps a sign-in record per open schedule (`feature-activity/sign-ins`): signed in once a reset day at login, the daily refresh, a level up or the 60 s timer while the next day has a row and the conds hold; `GetSignInRewardReq` (7846) claims a signed day's rewards (`SIGN_IN_RECORD_NOT_FOUND` 1506 without a record, `NOT_FOUND_CONFIG` without the day's row, `FAIL` unsigned, `SIGN_IN_REWARDED` 1510 claimed) and answers the record. `SignInInfoRsp` lists the records whose conds hold with their signed and claimed days (with no record, the next schedules), and `OpActivityDataNotify` (1348, login burst rank 4900) lists an op activity record per open schedule with the bonus count left today (`feature-activity/op-activities`), re-sent at the daily refresh, a level up and a window edge.
   - unit-tested: resources `a_sign_in_schedule_row_reads_its_window_as_utc_instants`, `a_sign_in_schedule_row_refuses_a_zone_less_time_or_an_unknown_field`, `sign_in_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `a_sign_in_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `a_sign_in_schedule_naming_a_config_without_conds_fails_the_load`, `op_activity_schedules_load_keyed_by_schedule_id_and_may_be_empty`, `an_op_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load`, `an_op_activity_schedule_naming_an_unknown_activity_fails_the_load`, `two_overlapping_schedules_of_one_op_activity_fail_the_load`, `a_sign_in_schedule_ended_by_the_load_is_dropped_before_its_config_is_checked`, `an_ended_sign_in_schedule_still_fails_on_a_bad_window_or_a_repeated_id`, `an_op_activity_schedule_ended_by_the_load_skips_the_activity_and_overlap_checks`, `sign_in_rows_read_their_conds_and_day_rewards_without_padding`, `an_op_activity_row_reads_its_bonus_value_and_bonuses`; feature-activity `an_open_schedule_gains_a_record_and_a_closed_one_loses_its_own`, `a_record_signs_in_once_per_reset_day`, `a_clock_moved_back_a_day_signs_nothing_new`, `no_day_is_signed_past_the_last_day_row_or_with_the_conds_unmet`, `a_claim_of_an_unsigned_or_already_claimed_day_is_refused`, `a_claim_without_a_record_or_a_day_row_is_refused`, `an_open_sign_in_lists_its_window_record_and_each_day_reward_in_day_order`, `with_records_only_those_whose_conds_hold_are_listed`, `with_no_record_the_schedules_open_at_the_next_change_are_listed_whatever_their_conds`, `a_level_cond_without_params_is_unmet`, `logging_in_signs_day_one_and_claiming_it_adds_its_reward`, `the_daily_refresh_signs_the_next_day_and_resends_the_tags`, `a_level_up_meeting_the_cond_signs_in_and_resends_the_tags`, `sign_ins_survive_a_relog`, `sign_ins_part_matches_the_golden_bytes`, `an_open_schedule_of_a_known_activity_gains_a_record_and_a_new_day_resets_its_count`, `an_open_op_activity_lists_its_window_and_the_bonus_count_left`, `an_op_activity_closing_mid_session_resends_the_data_and_a_quiet_minute_nothing`, `spending_a_bonus_counts_it_until_the_daily_refresh`, `a_clock_moved_back_a_day_resets_no_bonus`, `op_activity_records_survive_a_relog`, `op_activities_part_matches_the_golden_bytes`, `the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level`
   - partial: the tables, their checks, sign-in records, auto sign-in, claims, op activity bonus counts and the mid-session re-sends / the quest, parent quest, avatar level and avatar count sign-in conds (no 7.2 row uses one) and their events, operator overrides (062 Open questions), the table rows; the unmapped 7.2 `OpActivityInfo` list at 4 (PRO-128)
@@ -11767,7 +11813,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 
 - [x] **FEA-245** Effigy challenge (`StartEffigyChallengeReq`, the console's `actdungeon effigy`): a challenge its day has reached with its conditions and difficulty enters its dungeon; the reads (`GetEffigyChallengeLimitTime`, `GetEffigyChallengeMonsterLevel`, `IsEffigyChallengeConditionSelected`) and `CreateEffigyChallengeMonster` (a pool monster on a free point of its tag with its affixes) drive the fight.
   - unit-tested: feature-activity `opening_of_type_finds_the_opening_record_of_a_type`, `start_effigy_takes_a_challenge_its_day_has_reached_with_its_conditions_and_difficulty`, `start_effigy_refuses_a_closed_activity_an_unknown_challenge_or_a_bad_pick`, `limit_time_is_the_first_time_condition_0_without_one_and_minus_one_for_an_unknown_id`, `effigy_affixes_map_each_monster_condition_onto_its_pools`; script-feature-activity `pool_monsters_take_free_points_of_their_tag_once`, `effigy_reads_are_minus_one_outside_a_dungeon_and_read_the_context_inside`, `is_effigy_condition_selected_is_true_in_a_dungeon_without_a_context`, `create_effigy_challenge_monster_spawns_one_pool_monster_per_pool_on_a_point_of_its_tag`, `create_effigy_challenge_monster_is_minus_one_for_a_bad_pool_list_or_no_activity`
-  - blocked: client recovery (the 7.2 command id of `StartEffigyChallengeReq`, answered on the base schema, q369 assumed; the console enters)
+  - blocked: prerequisite (the 7.2 client lacks `StartEffigyChallengeReq` as a command, answered on the base schema, q369 assumed, 009 12-01; the console enters)
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 5014001 5014
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon effigy 1 3 22 66`; dungeon
@@ -11802,13 +11848,13 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; in the big world a base client sends
     `SelectEffigyChallengeConditionReq` for challenge 1 with conditions 22 and 66. The reply is 0
     and the gate trace shows `EffigyChallengeInfoNotify` with the picks' score.
-    - blocked: client recovery (the 7.2 command id of `SelectEffigyChallengeConditionReq`, built
-      on the base schema, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `SelectEffigyChallengeConditionReq` as a command,
+      009 12-01, built on the base schema, q369 assumed)
   - [ ] **In-game:** in the same setup win challenge 1, then a base client sends
     `TakeEffigyFirstPassRewardReq` for it; reward 3004001 arrives once, the next `effigy_info`
     marks the first pass reward taken, and a second request answers 891.
-    - blocked: client recovery (the 7.2 command id of `TakeEffigyFirstPassRewardReq`, built on the
-      base schema, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `TakeEffigyFirstPassRewardReq` as a command,
+      009 12-01, built on the base schema, q369 assumed)
 - [x] **FEA-246** Effigy challenge V2 (Hypostatic Symphony: Dissonant Verse): `EffigyChallengeV2EnterDungeonReq` (or `actdungeon effigy2`) enters the normal or challenge dungeon by difficulty; the gallery applies the difficulty's T uses and the room skill's team ability group while the host is in, and a won room moves its `EFFIGY_CHALLENGE_V2_FINISH_ROOM` watchers up to its difficulty; the detail lists every level open from its day.
   - unit-tested: feature-activity `start_effigy_v2_enters_the_normal_or_the_challenge_dungeon_by_difficulty`, `effigy_v2_difficulty_needs_a_challenge_dungeon_and_a_difficulty_up_to_the_highest`, `a_finished_room_moves_its_watchers_up_to_its_difficulty`, `a_room_off_a_v2_level_dungeon_moves_nothing`, `the_detail_lists_every_level_open_from_its_day`; script-feature-activity `effigy_v2_difficulty_reads_the_challenge_dungeon_context_only`
   - partial: the room's 7.2 gallery info is unmapped; `EffigyChallengeV2ChooseSkillReq` is answered on the base schema (no 7.2 command id); room skill team ability groups apply only where the pack defines them (most `ActivityAbility_EffigyChallenge_V5_*` groups are undefined and skipped)
@@ -11889,7 +11935,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     `ActivityInfoNotify` for 2004, if any, lists no buff 1.
   - [ ] **In-game:** after a won loop dungeon 5, send `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`
     for index 5; it answers 0, reward 3031012 is granted and a second request answers 9132.
-    - blocked: client recovery (no 7.2 command id for the request)
+    - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`)
   - [ ] **In-game:** with the 2004 entry and `give 200241`, send `ChannellerSlabWearBuffReq` for
     buff 38 in slot 1, not co-op; it answers 0 and the gate's base-side trace of the
     `ActivityInfoNotify` for 2004 shows the single scheme's slot 1 holding 38, its self energy the
@@ -11997,7 +12043,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 - [x] **FEA-255** The crystal link kind: the entry (`CrystalLinkEnterDungeonReq`) with its team and buff checks, the two teams' dungeon-only copies, the team switch (`CrystalLinkDungeonTeamSetUp`), the team ability groups, the gallery's scoring and the settle.
   - unit-tested: feature-activity `two_teams_of_lent_trials_formal_avatars_and_offered_buffs_pass`, `a_team_count_size_or_unknown_avatar_is_refused`, `an_avatar_in_both_teams_or_a_repeated_or_unoffered_buff_is_refused`, `a_team_adds_each_cond_group_and_each_effect_group_once`, `a_group_the_pack_lacks_adds_its_rows_ability_instead`, `only_a_made_living_copy_counts_as_alive`, `a_team_set_up_refuses_an_all_dead_team`, `the_login_recalls_only_the_crystal_link_copies`, `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`, `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`, `a_level_opens_by_its_exec_day_or_else_its_open_day`, `the_start_lists_the_schedules_levels_open_from_their_day`, `an_entry_needs_an_open_level_and_the_schedules_difficulty`, `the_settle_keeps_the_best_moves_the_watchers_and_lists_the_kills`; resources `the_rows_read_their_7_2_shapes`, `a_schedule_lists_its_own_levels_and_difficulties`, `the_real_pack_crystal_link_rows_match_the_7_2_data`; script-feature-activity `team_set_up_needs_the_owners_open_level_run_and_a_live_team`; player-watcher `the_crystal_link_score_kinds_are_leaves_its_settle_reports`; world-dungeon `a_special_replay_dungeon_refuses_a_replay_and_a_reenter`; game `an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events`, `a_buff_update_needs_its_flag_as_a_boolean_or_a_number`
   - partial: the entry (the opening activity checked first), both teams' copies, the switch (-1 for an all-dead team, only live copies fielded), the team groups (a group the pack lacks adds its row's ability, the equal fallback), the scoring and the settle are built / the restart (`CrystalLinkRestartDungeonReq` is not built; a die replay or a reenter of the dungeon is refused), full energy on the copies, official `delAllBuffs` at entry and the half-level combat end (`COMBAT_END_CRYSTAL_LINK_HALF_LEVEL_END`)
-  - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, answered on the base schema, q369 assumed)
+  - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq` as a command, answered on the base schema, q369 assumed, 009 12-01)
   - blocked: server data (079 "Crystal link level opens and difficulties")
   - plan: 062 ("Crystal link kind"), 053
   - crates: feature-activity (`crystal_link.rs`, `dungeon_context.rs`, `stubs.rs`), resources, player-core (`TrialGrant::CrystalLink`, `SnapshotKind::CRYSTAL_LINK`, `life_state`), player-watcher (the two score kinds as leaves), ecs (`AbilitySource::ActivityBuff`), world-dungeon (the refused reenter), script-feature-activity, game (`seam/crystal_link.rs`, `seam/activity_dungeon.rs`)
@@ -12008,16 +12054,19 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     difficulty 1, two teams of owned avatars or the level's trials and offered buffs; the reply is
     0, the client loads dungeon 8606 with the first team's copies and gets
     `CrystalLinkDungeonInfoNotify` (upper part).
-    - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq` as a command,
+      009 12-01)
   - [ ] **In-game:** in that dungeon, start the gallery and kill a monster of its normal map; the
     first team's buffs are on the avatars (each V3 buff, whose group the pack lacks, as its one
     ability in `AbilityChangeNotify`), `GalleryCrystalLinkKillMonsterNotify` carries the score, and
     the level's script switching to team 2 fields the second team's live copies at the born point.
-    - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq` as a command,
+      009 12-01)
   - [ ] **In-game:** finish or leave that dungeon; `DungeonSettleNotify` carries
     `crystal_link_settle_info` with the summed score and kills, the player's own team is back, and
     the level's best shows in the info.
-    - blocked: client recovery (the 7.2 command id of `CrystalLinkEnterDungeonReq`, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq` as a command,
+      009 12-01)
 
 ### 10.22 Open-world activities
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).
@@ -12196,7 +12245,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with store 1 open, play a store round from the market screen (start, raise an attr, finish); the finish answers the store's income, coin A and B move and the round shows 2.
     - blocked: client recovery (none of the six market requests has a 7.2 command id)
   - [ ] **In-game:** with the market open and items a trader asks for in the bag, deliver them; coin A rises by count times price and the trader's demand shrinks.
-    - blocked: client recovery (`VintageMarketDeliverItemReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `VintageMarketDeliverItemReq` as a command, 009 12-01)
   - [ ] **In-game:** after the round 1 settle, talk to the npc event's branch talk; the event's strategies unlock and its reward's coins land on the activity; unlock a slot and choose a strategy for the next round.
     - blocked: client recovery (the slot and strategy requests have no 7.2 command id)
   - [ ] **In-game:** finish a store round whose income takes coin A past a coin A watcher's threshold (12016042 to 12016048); the finish answers that watcher's coin C in its round delta of coin C, and coin 150 rises by the same in `ActivityCoinInfoNotify`.
@@ -12322,11 +12371,11 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     fungus 5 appears on the first point. A second `fungustrain backup 5` and a second
     `fungustrain select 1,2 5` do nothing: the console still prints its line, but no fungus
     spawns and no new `FungusFighterRuntimeDataNotify` goes out.
-  - [ ] **In-game:** with the same run on a pack whose 8102 row carries `transferPointConfigId`
-    2006 (official 3.4's value), win the first round; the avatar is moved to point 2006 with
+  - [ ] **In-game:** with the same run (the pack's 8101 to 8105 rows carry official 3.4's
+    `transferPointConfigId` 2006), win the first round; the avatar is moved to point 2006 with
     enter reason 88, `FungusFighterRuntimeDataNotify` shows round 2, and the next
     `ActivityInfoNotify` for 2017 lists 8102 in `training_dungeon_progress_detail_list` at
-    round 2. On a pack without the point the avatar stays put and the same notifies go out.
+    round 2.
   - [ ] **In-game:** with the same run, win all three rounds, running `fungustrain select` with
     fungus still alive at the start of each round (each round's select starts its gallery); the
     gate trace shows the dungeon's settle as a success, then
@@ -12421,7 +12470,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - crates: feature-activity, resources, game, player-watcher, types
   - unit-tested: feature-activity `a_snowman_needs_the_opening_camp_and_a_group_its_schedule_lists`, `every_snowmans_parts_must_be_held_at_once`, `the_detail_sums_every_snowmans_parts_by_item`, `the_snowman_watcher_counts_the_snowmen_of_at_least_its_parts`, `a_snowman_watcher_counts_the_snowmen_built_before_it_was_added`; resources `a_snowman_row_reads_its_schedule_groups_and_items`; game `the_console_line_reads_the_snowman_entity_and_its_nodes`; feature-activity `the_open_exec_starts_the_first_stages_on_their_open_day`, `the_last_snow_drift_finishes_the_stage_and_starts_the_next`, `each_started_stage_registers_its_group_link_bundle`, `its_battle_challenge_finishes_the_stage_and_starts_the_next`, `races_open_by_their_day_once_the_race_exec_ran`, `a_race_keeps_its_best_score_from_its_gallery`, `the_close_exec_closes_the_content_on_its_day`, `the_detail_reports_each_stage_and_race`; resources `a_race_row_reads_its_gallery_bundle_and_day`, `a_battle_row_reads_its_bundle_and_challenge_index`, `the_cond_exec_names_read_as_their_actions`
   - partial: built, the snowmen with their watcher through the console / no triathlon gallery settle reports a race score yet (051), and gifts, wishes, the explore and battle rewards and the triathlon restart are not built
-  - blocked: client recovery (`WinterCampEditSnowmanCombinationReq`, the gift, wish and reward requests and `WinterCampTriathlonRestartReq` have no 7.2 command)
+  - blocked: client recovery (the gift, wish and reward requests and `WinterCampTriathlonRestartReq` have no 7.2 command)
+  - blocked: prerequisite (the 7.2 client has no `WinterCampEditSnowmanCombinationReq`, 009 12-01)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2009001 2009
     <today>T00:00:00Z 2027-01-01T00:00:00Z`, then `quest accept 4002615 --force @<uid>` and
     `quest finish 4002615` (cond 2009005), and relog; the gate trace's `GetActivityInfoRsp` entry
@@ -12443,7 +12493,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     one is held is refused with `ITEM_COUNT_NOT_ENOUGH`.
   - [ ] **In-game:** edit a snowman of group 133001059 from the client's snowman page; the
     client sends `WinterCampEditSnowmanCombinationReq` and the parts stay after a relog.
-    - blocked: client recovery (`WinterCampEditSnowmanCombinationReq` has no 7.2 command)
+    - blocked: prerequisite (the 7.2 client has no such command: its custom gadget edit sender
+      builds no request for the snowman type, and 23830 is another type's, 009 12-01)
 - [x] **FEA-344** Find hilichurl (5024) past its reduced state: the close cond exec (and the settle, if it has not) closes the content and cancels every assignment's quest by day and index; the info goes again each daily refresh; the detail lists each level day's start, the player's day, the content close time, the end quest and the schedule's minimum level. The finish event is FEA-272's watcher report.
   - plan: 062 ("Winter camp and find hilichurl kinds")
   - crates: feature-activity, resources
@@ -12536,14 +12587,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     with a score above its first score level; the start echoes the level with 0, the settle
     answers 0 with `is_unlock_next_level`, and the next `fleur_fair_info` shows the level's best
     and music 1's second level unlocked.
-    - blocked: client recovery (the 7.2 command ids of both requests, built on the base schema,
-      q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `FleurFairMusicGameStartReq` and
+      `FleurFairMusicGameSettleReq` as commands, 009 11-27 census and 12-01, built on the base
+      schema, q369 assumed)
   - [ ] **In-game:** with that schedule and balloon minigame 1001 open, alone in the world and
     away from its draft, a base client sends `FleurFairReplayMiniGameReq` for 1001; the reply
     echoes it with 0 and the avatar jumps to point 795002 of group 133003795. A guest's request
     answers 9119.
-    - blocked: client recovery (the 7.2 command id of `FleurFairReplayMiniGameReq`, built on the
-      base schema, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `FleurFairReplayMiniGameReq` as a command,
+      009 12-01, built on the base schema, q369 assumed)
 - [x] **FEA-280** Fleur fair play watchers: the balloon and fall galleries' score reach reports move their watchers alone, not in co-op. The watcher kinds are QST-174; this waits on the galleries running.
   - unit-tested: world-play `a_world_gallery_registers_its_groups_until_it_stops`, `a_registered_control_group_beyond_the_owners_range_still_hears_the_start`, `the_control_group_hears_the_stop_before_it_unloads`; resources `a_gallery_row_reads_its_named_fields_and_skips_the_scrambled_ones`; game `only_the_single_owner_s_balloon_or_fall_score_reaches_its_watchers`
   - partial: the reports, the gallery's `groupId` list registered from its start to its end (official `BaseGallery::init`; 133003788 for balloon 1001, 133001591 to 133001598 for fall 2001), and the draft gadget groups (133003795, 133001601) the pack's official 2003 conds load; the common module bodies are in the live pack
@@ -12596,11 +12648,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with that schedule past its content stay, log in; the gate trace's
     `GetActivityInfoRsp` for 2008 has `is_common_content_closed` false and its roguelike detail
     `is_content_closed` true, and `EquipRoguelikeRuneReq` answers 10046.
-    - blocked: client recovery (`EquipRoguelikeRuneReq` has no 7.2 command id)
+    - blocked: prerequisite (PRO-178: the 7.2 client lacks `EquipRoguelikeRuneReq`, 009 11-27 third
+      pass)
   - [ ] **In-game:** with that schedule, send `EquipRoguelikeRuneReq` with runes 101 and 102; the
     reply echoes them with retcode 0 and the next `ActivityInfoNotify` for 2008 lists them as
     equipped. Four runes, or one rune twice, answer retcode -1.
-    - blocked: client recovery (`EquipRoguelikeRuneReq` has no 7.2 command id)
+    - blocked: prerequisite (PRO-178: the 7.2 client lacks `EquipRoguelikeRuneReq`, 009 11-27 third
+      pass)
   - [ ] **In-game:** test dungeon 2110 (scene 50055) has no 7.2 entry point: run `open-shen-cli
     activity calendar set activity 2008001 2008 <begin> <end>`, with `<begin>` before now and
     `<end>` a month later (both like `2026-11-22T05:00:00Z`), log in, enter dungeon 2110 with
@@ -12614,26 +12668,30 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     gate trace's next `ActivityInfoNotify` for 2008 has stage 1 in combat at level 1.
     - blocked: client recovery (the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5
       and 14 are unnamed)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, reach the exit whose group calls
     `ScriptLib.EnterRogueDungeonNextLevel`; `DungeonSettleNotify` carries the roguelike settle
     info for stage 1 level 1 and the client loads dungeon 3020 with the same copies, their HP as
     level 1 left them. Pass level 2 the same way; the stage reads passed and the player is back
     where the stage was started, with their own team.
 
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** leave level 1 of a started stage through the dungeon's quit button; the
     player's own team comes back and `EquipRoguelikeRuneReq` answers retcode 0. Starting stage 2
     then logs `cannot start roguelike stage 2` with `ROGUELIKE_DUNGEON_HAVE_UNFINISHED_PROGRESS`
     and loads nothing; starting stage 1 again loads dungeon 3017 with the run's own team, the
     stage still at level 1.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** with rune 101 equipped, start stage 1 and send `TriggerRoguelikeRuneReq`
     for 101 until it refuses; each reply carries rune 101 and one use fewer, the last
     `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH` (10037) at 0.
-    - blocked: client recovery (`TriggerRoguelikeRuneReq` has no 7.2 command id; built on the
-      base schema, q368 assumed)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (PRO-178: the 7.2 client lacks `TriggerRoguelikeRuneReq`, 009 11-27
+      third pass; built on the base schema, q368 assumed)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** on day 1 of the 2008 schedule with no coin B, send
     `UpgradeRoguelikeShikigamiReq` for group 1 level 1; it answers
     `ROGUELIKE_COIN_B_NOT_ENOUGH` (10032), and level 2 answers -1.
@@ -12654,23 +12712,29 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `RG_LOG` error in the script log).
     - blocked: prerequisite (the 7.2 client has no such message: `EnterRoguelikeDungeonNotify`,
       009 12-01)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, walk into a normal room; `RogueDungeonPlayerCellChangeNotify`
     names it, its challenge starts with the room's monster pool, and winning it sends
     `RogueCellUpdateNotify` with the room succeeded and an `ActivityInfoNotify` for 2008 with
     stage 1's cached coin B and C raised by the level 1 token row.
-    - blocked: client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify`
-      have no 7.2 command id)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client lacks `RogueDungeonPlayerCellChangeNotify` as a command,
+      009 12-01)
+    - blocked: client recovery (`RogueCellUpdateNotify` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, start a normal room's challenge, leave the dungeon mid-fight
     and resume stage 1; walking back into the room starts its challenge again.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, revive or teleport inside the dungeon so the scene is entered
     again; the start and boss rooms still hold one destination gadget each.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** in that level, walk to the room farthest from the start; its challenge starts
     on entry, so its group learned its room type though it loaded after the level's entry.
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** start stage 1 with two avatars onstage and one backstage, walk into the
     spring room and send `RogueSwitchAvatarReq` with the backstage copy and one onstage copy, the
     backstage one current; the reply answers 0 and lists the other copy backstage, and the field
@@ -12688,7 +12752,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     three distinct cards of pool 1, the room staying at `SUCCESS`.
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
       reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** pick one card of that offer; `RogueCellUpdateNotify` shows the room at
     `FINISH`, its group hears `EVENT_ROGUE_CELL_FINISH_SELECT_CARD` with the room id,
     `RoguelikeEffectDataNotify` lists the card, and a combat card's value shows on the team (its
@@ -12713,7 +12778,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     team value applies; a curse at its level limit no longer comes.
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
       009 12-01)
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
+      no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** pass level 1 with a resource card and a level-bound card picked; level 2's
     `EnterRoguelikeDungeonNotify` carries refresh cost 132 x 120 and the bonus, its
     `RoguelikeEffectDataNotify` drops the level-bound card, and a won room pays coin A raised by
@@ -12755,8 +12821,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     pick from, and `RogueFinishRepairReq` with new cards and an untired team starts round 2.
     - blocked: prerequisite (the rogue diary's scene side: the dungeon entry and its fight and
       repair gadgets)
-    - blocked: client recovery (`StartRogueDiaryRoomReq` and `GetRogueDairyRepairInfoReq` have no
-      base or 7.2 command id)
+    - blocked: prerequisite (no 7.2 rogue diary run starts: the client lacks
+      `StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify`, 009 12-01)
     - blocked: prerequisite (the 7.2 client has no such message: `RogueDiaryTiredAvatarNotify` and
       `RogueFinishRepairReq`, 009 12-01)
   - [ ] **In-game:** clear the last room of round 3; `RogueDiaryDungeonSettleNotify` reads
@@ -12765,24 +12831,25 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     progress and for stage 2 answers -1.
     - blocked: prerequisite (the rogue diary's scene side: the dungeon entry and its fight and
       repair gadgets)
-    - blocked: client recovery (`ResetRogueDiaryPlayReq` and the settle notify have no 7.2
-      command id)
+    - blocked: prerequisite (no 7.2 rogue diary run starts: the client lacks
+      `StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify`, 009 12-01)
   - [ ] **In-game:** with that run, round 1's end and stage 1's settle each send
     `ActivityUpdateWatcherNotify` for the 2013 watchers of
     `TRIGGER_FINISH_ROGUE_DIARY_STAGE_ROUND` and `TRIGGER_FINISH_ROGUE_DIARY_STAGE` naming stage
     1, and their rewards can be taken from the event page.
     - blocked: prerequisite (the rogue diary's scene side: the dungeon entry and its fight and
       repair gadgets)
-    - blocked: client recovery (the dungeon's room and repair requests have no base or 7.2
-      command id)
+    - blocked: prerequisite (no 7.2 rogue diary run starts: the client lacks
+      `StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify`, 009 12-01)
   - [ ] **In-game:** in stage 4's first dungeon, clear its last room; the repair info's room list
     holds the second dungeon's first round, not an empty list.
     - blocked: prerequisite (the rogue diary's scene side: the dungeon entry and its fight and
       repair gadgets)
-    - blocked: client recovery (`GetRogueDairyRepairInfoReq` has no base or 7.2 command id)
+    - blocked: prerequisite (no 7.2 rogue diary run starts: the client lacks
+      `StartRogueDiaryPlayReq` and `RogueDiaryRepairInfoNotify`, 009 12-01)
 - [x] **FEA-284** Graven Innocence and its photo records; `InvaildGravenPhotoBundleMark` marks the bundle invalid through the kind (FEA-285).
   - unit-tested: feature-activity `the_execs_open_each_stage_once_and_register_its_bundle`, `a_stage_without_a_row_opens_nothing`, `a_won_camp_challenge_finishes_its_level_and_opens_the_next`, `a_finished_camp_level_moves_its_own_watcher_only`, `a_closed_content_still_finishes_a_won_camp_level`, `a_lost_wrong_or_unopened_camp_challenge_finishes_nothing`, `the_detail_lists_every_stage_with_its_state`, `cond_exec` parse tests; resources `the_graven_innocence_rows_read_their_7_2_shapes`; player-watcher `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`; script-feature-activity `invaild_graven_photo_bundle_mark_answers_nil`
-  - partial: the `GRAVEN_INNOCENCE` kind (2015), the pack's official stage open and close execs, the camp stages' bundles, challenges and level watchers, the detail, the photo records and watchers on the base schema (FEA-285; the 7.2 client lacks `GravenInnocencePhotoFinishReq`, PRO-181), the photo tracking marks (FEA-285 part 7; the pack lacks official 3.4's `photoGroupVarName`, 079 "Group link bundle server fields") / the race scores (no race gallery settle in world-play), the carve edits (no 7.2 request) and the coins
+  - partial: the `GRAVEN_INNOCENCE` kind (2015), the pack's official stage open and close execs, the camp stages' bundles, challenges and level watchers, the detail, the photo records and watchers on the base schema (FEA-285; the 7.2 client lacks `GravenInnocencePhotoFinishReq`, PRO-181), the photo tracking marks (FEA-285 part 7, on the pack's official 3.4 `photoGroupVarName`) / the race scores (no race gallery settle in world-play), the carve edits (no 7.2 request) and the coins
   - plan: 062 ("Graven Innocence")
   - crates: feature-activity (`graven_innocence.rs`), resources, game (seam `activity.rs`)
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2015001 2015 <begin> <end>`,
@@ -12808,7 +12875,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with that schedule, win trial index 1; `DungeonSettleNotify` carries `trial_avatar_first_pass_dungeon_notify` with index 1, and a second win carries it with index 0.
   - [ ] **In-game:** with index 1 won, claim its reward on the page; `ReceivedTrialAvatarActivityRewardRsp` (23468) answers retcode 0 with index 1 and activity 5002 and reward 480001's items arrive; a second claim of index 1, or a claim of index 2 not yet won, answers retcode -1 and pays nothing.
 - [x] **FEA-285** The stubbed activity requests, each a kind to design: Irodori chess (`EnterChessDungeonReq`), Sea Lamp contributions and their phase and contribution rewards, Lantern Rite fireworks reform, the bartender orders and formula, the salesman, echo shell, spice, blessing picture, rhythm festival, arena challenge, buoyant combat, electrohercules battle, sumo team, coin collect skill, Aster mid difficulty, Graven Innocence photo, gacha activity reward and the roguelike runes and shikigami.
-  - partial: part 1 built: the salesman reward (official answers 0), the echo shell rewards, shells, summer time dungeon chests and passes, the spice stages (server exec, else the row's open day) and makes, the bartender order cancel and content close; part 2 built: the Graven Innocence photos; part 3 built: coin collect's skill choice, electrohercules battle's difficulty pick, buoyant combat's gallery start and the 3.4 `StartArenaChallengeLevelReq`; part 4 built: the bartender formulas and order matching (`BartenderGetFormulaReq`, `BartenderCompleteOrderReq`) with the default and quest formula unlocks, the buoyant combat and electrohercules gallery settles with their records and the buoyant new score level watcher, the Aster kind's phases and mid camps with `SelectAsterMidDifficultyReq` and its settle's content close; part 5 built: the effigy condition pick and first pass reward, the effigy V2 skill choice, the fleur fair music settle, start and replay, the Lantern Rite fireworks reform (official's refusal, as no base command starts a reform) and salvage marks, and the blessing picture accept (-1, as no base command gives a picture) / these answer `RET_ACTIVITY_CLOSE`: sumo's `SumoSwitchTeamReq` (no 7.2 or base command enters a sumo stage), the rhythm festival and the Sea Lamp contributions (no 3.4 logic), the roguelike rune trigger and shikigami (FEA-283's dungeon runtime); part 6 built: the Aster camp finish on world-gadget's general reward destroy event, the buoyant combat control group's revise level, the Aster little stages and their timer, the phase watchers, credit and token, the special reward (a function only: `TakeAsterSpecialRewardReq` has no command id in either schema) and the bartender level runtime (start, cancel and finish as functions only, no command id in either schema; the level orders, their scores, the timer and content close settles, `BartenderLevelProgressNotify` and the level score watcher); the Aster ability groups are FEA-369's; part 7 built: the echo shell gadget (`INTERACT_TYPE_ECHO_SHELL`), chest and dungeon hooks, the Graven photo tracking marks with `InvaildGravenPhotoBundleMark` and the photo group refresh, and the bartender room lock with its force quit (`ENTER_REASON_FORCE_QUIT_SCENE`); the photo variable and the room scene are official 3.4 server columns the pack lacks (079 "Group link bundle server fields", "Bartender formula unlocks") / not built: the Aster and bartender stat logs, the photo reminders (`GravenInnocencePhotoReminderNotify` has no command id in either schema), the echo shell climate meter half, the bartender room's guest branch (its room is single player) and the echo shell's second group event after a plain echo (its type is not named in the 3.4 binary)
+  - partial: part 1 built: the salesman reward (official answers 0), the echo shell rewards, shells, summer time dungeon chests and passes, the spice stages (server exec, else the row's open day) and makes, the bartender order cancel and content close; part 2 built: the Graven Innocence photos; part 3 built: coin collect's skill choice, electrohercules battle's difficulty pick, buoyant combat's gallery start and the 3.4 `StartArenaChallengeLevelReq`; part 4 built: the bartender formulas and order matching (`BartenderGetFormulaReq`, `BartenderCompleteOrderReq`) with the default and quest formula unlocks, the buoyant combat and electrohercules gallery settles with their records and the buoyant new score level watcher, the Aster kind's phases and mid camps with `SelectAsterMidDifficultyReq` and its settle's content close; part 5 built: the effigy condition pick and first pass reward, the effigy V2 skill choice, the fleur fair music settle, start and replay, the Lantern Rite fireworks reform (official's refusal, as no base command starts a reform) and salvage marks, and the blessing picture accept (-1, as no base command gives a picture) / these answer `RET_ACTIVITY_CLOSE`: sumo's `SumoSwitchTeamReq` (no 7.2 or base command enters a sumo stage), the rhythm festival and the Sea Lamp contributions (no 3.4 logic), the roguelike rune trigger and shikigami (FEA-283's dungeon runtime); part 6 built: the Aster camp finish on world-gadget's general reward destroy event, the buoyant combat control group's revise level, the Aster little stages and their timer, the phase watchers, credit and token, the special reward (a function only: `TakeAsterSpecialRewardReq` has no command id in either schema) and the bartender level runtime (start, cancel and finish as functions only, no command id in either schema; the level orders, their scores, the timer and content close settles, `BartenderLevelProgressNotify` and the level score watcher); the Aster ability groups are FEA-369's; part 7 built: the echo shell gadget (`INTERACT_TYPE_ECHO_SHELL`), chest and dungeon hooks, the Graven photo tracking marks with `InvaildGravenPhotoBundleMark` and the photo group refresh, and the bartender room lock with its force quit (`ENTER_REASON_FORCE_QUIT_SCENE`); the photo variable and the room scene are the pack's official 3.4 server columns / not built: the Aster and bartender stat logs, the photo reminders (`GravenInnocencePhotoReminderNotify` has no command id in either schema), the echo shell climate meter half, the bartender room's guest branch (its room is single player) and the echo shell's second group event after a plain echo (its type is not named in the 3.4 binary)
   - unit-tested: feature-activity `the_reward_request_answers_success_with_nothing_granted_or_echoed`, `a_reward_pays_once_its_shell_count_is_taken_and_only_once`, `a_reward_without_a_row_or_the_activity_closed_is_refused`, `a_shell_is_taken_once_notified_and_counted_in_its_summer_time_dungeon`, `a_taken_shell_resends_the_info_listing_it`, `chests_count_only_in_summer_time_dungeons_and_only_related_dungeons_pass`, `without_an_open_exec_a_stage_opens_on_its_day_and_raises_the_fetter_limit`, `an_open_exec_opens_its_stages_and_no_day_does`, `a_successful_make_pays_the_materials_for_one_spice_and_moves_both_watchers`, `a_failed_make_pays_nothing_and_moves_only_the_make_watcher`, `a_closed_stage_a_rowless_stage_or_a_closed_activity_is_refused`, `a_cancel_answers_success_while_the_content_is_open_and_fail_once_closed`, `a_cancel_without_the_opening_activity_answers_activity_close`, `a_photo_of_an_open_stage_is_kept_once_and_moves_its_watcher`, `a_stage_takes_photos_up_to_its_object_limit`, `a_photo_of_an_unknown_object_or_an_unopened_stage_fails`, `a_photo_is_refused_outside_the_big_world_and_without_a_scene`, `a_photo_needs_the_opening_activity_with_its_content_open`, `the_detail_lists_each_photographed_object`, `the_open_exec_opens_a_level_with_a_row_and_sends_the_info`, `a_listed_skill_of_an_open_level_is_kept_and_sent_once`, `a_closed_level_or_an_unlisted_skill_is_refused`, `the_check_needs_the_opening_activity_its_content_and_a_free_player`, `the_open_exec_opens_a_stage_both_tables_know_and_sends_the_info`, `the_stage_check_follows_officials_order`, `a_stages_difficulty_names_its_gallery`, `a_gallery_starts_from_its_level_day_with_the_activity_open`, `a_gallerys_levels_are_its_two_matching_param_lists`, `the_detail_lists_each_days_level_with_its_start`, `a_record_whose_level_open_exec_was_skipped_opens_it_on_login`, `a_record_whose_stage_open_exec_was_skipped_opens_it_on_login`, `cond_exec` `each_run_exec_reads_its_params`; resources `a_level_is_found_by_its_stage_and_difficulty`, `an_activitys_levels_read_by_day_and_gallery`, `the_cond_exec_names_read_as_their_actions`, the `echo_shell` and `spice` row reads; player-watcher `the_spice_make_kinds_are_leaves_the_spice_reports`, `the_graven_photo_complete_num_kind_is_a_leaf_the_photos_report`; world-play `a_prepared_gallery_tells_no_one_and_holds_no_player`, `a_start_runs_the_prepared_gallery_after_the_events_raised_on_it`, `a_prepared_gallery_whose_player_plays_another_stays_prepared`; part 4: feature-activity `the_unlock_execs_open_materials_tasks_levels_and_the_develop_module`, `a_formula_request_names_the_formula_and_affixes_of_unlocked_materials`, `a_formula_request_refuses_locked_unknown_repeated_or_miscounted_materials`, `a_quest_order_finishes_its_met_order_and_unlocks_the_formula_once`, `the_default_fail_formula_unlocks_without_moving_the_formula_watcher`, `a_develop_module_drink_unlocks_its_formula_and_finishes_no_order`, `an_order_of_a_quest_without_a_row_is_refused_after_naming_its_formula`, `a_closed_content_fails_and_a_closed_activity_answers_activity_close`, `a_parent_quest_finishes_its_unlocked_tasks_once_and_moves_the_story_watcher`, `finish_bartender_level_holds_only_when_every_listed_level_finished`, `a_record_whose_unlock_execs_were_skipped_gets_them_on_login`, `the_start_unlocks_the_default_formulas_and_only_the_fail_one_moves_no_watcher`, `a_login_unlocks_the_default_formulas_a_record_lacks`, `a_quest_start_unlocks_its_formula_once_and_its_finish_unlocks_nothing`, `a_parent_quest_with_tasks_rechecks_the_conds_once_finished`, `a_settle_keeps_its_days_best_and_notifies_each_run`, `a_new_best_rising_past_a_score_level_moves_its_watcher`, `a_settle_before_its_day_or_outside_the_own_world_keeps_nothing_but_counts_the_score`, `a_settle_of_an_open_stage_keeps_its_fastest_finish`, `a_closed_stage_another_stages_level_or_a_failed_world_check_keeps_nothing`, `the_request_schedule_must_be_an_aster_the_player_holds`, `a_phase_opens_once_with_its_own_notify_and_shows_its_begin`, `the_mid_npc_talk_lays_out_camps_once_until_they_are_all_finished`, `another_talk_or_a_closed_mid_lays_out_nothing`, `a_pick_of_an_open_camp_holds_the_battle_until_its_seal_ends`, `a_pick_needs_the_open_mid_a_valid_camp_a_row_and_the_world_level`, `a_camp_listed_after_one_without_groups_is_still_valid`, `a_settle_closes_the_content_unloading_the_camps_and_the_battle`, `a_camp_reward_taken_counts_toward_the_collect_count`, `the_content_close_unloads_the_camps_and_keeps_every_phase_shut`, `a_login_drops_the_battle_and_loads_the_camps_again`, `the_refreshable_cond_holds_before_any_camp_and_once_all_are_finished`; resources `the_scrambled_basic_counts_and_the_materials_read`, `a_formula_s_own_mix_names_it_without_affixes`, `extra_affix_materials_up_to_the_limit_add_their_affixes_in_id_order`, `an_unknown_mix_is_the_default_fail_formula`, `an_order_is_met_by_its_formula_affixes_and_cup`, `the_default_and_quest_unlocks_read_and_rows_without_them_unlock_nothing`, `a_score_level_counts_the_watcher_scores_reached_in_order`, `a_camp_is_found_by_its_group_or_any_battle_group`, `a_phase_opens_on_its_chapters_day`, `the_real_pack_aster_mid_tables_match_the_7_2_data`; world-play `a_row_needs_two_score_lists_and_level_lists_of_one_length`, `kills_score_by_the_row_times_the_level_multiple`, `a_levelled_run_fills_its_info_and_settles_its_score_on_any_stop`, `a_level_the_row_lacks_is_refused_and_a_score_for_a_stranger_too`, `a_lua_success_settles_its_level_and_rounded_up_finish_time`, `any_other_stop_settles_nothing`, `a_discarded_prepared_gallery_can_be_prepared_again_and_a_running_one_stays`, `an_energy_charge_seal_is_won_once_charged_to_its_max_energy`; game `a_pick_names_a_gadget_of_a_group_else_504_or_fail`, `only_an_energy_charge_seal_ends_a_battle_and_on_the_scene_owner`; player-watcher `the_gallery_settle_kinds_are_leaves_their_settles_report`, `the_bartender_story_formula_and_level_kinds_are_leaves_the_bartender_reports`; part 6: world-gadget `a_single_player_take_opens_reports_and_destroys_the_gadget`, `a_coop_take_keeps_the_gadget_for_its_destroy_cd_and_notifies_its_viewers`; world-play `a_start_sets_the_control_groups_revise_level_to_its_levels`; feature-activity `the_little_phase_accepts_its_first_stage_started_on_its_day_with_its_watchers`, `taking_every_stage_watcher_finishes_it_and_waits_for_the_next_stages_day`, `a_login_waits_again_for_an_unstarted_stage_and_adds_the_open_phases_watchers`, `a_settle_deletes_the_phase_watchers_and_stops_the_stage_timer`, `credit_and_token_are_kept_by_the_aster_and_spent_through_it`, `the_special_reward_pays_once_after_its_watchers_finish`, `a_level_starts_once_unlocked_one_at_a_time_and_cancels_unsettled`, `delivering_every_level_order_settles_it_with_its_score_and_watcher`, `an_offer_outside_the_level_repeated_or_too_long_is_refused`, `the_timer_or_a_finish_settles_the_level_keeping_the_best_score`, `a_login_drops_the_level_and_the_content_close_settles_it`; resources `the_little_stages_run_from_the_unled_one_to_the_one_leading_nowhere`, `a_stage_and_a_phase_name_their_missions_watchers`, `a_level_reads_its_orders_and_duration_and_an_order_its_score`; player-core `aster_credit_and_token_are_checked_by_the_installed_check_else_refused`, `aster_credit_is_checked_and_paid_through_the_installed_spend`; player-watcher `the_bartender_story_formula_and_level_kinds_are_leaves_the_bartender_reports`; part 5: feature-activity `a_reform_with_none_started_is_refused_with_officials_reset_checks`, `a_reform_without_a_lantern_rite_answers_activity_close`, `an_accept_finds_no_received_picture_and_echoes_the_sender_and_index`, `an_accept_without_a_blessing_answers_activity_close_still_echoing`; part 7: world-gadget `an_echo_shell_takes_its_first_argument_and_shows_it_as_its_shell`, `the_owner_plans_an_echo_shell_interact_and_a_guest_fails`, `a_picked_echo_shell_dies_out_of_its_group`, `a_played_echo_shell_raises_its_interact_event_and_stays`; feature-activity `an_interact_takes_the_shell_and_names_its_type_and_first_reminder`, `a_normal_interact_shell_is_answered_but_never_taken`, `an_interact_without_a_row_or_an_opening_echo_shell_is_refused`, `an_opened_photo_stage_marks_its_first_held_bundle_and_hides_the_rest`, `a_cleared_photo_bundle_is_hidden_and_the_next_one_marked`, `with_every_photo_bundle_cleared_the_first_is_marked_and_its_groups_refreshed`, `a_photo_bundle_whose_hint_group_is_not_found_is_left_alone`, `a_fully_photographed_bundle_is_unregistered_and_the_next_marked`, `a_photo_stage_at_its_limit_unregisters_every_bundle`, `a_bundle_the_script_invalidates_counts_as_cleared`, `the_start_unlocks_the_bar_room_and_the_content_close_locks_it`; world-scene `an_entered_room_locks_once_and_unlocks`, `the_main_scene_an_unentered_room_and_a_dungeon_are_not_locked`, `a_home_owner_locks_its_own_room`, `a_refused_lock_leaves_the_save_untouched`, `a_guests_lock_waits_for_its_own_world_and_leaves_the_hosts_room`, `a_pending_lock_lands_once_the_owner_holds_its_own_world`, `a_locked_room_sends_its_owner_to_the_main_scenes_last_valid_place`, `a_locked_room_with_no_saved_main_scene_place_sends_its_owner_to_the_born_point`, `presence_round_trips_a_guests_pending_room_locks`, `owned_world_round_trips_without_a_transient_dungeons_tag_ops`; resources the `echo_shell`, `graven_innocence` and bartender basic row reads (the rest under FEA-246, FEA-264, FEA-279 and FEA-367)
   - plan: 062 ("Stubbed kinds, part 1"; "Stubbed requests, part 2"; "Stubbed kinds, part 3"; "Stubbed kinds, part 4"; "Stubbed requests, part 5"; "Stubbed kinds, part 7"; "Sea Lamp, Lantern Rite fireworks and bartender requests": no 7.2 command ids, see also PRO-173, PRO-174, PRO-177), 079 ("Spice stage opens"; "Bartender formula unlocks"; "Group link bundle server fields")
   - crates: part 3: feature-activity (`coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`), resources, world-play (`prepare_for`), game (seam `coin_collect.rs`, `electrohercules.rs`, `buoyant_combat.rs`, `arena_challenge.rs`); part 4: feature-activity (`bartender.rs`, `aster.rs`, `buoyant_combat.rs`, `electrohercules.rs`), resources (`excel/bartender.rs`, `excel/aster.rs`), world-play (`gallery/buoyant_combat.rs`, `gallery/electrohercules.rs`), player-watcher, game (seam `aster.rs`, `buoyant_combat.rs`, `electrohercules.rs`); part 6: world-gadget (`reward.rs`), world-play (`gallery/buoyant_combat.rs`), game (seam `aster.rs`), feature-activity (`aster.rs`, `bartender.rs`, `cond_exec.rs`), resources (`excel/aster.rs`, `excel/bartender.rs`), player-core (`item`), player-watcher, types; part 5: feature-activity (`effigy.rs`, `effigy_v2.rs`, `fleur_fair.rs`, `lantern_rite.rs`, `group_bundle.rs`, `blessing.rs`), resources (`excel/effigy.rs`, `excel/fleur_fair.rs`), player-watcher, world-scene (`TransferReason::Gallery`), game (seam `fleur_fair.rs`, `exploration.rs`); part 7: resources (`excel/echo_shell.rs`, `excel/graven_innocence.rs`, `excel/bartender.rs`), world-gadget (`echo_shell.rs`, `interact`), world-scene (`room_lock.rs`, `TransferReason::ForceQuitScene`), feature-activity (`echo_shell.rs`, `graven_innocence.rs`, `group_bundle.rs`, `bartender.rs`), script-feature-activity (`graven.rs`), game (seam `echo_shell.rs`, `interact.rs`, `exploration.rs`, `graven_innocence.rs`, `activity.rs`)
@@ -12827,7 +12894,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a calendar entry for activity 5125 begun after yesterday's 04:00 reset and before today's, log in and open the spice page; `ActivityInfoNotify` for 5125 carries `spice_info` with stages 1 and 2 open. Make stage 1's spice with its three materials held; the materials leave the bag and spice 141115 arrives.
     - blocked: prerequisite (PRO-181: the 7.2 client lacks `SpiceActivityFinishMakeSpiceReq`), server data (079 "Spice stage opens": 5125's stage conds)
   - [ ] **In-game:** with a calendar entry for activity 5062, cancel a bartender order in the bar; `BartenderCancelOrderRsp` answers retcode 0 with the order's quest.
-    - blocked: client recovery (`BartenderCancelOrderReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `BartenderCancelOrderReq` as a command, 009 12-01)
   - [ ] **In-game:** with FEA-284's 2015 entry and photo stage 1 open, photograph object 22 in the big world; `GravenInnocencePhotoFinishRsp` answers retcode 0, the next `graven_innocence_info` lists object 22 under `photo_info`, and watcher 12015401 counts one. A second photo of 22, or a fifth of stage 1, answers -1.
     - blocked: prerequisite (PRO-181: the 7.2 client lacks `GravenInnocencePhotoFinishReq`, and no 7.2 command carries `object_id`)
   - [ ] **In-game:** with FEA-284's 2015 entry and quest 7350014 finished, log in standing near
@@ -12841,29 +12908,25 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     scene 3 at the last valid place they left there, `PlayerEnterSceneNotify` carrying enter
     reason 71 (`ENTER_REASON_FORCE_QUIT_SCENE`). Entering the room again sends them out the same
     way, also after a relog.
-    - blocked: server data (079 "Bartender formula unlocks": the pack's basic row lacks official
-      3.4's `sceneId` 1068)
   - [ ] **In-game:** with a calendar entry for activity 5062 and the bar's room entered once, stand
     in the own home while cond 5062017's `CLOSE_BARTENDER_CONTENT` runs; back in the own world,
     entering the room sends the player to scene 3 with enter reason 71 within a second.
-    - blocked: server data (079 "Bartender formula unlocks": the pack's basic row lacks official
-      3.4's `sceneId` 1068)
   - [ ] **In-game:** as the last check, but standing as a guest in another player's world while
     the exec runs; back in the own world, also after a relog, entering the room sends the player
     to scene 3 with enter reason 71 within a second.
-    - blocked: server data (079 "Bartender formula unlocks": the pack's basic row lacks official
-      3.4's `sceneId` 1068)
   - [ ] **In-game:** with the coin collect activity 5112 scheduled and level 1 opened by its cond
     5112003, send `CoinCollectChooseSkillReq` for level 1 and a skill its row lists; the reply
     echoes both with retcode 0 and the next `ActivityInfoNotify` for 5112 shows that skill on
     level 1.
-    - blocked: client recovery (`CoinCollectChooseSkillReq` has no 7.2 command id; the v72
-      `CoinCollectLevelData` has no `last_choose_skill_no`)
+    - blocked: prerequisite (PRO-180: the 7.2 client lacks `CoinCollectChooseSkillReq`, 009 11-27
+      census)
+    - blocked: client recovery (the v72 `CoinCollectLevelData` has no `last_choose_skill_no`)
   - [ ] **In-game:** with electrohercules battle 5118 scheduled and stage 1 opened by its cond
     5118003, send `ElectroherculesBattleSelectDifficultyReq` for stage 1 and difficulty 1 near
     the stage's group; the reply carries retcode 0 and the level's gallery, and no
     `GalleryStartNotify` follows until the level group's Lua starts it.
-    - blocked: client recovery (`ElectroherculesBattleSelectDifficultyReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `ElectroherculesBattleSelectDifficultyReq` as a
+      command, 009 12-01)
     - blocked: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** with buoyant combat 5030 scheduled, log in; the gate trace's
     `GetActivityInfoRsp` lists `buoyant_combat_info` with one day per level, each starting on
@@ -12874,14 +12937,16 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     send `StartArenaChallengeLevelReq` with the selector's entity id and level 1; the reply
     echoes the ids with retcode 0 and the level's gallery starts. A wrong entity id answers
     `ENTITY_NOT_EXIST`.
-    - blocked: client recovery (`StartArenaChallengeLevelReq` has no 7.2 command id)
+    - blocked: prerequisite (PRO-159: the 7.2 client starts an arena level with
+      `CheckArenaChallengeLevelReq` and `EnterArenaChallengeLevelReq`, not
+      `StartArenaChallengeLevelReq`, DUN-113)
   - [ ] **In-game:** with the bartender activity 5062 scheduled and its materials unlocked by
     its conds, send `BartenderGetFormulaReq` with a formula's base materials; the reply names
     the formula with retcode 0 and nothing unlocks. `BartenderCompleteOrderReq` with the same
     materials for an order's quest answers 0, echoes the order and the next
     `ActivityInfoNotify` lists the formula unlocked.
-    - blocked: client recovery (`BartenderGetFormulaReq` and `BartenderCompleteOrderReq` have no
-      7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `BartenderGetFormulaReq` as a command, 009 12-01)
+    - blocked: client recovery (`BartenderCompleteOrderReq` has no 7.2 command id)
   - [ ] **In-game:** on a pack carrying the formula unlock columns, with the bartender activity
     5062 scheduled, log in; `bartender_info` lists formulas 1005, 1016 and 1022 unlocked. Accept
     quest 7050301; the next `ActivityInfoNotify` adds formula 1006.
@@ -12889,8 +12954,9 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     1 and kill its monsters until it ends; `BuoyantCombatSettleNotify` carries the final score
     with `is_new_record`, and the next `buoyant_combat_info` shows that day's best. A lower
     second run keeps the best. A first run reaching 500 moves battle pass mission 75603.
-    - blocked: client recovery (`StartBuoyantCombatGalleryReq` and `BuoyantCombatSettleNotify`
-      have no 7.2 command id)
+    - blocked: client recovery (`StartBuoyantCombatGalleryReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `BuoyantCombatSettleNotify` as a command,
+      009 12-01)
   - [ ] **In-game:** with buoyant combat 5030 scheduled, start the first day's gallery at level
     2 and look at a monster its control group creates after the start; its level is raised by
     level 2's revise level (the gallery row's third param, its third entry).
@@ -12899,7 +12965,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     difficulty 1 and win the level; `ElectroherculesBattleSettleNotify` carries the finish time
     in whole seconds with `is_new_record`, and the next `electrohercules_battle_info` shows the
     level finished with that time.
-    - blocked: client recovery (`ElectroherculesBattleSelectDifficultyReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `ElectroherculesBattleSelectDifficultyReq` as a
+      command, 009 12-01)
     - blocked: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** with Aster 2001 scheduled and its conds met, log in; `GetActivityInfoRsp`
     lists `aster_info` with the little, mid and large phases open on their chapter days and a
@@ -12907,14 +12974,14 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     load in the big world (refresh 1: 302001020, 302001021, 302001066, 302001067 and their
     battle groups).
     - blocked: server data (079 "Server group, block and scene Lua")
-    - blocked: client recovery (`AsterLittleInfoNotify`, `AsterMidInfoNotify` and
-      `AsterLargeInfoNotify` have no 7.2 message)
+    - blocked: prerequisite (the 7.2 client lacks `AsterLittleInfoNotify`, `AsterMidInfoNotify` and
+      `AsterLargeInfoNotify`, 009 12-01)
   - [ ] **In-game:** with Aster's mid phase open and its camps laid out, interact with a camp's
     difficulty gadget and send `SelectAsterMidDifficultyReq` with difficulty 2 at world level 2;
     the reply echoes the ids with retcode 0 and the camp group's `EVENT_SELECT_DIFFICULTY` starts
     its battle. A second pick before the seal ends answers 880.
-    - blocked: client recovery (`SelectAsterMidDifficultyReq` and `AsterMidCampInfoNotify` have
-      no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `SelectAsterMidDifficultyReq` and
+      `AsterMidCampInfoNotify` as commands, 009 12-01)
     - blocked: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** with Aster's mid phase open and its camps laid out, win one camp's battle
     and take its reward until the reward gadget is gone, then do the same for every other camp
@@ -12924,7 +12991,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `aster_info.aster_little` shows stage 1 started with its begin time, and the activity's
     watcher list carries stage 1's watchers 1200101 to 1200103. Finish and take all three; the
     next `AsterLittleInfoNotify` shows stage 2 unstarted, started from day 2's reset on.
-    - blocked: client recovery (`AsterLittleInfoNotify` has no 7.2 message)
+    - blocked: prerequisite (the 7.2 client lacks `AsterLittleInfoNotify`, 009 12-01)
   - [ ] **In-game:** with Aster 2001 open, send the server contact `give 109 100`; the next
     `aster_info` shows `aster_credit` raised by 100 and the bag holds no item 109. Buy shop goods
     1002001 with it; the credit falls by the goods' cost, and a buy the credit cannot cover
@@ -12943,22 +13010,23 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     delivery but the last sends `BartenderLevelProgressNotify` with the running score, the last
     one settles with `is_finish`, and the next `bartender_info` shows level 1 finished with that
     score.
-    - blocked: client recovery (`BartenderStartLevelReq` has no command id in either schema;
-      `BartenderLevelProgressNotify` has no 7.2 command id)
+    - blocked: client recovery (`BartenderStartLevelReq` has no command id in either schema)
+    - blocked: prerequisite (the 7.2 client lacks `BartenderLevelProgressNotify` as a command,
+      009 12-01)
   - [ ] **In-game:** with Lantern Rite 2010 scheduled, a base client sends
     `LanternRiteDoFireworksReformReq` for stage 0 and challenge 0; the reply answers 10104
     (`LANTERN_RITE_FIREWORKS_REFORM_SKILL_LOCK`), and any other stage answers 10103.
-    - blocked: client recovery (`LanternRiteDoFireworksReformReq` has no 7.2 command id; no base
-      command starts a reform)
+    - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq` as a command,
+      009 12-01; no base command starts a reform)
   - [ ] **In-game:** with Lantern Rite 2010 scheduled and salvage stage 1 open as under FEA-264,
     walk to another land bundle, then a base client sends `UpdateSalvageBundleMarkReq` for stage 1
     and challenge type 1; the reply echoes both with 0 and `GroupLinkMarkUpdateNotify` moves the
     land mark to the nearest one. Type 3 answers -1.
-    - blocked: client recovery (`UpdateSalvageBundleMarkReq` has no 7.2 command id)
+    - blocked: prerequisite (PRO-181: the 7.2 client lacks `UpdateSalvageBundleMarkReq`)
   - [ ] **In-game:** with blessing 5016 scheduled, a base client sends `BlessingAcceptGivePicReq`
     for a friend's uid and index 0; the reply answers -1 and echoes both.
-    - blocked: client recovery (`BlessingAcceptGivePicReq` has no 7.2 command id; no base command
-      gives a picture)
+    - blocked: prerequisite (PRO-181: the 7.2 client lacks `BlessingAcceptGivePicReq`; no base
+      command gives a picture)
 - [x] **FEA-345** The `CHESS` kind for the 12 `DUNGEON_CHESS` dungeons (7400 to 7411), the chess counterpart of the mechanicus plays (WLD-348, WLD-387).
   - partial: the kind's detail, map unlock checks (candidate team and `actdungeon chess <map_id>`), content close exec, the GM `chess finishmap|clearmap|level`, `EnterChessDungeonReq` on its base schema shape (the map's entry point as the return point, else point 0), a won settle of the type 5 play (WLD-388) finishing its map and teach flag, the coin (item 130), the punish window (leaving a running play, then a chess dungeon match refused with 9187) and the card picks (WLD-388's card half, a leaver's offer returned) / the settle's exp (the exhibition settle scores, 079 "Exhibition keys, series and displays")
   - unit-tested: feature-activity `chess_coins_obtained_while_open_show_as_item_130`, `chess_coins_without_an_opening_chess_are_lost`, `leaving_a_running_play_refuses_a_chess_match_for_the_punish_time`, `a_chess_match_without_an_opening_chess_is_closed_and_punishes_nobody`; world-play `a_guest_moving_out_of_a_running_chess_play_is_punished`, `the_last_player_leaving_the_world_mid_play_is_punished_before_the_scene_goes`, `leaving_after_the_settle_or_without_a_chess_play_punishes_nobody`; feature-match `a_chess_dungeon_start_asks_the_chess_check`; feature-activity `a_won_chess_dungeon_finishes_its_map_and_a_lost_one_only_resends`, `a_started_record_is_level_one_and_its_detail_shows_the_close_day`, `the_teach_map_opens_first_and_only_once`, `a_later_map_needs_its_unlock_day_and_previous_map`, `the_close_exec_closes_the_content_and_every_map`, `a_record_opened_on_the_close_day_starts_closed_at_level_one`, `a_record_opened_before_the_kind_logs_in_at_level_one_and_closed_once_due`, `start_chess_needs_the_opening_activity_and_a_map_row`, `gm_finish_and_clear_keep_the_finished_maps_and_teach_flag`, `gm_level_is_refused_at_zero_and_above_the_highest_row`; resources `the_chess_rows_read_their_7_2_shapes`, `a_chess_dungeon_finds_its_map_and_the_maxima_read`; game `chess_parses_each_action_and_refuses_a_bad_line`, `actdungeon_parses_each_kind_and_refuses_a_bad_line`, `a_chess_entry_point_the_current_scene_lacks_returns_where_the_player_stood`
@@ -13006,11 +13074,13 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same entry and stage 1 open, slot the widget 220052 and gather a
     stage 1 target; `GachaActivityPercentNotify` carries the target's count and stage 1's sub
     percent, and the third group finished moves the detail to stage 2.
-    - blocked: client recovery (`GachaActivityPercentNotify` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `GachaActivityPercentNotify` as a command,
+      009 12-01)
   - [ ] **In-game:** with stages 1 to 3 finished, create a robot; the detail lists it as the tech
     robot, quest content key 401 counts once, and the robot converts to its furniture through
     `GachaActivityTakeRewardReq`.
-    - blocked: client recovery (`GachaActivityCreateRobotReq`, `GachaActivityResetReq`, `GachaActivityNextStageReq` and `GachaActivityUpdateElemNotify` have no 7.2 message, and the take-reward pair no 7.2 command id)
+    - blocked: client recovery (`GachaActivityCreateRobotReq`, `GachaActivityResetReq`, `GachaActivityNextStageReq` and `GachaActivityUpdateElemNotify` have no 7.2 message)
+    - blocked: prerequisite (PRO-181: the 7.2 client lacks `GachaActivityTakeRewardReq` and its reply)
 - [x] **FEA-347** The fungus fighter's runtime cultivation counting its cultivate row's `taskId` (the GM path already counts it).
   - unit-tested: feature-activity `the_first_cultivation_counts_the_task_once_and_a_lower_step_is_a_new_record`
   - plan: 062 ("Fungus cultivation and renaming")
@@ -13040,7 +13110,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       same fields, 009 12-01)
   - [ ] **In-game:** with the same entry and the chess open, `actdungeon irodori 1` and clear level 1's normal map with a settle score of 1500 or more; `MultistagePlaySettleNotify` carries `is_new_record` and the gate trace shows `ActivityUpdateWatcherNotify` with watcher 12012218 (level 1, normal, 1500) finished while 12012220 (hard) stays open. Relog; 12012218 still shows finished.
   - [ ] **In-game:** with the same entry and theme 1's flowers held, arrange theme 1's shelf (gadget 70290313) as official 3.4's group 1 answer; `IrodoriEditFlowerCombinationRsp` answers retcode 0 with `is_can_take_reward`, step 7268702 of main 72687 finishes, and the next `ActivityInfoNotify` lists theme 1 as finished with the flowers used.
-    - blocked: client recovery (`IrodoriEditFlowerCombinationReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client has no such command: its custom gadget edit sender
+      builds no request for the Irodori flower type, 009 12-01)
     - blocked: server data (079 "Irodori flower answers and chess level days": the group's slot answers)
   - [ ] **In-game:** with the same entry and master level 1 open (cond 2012108, its fifth day),
     start master level 1 at difficulty 1 from the event page in scene 3; the player lands on
@@ -13053,7 +13124,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     the duel; `IrodoriMasterGallerySettleNotify` carries reason 1, `is_finish` and the time from
     the cutscene's end, the trial is gone, the team is back, the group unloads and the next
     `ActivityInfoNotify` shows the best time and difficulty 2 unlocked once difficulty 1 is won.
-    - blocked: client recovery (`IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` have no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` as commands; its settle info rides `DungeonSettleNotify` (26907) at 1352, 009 12-01)
 - [ ] **FEA-374** Brick breaker (3.x limited event): `SingleStartBrickBreakerReq` (5980) checks the chosen avatars and skills and starts the world or dungeon level, as official `BrickBreakerActivity`.
   - blocked: client recovery (`SingleStartBrickBreakerRsp` has no 7.2 command id; the 7.2 request maps only `is_dungeon`, not `chosen_skill_list`, `chosen_avatar_list` or `level_id`)
   - blocked: prerequisite (a limited 3.x event the 7.2 client sends this for only while one is scheduled)
@@ -13906,8 +13977,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** with Xilonen active, use her Elemental Skill; the fourth skill button (High-Speed Leap, from Combat Blading Gear) shows at once, with no relog and back to duel.
 - [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
   - unit-tested: gcg-engine `tags_take_the_client_enum_values_and_an_unknown_name_takes_none`; multi `a_shown_card_lists_its_tags_in_client_order_live_and_when_asked`
-  - partial: skills and tags / `skill_limits_list` stays empty: 7.2's `GCGLimitsInfo` has no mapped field, and the engine keeps no notified skill limits
-  - blocked: client recovery (the 7.2 `GCGLimitsInfo` fields)
+  - partial: skills and tags / `skill_limits_list` stays empty: the engine keeps no notified skill limits (7.2's `GCGLimitsInfo` maps `limit_type` 4 and `limit_value` 13)
   - [x] **In-game:** in a duel, draw a Food event card and open its details, then open your characters' details; the card shows the Food tag and each character its element, weapon and faction tags, the same before and after a relog and back to duel.
 - [x] **GCG-97** A defeated character's `GCGMsgCharDie` names its controller with the card, as official `GCGMsgCharDie::toClient` fills it.
   - unit-tested: multi `a_char_die_names_the_defeated_characters_controller`; gcg-engine `a_defeated_active_character_forces_a_die_select_before_anything_else`, `a_character_defeated_revive_cannot_save_the_last_character`
@@ -16398,6 +16468,9 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** play a quest step whose client creates an NPC (an escort step); the gate trace shows `QuestCreateEntityReq` (8659) answered on 3512, later `QuestDestroyEntityReq` (9293), and a quest teleport answered by `QuestTransmitRsp` (3380), none undecodable.
 - [x] **PRO-230** NPC talks decode on their 7.2 ids: `NpcTalkReq` (28616), `NpcTalkRsp` (20221), `MetNpcIdListNotify` (4368), `FinishedTalkIdListNotify` (28276). Behaviour: QST-97, QST-101.
   - [x] **In-game:** talk to an NPC through a quest dialogue; the gate trace shows `NpcTalkReq` (28616) answered on 20221, and after a relog `FinishedTalkIdListNotify` (28276) and `MetNpcIdListNotify` (4368), none undecodable.
+- [x] **PRO-323** Meeting an NPC decodes on its 7.2 id: `MeetNpcReq` (25332, npc 8), answered by `MeetNpcRsp` (2738). Behaviour: QST-294.
+  - unit-tested: proto-v72 `v72_meet_npc_req_takes_the_npc_at_8_on_25332`
+  - [ ] **In-game:** walk up to an NPC never met whose row names a first meeting; the gate trace shows `MeetNpcReq` (25332) with the NPC id at 8, answered on 2738, none undecodable.
 - [x] **PRO-231** The rest of the bargain messages decode on their 7.2 ids: `BargainStartNotify` (22198), `BargainTerminateNotify` (5746), `GetBargainDataReq` (27398), `GetBargainDataRsp` (25632), `GetAllActivatedBargainDataRsp` (22497). Behaviour: QST-103, QST-105.
   - unit-tested: proto-v72 `v72_bargain_start_notify_is_22198_with_snapshot_at_15_and_bargain_id_at_11`, `v72_bargain_terminate_notify_is_5746_with_bargain_id_at_11`, `v72_get_bargain_data_req_is_27398_with_bargain_id_at_12`, `v72_get_bargain_data_rsp_takes_the_client_numbering_on_25632`, `v72_get_all_activated_bargain_data_rsp_is_22497_with_snapshot_list_at_3_and_retcode_at_14`
   - [ ] **In-game:** start a quest bargain and leave it; the gate trace shows `BargainStartNotify` (22198), `GetBargainDataReq` (27398) answered on 25632 and `BargainTerminateNotify` (5746), none undecodable.
@@ -16414,6 +16487,9 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** hand items to an NPC in a quest giving, then take them back where the giving allows it; the gate trace shows `GivingRecordChangeNotify` (22665) and `TakeBackGivingItemReq` (9292) answered on 29228, none undecodable.
 - [x] **PRO-236** The watcher snapshot decodes on their 7.2 ids: `WatcherAllDataNotify` (329). Behaviour: QST-143, QST-151.
   - [x] **In-game:** log in with achievements in progress; the gate trace shows `WatcherAllDataNotify` (329), never undecodable, and the achievement page shows the progress.
+- [x] **PRO-322** The world watcher messages decode on their 7.2 ids: `WorldWatcherAllDataNotify` (932, list 6), `UpdateWorldWatcherNotify` (20830, info 3), `WorldWatcherInfoUpdateNotify` (6688, list 1), `TakeWorldWatcherRewardReq` (9080, id 2) answered on 22676 (id 5, retcode 15), `TakeWorldWatcherRewardBatchReq` (2124, list 3) answered on 22037 (list 6, retcode 12), with `WorldWatcherInfo` (id 14, current 4, total 15, taken 1, gallery state map 10). Behaviour: QST-292.
+  - unit-tested: proto-v72 `v72_world_watcher_all_data_notify_lists_the_infos_at_6_on_932`, `v72_update_world_watcher_notify_carries_the_info_at_3_on_20830`, `v72_world_watcher_info_update_notify_lists_the_infos_at_1_on_6688`, `v72_take_world_watcher_reward_takes_9080_and_22676`, `v72_take_world_watcher_reward_batch_takes_2124_and_22037`
+  - [ ] **In-game:** log in with the gate trace on; `WorldWatcherAllDataNotify` (932) is sent, never undecodable, and claiming a finished offering reward sends `TakeWorldWatcherRewardReq` on 9080 with the watcher id at 2, answered on 22676.
 - [x] **PRO-237** Achievements decode on their 7.2 ids: `AchievementAllDataNotify` (4164), `AchievementUpdateNotify` (4301), `TakeAchievementGoalRewardReq` (29257), `TakeAchievementGoalRewardRsp` (9846), `TakeAchievementRewardReq` (4716), `TakeAchievementRewardRsp` (21155). Behaviour: QST-182, QST-183, QST-186, QST-185.
   - [x] **In-game:** finish an achievement and claim it, then claim a category goal reward; the gate trace shows `AchievementUpdateNotify` (4301), `TakeAchievementRewardReq` (4716) answered on 21155 and `TakeAchievementGoalRewardReq` (29257) answered on 9846, none undecodable.
 - [x] **PRO-238** The rest of the Archive messages decode on their 7.2 ids: `CodexDataFullNotify` (26852), `CodexDataUpdateNotify` (27062), `QueryCodexMonsterBeKilledNumReq` (2690), `ViewCodexReq` (27775). Behaviour: QST-189, QST-200, QST-190, QST-192.
@@ -16778,45 +16854,48 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [x] **PRO-160** The Effigy Challenge requests `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - partial: every request has its handler (feature-activity `effigy.rs`, `effigy_v2.rs`, FEA-367 and FEA-246) / none reaches the server from the 7.2 client
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of the three requests)
+    - blocked: client recovery (the 7.2 command id of `EffigyChallengeV2ChooseSkillReq`)
+    - blocked: prerequisite (the 7.2 client lacks `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq` as commands, 009 12-01)
 - [x] **PRO-161** The Channeller Slab loop dungeon requests `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq`: the server answers them on the base schema; the 7.2 client has no command for them (their `ChannelerSlab` spellings stay stubbed).
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of the four requests)
+    - blocked: prerequisite (the 7.2 client lacks the four requests as commands, 009 12-01)
 - [x] **PRO-173** The Bartender requests `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` and `BartenderGetFormulaReq`: the server answers them on the base schema; the 7.2 client has no command for them. `BartenderCompleteOrderRsp` is 22650; `BartenderGetFormulaReq` is a 7.2 type with no cmd id, and its `BartenderGetFormulaRsp` has no 7.2 type, as 3364 is the tower defense enter reply (009 11-27 third pass).
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of the three requests)
+    - blocked: client recovery (the 7.2 command id of `BartenderCompleteOrderReq`, whose reply is 22650; the 7.2 client lacks the other two as commands, 009 12-01)
 - [ ] **PRO-174** The Sea Lamp requests `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` and `SeaLampTakePhaseRewardReq`: the server answers them on the base schema; the 7.2 client has no command for them (of the two unmapped requests holding `activity_id` and one other uint32, 34102 sits above 30000 with the post-3.4 commands and 25678 is an activity module request eight activity pages send, 009 11-27 second pass).
   - blocked: prerequisite (official 3.4 handles none of the three requests and keeps no contribution, so there is no logic to build: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Sea Lamp event scheduled, contribute an item on its page; the gate trace shows `SeaLampContributeItemReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of the three requests)
+    - blocked: prerequisite (the 7.2 client lacks `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq` as commands, 009 12-01)
 - [x] **PRO-175** The Vintage Market requests `VintageMarketDeliverItemReq`, `VintageMarketStartStorePlayReq`, `VintageMarketFinishStorePlayReq`, `VintageMarketStoreChooseStrategyReq`, `VintageMarketStoreUnlockSlotReq` and `VintageMarketStoreViewStrategyReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - see also: FEA-341
   - [ ] **In-game:** with the Vintage Market event scheduled, start a store round and deliver an item; the gate trace shows `VintageMarketStartStorePlayReq` and `VintageMarketDeliverItemReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of the six requests)
+    - blocked: client recovery (the 7.2 command ids of the five store requests)
+    - blocked: prerequisite (the 7.2 client lacks `VintageMarketDeliverItemReq` as a command, 009 12-01)
 - [x] **PRO-176** The Fungus Fighters requests `FungusCultivateReq` and `FungusRenameReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - [ ] **In-game:** with the Fungus Fighters event scheduled, cultivate a fungus and rename it; the gate trace shows both requests decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of both requests)
+    - blocked: client recovery (the 7.2 command id of `FungusCultivateReq`)
+    - blocked: prerequisite (the 7.2 client lacks `FungusRenameReq` as a command, 009 12-01)
 - [x] **PRO-177** The Lantern Rite fireworks reform `LanternRiteDoFireworksReformReq`: the server answers it on the base schema; the 7.2 client has no command for it.
   - partial: `lantern_rite.rs` answers it (FEA-285 part 5) / it never reaches the server from the 7.2 client
   - [ ] **In-game:** with the Lantern Rite fireworks event scheduled, reform a firework on its page; the gate trace shows `LanternRiteDoFireworksReformReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command id of `LanternRiteDoFireworksReformReq`)
+    - blocked: prerequisite (the 7.2 client lacks `LanternRiteDoFireworksReformReq` as a command, 009 12-01)
 - [x] **PRO-178** The roguelike and rogue diary requests `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq`, `UpgradeRoguelikeShikigamiReq`, `StartRogueDiaryPlayReq` and `RogueSwitchAvatarReq`: the server answers them on the base schema; the 7.2 client has no command for the first four (only the roguelike detail info holds the two rune list names and only the stage info's rune record the rune id's, 009 11-27 third pass) and sends `RogueSwitchAvatarReq` on 1365 with only the onstage list (6) and the current avatar (5) (009 12-01).
   - partial: every request is answered by its handler (FEA-283; the rune trigger and `RogueSwitchAvatarReq` by the game seam with world-dungeon, else the closed-activity stub; a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, 062 open question) / `RogueSwitchAvatarRsp` has no 7.2 command id
   - unit-tested: proto-v72 `v72_rogue_switch_avatar_req_takes_the_onstage_list_at_6_and_the_current_avatar_at_5`
   - [ ] **In-game:** in a running roguelike level, swap an avatar on the team page; the gate trace shows `RogueSwitchAvatarReq` decoded on 1365 with the onstage guids after the swap and the current avatar's guid.
     - blocked: human decision (062 open question: a 7.2 `RogueSwitchAvatarReq` naming no dungeon or room takes the player's room, built on the assumed answer)
     - blocked: server data (079 "Roguelike dungeon weights")
-    - blocked: client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields)
+    - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`: no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** with a rogue diary event scheduled, start a run from its page; the gate trace shows `StartRogueDiaryPlayReq` decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client has no such message: `StartRogueDiaryPlayReq`, 009
       12-01)
 - [x] **PRO-179** The Fleur Fair requests `FleurFairMusicGameStartReq`, `FleurFairMusicGameSettleReq` and `FleurFairReplayMiniGameReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - partial: every request has its handler (the settle in feature-activity `fleur_fair.rs`, the start and replay in the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`; FEA-279) / none reaches the server from the 7.2 client
   - [ ] **In-game:** with the Fleur Fair event scheduled, start and finish its music game; the gate trace shows `FleurFairMusicGameStartReq` and `FleurFairMusicGameSettleReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command ids of the three requests)
+    - blocked: prerequisite (the 7.2 client lacks the three requests as commands, 009 11-27 census and 12-01)
 - [x] **PRO-180** The coin collect skill choice `CoinCollectChooseSkillReq`: the server answers it on the base schema (the game seam with world-play, else the closed-activity stub's `ACTIVITY_CLOSE`); the 7.2 client has no command for it.
   - [ ] **In-game:** with the coin collect event scheduled, choose a skill before a round; the gate trace shows `CoinCollectChooseSkillReq` decoded, never undecodable.
-    - blocked: client recovery (the 7.2 command id of `CoinCollectChooseSkillReq`)
+    - blocked: prerequisite (the 7.2 client lacks `CoinCollectChooseSkillReq` as a command, 009 11-27 census)
 - [ ] **PRO-181** The one-request activity requests `AkaFesRhythmFinishPlayReq`, `BlessingAcceptGivePicReq`, `GachaActivityTakeRewardReq`, `GravenInnocencePhotoFinishReq`, `SpiceActivityFinishMakeSpiceReq`, `SumoSwitchTeamReq` and `UpdateSalvageBundleMarkReq`: the server answers them on the base schema; the 7.2 client has no command for them (no cmd id in the export, 009 11-27 census). `ReceivedTrialAvatarActivityRewardReq` has a 7.2 command (its `ReceivedTrialAvatarActivityRewardRsp` is 23468); `SalesmanTakeRewardReq` (23930) and `SalesmanTakeRewardRsp` (28712) are mapped. `GearActivityFinishPlayPictureReq` is not listed: the 7.2 client has no command for it (FEA-286).
   - partial: `ReceivedTrialAvatarActivityRewardReq` is 20742 (`trial_avatar_index_id` 2, 009 11-27 third pass)
   - partial: the gacha activity reward, Graven photo, spice, salesman, blessing picture accept and salvage mark requests are answered by their handlers / `AkaFesRhythmFinishPlayReq` (official 3.4 has no logic for it) and `SumoSwitchTeamReq` have none
@@ -16849,7 +16928,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [x] **PRO-184** The seven gallery score notifies `GalleryBalloonShootNotify`, `GalleryBalloonScoreNotify`, `GalleryFallCatchNotify`, `GalleryFallScoreNotify`, `GalleryFlowerCatchNotify`, `GalleryBulletHitNotify` and `GalleryBrokenFloorFallNotify`: the server sends them on the base schema; the 7.2 client has no command for them.
   - see also: WLD-344
   - [ ] **In-game:** play a balloon shooting gallery; each hit adds its score on screen from `GalleryBalloonScoreNotify`.
-    - blocked: client recovery (the 7.2 command ids of the seven notifies)
+    - blocked: client recovery (the 7.2 command id of `GalleryBalloonScoreNotify`)
 - [x] **PRO-185** `CharAmusementInfo` carries `preview_stage_index` and `total_cost_time`.
   - unit-tested: proto-v72 `v72_char_amusement_info_carries_the_preview_stage_at_1_and_the_cost_time_at_2`
   - unblocked: `preview_stage_index` (1) and `total_cost_time` (2) recovered, nothing left to build
@@ -17198,7 +17277,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
   - [ ] **In-game:** win act 1 with `rolecombat win @<uid>`, take the stage quit back to the lounge and open the Theater page; it shows act 1 cleared and act 2 as the current act (312 carries act 1 with `is_finish` and act 2's level as the current act), and after a relog the page still shows act 2. Needs a pack whose `Server/RoleCombatAct.json` has the run's acts 1 and 2 with a `dungeonId`. If the page shows no act cleared, suspect the act's unset bool at 11, which the client counts instead of `is_finish` (082 open question 25).
   - [ ] **In-game:** roll the acts: on a pack whose `Server/RoleCombatActRoll.json` weights two levels for the run's act 1, each with its own `Server/RoleCombatAct.json` row (the live pack's shared difficulty 3 does, levels 940 and 961; `time set` into season 1, 2 or 3, which offer it), pick a cast on several fresh runs (`rolecombat reset @<uid>` between them); the Theater page shows act 1 as the rolled level each time, both levels appear across the runs, and starting the fight spawns the rolled level's waves.
   - [ ] **In-game:** fight an act's waves: on a pack whose `Server/RoleCombatAct.json` has the run's act 1 with a `dungeonId` and `waves` (the live pack's shared difficulty 8 has acts 1 and 2 with both; `time set` into season 5, which offers it), start the fight from the lounge; on arriving, only the first wave's monsters stand in the act scene (none of the group's other monsters), each at its row's level; killing the last of a wave brings the next wave in, and killing the last wave's monsters settles the act won (677 with the act's coin, the act end page), with no `rolecombat win`, and no wave comes in after the act end page. A restart after a loss starts again from the first wave.
-    - blocked: server data (079 "Imaginarium Theater acts and scenes": the places and levels of the acts beyond the pack's 14 act rows)
+    - blocked: server data (079 "Imaginarium Theater acts and scenes": the places and levels of the acts beyond the pack's 15 act rows)
   - [ ] **In-game:** lose an act: inside an act's dungeon, let the whole team fall; the dungeon's fail settle carries no Theater info (677), no act result page opens, no coin moves and the Theater page still shows the run. Needs a pack whose `Server/RoleCombatAct.json` has the run's act 1 with a `dungeonId`.
   - [ ] **In-game:** back to rest: win act 1 entered from the lounge with `rolecombat win @<uid>` and press the act end page's back to rest button; the client sends 29278, nothing answers it, and the player loads back into the lounge (dungeon 156) without an error popup, the Theater page then offering act 2. Win act 2 the same way and leave the act end page alone: when its countdown runs out the client sends 29278 by itself and the lounge loads. Needs a pack whose `Server/RoleCombatAct.json` has the run's acts 1 and 2 with a `dungeonId`.
   - [ ] **In-game:** back to rest from the lounge (q333 assumed): stand in the Theater's lounge (dungeon 156, entered from its entrance in scene 1004) with a run going, shift the server's time past the season's end, then send 29278 there by trace; the player leaves the lounge and lands at the Theater's entrance in scene 1004, as on leaving the lounge normally, without an error popup. The same 29278 sent mid-season moves nothing. Then the client's own path: with the login's 163 naming the season, stand in the lounge across the season's end (or shift the server's time past it and relog into the lounge); the client sends 29278 itself and the player lands at the entrance the same way.

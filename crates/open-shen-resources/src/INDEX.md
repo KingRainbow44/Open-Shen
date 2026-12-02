@@ -35,8 +35,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isLimitedProperties`, `ModifierElement`), `abilitySpecials` defaults and invoke `Sites`,
   `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID`
   packing); `AbilityProps` from `AbilityPropExcelConfigData`, `FeatureTagGroups`, the damage
-  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions`, and the system value
-  actions' `ElementCoeffs`, when the pack has them.
+  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions`, the system value
+  actions' `ElementCoeffs`, `state_resistances` and `special_overrides`, when the pack has them.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
@@ -47,7 +47,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ChangeFrigidParams` with `FrigidCostType` and `FrigidPriority`, `ResistFrigidParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
-  `EquipPartParams`, `UseItemParams`, `CreateGadgetOnKillParams` and `FinishWatcherParams`).
+  `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `CreateGadgetOnKillParams` and
+  `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `BulletWane` and
   `DamageWane` (official `getDamagePercentageWaneRatio`), the `TriggerAttackTargetMapEvent` map
@@ -161,6 +162,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ZONE_ANIMAL`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
   for a bad entry of a keyed file) and `LoadError`.
+- `excel/ability.rs`: `StateResistanceRow` (`AbilityStateResistanceByIDExcelConfigData`, `None`
+  padding dropped) and `SpecialOverrides` from `AbilityOverrideExcelConfigData` rows.
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
@@ -473,7 +476,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `controller` (the trimmed
-  `serverScript`), `mp_prop_id` and
+  `serverScript`), `mp_prop_id`, `security_level` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `MonsterSpecialNameRow` keyed by lab, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `EntityMultiPlayerRow` (`EntityMultiPlayerExcelConfigData`, every `mpPropID`) with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id, `EnvAnimalWeightRow` with
@@ -570,9 +573,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (official `key_to_message_map`, a key on two rows fails), read into
   `SceneTables::server_messages`; absent loads empty.
 - `excel/shop.rs`: `ShopTables` (`Area::Shop`): `ShopRow` keyed by shop type code (official
-  `ShopType` and shop open state names to codes, unknown names dropped), `ShopGoodsRow` with its
-  optional window, `ShopmallEntranceRow` (the mall tabs), `ShopmallRecommendRow` with its
-  `RecommendCond`s (the recommend tab, scrambled param by alias), `ShopRotateRow` with
+  `ShopType` and shop open state names to codes, unknown names dropped; the city reputation
+  discount), `ShopGoodsRow` with its optional window, the trust rank precondition, the pick-one
+  group and its `LimitStrategy` list (scrambled `limit_num` by alias), `ShopSpecialKeysRow` (the
+  scrambled single buy limit by alias), `ShopmallEntranceRow` (the mall tabs),
+  `ShopmallRecommendRow` with its `RecommendCond`s (the recommend tab, scrambled param by alias),
+  `ShopRotateRow` with
   `rotate_list`, the battle pass schedule (its scrambled cycle point cap and extra product
   points by alias, the extra reward, the server-only `reward_plan` from
   `server/reward_plan.rs`), level (level 0 kept, the scrambled reward plan band), mission and

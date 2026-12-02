@@ -43,9 +43,9 @@ pub use binout::ability::action::{
     OvergrowDamageParams, OvergrowTrigger, REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams,
     ResetAbilitySpecialParams, ResistClimateParams, ResistFrigidParams, ReviveDeadParams,
     ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
-    ShieldParams, SkillStartParams, SteerParams, SubfieldParams, SummonParams, SwitchHealParams,
-    SystemValueParams, SystemValueType, TargetDistanceParams, TeamFightPropertyParams,
-    TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
+    ShieldParams, SkillStartParams, StateResistanceParams, SteerParams, SubfieldParams,
+    SummonParams, SwitchHealParams, SystemValueParams, SystemValueType, TargetDistanceParams,
+    TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType, UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, BulletWane, ClampDamageParams, DamageClampType, DamageWane,
@@ -100,6 +100,7 @@ pub use environment_zone::{
     ZONE_RAND_TASK,
 };
 pub use error::{LoadError, PackError};
+pub use excel::ability::{AbilityOverrideRow, SpecialOverrides, StateResistanceRow};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::achievement::{
     AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, BooksCodexRow,
@@ -380,10 +381,10 @@ pub use excel::server_message::{ServerMessageRow, ServerMessages};
 pub use excel::shop::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,
-    BattlePassScheduleRow, CardProductType, ProductCardRow, ProductIdRow, ProductMcoinRow,
-    ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType, ShopGoodsRow,
-    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
-    ShopmallRecommendRow,
+    BattlePassScheduleRow, CardProductType, LimitStrategy, ProductCardRow, ProductIdRow,
+    ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType,
+    ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow,
+    ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
 };
 pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};

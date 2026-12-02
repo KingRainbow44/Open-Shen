@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::WatcherTriggerType;
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_proto::game::Retcode;
+use open_shen_resources::{WatcherTriggerType, reward};
+use open_shen_types::RewardId;
 use tracing::{debug, error};
 
 use crate::client;
@@ -373,6 +376,40 @@ fn progressed(world: &mut World, player: Entity, id: WatcherId) {
     if id.kind == WatcherKind::Global && progress.status == WatcherStatus::Finished {
         global::finish(world, player, id.id);
     }
+}
+
+/// Room for every reward first, then `mark`, then each reward its output limit still allows.
+pub(crate) fn pay_rewards(
+    world: &mut World,
+    player: Entity,
+    rewards: Vec<RewardId>,
+    reason: ActionReason,
+    mark: impl FnOnce(&mut World),
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut lines_of = Vec::new();
+    for reward_id in rewards {
+        lines_of.push((
+            reward_id,
+            reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?,
+        ));
+    }
+    let items: Vec<_> = lines_of
+        .iter()
+        .flat_map(|(_, lines)| lines.clone())
+        .collect();
+    item::check_grant(world, player, &items, reason)?;
+
+    mark(world);
+    let mut kept = Vec::new();
+    for (reward_id, lines) in lines_of {
+        if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+            kept.extend(lines);
+        }
+    }
+    item::grant(world, player, &kept, reason);
+
+    Ok(())
 }
 
 pub(crate) fn is_announced(world: &World, player: Entity) -> bool {

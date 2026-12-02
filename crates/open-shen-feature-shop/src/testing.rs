@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::cond::{CondKind, register_cond};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::intent::{SendMail, SendOverflowMail};
@@ -16,11 +17,12 @@ use open_shen_resources::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
-    DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
-    ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
+    DropTables, ItemTables, LimitStrategy, LocalTime, MaterialRow, MultiTable, OpenStateRow,
+    ProductCardRow, ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
     RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
-    ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
-    Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables,
+    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow, ShopTables,
+    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTables,
+    WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -28,7 +30,7 @@ use open_shen_types::{
 
 use crate::battle_pass::{BattlePass, RawSeasonEntry, apply_battle_pass_windows};
 use crate::shop::sheets::{ScheduleReads, ScheduleWindow};
-use crate::shop::{GoodsRecord, ShopRecords};
+use crate::shop::{GoodsRecord, HomeReads, ShopRecords};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, a Wednesday.
@@ -57,6 +59,8 @@ pub(crate) const LATER_GOODS: u32 = 300_002;
 pub(crate) const PREVIEW_GOODS: u32 = 300_003;
 const MCOIN_SHOP: u32 = 903;
 pub(crate) const CITY_OPEN_STATE: u32 = 1002;
+/// `SHOP_TYPE_HOME`, the realm depot.
+pub(crate) const DEPOT: u32 = 1048;
 pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
 
 pub(crate) const MORA: ItemId = ItemId(202);
@@ -66,7 +70,7 @@ pub(crate) const CARD_A_ITEM: ItemId = ItemId(9102);
 pub(crate) const CARD_B_ITEM: ItemId = ItemId(9103);
 pub(crate) const ROTATE_LIST: [ItemId; 3] = [ItemId(9201), ItemId(9202), ItemId(9203)];
 
-/// 100 Mora and 3 gems for 2 items, 5 a day.
+/// 100 Mora and 3 gems for 2 items, 5 a day, at most 4 a buy.
 pub(crate) const LIMITED: u32 = 100_001;
 pub(crate) const EXPIRED: u32 = 100_002;
 /// Needs adventure rank 40.
@@ -80,6 +84,18 @@ pub(crate) const CARD_B: u32 = 200_002;
 /// One gem each, one and two to buy.
 pub(crate) const SELL_OUT_A: u32 = 400_001;
 pub(crate) const SELL_OUT_B: u32 = 400_002;
+/// One gem each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
+pub(crate) const DEPOT_GOODS: u32 = 500_001;
+pub(crate) const DEPOT_RAISED_AT: u32 = 10;
+/// One gem each, one of the three to buy; `PICK_ONE_HIDDEN` shows from adventure rank 40.
+pub(crate) const PICK_ONE_SHOP: u32 = 3001;
+pub(crate) const PICK_ONE_A: u32 = 600_001;
+pub(crate) const PICK_ONE_B: u32 = 600_002;
+pub(crate) const PICK_ONE_HIDDEN: u32 = 600_003;
+/// 1000 Mora in `CITY`, which takes 90 percent from its city's reputation level `DISCOUNT_LEVEL`.
+pub(crate) const DISCOUNTED: u32 = 100_006;
+pub(crate) const DISCOUNT_CITY: u32 = 1;
+pub(crate) const DISCOUNT_LEVEL: u32 = 4;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -172,6 +188,14 @@ fn goods(goods_id: u32, shop_type: u32, item_id: ItemId) -> ShopGoodsRow {
     }
 }
 
+fn pick_one(goods_id: u32, item_id: ItemId) -> ShopGoodsRow {
+    ShopGoodsRow {
+        buy_limit: 1,
+        choose_one_group_id: 1,
+        ..goods(goods_id, PICK_ONE_SHOP, item_id)
+    }
+}
+
 fn sheet_goods(goods_id: u32, secondary_sheet_id: u32) -> ShopGoodsRow {
     ShopGoodsRow {
         secondary_sheet_id,
@@ -188,11 +212,18 @@ pub(crate) fn shop_tables() -> ShopTables {
     };
     let shops = vec![
         shop(PAIMON, 0),
-        shop(CITY, CITY_OPEN_STATE),
+        ShopRow {
+            city_id: DISCOUNT_CITY,
+            city_discount_level: DISCOUNT_LEVEL,
+            scoin_discount_rate: 90,
+            ..shop(CITY, CITY_OPEN_STATE)
+        },
         shop(CARD_SHOP, 0),
         shop(SELL_OUT_SHOP, 0),
         shop(RECOMMEND, 0),
         shop(ACTIVITY_SHOP, 0),
+        shop(DEPOT, 0),
+        shop(PICK_ONE_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -219,12 +250,31 @@ pub(crate) fn shop_tables() -> ShopTables {
         rotate_id: ROTATE_ID,
         ..goods(ROTATING, PAIMON, ItemId(0))
     };
+    let raised = LimitStrategy {
+        limit_cond_type: ShopPrecondition::HomeLevel,
+        limit_cond_param: DEPOT_RAISED_AT,
+        limit_num: 3,
+    };
+    let depot = ShopGoodsRow {
+        buy_limit: 1,
+        refresh_type: ShopRefreshType::Daily,
+        refresh_param: 1,
+        precondition: ShopPrecondition::HomeLevel,
+        precondition_param: 1,
+        limit_strategy_list: vec![raised],
+        ..goods(DEPOT_GOODS, DEPOT, LIMITED_ITEM)
+    };
     let goods_rows = vec![
         limited,
         expired,
         high_level,
         rotating,
         goods(CITY_GOODS, CITY, LIMITED_ITEM),
+        ShopGoodsRow {
+            cost_items: Vec::new(),
+            cost_scoin: 1000,
+            ..goods(DISCOUNTED, CITY, LIMITED_ITEM)
+        },
         goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
         goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
         ShopGoodsRow {
@@ -238,6 +288,13 @@ pub(crate) fn shop_tables() -> ShopTables {
         sheet_goods(ACTIVITY_GOODS, FIRST_SHEET),
         sheet_goods(LATER_GOODS, LATER_SHEET),
         sheet_goods(PREVIEW_GOODS, PREVIEW_SHEET),
+        depot,
+        pick_one(PICK_ONE_A, CARD_A_ITEM),
+        pick_one(PICK_ONE_B, CARD_B_ITEM),
+        ShopGoodsRow {
+            min_show_level: 40,
+            ..pick_one(PICK_ONE_HIDDEN, LIMITED_ITEM)
+        },
     ];
     let rotates = ROTATE_LIST
         .iter()
@@ -248,6 +305,10 @@ pub(crate) fn shop_tables() -> ShopTables {
             rotate_order: order as u32 + 1,
         })
         .collect();
+    let special_keys = ShopSpecialKeysRow {
+        goods_id: LIMITED,
+        single_limit: 4,
+    };
     let entrances = [PAIMON, MCOIN_SHOP].map(|shop_type| ShopmallEntranceRow { shop_type });
     let level = |level: &str| RecommendCond {
         cond_type: RecommendCondType::PlayerLevelGe,
@@ -273,6 +334,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         goods: Table::from_rows("goods", goods_rows).unwrap(),
         mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
         mall_recommends: Table::from_rows("recommends", recommends).unwrap(),
+        special_keys: Table::from_rows("special keys", vec![special_keys]).unwrap(),
         rotates: MultiTable::from_rows("rotates", rotates),
         ..activity_shop_tables()
     }
@@ -771,7 +833,37 @@ impl Harness {
             window: |world, schedule| world.resource::<Windows>().0.get(&schedule).copied(),
         });
     }
+
+    /// Registers a `CityReputationLevel` evaluator holding `DISCOUNT_CITY` at `level`.
+    pub(crate) fn set_city_reputation(&mut self, level: u32) {
+        if !self.world.contains_resource::<CityLevel>() {
+            register_cond(
+                &mut self.world,
+                CondKind::CityReputationLevel,
+                city_level_at_least,
+            );
+        }
+        self.world.insert_resource(CityLevel(level));
+    }
+
+    /// Installs `HomeReads` answering `level` for every player.
+    pub(crate) fn set_home_level(&mut self, level: u32) {
+        self.world.insert_resource(TrustRank(level));
+        self.world.insert_resource(HomeReads {
+            level: |world, _| world.resource::<TrustRank>().0,
+        });
+    }
 }
 
 #[derive(Resource, Default)]
 struct Windows(BTreeMap<u32, ScheduleWindow>);
+
+#[derive(Resource)]
+struct TrustRank(u32);
+
+#[derive(Resource)]
+struct CityLevel(u32);
+
+fn city_level_at_least(world: &World, _: Entity, [city, level]: [u32; 2]) -> bool {
+    city == DISCOUNT_CITY && world.resource::<CityLevel>().0 >= level
+}

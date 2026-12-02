@@ -62,6 +62,7 @@ pub(crate) fn to_bin(watchers: &Watchers, tips: &PushTips) -> WatcherCompBin {
             })
             .collect(),
         finished_global: watchers.finished_global.iter().copied().collect(),
+        taken_world_watcher: watchers.taken_world.iter().copied().collect(),
         push_tips: tips
             .0
             .iter()
@@ -145,6 +146,7 @@ pub(crate) fn from_bin(
             .insert(WatcherId::new(kind, saved.id), progress);
     }
     watchers.finished_global = bin.finished_global.into_iter().collect();
+    watchers.taken_world = bin.taken_world_watcher.into_iter().collect();
 
     let mut tips = BTreeMap::new();
     for (tip, code) in bin.push_tips {
@@ -191,6 +193,7 @@ mod tests {
             .dormant
             .insert(WatcherId::new(WatcherKind::Activity, 81001), saved);
         watchers.finished_global.insert(1001);
+        watchers.taken_world.insert(100_001_001);
         watchers.counters.add_weapon_levels(1, 3);
         watchers.counters.add_weapon_promote_levels(0, 1);
         watchers.counters.add_relic_levels(4, 1, 2);
@@ -218,6 +221,7 @@ mod tests {
         let (loaded, loaded_tips) = round_trip(to_bin(&watchers, &tips)).unwrap();
 
         assert_eq!(loaded.finished_global, watchers.finished_global);
+        assert_eq!(loaded.taken_world, watchers.taken_world);
         assert_eq!(loaded_tips, tips);
         assert_eq!(loaded.dormant.len(), 2);
     }

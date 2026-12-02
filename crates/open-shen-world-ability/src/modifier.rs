@@ -9,6 +9,7 @@ use open_shen_types::{AbilityHash, UnixMillis};
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::actions::{ResistanceContext, detach_resistances};
 use crate::exec::mixins::{attach_modifier, detach_modifier};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::props::{ModifierProperty, add_properties, remove_properties};
@@ -187,6 +188,7 @@ pub fn remove_modifier(
 ) -> Option<AppliedModifier> {
     let removed = world.get_mut::<Modifiers>(target)?.0.remove(&key)?;
     detach_modifier(world, target, &removed);
+    detach_resistances(world, target, ResistanceContext::Modifier(key));
     if removed.hp_threshold_ratio.is_some() {
         remove_threshold(world, target, key);
     }
