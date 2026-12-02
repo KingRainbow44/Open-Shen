@@ -566,6 +566,12 @@ Watcher progress is 061's saved state; this crate saves only which rewards were 
 pub fn add_score(world: &mut World, player: Entity, activity: ActivityId, amount: u32) -> u32;
 /// Official `SET_SCORE_LIMIT`: the limit row's value; an unknown row changes nothing.
 pub(crate) fn set_score_limit(world: &mut World, player: Entity, activity: ActivityId, row: u32);
+/// Our GM `activity score`: `add_score` on an opening record, answering what it added.
+pub fn add_score_by_gm(world: &mut World, player: Entity, activity: ActivityId, amount: u32)
+    -> Result<u32, Retcode>;
+/// Official GM `SETSCORELIMIT` (`setScoreLimitByGm`): the raw limit on an opening record.
+pub fn set_score_limit_by_gm(world: &mut World, player: Entity, activity: ActivityId, limit: u32)
+    -> Result<(), Retcode>;
 pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &ActivityRecord)
     -> impl Iterator<Item = &'a ScoreRewardRow>;
 ```
@@ -9252,3 +9258,29 @@ most need an operator calendar entry, set through admin:
   `SetH5ActivityRedDotTimestampReq` (4759); `GetAllH5ActivityInfoReq` and
   `SetH5ActivityRedDotTimestampRsp` get base commands 2004 and 2005 (the assumed answer, as the
   world watcher messages got), so the red dot handler stays as built.
+- [12-01-2026] (21:55:00) Design, the activity score GM (`feat/feature-activity-score-producers`,
+  ACC-300), read against official 3.4 `procActivity`'s `SETSCORE` and `SETSCORELIMIT`,
+  `BaseActivityGmTool::setScoreByGm` and `setScoreLimitByGm`:
+  - `score::add_score_by_gm(world, player, activity, amount) -> Result<u32, Retcode>`: ours, a
+    caller of `add_score` (official `addScoreWithLimit`) on an opening record (official GM's
+    `isOpening` check, `ACTIVITY_CLOSE` otherwise), answering what it added, so the score rows,
+    the info and the `ACTIVITY_SCORE_EXCEED_VALUE` watchers move as a play's add would.
+    Official's own `SETSCORE` sets the score outright and moves no watcher; not built.
+  - `score::set_score_limit_by_gm(world, player, activity, limit) -> Result<(), Retcode>`:
+    official `SETSCORELIMIT`, the raw limit on an opening record, then the info. An activity
+    whose conds set no limit (2027's have no server row) takes score only after it.
+  - 034: stock `activity score <activity_id> <amount> | activity setscorelimit <activity_id>
+    <limit>` (node `command.activity`, Online, custom).
+  - Tests first, each against a `todo!()`: feature-activity
+    `the_gm_score_adds_through_the_limit_and_answers_what_it_added`,
+    `the_gm_score_and_limit_refuse_a_closed_activity`,
+    `the_gm_score_limit_sets_the_raw_limit_and_sends_the_info`; game
+    `activity_parses_score_and_setscorelimit_and_refuses_a_bad_line`. The client side is the
+    in-game checks of FEA-228, FEA-234 and FEA-363.
+  - Not built, no producer of a score kind: official 3.4 calls `addScoreWithLimit` only from
+    the hide and seek settle (above, 11-27) and the Lantern Rite boat settle
+    (`LanV3BoatMultistagePlay`, its sum the settle's exhibition scores, server-only as hide and
+    seek's, 079 "Exhibition keys, series and displays"), and that play is not built. Film
+    Festival 2027 is newer than 3.4: no official source says which of its plays raise the score,
+    and its conds have no server row, so nothing sets its limit (079 "Activity schedules and
+    conditions").
