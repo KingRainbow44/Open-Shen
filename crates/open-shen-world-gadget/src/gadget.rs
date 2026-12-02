@@ -59,7 +59,7 @@ use crate::projector::Screen;
 use crate::reward::GeneralReward;
 use crate::route::Pose;
 use crate::trifle::Trifle;
-use crate::vehicle::Vehicle;
+use crate::vehicle::{Vehicle, start_phlogiston};
 use crate::view::View;
 use crate::worktop::Worktop;
 
@@ -457,7 +457,11 @@ fn insert_kind(
             world.entity_mut(entity).insert(shell);
         }
         GadgetType::Vehicle => {
-            world.entity_mut(entity).insert(Vehicle::default());
+            let vehicle = Vehicle {
+                cur_phlogiston: start_phlogiston(world, gadget_id),
+                ..Vehicle::default()
+            };
+            world.entity_mut(entity).insert(vehicle);
         }
         GadgetType::Screen => {
             let screen = Screen::for_script(world, entity, script);

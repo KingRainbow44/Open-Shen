@@ -11,19 +11,21 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityConfigs, AbilityTables, AnimalEntity, AvatarCurveRow, BlossomChestRow,
-    BlossomRefreshRow, BlossomRefreshType, BuffRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
-    ChestDrops, ConfigAbility, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConstValueRow,
-    ConstValues, CurveInfo, CustomConfigRow, CustomSlotRow, DropTables, DungeonChallengeRow,
-    DungeonTables, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
-    GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
-    GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
-    NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray,
+    AbilityConfigs, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalEntity,
+    AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType, BuffRow,
+    ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
+    ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConfigTypeName,
+    ConstValueRow, ConstValues, CurveInfo, CustomConfigRow, CustomSlotRow, DropTables,
+    DungeonChallengeRow, DungeonTables, DynamicFloat, EntityAbility, EntityMultiPlayerRow,
+    EnvAnimalGatherRow, ExplorationTables, FrigidCostType, GadgetCombatProperty, GadgetConfigs,
+    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables,
+    GatherRow, GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond, ItemTables,
+    ItemUse, ItemUseOp, LocalId, MaterialRow, MaterialType, MonsterDropTagLimits,
+    MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
+    PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint, PointArray,
     PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
     RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
+    ServerBuffType, Site, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
     VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
@@ -93,6 +95,9 @@ pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
 /// Typed `Vehicle`, 7.2's remote-control robot vacuum, whose config lists no `seats`.
 pub(crate) const ROBOT_VACUUM: GadgetId = GadgetId(45005001);
+/// Typed `Vehicle`, 7.2's collaboration drillhead saurian, placed only by groups.
+pub(crate) const DRILLHEAD: GadgetId = GadgetId(45003012);
+pub(crate) const DRILLHEAD_JSON: &str = "Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01";
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -427,6 +432,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(BOOTH, "CustomGadget", "Booth"),
         hp_row(SHED, "CustomGadget", "Shed"),
         hp_row(ROBOT_VACUUM, "Vehicle", "Vehicle_RobotVacuum"),
+        hp_row(DRILLHEAD, "Vehicle", DRILLHEAD_JSON),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -1033,6 +1039,52 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
     let gadget = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: WEAPON_ABILITY.to_owned(),
+            ..EntityAbility::default()
+        }],
+        ..ConfigEntity::default()
+    };
+    let mut ability = monster_configs();
+    ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
+    for name in json_names {
+        ability.gadgets.insert((*name).to_owned(), gadget.clone());
+    }
+
+    let mut data = pack();
+    data.set_ability(ability);
+    data
+}
+
+const PHLOGISTON_ABILITY: &str = "Vehicle_Test_SpendOwnPhlogiston";
+
+/// `pack` with each of `json_names`' gadget configs spending their own `Vehicle` phlogiston.
+pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
+    let params = ChangePhlogistonActionParams {
+        value: DynamicFloat::Const(0.6),
+        cost_type: FrigidCostType::Cost,
+        target_type: PhlogistonTarget::Vehicle,
+    };
+    let spend = Site::Action(ConfigAction {
+        kind: ActionKind::ChangePhlogiston,
+        type_name: ConfigTypeName("ChangePhlogiston".into()),
+        target: ActionTarget::SelfEntity,
+        predicates: Vec::new(),
+        params: ActionParams::ChangePhlogiston(params),
+    });
+    let site = LocalId::AbilityAction {
+        config: 0,
+        action: 0,
+    };
+    let config = ConfigAbility {
+        name: PHLOGISTON_ABILITY.to_owned(),
+        hash: AbilityHash::of(PHLOGISTON_ABILITY),
+        is_dynamic: false,
+        modifiers: Vec::new(),
+        specials: BTreeMap::new(),
+        sites: [(site, spend)].into_iter().collect(),
+    };
+    let gadget = ConfigEntity {
+        abilities: vec![EntityAbility {
+            ability_name: PHLOGISTON_ABILITY.to_owned(),
             ..EntityAbility::default()
         }],
         ..ConfigEntity::default()

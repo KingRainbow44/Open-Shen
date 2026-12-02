@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
-use open_shen_types::SceneId;
+use open_shen_types::{GadgetId, SceneId};
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::created_gadget_id;
+use open_shen_world_gadget::vehicle::PhlogistonVehicles;
 
 const BIG_WORLD: SceneId = SceneId(3);
 /// Scene 3's `born_pos`, in Starfell Valley.
@@ -74,4 +75,21 @@ fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
+    let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Ability]).unwrap();
+
+    let holders = PhlogistonVehicles::from_pack(&data);
+
+    for drillhead in [45003012, 45003013, 45003015] {
+        assert!(holders.holds(GadgetId(drillhead)), "{drillhead}");
+    }
+    assert!(!holders.holds(GadgetId(45001001)));
 }

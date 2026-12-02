@@ -420,7 +420,8 @@ monster weapons and the monster death pipeline.
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
 - `src/vehicle.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle` gadget:
-  owner, seats, stamina), `create_player_vehicle` (official `createPlayerVehicle`: needs type
+  owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those whose
+  config abilities hold a `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `VehicleLimits` (the
