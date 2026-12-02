@@ -77,6 +77,8 @@ pub(crate) const NEARBY_POINT: u32 = 2036;
 pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const PROJECTOR: GadgetId = GadgetId(70360275);
+/// Typed `Screen`, the one 7.2's projector group 111101178 creates.
+pub(crate) const SCREEN: GadgetId = GadgetId(70360278);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
 /// 7.2's Thunder Sakura seed, on chain `SAKURA_CHAIN`.
@@ -392,6 +394,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PROJECTOR, "Projector", ""),
+        gadget_row(SCREEN, "Screen", ""),
         gadget_row(PLATFORM, "Platform", ""),
         gadget_row(QUEST_HARP, "QuestGadget", ""),
         GadgetRow {
@@ -1257,6 +1260,7 @@ fn levels() -> MemberLevels {
         GATHER_POINT,
         WORKTOP,
         PROJECTOR,
+        SCREEN,
         BUTTERFLY,
         ROWLESS_BUTTERFLY,
         FIREFLY,
