@@ -163,7 +163,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   closes, the music unlocks, and a kind's own execs through its `on_exec`); the
   login replays only the met conds' dynamic groups. Other types are logged once and not run.
   `met_actions` reads the met conds' execs for a kind catching up at login on execs it skipped;
-  `resend_banner` (official `checkAndTryNotifyBanner`) the banner of a met or expired cond.
+  `resend_banner` (official `checkAndTryNotifyBanner`) the banner of a met or expired cond, held
+  back while the player is `BannersAtBurst`; `any_meet` whether a cond of the activity meets with
+  an exec of a kind.
 - `src/crystal_link.rs`: The `CRYSTAL_LINK` kind (official `CrystalLinkActivity`): the
   schedule's level records in `CrystalLinkDetailBin`, opened by `OPEN_CRYSTAL_LINK_LEVEL` day
   execs or else the row's `openDay` (079) at start, login and daily refresh, the login's recall of
@@ -441,7 +443,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   after its finished info is held for the burst, and one cut short by a removal, or settled by
   a begin moved past now, reopens afresh;
   each opening record's kind gets its login and daily refresh hook after the refresh, then its
-  banner resent (`notify_login_banners` from the burst, as the login hook's sends are dropped), its
+  banner resent (`notify_login_banners` from the burst, as the login hook's sends are dropped, and
+  a login hook before the first calendar marks the player `BannersAtBurst` until then), its
   ability groups attached ahead of the login hook (`ability_group.rs`, also on open; detached on
   settle and on an open record's drop); a login
   before the world's first calendar runs its login hooks when that calendar lands; both replay
@@ -477,7 +480,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/music_game.rs`: The `MUSIC_GAME` kind (official `MusicGameActivity` without its plays and
   UGC): `unlock_music` for the `UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY` exec (each level of the
   song unlocked), a finished watcher stepping its song's easier one, the
-  `FINISH_MUSIC_GAME_ALL_LEVEL` cond once every listed song's first watcher finished, and the
+  `FINISH_MUSIC_GAME_ALL_LEVEL` cond once every listed song's first watcher finished (never with
+  none listed), a record opened before the kind unlocking its met conds' songs at login, and the
   detail's records.
 - `src/op.rs`: Op activity schedules from the pack and `OpActivities` (official
   `OpActivityRecord`s, the `feature-activity/op-activities` save part): a record per open
@@ -490,7 +494,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/photo.rs`: The `PHOTO` kind (official `PhotoActivity` without its view and finish
   requests): positions laid out at start (those whose watchers the row lists), opened and their
   held bundles unloaded by `change_positions` (`PhotoChange`), the `FINISH_PHOTO_POS_ID` cond,
-  the content close at settle and the detail with each position's open time and center.
+  the content close at settle and the detail with each position's open time and center; a record
+  opened before the kind laid out at login with its met opens; an activity none of whose conds
+  opens a position (5350) runs as the base.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/play_level.rs`: `PlayLevelFinish` and `play_level_finished`, the six post-3.4 activity
@@ -607,7 +613,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   race with the content closed flag and close time. Signals and stages are not built.
 - `src/sumo.rs`: The `SUMO` kind (official `SumoActivity` without its teams, dungeons and
   galleries): the schedule's stages laid out closed at start, `open_stage` for the
-  `OPEN_SUMO_STAGE` exec, and the detail with each stage's open time.
+  `OPEN_SUMO_STAGE` exec, a record opened before the kind laid out at login with its met opens,
+  and the detail with each stage's open time.
 - `src/testing.rs`: The test harness and its fixture pack (a `MISTTRIAL` activity and three mist
   trial levels, a `FUNGUS_FIGHTER` activity with its fungus, camps and dungeons (an attack
   training dungeon of three rounds and a defend one), the

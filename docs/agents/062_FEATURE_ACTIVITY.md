@@ -7534,6 +7534,10 @@ Read against official 3.4 `BaseActivity::onLogin`, `checkAndTryNotifyBanner` and
 pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: ActivityId);
 // lifecycle.rs, a rank 2300 burst hook after the schedule and the Stygian Onslaught lists
 pub(crate) fn notify_login_banners(world: &mut World, player: Entity);
+// lifecycle.rs, on a player whose login hook ran before the world's first calendar
+pub(crate) struct BannersAtBurst;
+// cond_exec.rs, whether a meet exec of the activity's conds is one `keep` picks
+pub(crate) fn any_meet(world: &World, activity: ActivityId, keep: fn(&CondAction) -> bool) -> bool;
 // music_game.rs, sumo.rs, photo.rs
 pub(crate) const KIND: ActivityKind;
 pub(crate) fn unlock_music(world: &mut World, player: Entity, activity: ActivityId, music: u32);
@@ -7553,8 +7557,11 @@ pub(crate) fn change_positions(world: &mut World, player: Entity, activity: Acti
   it at config load; here the record's own conds are read). It runs after each opening kind's
   login hook; on a fresh login those sends are dropped, so the burst resends at rank 2300 after
   the schedule, and a world whose calendar lands after the login runs it with the held-back
-  login hooks (a record that calendar opened ran its execs already). The burst skips it while
-  no calendar landed, so the held-back hooks do not send it twice.
+  login hooks (a record that calendar opened ran its execs already). A login hook that runs
+  before the world's first calendar marks the player `BannersAtBurst`: until its burst, no banner
+  goes out (the held-back hooks' and the opening execs' alike), and the burst drops the mark
+  and resends them, so a calendar landing between the hook and the burst (the born screen) sends
+  one banner, after the player data.
 - Which reruns get a kind: Sumo 5040, 5076 and 5094; Photo 5068 and 5108; Music game 5050
   and 5072. Each reran at least once (two or three activity rows of the type, each with its own
   cond rows), so none is a one-off. Every kind is the smallest official behaviour its cond rows
@@ -7567,8 +7574,10 @@ pub(crate) fn change_positions(world: &mut World, player: Entity, activity: Acti
   song's) sets `all_cond_levels_finished` once every cond watcher is finished, which
   `FINISH_MUSIC_GAME_ALL_LEVEL` reads. Official's cond watchers are the first watcher of every
   song row; the 3.4 rows were only 5072's seven, while the 7.2 rows add other activities' songs,
-  so the songs whose watchers the activity row lists stand in (equal on the 3.4 rows). The detail
-  lists each record by music basic id (`MusicGameDetailBin`, field 1; the flag field 2).
+  so the songs whose watchers the activity row lists stand in (equal on the 3.4 rows). An
+  activity none of whose watchers starts a song (5050 in 7.2) has no cond watcher and never sets
+  the flag, as official's set never holds 5050's. The detail lists each record by music basic id
+  (`MusicGameDetailBin`, field 1; the flag field 2).
 - Sumo (FEA-396): `onPreStart` lays out every `ActivitySumoStageExcelConfigData` row of the
   record's schedule, closed (official `findScheduleStageIdVec`); `OPEN_SUMO_STAGE` (`param[0]`)
   opens a laid-out stage and resends the info, another id is logged. The detail sends each stage
@@ -7587,6 +7596,19 @@ pub(crate) fn change_positions(world: &mut World, player: Entity, activity: Acti
   the schedule unloads. The detail lists each position by id with its open time from its
   `openDay`, the bundle's hint group position as its center (official `findCenterByPosId`), and
   the content flag; a daily refresh resends the info.
+- Photo activities newer than 3.4 (5201, 5205, 5279, 5285, 5350): official 3.4 never ran them, so
+  the kind applies only to an activity one of whose conds' meet lists carries
+  `OPEN_PHOTO_POS_ID` (`any_meet`). Any other runs as the base, as before the kind: no positions
+  laid out, no detail, no daily info, no content close or bundle unload at settle, and
+  `FINISH_PHOTO_POS_ID` is left to the base. The 7.2 position table gives their positions,
+  bundles and `openDay`s but not what opens a position, so how they open is missing
+  (079 "Photo positions of later photo activities").
+- Records opened before these kinds (agent pick, not official): official lays a record out only
+  at `onPreStart`, and a met cond's kind execs do not replay. Each kind's login hook (official
+  `onLogin`'s slot) lays out a record whose detail holds no stage, position or song, then runs
+  the matching meet exec of every met cond (`met_actions`: `OPEN_SUMO_STAGE`, `OPEN_PHOTO_POS_ID`,
+  `UNLOCK_MUSIC_BY_MUSIC_GAME_ACTIVITY`), as the coin collect kind catches up. A laid-out record
+  is left alone; one whose schedule has no rows is laid out again, empty, at each login.
 - Not built: the music game's start and settle requests and UGC, sumo's team save, dungeon entry,
   switches, restarts and galleries (none of their requests has a 7.2 command id; see "Stubbed
   kinds, part 4"), sumo's watcher list (official lists only open stages' watchers and the overall
@@ -7595,11 +7617,14 @@ pub(crate) fn change_positions(world: &mut World, player: Entity, activity: Acti
   and reports its watcher). Until the finish is built, `FINISH_PHOTO_POS_ID` never meets.
 - Tests: feature-activity `the_login_burst_resends_the_banner_of_a_met_cond_carrying_it`,
   `an_expired_cond_resends_the_banner_only_through_its_expire_list`,
-  `a_cleared_banner_is_not_resent_at_login`, the new rows of `each_run_exec_reads_its_params` and
-  `an_exec_the_base_cannot_run_or_read_is_refused`; `music_game.rs`, `sumo.rs` and `photo.rs`;
-  resources `a_stage_reads_its_7_2_shape`, `a_schedule_finds_only_its_own_stages_by_id`,
-  `a_position_reads_its_7_2_shape`, the music row's watchers and the exec names. In-game: FEA-391,
-  FEA-395, FEA-396, FEA-397.
+  `a_cleared_banner_is_not_resent_at_login`,
+  `a_calendar_landing_between_the_login_hook_and_the_burst_sends_one_banner`, the new rows of
+  `each_run_exec_reads_its_params` and `an_exec_the_base_cannot_run_or_read_is_refused`;
+  `music_game.rs`, `sumo.rs` and `photo.rs` (5350's shape in
+  `a_photo_activity_whose_conds_open_no_position_runs_as_the_base`, the held records in
+  `a_record_held_from_before_its_*`); resources `a_stage_reads_its_7_2_shape`,
+  `a_schedule_finds_only_its_own_stages_by_id`, `a_position_reads_its_7_2_shape`, the music row's
+  watchers and the exec names. In-game: FEA-391, FEA-395, FEA-396, FEA-397.
 
 ## Persistence
 
@@ -9932,3 +9957,7 @@ most need an operator calendar entry, set through admin:
   carrying it, and the Sumo, Photo and Music game reruns get their kinds ("Login banner and the
   rerun kinds"). Tests seen failing on `todo!()` stubs first. In-game checks under FEA-391 and
   FEA-395 to FEA-397, not run.
+- [12-02-2026] Review fixes on the same branch ("Login banner and the rerun kinds"): photo
+  activities whose conds open no position run as the base, records opened before the kinds are
+  laid out at login, the music flag needs a cond watcher, and a calendar landing between a login
+  hook and its burst sends one banner. Tests seen failing on `todo!()` stubs first.
