@@ -276,7 +276,7 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     }
 }
 
-/// 039's `leaving` hook: ends while viewers still see the seal and its group still lists it.
+/// 039's `leaving` hook: ends in viewers' sight; only a direct despawn still has it listed.
 pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
     end_raising(world, gadget, false, raise_now);
 }

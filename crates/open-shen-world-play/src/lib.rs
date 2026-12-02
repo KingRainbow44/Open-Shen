@@ -110,7 +110,7 @@ fn init(world: &mut World, _: &WorldInit) {
         .push(multistage::foundation::foundation_content);
     hooks.despawning.push(gallery::on_scene_despawning);
     hooks.despawning.push(multistage::on_scene_despawning);
-    // Ahead of world-group's hook, which unlists the seal before the end trigger reads it.
+    // Before world-group's hook, so a direct despawn's end trigger still finds the seal listed.
     hooks.leaving.insert(0, seal::on_leaving);
     hooks
         .player_leaving
