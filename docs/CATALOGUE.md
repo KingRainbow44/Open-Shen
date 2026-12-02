@@ -1295,7 +1295,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - see also: WLD-98
   - [x] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
-- [x] **ACC-301** `gallery start <gallery_id>` starts a gallery in the target's scene for every player there, as official GM `GALLERY` `INIT` and `START` together (the row's `abilityGroupList` and `teamAbilityGroupList` attach); `gallery stop <gallery_id>` stops a running one, as official `STOP` (no interrupt, reason `GALLERY_STOP_NONE`).
+- [x] **ACC-301** `gallery start <gallery_id>` starts a gallery in the target's scene for every player there, as official GM `GALLERY` `INIT` and `START` together (the row's `abilityGroupList` and `teamAbilityGroupList` attach); `gallery stop <gallery_id>` stops a running or only initialised one, as official `STOP` (no interrupt, reason `GALLERY_STOP_NONE`).
   - plan: 034, 051
   - crates: game (`console/commands.rs`), world-play
   - unit-tested: game `gallery_parses_start_and_stop_and_refuses_a_bad_line`; world-play `start_adds_the_rows_groups_and_stop_takes_every_list_away`
