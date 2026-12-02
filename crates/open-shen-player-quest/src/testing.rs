@@ -59,11 +59,12 @@ use crate::ops::{AcceptSource, QuestOp, push};
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    BargainRow, GivingMethod, GivingRow, GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey,
-    ItemLimits, NpcRow, NpcTables, OutputLimit, QuestPlaceRow, SubSceneryRow, TalkExec,
-    TalkExecType, TalkRow, TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
+    AbilityTables, BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow,
+    GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow, NpcTables,
+    OutputLimit, QuestPlaceRow, SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables,
+    TrialAvatarRow, TrialAvatarTemplateRow, VehicleRow, WeaponRow,
 };
-use open_shen_types::{DropId, EntityId, GroupId, ItemLimitType, NpcId, TalkId, Vec3};
+use open_shen_types::{DropId, EntityId, GadgetId, GroupId, ItemLimitType, NpcId, TalkId, Vec3};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -1694,7 +1695,9 @@ fn test_pack() -> ResourcePack {
     });
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
-    pack.set_gadget(GadgetTables::default());
+    let (gadget, ability) = vehicle_tables();
+    pack.set_gadget(gadget);
+    pack.set_ability(ability);
     let guide = GcgGameGroupRow {
         id: 1,
         level_list: vec![30101, 30102, 30104, 30105],
@@ -1710,6 +1713,34 @@ fn test_pack() -> ResourcePack {
         npcs: Table::from_rows("npcs", npcs).unwrap(),
     });
     pack
+}
+
+/// 45003011 a Drillhead (tags 30010, 30011), 45003021 a Hookwalker (30010, 30012), 45001001 bare.
+fn vehicle_tables() -> (GadgetTables, AbilityTables) {
+    let vehicle = |id, feature_tag_group_id| VehicleRow {
+        id: GadgetId(id),
+        feature_tag_group_id,
+    };
+    let vehicles = vec![
+        vehicle(45003011, 30000011),
+        vehicle(45003021, 30000012),
+        vehicle(45001001, 0),
+    ];
+    let group = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
+    let groups = vec![
+        group(30000011, vec![30010, 30011, 0]),
+        group(30000012, vec![30010, 30012]),
+    ];
+
+    let gadget = GadgetTables {
+        vehicles: Table::from_rows("vehicles", vehicles).unwrap(),
+        ..GadgetTables::default()
+    };
+    let ability = AbilityTables {
+        feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
+        ..AbilityTables::default()
+    };
+    (gadget, ability)
 }
 
 /// The score reward's `DAILY_TASK_SCORE` caps `MATERIAL` at 1, so a line past 2 is forbidden.

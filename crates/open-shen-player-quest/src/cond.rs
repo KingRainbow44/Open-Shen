@@ -492,9 +492,10 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 41] = [
+    const RECOVERED_EXECS: [QuestExecType; 43] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
+        QuestExecType::ClearFeatureTagVehicle,
         QuestExecType::EnterVehicle,
         QuestExecType::ExitVehicle,
         QuestExecType::CreateVehicle,
@@ -518,6 +519,7 @@ mod tests {
         QuestExecType::SetAbyssWarLevelState,
         QuestExecType::SetAbyssWarLimitRegionState,
         QuestExecType::ClearAbyssWarData,
+        QuestExecType::FinishAbyssWarAccountPerformance,
         QuestExecType::ActivatePersistentDungeonScene,
         QuestExecType::ClearPersistentDungeonScene,
         QuestExecType::AddAbyssWarAccountData,

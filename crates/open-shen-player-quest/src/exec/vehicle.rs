@@ -7,6 +7,7 @@ use open_shen_types::{GadgetId, Retcode, SceneId};
 use super::{ExecCx, ExecError, ExecParams, scene_point};
 use crate::intent::{Boarding, ClearVehicle, ExitVehicle, SpawnVehicle};
 use crate::reads::WorldReads;
+use crate::tables;
 
 /// `["45004101", "3", "[3_352000004:734.6,268.5,13724.7,0,10,0]"]`: summoned, the player driving.
 pub(super) fn enter_vehicle(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -64,6 +65,42 @@ pub(super) fn clear_vehicle(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
 
     request(cx.world, clear);
     Ok(())
+}
+
+/// `["30010", "20238"]`: a feature tag, then the scene; `CLEAR_VEHICLE` for each gadget holding it.
+pub(super) fn clear_feature_tag_vehicle(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (tag, scene_id) = (params.u32(0)?, SceneId(params.u32(1)?));
+    own_world(cx)?;
+
+    for gadget_id in vehicles_holding(cx.world, tag) {
+        let clear = ClearVehicle {
+            uid: cx.uid,
+            scene_id,
+            gadget_id,
+        };
+        request(cx.world, clear);
+    }
+    Ok(())
+}
+
+/// Through each `VehicleExcelConfigData` row's tag group; 0, the groups' padding, holds none.
+fn vehicles_holding(world: &World, tag: u32) -> Vec<GadgetId> {
+    let data = tables(world);
+    let (Some(gadget), Some(ability)) = (data.try_gadget(), data.try_ability()) else {
+        return Vec::new();
+    };
+
+    let holds = |group| tag != 0 && ability.feature_tags.tags(group).contains(&tag);
+    gadget
+        .vehicles
+        .iter()
+        .filter(|vehicle| holds(vehicle.feature_tag_group_id))
+        .map(|vehicle| vehicle.id)
+        .collect()
 }
 
 fn own_world(cx: &ExecCx) -> Result<(), ExecError> {
@@ -233,5 +270,48 @@ mod tests {
         };
         assert_eq!(harness.intents(), [format!("{clear:?}")]);
         assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    fn cleared(gadget: u32) -> String {
+        let clear = ClearVehicle {
+            uid: UID,
+            scene_id: SceneId(20238),
+            gadget_id: GadgetId(gadget),
+        };
+        format!("{clear:?}")
+    }
+
+    #[test]
+    fn clear_feature_tag_vehicle_clears_each_vehicle_gadget_holding_the_tag() {
+        let mut harness = Harness::new();
+        let run = clear_feature_tag_vehicle;
+
+        run_exec(&mut harness, QUEST, MAIN, run, &["30010", "20238"]).unwrap();
+        let saurians = harness.intents();
+        run_exec(&mut harness, QUEST, MAIN, run, &["30012", "20238"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, run, &["30019", "20238"]).unwrap();
+
+        assert_eq!(saurians, [cleared(45003011), cleared(45003021)]);
+        let wanted = [cleared(45003011), cleared(45003021), cleared(45003021)];
+        assert_eq!(harness.intents(), wanted);
+    }
+
+    #[test]
+    fn clear_feature_tag_vehicle_with_tag_0_outside_the_own_world_or_short_asks_for_nothing() {
+        let mut harness = Harness::new();
+        let run = clear_feature_tag_vehicle;
+
+        let padding = run_exec(&mut harness, QUEST, MAIN, run, &["0", "20238"]);
+        let short = run_exec(&mut harness, QUEST, MAIN, run, &["30010"]);
+        harness.world.insert_resource(WorldReads {
+            own_world: |_, _| false,
+            ..WorldReads::default()
+        });
+        let guest = run_exec(&mut harness, QUEST, MAIN, run, &["30010", "20238"]);
+
+        assert!(padding.is_ok());
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+        assert!(matches!(guest, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(harness.intents().is_empty());
     }
 }
