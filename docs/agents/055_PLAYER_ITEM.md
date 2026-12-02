@@ -402,7 +402,8 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    ability invoke argument 135 `AbilityMixinChangePhlogiston` with no payload field, runs the
    site's `ChangePhlogistonMixin`: `interval` (0.3 s unless set) times `speed` off under `Cost`,
    onto it under `Add`, `speed` itself under `Set`, clamped to 0..the limit, the prop rounded up
-   and the exact value shown), and
+   and the exact value shown, never below 0; a `ChangePhlogiston` action site invoked moves it by
+   its `value` the same way), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -2511,3 +2512,29 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value`,
   `a_change_stays_between_zero_and_the_limit`; v72 golden
   `v72_change_phlogiston_takes_its_empty_payload_on_135`. In-game checks under ACC-305, not run.
+- [12-02-2026] `feat/player-core-phlogiston-spend` review fixes (ACC-305). The seam's `changed`
+  drops a change whose amount is not finite (a client-set special can make `speed` infinite, and
+  infinity times 0 is NaN) and one that moves neither the prop nor the owed fraction (a zero
+  speed, a refill at the limit, a spend at 0), so no `ServerGlobalValueChangeNotify` goes to the
+  scene for nothing; team entities still take invokes from anyone, as official. The shown value
+  is clamped at 0 (a prop set to 0 while a fraction is owed), and a change for a player despawned
+  before the event settles is dropped. `speed` already reads the global values the client sets
+  on the caster (`AbilityMetaGlobalFloatValue`, so Mavuika's `NyxFreeze`, Iansan's
+  `_ABILITY_Iansan_NyxCostRatio` and Xilonen's `CostRatio_Constellation_6`); a test pins it. The
+  `ChangePhlogiston` action (Mualani, Ifa, Chasca and the saurians; `value`, the `Cost`/`Add`/`Set`
+  type at `MEMACNMBBDG` and `targetType`) runs as 045's S3 executor: one `value` per invoke, off
+  under `Cost`, onto it under `Add`, to it under `Set`, nothing for `Vehicle`, emitting
+  `PhlogistonChanged` for the same player as the mixin; whether the 7.2 client sends its invoke
+  is unconfirmed (ACC-305 test, waiting). Which bar a saurian's `Auto` spend lowers is unconfirmed
+  too: the pack only shows the phlogiston wind's `Team` refill applying while the team's
+  `Natsaurus_Curent_Vehicle_Type` is 4, so here it lowers the sender's (ACC-305 partial). Kept as
+  is: two changes in one settle can show one value off by under 1 until the next notify, a refill
+  item leaves the owed fraction as it is, and a relog drops it (under 1 unit back). Tests seen
+  failing first: game `a_change_that_moves_nothing_or_is_not_finite_is_dropped`,
+  `the_shown_value_never_drops_below_zero`, `a_change_for_a_despawned_player_is_dropped`;
+  world-ability `a_cost_action_spends_its_value_from_the_avatars_player`,
+  `an_add_action_adds_its_value_and_a_set_action_sets_it`,
+  `a_vehicle_target_action_moves_no_players_phlogiston`; resources
+  `the_change_phlogiston_action_reads_its_value_cost_type_and_target`. World-ability
+  `a_tick_reads_the_global_value_the_client_set_on_the_caster` passed from the start, as the
+  lookup existed. In-game checks under ACC-305, not run.

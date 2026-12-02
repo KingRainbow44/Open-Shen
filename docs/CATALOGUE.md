@@ -642,29 +642,53 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   135, `AbilityMixinChangePhlogiston`, no payload field), moves prop 10054 by the site's
   `interval` (0.3 s unless set) times `speed`: off under `Cost`, onto it under `Add`, to `speed`
   under `Set`, clamped to 0..the limit; the prop is the exact value rounded up and the team entity
-  shows the exact value. Target `Vehicle` moves nothing.
-  - crates: world-ability (`exec/mixins/phlogiston.rs`), game (seam `phlogiston.rs`), resources
+  shows the exact value, never below 0. A `ChangePhlogiston` action site invoked moves it by its
+  `value` the same way. Target `Vehicle` moves nothing; a tick that moves nothing, or whose amount
+  is not finite, sends nothing. `speed` reads the global values the client sets on the caster.
+  - crates: world-ability (`exec/mixins/phlogiston.rs`, `exec/actions/phlogiston.rs`), game (seam
+    `phlogiston.rs`), resources
   - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
     `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`,
     `a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value`,
-    `a_change_stays_between_zero_and_the_limit`; world-ability
-    `a_cost_tick_on_an_avatar_spends_its_players_interval_times_speed`,
+    `a_change_stays_between_zero_and_the_limit`,
+    `a_change_that_moves_nothing_or_is_not_finite_is_dropped`,
+    `the_shown_value_never_drops_below_zero`, `a_change_for_a_despawned_player_is_dropped`;
+    world-ability `a_cost_tick_on_an_avatar_spends_its_players_interval_times_speed`,
     `an_add_tick_on_the_team_entity_adds_and_a_set_tick_sets_the_speed`,
-    `a_vehicle_target_moves_no_players_phlogiston`; resources
-    `the_change_phlogiston_mixin_reads_its_speed_cost_type_interval_and_target`
-  - partial: a rider's `Auto` spend lands on the player / the client spends the saurian's own
-    phlogiston, which is not held
+    `a_tick_reads_the_global_value_the_client_set_on_the_caster`,
+    `a_vehicle_target_moves_no_players_phlogiston`,
+    `a_cost_action_spends_its_value_from_the_avatars_player`,
+    `an_add_action_adds_its_value_and_a_set_action_sets_it`,
+    `a_vehicle_target_action_moves_no_players_phlogiston`; resources
+    `the_change_phlogiston_mixin_reads_its_speed_cost_type_interval_and_target`,
+    `the_change_phlogiston_action_reads_its_value_cost_type_and_target`
+  - partial: a saurian's `Auto` spend (its vehicle abilities' sites) lowers the sender's bar /
+    whether the 7.2 client spends it from the rider's bar or from the saurian's own value
+    (`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`) is unconfirmed; the pack only shows the phlogiston
+    wind's `Team` refill applying while the team's `Natsaurus_Curent_Vehicle_Type` is 4
+    - waiting: client recovery (static read of the 7.2 client: which bar a saurian's `Auto` spend
+      lowers)
   - see also: ACC-304, WLD-416
   - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
     another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
     `SGV_PlayerTeam_Phlogiston` at 40 and the phlogiston bar shows 40 of 100.
-  - [ ] **In-game:** in Natlan with prop 10054 at 100, use Mualani's skill (Sharky's Surging
-    Bite) and surf on water for a few seconds; the client sends ability invoke argument 135 every
-    0.3 s, `PlayerPropNotify` lowers prop 10054 a unit at a time, each tick's
-    `ServerGlobalValueChangeNotify` lowers `SGV_PlayerTeam_Phlogiston` by the site's 0.3 times
-    speed, the bar drains smoothly, and after a relog the bar shows the spent value.
+  - [ ] **In-game:** in Natlan with prop 10054 at 100, hold Kachina's skill to ride Turbo Twirly
+    and move for a few seconds; the client sends ability invoke argument 135 every 0.3 s,
+    `PlayerPropNotify` lowers prop 10054 a unit at a time, each tick's
+    `ServerGlobalValueChangeNotify` lowers `SGV_PlayerTeam_Phlogiston` by 0.3 times the riding
+    site's speed (7.7 or 5), the bar drains smoothly, and after a relog the bar shows the spent
+    value.
   - [ ] **In-game:** keep spending until the bar is empty; prop 10054 stops at 0, the bar stays
     empty and the skill's spend ends as the bar runs out, with no value below 0 sent.
+  - [ ] **In-game:** sprint on Mavuika's Flamestrider, then with Iansan and Xilonen in their
+    Nightsoul's Blessing; each bar drains as with Kachina. Their speeds multiply global values the
+    client sets (`NyxFreeze`, `_ABILITY_Iansan_NyxCostRatio`, `CostRatio_Constellation_6`), read
+    from its `AbilityMetaGlobalFloatValue` invokes; a bar that never drains means none arrived.
+  - [ ] **In-game:** with prop 10054 at 100, use Mualani's skill (Surfshark Wavebreaker) and surf;
+    her `ChangePhlogiston` actions on target `Team` lower prop 10054 and the bar by each site's
+    `value`.
+    - waiting: client recovery (a runtime read of the 7.2 client: whether it sends
+      `ChangePhlogiston` action sites as ability invokes; nothing moves if it does not)
   - [ ] **In-game:** stand in a Natlan phlogiston wind (gadget ability
     `PhlogistonwindChangePhlogiston_Team`); the bar fills by 9 per tick up to 100.
     - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
