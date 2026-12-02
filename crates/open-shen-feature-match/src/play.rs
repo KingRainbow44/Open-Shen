@@ -117,7 +117,7 @@ pub fn open_mp_play(
     Ok(())
 }
 
-/// Official `closeMpPlay`: the closed play's entry, or `None` when it was closed already.
+/// Official `closeMpPlay`, owed rewards dropped: the closed play's entry, `None` if closed already.
 pub fn close_mp_play(
     world: &mut World,
     player: Entity,
@@ -134,6 +134,7 @@ pub fn close_mp_play(
         return Ok(None);
     }
     record.closed = true;
+    record.reward_remaining.clear();
     let entry_id = record.entry_id;
 
     let target = world.get::<MatchState>(player).and_then(MatchState::target);
@@ -284,6 +285,21 @@ mod tests {
         assert_eq!(cancels.len(), 1);
         assert_eq!(cancels[0].reason, RemoveReason::Cancelled);
         assert!(mp_plays(&harness).values().all(|record| record.closed));
+    }
+
+    #[test]
+    fn closing_an_mp_play_drops_the_rewards_it_still_owed() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        let owing = PlayRecord {
+            reward_remaining: vec![HOST],
+            ..mp_play_of_type(1)
+        };
+        open_mp_play(&mut harness.world, host, 1, owing).unwrap();
+
+        close_mp_play(&mut harness.world, host, 1).unwrap();
+
+        assert!(mp_plays(&harness)[&1].reward_remaining.is_empty());
     }
 
     #[test]
