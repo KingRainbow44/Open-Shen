@@ -836,6 +836,7 @@ mod tests {
         let player = world.resource::<PlayerIndex>().get(coop::HOST).unwrap();
         let queued = MatchState::Queued {
             target,
+            params: Vec::new(),
             begin: UnixMillis(0),
             estimate: Duration::ZERO,
         };

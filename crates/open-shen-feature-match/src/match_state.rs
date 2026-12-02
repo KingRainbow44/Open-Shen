@@ -18,7 +18,7 @@ use crate::{invite, join};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MatchTarget {
     Dungeon(DungeonId),
-    /// `MatchExcelConfigData` id and the client's first match param.
+    /// `MatchExcelConfigData` id and the client's first match param, multi's draw once confirmed.
     General {
         match_id: u32,
         param: u32,
@@ -49,7 +49,8 @@ impl MatchTarget {
         }
     }
 
-    pub(crate) fn info(self) -> PlayerMatchInfoNotify {
+    /// `params`: the unit's, as official `match_param_vec` takes them from multi's start notify.
+    pub(crate) fn info(self, params: &[u32]) -> PlayerMatchInfoNotify {
         let mut notify = PlayerMatchInfoNotify {
             match_type: self.match_type(),
             match_id: self.match_id(),
@@ -58,7 +59,7 @@ impl MatchTarget {
         match self {
             Self::Dungeon(dungeon) => notify.dungeon_id = dungeon.0,
             Self::MpPlay(id) => notify.mp_play_id = id,
-            Self::General { param, .. } => notify.match_param_list = vec![param],
+            Self::General { .. } => notify.match_param_list = params.to_vec(),
             Self::Gcg { .. } => {}
         }
         notify
@@ -118,9 +119,14 @@ pub enum MatchState {
     #[default]
     Idle,
     /// Answered and sent to multi, its reply pending.
-    Starting { target: MatchTarget },
+    Starting {
+        target: MatchTarget,
+        /// The unit's `match_param_list` sent to multi; a hide and seek start's met maps.
+        params: Vec<u32>,
+    },
     Queued {
         target: MatchTarget,
+        params: Vec<u32>,
         begin: UnixMillis,
         estimate: Duration,
     },
@@ -138,6 +144,8 @@ pub enum MatchState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Confirming {
     pub target: MatchTarget,
+    /// The unit's params, kept for the info notify of a rematch.
+    pub params: Vec<u32>,
     /// The host a guest was offered to; `None` for a team.
     pub host: Option<Uid>,
     pub deadline: UnixMillis,
@@ -208,26 +216,33 @@ pub(crate) fn broadcast_info(world: &mut World, player: Entity) {
 }
 
 fn info_notify(world: &World, player: Entity) -> Option<PlayerMatchInfoNotify> {
-    let (target, begin, estimate, host) = match world.get::<MatchState>(player)? {
+    let (target, params, begin, estimate, host) = match world.get::<MatchState>(player)? {
         MatchState::Idle | MatchState::Starting { .. } | MatchState::Confirming(_) => return None,
         MatchState::Queued {
             target,
+            params,
             begin,
             estimate,
-        } => (*target, *begin, *estimate, None),
+        } => (*target, params.as_slice(), *begin, *estimate, None),
         MatchState::Hosting {
             target,
             begin,
             estimate,
             ..
-        } => (*target, *begin, *estimate, world.get::<PlayerUid>(player)),
+        } => (
+            *target,
+            &[][..],
+            *begin,
+            *estimate,
+            world.get::<PlayerUid>(player),
+        ),
     };
 
     Some(PlayerMatchInfoNotify {
         host_uid: host.map_or(0, |uid| uid.0.0),
         match_begin_time: secs(begin),
         estimate_match_cost_time: estimate.as_secs() as u32,
-        ..target.info()
+        ..target.info(params)
     })
 }
 
@@ -300,16 +315,17 @@ mod tests {
 
     #[test]
     fn a_target_fills_its_own_id_field_of_the_info_notify() {
-        let dungeon = MatchTarget::Dungeon(DungeonId(5101)).info();
+        let dungeon = MatchTarget::Dungeon(DungeonId(5101)).info(&[]);
         let general = MatchTarget::General {
             match_id: 7,
             param: 3,
         }
-        .info();
+        .info(&[1_001_039, 1_001_040]);
 
         assert_eq!((dungeon.dungeon_id, dungeon.match_id), (5101, 0));
         assert_eq!(dungeon.match_type, MatchType::DUNGEON);
-        assert_eq!((general.match_id, general.match_param_list), (7, vec![3]));
+        let params = vec![1_001_039, 1_001_040];
+        assert_eq!((general.match_id, general.match_param_list), (7, params));
     }
 
     #[test]

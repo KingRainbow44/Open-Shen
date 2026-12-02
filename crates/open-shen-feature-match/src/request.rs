@@ -397,9 +397,11 @@ pub(crate) fn begin(
     target: MatchTarget,
     params: Vec<u32>,
 ) {
-    world
-        .entity_mut(player)
-        .insert(MatchState::Starting { target });
+    let starting = MatchState::Starting {
+        target,
+        params: params.clone(),
+    };
+    world.entity_mut(player).insert(starting);
 
     let uids = match target {
         MatchTarget::Gcg { .. } => vec![uid],
@@ -510,10 +512,11 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
     let state = world.get::<MatchState>(player).cloned().unwrap_or_default();
 
     match (state, reply) {
-        (MatchState::Starting { target }, MultiReply::Started { estimate }) => {
+        (MatchState::Starting { target, params }, MultiReply::Started { estimate }) => {
             let begin = world.resource::<WallClock>().now();
             let queued = MatchState::Queued {
                 target,
+                params,
                 begin,
                 estimate,
             };
@@ -791,6 +794,19 @@ mod tests {
             param: 0,
         };
         assert_eq!(starts[0].target, general);
+    }
+
+    #[test]
+    fn a_queued_activity_general_match_lists_its_met_limits_in_the_info_notify() {
+        let mut harness = Harness::alone();
+        activity_start(&mut harness, &[1_001_039, 1_001_040]);
+        let estimate = Duration::from_secs(90);
+
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+
+        let [info] = <[_; 1]>::try_from(harness.sent_of::<PlayerMatchInfoNotify>()).unwrap();
+        assert_eq!(info.match_param_list, [1_001_039, 1_001_040]);
     }
 
     #[test]

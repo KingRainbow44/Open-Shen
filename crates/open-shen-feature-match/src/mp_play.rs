@@ -535,7 +535,11 @@ mod tests {
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         assert_eq!(rsp.mp_play_id, MP_PLAY);
         let target = MatchTarget::MpPlay(MP_PLAY);
-        assert_eq!(harness.state(), MatchState::Starting { target });
+        let starting = MatchState::Starting {
+            target,
+            params: Vec::new(),
+        };
+        assert_eq!(harness.state(), starting);
         let captured = harness.captured();
         assert_eq!(captured.starts.len(), 1);
         assert_eq!(

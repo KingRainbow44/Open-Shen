@@ -59,10 +59,10 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         return;
     };
     let mut state = world.get::<MatchState>(player).cloned().unwrap_or_default();
-    if let MatchState::Starting { target } = state
+    if let MatchState::Starting { target, params } = &state
         && matches!(event, MatchEvent::Host | MatchEvent::GuestOffered { .. })
     {
-        state = queue_early(world, player, target);
+        state = queue_early(world, player, *target, params.clone());
     }
 
     match (state, event) {
@@ -71,6 +71,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 target,
                 begin,
                 estimate,
+                ..
             },
             MatchEvent::Host,
         ) => {
@@ -86,11 +87,24 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         }
         (
             MatchState::Queued {
-                target, estimate, ..
+                target,
+                params,
+                estimate,
+                ..
             },
             MatchEvent::GuestOffered { host, deadline },
         ) => {
-            offer(world, player, uid, target, estimate, host, deadline);
+            let confirming = Confirming {
+                target,
+                params,
+                host: Some(host),
+                deadline,
+                reply: None,
+                agreed: Default::default(),
+                estimate,
+                members: Vec::new(),
+            };
+            offer(world, player, uid, confirming);
         }
         (MatchState::Confirming(confirming), MatchEvent::GuestAgreed { host, guest })
             if guest == uid && confirming.host == Some(host) =>
@@ -106,7 +120,10 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
         }
         (
             MatchState::Queued {
-                target, estimate, ..
+                target,
+                params,
+                estimate,
+                ..
             },
             MatchEvent::TeamConfirm {
                 deadline,
@@ -114,8 +131,17 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 param,
             },
         ) if is_team(target) => {
-            let target = drawn(target, param);
-            team_confirm(world, player, target, estimate, deadline, members);
+            let confirming = Confirming {
+                target: drawn(target, param),
+                params,
+                host: None,
+                deadline,
+                reply: None,
+                agreed: Default::default(),
+                estimate,
+                members,
+            };
+            team_confirm(world, player, confirming);
         }
         (MatchState::Confirming(confirming), MatchEvent::Agreed { agreed })
             if is_team(confirming.target) =>
@@ -130,7 +156,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
                 requeued,
             },
         ) if is_team(confirming.target) => {
-            dismiss(world, player, uid, &confirming, reason, &uids, requeued);
+            dismiss(world, player, uid, confirming, reason, &uids, requeued);
         }
         (MatchState::Confirming(confirming), MatchEvent::TeamFormed { members })
             if is_team(confirming.target) =>
@@ -138,7 +164,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             formed(world, player, uid, confirming, members);
         }
         (MatchState::Confirming(confirming), MatchEvent::Requeued) => {
-            requeue(world, player, confirming.target, confirming.estimate);
+            requeue(world, player, confirming);
         }
         (state, MatchEvent::Removed { reason }) if !state.is_idle() => {
             removed(world, player, reason);
@@ -148,10 +174,16 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
 }
 
 /// A push that beat multi's add reply; the reply only fills in the estimate.
-fn queue_early(world: &mut World, player: Entity, target: MatchTarget) -> MatchState {
+fn queue_early(
+    world: &mut World,
+    player: Entity,
+    target: MatchTarget,
+    params: Vec<u32>,
+) -> MatchState {
     let begin = world.resource::<WallClock>().now();
     let queued = MatchState::Queued {
         target,
+        params,
         begin,
         estimate: Duration::ZERO,
     };
@@ -169,35 +201,18 @@ fn is_team(target: MatchTarget) -> bool {
 }
 
 /// Official `onGuestUnitMatchSuccNotify`: a single player's confirm prompt for `host`.
-fn offer(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    target: MatchTarget,
-    estimate: Duration,
-    host: Uid,
-    deadline: UnixMillis,
-) {
-    let confirming = Confirming {
-        target,
-        host: Some(host),
-        deadline,
-        reply: None,
-        agreed: Default::default(),
-        estimate,
-        members: Vec::new(),
-    };
+fn offer(world: &mut World, player: Entity, uid: Uid, confirming: Confirming) {
+    let mut succ = succ_notify(confirming.target, confirming.deadline);
+    succ.host_uid = confirming.host.map_or(0, |host| host.0);
     world
         .entity_mut(player)
         .insert(MatchState::Confirming(confirming));
 
-    let mut succ = succ_notify(target, deadline);
-    succ.host_uid = host.0;
     send(world, Recipient::Player(uid), succ);
 }
 
 fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNotify {
-    let info = target.info();
+    let info = target.info(&[]);
     PlayerMatchSuccNotify {
         match_type: info.match_type,
         dungeon_id: info.dungeon_id,
@@ -227,14 +242,13 @@ fn drawn(target: MatchTarget, param: u32) -> MatchTarget {
 }
 
 /// Official `GCGMatchTeam::notifyMatchSuccToAll` and its general twin.
-fn team_confirm(
-    world: &mut World,
-    player: Entity,
-    target: MatchTarget,
-    estimate: Duration,
-    deadline: UnixMillis,
-    members: Vec<MatchPlayer>,
-) {
+fn team_confirm(world: &mut World, player: Entity, confirming: Confirming) {
+    let Confirming {
+        target,
+        deadline,
+        ref members,
+        ..
+    } = confirming;
     let player_list = members
         .iter()
         .map(|member| MatchPlayerInfo {
@@ -264,15 +278,6 @@ fn team_confirm(
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     send(world, Recipient::Player(uid), succ);
 
-    let confirming = Confirming {
-        target,
-        host: None,
-        deadline,
-        reply: None,
-        agreed: Default::default(),
-        estimate,
-        members,
-    };
     world
         .entity_mut(player)
         .insert(MatchState::Confirming(confirming));
@@ -344,7 +349,7 @@ fn dismiss(
     world: &mut World,
     player: Entity,
     uid: Uid,
-    confirming: &Confirming,
+    confirming: Confirming,
     reason: RemoveReason,
     uids: &[Uid],
     requeued: bool,
@@ -357,7 +362,7 @@ fn dismiss(
     }
 
     if requeued {
-        requeue(world, player, confirming.target, confirming.estimate);
+        requeue(world, player, confirming);
     } else {
         removed(world, player, reason);
     }
@@ -392,12 +397,13 @@ fn send_dismiss(
     }
 }
 
-fn requeue(world: &mut World, player: Entity, target: MatchTarget, estimate: Duration) {
+fn requeue(world: &mut World, player: Entity, confirming: Confirming) {
     let begin = world.resource::<WallClock>().now();
     let queued = MatchState::Queued {
-        target,
+        target: confirming.target,
+        params: confirming.params,
         begin,
-        estimate,
+        estimate: confirming.estimate,
     };
     world.entity_mut(player).insert(queued);
     match_state::broadcast_info(world, player);
@@ -537,6 +543,30 @@ mod tests {
     }
 
     #[test]
+    fn a_requeued_general_member_lists_its_units_params_not_the_dismissed_draw() {
+        let mut harness = Harness::alone();
+        let queued = MatchState::Queued {
+            target: general(),
+            params: vec![1_001_039, 1_001_040],
+            begin: NOW,
+            estimate: Duration::from_secs(60),
+        };
+        harness.set_state(queued);
+        let confirm = MatchEvent::TeamConfirm {
+            deadline: DEADLINE,
+            members: members(),
+            param: 1_001_040,
+        };
+
+        on_match_event(&mut harness.world, HOST, confirm);
+        on_match_event(&mut harness.world, HOST, MatchEvent::Requeued);
+        harness.settle();
+
+        let info = harness.sent_of::<open_shen_proto::game::PlayerMatchInfoNotify>();
+        assert_eq!(info[0].match_param_list, [1_001_039, 1_001_040]);
+    }
+
+    #[test]
     fn a_host_event_moves_queued_to_hosting() {
         let mut harness = Harness::alone();
         harness.set_state(queued(DUNGEON));
@@ -553,7 +583,10 @@ mod tests {
     fn a_host_push_before_the_add_reply_hosts_and_takes_the_late_estimate() {
         let mut harness = Harness::alone();
         let target = MatchTarget::Dungeon(DUNGEON);
-        harness.set_state(MatchState::Starting { target });
+        harness.set_state(MatchState::Starting {
+            target,
+            params: Vec::new(),
+        });
 
         on_match_event(&mut harness.world, HOST, MatchEvent::Host);
         harness.settle();
@@ -581,7 +614,10 @@ mod tests {
     fn a_guest_offer_before_the_add_reply_opens_the_prompt_and_takes_the_late_estimate() {
         let mut harness = Harness::alone();
         let target = MatchTarget::Dungeon(DUNGEON);
-        harness.set_state(MatchState::Starting { target });
+        harness.set_state(MatchState::Starting {
+            target,
+            params: Vec::new(),
+        });
         let offer = MatchEvent::GuestOffered {
             host: OTHER,
             deadline: DEADLINE,

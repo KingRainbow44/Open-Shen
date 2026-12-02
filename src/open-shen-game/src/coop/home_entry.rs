@@ -845,6 +845,7 @@ mod tests {
         into_dungeon(&mut world, player, DungeonKind::Fight);
         let starting = MatchState::Starting {
             target: MatchTarget::Dungeon(DungeonId(1)),
+            params: Vec::new(),
         };
         world.entity_mut(player).insert(starting);
 

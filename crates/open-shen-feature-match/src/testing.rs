@@ -206,6 +206,7 @@ fn test_pack(avatars: AvatarTables) -> ResourcePack {
 pub(crate) fn queued_for(target: MatchTarget) -> MatchState {
     MatchState::Queued {
         target,
+        params: Vec::new(),
         begin: NOW,
         estimate: Duration::from_secs(60),
     }
@@ -232,6 +233,7 @@ pub(crate) fn hosting(dungeon: DungeonId) -> MatchState {
 pub(crate) fn offered(dungeon: DungeonId, host: Uid) -> MatchState {
     MatchState::Confirming(Confirming {
         target: MatchTarget::Dungeon(dungeon),
+        params: Vec::new(),
         host: Some(host),
         deadline: UnixMillis(NOW.0 + 30_000),
         reply: None,
