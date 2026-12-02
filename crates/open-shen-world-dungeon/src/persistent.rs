@@ -306,6 +306,7 @@ mod tests {
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
 
     use open_shen_world_scene::ids::SceneTagId;
+    use open_shen_world_scene::spring::SpringPool;
     use open_shen_world_scene::tags::{SceneTagOp, TagOp};
     use open_shen_world_scene::weather::WeatherAreas;
     use open_shen_world_scene::world::{OwnedScene, OwnedWorld, SceneLocation};
@@ -571,6 +572,10 @@ mod tests {
             tag_ops: vec![tag],
             weather_areas: Some(WeatherAreas::default()),
             room_locked: false,
+            spring: SpringPool {
+                cur: 1.0,
+                last_recover_ms: 1,
+            },
         };
         let other = OwnedScene {
             tag_ops: vec![tag],
