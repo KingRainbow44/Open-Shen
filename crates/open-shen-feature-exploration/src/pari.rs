@@ -34,6 +34,10 @@ pub struct PariHint {
     pub centre: Vec3,
 }
 
+/// The seam's read of a pari row's points; until it installs one an offering has none.
+#[derive(Resource, Clone, Copy)]
+pub struct PariPointsRead(pub fn(&mut World, u32) -> Vec<PariPoint>);
+
 pub fn row(world: &World, offering_id: u32) -> Option<OfferingPariRow> {
     let data = world.resource::<GameData>().0.clone();
     data.exploration().offering_paris.get(offering_id).cloned()
@@ -49,11 +53,10 @@ pub fn search(
 ) -> Result<(), Retcode> {
     offering::check_access(world, player, offering_id)?;
     let row = row(world, offering_id).ok_or(Retcode::OFFERING_PARI_SEARCH_NOT_OPEN)?;
-    let points = with_kept(world, player, offering_id, points);
-    let got = points.iter().filter(|point| point.got).count();
-    if got < row.open_hint_gadget_limit as usize {
+    if got_count(world, player, offering_id, points) < row.open_hint_gadget_limit as usize {
         return Err(Retcode::OFFERING_PARI_SEARCH_NOT_OPEN);
     }
+    let points = with_kept(world, player, offering_id, points);
     let live: Vec<&PariPoint> = points.iter().filter(|point| !point.got).collect();
     if live.is_empty() {
         return Err(Retcode::OFFERING_PARI_SEARCH_ALL_FINISH);
@@ -154,6 +157,24 @@ fn keep_got(world: &mut World, player: Entity, group: GroupId, config: ConfigId,
             record.pari_got.insert((group, config));
         });
     }
+}
+
+/// The points got, dead or kept: what the search opens on and the offering page shows.
+pub fn got_count(world: &World, player: Entity, offering_id: u32, points: &[PariPoint]) -> usize {
+    let points = with_kept(world, player, offering_id, points);
+
+    points.iter().filter(|point| point.got).count()
+}
+
+/// `got_count` over the installed read's points, as the offering data carries it.
+pub(crate) fn hint_gadgets_got(world: &mut World, player: Entity, offering_id: u32) -> u32 {
+    let Some(PariPointsRead(read)) = world.get_resource::<PariPointsRead>().copied() else {
+        return 0;
+    };
+    let points = read(world, offering_id);
+    let got = got_count(world, player, offering_id, &points);
+
+    u32::try_from(got).unwrap_or(u32::MAX)
 }
 
 /// `points` with those kept got marked got.
