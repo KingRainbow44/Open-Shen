@@ -1,0 +1,537 @@
+//! The 7.2 Snezhnaya trains: their state in the appear, a player's call and its state notify.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    GadgetBornType, SnezhnayaTrainCallReq, SnezhnayaTrainRouteLine, SnezhnayaTrainState,
+    SnezhnayaTrainStateNotify,
+};
+use open_shen_resources::{SceneRoute, SnezhnayaTrainTrackRow};
+use open_shen_types::{GadgetId, Uid, Vec3};
+use open_shen_world_ability::PlayerTrainCalled;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::current_avatar;
+use tracing::debug;
+
+use crate::consts::GadgetState;
+use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
+
+/// A train gadget's state, sent whole in its appear and in each `SnezhnayaTrainStateNotify`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct SnezhnayaTrain {
+    pub state: SnezhnayaTrainState,
+    /// The player whose call brought it; None for a station train.
+    pub caller: Option<Uid>,
+}
+
+/// Why a call's state places no train.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CallRefused {
+    RouteOnNoLine,
+    NotFinite,
+}
+
+/// `insert_kind`'s `CurveMoveGadget`: a track's station train stands at its first route.
+pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id: GadgetId) {
+    if world.get::<SnezhnayaTrain>(entity).is_some() {
+        return;
+    }
+    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let trains = &data.gadget().snezhnaya_trains;
+    let Some(track) = trains.track_of(scene_id, gadget_id) else {
+        return;
+    };
+    let Some(lines) = trains.route_lines(track) else {
+        debug!("train track {} names a curve the pack lacks", track.id);
+        return;
+    };
+
+    let state = station_state(track, lines, now_ms(world));
+    world.entity_mut(entity).insert(SnezhnayaTrain {
+        state,
+        caller: None,
+    });
+}
+
+/// A station train stopped at the start of its first line, at its track's speed.
+fn station_state(
+    track: &SnezhnayaTrainTrackRow,
+    lines: Vec<Vec<u32>>,
+    now_ms: u64,
+) -> SnezhnayaTrainState {
+    let route_id = lines.first().and_then(|line| line.first()).copied();
+    let route_line_list = lines
+        .into_iter()
+        .map(|route_id_list| SnezhnayaTrainRouteLine {
+            route_id_list,
+            ..SnezhnayaTrainRouteLine::default()
+        })
+        .collect();
+
+    SnezhnayaTrainState {
+        start_time: now_ms,
+        route_id: route_id.unwrap_or(0),
+        speed: track.speed,
+        route_line_list,
+        ..SnezhnayaTrainState::default()
+    }
+}
+
+/// The call's state from `now_ms`, stopped: the 7.2 client sends no start time or started flag.
+fn called_state(
+    requested: &SnezhnayaTrainState,
+    now_ms: u64,
+) -> Result<SnezhnayaTrainState, CallRefused> {
+    if !requested.speed.is_finite() || !requested.route_progress.is_finite() {
+        return Err(CallRefused::NotFinite);
+    }
+    let on_a_line = requested
+        .route_line_list
+        .iter()
+        .any(|line| line.route_id_list.contains(&requested.route_id));
+    if !on_a_line {
+        return Err(CallRefused::RouteOnNoLine);
+    }
+
+    Ok(SnezhnayaTrainState {
+        start_time: now_ms,
+        route_progress: requested.route_progress.clamp(0.0, 1.0),
+        is_started: false,
+        ..requested.clone()
+    })
+}
+
+/// Where `progress` of the leg from `point_index` to the next lies; the last point is its own.
+fn route_pos(route: &SceneRoute, point_index: u32, progress: f32) -> Option<Vec3> {
+    let index = usize::try_from(point_index).ok()?;
+    let from = route.points.get(index)?.pos;
+    let Some(to) = route.points.get(index + 1) else {
+        return Some(from);
+    };
+
+    Some(from + (to.pos - from) * progress)
+}
+
+/// 24039: the call menu's request, heard as world-ability's train call with its state.
+pub(crate) fn on_call(world: &mut World, ctx: &HandlerCtx, req: SnezhnayaTrainCallReq) {
+    let Some(state) = req.train_state else {
+        debug!("{}: a train call with no state", ctx.uid);
+        return;
+    };
+
+    let called = PlayerTrainCalled {
+        uid: ctx.uid,
+        state: Some(state),
+    };
+    emit(world, called);
+}
+
+/// A call with a state brings the caller's train there: spawned once, then moved by 27003.
+pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
+    let Some(requested) = &event.state else {
+        return;
+    };
+    let state = match called_state(requested, now_ms(world)) {
+        Ok(state) => state,
+        Err(refused) => {
+            debug!("{}: train call refused: {refused:?}", event.uid);
+            return;
+        }
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+        debug!("{}: train called out of any scene", event.uid);
+        return;
+    };
+
+    match callers_train(world, presence.scene, event.uid) {
+        Some(train) => move_train(world, train, state),
+        None => spawn_train(world, player, presence, event.uid, state),
+    }
+}
+
+fn callers_train(world: &mut World, scene: Entity, caller: Uid) -> Option<Entity> {
+    let mut trains = world.query::<(Entity, &SnezhnayaTrain, &InScene)>();
+    trains
+        .iter(world)
+        .find(|(_, train, at)| train.caller == Some(caller) && at.scene == scene)
+        .map(|(train, ..)| train)
+}
+
+fn move_train(world: &mut World, train: Entity, state: SnezhnayaTrainState) {
+    let Some(at) = world.get::<InScene>(train).copied() else {
+        return;
+    };
+    if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
+        held.state = state.clone();
+    }
+
+    let notify = SnezhnayaTrainStateNotify {
+        train_state: Some(state),
+        entity_id: at.id.raw(),
+        ..SnezhnayaTrainStateNotify::default()
+    };
+    let scene = Recipient::Scene {
+        scene: at.scene,
+        except: None,
+    };
+    send(world, scene, notify);
+}
+
+/// The overall row's train at the call's route place, else at the caller's current avatar.
+fn spawn_train(
+    world: &mut World,
+    player: Entity,
+    presence: ScenePresence,
+    caller: Uid,
+    state: SnezhnayaTrainState,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(gadget_id) = data.gadget().snezhnaya_trains.player_train() else {
+        debug!("{caller}: the pack has no player train");
+        return;
+    };
+    let route_place = data
+        .scene()
+        .routes
+        .get(presence.scene_id, state.route_id)
+        .and_then(|route| route_pos(route, state.point_index, state.route_progress));
+    let caller_place = current_avatar(world, player)
+        .and_then(|avatar| world.get::<Transform>(avatar))
+        .map(|at| at.pos);
+    let Some(pos) = route_place.or(caller_place) else {
+        debug!("{caller}: no place to bring the train to");
+        return;
+    };
+
+    let train = SnezhnayaTrain {
+        state,
+        caller: Some(caller),
+    };
+    let entity = world.spawn(train).id();
+    let spawn = GadgetSpawn {
+        entity: Some(entity),
+        scene: presence.scene,
+        gadget_id,
+        pos,
+        rot: Vec3::ZERO,
+        born: GadgetBornType::NONE,
+        state: GadgetState::DEFAULT,
+        interact: Interactable::Enabled,
+        owner: None,
+        script: None,
+        level: 1,
+    };
+    if let Err(error) = spawn_gadget(world, spawn) {
+        debug!(
+            "{caller}: player train {} not spawned: {error}",
+            gadget_id.0
+        );
+        world.despawn(entity);
+    }
+}
+
+fn now_ms(world: &World) -> u64 {
+    world.resource::<WallClock>().now().0
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityInfo, scene_entity_info};
+    use open_shen_resources::RouteWaypoint;
+    use open_shen_types::SceneId;
+
+    use super::*;
+    use crate::gadget::scene_gadget_info;
+    use crate::testing::{
+        ALONG_X, GUEST, Harness, OWNER, PLAYER_TRAIN, STATION_TRAIN, STATION_TRAIN_CURVE_ROUTES,
+    };
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const NOW_MS: u64 = 1_700_000_000_000;
+
+    fn line(route_ids: &[u32]) -> SnezhnayaTrainRouteLine {
+        SnezhnayaTrainRouteLine {
+            route_id_list: route_ids.to_vec(),
+            ..SnezhnayaTrainRouteLine::default()
+        }
+    }
+
+    /// What the 7.2 call menu sends: a route, its point and progress, a speed and one line.
+    fn requested(route_id: u32, point_index: u32, route_progress: f32) -> SnezhnayaTrainState {
+        SnezhnayaTrainState {
+            route_id,
+            point_index,
+            route_progress,
+            speed: 12.0,
+            route_line_list: vec![line(&[route_id, 99])],
+            ..SnezhnayaTrainState::default()
+        }
+    }
+
+    fn route(xs: &[f32]) -> SceneRoute {
+        let points = xs
+            .iter()
+            .map(|&x| RouteWaypoint {
+                pos: Vec3::new(x, 0.0, 150.0),
+                ..RouteWaypoint::default()
+            })
+            .collect();
+        SceneRoute {
+            points,
+            ..SceneRoute::default()
+        }
+    }
+
+    fn trains(harness: &mut Harness) -> Vec<(Entity, SnezhnayaTrain)> {
+        let mut query = harness.world.query::<(Entity, &SnezhnayaTrain)>();
+        query
+            .iter(&harness.world)
+            .map(|(entity, train)| (entity, train.clone()))
+            .collect()
+    }
+
+    fn appeared_state(harness: &mut Harness, train: Entity) -> Option<SnezhnayaTrainState> {
+        let id = harness.entity_id(train).raw();
+        let appeared = harness.sent::<SceneEntityAppearNotify>();
+        let info = appeared
+            .iter()
+            .flat_map(|(_, notify)| &notify.entity_list)
+            .find(|info| info.entity_id == id)?;
+        match &info.entity {
+            Some(scene_entity_info::Entity::Gadget(gadget)) => gadget.snezhnaya_train_state.clone(),
+            _ => None,
+        }
+    }
+
+    fn call(harness: &mut Harness, uid: Uid, state: Option<SnezhnayaTrainState>) {
+        emit(&mut harness.world, PlayerTrainCalled { uid, state });
+        harness.settle();
+    }
+
+    fn entered() -> Harness {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        harness.sent::<SceneEntityAppearNotify>();
+        harness
+    }
+
+    #[test]
+    fn a_called_train_stands_stopped_at_the_requested_point_from_now() {
+        let called = called_state(&requested(ALONG_X, 0, 0.25), NOW_MS).unwrap();
+
+        let expected = SnezhnayaTrainState {
+            start_time: NOW_MS,
+            is_started: false,
+            ..requested(ALONG_X, 0, 0.25)
+        };
+        assert_eq!(called, expected);
+    }
+
+    #[test]
+    fn a_call_clamps_its_progress_to_the_leg() {
+        let past = called_state(&requested(ALONG_X, 0, 1.5), NOW_MS).unwrap();
+        let before = called_state(&requested(ALONG_X, 0, -0.5), NOW_MS).unwrap();
+
+        assert_eq!((past.route_progress, before.route_progress), (1.0, 0.0));
+    }
+
+    #[test]
+    fn a_call_whose_route_is_on_none_of_its_lines_is_refused() {
+        let mut stray = requested(ALONG_X, 0, 0.0);
+        stray.route_id = 5;
+        let mut lineless = requested(ALONG_X, 0, 0.0);
+        lineless.route_line_list.clear();
+
+        assert_eq!(
+            called_state(&stray, NOW_MS),
+            Err(CallRefused::RouteOnNoLine)
+        );
+        assert_eq!(
+            called_state(&lineless, NOW_MS),
+            Err(CallRefused::RouteOnNoLine)
+        );
+    }
+
+    #[test]
+    fn a_call_with_a_speed_or_progress_that_is_not_finite_is_refused() {
+        let mut fast = requested(ALONG_X, 0, 0.0);
+        fast.speed = f32::INFINITY;
+        let lost = requested(ALONG_X, 0, f32::NAN);
+
+        assert_eq!(called_state(&fast, NOW_MS), Err(CallRefused::NotFinite));
+        assert_eq!(called_state(&lost, NOW_MS), Err(CallRefused::NotFinite));
+    }
+
+    #[test]
+    fn a_station_train_stands_at_the_first_route_of_its_first_line_at_the_track_speed() {
+        let track = SnezhnayaTrainTrackRow {
+            id: 1,
+            gadget_id: STATION_TRAIN,
+            scene_id: SceneId(3),
+            speed: 16.0,
+            curve_ids: vec![1, 2],
+        };
+
+        let state = station_state(&track, vec![vec![21, 22], vec![31]], NOW_MS);
+
+        let expected = SnezhnayaTrainState {
+            start_time: NOW_MS,
+            route_id: 21,
+            speed: 16.0,
+            route_line_list: vec![line(&[21, 22]), line(&[31])],
+            ..SnezhnayaTrainState::default()
+        };
+        assert_eq!(state, expected);
+    }
+
+    #[test]
+    fn a_route_place_lies_between_its_point_and_the_next_by_the_progress() {
+        let route = route(&[150.0, 170.0, 200.0]);
+
+        assert_eq!(
+            route_pos(&route, 0, 0.25),
+            Some(Vec3::new(155.0, 0.0, 150.0))
+        );
+        assert_eq!(
+            route_pos(&route, 1, 0.5),
+            Some(Vec3::new(185.0, 0.0, 150.0))
+        );
+        assert_eq!(
+            route_pos(&route, 2, 0.5),
+            Some(Vec3::new(200.0, 0.0, 150.0))
+        );
+        assert_eq!(route_pos(&route, 3, 0.0), None);
+    }
+
+    #[test]
+    fn a_call_brings_the_player_train_to_the_route_place_with_its_state_in_the_appear() {
+        let mut harness = entered();
+
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.5)));
+
+        let trains = trains(&mut harness);
+        let [(train, held)] = trains.as_slice() else {
+            panic!("one train for the one call");
+        };
+        let (train, held) = (*train, held.clone());
+        let gadget = harness.world.get::<crate::Gadget>(train).unwrap();
+        assert_eq!(gadget.gadget_id, PLAYER_TRAIN);
+        let at = harness.world.get::<Transform>(train).unwrap().pos;
+        assert_eq!(at, Vec3::new(160.0, 0.0, 150.0));
+        assert_eq!(held.caller, Some(OWNER));
+        assert!(!held.state.is_started);
+        assert_eq!(appeared_state(&mut harness, train), Some(held.state));
+    }
+
+    #[test]
+    fn a_call_on_a_route_the_pack_lacks_brings_the_train_to_the_caller() {
+        let mut harness = entered();
+
+        call(&mut harness, OWNER, Some(requested(4242, 0, 0.5)));
+
+        let trains = trains(&mut harness);
+        let [(train, _)] = trains.as_slice() else {
+            panic!("one train for the one call");
+        };
+        assert_eq!(harness.world.get::<Transform>(*train).unwrap().pos, AT);
+    }
+
+    #[test]
+    fn a_second_call_moves_the_same_train_and_tells_the_scene() {
+        let mut harness = entered();
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
+        harness.sent::<SnezhnayaTrainStateNotify>();
+
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.75)));
+
+        let trains = trains(&mut harness);
+        let [(train, held)] = trains.as_slice() else {
+            panic!("the second call moves the first train");
+        };
+        assert_eq!(held.state.route_progress, 0.75);
+        let sent = harness.sent::<SnezhnayaTrainStateNotify>();
+        let [(Recipient::Scene { .. }, notify)] = &sent[..] else {
+            panic!("one notify to the scene: {sent:?}");
+        };
+        assert_eq!(notify.entity_id, harness.entity_id(*train).raw());
+        assert_eq!(notify.train_state.as_ref(), Some(&held.state));
+    }
+
+    #[test]
+    fn each_player_calls_a_train_of_their_own() {
+        let mut harness = entered();
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(GUEST, scene, AT);
+
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
+        call(&mut harness, GUEST, Some(requested(ALONG_X, 0, 0.5)));
+
+        let mut callers: Vec<_> = trains(&mut harness)
+            .into_iter()
+            .map(|(_, train)| train.caller)
+            .collect();
+        callers.sort();
+        assert_eq!(callers, [Some(OWNER), Some(GUEST)]);
+    }
+
+    #[test]
+    fn a_call_without_a_state_or_with_a_refused_one_brings_no_train() {
+        let mut harness = entered();
+        let mut stray = requested(ALONG_X, 0, 0.0);
+        stray.route_id = 5;
+
+        call(&mut harness, OWNER, None);
+        call(&mut harness, OWNER, Some(stray));
+
+        assert!(trains(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn the_call_request_brings_the_train_too() {
+        let mut harness = entered();
+        let req = SnezhnayaTrainCallReq {
+            train_state: Some(requested(ALONG_X, 0, 0.5)),
+            ..SnezhnayaTrainCallReq::default()
+        };
+
+        harness.notify(OWNER, req);
+
+        assert_eq!(trains(&mut harness).len(), 1);
+    }
+
+    #[test]
+    fn a_station_train_spawns_with_its_tracks_state() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {STATION_TRAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let train = harness.gadget(group, 1).expect("spawned by the builder");
+
+        let held = harness.world.get::<SnezhnayaTrain>(train).cloned().unwrap();
+        assert_eq!(held.caller, None);
+        assert_eq!(held.state.route_id, STATION_TRAIN_CURVE_ROUTES[0]);
+        let mut info = SceneEntityInfo::default();
+        scene_gadget_info(&harness.world, train, &mut info);
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+            panic!("a gadget's info");
+        };
+        assert_eq!(gadget.snezhnaya_train_state, Some(held.state));
+    }
+}

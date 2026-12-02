@@ -390,6 +390,12 @@ monster weapons and the monster death pipeline.
   each tracked gadget the climate at its spot excludes; `fireworm_blink` (official
   `fireWormEscapeBlink`) spawns the blinked fireworm with `VISION_MEET`. Zone counts live in
   `env_zones.rs`.
+- `src/snezhnaya_train.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
+  `SceneGadgetInfo.snezhnaya_train_state` carries, and the caller), a track's station train
+  attached at spawn (`CurveMoveGadget`), the `SnezhnayaTrainCallReq` handler (emits
+  world-ability's `PlayerTrainCalled` with its state) and the `PlayerTrainCalled` answer: the
+  caller's train spawned at the call point (the pack's route point or the caller) or moved there
+  with `SnezhnayaTrainStateNotify`.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
   `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a

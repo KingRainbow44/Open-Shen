@@ -23,7 +23,8 @@ use open_shen_resources::{
     NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PlatformPoint, PointArray,
     PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
     RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    ServerBuffType, Sites, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
+    ServerBuffType, Sites, SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainTables,
+    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
     VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
@@ -93,6 +94,11 @@ pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
 /// Typed `Vehicle`, 7.2's remote-control robot vacuum, whose config lists no `seats`.
 pub(crate) const ROBOT_VACUUM: GadgetId = GadgetId(45005001);
+/// Typed `CurveMoveGadget`, 7.2's player train, the overall row's.
+pub(crate) const PLAYER_TRAIN: GadgetId = GadgetId(73094085);
+/// Typed `CurveMoveGadget`, the scene 3 station train of a track over two curves.
+pub(crate) const STATION_TRAIN: GadgetId = GadgetId(73094006);
+pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -427,6 +433,8 @@ fn gadget_tables() -> GadgetTables {
         hp_row(BOOTH, "CustomGadget", "Booth"),
         hp_row(SHED, "CustomGadget", "Shed"),
         hp_row(ROBOT_VACUUM, "Vehicle", "Vehicle_RobotVacuum"),
+        gadget_row(PLAYER_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
+        gadget_row(STATION_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -576,7 +584,36 @@ fn gadget_tables() -> GadgetTables {
             .unwrap(),
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
             .unwrap(),
+        snezhnaya_trains: snezhnaya_trains(),
         ..GadgetTables::default()
+    }
+}
+
+fn snezhnaya_trains() -> SnezhnayaTrainTables {
+    let overall = SnezhnayaTrainOverallRow {
+        player_train_gadget_id: PLAYER_TRAIN,
+    };
+    let track = SnezhnayaTrainTrackRow {
+        id: 1,
+        gadget_id: STATION_TRAIN,
+        scene_id: BIG_WORLD,
+        speed: 16.0,
+        curve_ids: vec![1, 2],
+    };
+    let curves = vec![
+        SnezhnayaTrackCurveRow {
+            id: 1,
+            route_ids: STATION_TRAIN_CURVE_ROUTES.to_vec(),
+        },
+        SnezhnayaTrackCurveRow {
+            id: 2,
+            route_ids: vec![371200039],
+        },
+    ];
+    SnezhnayaTrainTables {
+        overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
+        tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
+        curves: ResourceTable::from_rows("SnezhnayaTrackToCurve.json", curves).unwrap(),
     }
 }
 

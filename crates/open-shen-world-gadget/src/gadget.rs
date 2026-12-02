@@ -58,6 +58,7 @@ use crate::play::MpPlayRewardPoint;
 use crate::projector::Screen;
 use crate::reward::GeneralReward;
 use crate::route::Pose;
+use crate::snezhnaya_train::SnezhnayaTrain;
 use crate::trifle::Trifle;
 use crate::vehicle::Vehicle;
 use crate::view::View;
@@ -465,6 +466,9 @@ fn insert_kind(
         }
         GadgetType::FishPool => crate::fish_pool::attach(world, entity, script),
         GadgetType::CustomGadget => crate::custom_gadget::attach(world, entity, gadget_id),
+        GadgetType::CurveMoveGadget => {
+            crate::snezhnaya_train::attach(world, entity, scene, gadget_id)
+        }
         _ => {}
     }
 }
@@ -726,6 +730,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         },
         mark_flag: gadget.mark_flag,
         platform: platform_info(world, entity),
+        snezhnaya_train_state: world
+            .get::<SnezhnayaTrain>(entity)
+            .map(|train| train.state.clone()),
         content,
         ..SceneGadgetInfo::default()
     };
