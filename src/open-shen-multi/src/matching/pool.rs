@@ -29,10 +29,12 @@ pub(crate) enum MatchEffect {
         guest: Uid,
         host: Uid,
     },
+    /// `param`: a general team's draw from the params its units share, 0 with none.
     TeamConfirm {
         team: TeamId,
         members: Vec<MatchPlayer>,
         deadline: Instant,
+        param: u32,
     },
     /// `agreed` just agreed; `Uid(0)` is the AI seat, as officially.
     Agreed {
@@ -277,6 +279,7 @@ impl Pool {
                 head_avatar_id: 0,
                 head_costume_id: 0,
                 blacklist: Vec::new(),
+                hider_count: 0,
             };
             unit.players.push(arrived);
         }
@@ -750,20 +753,28 @@ impl Pool {
 
         let mut forming: Vec<MatchUnitId> = Vec::new();
         let mut players = 0;
+        let mut params: Option<BTreeSet<u32>> = None;
         for id in waiting {
-            let count = self.units[&id].players.len();
+            let unit = &self.units[&id];
+            let count = unit.players.len();
             if players + count > size {
                 continue;
             }
+            let Some(shared) = shared_params(params.as_ref(), &unit.params) else {
+                continue;
+            };
             forming.push(id);
             players += count;
+            params = Some(shared);
             if players == size {
-                self.open_confirm(std::mem::take(&mut forming), None, now, effects);
+                let param = draw_param(params.take(), rng);
+                self.open_confirm(std::mem::take(&mut forming), param, None, now, effects);
                 players = 0;
             }
         }
         if !forming.is_empty() && players >= usize::from(self.rules.min_players) {
-            self.open_confirm(std::mem::take(&mut forming), None, now, effects);
+            let param = draw_param(params.take(), rng);
+            self.open_confirm(std::mem::take(&mut forming), param, None, now, effects);
         }
 
         if let [alone] = forming[..] {
@@ -779,7 +790,7 @@ impl Pool {
                     agrees_at: now + delay,
                     agreed: false,
                 };
-                self.open_confirm(vec![alone], Some(seat), now, effects);
+                self.open_confirm(vec![alone], 0, Some(seat), now, effects);
             }
         }
     }
@@ -787,6 +798,7 @@ impl Pool {
     fn open_confirm(
         &mut self,
         members: Vec<MatchUnitId>,
+        param: u32,
         ai: Option<AiSeat>,
         now: Instant,
         effects: &mut Vec<MatchEffect>,
@@ -801,6 +813,7 @@ impl Pool {
             team,
             members: players.collect(),
             deadline,
+            param,
         });
 
         let confirming = Team {
@@ -811,6 +824,25 @@ impl Pool {
         };
         self.teams.insert(team, confirming);
     }
+}
+
+/// Official `GeneralMatchTeam::addMatchUnit`: a team with params keeps only units sharing one.
+fn shared_params(team: Option<&BTreeSet<u32>>, unit: &BTreeSet<u32>) -> Option<BTreeSet<u32>> {
+    let Some(team) = team else {
+        return Some(unit.clone());
+    };
+    let shared: BTreeSet<u32> = team.intersection(unit).copied().collect();
+    if !team.is_empty() && shared.is_empty() {
+        return None;
+    }
+
+    Some(shared)
+}
+
+/// Official `GeneralMatchTeam::onMatchSucc`'s random pick; 0 without params.
+fn draw_param(params: Option<BTreeSet<u32>>, rng: &mut impl Rng) -> u32 {
+    let params: Vec<u32> = params.unwrap_or_default().into_iter().collect();
+    params.choose(rng).copied().unwrap_or(0)
 }
 
 /// A host's team as `DungeonMatchPool::computeBestMatchTeam` compares it.
@@ -929,6 +961,7 @@ mod tests {
             head_avatar_id: 10000007,
             head_costume_id: 0,
             blacklist: Vec::new(),
+            hider_count: 0,
         }
     }
 
@@ -1474,6 +1507,7 @@ mod tests {
                 team,
                 members,
                 deadline,
+                ..
             } => Some((*team, members.clone(), *deadline)),
             _ => None,
         })
@@ -1669,5 +1703,51 @@ mod tests {
         let (_, members, _) = team_of(&pool.tick(now, &mut rng())).unwrap();
         let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();
         assert_eq!(uids, [Uid(1), Uid(2)]);
+    }
+
+    fn with_params(uid: u32, params: &[u32], now: Instant) -> MatchUnit {
+        let mut unit = solo(GENERAL, player(uid, 5), now);
+        unit.params = params.iter().copied().collect();
+        unit
+    }
+
+    fn drawn_param(effects: &[MatchEffect]) -> Option<u32> {
+        effects.iter().find_map(|effect| match effect {
+            MatchEffect::TeamConfirm { param, .. } => Some(*param),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_general_team_takes_only_units_sharing_a_param_and_draws_a_shared_one() {
+        let now = Instant::now();
+        let mut pool = Pool::new(GENERAL, rules(2));
+        pool.add(with_params(1, &[11, 12], now), now).unwrap();
+        pool.add(with_params(2, &[15], now), now).unwrap();
+        pool.add(with_params(3, &[12, 13], now), now).unwrap();
+
+        let effects = pool.tick(now, &mut rng());
+
+        let (_, members, _) = team_of(&effects).unwrap();
+        let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();
+        assert_eq!(uids, [Uid(1), Uid(3)]);
+        assert_eq!(drawn_param(&effects), Some(12));
+        assert_eq!(identity(&pool, 2), Identity::None);
+    }
+
+    #[test]
+    fn a_team_without_params_takes_any_unit_and_draws_0_but_one_with_params_refuses_none() {
+        let now = Instant::now();
+        let mut open = Pool::new(GENERAL, rules(2));
+        open.add(with_params(1, &[], now), now).unwrap();
+        open.add(with_params(2, &[11], now), now).unwrap();
+        let effects = open.tick(now, &mut rng());
+        assert!(team_of(&effects).is_some());
+        assert_eq!(drawn_param(&effects), Some(0));
+
+        let mut limited = Pool::new(GENERAL, rules(2));
+        limited.add(with_params(1, &[11], now), now).unwrap();
+        limited.add(with_params(2, &[], now), now).unwrap();
+        assert!(team_of(&limited.tick(now, &mut rng())).is_none());
     }
 }

@@ -31,6 +31,7 @@ message AddMatchUnitReq
   field 3 players MatchPlayerInfo repeated
   field 4 wants_host bool implicit
   field 5 gcg GcgMatchDeck implicit
+  field 6 params uint32 repeated
 message AddMatchUnitRsp
   field 1 retcode int32 implicit
   field 2 estimate_ms uint64 implicit
@@ -716,6 +717,7 @@ message MatchPlayerInfo
   field 7 signature string implicit
   field 8 head_avatar_id uint32 implicit
   field 9 head_costume_id uint32 implicit
+  field 10 hide_and_seek_hider_count uint32 implicit
 message MatchRemoved
   field 1 reason MatchRemoveReason implicit
 message MatchRequeued
@@ -738,6 +740,7 @@ message MatchTeamConfirm
   field 2 match_id uint32 implicit
   field 3 deadline_ms uint64 implicit
   field 4 members MatchPlayerInfo repeated
+  field 5 param uint32 implicit
 message MatchTeamFormed
   field 1 team_id uint32 implicit
   field 2 members uint32 repeated

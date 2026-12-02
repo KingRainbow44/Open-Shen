@@ -99,6 +99,7 @@ impl MatchService {
         let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
         let pick_ai_after = Duration::from_millis(self.config.gcg_pick_ai_ms);
         unit.gcg = request.gcg.map(|deck| gcg_unit(deck, pick_ai_after));
+        unit.params = request.params.into_iter().collect();
         let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
         let deck = unit.gcg.clone().map(|deck| (unit.host().uid, deck));
         let pool = self
