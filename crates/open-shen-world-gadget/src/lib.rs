@@ -158,6 +158,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
     r.on_event(vehicle::on_left_scene);
+    r.on_event(vehicle::on_phlogiston_changed);
     r.on_event(fish_pool::on_creature_hurt);
     r.on_event(scene_env_animal::on_weather_changed);
     r.persist(persist::GADGET_PARTS);
@@ -246,6 +247,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(distance);
     let vehicles = vehicle::VehicleLimits::from_const_values(&data.item().const_values);
     world.insert_resource(vehicles);
+    world.insert_resource(vehicle::PhlogistonVehicles::from_pack(&data));
     let fishing = fish_pool::FishingRules::from_const_values(&data.item().const_values)
         .unwrap_or_else(|| {
             debug!("no CONST_VALUE_FISHING; a test world, so fish pools take the 7.2 row");

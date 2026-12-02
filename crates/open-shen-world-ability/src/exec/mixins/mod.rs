@@ -37,7 +37,8 @@ use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 pub use area_level::area_level_override;
 pub(crate) use climate::climate_resist_ratio;
 pub(crate) use frigid::meter_owner;
-pub use phlogiston::{PhlogistonChange, PhlogistonChanged};
+pub(crate) use phlogiston::route as route_phlogiston;
+pub use phlogiston::{PhlogistonChange, PhlogistonChanged, VehiclePhlogistonChanged};
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {

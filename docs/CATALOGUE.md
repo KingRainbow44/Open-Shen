@@ -644,10 +644,15 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   under `Set`, clamped to 0..the limit; the prop is the exact value rounded up and the team entity
   shows the exact value, never below 0. A `ChangePhlogiston` action site invoked moves it by its
   `value` the same way; the 7.2 client sends every run of one as an `ONLY_SERVER` invoke with no
-  payload. Target `Vehicle` moves nothing; a tick that moves nothing, or whose amount is not
-  finite, sends nothing. `speed` reads the global values the client sets on the caster.
+  payload. Target `Vehicle` moves the holding vehicle's own phlogiston instead
+  (`Vehicle::cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50; only a
+  vehicle whose config abilities hold a `Vehicle` target site holds one, player or group, and it
+  starts at the limit; every other vehicle shows 0 as before), told to its driver alone in
+  `VehiclePhlogistonNotify` on boarding and on each change, and shown in the vehicle's appear
+  (`VehicleInfo.cur_phlogiston`); a tick that moves nothing, or whose amount
+  is not finite, sends nothing. `speed` reads the global values the client sets on the caster.
   - crates: world-ability (`exec/mixins/phlogiston.rs`, `exec/actions/phlogiston.rs`), game (seam
-    `phlogiston.rs`), resources
+    `phlogiston.rs`), world-gadget (`vehicle.rs`), resources
   - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
     `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`,
     `a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value`,
@@ -657,10 +662,24 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     world-ability `a_cost_tick_on_an_avatar_spends_its_players_interval_times_speed`,
     `an_add_tick_on_the_team_entity_adds_and_a_set_tick_sets_the_speed`,
     `a_tick_reads_the_global_value_the_client_set_on_the_caster`,
-    `a_vehicle_target_moves_no_players_phlogiston`,
+    `a_vehicle_target_tick_moves_its_holders_phlogiston_not_a_players`,
     `a_cost_action_spends_its_value_from_the_avatars_player`,
     `an_add_action_adds_its_value_and_a_set_action_sets_it`,
-    `a_vehicle_target_action_moves_no_players_phlogiston`; resources
+    `a_vehicle_target_action_moves_its_holders_phlogiston_not_a_players`; world-gadget
+    `vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value`,
+    `a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value`,
+    `a_vehicle_holding_no_phlogiston_takes_no_change`,
+    `only_a_vehicle_target_phlogiston_site_marks_its_vehicle`,
+    `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
+    `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
+    `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
+    `a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves`,
+    `boarding_tells_the_new_driver_its_vehicles_phlogiston_only_if_it_holds_some`,
+    `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not` (pack),
+    `a_player_vehicle_appears_owned_with_its_config_stamina`,
+    `vehicle_limits_read_each_getter_from_its_slot`; proto-v72
+    `v72_vehicle_phlogiston_notify_is_24894_with_the_entity_at_4_and_the_value_at_5`,
+    `v72_vehicle_info_carries_the_phlogiston_at_5`; resources
     `the_change_phlogiston_mixin_reads_its_speed_cost_type_interval_and_target`,
     `the_change_phlogiston_action_reads_its_value_cost_type_and_target`
   - partial: a saurian's `Auto` spend (its vehicle abilities' sites) lowers the sender's bar /
@@ -669,6 +688,10 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     wind's `Team` refill applying while the team's `Natsaurus_Curent_Vehicle_Type` is 4
     - waiting: client recovery (static read of the 7.2 client: which bar a saurian's `Auto` spend
       lowers)
+  - partial: a vehicle's start value is a guess, and the collaboration dragon's phlogiston ball
+    pick (ability invoke argument 136) refills nothing
+    - waiting: server data (079 "Vehicle phlogiston start value"); client recovery (static read of
+      the 7.2 client: what argument 136's uint32 at 12 holds and how much a ball refills)
   - see also: ACC-304, WLD-416
   - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
     another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
@@ -693,6 +716,12 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
       mode's `interval * speed` per tick; the client applies none of it, so it is built on that
       guess)
+  - [ ] **In-game:** with prop 10054 at 100, ride a Natlan collaboration drillhead saurian
+    (gadget 45003012, `Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01`) and hold its
+    elemental art to climb and drill until it ends; prop 10054 and the team bar stay at 100, a
+    `VehiclePhlogistonNotify` (7.2 cmd 24894) lowers the saurian's own bar from 50 by 0.3 times
+    the site's speed (1.5 climbing, 0.5 drilling) per tick, and the art ends as that bar runs out.
+    - waiting: server data (079 "Vehicle phlogiston start value")
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.

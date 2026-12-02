@@ -1,8 +1,7 @@
-//! 7.2's `ChangePhlogistonMixin`: each client tick moves its player's phlogiston.
+//! 7.2's `ChangePhlogistonMixin`: each client tick moves its player's or its vehicle's phlogiston.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ConfigMixin, FrigidCostType, MixinParams, PhlogistonTarget};
-use tracing::debug;
 
 use crate::exec::mixins::{MixinSlot, meter_owner};
 use crate::exec::{ExecCtx, ExecError, eval};
@@ -15,6 +14,15 @@ pub struct PhlogistonChanged {
 }
 
 impl Event for PhlogistonChanged {}
+
+/// One change of a vehicle's own phlogiston, for the tick's holder; world-gadget applies it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VehiclePhlogistonChanged {
+    pub vehicle: Entity,
+    pub change: PhlogistonChange,
+}
+
+impl Event for VehiclePhlogistonChanged {}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PhlogistonChange {
@@ -32,16 +40,6 @@ pub(super) fn change_phlogiston(
     let MixinParams::ChangePhlogiston(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));
     };
-    if params.target_type == PhlogistonTarget::Vehicle {
-        debug!(
-            "{}: vehicle phlogiston is not held, tick dropped",
-            ctx.entity
-        );
-        return Ok(());
-    }
-    let Some(player) = meter_owner(world, ctx) else {
-        return Ok(());
-    };
 
     let speed = eval(world, ctx, &mixin.type_name, &params.speed);
     let change = match params.cost_type {
@@ -49,9 +47,27 @@ pub(super) fn change_phlogiston(
         FrigidCostType::Add => PhlogistonChange::By(params.interval * speed),
         FrigidCostType::Set => PhlogistonChange::To(speed),
     };
-    emit(world, PhlogistonChanged { player, change });
 
+    route(world, ctx, params.target_type, change);
     Ok(())
+}
+
+/// `Vehicle` sites sit on the saurian's own abilities, so the holder is the vehicle.
+pub(crate) fn route(
+    world: &mut World,
+    ctx: &ExecCtx,
+    target: PhlogistonTarget,
+    change: PhlogistonChange,
+) {
+    if target == PhlogistonTarget::Vehicle {
+        let vehicle = ctx.entity;
+        emit(world, VehiclePhlogistonChanged { vehicle, change });
+        return;
+    }
+
+    if let Some(player) = meter_owner(world, ctx) {
+        emit(world, PhlogistonChanged { player, change });
+    }
 }
 
 #[cfg(test)]
@@ -177,11 +193,18 @@ mod tests {
     }
 
     #[test]
-    fn a_vehicle_target_moves_no_players_phlogiston() {
+    fn a_vehicle_target_tick_moves_its_holders_phlogiston_not_a_players() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
-        let avatar = stage.avatar;
+        let vehicle = stage.monster;
         let site = change(FrigidCostType::Cost, PhlogistonTarget::Vehicle);
 
-        assert_eq!(changed(&mut stage, avatar, site), []);
+        let players = changed(&mut stage, vehicle, site);
+
+        let spent = VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-2.0),
+        };
+        assert_eq!(players, []);
+        assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }
 }

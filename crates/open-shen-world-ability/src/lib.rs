@@ -38,7 +38,7 @@ pub use exec::actions::{
 };
 pub use exec::mixins::{
     MixinSlot, MixinSource, MixinState, MixinStates, PhlogistonChange, PhlogistonChanged,
-    ShieldSourceNumUpdated, area_level_override,
+    ShieldSourceNumUpdated, VehiclePhlogistonChanged, area_level_override,
 };
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,

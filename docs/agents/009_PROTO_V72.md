@@ -7832,3 +7832,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   offset 0x18). Base gains the argument and its body (state at 1); `readers.json` ties 78 to the
   class and `overrides.json` maps the state, and the regenerated tree passes `--check`. Golden
   test `v72_call_player_snezhnaya_train_reads_the_train_state_at_4_on_78`, seen failing first.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): `VehiclePhlogistonNotify` on 24894,
+  read from the version dump (its class carries the cmd id and the name translation names it; the
+  sorted tree leaves it out): `entity_id` at 4 and `cur_phlogiston` at 5, the float under the
+  obfuscated name the dump's `VehicleInfo` gives its float at 5. `VehicleInfo.cur_phlogiston` is
+  shared at 5. Base gains command 2019.

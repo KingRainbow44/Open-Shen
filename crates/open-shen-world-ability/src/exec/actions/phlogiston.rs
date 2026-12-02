@@ -1,10 +1,9 @@
-//! 7.2's `ChangePhlogiston` action: one `value` moves its player's phlogiston.
+//! 7.2's `ChangePhlogiston` action: one `value` moves its player's or its vehicle's phlogiston.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, ConfigAction, FrigidCostType, PhlogistonTarget};
-use tracing::debug;
+use open_shen_resources::{ActionParams, ConfigAction, FrigidCostType};
 
-use crate::exec::mixins::{PhlogistonChange, PhlogistonChanged, meter_owner};
+use crate::exec::mixins::{PhlogistonChange, route_phlogiston};
 use crate::exec::{ExecCtx, ExecError, eval};
 
 /// The 7.2 client sends every run as an `ONLY_SERVER` entry with no payload.
@@ -16,16 +15,6 @@ pub(super) fn change_phlogiston(
     let ActionParams::ChangePhlogiston(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    if params.target_type == PhlogistonTarget::Vehicle {
-        debug!(
-            "{}: vehicle phlogiston is not held, action dropped",
-            ctx.entity
-        );
-        return Ok(());
-    }
-    let Some(player) = meter_owner(world, ctx) else {
-        return Ok(());
-    };
 
     let value = eval(world, ctx, &action.type_name, &params.value);
     let change = match params.cost_type {
@@ -33,8 +22,8 @@ pub(super) fn change_phlogiston(
         FrigidCostType::Add => PhlogistonChange::By(value),
         FrigidCostType::Set => PhlogistonChange::To(value),
     };
-    emit(world, PhlogistonChanged { player, change });
 
+    route_phlogiston(world, ctx, params.target_type, change);
     Ok(())
 }
 
@@ -42,11 +31,12 @@ pub(super) fn change_phlogiston(
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{
-        ActionKind, ChangePhlogistonActionParams, DynamicFloat, LocalId, Site,
+        ActionKind, ChangePhlogistonActionParams, DynamicFloat, LocalId, PhlogistonTarget, Site,
     };
     use open_shen_types::FightProp;
 
     use super::*;
+    use crate::exec::mixins::{PhlogistonChanged, VehiclePhlogistonChanged};
     use crate::exec::testing::{Stage, action};
     use crate::testing::OWNER;
 
@@ -109,10 +99,19 @@ mod tests {
     }
 
     #[test]
-    fn a_vehicle_target_action_moves_no_players_phlogiston() {
+    fn a_vehicle_target_action_moves_its_holders_phlogiston_not_a_players() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let vehicle = stage.monster;
         let site = change(FrigidCostType::Cost, PhlogistonTarget::Vehicle);
 
-        assert_eq!(run(&mut stage, site), []);
+        let id = stage.ability(vehicle, vec![(SITE, site)], &[]);
+        stage.invoke(vehicle, id, SITE, None, AbilityData::default());
+
+        let spent = VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-16.0),
+        };
+        assert_eq!(stage.harness.events::<PhlogistonChanged>(), []);
+        assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }
 }

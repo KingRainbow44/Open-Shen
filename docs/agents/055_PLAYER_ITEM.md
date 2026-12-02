@@ -2542,3 +2542,59 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   a `ChangePhlogiston` action reaches the server as one `ONLY_SERVER` ability invoke with no
   argument or payload (009 12-02 r94), which 045's executor takes; the Mualani check's waiting
   line is dropped. No code changed beyond the executor's doc comment.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): a vehicle's own phlogiston. Design:
+  world-ability's `ChangePhlogistonMixin` tick and `ChangePhlogiston` action on target `Vehicle`
+  emit `VehiclePhlogistonChanged { vehicle, change }` for the site's holder (the pack puts every
+  `Vehicle` site on the saurian's own abilities: `Vehicle_Natsaurus_Drillhead_Small_ElementalArt_01`
+  on the `Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01` gadgets), with the same
+  `By`/`To` amounts as the player's spend and no `PhlogistonChanged`. World-gadget's `Vehicle`
+  holds `cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` (50 in 7.2, read
+  into `VehicleLimits`; a change that is not finite moves nothing, and without the row nothing
+  moves). A player vehicle starts at the limit, a documented guess (official's start value is
+  server data, 079#vehicle-phlogiston-start-value); a group vehicle holds none, as it holds no
+  stamina. Nothing goes on the wire: the protocol has neither `VehiclePhlogistonNotify` nor
+  `VehicleInfo.cur_phlogiston`, though the version dump settles both (client recovery line in
+  CHECKLIST). `Auto` stays on the player: the pack does not say which saurians hold their own
+  bar (only the collaboration drillhead's abilities name `Vehicle`, and its
+  `PhlogistonAreaMixin` is unread). Tests seen failing first: world-ability
+  `a_vehicle_target_tick_moves_its_holders_phlogiston_not_a_players`,
+  `a_vehicle_target_action_moves_its_holders_phlogiston_not_a_players`; world-gadget
+  `vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value`,
+  `a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value`,
+  `a_player_vehicle_starts_with_its_phlogiston_at_the_limit`,
+  `a_vehicle_phlogiston_change_moves_only_its_vehicles_value`. World-gadget
+  `vehicle_limits_read_each_getter_from_its_slot` passed from the start, as the const read went
+  in with the field. In-game check under ACC-305, not run.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): the vehicle phlogiston goes on the wire.
+  The protocol gains `VehiclePhlogistonNotify` (base command 2019, 7.2 cmd 24894 with `entity_id`
+  at 4 and `cur_phlogiston` at 5, read from the version dump, 009) and `VehicleInfo.cur_phlogiston`
+  (shared number 5). World-gadget tells the driver alone on each change that moves the value, as
+  official `notifyStamina` tells it the stamina; nothing goes out while the driver seat is free.
+  Who else the 7.2 client expects it from is not settled by the dump, so the driver alone is an
+  agent pick. The appear's vehicle info carries the held value. Boarding sends no notify: only
+  the driver's own ticks move the value, and the appear already shows it. Argument 136
+  (`AbilityMixinHumanDragonCollabPickPhlogistonBall`, a uint32 at 12 in the dump) stays unhandled:
+  the field's meaning and the refill amount are unread (CHECKLIST client recovery). Tests seen
+  failing first: proto-v72
+  `v72_vehicle_phlogiston_notify_is_24894_with_the_entity_at_4_and_the_value_at_5`; world-gadget
+  `a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves`,
+  `a_player_vehicle_appears_owned_with_its_config_stamina`. Proto-v72
+  `v72_vehicle_info_carries_the_phlogiston_at_5` passed once base had the field, as the shared
+  type keeps base numbering. In-game check under ACC-305, not run.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): only a vehicle that spends its own bar
+  holds one. World-gadget's `PhlogistonVehicles`, built once per world from the pack, lists the
+  excel type `Vehicle` gadgets whose config abilities hold a `ChangePhlogistonMixin` or
+  `ChangePhlogiston` site on target `Vehicle` (the collaboration drillheads in 7.2).
+  `Vehicle::cur_phlogiston` is `None` on every other vehicle, which keeps 0 on the wire as before
+  and ignores changes; a listed one, player or group, starts at the limit (the same guess, 079
+  "Vehicle phlogiston start value"). Boarding a holder now tells the new driver its value, so a
+  driver who takes over a drained saurian does not wait for the next change. Tests seen failing
+  first: world-gadget `a_vehicle_holding_no_phlogiston_takes_no_change`,
+  `only_a_vehicle_target_phlogiston_site_marks_its_vehicle`,
+  `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
+  `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
+  `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
+  `boarding_tells_the_new_driver_its_vehicles_phlogiston_only_if_it_holds_some`.
+  `a_player_vehicle_appears_owned_with_its_config_stamina` is back to no phlogiston on the skiff.
+  The pack test `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not`
+  went in with the lookup and passed against the live pack.
