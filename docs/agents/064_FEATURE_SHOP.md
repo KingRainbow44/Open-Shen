@@ -159,6 +159,14 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   `limitCondParam`) raises the limit to `limitNum` if higher. 7.2 scrambles `limitNum`
   (`PNPPNFOPPIJ`); official 3.4's realm depot rows match it by value. `GoodsView::buy_limit`
   carries the result, which `GetShopReq` shows and `check_buy` counts against.
+- `chooseOneGroupId` (official `isNChooseOneBought`): a goods of a group closes while any goods
+  of the group was bought this cycle, or once it was itself ever bought (official keeps past
+  cycles' purchases in a history record; a record here keeps its count until the next buy, which
+  a closed goods never gets). A closed goods shows one bought and none left
+  (`GoodsCtx::choose_one_bought`), and `check_buy` refuses it with `GOODS_BUY_NUM_NOT_ENOUGH`.
+  `BuyGoodsRsp` lists the whole group by goods id (official `fillNChooseOneGoodsData`). 7.2's one
+  group, 1003001 (goods 1003105 to 1003110), sits behind the treasure hunt region precondition
+  this crate cannot read yet.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets
   `Shop.next_refresh_time`; goods keep their own cycles.
 
@@ -1469,3 +1477,11 @@ recharge) under the feature each proves:
   `a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one`;
   resources `a_7_2_realm_depot_row_reads_its_home_level_gates_and_scrambled_limit_num`. In-game
   checks under FEA-375 and FEA-376, not run.
+- [12-01-2026] Same branch (FEA-377): pick-one goods, official `isNChooseOneBought` and
+  `fillNChooseOneGoodsData` (design under "Shop: goods and limits"); 017 reads
+  `chooseOneGroupId`. Tests seen failing first: feature-shop
+  `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`,
+  `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`,
+  `a_closed_pick_one_goods_shows_one_bought_and_none_left`,
+  `a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest`. In-game check under
+  FEA-377, not run and blocked on its goods' precondition.
