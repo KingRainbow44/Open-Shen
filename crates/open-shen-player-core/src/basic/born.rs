@@ -27,8 +27,9 @@ pub fn check_born_data(
     Ok(())
 }
 
-/// Official spring setting of a new player, written silently as `setBornAvatar` does.
+/// Official spring settings of a new player, written silently as `setBornAvatar` does.
 const BORN_SPRING_AUTO_USE_PERCENT: i64 = 50;
+const BORN_SPRING_AUTO_USE: i64 = 1;
 
 /// The born avatar, its first team, then the nickname without an audit, as official.
 pub fn set_born_data(
@@ -49,6 +50,9 @@ pub fn set_born_data(
     if let Some(mut props) = world.get_mut::<PlayerProps>(player) {
         let percent = BORN_SPRING_AUTO_USE_PERCENT;
         props.0.insert(PlayerProp::SpringAutoUsePercent, percent);
+        props
+            .0
+            .insert(PlayerProp::IsSpringAutoUse, BORN_SPRING_AUTO_USE);
     }
     profile::set_text(world, player, AuditKind::Nickname, nickname.trim());
     Ok(())
@@ -117,6 +121,8 @@ mod tests {
         assert_eq!(card.profile_picture.as_ref().unwrap().avatar_id, LUMINE.0);
         let spring = props::prop(world, player, PlayerProp::SpringAutoUsePercent);
         assert_eq!(spring, 50);
+        let auto_use = props::prop(world, player, PlayerProp::IsSpringAutoUse);
+        assert_eq!(auto_use, 1);
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         let expected = [
             MessageKind::StoreItemChangeNotify,
