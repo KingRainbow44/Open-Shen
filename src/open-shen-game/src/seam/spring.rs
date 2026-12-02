@@ -434,7 +434,7 @@ fn refill_pools(world: &mut World) {
         .filter(|root| root.kind == SceneKind::BigWorld)
         .map(|root| root.id)
         .collect();
-    // Each refill tells the owner its pool, so the last scene's is the one it keeps.
+    // Official tells the owner each refilled pool, wherever it stands; the last one sticks.
     scenes.sort_unstable();
     let now = world.resource::<WallClock>().now().0;
     let rules = *world.resource::<SpringRules>();
