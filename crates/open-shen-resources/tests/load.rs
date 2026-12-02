@@ -5699,3 +5699,53 @@ fn the_real_pack_item_limits_cap_realm_currency_from_the_realm_by_the_day() {
     let caps: usize = limits.0.values().map(|limit| limit.caps.len()).sum();
     assert_eq!(caps, 25_299);
 }
+
+#[test]
+fn the_real_pack_world_home_and_play_table_readers_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let areas = [Area::Quest, Area::Home, Area::Dungeon, Area::Exploration];
+    let resources = ResourcePack::load(&config, &areas).unwrap();
+
+    let coop = &resources.quest().coop;
+    let cg = coop.cgs.get(10140101).unwrap();
+    assert_eq!(coop.cgs.len(), 204);
+    assert_eq!((cg.chapter_id, cg.unlock_point_id), (101401, 10140191));
+    assert_eq!(cg.unlock_cond[0].args, [10140103, 0]);
+    let home = resources.home();
+    let server = home.server_gadgets.get(ItemId(371118)).unwrap();
+    assert_eq!(home.server_gadgets.len(), 1);
+    assert_eq!(server.server_gadget_id, GadgetId(77309001));
+    assert_eq!(home.suites.len(), 111);
+    let dungeon = resources.dungeon();
+    let types: Vec<_> = dungeon
+        .multistages
+        .iter()
+        .map(|row| &row.play_type[..])
+        .collect();
+    assert_eq!(types.len(), 4);
+    assert_eq!(types[0], "MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK");
+    assert!(
+        dungeon
+            .multistages
+            .iter()
+            .all(|row| !row.is_main_group_can_unload)
+    );
+    let mp_prepared = dungeon
+        .galleries
+        .iter()
+        .filter(|row| row.is_enable_mp_prepare);
+    assert_eq!(mp_prepared.count(), 93);
+    assert_eq!(dungeon.galleries.get(20001).unwrap().mp_prepare_secs, 3);
+    let levels = &resources.exploration().death_region_levels;
+    let read = |level| {
+        levels
+            .get(level)
+            .map(|row| (row.base_erosion, row.erosion_rate))
+    };
+    assert_eq!(levels.len(), 4);
+    assert_eq!(read(0), Some((0.0, -30.0)));
+    assert_eq!(read(3), Some((40.0, 1.0)));
+}

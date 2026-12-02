@@ -38,6 +38,8 @@ const DEFAULT_SAVE_DIR: &str = "BinOutput/HomeworldDefaultSave";
 const RAISE_FISH_EXCEL: &str = "ExcelBinOutput/HomeWorldRaiseFishExcelConfigData.json";
 const EXTRA_FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldExtraFurnitureExcelConfigData.json";
 const BGM_EXCEL: &str = "ExcelBinOutput/HomeWorldBgmExcelConfigData.json";
+const SERVER_GADGET_EXCEL: &str = "ExcelBinOutput/HomeWorldServerGadgetExcelConfigData.json";
+const SUITE_EXCEL: &str = "ExcelBinOutput/FurnitureSuiteExcelConfigData.json";
 /// Official `home_furniture/Fishpond/Fishpond.json`; packs before format 2.11 lack it.
 const FISHPOND_FILE: &str = "BinOutput/HomeFurniture/Fishpond/Fishpond.json";
 /// Official `home_furniture/Fishtank/Fishtank.json`; the 7.2 dump's copy does not decode.
@@ -214,6 +216,41 @@ impl Row for HomeBgmRow {
 
     fn key(&self) -> u32 {
         self.bgm_id
+    }
+}
+
+/// `HomeWorldServerGadgetExcelConfigData`; 7.2 scrambles both keys, read by 3.4's value shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HomeServerGadgetRow {
+    #[serde(rename = "furnitureId", alias = "IBKGOOODANA")]
+    pub furniture_id: ItemId,
+    /// 0 spawns nothing, as official.
+    #[serde(rename = "serverGadgetId", alias = "CKJMMBEPNHC")]
+    pub server_gadget_id: GadgetId,
+}
+
+impl Row for HomeServerGadgetRow {
+    type Key = ItemId;
+
+    fn key(&self) -> ItemId {
+        self.furniture_id
+    }
+}
+
+/// `FurnitureSuiteExcelConfigData`, by id only: official reads nothing else on the server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct FurnitureSuiteRow {
+    #[serde(rename = "suiteID")]
+    pub suite_id: u32,
+}
+
+impl Row for FurnitureSuiteRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.suite_id
     }
 }
 
@@ -702,6 +739,9 @@ pub struct HomeTables {
     /// By `TeleportPoint` furniture id.
     pub transfer_offsets: HashMap<ItemId, TransferOffset>,
     pub bgms: Table<HomeBgmRow>,
+    /// By the `ServerGadget` piece's furniture id.
+    pub server_gadgets: Table<HomeServerGadgetRow>,
+    pub suites: Table<FurnitureSuiteRow>,
 }
 
 impl HomeTables {
@@ -747,6 +787,8 @@ impl HomeTables {
             fishtanks: fishtanks(pack, &mut errors),
             transfer_offsets,
             bgms: table(pack, BGM_EXCEL, &mut errors),
+            server_gadgets: table(pack, SERVER_GADGET_EXCEL, &mut errors),
+            suites: table(pack, SUITE_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -783,6 +825,8 @@ impl HomeTables {
             self.fishtanks.len(),
             self.transfer_offsets.len(),
             self.bgms.len(),
+            self.server_gadgets.len(),
+            self.suites.len(),
         ]
     }
 
@@ -960,6 +1004,25 @@ mod tests {
             yaw: 45.0,
         };
         assert_eq!(offsets, HashMap::from([(ItemId(373501), offset)]));
+    }
+
+    #[test]
+    fn a_server_gadget_row_reads_its_7_2_keys_by_3_4_s_value_shape() {
+        let rows: Vec<HomeServerGadgetRow> =
+            serde_json::from_str(r#"[{"CKJMMBEPNHC": 77309001, "IBKGOOODANA": 371118}]"#).unwrap();
+
+        assert_eq!(rows[0].furniture_id, ItemId(371118));
+        assert_eq!(rows[0].server_gadget_id, GadgetId(77309001));
+    }
+
+    #[test]
+    fn a_suite_row_reads_its_id() {
+        let rows: Vec<FurnitureSuiteRow> = serde_json::from_str(
+            r#"[{"furnType": [771, 0], "jsonName": "Home_Suite_Camp_01", "suiteID": 1}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].suite_id, 1);
     }
 
     #[test]

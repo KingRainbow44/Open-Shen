@@ -165,8 +165,8 @@ pub use excel::combat::{
     LevelSuppressRow,
 };
 pub use excel::coop::{
-    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    MainCoopRow,
+    CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType,
+    CoopRewardRow, CoopTables, MainCoopRow,
 };
 pub use excel::craft::{
     CombineRow, CombineUnlockMethod, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow,
@@ -204,14 +204,15 @@ pub use excel::electrohercules::{
 pub use excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomRewardType,
-    BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow, DungeonMapAreaRow,
-    EntranceCond, EntranceCondType, ExploreAreaTotalRow, ExploreMaterialRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MichiaeAntiErosionRow, MichiaeErosionAreaRow,
-    MonsterCategory, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
-    OfferingOpenStateRow, OfferingPariRow, OfferingVersionRow, ReputationCityRow,
-    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
+    BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow,
+    DeathRegionLevelRow, DungeonMapAreaRow, EntranceCond, EntranceCondType, ExploreAreaTotalRow,
+    ExploreMaterialRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MichiaeAntiErosionRow,
+    MichiaeErosionAreaRow, MonsterCategory, OfferingAction, OfferingActionType, OfferingLevelRow,
+    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingPariRow, OfferingVersionRow,
+    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
+    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
+    WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::fireworks::{
@@ -278,12 +279,12 @@ pub use excel::hide_and_seek::{
 pub use excel::holy_soil::HolySoilRegionRow;
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,
-    DefaultFurniture, FishpondConfig, FishtankConfig, FurnitureMakeRow, HomeAnimalRow,
-    HomeAreaComfortRow, HomeBgmRow, HomeBlueprintSlotRow, HomeComfortLevelRow, HomeCommonPos,
-    HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeFurnitureTypeRow,
-    HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow,
-    HomePlantRow, HomeTables, HomeWoodRow, LimitShopCond, RaiseFishRow, TransferOffset,
-    WoodMaterial,
+    DefaultFurniture, FishpondConfig, FishtankConfig, FurnitureMakeRow, FurnitureSuiteRow,
+    HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow, HomeBlueprintSlotRow, HomeComfortLevelRow,
+    HomeCommonPos, HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow,
+    HomeFurnitureTypeRow, HomeGather, HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow,
+    HomeModuleRow, HomeNpcRow, HomePlantRow, HomeServerGadgetRow, HomeTables, HomeWoodRow,
+    LimitShopCond, RaiseFishRow, TransferOffset, WoodMaterial,
 };
 pub use excel::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
@@ -326,6 +327,7 @@ pub use excel::monster::{
     MonsterRelOverloadRow, MonsterRelationshipRow, MonsterRow, MonsterSpecialNameRow,
     MultiPlayerProp, PolyMonsterDrop,
 };
+pub use excel::multistage::MultistageRow;
 pub use excel::npc::NpcRow;
 pub use excel::op_activity::{
     BonusActivityRow, OpActivityRow, OpActivityTables, SignInCond, SignInCondRow, SignInCondType,

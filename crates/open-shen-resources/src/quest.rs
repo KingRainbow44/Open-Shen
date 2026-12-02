@@ -63,6 +63,7 @@ const MAIN_COOP_EXCEL: &str = "ExcelBinOutput/MainCoopExcelConfigData.json";
 const COOP_CHAPTER_EXCEL: &str = "ExcelBinOutput/CoopChapterExcelConfigData.json";
 const COOP_POINT_EXCEL: &str = "ExcelBinOutput/CoopPointExcelConfigData.json";
 const COOP_REWARD_EXCEL: &str = "ExcelBinOutput/CoopRewardExcelConfigData.json";
+const COOP_CG_EXCEL: &str = "ExcelBinOutput/CoopCGExcelConfigData.json";
 const PERSONAL_LINE_EXCEL: &str = "ExcelBinOutput/PersonalLineExcelConfigData.json";
 const RANDOM_ENTRANCE_EXCEL: &str = "ExcelBinOutput/RandomQuestEntranceExcelConfigData.json";
 const RANDOM_MAIN_EXCEL: &str = "ExcelBinOutput/RandomMainQuestExcelConfigData.json";
@@ -405,6 +406,7 @@ impl QuestTables {
             quest_points: read_quest_points(pack, &coop_points, &mut errors),
             points: coop_points,
             rewards: read_table(pack, COOP_REWARD_EXCEL, &mut errors),
+            cgs: read_table_as(pack, COOP_CG_EXCEL, Presence::Optional, &mut errors),
             configs,
         };
         let personal_lines = read_table(pack, PERSONAL_LINE_EXCEL, &mut errors);
@@ -501,6 +503,7 @@ impl QuestTables {
             self.coop.chapters.len(),
             self.coop.points.len(),
             self.coop.rewards.len(),
+            self.coop.cgs.len(),
             self.personal_lines.len(),
             self.random_entrances.len(),
             self.random_mains.len(),
