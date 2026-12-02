@@ -11,9 +11,10 @@ use open_shen_resources::{
     RandomQuestCond, RandomQuestContent, RandomQuestFilter, RandomQuestFilterType, RandomQuestRow,
     RandomTemplateRow, SubQuestRow, TypeName,
 };
-use open_shen_types::{MainQuestId, QuestId, Vec3};
+use open_shen_types::{MainQuestId, NpcId, QuestId, Vec3};
 use tracing::debug;
 
+use crate::occupancy::{StepNpcs, npc_list};
 use crate::ops::{QuestOp, Tell, push, push_all};
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
@@ -50,6 +51,7 @@ pub struct Rolled {
     info: RandomInfo,
     main: MainQuestRow,
     subs: BTreeMap<QuestId, SubQuestRow>,
+    npcs: BTreeMap<QuestId, StepNpcs>,
 }
 
 impl Rolled {
@@ -241,6 +243,27 @@ pub(crate) fn config_id(world: &World, player: Entity, quest: QuestId) -> QuestI
         .find(|(_, runtime)| **runtime == quest);
 
     config.map_or(quest, |(config, _)| *config)
+}
+
+/// A random step's NPC lists; `None` for a fixed quest or one whose parent is gone.
+pub(crate) fn step_npcs(world: &World, player: Entity, quest: QuestId) -> Option<StepNpcs> {
+    let random = world.get::<RandomQuests>(player)?;
+    let mut parents = random.parents.values();
+
+    parents.find_map(|rolled| rolled.npcs.get(&quest).cloned())
+}
+
+/// Official `exclusive_npc_quest_map_` and `shared_npc_quest_map_`: the live random steps naming it.
+pub(crate) fn steps_naming(world: &World, player: Entity, npc: NpcId) -> Vec<QuestId> {
+    let Some(random) = world.get::<RandomQuests>(player) else {
+        return Vec::new();
+    };
+    let steps = random.parents.values().flat_map(|rolled| &rolled.npcs);
+
+    steps
+        .filter(|(_, npcs)| npcs.exclusive.contains(&npc) || npcs.shared.contains(&npc))
+        .map(|(quest, _)| *quest)
+        .collect()
 }
 
 /// Drops a removed parent's rows.
@@ -476,8 +499,10 @@ fn build(
     };
 
     let mut subs = BTreeMap::new();
+    let mut npcs = BTreeMap::new();
     for step in steps {
         let row = build_step(step, id, &info.quest_ids, contents)?;
+        npcs.insert(row.id, step_npcs_of(step, contents)?);
         subs.insert(row.id, row);
     }
 
@@ -486,6 +511,19 @@ fn build(
         info,
         main,
         subs,
+        npcs,
+    })
+}
+
+/// Official `initChildQuestConfig`'s NPC lists; `None` when either keeps a piece that is no id.
+pub(crate) fn step_npcs_of(
+    step: &RandomQuestRow,
+    contents: &BTreeMap<Box<str>, Box<str>>,
+) -> Option<StepNpcs> {
+    Some(StepNpcs {
+        exclusive: npc_list(&step.exclusive_npc_list, contents)?,
+        shared: npc_list(&step.shared_npc_list, contents)?,
+        priority: step.exclusive_npc_priority,
     })
 }
 
@@ -633,13 +671,17 @@ fn build_execs(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use open_shen_proto::game as wire;
     use open_shen_resources::QuestElemSample;
+    use open_shen_types::SceneId;
 
     use super::*;
+    use crate::scripts::{NpcScript, ParentQuestScript, QuestScript, QuestScripts, ScriptPoint};
     use crate::testing::{
-        Harness, RANDOM_ENTRANCE, RANDOM_FIRST, RANDOM_SAMPLE, RANDOM_SECOND, RANDOM_TEMPLATE,
-        RANDOM_VAR, of, test_tables,
+        Harness, PLACED, RANDOM_ENTRANCE, RANDOM_FIRST, RANDOM_NPC, RANDOM_SAMPLE, RANDOM_SECOND,
+        RANDOM_TEMPLATE, RANDOM_VAR, of, test_tables,
     };
 
     const PARENT: MainQuestId = MainQuestId(100_001);
@@ -861,6 +903,59 @@ mod tests {
 
         let state = harness.book().parent(parent).map(|parent| parent.state);
         assert_eq!(state, Some(crate::state::ParentQuestState::Finished));
+    }
+
+    fn place_random_npc(harness: &mut Harness) {
+        let npc = NpcScript {
+            id: RANDOM_NPC,
+            room_id: 0,
+            point: ScriptPoint {
+                scene_id: SceneId(3),
+                name: "NpcPoint".into(),
+                placed: None,
+            },
+        };
+        let script = QuestScript {
+            npcs: vec![npc],
+            ..QuestScript::default()
+        };
+        let parent = ParentQuestScript {
+            quest: BTreeMap::from([(RANDOM_FIRST, script)]),
+            ..ParentQuestScript::default()
+        };
+        let parents = HashMap::from([(RANDOM_TEMPLATE, parent)]);
+        let (scripts, _) = QuestScripts::resolve(parents, |_, _| Some(PLACED));
+        harness.world.insert_resource(scripts);
+    }
+
+    #[test]
+    fn a_step_waits_on_an_npc_another_parent_holds_and_starts_once_it_is_freed() {
+        let mut harness = Harness::new();
+        place_random_npc(&mut harness);
+        let state = |harness: &Harness, quest| harness.book().quest(quest).map(|live| live.state);
+
+        rolled(&mut harness);
+        rolled(&mut harness);
+        let waiting = QuestId(10_000_003);
+        assert_eq!(state(&harness, waiting), Some(QuestState::Unstarted));
+
+        harness.push(QuestOp::Finish { quest: FIRST });
+
+        assert_eq!(state(&harness, waiting), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_step_lists_its_filled_exclusive_npcs_and_priority() {
+        let mut harness = Harness::new();
+        rolled(&mut harness);
+
+        let npcs = step_npcs(&harness.world, harness.player, FIRST).unwrap();
+
+        assert_eq!((npcs.exclusive, npcs.shared), (vec![RANDOM_NPC], vec![]));
+        assert_eq!(
+            steps_naming(&harness.world, harness.player, RANDOM_NPC),
+            [FIRST]
+        );
     }
 
     #[test]

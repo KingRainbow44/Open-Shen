@@ -92,6 +92,14 @@ pub(crate) enum QuestOp {
     AcceptRandomParent {
         main: MainQuestId,
     },
+    /// Official `Start`, queued only by `startQuestImm`.
+    Start {
+        quest: QuestId,
+    },
+    /// Official `UnregisterResource`: an ended step frees its exclusive NPCs.
+    UnregisterResource {
+        quest: QuestId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -170,6 +178,20 @@ pub(crate) fn is_remove_queued(world: &World, player: Entity, quest: QuestId) ->
     world
         .get::<QuestOps>(player)
         .is_some_and(|ops| ops.queue.iter().any(removes))
+}
+
+/// Official `startQuestImm`'s `emplace_front`, called back to front: `ops` run next, in order.
+pub(crate) fn push_front(
+    world: &mut World,
+    player: Entity,
+    ops: impl DoubleEndedIterator<Item = QuestOp>,
+) {
+    let Some(mut queue) = world.get_mut::<QuestOps>(player) else {
+        return;
+    };
+    for op in ops.rev() {
+        queue.queue.push_front(op);
+    }
 }
 
 /// [`push_all`] with the op runner passed in, so the queue is tested on its own.

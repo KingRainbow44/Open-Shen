@@ -1,9 +1,19 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{QuestTables, ResourcePack};
 use open_shen_types::{MainQuestId, NpcId, QuestId, SceneId, Vec3};
+use tracing::debug;
 
-use crate::random::plane_distance;
+use crate::chapter;
+use crate::ops::{self, QuestOp};
+use crate::random::{self, is_random_parent, plane_distance, substitute};
+use crate::scripts::QuestScripts;
+use crate::state::{QuestBook, QuestState};
+use crate::tables;
+
+const NPC_CONFLICT_DISTANCE: &str = "CONST_VALUE_NPC_CONFLICT_DISTANCE";
 
 /// Official `occupied_npc_map_` and its place twin: which started steps hold each NPC or place.
 #[derive(Debug, Default)]
@@ -131,6 +141,59 @@ pub struct Waiting {
     pub accept_time_secs: u32,
 }
 
+/// A random step's NPC lists as official `initChildQuestConfig` fills them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepNpcs {
+    pub exclusive: Vec<NpcId>,
+    pub shared: Vec<NpcId>,
+    pub priority: u32,
+}
+
+/// Official `replaceElemContent` then `splitToList` on `,`; `None` when a piece is no id.
+pub(crate) fn npc_list(text: &str, contents: &BTreeMap<Box<str>, Box<str>>) -> Option<Vec<NpcId>> {
+    let filled = substitute(text, contents);
+    let pieces = filled.split(',').filter(|piece| !piece.is_empty());
+
+    pieces.map(|piece| piece.parse().ok().map(NpcId)).collect()
+}
+
+/// Official `isSameParentQuestSeries`: two fixed mains of one nonzero series.
+pub(crate) fn same_series(quests: &QuestTables, lhs: MainQuestId, rhs: MainQuestId) -> bool {
+    if is_random_parent(lhs) || is_random_parent(rhs) {
+        return false;
+    }
+
+    let series = |main| quests.mains.get(main).map(|row| row.series);
+    match (series(lhs), series(rhs)) {
+        (Some(lhs), Some(rhs)) => lhs != 0 && lhs == rhs,
+        _ => false,
+    }
+}
+
+/// Official `internalUnregisterResource`'s start list, each step once: every startable one in
+/// order, and from the first startable one without exclusive NPCs, the rest of the set.
+pub(crate) fn start_queue(
+    sorted: &[QuestId],
+    can_start: impl Fn(QuestId) -> bool,
+    npc_exclusive: impl Fn(QuestId) -> bool,
+) -> Vec<QuestId> {
+    let mut queue = Vec::new();
+    for (at, quest) in sorted.iter().enumerate() {
+        if !can_start(*quest) {
+            continue;
+        }
+        if npc_exclusive(*quest) {
+            queue.push(*quest);
+        } else {
+            queue.extend(&sorted[at..]);
+        }
+    }
+
+    let mut seen = BTreeSet::new();
+    queue.retain(|quest| seen.insert(*quest));
+    queue
+}
+
 /// Official `internalUnregisterResource` candidate order: who takes the freed one first.
 pub fn waiting_order(freed_main: MainQuestId, lhs: &Waiting, rhs: &Waiting) -> Ordering {
     let first = |step: &Waiting| {
@@ -147,6 +210,204 @@ pub fn waiting_order(freed_main: MainQuestId, lhs: &Waiting, rhs: &Waiting) -> O
         .then(lhs.priority.cmp(&rhs.priority))
         .then(lhs.accept_time_secs.cmp(&rhs.accept_time_secs))
         .then(lhs.quest.cmp(&rhs.quest))
+}
+
+/// Runtime only, like the random steps it serves: the map and what each started step holds.
+#[derive(Component, Debug, Default)]
+pub(crate) struct HeldNpcs {
+    occupancy: Occupancy,
+    held: BTreeMap<QuestId, (MainQuestId, Vec<NpcId>)>,
+}
+
+/// Official `checkIsQuestNpcAllAvailable` in `canStartQuest`; a step without lists is free.
+pub(crate) fn npcs_free(world: &World, player: Entity, quest: QuestId, main: MainQuestId) -> bool {
+    let Some(npcs) = random::step_npcs(world, player, quest) else {
+        return true;
+    };
+    let Some(held) = world.get::<HeldNpcs>(player) else {
+        return true;
+    };
+
+    let data = tables(world);
+    let is_daily = |npc: NpcId| data.npc().npcs.get(npc).is_some_and(|row| row.is_daily);
+    let spots = |npc: NpcId, quest: QuestId| npc_spots(world, player, &data, npc, quest);
+    let facts = NpcFacts {
+        is_daily: &is_daily,
+        spots: &spots,
+        conflict_distance: conflict_distance(&data),
+    };
+
+    held.occupancy
+        .all_npcs_free_for(quest, main, &npcs.exclusive, &npcs.shared, &facts)
+}
+
+/// Official `registerOccupiedNpc` from `Quest::onStart`: the step holds its exclusive NPCs.
+pub(crate) fn hold(world: &mut World, player: Entity, quest: QuestId, main: MainQuestId) {
+    let Some(npcs) = random::step_npcs(world, player, quest) else {
+        return;
+    };
+    if npcs.exclusive.is_empty() {
+        return;
+    }
+
+    if world.get::<HeldNpcs>(player).is_none() {
+        world.entity_mut(player).insert(HeldNpcs::default());
+    }
+    let Some(mut held) = world.get_mut::<HeldNpcs>(player) else {
+        return;
+    };
+    held.occupancy.register(quest, main, &npcs.exclusive, &[]);
+    held.held.insert(quest, (main, npcs.exclusive));
+}
+
+/// Official `triggerPostQuest`'s test before it queues `unregisterResource`.
+pub(crate) fn frees_npcs(world: &World, player: Entity, quest: QuestId) -> bool {
+    let listed =
+        random::step_npcs(world, player, quest).is_some_and(|npcs| !npcs.exclusive.is_empty());
+    let held = world
+        .get::<HeldNpcs>(player)
+        .is_some_and(|held| held.held.contains_key(&quest));
+
+    listed || held
+}
+
+/// Official `unregisterOccupiedResource` on a rollback's removal: freed, nobody started.
+pub(crate) fn release_on_rollback(world: &mut World, player: Entity, quest: QuestId) {
+    take_held(world, player, quest);
+}
+
+/// Official `internalUnregisterResource`: an ended step frees its NPCs, and the steps waiting on
+/// them run ahead of the queued ops, in official order.
+pub(crate) fn release(world: &mut World, player: Entity, quest: QuestId) {
+    let running = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .is_some_and(|live| live.state == QuestState::Unfinished);
+    if running {
+        return;
+    }
+
+    let held = take_held(world, player, quest);
+    let data = tables(world);
+    let row_main = random::sub_row(world, player, data.quest(), quest).map(|row| row.main);
+    let Some(freed_main) = row_main.or(held.as_ref().map(|(main, _)| *main)) else {
+        return;
+    };
+    let listed = random::step_npcs(world, player, quest).map(|npcs| npcs.exclusive);
+    let freed = listed.or(held.map(|(_, npcs)| npcs)).unwrap_or_default();
+
+    let candidates: BTreeSet<QuestId> = freed
+        .iter()
+        .flat_map(|npc| random::steps_naming(world, player, *npc))
+        .collect();
+    let mut waiting: Vec<Waiting> = candidates
+        .into_iter()
+        .filter_map(|step| waiting_step(world, player, &data, step, freed_main))
+        .collect();
+    waiting.sort_by(|lhs, rhs| waiting_order(freed_main, lhs, rhs));
+
+    let sorted: Vec<QuestId> = waiting.iter().map(|step| step.quest).collect();
+    let main_of = |quest: QuestId| {
+        waiting
+            .iter()
+            .find(|step| step.quest == quest)
+            .map(|step| step.main)
+    };
+    let can_start = |quest| {
+        main_of(quest).is_some_and(|main| {
+            chapter::can_start_parent(world, player, main) && npcs_free(world, player, quest, main)
+        })
+    };
+    let npc_exclusive = |quest| {
+        waiting
+            .iter()
+            .any(|step| step.quest == quest && step.npc_exclusive)
+    };
+    let queue = start_queue(&sorted, can_start, npc_exclusive);
+
+    debug!("quest {quest} freed its NPCs; starting {queue:?}");
+    ops::push_front(
+        world,
+        player,
+        queue.into_iter().map(|quest| QuestOp::Start { quest }),
+    );
+}
+
+fn take_held(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+) -> Option<(MainQuestId, Vec<NpcId>)> {
+    let mut held = world.get_mut::<HeldNpcs>(player)?;
+    let (main, npcs) = held.held.remove(&quest)?;
+    held.occupancy.unregister(quest, &npcs, &[]);
+
+    Some((main, npcs))
+}
+
+fn waiting_step(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    quest: QuestId,
+    freed_main: MainQuestId,
+) -> Option<Waiting> {
+    let book = world.get::<QuestBook>(player)?;
+    let live = book
+        .quest(quest)
+        .filter(|live| live.state == QuestState::Unstarted)?;
+    let npcs = random::step_npcs(world, player, quest)?;
+
+    Some(Waiting {
+        quest,
+        main: live.main,
+        same_series: same_series(data.quest(), live.main, freed_main),
+        place_exclusive: false,
+        npc_exclusive: !npcs.exclusive.is_empty(),
+        priority: npcs.priority,
+        accept_time_secs: live.accept_time_secs,
+    })
+}
+
+/// Official `getNpcConfigPostion`: the NPC's points in the step's share config, read by the
+/// step's template row for a random one; a daily NPC's born spots are not loaded, so it has none.
+fn npc_spots(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    npc: NpcId,
+    quest: QuestId,
+) -> Vec<NpcSpot> {
+    let config = random::config_id(world, player, quest);
+    let quests = data.quest();
+    let random_main = quests.random_subs.get(config).map(|row| row.main);
+    let main = random_main.or_else(|| quests.subs.get(config).map(|row| row.main));
+    let Some(scripts) = world.get_resource::<QuestScripts>() else {
+        return Vec::new();
+    };
+    let script = main
+        .and_then(|main| scripts.parents().get(&main))
+        .and_then(|parent| parent.quest.get(&config));
+
+    let points = script.into_iter().flat_map(|script| &script.npcs);
+    points
+        .filter(|script| script.id == npc && script.point.scene_id.0 != 0)
+        .filter_map(|script| {
+            let placed = script.point.placed?;
+            Some(NpcSpot {
+                scene: script.point.scene_id,
+                root: script.room_id,
+                pos: placed.pos,
+            })
+        })
+        .collect()
+}
+
+fn conflict_distance(data: &ResourcePack) -> f32 {
+    let value = data.item().const_values.get(NPC_CONFLICT_DISTANCE);
+    let first = value.and_then(|slots| slots.first());
+
+    first.and_then(|slot| slot.parse().ok()).unwrap_or(0.0)
 }
 
 #[cfg(test)]
@@ -314,6 +575,52 @@ mod tests {
         let other = waiting(20, 4);
 
         assert_eq!(order(5, vec![own, other]), [20, 10]);
+    }
+
+    #[test]
+    fn npc_lists_fill_their_placeholders_and_split_on_commas() {
+        let contents = BTreeMap::from([("{QuestNpcID}".into(), "1001".into())]);
+        let list = |text: &str| npc_list(text, &contents);
+
+        assert_eq!(
+            list("{QuestNpcID},1002"),
+            Some(vec![NpcId(1001), NpcId(1002)])
+        );
+        assert_eq!(list(""), Some(Vec::new()));
+        assert_eq!(list("{Other}"), None);
+    }
+
+    #[test]
+    fn only_two_fixed_mains_of_one_nonzero_series_are_the_same_series() {
+        let row = |id: u32, series: u32| open_shen_resources::MainQuestRow {
+            id: MainQuestId(id),
+            series,
+            ..open_shen_resources::MainQuestRow::default()
+        };
+        let mut quests = QuestTables::default();
+        let mains = vec![row(1, 7), row(2, 7), row(3, 0), row(4, 0)];
+        quests.mains = open_shen_resources::Table::from_rows("mains", mains).unwrap();
+        let same = |lhs, rhs| same_series(&quests, MainQuestId(lhs), MainQuestId(rhs));
+
+        assert!(same(1, 2));
+        assert!(!same(3, 4));
+        assert!(!same(1, 100_001));
+        assert!(!same(1, 5));
+    }
+
+    #[test]
+    fn startable_steps_queue_in_order_and_one_without_npcs_queues_the_rest() {
+        let ids = |ids: &[u32]| ids.iter().map(|id| QuestId(*id)).collect::<Vec<_>>();
+        let sorted = ids(&[1, 2, 3]);
+        let blocked = |quest: QuestId| quest != QuestId(2);
+
+        let exclusive = start_queue(&sorted, blocked, |_| true);
+        let first_shared = start_queue(&sorted, blocked, |quest| quest != QuestId(1));
+        let none = start_queue(&sorted, |_| false, |_| true);
+
+        assert_eq!(exclusive, ids(&[1, 3]));
+        assert_eq!(first_shared, ids(&[1, 2, 3]));
+        assert_eq!(none, ids(&[]));
     }
 
     #[test]

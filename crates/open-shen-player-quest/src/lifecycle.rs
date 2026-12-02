@@ -25,6 +25,7 @@ use crate::exec::{drop_held, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
+use crate::occupancy;
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
@@ -68,6 +69,11 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             Ok(())
         }
         QuestOp::AcceptRandomParent { main } => accept_random_parent(world, player, main),
+        QuestOp::Start { quest } => start(world, player, quest),
+        QuestOp::UnregisterResource { quest } => {
+            occupancy::release(world, player, quest);
+            Ok(())
+        }
     };
     if let Err(error) = result {
         debug!("quest op {op:?} refused: {error}");
@@ -246,6 +252,10 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         debug!("quest {quest} waits for its chapter's level");
         return Ok(());
     }
+    if !occupancy::npcs_free(world, player, quest, main) {
+        debug!("quest {quest} waits for an occupied NPC");
+        return Ok(());
+    }
 
     let now = now_secs(world);
     let game_minutes = (WorldReads::of(world).game_minutes)(world).unwrap_or(0);
@@ -261,6 +271,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
     live.start_game_minutes = u32::try_from(game_minutes).unwrap_or(u32::MAX);
 
     notify::send_list_update(world, player, quest);
+    occupancy::hold(world, player, quest, main);
     let data = tables(world);
     let row = random::sub_row(world, player, data.quest(), quest);
     let begin = row
@@ -361,6 +372,9 @@ fn holds_range(row: &SubQuestRow) -> bool {
 
 /// Official `triggerPostQuest`: every quest whose accept cond reads this one's state.
 fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
+    if occupancy::frees_npcs(world, player, quest) {
+        push(world, player, QuestOp::UnregisterResource { quest });
+    }
     if random::is_random_quest(quest) {
         trigger_random_steps(world, player, quest);
         return;
@@ -479,6 +493,7 @@ fn remove(
 
     if kind == RemoveKind::Rollback {
         drop_held(world, player, quest);
+        occupancy::release_on_rollback(world, player, quest);
     } else {
         trigger_post(world, player, quest);
     }
