@@ -34,6 +34,12 @@ pub struct ShopRules {
     pub free_recharge: bool,
 }
 
+/// The trust rank the realm depot reads; until the seam installs it the rank reads 0.
+#[derive(Resource, Clone, Copy)]
+pub struct HomeReads {
+    pub level: fn(&World, Entity) -> u32,
+}
+
 impl Default for ShopRules {
     fn default() -> Self {
         Self {

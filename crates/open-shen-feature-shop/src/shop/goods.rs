@@ -1,16 +1,21 @@
 //! What a player sees of one goods row: visibility, the bought count this cycle, what is left.
 
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_resources::{ShopGoodsRow, ShopPrecondition};
+use open_shen_resources::{LimitStrategy, ShopGoodsRow, ShopPrecondition};
 use open_shen_types::{QuestId, UnixMillis};
 
 use super::GoodsRecord;
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 
+/// Official `SHOP_TYPE_HOME`, the realm depot: the one shop whose limit strategies apply.
+const SHOP_TYPE_HOME: u32 = 1048;
+
 pub struct GoodsCtx<'a> {
     pub now: UnixMillis,
     pub player_level: u32,
+    /// The trust rank; 0 without a home.
+    pub home_level: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
@@ -35,13 +40,16 @@ pub enum Remaining {
 pub struct GoodsView {
     pub visible: Visibility,
     pub bought: u32,
+    /// After the realm depot's limit strategies; 0 is unlimited.
+    pub buy_limit: u32,
     pub remaining: Remaining,
     pub next_refresh: Option<UnixMillis>,
 }
 
 pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCtx) -> GoodsView {
     let bought = bought_now(row, record, cx.now, cx.rules);
-    let remaining = match row.buy_limit {
+    let buy_limit = buy_limit(row, cx.home_level);
+    let remaining = match buy_limit {
         0 => Remaining::Unlimited,
         limit => Remaining::Left(limit.saturating_sub(bought)),
     };
@@ -50,6 +58,7 @@ pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCt
     GoodsView {
         visible: visibility(row, cx),
         bought,
+        buy_limit,
         remaining,
         next_refresh,
     }
@@ -62,7 +71,7 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     if level < row.min_show_level || !cx.sheet_shown || !in_time {
         return Visibility::Hidden;
     }
-    let Some(holds) = precondition_holds(row, cx.quest_finished) else {
+    let Some(holds) = precondition_holds(row, cx) else {
         return Visibility::Hidden;
     };
 
@@ -72,6 +81,21 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     } else {
         Visibility::Shown
     }
+}
+
+/// Official `changeBuyLimitByLimitCondition`: a cond other than the trust rank always holds.
+fn buy_limit(row: &ShopGoodsRow, home_level: u32) -> u32 {
+    if row.shop_type != SHOP_TYPE_HOME {
+        return row.buy_limit;
+    }
+    let holds = |strategy: &&LimitStrategy| {
+        strategy.limit_cond_type != ShopPrecondition::HomeLevel
+            || home_level >= strategy.limit_cond_param
+    };
+    let raised = row.limit_strategy_list.iter().filter(holds);
+    raised
+        .map(|strategy| strategy.limit_num)
+        .fold(row.buy_limit, u32::max)
 }
 
 /// The row's begin time, or the epoch for a row without one.
@@ -105,22 +129,20 @@ pub fn bought_now(
     }
 }
 
-/// The quest preconditions, as official `checkPreconditionSatisfy`; `None` for any other kind.
-fn precondition_holds(
-    row: &ShopGoodsRow,
-    quest_finished: &dyn Fn(QuestId) -> bool,
-) -> Option<bool> {
+/// The quest and trust rank preconditions of official `checkPreconditionSatisfy`; else `None`.
+fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
     let list = row
         .precondition_param_list
         .first()
         .map_or("", String::as_str);
     let quests = || list.split(',').map(|id| id.trim().parse().map(QuestId));
-    let finished = |quest: Result<QuestId, _>| quest.is_ok_and(quest_finished);
+    let finished = |quest: Result<QuestId, _>| quest.is_ok_and(cx.quest_finished);
     match row.precondition {
         ShopPrecondition::None => Some(true),
         ShopPrecondition::QuestFinish => Some(finished(list.trim().parse().map(QuestId))),
         ShopPrecondition::QuestFinishAll => Some(quests().all(finished)),
         ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
+        ShopPrecondition::HomeLevel => Some(cx.home_level >= row.precondition_param),
         ShopPrecondition::Other => None,
     }
 }
@@ -154,10 +176,21 @@ mod tests {
     }
 
     fn view(row: &ShopGoodsRow, record: Option<GoodsRecord>, level: u32, now: &str) -> GoodsView {
+        home_view(row, record, level, 0, now)
+    }
+
+    fn home_view(
+        row: &ShopGoodsRow,
+        record: Option<GoodsRecord>,
+        level: u32,
+        home_level: u32,
+        now: &str,
+    ) -> GoodsView {
         let finished = |quest: QuestId| quest == DONE;
         let cx = GoodsCtx {
             now: at(now),
             player_level: level,
+            home_level,
             rules: DailyRules::default(),
             quest_finished: &finished,
             sheet_shown: true,
@@ -340,5 +373,81 @@ mod tests {
             view(&row, None, 30, "2026-11-21 12:00:00").visible,
             Visibility::Buyable
         );
+    }
+
+    fn depot_row() -> ShopGoodsRow {
+        let raised = LimitStrategy {
+            limit_cond_type: ShopPrecondition::HomeLevel,
+            limit_cond_param: 10,
+            limit_num: 20,
+        };
+        ShopGoodsRow {
+            shop_type: SHOP_TYPE_HOME,
+            buy_limit: 3,
+            limit_strategy_list: vec![raised],
+            ..row()
+        }
+    }
+
+    #[test]
+    fn a_realm_depot_limit_is_raised_once_the_trust_rank_reaches_its_strategy() {
+        let row = depot_row();
+        let record = bought(4, "2026-11-21 10:00:00");
+
+        let below = home_view(&row, None, 30, 9, "2026-11-21 12:00:00");
+        let reached = home_view(&row, record, 30, 10, "2026-11-21 12:00:00");
+
+        assert_eq!((below.buy_limit, below.remaining), (3, Remaining::Left(3)));
+        assert_eq!(
+            (reached.buy_limit, reached.remaining),
+            (20, Remaining::Left(16))
+        );
+    }
+
+    #[test]
+    fn a_limit_strategy_outside_the_realm_depot_is_not_applied() {
+        let row = ShopGoodsRow {
+            shop_type: 1004,
+            ..depot_row()
+        };
+
+        let view = home_view(&row, None, 30, 10, "2026-11-21 12:00:00");
+
+        assert_eq!(view.buy_limit, 3);
+    }
+
+    #[test]
+    fn a_strategy_with_no_trust_rank_cond_always_holds_and_a_lower_one_keeps_the_limit() {
+        let strategy = |limit_cond_type, limit_num| LimitStrategy {
+            limit_cond_type,
+            limit_cond_param: 50,
+            limit_num,
+        };
+        let row = ShopGoodsRow {
+            limit_strategy_list: vec![
+                strategy(ShopPrecondition::None, 7),
+                strategy(ShopPrecondition::None, 1),
+            ],
+            ..depot_row()
+        };
+
+        let view = home_view(&row, None, 30, 0, "2026-11-21 12:00:00");
+
+        assert_eq!(view.buy_limit, 7);
+    }
+
+    #[test]
+    fn a_home_level_precondition_needs_the_trust_rank() {
+        let row = ShopGoodsRow {
+            precondition: ShopPrecondition::HomeLevel,
+            precondition_param: 8,
+            ..depot_row()
+        };
+
+        let below = home_view(&row, None, 30, 7, "2026-11-21 12:00:00");
+        let reached = home_view(&row, None, 30, 8, "2026-11-21 12:00:00");
+
+        assert_eq!(below.visible, Visibility::Shown);
+        assert_eq!(reached.visible, Visibility::Buyable);
     }
 }

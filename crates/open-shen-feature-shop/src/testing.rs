@@ -16,11 +16,12 @@ use open_shen_resources::{
     ActivityShopOverallRow, ActivityShopSheetCond, ActivityShopSheetCondType, ActivityShopSheetRow,
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
-    DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
-    ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
+    DropTables, ItemTables, LimitStrategy, LocalTime, MaterialRow, MultiTable, OpenStateRow,
+    ProductCardRow, ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
     RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
-    ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
-    Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables,
+    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
+    ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType,
+    WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -28,7 +29,7 @@ use open_shen_types::{
 
 use crate::battle_pass::{BattlePass, RawSeasonEntry, apply_battle_pass_windows};
 use crate::shop::sheets::{ScheduleReads, ScheduleWindow};
-use crate::shop::{GoodsRecord, ShopRecords};
+use crate::shop::{GoodsRecord, HomeReads, ShopRecords};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC, a Wednesday.
@@ -57,6 +58,8 @@ pub(crate) const LATER_GOODS: u32 = 300_002;
 pub(crate) const PREVIEW_GOODS: u32 = 300_003;
 const MCOIN_SHOP: u32 = 903;
 pub(crate) const CITY_OPEN_STATE: u32 = 1002;
+/// `SHOP_TYPE_HOME`, the realm depot.
+pub(crate) const DEPOT: u32 = 1048;
 pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
 
 pub(crate) const MORA: ItemId = ItemId(202);
@@ -80,6 +83,9 @@ pub(crate) const CARD_B: u32 = 200_002;
 /// One gem each, one and two to buy.
 pub(crate) const SELL_OUT_A: u32 = 400_001;
 pub(crate) const SELL_OUT_B: u32 = 400_002;
+/// One gem each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
+pub(crate) const DEPOT_GOODS: u32 = 500_001;
+pub(crate) const DEPOT_RAISED_AT: u32 = 10;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -193,6 +199,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(SELL_OUT_SHOP, 0),
         shop(RECOMMEND, 0),
         shop(ACTIVITY_SHOP, 0),
+        shop(DEPOT, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -219,6 +226,20 @@ pub(crate) fn shop_tables() -> ShopTables {
         rotate_id: ROTATE_ID,
         ..goods(ROTATING, PAIMON, ItemId(0))
     };
+    let raised = LimitStrategy {
+        limit_cond_type: ShopPrecondition::HomeLevel,
+        limit_cond_param: DEPOT_RAISED_AT,
+        limit_num: 3,
+    };
+    let depot = ShopGoodsRow {
+        buy_limit: 1,
+        refresh_type: ShopRefreshType::Daily,
+        refresh_param: 1,
+        precondition: ShopPrecondition::HomeLevel,
+        precondition_param: 1,
+        limit_strategy_list: vec![raised],
+        ..goods(DEPOT_GOODS, DEPOT, LIMITED_ITEM)
+    };
     let goods_rows = vec![
         limited,
         expired,
@@ -238,6 +259,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         sheet_goods(ACTIVITY_GOODS, FIRST_SHEET),
         sheet_goods(LATER_GOODS, LATER_SHEET),
         sheet_goods(PREVIEW_GOODS, PREVIEW_SHEET),
+        depot,
     ];
     let rotates = ROTATE_LIST
         .iter()
@@ -771,7 +793,18 @@ impl Harness {
             window: |world, schedule| world.resource::<Windows>().0.get(&schedule).copied(),
         });
     }
+
+    /// Installs `HomeReads` answering `level` for every player.
+    pub(crate) fn set_home_level(&mut self, level: u32) {
+        self.world.insert_resource(TrustRank(level));
+        self.world.insert_resource(HomeReads {
+            level: |world, _| world.resource::<TrustRank>().0,
+        });
+    }
 }
 
 #[derive(Resource, Default)]
 struct Windows(BTreeMap<u32, ScheduleWindow>);
+
+#[derive(Resource)]
+struct TrustRank(u32);

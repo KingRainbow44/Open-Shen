@@ -15,7 +15,7 @@ use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
 use super::rotate::selling_item;
 use super::sheets::{activity_shop_closed, sheet_gate};
 use super::watchers::{ShopBuy, report_buy};
-use super::{GoodsRecord, ShopRecords, ShopRules};
+use super::{GoodsRecord, HomeReads, ShopRecords, ShopRules};
 
 const SHOP: ActionReasonType = ActionReasonType::SHOP;
 
@@ -44,9 +44,11 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         .get::<ShopRecords>(player)
         .and_then(|records| records.goods.get(&row.goods_id));
     let finished = |quest| is_quest_finished(world, player, quest);
+    let home = world.get_resource::<HomeReads>();
     let cx = GoodsCtx {
         now: world.resource::<WallClock>().now(),
         player_level: props::level(world, player),
+        home_level: home.map_or(0, |reads| (reads.level)(world, player)),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
         sheet_shown: sheet_gate(world, row).shows(),
@@ -496,6 +498,38 @@ mod tests {
                 .cur
         };
         assert_eq!((cur(item_id), cur(per_buy)), (2, 1));
+    }
+
+    #[test]
+    fn a_realm_depot_goods_sells_from_its_trust_rank_and_past_its_base_limit_at_the_raised_one() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let player = harness.player;
+        let buy = |harness: &mut Harness, count| {
+            let goods = ShopGoods {
+                goods_id: DEPOT_GOODS,
+                cost_item_list: vec![ItemParam {
+                    item_id: GEM.0,
+                    count: 1,
+                    ..ItemParam::default()
+                }],
+                ..ShopGoods::default()
+            };
+            let plan = check_buy(&mut harness.world, player, DEPOT, &goods, count)?;
+            apply_buy(&mut harness.world, player, plan);
+            Ok::<(), Retcode>(())
+        };
+
+        let homeless = buy(&mut harness, 1);
+        harness.set_home_level(DEPOT_RAISED_AT - 1);
+        let at_base = buy(&mut harness, 2);
+        harness.set_home_level(DEPOT_RAISED_AT);
+        let raised = buy(&mut harness, 2);
+
+        assert_eq!(homeless, Err(Retcode::GOODS_PRECONDITION_NOT_SATISFIED));
+        assert_eq!(at_base, Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH));
+        assert_eq!(raised, Ok(()));
+        assert_eq!(buy(&mut harness, 2), Err(Retcode::GOODS_BUY_NUM_NOT_ENOUGH));
     }
 
     #[test]

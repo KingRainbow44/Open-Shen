@@ -14,7 +14,7 @@ use open_shen_types::{ItemCount, Retcode, UnixMillis};
 use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
 
 use super::buy::{apply_buy, check_buy, check_shop_open, selling, view_of};
-use super::goods::{Remaining, Visibility};
+use super::goods::Visibility;
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 use super::sheets::sheet_infos;
@@ -258,10 +258,6 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
     let item = selling(world, row)?;
 
     let window = Window::of(row, *world.resource::<DailyRules>());
-    let buy_limit = match view.remaining {
-        Remaining::Unlimited => 0,
-        Remaining::Left(_) => row.buy_limit,
-    };
     let goods_item = ItemParam {
         item_id: item.0,
         count: row.item_count,
@@ -280,7 +276,7 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
         goods_id: row.goods_id,
         hcoin: row.cost_hcoin,
         begin_time: window.begin.map_or(0, secs),
-        buy_limit,
+        buy_limit: view.buy_limit,
         scoin: row.cost_scoin,
         ..ShopGoods::default()
     })
