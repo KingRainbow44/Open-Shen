@@ -8,7 +8,7 @@ use open_shen_feature_activity::hide_and_seek::{
     choose_hunter, count_identity, end_play, hider_count, next_play_index, opening_hide_and_seek,
     set_in_play, state,
 };
-use open_shen_feature_match::punish::HideAndSeekMatch;
+use open_shen_feature_match::punish::{HideAndSeekMatch, force_quit};
 use open_shen_feature_match::request::{ActivityMatch, ActivityMatchCheck, ActivityMatchResult};
 use open_shen_player_core::avatar::by_id;
 use open_shen_player_core::scene_progress::is_area_unlocked;
@@ -20,12 +20,17 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::MatchLimit;
 use open_shen_types::{AvatarId, QuestId, Retcode, Uid};
-use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekPlay, HideAndSeekStart};
+use open_shen_world_play::multistage::hide_and_seek::{
+    self, HideAndSeekPlay, HideAndSeekStart, LeaveWorldReason,
+};
 use open_shen_world_play::{HideAndSeekEnded, HideAndSeekEntered};
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{ScenePresence, TransferReason};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
+
+use crate::coop::Target;
+use crate::save::LeaveReason;
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -227,6 +232,39 @@ fn running_match(world: &World, _: Entity) -> u32 {
     let play = owner.and_then(|owner| running_play(world, owner));
     let play = play.and_then(|play| world.get::<HideAndSeekPlay>(play));
     play.map_or(0, |play| play.match_id)
+}
+
+/// Official `onPlayerLeaveWorld`'s ban; the game calls it before the save and a host's dissolve.
+pub(crate) fn punish_leaver(world: &mut World, uid: Uid, reason: LeaveReason) {
+    let Some(reason) = leave_world_reason(reason) else {
+        return;
+    };
+    let Some((target, match_id)) = hide_and_seek::quit_punish(world, uid, reason) else {
+        return;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(target) else {
+        return warn!(
+            "hide and seek ban of {} for {match_id}: not in this world",
+            target.0
+        );
+    };
+
+    force_quit(world, player, match_id);
+}
+
+/// Official `LeaveWorldReason`; a shutdown or a lost save is no player's quit.
+fn leave_world_reason(reason: LeaveReason) -> Option<LeaveWorldReason> {
+    match reason {
+        LeaveReason::Transfer(Target::Own(back)) if back.reason == TransferReason::TeamKick => {
+            Some(LeaveWorldReason::KickByOwner)
+        }
+        LeaveReason::Transfer(_) => Some(LeaveWorldReason::BackMyWorld),
+        LeaveReason::Logout
+        | LeaveReason::GraceExpired
+        | LeaveReason::Disconnect(_)
+        | LeaveReason::Kick(_) => Some(LeaveWorldReason::Logout),
+        LeaveReason::Shutdown | LeaveReason::ForeignWrite => None,
+    }
 }
 
 /// Official handler routing: a guest's request goes through the world owner's activity.
@@ -467,6 +505,45 @@ mod tests {
     /// 2026-11-18 03:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DAY_MS: u64 = 86_400_000;
+
+    #[test]
+    fn only_the_owner_s_kick_bans_the_owner_and_a_shutdown_bans_nobody() {
+        use open_shen_transport::tunnel::CloseReason;
+        use open_shen_world_scene::enter::ArrivalFrom;
+
+        use crate::coop::Return;
+
+        let back = |reason| Return {
+            uid: GUEST,
+            reason,
+            from: ArrivalFrom::Elsewhere,
+        };
+        let kick = LeaveReason::Transfer(Target::Own(back(TransferReason::TeamKick)));
+        let leave_home = LeaveReason::Transfer(Target::Own(back(TransferReason::TeamBack)));
+        let go_home = LeaveReason::Transfer(Target::Player(GUEST));
+        let logouts = [
+            LeaveReason::Logout,
+            LeaveReason::GraceExpired,
+            LeaveReason::Disconnect(CloseReason::PingTimeout),
+            LeaveReason::Kick(CloseReason::ServerKick),
+        ];
+
+        assert_eq!(
+            leave_world_reason(kick),
+            Some(LeaveWorldReason::KickByOwner)
+        );
+        for back in [leave_home, go_home] {
+            assert_eq!(
+                leave_world_reason(back),
+                Some(LeaveWorldReason::BackMyWorld)
+            );
+        }
+        for logout in logouts {
+            assert_eq!(leave_world_reason(logout), Some(LeaveWorldReason::Logout));
+        }
+        assert_eq!(leave_world_reason(LeaveReason::Shutdown), None);
+        assert_eq!(leave_world_reason(LeaveReason::ForeignWrite), None);
+    }
 
     fn pack() -> ResourcePack {
         let mut pack = fixture_pack();
