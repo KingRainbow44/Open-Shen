@@ -358,20 +358,14 @@ pub fn take_special_reward(
             &mut detail.obtained_special_materials
         }
         SalesmanRewardType::Drop => {
+            let drop = DropId(special.id);
+            item::check_drop_loose(world, player, drop, reason).map_err(|code| Retcode(code.0))?;
             let level = basic::level(world, player);
-            let rolled = item::roll_drop(
-                world,
-                player,
-                DropId(special.id),
-                1,
-                level,
-                reason.item_limit,
-            )
-            .map_err(|error| {
-                warn!("salesman special drop {} not rolled: {error}", special.id);
-                Retcode::FAIL
-            })?;
-            item::check_loose(world, player, &rolled, reason).map_err(|code| Retcode(code.0))?;
+            let rolled = item::roll_drop(world, player, drop, 1, level, reason.item_limit)
+                .map_err(|error| {
+                    warn!("salesman special drop {} not rolled: {error}", special.id);
+                    Retcode::FAIL
+                })?;
             item::grant(world, player, &rolled, reason);
             &mut detail.obtained_special_drops
         }
@@ -538,9 +532,10 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 mod tests {
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ActivityCondRow, ActivityWatcherRow, CountRange, DropEntry, DropRow, DropTables,
-        ItemTables, MaterialRow, NewActivityRow, ResourcePack, RewardRow, SalesmanDailyRow,
-        SalesmanRow, SalesmanSpecialReward, SalesmanTables, Table, TriggerConfig,
+        ActivityCondRow, ActivityWatcherRow, ConstValueRow, ConstValues, CountRange,
+        DropCountLimits, DropEntry, DropRow, DropTables, ItemTables, MaterialRow, NewActivityRow,
+        ResourcePack, RewardRow, SalesmanDailyRow, SalesmanRow, SalesmanSpecialReward,
+        SalesmanTables, Table, TriggerConfig,
     };
     use open_shen_types::{ItemType, TalkId, Uid, UnixMillis};
 
@@ -586,7 +581,7 @@ mod tests {
         }
     }
 
-    /// Schedule 1's row of three days, each costing two `HERB`; `None` leaves the row out.
+    /// Schedule 1's row of three days, each costing two `HERB`, its drop once ever; `None`: no row.
     fn pack(special_reward: Option<SalesmanSpecialReward>) -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
@@ -670,6 +665,10 @@ mod tests {
                 count: CountRange::Fixed(SPECIAL_DROP_GEMS),
                 weight: 10_000,
             }],
+            count_limits: DropCountLimits {
+                history: Some(1),
+                ..DropCountLimits::default()
+            },
             ..DropRow::default()
         };
         pack.set_drops(DropTables {
@@ -683,8 +682,13 @@ mod tests {
             stack_limit: 9999,
             ..MaterialRow::default()
         };
+        let output_control = ConstValueRow {
+            name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".into(),
+            value: vec!["1".into()],
+        };
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![material(GEM), material(HERB)]).unwrap(),
+            const_values: ConstValues::from_rows("const", vec![output_control]).unwrap(),
             ..item_tables()
         });
         pack.set_activity(tables);
@@ -969,6 +973,34 @@ mod tests {
                 .unwrap()
                 .is_has_taken_special_reward
         );
+    }
+
+    #[test]
+    fn a_full_store_refuses_the_special_drop_without_spending_its_count() {
+        let mut harness = opened(drop_special());
+        let player = harness.player;
+        let mut detail = stored(&harness, player);
+        detail.deliver_day_indexes = vec![1, 1];
+        detail.day_index = 2;
+        store(&mut harness, player, &detail);
+        let stack = Cost(vec![ItemCount {
+            item: GEM,
+            count: 9999,
+        }]);
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut harness.world, player, &stack.0, reason);
+
+        let full = take_special(&mut harness);
+        let token = item::check_cost(&harness.world, player, &stack, ActionReasonType::GM).unwrap();
+        item::pay(&mut harness.world, token);
+        let freed = take_special(&mut harness);
+        let again = take_special(&mut harness);
+
+        let stored = stored(&harness, player);
+        assert_eq!(full, Retcode::ITEM_EXCEED_LIMIT.0);
+        assert_eq!((freed, again), (0, Retcode::FAIL.0));
+        assert_eq!(harness.count(GEM), SPECIAL_DROP_GEMS);
+        assert_eq!(stored.obtained_special_drops, [SPECIAL_DROP]);
     }
 
     #[test]

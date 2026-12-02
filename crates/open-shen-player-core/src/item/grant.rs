@@ -2,10 +2,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_resources::drop;
 use open_shen_resources::{
     ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
 };
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemType};
+use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
@@ -373,6 +374,25 @@ pub fn check_loose(
     send_exceed_limit(world, player, reason, BagCheck::Loose, &exceeded);
 
     Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Official `checkFrontLooseGrantDropItems`: `check_loose` on all `drop` could give, unrolled.
+pub fn check_drop_loose(
+    world: &mut World,
+    player: Entity,
+    drop: DropId,
+    reason: ActionReason,
+) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    if !data.drops().drops.contains(drop) {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    }
+    let reachable: Vec<ItemCount> = drop::reachable_items(&data, drop)
+        .into_iter()
+        .map(|item| ItemCount { item, count: 1 })
+        .collect();
+
+    check_loose(world, player, &reachable, reason)
 }
 
 /// `check_loose`'s sets with no notify, empty when the batch fits; `FAIL` for an unknown id.
