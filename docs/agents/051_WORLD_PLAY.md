@@ -536,9 +536,17 @@ Seal battles (official `GadgetSealComp`, `SealBattleBase`):
   scene, not the gadget. Notifies otherwise go to the gadget's viewers. 039's
   `InfoHooks::leaving` runs on each non-avatar `despawn_entities` takes, before its disappear
   (official `onBeforeLeaveScene`); the seal's hook (`on_leaving`) ends the battle there, so the
-  end notify reaches the gadget's viewers first, as official. A despawn that skips
-  `despawn_entities` (a scene's) still loses at once through `SealWatch`, the notify going to the
-  scene.
+  end notify reaches the gadget's viewers first, as official. That end handles
+  `EVENT_SEAL_BATTLE_END` at once (`raise_now`, official `Group::handleEvent`), and the hook
+  runs ahead of world-group's. On a direct despawn (gadget death, `leave_dead`, `kill_self`, an
+  ability kill) a trigger therefore still finds the seal in its group; a removal through
+  world-group's `remove_member` (suite removal, `RemoveEntityByConfigId`,
+  `KillEntityByConfigId`) unlists it before the despawn, so there it is already gone. On a gadget
+  death the end now runs before the queued `GadgetDied` handling and `EVENT_ANY_GADGET_DIE`. Other
+  ends keep the queued raise: official handles every end at once, but here the
+  `EVENT_ANY_MONSTER_DIE` of a winning kill and the tick's progress decrease are queued, and an
+  end run ahead of them would reorder them. A despawn that skips `despawn_entities` (a scene's)
+  still loses at once through `SealWatch`, the notify going to the scene.
 - Energy charge (official `SealEnergyChargeBattle`, agent, built 11-26): the Lua table needs
   `radius`, `max_energy` (sent as the max progress), `battle_time`, `monster_group_id`,
   `auto_charge`, `auto_decline` and `default_kill_charge`, all present or the start fails. Each
@@ -1976,7 +1984,7 @@ pub struct CharAmusementEnded { pub uid: Uid, pub stage_id: u32, pub success: bo
   `param3` 0 and sends `GalleryStopNotify` with reason 0.
 - Seal end before the disappear: `despawn_entities` runs `leaving` on each entity it takes that
   is not an avatar, before `remove_despawned`, so the entity is still in its viewers' sight;
-  avatars keep `avatar_left`, which runs after. The seal's hook is `end(gadget, false)`, a no-op
+  avatars keep `avatar_left`, which runs after. The seal's hook ends the battle as a loss, a no-op
   without a battle.
 - `onGroupRemove`: a play's `spawn` marks the group entity it was keyed under with `PlayGroup`.
   Official `Group::onBeforeRemove` hands the scene its key set and each play gets `onClear`,
@@ -3179,3 +3187,11 @@ None.
 - [12-02-2026] (18:48:00) Table readers on `feat/world-home-play-table-readers`: the co-op gallery
   prepare (WLD-418) and the multistage unload hold (WLD-419). Tests seen failing first. Not run in
   game.
+- [12-02-2026] (22:36:52) A seal ending because its gadget leaves (WLD-391) handles
+  `EVENT_SEAL_BATTLE_END` at once, from a `leaving` hook ahead of world-group's, so the end
+  trigger's condition still finds the seal in its group (official `onBeforeLeaveScene` and
+  `battleEnd`). Other ends stay queued, as under "Seal battles". Test seen failing first. In-game
+  check under WLD-391, not run.
+- [12-02-2026] (18:23:52) Review fixes for the leaving seal end: the listing claim is limited to
+  direct despawns, the WLD-391 leave check moved to group 133007230's loss path, and the new test
+  asserts the end trigger runs inside the despawn. Not run in game.

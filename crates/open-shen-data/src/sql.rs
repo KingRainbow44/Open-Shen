@@ -14,7 +14,7 @@ use tracing::warn;
 
 use crate::store::{
     INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
-    stored_bits, stored_millis, stored_u64, token_kind,
+    stored_bits, stored_ids, stored_millis, stored_u64, token_kind,
 };
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -174,12 +174,16 @@ const FINISH_PLAYER_PURGE: &str = "UPDATE player_uid SET purge_after = NULL \
 const LOAD_PLAYER: &str =
     "SELECT uid, data_version, nickname, level, blob, updated_at FROM player WHERE uid = $1";
 const SAVE_PLAYER: &str = "INSERT INTO player \
-    (uid, data_version, nickname, level, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
+    (uid, data_version, nickname, level, blob, updated_at, finished_res_collections) \
+    VALUES ($1, $2, $3, $4, $5, $6, $7) \
     ON CONFLICT (uid) DO UPDATE SET data_version = excluded.data_version, \
     nickname = excluded.nickname, level = excluded.level, blob = excluded.blob, \
-    updated_at = excluded.updated_at \
+    updated_at = excluded.updated_at, \
+    finished_res_collections = excluded.finished_res_collections \
     WHERE player.data_version <= excluded.data_version RETURNING uid";
 const PLAYER_VERSION: &str = "SELECT data_version FROM player WHERE uid = $1";
+const PLAYER_FINISHED_RES_COLLECTIONS: &str =
+    "SELECT finished_res_collections FROM player WHERE uid = $1";
 const FIND_BY_NICKNAME: &str =
     "SELECT uid, nickname, level FROM player WHERE nickname = $1 ORDER BY uid LIMIT $2";
 
@@ -835,12 +839,25 @@ where
         }))
     }
 
+    pub async fn player_finished_res_collections(&self, uid: Uid) -> Result<Vec<u32>, DataError> {
+        let row = sqlx::query(PLAYER_FINISHED_RES_COLLECTIONS)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(Vec::new());
+        };
+
+        Columns::new(&row, "player", uid).ids("finished_res_collections")
+    }
+
     pub async fn save_player(
         &self,
         write: &PlayerWrite,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
         let uid = i64::from(write.uid.0);
+        let finished = stored_ids(&write.finished_res_collections);
         let written = sqlx::query(SAVE_PLAYER)
             .bind(uid)
             .bind(i64::from(write.data_version.0))
@@ -848,6 +865,7 @@ where
             .bind(i64::from(write.summary.level))
             .bind(write.blob.as_bytes())
             .bind(stored_millis(now))
+            .bind(finished.as_slice())
             .fetch_optional(&self.pool)
             .await?;
         if written.is_some() {
@@ -1436,6 +1454,18 @@ where
 
     pub(crate) fn bytes(&self, column: &'static str) -> Result<Vec<u8>, DataError> {
         Ok(self.row.try_get(column)?)
+    }
+
+    /// A NULL reads as no ids; a length off a multiple of 4 is corrupt.
+    pub(crate) fn ids(&self, column: &'static str) -> Result<Vec<u32>, DataError> {
+        let stored: Option<Vec<u8>> = self.row.try_get(column)?;
+        let stored = stored.unwrap_or_default();
+        if !stored.len().is_multiple_of(4) {
+            return Err(self.corrupt(column, format!("{} bytes", stored.len())));
+        }
+
+        let (ids, _) = stored.as_chunks::<4>();
+        Ok(ids.iter().map(|id| u32::from_le_bytes(*id)).collect())
     }
 }
 

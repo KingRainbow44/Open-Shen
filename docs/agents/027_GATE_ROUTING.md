@@ -1037,3 +1037,6 @@ proves:
 - [12-02-2026] (21:30:00) On `feat/dbgate-finished-res-collections` (QST-295): the success
   `GetPlayerTokenRsp` carries dbgate's `finish_collection_id_list` from the uid lookup. Test
   `token_response_carries_the_finished_collections_dbgate_answered`.
+- [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): dbgate now
+  fills `GetPlayerUidRsp.finish_collection_id_list` from the player row the game saves (029); no
+  gate change.

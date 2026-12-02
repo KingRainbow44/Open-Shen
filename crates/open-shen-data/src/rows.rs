@@ -86,6 +86,7 @@ pub struct PlayerWrite {
     pub data_version: DataVersion,
     pub summary: PlayerSummary,
     pub blob: SealedBlob,
+    pub finished_res_collections: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

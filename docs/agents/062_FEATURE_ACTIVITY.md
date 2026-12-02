@@ -8266,12 +8266,25 @@ most need an operator calendar entry, set through admin:
   128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, so priced avatar picks
   succeed (FEA-339). 134 is the roguelike's coin C: player-core's `RoguelikeCoinSpend`, installed
   by the roguelike kind, checks and takes it from `RoguelikeDetailBin` (official
-  `RoguelikeDungeonActivity::checkSubActivityCoin` and `subActivityCoin`); a grant of 134 is
-  still refused, as no add path reaches the kind. The rest live on one per-player counter,
+  `RoguelikeDungeonActivity::checkSubActivityCoin` and `subActivityCoin`), and grants and
+  counts it through `RoguelikeCoinGrant` (roguelike coin C grants task below). The rest live on
+  one per-player counter,
   player-core's `ActivityCoins`, saved with the items; official keeps each in its activity
   (`addActivityCoin` and its kin), so the counts are not cleared when the activity ends, a grant
   is not refused while its activity is closed (official refuses one when the activity is absent,
   and 151 to 154 need it open), and no activity info shows them yet.
+- [x] Roguelike coin C grants: official `addVirtualItem` 0x86 adds item 134 to the open
+  roguelike's coin C. Player-core's `RoguelikeCoinGrant { held, add }`, installed by the
+  roguelike kind: `held` is the open roguelike's `RoguelikeDetailBin` coin C, `None` while none
+  is open (official `findOpenningActivity`); `add` adds it and sends `ActivityCoinInfoNotify`
+  (official `addActivityCoin` with `is_notify`), false while none is open or past `u32`.
+  `check_grant` refuses 134 with `ACTIVITY_CLOSE` (860) while none is open and
+  `ROGUELIKE_COIN_C_EXCEED_LIMIT` (10036) past `u32` (official `checkAddActivityCoin`);
+  `room_for` answers 0 or `u32::MAX` less the count to agree; `item::count` reads `held` (0 while
+  closed); a grant `add` refuses is lost. `check_coin_c` answers `ACTIVITY_CLOSE` while none is
+  open, as official `checkSubItemBatch`. Unit tests: player-core over a stub grant (closed,
+  capped, added and counted), feature-activity over the roguelike harness (added, counted,
+  notified; refused and checked closed with none open). In-game: FEA-339's coin C pick check.
 
 ## Open questions
 
@@ -10049,3 +10062,11 @@ most need an operator calendar entry, set through admin:
   the owning activity's `activity_coin_map` is short of the row's cost ("Handlers", avatar
   selection). The free-row reading stands; the FEA-339 check now waits on activity infos carrying
   the `ActivityCoins` tokens, outside this docs-only change.
+- [12-02-2026] (23:02:00) On `feat/feature-activity-roguelike-coin-c-grants`: item 134 grants
+  through player-core's new `RoguelikeCoinGrant`, which the roguelike kind installs over its
+  `RoguelikeDetailBin` coin C (Tasks, "Roguelike coin C grants"): `check_grant` answers
+  `ACTIVITY_CLOSE` with no roguelike open and `ROGUELIKE_COIN_C_EXCEED_LIMIT` past `u32`,
+  `room_for` agrees, `item::count` reads it, a grant adds it and sends `ActivityCoinInfoNotify`,
+  and `check_coin_c` answers `ACTIVITY_CLOSE` with none open. Coins A and B (132, 133), which
+  official adds the same way, still classify as no applied virtual item. Every new test ran
+  against `todo!()` stubs first; FEA-339 holds the in-game check.
