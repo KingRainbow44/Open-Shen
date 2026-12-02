@@ -62,7 +62,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   GM `SCENEPLAY` (`open` its `CREATE`, `ACTIVATE` and `OPEN` together) over the seam's
   `open_by_gm`, `close_by_gm` and `battle_by_gm`; `hideandseek start <map_id>|endstage|end`, with world-play
   and feature-activity, is custom, official GM `HIDE_AND_SEEK` over the seam's
-  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone; `irodori
+  `start_hide_and_seek` and `running_play`, `end` leaving a settling play alone, and `hideandseek
+  match <map_id> <match_id>` (ours) the seam's matched start for the world's players; `irodori
   flowerfinish <theme_id>`, with feature-activity, is custom, official GM `IRODORI FLOWER_FINISH`
   over feature-activity's `finish_flower_theme_by_gm`; `gacha reload`, with feature-gacha, is
   local, the seam's gacha `reload` on this game; `rolecombat win | reset`, with

@@ -341,7 +341,11 @@ and info hooks, and the moderation callout.
   `select_skills`, answered), `HideAndSeekEntered` counting the player's identity, and
   `HideAndSeekEnded` putting each kept team back once no play runs and clearing the owner's
   activity while it holds that play index and no play of it runs; 071's `HideAndSeekMatch` as the
-  world owner's running play's match id.
+  world owner's running play's match id; official `startHideAndSeekByMatch`
+  (`start_hide_and_seek_by_match`: the world owner, the map's conds, the team's first player with
+  the most hider plays as hunter, the play keeping the match id; `world_team` for the GM twin) and
+  071's `ActivityMatchCheck` as official `checkGeneralMatch`'s hide and seek case (the opening
+  activity's maps whose conds hold as the unit's params).
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
   unlocks and friend option (`set_enter_option`) into the loaded home world or
@@ -497,9 +501,9 @@ and info hooks, and the moderation callout.
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
   `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target goes to
-  `scene_play.rs`'s `on_match_succ`; anything else only logs, as official for a play that is not
-  open; no mp play or general match activity opens here. Also feature-match's `JumpMpPlay`, only
-  logged (no mp play is built).
+  `scene_play.rs`'s `on_match_succ`, and with feature-activity a hide and seek general match to
+  `hide_and_seek.rs`'s matched start on the drawn map; anything else only logs, as official for a
+  play that is not open. Also feature-match's `JumpMpPlay`, only logged (no mp play is built).
 - `mist_trial.rs`: With world-play and feature-activity, 051's `GALLERY_TYPE_MIST_TRIAL` kind
   whose `on_start` is official `MistTrialGallery::onStart`: the owner's opening mist trial level
   row (062's `opening_schedule` and `level`) for the gallery's dungeon, its

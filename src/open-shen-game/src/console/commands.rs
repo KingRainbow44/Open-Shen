@@ -1298,13 +1298,18 @@ fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
 }
 
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
-const HIDEANDSEEK_USAGE: &str =
-    "hideandseek start <map_id> | hideandseek endstage | hideandseek end";
+const HIDEANDSEEK_USAGE: &str = "hideandseek start <map_id> | hideandseek match <map_id> \
+     <match_id> | hideandseek endstage | hideandseek end";
 
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 #[derive(Debug, PartialEq, Eq)]
 enum HideAndSeekAction {
     Start(u32),
+    /// Ours: the world's players as a match's team, so the play carries the match id.
+    Match {
+        map_id: u32,
+        match_id: u32,
+    },
     EndStage,
     End,
 }
@@ -1319,9 +1324,19 @@ fn hide_and_seek(
     use open_shen_world_play::multistage;
     use open_shen_world_play::multistage::hide_and_seek::{HideAndSeekPlay, HideAndSeekStage};
 
-    use crate::seam::hide_and_seek::{running_play, start_hide_and_seek};
+    use crate::seam::hide_and_seek::{
+        running_play, start_hide_and_seek, start_hide_and_seek_by_match, world_team,
+    };
 
     let action = hide_and_seek_arg(args)?;
+    if let HideAndSeekAction::Match { map_id, match_id } = action {
+        let team = world_team(world);
+        let index = start_hide_and_seek_by_match(world, player, match_id, map_id, &team)
+            .map_err(|retcode| format!("hide and seek refused: {retcode:?}"))?;
+        return Ok(vec![format!(
+            "hide and seek play {index} started on map {map_id} for match {match_id}"
+        )]);
+    }
     if let HideAndSeekAction::Start(map_id) = action {
         let index = start_hide_and_seek(world, player, map_id)
             .map_err(|retcode| format!("hide and seek refused: {retcode:?}"))?;
@@ -1354,6 +1369,12 @@ fn hide_and_seek_arg(args: &[String]) -> Result<HideAndSeekAction, String> {
             let mut reader = ArgReader::new(std::slice::from_ref(map_id));
             let map_id = reader.u32("map_id").map_err(|error| error.to_string())?;
             Ok(HideAndSeekAction::Start(map_id))
+        }
+        ("match", [_, _]) => {
+            let mut reader = ArgReader::new(rest);
+            let map_id = reader.u32("map_id").map_err(|error| error.to_string())?;
+            let match_id = reader.u32("match_id").map_err(|error| error.to_string())?;
+            Ok(HideAndSeekAction::Match { map_id, match_id })
         }
         ("endstage", []) => Ok(HideAndSeekAction::EndStage),
         ("end", []) => Ok(HideAndSeekAction::End),
@@ -2609,10 +2630,23 @@ mod tests {
             parse("start 1001039"),
             Ok(HideAndSeekAction::Start(1_001_039))
         );
+        let matched = HideAndSeekAction::Match {
+            map_id: 1_001_039,
+            match_id: 1001,
+        };
+        assert_eq!(parse("match 1001039 1001"), Ok(matched));
         assert_eq!(parse("ENDSTAGE"), Ok(HideAndSeekAction::EndStage));
         assert_eq!(parse("end"), Ok(HideAndSeekAction::End));
         let usage = Err(format!("usage: {HIDEANDSEEK_USAGE}"));
-        for refused in ["", "start", "end 1", "endstage 1", "stop", "start 1 2"] {
+        for refused in [
+            "",
+            "start",
+            "end 1",
+            "endstage 1",
+            "stop",
+            "start 1 2",
+            "match 1",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("start x").is_err());
