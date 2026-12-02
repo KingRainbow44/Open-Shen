@@ -48,6 +48,11 @@ message BartenderDetailBin
 message BartenderLevelBin
   field 1 is_finish bool implicit
   field 2 max_score uint32 implicit
+message BonusActivitiesCompBin
+  field 1 records BonusActivityRecordBin repeated
+message BonusActivityRecordBin
+  field 1 bonus_activity_id uint32 implicit
+  field 2 state uint32 implicit
 message BounceConjuringDetailBin
   field 1 best_scores map<uint32,uint32> repeated
 message BuoyantCombatDetailBin

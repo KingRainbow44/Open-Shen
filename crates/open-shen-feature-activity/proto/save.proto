@@ -1064,6 +1064,18 @@ message SignInRecordBin {
   repeated uint32 reward_days = 4;
 }
 
+// The `feature-activity/bonus-activities` part; the bonus half of official `PlayerSignInCompBin`.
+message BonusActivitiesCompBin {
+  // Ascending bonus activity id.
+  repeated BonusActivityRecordBin records = 1;
+}
+
+message BonusActivityRecordBin {
+  uint32 bonus_activity_id = 1;
+  // Official `BonusActivityState`: 1 unstarted, 2 unfinished, 3 unrewarded, 4 rewarded.
+  uint32 state = 2;
+}
+
 // The `feature-activity/op-activities` part; modelled on the official `PlayerOpActivityCompBin`.
 message OpActivitiesCompBin {
   // Ascending schedule id.

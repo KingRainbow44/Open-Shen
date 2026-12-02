@@ -121,4 +121,10 @@ fn the_7_2_bonus_activity_rows_load_and_gate_only_on_player_level_10() {
             .flat_map(|row| &row.cond_list)
             .all(|cond| cond.kind.known().is_some())
     );
+    let rewards: Vec<(u32, u32)> = bonuses
+        .iter()
+        .flat_map(|row| &row.reward_item_list)
+        .map(|line| (line.item.0, line.count))
+        .collect();
+    assert_eq!(rewards, [(1023, 1), (1014, 1), (1067, 1)]);
 }

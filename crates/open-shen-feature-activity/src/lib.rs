@@ -260,6 +260,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
     h5_activity::register(r);
+    bonus::register(r);
     op::register(r);
     sign_in::register(r);
     stubs::register_stubs(r);
