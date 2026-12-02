@@ -1730,17 +1730,15 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
 
 Not built:
 
-- The death zone play: started on entering an open zone's polygon (`onChangePolygon`,
-  `checkCanCreateRegionalPlay`), with a delayed end, its timer and its play SGVs
-  (`updateErosionSGV`). The erosion math under it is built (below); the limit is
+- The death zone play's stop-adding switch (`setStopAddExtraErosion`) and its respawn reset; the
+  play itself is built (`death_zone_play`, below). The limit is
   `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 (100), and slot 1 (10) is the erosion per level
   (`getDeathZonePerLevelErosion`, the step of `updateErosionSGV`). Client recovery for it,
   done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base erosion as `BHLAHIJIGCB` and
   its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3: 0/-30, 20/0, 40/0, 40/1).
   `ExplorationTables::death_region_levels` loads them (FEA-398).
 - The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
-  `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
-  `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
+  `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
   and `MichiaeMatsuriDarkPressureLevelUpdateNotify` (7.2 maps none).
 - What starts the plays newer than 3.4: `DirtyWater` and `MoonFatigue` load and their vars are
   stored and synced while held, but no scene or polygon starts them; 7.2's other play types
@@ -1794,9 +1792,8 @@ pub fn world_notify(world: &World, owner: Entity) -> DeathZoneInfoNotify;
   scene init (official `PlayerRegionalPlayComp::onEnterScene`, every entry) and to a guest
   joining the world (`notifyWorldAndOwnerData`). 7.2 maps the notify (6911).
 
-Not built: the death zone play official starts or tells on a switch (`tryStartDeathZone`,
-`onDeathZoneStatusChange`), which needs the regional play config; the play reads `level`
-through the erosion math below.
+The death zone play official starts or tells on a switch (`tryStartDeathZone`,
+`onDeathZoneStatusChange`) is `death_zone_play`, below.
 Tests: `the_owner_starts_with_each_zone_at_its_default`,
 `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`,
 `a_guest_in_the_owners_world_is_not_seeded`,
@@ -1839,15 +1836,61 @@ pub fn extra_erosion_tick(rate: f32, base: f32, extra: f32, limit: f32, stopped:
 the two erosion vars through `erosion_var_max`, with `EROSION_LIMIT`
 (`CONST_VALUE_DEATH_ZONE_PARAM`) slot 0 as the limit and the held base var as the base.
 
-Not built: the death zone play official starts or tells on a switch (`tryStartDeathZone`,
-`onDeathZoneStatusChange`, `onChangePolygon` past `polygon_at`), its timer calling
-`base_erosion_update` and `extra_erosion_tick`, and its erosion SGVs (`updateErosionSGV`).
+The play that calls them is `death_zone_play`, below.
 Tests: `erosion_config_reads_the_zones_level_row`,
 `the_extra_var_tops_out_at_what_the_base_leaves_under_the_limit`,
 `a_new_base_cuts_the_extra_to_stay_under_the_limit`,
 `the_timer_grows_the_extra_to_its_max_and_wears_it_off_to_0`; 017's
 `death_region_levels_read_the_scrambled_7_2_keys_level_0_included`;
 `regional_play`'s `the_death_zone_extra_erosion_tops_out_at_what_the_base_leaves`.
+
+### `death_zone_play`: the death zone play
+
+[12-02-2026] Official `DeathZoneRegionalPlay` with `PlayerRegionalPlayComp`'s `onChangePolygon`
+and `tryStartDeathZone`, over the `DeathZone` play of `Server/ConfigRegionalPlay.json`:
+
+```rust
+pub const EROSION_LEVEL_SGV: &str = "SGV_DeathZone_ErosionLevel";
+pub enum Step { Start, End, Tick, Idle }
+pub struct PlayState { pub held: bool, pub in_region: bool, pub extra: f32, pub init_extra: f32 }
+pub fn step(state: PlayState, polygon_changed: bool) -> Step;
+pub fn timer_extra(in_region: bool, zone: Option<Erosion>, outside: Option<Erosion>,
+    (base, extra, limit): (f32, f32, f32)) -> Option<f32>;
+pub fn erosion_level(in_region: bool, base: f32, extra: f32, per_level: f32) -> Option<f32>;
+pub fn on_check(world: &mut World, player: Entity, zone: u32, polygon_changed: bool,
+    attach: impl FnOnce(&mut World, PlayGroups), detach: impl FnOnce(&mut World, PlayGroups))
+    -> Option<f32>;
+```
+
+- `step`: in region (`checkSpecialIsInRegion`: the player's zone is open in the scene owner's
+  map) with no play held starts it (`checkCanCreateRegionalPlay`); a held play ends only on a
+  polygon change outside its region once the extra is back at its `initValue`
+  (`REGIONAL_PLAY_MODE_DELAY`, `checkSpecialCanDestory`); anything else held ticks.
+- `timer_extra`: `extra_erosion_tick` at the zone level's rate in region and at level 0's outside
+  (the play config sets no `defaultConfigID`); `None` without the row.
+- `erosion_level`: `updateErosionSGV`'s level, base plus extra in region and the extra alone
+  outside, over `EROSION_LIMIT` slot 1, rounded down; `None` for a slot at 0. The play config's
+  `erosionSGV` is commented out in 3.4 and 7.2, so only the level SGV is set.
+- `on_check`: the seam's one second polygon check calls it, the zone changed or not, so the
+  play's own one second timer rides it. It starts (`enable`: vars at `initValue`, the ability
+  group on the team, then `updateBaseErosionVar`), ends (`disable`), or ticks: the base update in
+  region, which also picks up a zone switched meanwhile (`onDeathZoneStatusChange`), then the
+  extra tick. Each step that leaves the play held sends `RegionalPlayInfoNotify`, with
+  `is_in_region` false outside; it answers the level for the seam to set on the team entity only
+  on a start or a changed var, as official sets it from `onVarChanged`.
+- Official sends a second notify when a tick changes a var (`onVarChanged`, then `onTimer`); one
+  is sent here.
+
+Tests: `an_open_zone_starts_the_play_and_a_closed_one_or_none_does_not`,
+`the_play_ends_on_a_polygon_change_outside_once_its_extra_wore_off`,
+`the_timer_grows_the_extra_inside_and_wears_it_off_outside`,
+`the_timer_does_nothing_without_the_level_row_it_reads`,
+`the_erosion_level_counts_the_base_only_inside`,
+`no_erosion_level_without_a_positive_erosion_per_level`,
+`walking_into_an_open_zone_starts_the_play_once_with_its_groups`,
+`a_closed_zone_starts_nothing`, `leaving_the_zone_with_no_extra_ends_the_play_at_once`,
+`the_play_outlives_its_zone_while_extra_erosion_is_left`. The seam's SGV write and the client's
+answer are in-game checks (FEA-176, FEA-398).
 
 ### `death_zone`: zones matched from the client polygons
 
@@ -2513,7 +2556,9 @@ feature each proves:
 - [x] `regional_play`, as designed under "`regional_play`: scene plays and their vars": 017's
   `Server/ConfigRegionalPlay.json` and Michiae rows, the plays, vars and ranges, the seam's scene
   entry call, 053's four bindings; tests first (Progress 11-29-2026 12:00:00).
-- [ ] `regional_play`'s death zone play, timers and play SGVs, as listed under its "Not built".
+- [x] `death_zone_play`, as designed under "`death_zone_play`: the death zone play"; tests first
+  (Progress 12-02-2026).
+- [ ] `regional_play`'s other timers and play SGVs, as listed under its "Not built".
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
   under "`death_zone`: the zone map": seeding, save part, switch, the seam's notify on scene
   init and world join; tests first. Plays and polygon walking stay out.
@@ -3444,3 +3489,9 @@ None.
   `DeathRegionLevelExcelConfigData` from its 7.2 keys (FEA-398, `feat/world-home-play-table-readers`).
   Nothing reads it yet: official `getDeathZoneErosionConfig` belongs to the death zone play,
   still not built (FEA-176). No in-game check until the play exists.
+- [12-02-2026] `feat/feature-exploration-death-zone-play` (FEA-176, FEA-398): the death zone play
+  (`death_zone_play`) starts in a zone the owner holds open, ticks each second on the seam's
+  polygon check (base and extra erosion, `RegionalPlayInfoNotify`, `SGV_DeathZone_ErosionLevel`
+  on the team) and ends on a polygon change outside once its extra wore off. `regional_play`
+  gains `enable`, `disable`, `store_var` and `send_info` for it. Tests written first and seen
+  failing on `todo!()` stubs. In-game checks under FEA-176 and FEA-398, not run.

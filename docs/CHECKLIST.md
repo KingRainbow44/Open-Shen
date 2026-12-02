@@ -318,7 +318,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays of the other battle pass kinds)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the `GCG_PVE_INFINITE` and `GCG_PVE_PUZZLE` stage start request; `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open`)
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (M8): FEA-398 (the death zone play that reads the erosion levels, with FEA-176)
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-321 (official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **QST 9.1** The quest lifecycle (M5): QST-297 (exclusive NPC and place occupancy)
@@ -346,7 +345,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
 - [ ] **Batch 13** Gadgets and widgets (29 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
 - [ ] **Batch 14** Shop, gacha, battle pass (14 tests): FEA-10, FEA-36, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255, FEA-375, FEA-376, FEA-378, FEA-379, QST-145
-- [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (34 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-167, WLD-204, WLD-321, FEA-287, FEA-176, WLD-203, WLD-364, WLD-340
+- [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (36 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-167, WLD-204, WLD-321, FEA-287, FEA-176, WLD-203, WLD-364, WLD-340, FEA-398
 - [ ] **Batch 16** Other (53 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14, QST-129, PRO-60, CMB-132
 - [ ] **Batch 17** Card game duels (226 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, GCG-91, GCG-92, GCG-59, PRO-142, PRO-150, QST-37, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-37, GCG-42, GCG-50, GCG-51, GCG-52, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-88, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-97, GCG-100, GCG-101, GCG-49, GCG-54, GCG-48, GCG-112, GCG-66, GCG-67, GCG-26, GCG-81
 - [ ] **Batch 18** Server config and restarts (92 tests): ACC-10, ACC-16, ACC-28, ACC-33, ACC-60, ACC-61, ACC-79, ACC-86, ACC-95, ACC-240, WLD-52, WLD-358, WLD-75, WLD-190, WLD-193, WLD-210, WLD-214, WLD-217, WLD-223, WLD-228, WLD-229, WLD-248, WLD-276, WLD-296, CMB-5, CMB-25, CMB-27, CMB-126, CMB-28, CMB-132, CMB-133, CMB-165, CMB-30, CMB-50, CMB-65, CMB-88, CMB-89, DUN-19, DUN-28, DUN-87, DUN-51, QST-246, FEA-35, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-58, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-296, PLT-306, PLT-226, PRO-88, PRO-275, CMB-152, PLT-76, PLT-114, PLT-124, CMB-109, CMB-131, CMB-32, DUN-79, PLT-68, PLT-142, PLT-59, WLD-76, CMB-169, HOM-14, HOM-15, PLT-312
@@ -500,7 +499,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (7 tests): FEA-149, FEA-151, FEA-304, FEA-370
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan bounty board) (8 tests): FEA-167, FEA-352, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (9 tests): FEA-176, FEA-173, FEA-398
 - [ ] **FEA 10.16** Gadgets (widgets) (16 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (11 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
@@ -658,7 +657,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (activity token spend: a priced avatar pick counts and takes item 190): FEA-339 (test)
-- [ ] build (the death zone play's start and timer, FEA-176): FEA-398 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
