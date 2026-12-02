@@ -1158,6 +1158,7 @@ pub enum MixinKind {
     ModifySkillCdByModifierCount,
     MonsterDefend,
     MoveState,
+    OperateEntity,
     ResistClimate,
     ResistSnezhnayaFrigid,
     ReviveElemEnergy,
@@ -1174,7 +1175,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 31] = [
+    pub const SERVER: [Self; 32] = [
         Self::AreaLevelOverride,
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
@@ -1196,6 +1197,7 @@ impl MixinKind {
         Self::ModifySkillCdByModifierCount,
         Self::MonsterDefend,
         Self::MoveState,
+        Self::OperateEntity,
         Self::ResistClimate,
         Self::ResistSnezhnayaFrigid,
         Self::ReviveElemEnergy,
@@ -1238,6 +1240,7 @@ impl MixinKind {
             Self::ModifySkillCdByModifierCount => "ModifySkillCDByModifierCountMixin",
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
+            Self::OperateEntity => "OperateEntityMixin",
             Self::ResistClimate => "ResistClimateMixin",
             Self::ResistSnezhnayaFrigid => "ResistSnezhnayaFrigidMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
@@ -1575,6 +1578,7 @@ impl MixinParams {
             | MixinKind::ModifyDamageCount
             | MixinKind::MonsterDefend
             | MixinKind::MoveState
+            | MixinKind::OperateEntity
             | MixinKind::ScenePropSync
             | MixinKind::ShieldBar
             | MixinKind::SnezhnayaFrigid
@@ -2686,6 +2690,7 @@ mod tests {
             ),
             ("ScenePropSyncMixin", MixinKind::ScenePropSync),
             ("MoveStateMixin", MixinKind::MoveState),
+            ("OperateEntityMixin", MixinKind::OperateEntity),
             ("WindSeedSpawnerMixin", MixinKind::WindSeedSpawner),
         ] {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
