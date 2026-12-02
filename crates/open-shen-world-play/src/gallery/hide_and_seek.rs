@@ -127,6 +127,7 @@ mod tests {
             owner: OWNER,
             hunter: OWNER,
             players: [OWNER, GUEST].into(),
+            match_id: 0,
         };
         let play = hide_and_seek::start(&mut harness.world, 1, start).unwrap();
         harness.settle();

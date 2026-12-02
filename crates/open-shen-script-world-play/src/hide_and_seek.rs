@@ -59,6 +59,7 @@ mod tests {
             owner: OWNER,
             hunter: HUNTER,
             players: players.iter().copied().collect(),
+            match_id: 0,
         };
         hide_and_seek::start(&mut harness.world, 1, start).unwrap();
     }

@@ -239,12 +239,29 @@ players in the world (`MP_WORLD_IS_FULL`). Then by type. `Dungeon`: the row (`FA
 (`DUNGEON_ENTER_LEVEL_LIMIT`), the activity dungeon types (`DUNGEON_CHESS`, `DUNGEON_FLEUR_FAIR`,
 `DUNGEON_BLITZ_RUSH`, `DUNGEON_SUMMER_V2`: `ACTIVITY_CLOSE`, activities being stub-only;
 `DUNGEON_WIND_FIELD`: `FAIL`). `General`, official `checkGeneralMatch`: the
-`MatchExcelConfigData` row (`MP_MATCH_PLAY_NOT_OPEN`), its `matchSubType` (official's switch
-answers `ACTIVITY_CLOSE` for its six activity sub types while no such activity is open; every
-sub type but `MATCH_SUB_TYPE_NONE` is refused so, activities being stub-only, and every 7.2 row
-carries one: agent for the sub types newer than 3.4), a ban on the match id
+`MatchExcelConfigData` row (`MP_MATCH_PLAY_NOT_OPEN`), its `matchSubType` through the game's
+`ActivityMatchCheck` hook (official's switch; without a hook or for a sub type the hook does not
+know, `ACTIVITY_CLOSE`: agent for the sub types newer than 3.4), a ban on the match id
 (`MP_MATCH_IN_PUNISH`, the response carries `punish_end_time`), more than one player in the world
-(`MP_IN_MP_MODE`), the row's max player count (`MP_MATCH_FULL`). `MATCH_TYPE_MP_PLAY` and unknown
+(`MP_IN_MP_MODE`), the row's max player count (`MP_MATCH_FULL`), and last a limited match whose
+limits the player meets none of (`MP_MATCH_LIMIT`). The hook answers an `ActivityMatch`: the
+unit's params (official `sendAddMatchUnitReq`'s `match_param_list`) and whether the row limits
+them; `MATCH_SUB_TYPE_NONE` sends the client's params, unlimited, as no 7.2 row has a limit list.
+The game's hook knows `MATCH_SUB_TYPE_HIDE` (official's case): the opening hide and seek activity
+(`ACTIVITY_CLOSE`), no client params (`FAIL`), then as limits the activity's maps whose conds hold
+(official `isMeetMatchCond`: a map unlock read in the player's current scene, an unknown cond type
+unmet; official `getMeetMatchLimit` over the row's `match_limit_list`, server-only,
+[079](079_SERVER_DATA.md#general-match-limit-lists); the activity's `mapList` stands in).
+`canStartHideAndSeek` and `isMeetMatchLimit`'s unlocked maps read server-only execs
+([079](079_SERVER_DATA.md#hide-and-seek-play-open-and-map-unlock-execs)): the play counts as open
+and every map unlocked while the activity is opening. Island party (official: the opening
+activity, a scene, one param naming an open stage) is not built: no island party activity kind
+exists here. Multi keeps a general team to units sharing a param and draws one at its confirm
+(official `GeneralMatchTeam::addMatchUnit` and `onMatchSucc`); the draw comes back on
+`MatchEvent::TeamConfirm` and replaces the target's param. The unit's params stay on the
+`Starting`, `Queued` and `Confirming` states, and `PlayerMatchInfoNotify.match_param_list` lists
+them (official `match_param_vec`, from multi's start notify), the draw never.
+`MATCH_TYPE_MP_PLAY` and unknown
 types answer `FAIL`, as official, which only matches mp plays from their invite. Not built for
 want of a fact: the mp block end (1226), mp availability (1204), an apply in flight (1564), the
 allowed-guest count (1213) and other players pre-entering (1216). A `Gcg` target's own checks (open state, bans, the match row, a valid
@@ -264,9 +281,9 @@ guests can enter; a card game start leaves it unchanged. Every match end (`Remov
 `Failed`, the logout cancel) sets it to `MP_SETTING_ENTER_AFTER_APPLY`, whatever the type, and so
 do an agreed guest leaving for its host and a formed general team, which end without a stop.
 
-General matching is offered: every 7.2 general match starts an activity minigame, and those are
-stub-only, so once a team forms the start is answered with a failure stop (below) and the client
-never hangs. The real start comes with the activity that owns it.
+General matching is offered: every 7.2 general match starts an activity minigame. Hide and seek
+(match 1001) starts its play on the drawn map (official `onGeneralMatchSucc`, below); the other
+sub types are refused at the start, as no activity kind here opens their play.
 
 `PlayerStartMatchReq` is registered with `on_notify` and answered at once, as official
 `onPlayerStartMatchReq` answers before `startMatch` calls multi: the response echoes the request's
@@ -301,7 +318,7 @@ pub enum MatchEvent {
     Host,
     GuestOffered { host: Uid, deadline: UnixMillis },
     GuestAgreed { host: Uid, guest: Uid },
-    TeamConfirm { deadline: UnixMillis, members: Vec<MatchPlayer> },
+    TeamConfirm { deadline: UnixMillis, members: Vec<MatchPlayer>, param: u32 },
     Agreed { agreed: Vec<Uid> },
     Dismissed { reason: RemoveReason, uids: Vec<Uid>, requeued: bool },  // uids: did not agree
     TeamFormed { members: Vec<Uid> },
@@ -423,9 +440,10 @@ quit would earn (`punishTime` of `times + 1`, the last row past the table, the c
 without a refresh), empty with no such play or a play without a match (match id 0). The match id
 comes through the `HideAndSeekMatch` resource the game sets: the world owner's running play
 (062's `findCurrentHideAndSeekPlay`, the seam's `running_play`), its `HideAndSeekPlay::match_id`.
-Only official `startHideAndSeekByMatch` gives a play a match id; the GM and draft starts give 0
-and no matched start is built, so the answer stays empty in practice. The 7.2 command id of the
-request is unknown (FEA-331), so no 7.2 client reaches it yet.
+Only official `startHideAndSeekByMatch` gives a play a match id, built as the game's matched
+start (FEA-382) and its GM twin `hideandseek match <map_id> <match_id>` (ours: the world's players
+as the team); the GM and draft starts give 0. The 7.2 command id of the request is unknown
+(FEA-331), so no 7.2 client reaches it yet.
 
 ### Invite flows (`invite.rs`)
 
@@ -763,6 +781,17 @@ game team goes to 074's table, never through `StartMatchedPlay`.
   with no battle gets a Match battle) and only logs anything else, as official does for a play
   that is not open; every general match's play is a stub-only activity. `JumpMpPlay` is only
   logged: mp play records open and close (FEA-380), but their play (`BaseMpPlay`) is not built.
+  with no battle gets a Match battle) and official `onGeneralMatchSucc`'s hide and seek case for
+  a general match of `MATCH_SUB_TYPE_HIDE`: `startHideAndSeekByMatch` on the host with the drawn
+  param as the map and the team's profiles (`StartMatchedPlay::players`, kept from the confirm)
+  for the hider counts: the world owner (`MP_NOT_IN_MY_WORLD`), the map's conds, a map unlock
+  read in the map's own scene (`getMapMatchLimitIndexVec`, `HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN`),
+  the hunter the first member with the most hider plays, then `initHideAndSeekPlay` on the team,
+  `HideAndSeekStart::match_id` kept on the play. Official's
+  `checkMpModeAvailability` first is not built. Anything else only logs, as official does for a
+  play that is not open. The game's executor fills each `MatchPlayer`'s
+  `hide_and_seek_hider_count` (official `fillMatchPlayer`) on a start and a sync. `JumpMpPlay` is only
+  logged: mp plays (`PlayerMpPlayComp`) are not built.
 - `RunDraftExec`'s `AutostartGallery`: not built (`draft.rs` step 1 above). A `Gallery` draft
   starts its gallery (`seam/draft.rs`).
 
@@ -1269,3 +1298,20 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   first. The play itself, the GM's `CLEAR` and `MATCH` and the scene play execs Aster and
   Dragonspine use are not built. In-game checks recorded under FEA-380, FEA-215 and PRO-81, not
   run.
+- [12-02-2026] (04:12:11) On `feat/feature-match-general-match-start` (FEA-382, FEA-383), against
+  official 3.4: general match activity checks through the game's `ActivityMatchCheck`
+  (`checkGeneralMatch`; hide and seek built, island party not, no island party activity kind),
+  `MP_MATCH_LIMIT` last, the unit's params to multi, multi's shared param drawn at the team
+  confirm (`addMatchUnit`, `onMatchSucc`), the hider counts on each `MatchPlayer`, and the matched
+  hide and seek start (`onGeneralMatchSucc`, `startHideAndSeekByMatch`) keeping the match id on
+  the play, so FEA-331 answers it; GM twin `hideandseek match`. Limit lists and the play open and
+  map unlock execs are server-only (079). Ranked match 2050 is not a general match (its levels
+  enter dungeons), so nothing is built for it. Tests seen failing first. In-game checks recorded,
+  not run.
+- [12-02-2026] (05:00:00) Review fixes on `feat/feature-match-general-match-start` (FEA-382,
+  FEA-383): multi's general pool forms several teams per pass, a unit joining the first it fits
+  or starting its own (official `processSingleMatchUnit`); the info notify lists the unit's params
+  kept on the match state; an unknown cond type is unmet and a map unlock reads the current scene
+  at the match start, the map's at the matched start (`isMeetMatchCond`,
+  `getMapMatchLimitIndexVec`); the matched start's match id rides on `HideAndSeekStart`; unused
+  retcode 9160 dropped. Tests seen failing first.

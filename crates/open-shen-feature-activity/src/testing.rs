@@ -2914,6 +2914,7 @@ pub(crate) fn hide_and_seek_tables() -> HideAndSeekTables {
         id: 2,
         activity_id: HIDE_AND_SEEK,
         skill_list: vec![2, 3, 5, 7, 9, 10, 11],
+        map_list: Vec::new(),
     };
     let v4_skills = vec![
         HideAndSeekSkillRow {

@@ -155,6 +155,8 @@ pub struct HideAndSeekStart {
     pub owner: Uid,
     pub hunter: Uid,
     pub players: BTreeSet<Uid>,
+    /// The general match a matched start came from, 0 for any other start.
+    pub match_id: u32,
 }
 
 #[derive(Component, Clone, Debug)]
@@ -172,7 +174,7 @@ pub struct HideAndSeekPlay {
     pub ready: BTreeSet<Uid>,
     /// 7.2 v4 skill ids; custom, official keeps them in each player's activity.
     pub skills: BTreeMap<Uid, PickedSkills>,
-    /// Official `match_id_`: 0, as only a matched start sets one and none is built here.
+    /// Official `match_id_`, from the start.
     pub match_id: u32,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
@@ -286,7 +288,7 @@ fn spawn_play(
         stage: HideAndSeekStage::Game,
         ready: BTreeSet::new(),
         skills: BTreeMap::new(),
-        match_id: 0,
+        match_id: start.match_id,
         durations,
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
@@ -824,6 +826,7 @@ mod tests {
             owner: OWNER,
             hunter,
             players: players.iter().copied().collect(),
+            match_id: 0,
         }
     }
 
@@ -879,6 +882,19 @@ mod tests {
     }
 
     #[test]
+    fn a_matched_start_keeps_its_match_id_on_the_play() {
+        let mut harness = Harness::new();
+        let matched = HideAndSeekStart {
+            match_id: 1001,
+            ..round(GUEST, &[OWNER, GUEST])
+        };
+
+        let play = start(&mut harness.world, 1, matched).unwrap();
+
+        assert_eq!(held(&harness, play).match_id, 1001);
+    }
+
+    #[test]
     fn a_start_takes_born_order_and_opens_the_prepare_stage_moving_each_player_in_the_world() {
         let mut harness = Harness::new();
         harness.drain();
@@ -898,6 +914,7 @@ mod tests {
         assert_eq!(held.hunter, GUEST);
         assert_eq!(held.hiders, BTreeMap::from([(OWNER, 1), (THIRD, 2)]));
         assert_eq!(held.gallery_id, HIDE_GALLERY);
+        assert_eq!(held.match_id, 0);
         let base = harness.world.get::<MultistagePlay>(play).unwrap();
         assert_eq!((base.kind.code(), base.duration_s), (3, 10));
         let info = last_info(&mut harness);

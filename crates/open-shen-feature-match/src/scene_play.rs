@@ -163,7 +163,7 @@ fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_
         debug!("scene play {play_id}: {uid}'s match refused ({retcode:?})");
         return;
     }
-    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id));
+    request::begin(world, owner, uid, MatchTarget::MpPlay(play_id), Vec::new());
 }
 
 /// Official `onScenePlayGuestReplyInviteReq` and `onGuestReplyInvite`.
@@ -472,7 +472,11 @@ mod tests {
             (Retcode::SUCC, MP_PLAY)
         );
         let target = MatchTarget::MpPlay(MP_PLAY);
-        assert_eq!(harness.state(), MatchState::Starting { target });
+        let starting = MatchState::Starting {
+            target,
+            params: Vec::new(),
+        };
+        assert_eq!(harness.state(), starting);
         let starts = harness.captured().starts;
         assert_eq!(starts.len(), 1);
         assert_eq!((starts[0].uid, starts[0].target), (HOST, target));

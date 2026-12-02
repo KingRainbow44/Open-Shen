@@ -146,6 +146,8 @@ fn dungeon_tables() -> DungeonTables {
     };
     let activity = MatchRow {
         id: ACTIVITY_MATCH,
+        min_player_num: 4,
+        max_player_num: 4,
         match_sub_type: "MATCH_SUB_TYPE_HIDE".to_owned(),
         ..MatchRow::default()
     };
@@ -204,6 +206,7 @@ fn test_pack(avatars: AvatarTables) -> ResourcePack {
 pub(crate) fn queued_for(target: MatchTarget) -> MatchState {
     MatchState::Queued {
         target,
+        params: Vec::new(),
         begin: NOW,
         estimate: Duration::from_secs(60),
     }
@@ -230,11 +233,13 @@ pub(crate) fn hosting(dungeon: DungeonId) -> MatchState {
 pub(crate) fn offered(dungeon: DungeonId, host: Uid) -> MatchState {
     MatchState::Confirming(Confirming {
         target: MatchTarget::Dungeon(dungeon),
+        params: Vec::new(),
         host: Some(host),
         deadline: UnixMillis(NOW.0 + 30_000),
         reply: None,
         agreed: BTreeSet::new(),
         estimate: Duration::from_secs(60),
+        members: Vec::new(),
     })
 }
 

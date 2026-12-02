@@ -270,7 +270,7 @@ pub use excel::h5_activity::{
 };
 pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables,
+    HideAndSeekTables, MatchCond, MatchLimit,
 };
 pub use excel::holy_soil::HolySoilRegionRow;
 pub use excel::home::{

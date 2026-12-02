@@ -60,6 +60,30 @@ impl HideAndSeekSlot {
     pub const PERSONAL: [Self; 3] = [Self::Common, Self::Skill1, Self::Skill2];
 }
 
+/// Official `MatchLimitType`; an empty cond slot reads `None`.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum MatchLimit {
+    #[default]
+    #[serde(rename = "MATCH_LIMIT_TYPE_NONE")]
+    None,
+    #[serde(rename = "MATCH_LIMIT_TYPE_MAP_UNLOCK")]
+    MapUnlock,
+    #[serde(rename = "MATCH_LIMIT_TYPE_QUEST_FINISH")]
+    QuestFinish,
+    /// A type official does not know, which its checks count as unmet.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Official `MatchCond`: a map unlock names a scene area, a quest finish a quest.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct MatchCond {
+    #[serde(rename = "type")]
+    pub limit: MatchLimit,
+    pub param: u32,
+}
+
 /// `HideAndSeekMatchExcelConfigData`, one map: official `HideAndSeekMapConfig`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -73,6 +97,8 @@ pub struct HideAndSeekMapRow {
     pub duration_list: Vec<u32>,
     /// Config ids of the group's `points`: the hunter's born point first, then each hider's.
     pub transport_point_list: Vec<u32>,
+    /// Official `MatchLimitExcelConfig`'s conds: the map is a match limit of the same id.
+    pub cond: Vec<MatchCond>,
 }
 
 impl Row for HideAndSeekMapRow {
@@ -113,6 +139,8 @@ pub struct HideAndSeekBasicRow {
     #[serde(rename = "activityID")]
     pub activity_id: u32,
     pub skill_list: Vec<u32>,
+    /// Official `HideAndSeekDetailConfig::map_set`.
+    pub map_list: Vec<u32>,
 }
 
 impl Row for HideAndSeekBasicRow {
@@ -237,6 +265,7 @@ mod tests {
             id,
             activity_id,
             skill_list: skill_list.to_vec(),
+            map_list: Vec::new(),
         };
         let basics = vec![
             basic(1, 5023, &[1, 2, 3, 7]),
@@ -270,6 +299,11 @@ mod tests {
         );
         assert_eq!(map.duration_list, [10, 70, 40, 240, 20]);
         assert_eq!(map.transport_point_list, [118077, 118078, 118079, 118080]);
+        let unlock = MatchCond {
+            limit: MatchLimit::MapUnlock,
+            param: 3,
+        };
+        assert_eq!(map.cond, [unlock, MatchCond::default()]);
         assert_eq!(
             (skill.id, skill.skill_category, skill.skill_sub_category),
             (9, HideAndSeekCamp::Prey, HideAndSeekSlot::Skill1)
@@ -279,6 +313,25 @@ mod tests {
         assert_eq!(skill.gallery_ability_group_index, None);
         assert_eq!((basic.id, basic.activity_id), (2, 5111));
         assert_eq!(basic.skill_list, [2, 3, 4]);
+        assert_eq!(basic.map_list, [1001039]);
+    }
+
+    #[test]
+    fn a_map_cond_reads_its_quest_finish_and_an_unknown_type_apart_from_none() {
+        let cond = r#"[{"param": 201310, "type": "MATCH_LIMIT_TYPE_QUEST_FINISH"},
+            {"param": 4, "type": "MATCH_LIMIT_TYPE_LATER"}, {"type": "MATCH_LIMIT_TYPE_NONE"}]"#;
+
+        let cond: Vec<MatchCond> = serde_json::from_str(cond).unwrap();
+
+        let finish = MatchCond {
+            limit: MatchLimit::QuestFinish,
+            param: 201310,
+        };
+        let later = MatchCond {
+            limit: MatchLimit::Unknown,
+            param: 4,
+        };
+        assert_eq!(cond, [finish, later, MatchCond::default()]);
     }
 
     #[test]

@@ -619,6 +619,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         id: 2,
         activity_id: HIDE_AND_SEEK,
         skill_list: vec![3, 5, 7, 9, 10, 11],
+        map_list: Vec::new(),
     };
     let map = HideAndSeekMapRow {
         id: HIDE_MAP,
@@ -627,6 +628,7 @@ fn hide_and_seek_tables() -> HideAndSeekTables {
         scene_id: SCENE,
         duration_list: vec![10, 70, 40, 240, 20],
         transport_point_list: Vec::new(),
+        cond: Vec::new(),
     };
     HideAndSeekTables {
         maps: ResourceTable::from_rows("maps", vec![map]).unwrap(),

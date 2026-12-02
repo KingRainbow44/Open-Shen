@@ -72,6 +72,7 @@ impl MatchPlayer {
             head_avatar_id: info.head_avatar_id,
             head_costume_id: info.head_costume_id,
             blacklist: info.blacklist.into_iter().map(Uid).collect(),
+            hider_count: info.hide_and_seek_hider_count,
         }
     }
 
@@ -86,6 +87,7 @@ impl MatchPlayer {
             signature: self.signature.clone(),
             head_avatar_id: self.head_avatar_id,
             head_costume_id: self.head_costume_id,
+            hide_and_seek_hider_count: self.hider_count,
             ..MatchPlayerInfo::default()
         }
     }
@@ -143,12 +145,14 @@ pub(super) fn notifies(
             team,
             members,
             deadline,
+            param,
         } => {
             let confirm = MatchTeamConfirm {
                 team_id: team.0.get(),
                 match_id: kind.target(),
                 deadline_ms: clock.unix_ms(*deadline),
                 members: members.iter().map(MatchPlayer::to_bin).collect(),
+                param: *param,
                 ..MatchTeamConfirm::default()
             };
             let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();

@@ -403,7 +403,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   its watcher ids, `H5ActivityWatcherRow`, `H5ActivityCond`, and `H5ActivityScheduleRow` from the
   optional `Server/H5ActivitySchedule.json`, all checked as official 3.4 loads them.
 - `excel/hide_and_seek.rs`: 062's and 051's `HideAndSeekTables` (map, skill and basic rows,
-  the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index),
+  the 7.2 v4 skill rows, `HideAndSeekCamp`, `HideAndSeekSlot`, the server-only gallery index, a
+  map's `MatchCond`s of `MatchLimit` and an activity's map list),
   `basic_of_activity`, `default_skill` (official `getDefaultSkillConfigId`) and
   `v4_default_skill`.
 - `excel/holy_soil.rs`: `HolySoilRegionRow` (`HolySoilMapRegionExcelConfigData`): a region and its

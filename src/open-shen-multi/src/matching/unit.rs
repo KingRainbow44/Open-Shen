@@ -45,6 +45,8 @@ pub(crate) struct MatchPlayer {
     pub(crate) head_avatar_id: u32,
     pub(crate) head_costume_id: u32,
     pub(crate) blacklist: Vec<Uid>,
+    /// Official `hide_and_seek_hider_count`: a matched hide and seek's hunter has the most.
+    pub(crate) hider_count: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +96,8 @@ pub(crate) struct MatchUnit {
     pub(crate) offered: BTreeSet<MatchUnitId>,
     pub(crate) synced: Instant,
     pub(crate) gcg: Option<GcgUnit>,
+    /// Official `GeneralMatchUnit::param_set_`: a general team draws one its units share.
+    pub(crate) params: BTreeSet<u32>,
 }
 
 impl MatchUnit {
@@ -122,6 +126,7 @@ impl MatchUnit {
             offered: BTreeSet::new(),
             synced: now,
             gcg: None,
+            params: BTreeSet::new(),
         }
     }
 

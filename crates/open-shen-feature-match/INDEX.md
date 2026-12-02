@@ -19,8 +19,9 @@ pushes, general match bans, drafts, the mp play and scene play records and their
   the result notifies, `MoveToDraftPositions` (a gallery exec's players, at the invite all-agree or
   a lone owner's start), `RunDraftExec` and `DraftExec`.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
-  prompts, the general and card game confirm and dismiss notifies, a formed general team's play
-  started by its first member, a formed card game team's stop.
+  prompts (a general team's on multi's drawn param), the general and card game confirm and
+  dismiss notifies, a formed general team's play started by its first member with the team's
+  profiles, a formed card game team's stop.
 - `src/facts.rs`: `MatchFacts`, the world facts the checks read (members, dungeon, enabled scene
   play battles); written by the seam only.
 - `src/invite.rs`: `InviteFlow`, `InviteOutcome`, `ActiveInvite`, `Stage`, the deadline timer and
@@ -50,7 +51,7 @@ pushes, general match bans, drafts, the mp play and scene play records and their
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (the running hide and seek play's
   match through the game's `HideAndSeekMatch`, and the next ban's length).
-- `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`; a chess dungeon through `ChessMatchCheck`, a `ChessMatchCheckFn`, else closed),
+- `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`; a chess dungeon through `ChessMatchCheck`, a `ChessMatchCheckFn`, else closed; an activity's general match through `ActivityMatchCheck`, an `ActivityMatchCheckFn` answering an `ActivityMatch` of the unit's params, else closed, `MP_MATCH_LIMIT` when a limited one met none),
   `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
   is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and

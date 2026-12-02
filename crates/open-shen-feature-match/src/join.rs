@@ -9,7 +9,7 @@ use open_shen_types::{Uid, UnixMillis};
 
 use crate::facts::MatchFacts;
 use crate::match_state::{MatchState, MatchTarget};
-use crate::request::{ReportMatchMember, SyncMatchUnit, match_players};
+use crate::request::{MatchPlayer, ReportMatchMember, SyncMatchUnit, match_players};
 
 /// The slot multi holds for an agreed guest (037, official `removeExpiredSlotUid`).
 pub const SLOT: Duration = Duration::from_secs(360);
@@ -48,6 +48,8 @@ pub struct StartMatchedPlay {
     pub host: Uid,
     pub target: MatchTarget,
     pub members: Vec<Uid>,
+    /// A general team's profiles from its confirm, host first; empty for the other targets.
+    pub players: Vec<MatchPlayer>,
 }
 
 impl Intent for SetWorldMpMode {}
@@ -103,6 +105,7 @@ fn start_play(world: &mut World, host: Uid, target: MatchTarget, members: Vec<Ui
         host,
         target,
         members,
+        players: Vec::new(),
     };
     request(world, play);
 }
@@ -245,6 +248,7 @@ mod tests {
             host: HOST,
             target: MatchTarget::MpPlay(MP_PLAY),
             members: vec![HOST, GUEST],
+            players: Vec::new(),
         };
         assert_eq!(harness.captured().plays, [play]);
     }
@@ -265,6 +269,7 @@ mod tests {
             host: HOST,
             target: MatchTarget::MpPlay(MP_PLAY),
             members: vec![HOST, GUEST],
+            players: Vec::new(),
         };
         assert_eq!(harness.captured().plays, [play]);
     }

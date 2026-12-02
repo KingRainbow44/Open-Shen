@@ -29,6 +29,8 @@ pub struct StartMatch {
     pub target: MatchTarget,
     /// Host first.
     pub players: Vec<MatchPlayer>,
+    /// Official `match_param_list` of the unit: a general team draws one its units share.
+    pub params: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +99,24 @@ pub struct ChessMatchCheck {
 /// The player and the dungeon; `Err` refuses the start.
 pub type ChessMatchCheckFn = fn(&World, Entity, DungeonId) -> Result<(), Retcode>;
 
+/// Set by the game, so 062's activities answer a general match of their sub type; none is closed.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct ActivityMatchCheck {
+    pub check: Option<ActivityMatchCheckFn>,
+}
+
+/// The player, the row's `matchSubType` and the client's match params.
+pub type ActivityMatchCheckFn = fn(&World, Entity, &str, &[u32]) -> ActivityMatchResult;
+
+pub type ActivityMatchResult = Result<ActivityMatch, Retcode>;
+
+/// An activity's answer: the unit's params; `limited` refuses a start that met none of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActivityMatch {
+    pub params: Vec<u32>,
+    pub limited: bool,
+}
+
 /// Profile fields from `PlayerCard`, enough to rebuild an `OnlinePlayerInfo` for the prompts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchPlayer {
@@ -110,6 +130,8 @@ pub struct MatchPlayer {
     pub head_costume_id: u32,
     /// Filled by the game's executor from the social blacklist; empty here.
     pub blacklist: Vec<Uid>,
+    /// Filled by the game's executor from 062's hide and seek count; 0 here.
+    pub hide_and_seek_hider_count: u32,
 }
 
 impl MatchPlayer {
@@ -134,6 +156,7 @@ impl MatchPlayer {
             head_avatar_id: picture.avatar_id,
             head_costume_id: picture.costume_id,
             blacklist: Vec::new(),
+            hide_and_seek_hider_count: 0,
         }
     }
 
@@ -204,6 +227,15 @@ pub fn check_start(
     player: Entity,
     req: &PlayerStartMatchReq,
 ) -> Result<MatchTarget, MatchRefusal> {
+    check_unit(world, player, req).map(|(target, _)| target)
+}
+
+/// `check_start`, with the unit's params (official `sendAddMatchUnitReq`'s `match_param_list`).
+fn check_unit(
+    world: &World,
+    player: Entity,
+    req: &PlayerStartMatchReq,
+) -> Result<(MatchTarget, Vec<u32>), MatchRefusal> {
     check_availability(world, player)?;
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
     if facts.world_members.len() >= MAX_WORLD_PLAYERS {
@@ -214,21 +246,22 @@ pub fn check_start(
         MatchType::DUNGEON => {
             let dungeon = DungeonId(req.dungeon_id);
             check_dungeon(world, player, dungeon)?;
-            Ok(MatchTarget::Dungeon(dungeon))
+            Ok((MatchTarget::Dungeon(dungeon), Vec::new()))
         }
         MatchType::GENERAL => {
-            check_general(world, player, facts, req.match_id)?;
-            let param = req.match_param_list.first().copied().unwrap_or(0);
-            Ok(MatchTarget::General {
+            let params = check_general(world, player, facts, req)?;
+            let general = MatchTarget::General {
                 match_id: req.match_id,
-                param,
-            })
+                param: req.match_param_list.first().copied().unwrap_or(0),
+            };
+            Ok((general, params))
         }
         MatchType::GCG => {
             check_card_game(world, player, req.match_id)?;
-            Ok(MatchTarget::Gcg {
+            let gcg = MatchTarget::Gcg {
                 match_id: req.match_id,
-            })
+            };
+            Ok((gcg, Vec::new()))
         }
         MatchType::MECHANICUS => Err(Retcode::MP_MATCH_PLAY_NOT_OPEN.into()),
         _ => Err(Retcode::FAIL.into()),
@@ -281,22 +314,32 @@ fn check_dungeon(world: &World, player: Entity, dungeon: DungeonId) -> Result<()
     }
 }
 
-/// Official `checkGeneralMatch`; every activity sub type is closed, activities being stub-only.
+/// Official `checkGeneralMatch`: an activity's sub type through the game's hook, none closed.
 fn check_general(
     world: &World,
     player: Entity,
     facts: &MatchFacts,
-    match_id: u32,
-) -> Result<(), MatchRefusal> {
+    req: &PlayerStartMatchReq,
+) -> Result<Vec<u32>, MatchRefusal> {
+    let match_id = req.match_id;
     let data = &world.resource::<GameData>().0;
     let row = data
         .dungeon()
         .matches
         .get(match_id)
         .ok_or(Retcode::MP_MATCH_PLAY_NOT_OPEN)?;
-    if !matches!(row.match_sub_type.as_str(), "" | "MATCH_SUB_TYPE_NONE") {
-        return Err(Retcode::ACTIVITY_CLOSE.into());
-    }
+    let activity = match row.match_sub_type.as_str() {
+        "" | "MATCH_SUB_TYPE_NONE" => ActivityMatch {
+            params: req.match_param_list.clone(),
+            limited: false,
+        },
+        sub_type => {
+            let hook = world.get_resource::<ActivityMatchCheck>();
+            let check = hook.and_then(|hook| hook.check);
+            let check = check.ok_or(Retcode::ACTIVITY_CLOSE)?;
+            check(world, player, sub_type, &req.match_param_list)?
+        }
+    };
     let now = world.resource::<WallClock>().now();
     let banned = world
         .get::<MatchPunish>(player)
@@ -314,13 +357,21 @@ fn check_general(
     if players > row.max_player_num as usize {
         return Err(Retcode::MP_MATCH_FULL.into());
     }
-    Ok(())
+    if activity.limited && activity.params.is_empty() {
+        return Err(Retcode::MP_MATCH_LIMIT.into());
+    }
+
+    Ok(activity.params)
 }
 
 /// Official `onPlayerStartMatchReq`: answered before multi is called, multi's reply follows.
 pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatchReq) {
-    let checked = check_start(world, ctx.player, &req);
-    let refusal = checked.err().unwrap_or(Retcode::SUCC.into());
+    let checked = check_unit(world, ctx.player, &req);
+    let refusal = checked
+        .as_ref()
+        .err()
+        .copied()
+        .unwrap_or(Retcode::SUCC.into());
     let rsp = PlayerStartMatchRsp {
         retcode: refusal.retcode.0,
         punish_end_time: refusal.punish_end.map_or(0, secs),
@@ -333,16 +384,24 @@ pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatc
     };
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 
-    if let Ok(target) = checked {
-        begin(world, ctx.player, ctx.uid, target);
+    if let Ok((target, params)) = checked {
+        begin(world, ctx.player, ctx.uid, target, params);
     }
 }
 
 /// Official `startMatch`: every type but a card game opens the world to matched guests.
-pub(crate) fn begin(world: &mut World, player: Entity, uid: Uid, target: MatchTarget) {
-    world
-        .entity_mut(player)
-        .insert(MatchState::Starting { target });
+pub(crate) fn begin(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    target: MatchTarget,
+    params: Vec<u32>,
+) {
+    let starting = MatchState::Starting {
+        target,
+        params: params.clone(),
+    };
+    world.entity_mut(player).insert(starting);
 
     let uids = match target {
         MatchTarget::Gcg { .. } => vec![uid],
@@ -360,6 +419,7 @@ pub(crate) fn begin(world: &mut World, player: Entity, uid: Uid, target: MatchTa
             uid,
             target,
             players,
+            params,
         },
     );
 }
@@ -452,10 +512,11 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
     let state = world.get::<MatchState>(player).cloned().unwrap_or_default();
 
     match (state, reply) {
-        (MatchState::Starting { target }, MultiReply::Started { estimate }) => {
+        (MatchState::Starting { target, params }, MultiReply::Started { estimate }) => {
             let begin = world.resource::<WallClock>().now();
             let queued = MatchState::Queued {
                 target,
+                params,
                 begin,
                 estimate,
             };
@@ -684,6 +745,113 @@ mod tests {
         let checked = check_start(&harness.world, harness.host, &req);
 
         assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE.into()));
+    }
+
+    fn hide_check(world: &World, _: Entity, sub_type: &str, params: &[u32]) -> ActivityMatchResult {
+        assert_eq!(sub_type, "MATCH_SUB_TYPE_HIDE");
+        if !params.is_empty() {
+            return Err(Retcode::FAIL);
+        }
+        let met = world.resource::<MetLimits>().0.clone();
+        Ok(ActivityMatch {
+            params: met,
+            limited: true,
+        })
+    }
+
+    #[derive(Resource)]
+    struct MetLimits(Vec<u32>);
+
+    fn activity_start(
+        harness: &mut Harness,
+        met: &[u32],
+    ) -> (PlayerStartMatchRsp, Vec<StartMatch>) {
+        harness.world.insert_resource(MetLimits(met.to_vec()));
+        harness.world.insert_resource(ActivityMatchCheck {
+            check: Some(hide_check),
+        });
+        let req = PlayerStartMatchReq {
+            match_id: ACTIVITY_MATCH,
+            ..start_req(MatchType::GENERAL)
+        };
+        let ctx = harness.ctx(harness.host, HOST);
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+        let [rsp] = <[_; 1]>::try_from(harness.sent_of::<PlayerStartMatchRsp>()).unwrap();
+        (rsp, harness.captured().starts)
+    }
+
+    #[test]
+    fn an_activity_general_match_sends_the_limits_the_games_check_found_met() {
+        let mut harness = Harness::alone();
+
+        let (rsp, starts) = activity_start(&mut harness, &[1_001_039, 1_001_040]);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(starts[0].params, [1_001_039, 1_001_040]);
+        let general = MatchTarget::General {
+            match_id: ACTIVITY_MATCH,
+            param: 0,
+        };
+        assert_eq!(starts[0].target, general);
+    }
+
+    #[test]
+    fn a_queued_activity_general_match_lists_its_met_limits_in_the_info_notify() {
+        let mut harness = Harness::alone();
+        activity_start(&mut harness, &[1_001_039, 1_001_040]);
+        let estimate = Duration::from_secs(90);
+
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+
+        let [info] = <[_; 1]>::try_from(harness.sent_of::<PlayerMatchInfoNotify>()).unwrap();
+        assert_eq!(info.match_param_list, [1_001_039, 1_001_040]);
+    }
+
+    #[test]
+    fn an_activity_general_match_with_no_limit_met_is_refused_after_the_ban() {
+        let mut harness = Harness::alone();
+        let (rsp, starts) = activity_start(&mut harness, &[]);
+        assert_eq!(rsp.retcode, Retcode::MP_MATCH_LIMIT.0);
+        assert!(starts.is_empty());
+
+        let mut banned = Harness::alone();
+        banned.ban(ACTIVITY_MATCH, 600);
+        let (rsp, _) = activity_start(&mut banned, &[]);
+        assert_eq!(rsp.retcode, Retcode::MP_MATCH_IN_PUNISH.0);
+    }
+
+    #[test]
+    fn an_activity_general_match_the_games_check_refuses_answers_its_retcode() {
+        let mut harness = Harness::alone();
+        harness.world.insert_resource(ActivityMatchCheck {
+            check: Some(hide_check),
+        });
+        let req = PlayerStartMatchReq {
+            match_id: ACTIVITY_MATCH,
+            match_param_list: vec![3],
+            ..start_req(MatchType::GENERAL)
+        };
+
+        let checked = check_start(&harness.world, harness.host, &req);
+
+        assert_eq!(checked, Err(Retcode::FAIL.into()));
+    }
+
+    #[test]
+    fn a_general_match_without_a_sub_type_sends_the_clients_params() {
+        let mut harness = Harness::alone();
+        let req = PlayerStartMatchReq {
+            match_param_list: vec![4, 5],
+            ..start_req(MatchType::GENERAL)
+        };
+        let ctx = harness.ctx(harness.host, HOST);
+
+        on_start(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(harness.captured().starts[0].params, [4, 5]);
     }
 
     #[test]

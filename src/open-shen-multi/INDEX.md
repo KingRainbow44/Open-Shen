@@ -153,7 +153,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/matching/pool.rs`: `Pool`, one official match pool: host and guest placement (world level,
   room, blacklists, the 20-host sample, official 3.4's new player comparator), slots, finish,
   timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general, formed
-  from its minimum, and card game) with their confirm, dismissal and AI seat; `MatchEffect`,
+  from its minimum of units sharing a param, one drawn at the confirm, and card game) with their
+  confirm, dismissal and AI seat; `MatchEffect`,
   `RemoveReason`, `MatchError`.
 - `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, with its new player rule,
   mp play, general sized by `MatchSizes`, and card game teams of two; a general id without a row

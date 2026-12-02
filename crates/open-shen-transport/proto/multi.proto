@@ -281,6 +281,7 @@ message MatchPlayerInfo {
   string signature = 7;
   uint32 head_avatar_id = 8;
   uint32 head_costume_id = 9;
+  uint32 hide_and_seek_hider_count = 10;
 }
 message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; uint32 game_id = 3; bool pick = 4; uint32 business_type = 5; }   // deck: a GcgPlayerData, encoded; game 0: the default PvP game; pick: the team drafts first; business 0: MATCH
 message AddMatchUnitReq {
@@ -289,6 +290,7 @@ message AddMatchUnitReq {
   repeated MatchPlayerInfo players = 3;  // host first
   bool wants_host = 4;
   GcgMatchDeck gcg = 5;
+  repeated uint32 params = 6;            // general: a team draws one its units share
 }
 message AddMatchUnitRsp { int32 retcode = 1; uint64 estimate_ms = 2; }
 message RemoveMatchUnitReq { uint32 uid = 1; MatchRemoveReason reason = 2; }
@@ -310,6 +312,7 @@ message MatchTeamConfirm {
   uint32 match_id = 2;
   uint64 deadline_ms = 3;
   repeated MatchPlayerInfo members = 4;
+  uint32 param = 5;                      // general: the team's draw from its shared params
 }
 message MatchAgreed { uint32 team_id = 1; repeated uint32 agreed = 2; }   // 0: the AI seat
 // uids: who did not agree; requeued: whether the receiver is back in the queue

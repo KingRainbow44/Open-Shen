@@ -9,13 +9,17 @@ use open_shen_feature_activity::hide_and_seek::{
     set_in_play, state,
 };
 use open_shen_feature_match::punish::HideAndSeekMatch;
+use open_shen_feature_match::request::{ActivityMatch, ActivityMatchCheck, ActivityMatchResult};
 use open_shen_player_core::avatar::by_id;
+use open_shen_player_core::scene_progress::is_area_unlocked;
 use open_shen_player_core::team::{MpTeam, restore_mp_team, set_mp_team};
+use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{
     HideAndSeekSelectAvatarReq, HideAndSeekSelectSkillReq, HideAndSeekSelectSkillRsp,
     HideAndSeekSetReadyReq,
 };
-use open_shen_types::{AvatarId, Retcode, Uid};
+use open_shen_resources::MatchLimit;
+use open_shen_types::{AvatarId, QuestId, Retcode, Uid};
 use open_shen_world_play::multistage::hide_and_seek::{self, HideAndSeekPlay, HideAndSeekStart};
 use open_shen_world_play::{HideAndSeekEnded, HideAndSeekEntered};
 use open_shen_world_scene::enter::ScenePresence;
@@ -26,6 +30,9 @@ use tracing::warn;
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.insert_resource(HideAndSeekMatch(running_match));
+        world.insert_resource(ActivityMatchCheck {
+            check: Some(check_general_match),
+        });
     });
     r.on_event(on_ended);
     r.on_event(on_entered);
@@ -33,6 +40,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_notify(set_ready);
     r.on_request(select_skill);
 }
+
+/// Official `MATCH_SUB_TYPE_HIDE`, the general match sub type that starts a play.
+pub(crate) const HIDE_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_HIDE";
 
 /// The co-op team a player's first avatar pick of a play replaced.
 #[derive(Component)]
@@ -45,13 +55,156 @@ pub(crate) fn start_hide_and_seek(
     map_id: u32,
 ) -> Result<u32, Retcode> {
     let (activity, start) = check_start(world, player, map_id)?;
+    init_play(world, player, activity, start)
+}
+
+/// Official `startHideAndSeekByMatch`: `team` is the match's players and hider counts, host first.
+pub(crate) fn start_hide_and_seek_by_match(
+    world: &mut World,
+    player: Entity,
+    match_id: u32,
+    map_id: u32,
+    team: &[(Uid, u32)],
+) -> Result<u32, Retcode> {
+    let (activity, start) = check_match_start(world, player, match_id, map_id, team)?;
+    init_play(world, player, activity, start)
+}
+
+/// The world's players as a match's team, the owner first, each with its hider count.
+pub(crate) fn world_team(world: &World) -> Vec<(Uid, u32)> {
+    let owner = world.resource::<WorldOwner>().uid;
+    let mut team: Vec<(Uid, u32)> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, player)| (uid, hider_count(world, player)))
+        .collect();
+    team.sort_by_key(|(uid, _)| (*uid != owner, *uid));
+
+    team
+}
+
+/// Official `initHideAndSeekPlay` from its counter on.
+fn init_play(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    start: HideAndSeekStart,
+) -> Result<u32, Retcode> {
+    let map_id = start.map_id;
     let play_index = next_play_index(world, player, activity)?;
     if let Err(error) = hide_and_seek::start(world, play_index, start) {
         warn!("hide and seek play {play_index} on map {map_id} refused: {error}");
         return Err(Retcode::FAIL);
     }
+
     set_in_play(world, player, activity, map_id);
+
     Ok(play_index)
+}
+
+/// Official `startHideAndSeekByMatch`'s checks, then `initHideAndSeekPlay`'s on the team.
+fn check_match_start(
+    world: &World,
+    player: Entity,
+    match_id: u32,
+    map_id: u32,
+    team: &[(Uid, u32)],
+) -> Result<(ActivityId, HideAndSeekStart), Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    if world.resource::<WorldOwner>().uid != uid {
+        return Err(Retcode::MP_NOT_IN_MY_WORLD);
+    }
+    if !map_conds_hold(world, player, map_id, UnlockScene::Map) {
+        return Err(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN);
+    }
+    let hunter = match_hunter(team).ok_or(Retcode::FAIL)?;
+    let players: BTreeSet<Uid> = team.iter().map(|(uid, _)| *uid).collect();
+    let activity = check_init(world, player, map_id, &players)?;
+
+    let start = HideAndSeekStart {
+        map_id,
+        activity_id: activity.0,
+        owner: uid,
+        hunter,
+        players,
+        match_id,
+    };
+
+    Ok((activity, start))
+}
+
+/// Official `startHideAndSeekByMatch`'s pick: the first with the most plays as a hider.
+fn match_hunter(team: &[(Uid, u32)]) -> Option<Uid> {
+    let mut hunter: Option<(Uid, u32)> = None;
+    for &(uid, count) in team {
+        if hunter.is_none_or(|(_, most)| count > most) {
+            hunter = Some((uid, count));
+        }
+    }
+
+    hunter.map(|(uid, _)| uid)
+}
+
+/// The scene a map unlock cond reads its area in.
+#[derive(Clone, Copy)]
+enum UnlockScene {
+    /// Official `getMapMatchLimitIndexVec`, at the matched start.
+    Map,
+    /// Official `isMeetMatchCond`, at the match start.
+    Current,
+}
+
+/// Every cond of the map holds, an unknown type never; an unknown map is limited.
+fn map_conds_hold(world: &World, player: Entity, map_id: u32, unlock: UnlockScene) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(map) = data.activity().hide_and_seek.maps.get(map_id) else {
+        return false;
+    };
+    let scene = match unlock {
+        UnlockScene::Map => Some(map.scene_id),
+        UnlockScene::Current => world.get::<ScenePresence>(player).map(|held| held.scene_id),
+    };
+    map.cond.iter().all(|cond| match cond.limit {
+        MatchLimit::None => true,
+        MatchLimit::MapUnlock => {
+            scene.is_some_and(|scene| is_area_unlocked(world, player, scene, cond.param))
+        }
+        MatchLimit::QuestFinish => is_quest_finished(world, player, QuestId(cond.param)),
+        MatchLimit::Unknown => false,
+    })
+}
+
+/// Official `checkGeneralMatch`'s hide and seek case and the unit's `getMeetMatchLimit`.
+fn check_general_match(
+    world: &World,
+    player: Entity,
+    sub_type: &str,
+    params: &[u32],
+) -> ActivityMatchResult {
+    if sub_type != HIDE_MATCH_SUB_TYPE {
+        return Err(Retcode::ACTIVITY_CLOSE);
+    }
+    let activity = opening_hide_and_seek(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    if !params.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    // The row's limit list is server-only; 5111's map list is the 3.4 list of match 1001 (079).
+    let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().hide_and_seek;
+    let maps = tables
+        .basic_of_activity(activity.0)
+        .map(|basic| basic.map_list.clone())
+        .unwrap_or_default();
+    let met = maps
+        .into_iter()
+        .filter(|map| map_conds_hold(world, player, *map, UnlockScene::Current))
+        .collect();
+
+    Ok(ActivityMatch {
+        params: met,
+        limited: true,
+    })
 }
 
 /// Official `findCurrentHideAndSeekPlay`: the play `player`'s activity is running.
@@ -172,12 +325,39 @@ fn set_ready(world: &mut World, ctx: &HandlerCtx, _req: HideAndSeekSetReadyReq) 
     }
 }
 
-/// Official's checks, in its order; the hunter is `choose_hunter` of every world player.
+/// Official's checks on every world player; the hunter is their `choose_hunter`.
 fn check_start(
     world: &World,
     player: Entity,
     map_id: u32,
 ) -> Result<(ActivityId, HideAndSeekStart), Retcode> {
+    let players: BTreeSet<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    let activity = check_init(world, player, map_id, &players)?;
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+
+    let start = HideAndSeekStart {
+        map_id,
+        activity_id: activity.0,
+        owner: uid,
+        hunter: hunter_of(world, &players).expect("two players at least"),
+        players,
+        match_id: 0,
+    };
+
+    Ok((activity, start))
+}
+
+/// Official `initHideAndSeekPlay`'s checks, in its order.
+fn check_init(
+    world: &World,
+    player: Entity,
+    map_id: u32,
+    players: &BTreeSet<Uid>,
+) -> Result<ActivityId, Retcode> {
     let activity = opening_hide_and_seek(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
     let held = state(world, player, activity);
     if held.in_play || held.cur_map_id != 0 {
@@ -195,22 +375,10 @@ fn check_start(
     if data.activity().hide_and_seek.maps.get(map_id).is_none() {
         return Err(Retcode::FAIL);
     }
-    let players: BTreeSet<Uid> = world
-        .resource::<PlayerIndex>()
-        .iter()
-        .map(|(uid, _)| uid)
-        .collect();
     if !(2..=4).contains(&players.len()) {
         return Err(Retcode::FAIL);
     }
-    let start = HideAndSeekStart {
-        map_id,
-        activity_id: activity.0,
-        owner: uid,
-        hunter: hunter_of(world, &players).expect("two players at least"),
-        players,
-    };
-    Ok((activity, start))
+    Ok(activity)
 }
 
 /// Official `getPlayerHiderCount` of each player, then the pick.
@@ -273,9 +441,10 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_feature_activity::{RawActivityEntry, apply_calendar};
+    use open_shen_player_core::scene_progress::unlock_area;
     use open_shen_resources::{
-        ActivityTables, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekTables, NewActivityRow,
-        NewActivityType, ResourcePack, Table, TypeName,
+        ActivityTables, HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekTables,
+        MatchCond, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
     };
     use open_shen_types::{SceneId, UnixMillis};
 
@@ -286,6 +455,15 @@ mod tests {
     const GUEST: Uid = Uid(2);
     const ACTIVITY: u32 = 5111;
     const MAP: u32 = 1_001_039;
+    const LIMITED_MAP: u32 = 1_001_028;
+    const UNKNOWN_COND_MAP: u32 = 1_001_030;
+    /// Locked behind scene 3's area 4, though the map's own scene is another.
+    const AWAY_MAP: u32 = 1_001_031;
+    /// The minimal pack's level 1 area of scene 3.
+    const AREA: u32 = 4;
+    const MATCH: u32 = 1001;
+    const UNFINISHED_QUEST: u32 = 201_310;
+    const THIRD: Uid = Uid(3);
     /// 2026-11-18 03:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DAY_MS: u64 = 86_400_000;
@@ -303,10 +481,45 @@ mod tests {
             duration_list: vec![10, 70, 40, 240, 20],
             ..HideAndSeekMapRow::default()
         };
+        let quest = MatchCond {
+            limit: MatchLimit::QuestFinish,
+            param: UNFINISHED_QUEST,
+        };
+        let limited = HideAndSeekMapRow {
+            id: LIMITED_MAP,
+            cond: vec![quest, MatchCond::default()],
+            ..map.clone()
+        };
+        let unknown = MatchCond {
+            limit: MatchLimit::Unknown,
+            param: 1,
+        };
+        let unknown = HideAndSeekMapRow {
+            id: UNKNOWN_COND_MAP,
+            cond: vec![unknown],
+            ..map.clone()
+        };
+        let area = MatchCond {
+            limit: MatchLimit::MapUnlock,
+            param: AREA,
+        };
+        let away = HideAndSeekMapRow {
+            id: AWAY_MAP,
+            scene_id: SceneId(5),
+            cond: vec![area],
+            ..map.clone()
+        };
+        let basic = HideAndSeekBasicRow {
+            id: 2,
+            activity_id: ACTIVITY,
+            map_list: vec![LIMITED_MAP, MAP, UNKNOWN_COND_MAP, AWAY_MAP],
+            ..HideAndSeekBasicRow::default()
+        };
         pack.set_activity(ActivityTables {
             activities: Table::from_rows("activities", vec![activity]).unwrap(),
             hide_and_seek: HideAndSeekTables {
-                maps: Table::from_rows("maps", vec![map]).unwrap(),
+                maps: Table::from_rows("maps", vec![map, limited, unknown, away]).unwrap(),
+                basics: Table::from_rows("basics", vec![basic]).unwrap(),
                 ..HideAndSeekTables::default()
             },
             ..ActivityTables::default()
@@ -383,6 +596,7 @@ mod tests {
             owner: OWNER,
             hunter: OWNER,
             players: BTreeSet::from([OWNER, GUEST]),
+            match_id: 0,
         };
         assert_eq!(start, expected);
     }
@@ -486,5 +700,114 @@ mod tests {
 
         let held = state(&world, owner, activity);
         assert_eq!((held.play_index, held.in_play), (2, true));
+    }
+
+    #[test]
+    fn the_matched_hunter_is_the_first_with_the_most_plays_as_a_hider() {
+        let pick = |team: &[(u32, u32)]| {
+            let team: Vec<(Uid, u32)> = team
+                .iter()
+                .map(|(uid, count)| (Uid(*uid), *count))
+                .collect();
+            match_hunter(&team)
+        };
+
+        assert_eq!(pick(&[(3, 0), (1, 0), (2, 0)]), Some(Uid(3)));
+        assert_eq!(pick(&[(3, 1), (1, 4), (2, 4)]), Some(Uid(1)));
+        assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn a_matched_start_takes_the_team_before_its_guests_arrive() {
+        let (mut world, owner, _) = fixture(None);
+        open(&mut world);
+        let team = [(OWNER, 0), (THIRD, 1), (GUEST, 1)];
+
+        let (activity, start) = check_match_start(&world, owner, MATCH, MAP, &team).unwrap();
+
+        assert_eq!(activity, ActivityId(ACTIVITY));
+        let expected = HideAndSeekStart {
+            map_id: MAP,
+            activity_id: ACTIVITY,
+            owner: OWNER,
+            hunter: THIRD,
+            players: BTreeSet::from([OWNER, GUEST, THIRD]),
+            match_id: MATCH,
+        };
+        assert_eq!(start, expected);
+    }
+
+    #[test]
+    fn a_matched_start_is_refused_off_the_owner_on_a_limited_map_or_for_a_lone_player() {
+        let (mut world, owner, guest) = fixture(Some(GUEST));
+        let guest = guest.unwrap();
+        open(&mut world);
+        let team = [(OWNER, 0), (GUEST, 0)];
+        let refusal = |player, map, team: &[(Uid, u32)]| {
+            check_match_start(&world, player, MATCH, map, team).err()
+        };
+
+        assert_eq!(
+            refusal(guest, MAP, &team),
+            Some(Retcode::MP_NOT_IN_MY_WORLD)
+        );
+        assert_eq!(
+            refusal(owner, LIMITED_MAP, &team),
+            Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN)
+        );
+        assert_eq!(
+            refusal(owner, 1, &team),
+            Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN)
+        );
+        assert_eq!(refusal(owner, MAP, &team[..1]), Some(Retcode::FAIL));
+        assert_eq!(refusal(owner, MAP, &[]), Some(Retcode::FAIL));
+    }
+
+    #[test]
+    fn the_general_match_check_sends_the_activitys_maps_whose_conds_hold() {
+        let (mut world, owner, _) = fixture(None);
+        let check = |world: &World, sub_type, params: &[u32]| {
+            check_general_match(world, owner, sub_type, params)
+        };
+        let hide = HIDE_MATCH_SUB_TYPE;
+        assert_eq!(check(&world, hide, &[]), Err(Retcode::ACTIVITY_CLOSE));
+
+        open(&mut world);
+
+        let met = ActivityMatch {
+            params: vec![MAP],
+            limited: true,
+        };
+        assert_eq!(check(&world, hide, &[]), Ok(met));
+        assert_eq!(check(&world, hide, &[MAP]), Err(Retcode::FAIL));
+        let island = "MATCH_SUB_TYPE_ISLAND_PARTY";
+        assert_eq!(check(&world, island, &[1]), Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn a_map_with_an_unknown_cond_type_is_limited_for_the_match_and_its_start() {
+        let (mut world, owner, _) = fixture(None);
+        open(&mut world);
+        let team = [(OWNER, 0), (GUEST, 0)];
+
+        let met = check_general_match(&world, owner, HIDE_MATCH_SUB_TYPE, &[]).unwrap();
+        let refused = check_match_start(&world, owner, MATCH, UNKNOWN_COND_MAP, &team).err();
+
+        assert!(!met.params.contains(&UNKNOWN_COND_MAP));
+        assert_eq!(refused, Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN));
+    }
+
+    #[test]
+    fn a_map_unlock_reads_the_current_scene_to_match_and_the_maps_scene_to_start() {
+        let (mut world, owner, _) = fixture(None);
+        open(&mut world);
+        assert!(unlock_area(&mut world, owner, SceneId(3), AREA));
+        let team = [(OWNER, 0), (GUEST, 0)];
+
+        let met = check_general_match(&world, owner, HIDE_MATCH_SUB_TYPE, &[]).unwrap();
+        let refused = check_match_start(&world, owner, MATCH, AWAY_MAP, &team).err();
+
+        assert_eq!(met.params, [MAP, AWAY_MAP]);
+        assert_eq!(refused, Some(Retcode::HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN));
     }
 }
