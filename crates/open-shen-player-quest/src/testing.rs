@@ -776,7 +776,10 @@ pub(crate) fn test_tables() -> QuestTables {
         1,
         state(QuestId(4242), QuestState::Finished),
     );
-    abyss_level.finish_cond = vec![content(QuestContentType::AbyssWarLevelStateEqual, &[10, 3])];
+    abyss_level.finish_cond = vec![content(
+        QuestContentType::AbyssWarLevelStateEqual,
+        &[i64::from(ABYSS_LEVEL), 3],
+    )];
     let mut abyss_region = sub(
         ABYSS_REGION_QUEST,
         ABYSS_MAIN,
