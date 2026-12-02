@@ -191,6 +191,8 @@ pub struct QuestBook {
     pub(crate) quests: BTreeMap<QuestId, SubQuest>,
     pub(crate) parents: BTreeMap<MainQuestId, ParentQuest>,
     pub(crate) chapters: BTreeMap<ChapterId, Chapter>,
+    /// Official `pre_open_chapter_id_set_`: chapters a quest was accepted into while pre-open.
+    pub(crate) pre_open_chapters: BTreeSet<ChapterId>,
     /// Only values that differ from the row default.
     pub(crate) global_vars: BTreeMap<u32, i32>,
     /// Official `last_dungeon_settle_map_`: each dungeon's last settle since the login refresh.

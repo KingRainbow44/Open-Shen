@@ -2808,6 +2808,28 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         (5, 41)
     );
     assert_eq!(quest.personal_lines.len(), 49);
+    assert_eq!(quest.res_collections.len(), 187);
+    assert_eq!(quest.mains_of_res_collection(1001).len(), 12);
+    assert_eq!(quest.mains_of_res_collection(1001)[0], MainQuestId(306));
+    let pre_open = quest.chapters.get(ChapterId(2009)).unwrap();
+    assert_eq!(
+        (pre_open.activity_id, pre_open.in_activity_need_player_level),
+        (2005, 21)
+    );
+    let in_activity = quest.chapters.iter();
+    assert_eq!(
+        in_activity
+            .filter(|chapter| chapter.in_activity_need_player_level > 0)
+            .count(),
+        5
+    );
+    let prioritised = quest.random_subs.iter();
+    assert_eq!(
+        prioritised
+            .filter(|step| step.exclusive_npc_priority > 0)
+            .count(),
+        46
+    );
     assert_eq!(
         quest.mains.get(MainQuestId(351)).unwrap().active_mode,
         PlayMode::Single

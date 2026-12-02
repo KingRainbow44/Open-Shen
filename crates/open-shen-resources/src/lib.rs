@@ -341,7 +341,7 @@ pub use excel::player::{
 };
 pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
-    QuestExec, QuestGlobalVarRow, TribalChapterRow,
+    QuestExec, QuestGlobalVarRow, QuestResCollectionRow, TribalChapterRow,
 };
 pub use excel::quest_place::QuestPlaceRow;
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};

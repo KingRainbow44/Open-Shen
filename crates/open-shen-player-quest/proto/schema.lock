@@ -118,6 +118,7 @@ message QuestCompBin
   field 3 chapters ChapterBin repeated
   field 4 global_vars map<uint32,sint32> repeated
   field 5 last_dungeon_settle map<uint32,uint32> repeated
+  field 6 pre_open_chapters uint32 repeated
 message RandTaskCompBin
   field 1 reward_num uint32 implicit
   field 2 last_reward_ms uint64 implicit

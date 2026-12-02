@@ -17,7 +17,8 @@ use crate::excel::holy_soil::HolySoilRegionRow;
 use crate::excel::inference::InferenceTables;
 use crate::excel::personal_line::PersonalLineRow;
 use crate::excel::quest::{
-    ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, TribalChapterRow,
+    ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow,
+    TribalChapterRow,
 };
 use crate::excel::quest_place::QuestPlaceRow;
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
@@ -74,6 +75,7 @@ const SUB_SCENERY_EXCEL: &str = "ExcelBinOutput/QuestSubSceneryExcelConfigData.j
 const HOLY_SOIL_REGION_EXCEL: &str = "ExcelBinOutput/HolySoilMapRegionExcelConfigData.json";
 const PLACE_EXCEL: &str = "ExcelBinOutput/QuestPlaceConfigData.json";
 const ABYSS_WAR_LEVEL_EXCEL: &str = "ExcelBinOutput/QuestAbyssWarLevelExcelConfigData.json";
+const RES_COLLECTION_EXCEL: &str = "ExcelBinOutput/QuestResCollectionExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -108,6 +110,7 @@ pub struct QuestTables {
     pub holy_soil_regions: Table<HolySoilRegionRow>,
     pub places: Table<QuestPlaceRow>,
     pub abyss_war_levels: Table<AbyssWarLevelRow>,
+    pub res_collections: Table<QuestResCollectionRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -116,6 +119,8 @@ pub struct QuestTables {
     entrances: BTreeMap<MainQuestId, Vec<QuestId>>,
     chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
     chapter_ended_by: BTreeMap<QuestId, ChapterId>,
+    /// Official `parent_quest_res_collection_map`.
+    res_collection_mains: BTreeMap<u32, Vec<MainQuestId>>,
     locked_points: BTreeSet<(SceneId, PointId)>,
     entered_dungeons: BTreeSet<DungeonId>,
 }
@@ -138,6 +143,7 @@ impl QuestTables {
         tables.index_subs();
         tables.index_entrances();
         tables.index_chapters();
+        tables.index_res_collections();
         tables.index_doors();
         tables
     }
@@ -203,6 +209,13 @@ impl QuestTables {
     /// The chapter whose `beginQuestId` belongs to `main`.
     pub fn chapter_begun_by(&self, main: MainQuestId) -> Option<ChapterId> {
         self.chapter_begun_by.get(&main).copied()
+    }
+
+    /// Official `findParentQuestIdSetByResCollection`, ascending.
+    pub fn mains_of_res_collection(&self, collection: u32) -> &[MainQuestId] {
+        self.res_collection_mains
+            .get(&collection)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub fn chapter_ended_by(&self, quest: QuestId) -> Option<ChapterId> {
@@ -342,6 +355,15 @@ impl QuestTables {
         }
     }
 
+    fn index_res_collections(&mut self) {
+        for main in self.mains.iter().filter(|main| main.res_id != 0) {
+            self.res_collection_mains
+                .entry(main.res_id)
+                .or_default()
+                .push(main.id);
+        }
+    }
+
     fn index_chapters(&mut self) {
         for chapter in self.chapters.iter() {
             if let Some(begin) = self.subs.get(chapter.begin_quest_id) {
@@ -423,6 +445,8 @@ impl QuestTables {
         let places = read_table_as(pack, PLACE_EXCEL, Presence::Optional, &mut errors);
         let abyss_war_levels =
             read_table_as(pack, ABYSS_WAR_LEVEL_EXCEL, Presence::Optional, &mut errors);
+        let res_collections =
+            read_table_as(pack, RES_COLLECTION_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -471,6 +495,7 @@ impl QuestTables {
                 holy_soil_regions,
                 places,
                 abyss_war_levels,
+                res_collections,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -515,6 +540,7 @@ impl QuestTables {
             self.holy_soil_regions.len(),
             self.places.len(),
             self.abyss_war_levels.len(),
+            self.res_collections.len(),
         ]
     }
 }
@@ -903,12 +929,35 @@ mod tests {
     }
 
     #[test]
+    fn a_resource_collection_lists_the_mains_naming_it() {
+        let main = |id, res_id| MainQuestRow {
+            id: MainQuestId(id),
+            res_id,
+            ..MainQuestRow::default()
+        };
+        let mains = vec![main(351, 1001), main(352, 1001), main(353, 0)];
+        let tables = QuestTables::new(
+            Table::from_rows("mains", mains).unwrap(),
+            Table::default(),
+            Table::default(),
+            Table::default(),
+        );
+
+        assert_eq!(
+            tables.mains_of_res_collection(1001),
+            [MainQuestId(351), MainQuestId(352)]
+        );
+        assert!(tables.mains_of_res_collection(0).is_empty());
+        assert!(tables.mains_of_res_collection(1002).is_empty());
+    }
+
+    #[test]
     fn chapters_are_found_by_their_begin_main_and_end_quest() {
         let chapter = ChapterRow {
             id: ChapterId(1001),
             begin_quest_id: QuestId(35104),
             end_quest_id: QuestId(35200),
-            need_player_level: 0,
+            ..ChapterRow::default()
         };
         let tables = tables(
             vec![sub(35104, 351, 1, vec![]), sub(35200, 352, 1, vec![])],

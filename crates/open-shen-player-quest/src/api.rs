@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::error::QuestError;
 use crate::exec::run_execs;
 use crate::gate::{Gate, Startabilities, Startability};
-use crate::lifecycle::{accept_by_cond, check_accept, children_of};
+use crate::lifecycle::{accept_by_cond, check_accept, children_of, finished_once};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{notify, tables};
@@ -208,6 +208,25 @@ fn live(world: &World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
     }
 }
 
+/// Official `getAllFinishQuestResCollection`: collections whose mains each finished once.
+pub fn finished_res_collections(world: &World, player: Entity) -> Vec<u32> {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return Vec::new();
+    };
+    let data = tables(world);
+    let quests = data.quest();
+
+    let mut finished = Vec::new();
+    for collection in quests.res_collections.iter() {
+        let mains = quests.mains_of_res_collection(collection.id);
+        if !mains.is_empty() && mains.iter().all(|&main| finished_once(book, main)) {
+            finished.push(collection.id);
+        }
+    }
+
+    finished
+}
+
 /// Player-core's evaluators for `OPEN_STATE_COND_QUEST` and `OPEN_STATE_COND_PARENT_QUEST`.
 pub(crate) fn quest_finished_cond(world: &World, player: Entity, params: [u32; 2]) -> bool {
     is_quest_finished(world, player, QuestId(params[0]))
@@ -223,9 +242,18 @@ mod tests {
 
     use super::*;
     use crate::handler::Handlers;
+    use crate::state::ParentQuest;
     use crate::testing::{
-        GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, Harness, REWIND, ROWLESS_REWIND, ROWLESS_STEP,
+        GLIDER_LAST, GLIDER_MAIN, GLIDER_STEP, HIGH_MAIN, Harness, MAIN_COLLECTION,
+        PAIR_COLLECTION, REWIND, ROWLESS_REWIND, ROWLESS_STEP, SINGLE,
     };
+
+    fn finish_once(harness: &mut Harness, main: MainQuestId) {
+        let mut parent = ParentQuest::new(main);
+        parent.total_finish_count = 1;
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        book.parents.insert(main, parent);
+    }
 
     #[test]
     fn only_a_rewind_step_with_no_accept_row_is_removed_by_a_rollback() {
@@ -258,5 +286,23 @@ mod tests {
         assert_eq!(main, Some(ParentQuestState::Finished));
         assert_eq!(state(world, player, GLIDER_STEP), QuestState::None);
         assert_eq!(prop(world, player, PlayerProp::IsFlyable), 1);
+    }
+
+    #[test]
+    fn a_resource_collection_is_finished_once_each_of_its_mains_finished_once() {
+        let harness = Harness::new();
+        let finished = |harness: &Harness| finished_res_collections(&harness.world, harness.player);
+        let fresh = finished(&harness);
+
+        let mut harness = Harness::with_finished_parent();
+        let after_main = finished(&harness);
+        finish_once(&mut harness, HIGH_MAIN);
+        let after_one_of_two = finished(&harness);
+        finish_once(&mut harness, SINGLE);
+
+        assert!(fresh.is_empty());
+        assert_eq!(after_main, [MAIN_COLLECTION]);
+        assert_eq!(after_one_of_two, [MAIN_COLLECTION]);
+        assert_eq!(finished(&harness), [MAIN_COLLECTION, PAIR_COLLECTION]);
     }
 }

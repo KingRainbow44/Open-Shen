@@ -15,9 +15,9 @@ use open_shen_feature_activity::treasure_map::{self, TreasureReads};
 use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
     AbilityGroupChange, ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId,
-    ActivitySettled, ActivityTriggerFailed, ActivityTriggerUpdated, ChangeActivityAbilityGroups,
-    ExhibitionAccumulated, ExhibitionId, IrodoriFlowerThemeFinished, IrodoriPoetryFilled,
-    IrodoriPoetryMinReached, exhibition, set_cond_state,
+    ActivitySettled, ActivityStarted, ActivityTriggerFailed, ActivityTriggerUpdated,
+    ChangeActivityAbilityGroups, ExhibitionAccumulated, ExhibitionId, IrodoriFlowerThemeFinished,
+    IrodoriPoetryFilled, IrodoriPoetryMinReached, exhibition, set_cond_state,
 };
 use open_shen_feature_activity::{SendVintageDividend, receive_dividend};
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
@@ -306,8 +306,9 @@ fn worktop_pos(world: &mut World, group: GroupId, gadget: GadgetId) -> Option<Ve
     Some(worktop.pos)
 }
 
-/// The quest crossing: activity reads, trigger counts, the cond state exec, settle accepts.
+/// The quest crossing: activity reads, trigger counts, cond state exec, open and settle accepts.
 pub(super) fn register_quest(r: &mut Registrar) {
+    r.on_event(activity_started);
     r.on_event(activity_settled);
     r.on_event(activity_trigger_updated);
     r.on_event(activity_trigger_failed);
@@ -328,6 +329,7 @@ fn install_quest_reads(world: &mut World) {
         |world, player, cond| any_cond_in(world, player, cond, CondState::Expired);
     reads.activity_schedule_cond_met = schedule_cond_met;
     reads.activity_schedule_ended = schedule_ended;
+    reads.activity_open = activity_open;
     reads.activity_quest_content =
         |world, player, activity, key| quest_content(world, player, ActivityId(activity), key);
     reads.exhibition_accumulable =
@@ -376,11 +378,29 @@ fn schedule_cond_met(world: &World, player: Entity, schedule: u32, cond: u32) ->
     record.schedule_id == schedule && cond_in(record, now, ActivityCondId(cond), CondState::Met)
 }
 
+/// Official `isActivityOpen`: the player's record of the activity is opening.
+fn activity_open(world: &World, player: Entity, activity: u32) -> bool {
+    let record = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(ActivityId(activity)));
+    let now = world.resource::<WallClock>().now();
+
+    record.is_some_and(|record| record.is_opening(now))
+}
+
 /// Official `getScheduleEndTime` against now; one nobody entered has ended once a calendar arrived.
 fn schedule_ended(world: &World, schedule: u32) -> bool {
     let now = world.resource::<WallClock>().now();
     let calendar = world.resource::<ActivityCalendar>();
     calendar.schedule_ended(ActivityScheduleId(schedule), now)
+}
+
+/// Official `refreshActivity`: an open re-runs the `PERSONAL_LINE_UNLOCK` accepts, login's too.
+fn activity_started(world: &mut World, event: &ActivityStarted) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::ActivityStarted);
 }
 
 /// Official `refreshActivity`: a settle re-runs the `ACTIVITY_END` accepts.

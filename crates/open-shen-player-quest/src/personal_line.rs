@@ -12,6 +12,7 @@ use open_shen_resources::{QuestCond, QuestCondType, ResourcePack};
 use open_shen_types::{ChapterId, ItemCount, ItemId, MainQuestId, QuestId, Retcode};
 
 use crate::api::{is_quest_finished, main_quest_finished_cond, state};
+use crate::chapter;
 use crate::cond::CondCx;
 use crate::config_time::has_passed;
 use crate::event::{DailyTaskFinished, PersonalLineUnlocked};
@@ -71,8 +72,9 @@ pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), 
     if !has_passed(world, &row.start_time) {
         return Err(Refusal::NotStarted);
     }
-    if level(world, player) < chapter.need_player_level {
-        return Err(Refusal::Level(chapter.need_player_level));
+    let need = chapter::need_level(world, player, chapter);
+    if level(world, player) < need {
+        return Err(Refusal::Level(need));
     }
     if row.start_quest_id.0 == 0 {
         return Ok(());
@@ -311,7 +313,13 @@ pub(crate) fn personal_line_unlock(cx: &CondCx, cond: &QuestCond) -> bool {
         return false;
     };
     let lines = cx.world.get::<PersonalLines>(cx.player);
-    lines.is_some_and(|lines| lines.unlocked.contains(&line))
+    if lines.is_some_and(|lines| lines.unlocked.contains(&line)) {
+        return true;
+    }
+
+    let data = tables(cx.world);
+    let chapter = chapter::chapter_of(data.quest(), cx.main);
+    chapter.is_some_and(|chapter| chapter::is_pre_open(cx.world, cx.player, chapter))
 }
 
 pub(crate) fn on_unlock(
@@ -362,14 +370,16 @@ pub(crate) fn on_all_data(
 mod tests {
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+    use open_shen_resources::TypeName;
 
     use super::*;
     use crate::event::DailyTaskFinished;
     use crate::ops::QuestOp;
     use crate::testing::{
-        CHAPTER, HIGH_LEVEL, Harness, LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST,
-        UID, of,
+        CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_LINE_QUEST, HIGH_MAIN, HIGH_QUEST, Harness,
+        IN_ACTIVITY_LEVEL, LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST, UID, of,
     };
+    use crate::trigger::{QuestTrigger, trigger};
 
     fn open(harness: &mut Harness) {
         open_state::set(&mut harness.world, harness.player, OPEN_STATE, 1);
@@ -576,5 +586,89 @@ mod tests {
         let told = of::<wire::PersonalLineNewUnlockNotify>(&harness.sent());
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].personal_line_id_list, [LINE_HIGH]);
+    }
+
+    #[test]
+    fn a_pre_open_chapter_s_line_unlocks_at_the_in_activity_level() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        let closed = check_unlockable(&harness.world, player, LINE_HIGH);
+        harness.open_high_activity();
+        let under = check_unlockable(&harness.world, player, LINE_HIGH);
+        harness.set_level(IN_ACTIVITY_LEVEL);
+        let met = check_unlockable(&harness.world, player, LINE_HIGH);
+
+        assert_eq!(closed, Err(Refusal::Level(HIGH_LEVEL)));
+        assert_eq!(under, Err(Refusal::Level(IN_ACTIVITY_LEVEL)));
+        assert_eq!(met, Ok(()));
+    }
+
+    #[test]
+    fn personal_line_unlock_holds_for_a_step_of_a_pre_open_chapter() {
+        let mut harness = Harness::new();
+        let cond = QuestCond {
+            kind: TypeName::Known(QuestCondType::PersonalLineUnlock),
+            params: vec![i64::from(LINE_HIGH), 0, 0, 0, 0],
+            ..QuestCond::default()
+        };
+        let holds = |harness: &Harness| {
+            let cx = CondCx {
+                world: &harness.world,
+                player: harness.player,
+                quest: HIGH_QUEST,
+                main: HIGH_MAIN,
+            };
+            personal_line_unlock(&cx, &cond)
+        };
+
+        let closed = holds(&harness);
+        harness.open_high_activity();
+
+        assert!(!closed);
+        assert!(holds(&harness));
+    }
+
+    #[test]
+    fn an_activity_starting_mid_session_accepts_its_line_s_first_quest() {
+        let mut harness = Harness::new();
+        harness.open_high_activity();
+        let before = harness.book().quest(HIGH_LINE_QUEST).is_some();
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ActivityStarted,
+        );
+        harness.settle();
+
+        assert!(!before);
+        assert_eq!(
+            state(&harness.world, harness.player, HIGH_LINE_QUEST),
+            QuestState::Unstarted
+        );
+    }
+
+    #[test]
+    fn an_activity_opened_by_the_login_refresh_starts_its_line_at_the_in_activity_level() {
+        let mut harness = Harness::new();
+        harness.set_level(IN_ACTIVITY_LEVEL);
+        harness.login();
+        let before = harness.book().quest(HIGH_LINE_QUEST).is_some();
+
+        harness.open_high_activity();
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ActivityStarted,
+        );
+        harness.settle();
+
+        assert!(!before);
+        assert_eq!(
+            state(&harness.world, harness.player, HIGH_LINE_QUEST),
+            QuestState::Unfinished
+        );
+        assert!(harness.book().pre_open_chapters.contains(&HIGH_CHAPTER));
     }
 }

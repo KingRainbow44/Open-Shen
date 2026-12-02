@@ -123,6 +123,8 @@ pub enum QuestTrigger {
         group_id: GroupId,
         region_config_id: ConfigId,
     },
+    /// Official `refreshActivity` after an activity opened: the `PERSONAL_LINE_UNLOCK` accepts.
+    ActivityStarted,
     /// Official `refreshActivity` after an activity settled; also the `ACTIVITY_END` content.
     ActivityEnded,
     /// Official `UnlockRecipeEvent`, one per recipe learned from its item.
@@ -252,6 +254,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         QuestTrigger::ClimateArea => {
             accept_by_cond(world, player, QuestCondType::CurClimate, None);
+            return;
+        }
+        QuestTrigger::ActivityStarted => {
+            accept_by_cond(world, player, QuestCondType::PersonalLineUnlock, None);
             return;
         }
         QuestTrigger::ActivityEnded => {
