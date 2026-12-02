@@ -388,6 +388,43 @@ fn create(
     Ok(())
 }
 
+/// GM stand-in for a lobby the 7.2 client cannot open; gives the member count.
+pub fn form_by_gm(
+    world: &mut World,
+    host: Entity,
+    dungeon_id: DungeonId,
+) -> Result<usize, Retcode> {
+    let uid = world.get::<PlayerUid>(host).ok_or(Retcode::FAIL)?.0;
+    let def = team_dungeon(world, uid, dungeon_id)?;
+    let mut team = led_team(world, host, uid, &def, None)?;
+
+    let mut others: Vec<(Uid, Entity)> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .filter(|(other, _)| *other != uid)
+        .collect();
+    others.sort_unstable_by_key(|(other, _)| *other);
+    for (other, player) in others {
+        if !invite_reaches(world, player, &def) || add_member(world, &mut team, other).is_err() {
+            continue;
+        }
+        if let Some(member) = team.members.last_mut() {
+            member.state = MemberState::Ready;
+        }
+    }
+
+    let members = team.members.len();
+    *world.resource_mut::<CandidateTeam>() = team;
+    Ok(members)
+}
+
+/// The invitees official's invite sends a notify to.
+fn invite_reaches(world: &World, player: Entity, def: &DungeonDef) -> bool {
+    dungeon_of(world, player).is_none()
+        && has_valid_avatar(world, player)
+        && check_activity(world, player, def.id, &def.kind).is_ok()
+}
+
 /// Official create's host and dungeon checks, before its entrance check.
 fn team_dungeon(world: &World, uid: Uid, dungeon_id: DungeonId) -> Result<DungeonDef, Retcode> {
     if !is_host_in_mp(world, uid) {
@@ -963,7 +1000,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        BIG_WORLD, CHESS, COOP, ENTRANCE, ENTRANCE_TRAN_POS, GUEST, HACHI_DUNGEON, Harness, OWNER,
+        BIG_WORLD, CHESS, COOP, ENTRANCE, ENTRANCE_TRAN_POS, FIGHT, GUEST, HACHI_DUNGEON, Harness,
+        OWNER,
     };
 
     const THIRD: Uid = Uid(3);
@@ -1561,5 +1599,69 @@ mod tests {
         assert_eq!(refused, Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
         assert!(harness.events::<CandidateTeamStarted>().is_empty());
         assert!(team(&harness).invites.is_empty());
+    }
+
+    fn form(harness: &mut Harness, uid: Uid, dungeon: DungeonId) -> Result<usize, Retcode> {
+        let player = harness.player(uid);
+        form_by_gm(&mut harness.world, player, dungeon)
+    }
+
+    #[test]
+    fn a_gm_team_takes_every_world_player_ready_and_enters_whole() {
+        let mut harness = co_op();
+        for uid in [OWNER, GUEST] {
+            let player = harness.player(uid);
+            harness.world.entity_mut(player).insert(PlayerLevel(20));
+        }
+
+        let formed = form(&mut harness, OWNER, COOP);
+
+        assert_eq!(formed, Ok(2));
+        let team = team(&harness);
+        assert_eq!((team.dungeon_id, team.entry_point), (Some(COOP), None));
+        let states: Vec<(Uid, MemberState)> = team
+            .members
+            .iter()
+            .map(|member| (member.uid, member.state))
+            .collect();
+        assert_eq!(
+            states,
+            [(OWNER, MemberState::Ready), (GUEST, MemberState::Ready)]
+        );
+        let expected = vec![harness.player(OWNER), harness.player(GUEST)];
+        assert_eq!(enter_check(&harness, COOP), Ok(Some(expected)));
+        assert!(
+            harness
+                .sent::<DungeonCandidateTeamInviteNotify>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_gm_team_is_refused_alone_to_a_guest_and_for_a_single_player_dungeon() {
+        let mut alone = Harness::new();
+        let mut harness = co_op();
+
+        let single = form(&mut alone, OWNER, COOP);
+        let guest = form(&mut harness, GUEST, COOP);
+        let single_player_dungeon = form(&mut harness, OWNER, FIGHT);
+
+        assert_eq!(
+            (single, guest, single_player_dungeon),
+            (Err(Retcode::FAIL), Err(Retcode::FAIL), Err(Retcode::FAIL))
+        );
+        assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn a_gm_team_leaves_out_a_player_the_activity_check_refuses() {
+        let mut harness = co_op();
+        checks(&mut harness).activity.push(refuse_the_guest);
+
+        let formed = form(&mut harness, OWNER, CHESS);
+
+        assert_eq!(formed, Ok(1));
+        let uids: Vec<Uid> = team(&harness).members.iter().map(|m| m.uid).collect();
+        assert_eq!(uids, [OWNER]);
     }
 }
