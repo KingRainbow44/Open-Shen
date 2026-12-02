@@ -431,7 +431,6 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.env().saves.submit(job);
 }
 
-/// The official reconnect hold: saved at once, kept in the world until the grace runs out.
 /// Official saves the finished res collections beside the player for dbgate's token reply.
 fn row_summary(world: &World, player: Entity) -> ProfileSummary {
     ProfileSummary {
@@ -442,6 +441,7 @@ fn row_summary(world: &World, player: Entity) -> ProfileSummary {
     }
 }
 
+/// The official reconnect hold: saved at once, kept in the world until the grace runs out.
 fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
     cx.world.entity_mut(player).remove::<HeldAgain>();
     save_now(cx, uid);
