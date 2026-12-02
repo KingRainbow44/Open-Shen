@@ -173,6 +173,8 @@ pub(crate) const DATED_AT: LocalTime = LocalTime(1_795_147_200_000);
 pub(crate) const EXPIRING_SEED: ItemId = ItemId(900_404);
 /// A made-up material with `useOnGain`, which nothing applies yet.
 pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
+/// The 7.2 light stone energy: `ITEM_USE_ADD_REGIONAL_PLAY_VAR` `LightStoneEnergy` 1, on gain.
+pub(crate) const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
 /// A made-up artifact: two weighted main props, three sub stats, two of them to start with.
 pub(crate) const RELIC: ItemId = ItemId(900_101);
 /// A made-up necklace of `RELIC`'s set, rank 5 like it.
@@ -1045,6 +1047,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec![ITEM_PICTURE.0.to_string()],
             }],
             ..material(PICTURE_ITEM, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddRegionalPlayVar,
+                use_param: vec!["LightStoneEnergy".to_owned(), "1".to_owned()],
+            }],
+            ..material(LIGHT_STONE_ENERGY, 9999, true)
         },
         card(OTHER_CARD, ""),
         card(LEVEL_5_CARD, "5"),

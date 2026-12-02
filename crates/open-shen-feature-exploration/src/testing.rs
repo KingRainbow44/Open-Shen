@@ -36,19 +36,19 @@ use open_shen_resources::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
     HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
     HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
-    InvestigationRow, InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, LogicType,
-    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
-    MichiaeAntiErosionRow, MichiaeErosionAreaRow, NatlanBountyBundleRow, NatlanBountyMonsterRow,
-    NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction, OfferingActionType,
-    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
-    RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
-    RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig, RegionalPlayConfigs,
-    RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
-    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
+    InvestigationRow, InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, ItemUse,
+    ItemUseOp, LogicType, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
+    MaterialRow, MichiaeAntiErosionRow, MichiaeErosionAreaRow, NatlanBountyBundleRow,
+    NatlanBountyMonsterRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables, RefreshPolicyRow,
+    RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
+    RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig,
+    RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+    ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
     TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig,
     TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction,
     WorldAreaRow, WorldAreaType,
@@ -1193,6 +1193,13 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
 pub(crate) const MICHIAE_SCENE: SceneId = SceneId(7);
 pub(crate) const LIGHT_STONE_SCENE: SceneId = SceneId(6);
 pub(crate) const MICHIAE_OFFERING: u32 = 4;
+/// The 7.2 light stone energy: `LightStoneEnergy` 1 on gain.
+pub(crate) const LIGHT_STONE_ENERGY_ITEM: ItemId = ItemId(101_713);
+/// A made-up item taking 50 off Michiae's crystal on gain.
+pub(crate) const CRYSTAL_DRAIN_ITEM: ItemId = ItemId(900_501);
+/// Made-up items whose regional play var op names a 7.2 var, or lacks its amount.
+pub(crate) const NEWER_VAR_ITEM: ItemId = ItemId(900_502);
+pub(crate) const NO_AMOUNT_ITEM: ItemId = ItemId(900_503);
 
 fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayConfig {
     RegionalPlayConfig {
@@ -1609,7 +1616,24 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         stack_limit: 1,
         ..material(WIDGET)
     };
-    let materials = vec![material(OCULUS), material(FRUIT), material(GEM), widget];
+    let var_item = |id, params: &[&str]| MaterialRow {
+        use_on_gain: true,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddRegionalPlayVar,
+            use_param: params.iter().map(|param| param.to_string()).collect(),
+        }],
+        ..material(id)
+    };
+    let materials = vec![
+        material(OCULUS),
+        material(FRUIT),
+        material(GEM),
+        widget,
+        var_item(LIGHT_STONE_ENERGY_ITEM, &["LightStoneEnergy", "1", ""]),
+        var_item(CRYSTAL_DRAIN_ITEM, &["MichiaeMatsuriCrystalEnergy", "-50"]),
+        var_item(NEWER_VAR_ITEM, &["MoonFatigueValue", "60"]),
+        var_item(NO_AMOUNT_ITEM, &["LightStoneEnergy"]),
+    ];
     let history = ConstValueRow {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
         value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),

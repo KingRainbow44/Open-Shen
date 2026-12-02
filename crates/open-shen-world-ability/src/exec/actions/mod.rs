@@ -9,6 +9,7 @@ mod debt;
 mod hp;
 mod item;
 mod log;
+mod regional_play;
 mod resistance;
 mod revive;
 mod skill;
@@ -21,6 +22,7 @@ pub use cook::AbilityCookRequested;
 pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
 pub use debt::HpDebtHooks;
 pub use item::UseItemFromAbility;
+pub use regional_play::RegionalPlayVarHooks;
 #[cfg(test)]
 pub(crate) use resistance::attach_resistance;
 pub(crate) use resistance::{ResistanceContext, detach_resistances, state_duration_ratio};
@@ -36,9 +38,13 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 37] = [
+    let own: [(ActionKind, ActionFn); 39] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
+        (
+            ActionKind::AddRegionalPlayVarValue,
+            regional_play::add_regional_play_var,
+        ),
         (ActionKind::AddServerBuff, buff::add_server_buff),
         (
             ActionKind::AttachAbilityStateResistance,
@@ -107,6 +113,10 @@ pub(super) fn register(executors: &mut Executors) {
         (
             ActionKind::SetRandomOverrideMapValue,
             values::set_random_override_map_value,
+        ),
+        (
+            ActionKind::SetRegionalPlayVarValue,
+            regional_play::set_regional_play_var,
         ),
         (
             ActionKind::SetTeamFightPropertyToOverrideMapKey,

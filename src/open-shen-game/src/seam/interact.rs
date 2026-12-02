@@ -909,26 +909,29 @@ pub(super) fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCoun
         .collect()
 }
 
-/// Less a picked `useOnGain` material, which `use_on_gain` uses instead of granting.
+/// Less a picked `useOnGain` material `classify` refuses, which `use_on_gain` uses instead.
 fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed> {
     let mut kept = drops.to_vec();
     if kind == InteractKind::PickItem {
-        kept.retain(|drop| !used_on_gain(data, drop.item.item));
+        kept.retain(|drop| !used_by_seam(data, drop.item.item));
     }
 
     kept
+}
+
+/// `grant` uses the `useOnGain` materials `classify` takes; the seam uses the rest.
+fn used_by_seam(data: &ResourcePack, item: ItemId) -> bool {
+    classify(data, item).is_none() && used_on_gain(data, item)
 }
 
 /// Official `addItem` uses a `useOnGain` material at once; only the energy ops do anything yet.
 fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[Landed]) {
     for drop in drops {
         let item = drop.item.item;
-        let Some(row) = data
-            .item()
-            .materials
-            .get(item)
-            .filter(|row| row.use_on_gain)
-        else {
+        if !used_by_seam(data, item) {
+            continue;
+        }
+        let Some(row) = data.item().materials.get(item) else {
             continue;
         };
         if !use_energy_item(world, player, row, drop.item.count) {
@@ -1037,6 +1040,7 @@ mod tests {
     use open_shen_player_core::basic::daily::DailyRules;
     use open_shen_player_core::basic::resin::{ResinRecord, ResinRules};
     use open_shen_player_core::dungeon_records::{DungeonRecords, SceneBossChests};
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::item::BagLimits;
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::{MessageKind, Packet};
@@ -1044,8 +1048,9 @@ mod tests {
         ActivityScheduleRow, ActivityTables, AvatarTables, BlossomChestRow, BlossomRefreshType,
         ConstValueRow, ConstValues, CountRange, DropCountLimits, DropEntry, DropRow, DropTables,
         DungeonEntryRow, DungeonRow, DungeonSerialRow, DungeonTables, ExplorationTables,
-        FurnitureRow, ItemTables, MaterialRow, OpActivityBonusRow, OpActivityRow, OpActivityTables,
-        ReliquaryMainPropRow, ReliquaryRow, ResourcePack, RewardRow, Table, WeaponTables,
+        FurnitureRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpActivityBonusRow,
+        OpActivityRow, OpActivityTables, ReliquaryMainPropRow, ReliquaryRow, ResourcePack,
+        RewardRow, Table, WeaponTables,
     };
     use open_shen_types::{
         ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, ItemId, ItemType, SceneId, Uid,
@@ -1086,6 +1091,8 @@ mod tests {
     /// Virtual, so `classify` refuses it; it drops on the ground.
     const COIN: ItemId = ItemId(131);
     const RARELY_A_COIN: DropId = DropId(9_000_006);
+    /// The light stone energy: `classify` takes it, so `grant` uses it on gain.
+    const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
     /// One ore, two rolls a day: twice its `everydayLimit` of 1.
     const DAILY_CHEST: DropId = DropId(9_000_007);
     /// A blossom chest row with no resin cost.
@@ -1145,6 +1152,17 @@ mod tests {
         let coin = MaterialRow {
             id: COIN,
             item_type: ItemType::Virtual,
+            ..MaterialRow::default()
+        };
+        let light_stone_energy = MaterialRow {
+            id: LIGHT_STONE_ENERGY,
+            item_type: ItemType::Material,
+            stack_limit: 9999,
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddRegionalPlayVar,
+                use_param: vec!["LightStoneEnergy".into(), "1".into()],
+            }],
             ..MaterialRow::default()
         };
         let condensed_resin = MaterialRow {
@@ -1210,6 +1228,7 @@ mod tests {
                     sigil,
                     unknown_bag_item,
                     coin,
+                    light_stone_energy,
                     condensed_resin,
                     transient_resin,
                 ],
@@ -1535,6 +1554,74 @@ mod tests {
         assert_eq!(bag_checked(&data, &kept_particle), []);
         let ore = [landed(ORE, 1, Landing::Bag)];
         assert_eq!(kept(&data, InteractKind::PickItem, &ore), ore);
+    }
+
+    #[test]
+    fn a_picked_regional_play_var_item_is_used_once_by_the_grant_and_never_stored() {
+        let (mut world, _) = world_at(1);
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        world.insert_resource(DropConfig::default());
+        let uid = Uid(100_000_001);
+        let player = spawn_player(&mut world, uid).unwrap();
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_610_018),
+            kind: GadgetType::DropItem,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let trifle = world.spawn(gadget).id();
+        let plan = InteractPlan {
+            uid,
+            gadget: trifle,
+            gadget_id: GadgetId(70_610_018),
+            kind: InteractKind::PickItem,
+            op: InteractOp::Finish,
+            cost: None,
+            reward: InteractReward::Items {
+                items: vec![line(LIGHT_STONE_ENERGY, 3)],
+                limit: ItemLimit::Trifle(ItemLimitType::NONE),
+            },
+            effect: InteractEffect::PickUp,
+            chain_buff: None,
+        };
+
+        assert_eq!(act(&mut world, player, plan), Ok(()));
+
+        let used = PlayerEventKind::ItemUsed {
+            item: LIGHT_STONE_ENERGY,
+            count: 3,
+        };
+        assert_eq!(items_used(&mut world), [used]);
+        assert_eq!(held(&world, player, LIGHT_STONE_ENERGY), 0);
+    }
+
+    /// Settles the world, keeping each `ItemUsed` it delivers.
+    fn items_used(world: &mut World) -> Vec<PlayerEventKind> {
+        #[derive(Resource, Default)]
+        struct Used(Vec<PlayerEventKind>);
+
+        let mut registrar = Registrar::new();
+        registrar.on_event::<PlayerEvent>(|world, event| {
+            if matches!(event.kind, PlayerEventKind::ItemUsed { .. }) {
+                world
+                    .get_resource_or_init::<Used>()
+                    .0
+                    .push(event.kind.clone());
+            }
+        });
+        let registry = registrar.finish().unwrap();
+        let mut react = registry.build_react();
+        settle(
+            world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        world.remove_resource::<Used>().unwrap_or_default().0
     }
 
     #[test]

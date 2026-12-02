@@ -36,6 +36,8 @@ authorities read.
   `ChangeTag` into the target's `EntityTags`, with an `EntityTagChangeNotify` to its whole scene
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
+  `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` on the target's player through the
+  seam's `RegionalPlayVarHooks`, relayed only without them (`regional_play.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
   `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
