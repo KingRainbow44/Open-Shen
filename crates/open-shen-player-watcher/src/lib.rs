@@ -22,7 +22,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
 
 pub use api::{
-    Step, add, add_all, add_raw, delete, delete_kind, finish, progress, remove, report,
+    Step, add, add_all, add_from, add_raw, delete, delete_kind, finish, progress, remove, report,
     report_with, report_with_cx, saved_progress, set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
