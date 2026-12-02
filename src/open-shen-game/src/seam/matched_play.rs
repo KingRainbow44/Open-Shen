@@ -5,11 +5,51 @@ use open_shen_feature_match::join::StartMatchedPlay;
 #[cfg(feature = "world-play")]
 use open_shen_feature_match::match_state::MatchTarget;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
-use open_shen_types::Uid;
+use open_shen_feature_match::request::{ActivityMatch, ActivityMatchCheck, ActivityMatchResult};
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+use open_shen_types::{Retcode, Uid};
 use tracing::warn;
+
+/// Official `MATCH_SUB_TYPE_BOUNCE_CONJURING`.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+const BOUNCE_CONJURING_MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_BOUNCE_CONJURING";
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(start_matched_play);
+}
+
+/// With world-play and feature-activity, the activities answer their general match starts.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(super) fn register_activity(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.insert_resource(ActivityMatchCheck {
+            check: Some(check_general_match),
+        });
+    });
+}
+
+/// Official `checkGeneralMatch`'s switch on the row's `matchSubType`; any other sub type is closed.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+pub(super) fn check_general_match(
+    world: &World,
+    player: Entity,
+    sub_type: &str,
+    params: &[u32],
+) -> ActivityMatchResult {
+    let unlimited = || ActivityMatch {
+        params: params.to_vec(),
+        limited: false,
+    };
+    match sub_type {
+        super::hide_and_seek::HIDE_MATCH_SUB_TYPE => {
+            super::hide_and_seek::check_general_match(world, player, params)
+        }
+        BOUNCE_CONJURING_MATCH_SUB_TYPE => {
+            open_shen_feature_activity::bounce_conjuring::check_match(world, player, params)?;
+            Ok(unlimited())
+        }
+        _ => Err(Retcode::ACTIVITY_CLOSE),
+    }
 }
 
 /// An mp play runs its own battle, then the host's scene play of the id gets its match battle.
@@ -25,15 +65,24 @@ fn start_matched_play(world: &mut World, intent: StartMatchedPlay) {
     }
 }
 
-/// Official `onGeneralMatchSucc`'s hide and seek case: the drawn param is the map.
+/// Official `onGeneralMatchSucc`: the drawn param is the hide and seek map.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
-fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, map_id: u32) {
+fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, param: u32) {
     let data = world.resource::<GameData>().0.clone();
     let row = data.dungeon().matches.get(match_id);
-    if !row.is_some_and(|row| row.match_sub_type == super::hide_and_seek::HIDE_MATCH_SUB_TYPE) {
-        warn!("{intent:?}: no open play to start");
-        return;
+    match row.map(|row| row.match_sub_type.as_str()) {
+        Some(super::hide_and_seek::HIDE_MATCH_SUB_TYPE) => {
+            start_hide_and_seek(world, intent, match_id, param);
+        }
+        // Official's default case: the team, now in the host's world, starts a run as ever.
+        Some(BOUNCE_CONJURING_MATCH_SUB_TYPE) => {}
+        _ => warn!("{intent:?}: no open play to start"),
     }
+}
+
+/// Official `onGeneralMatchSucc`'s hide and seek case.
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+fn start_hide_and_seek(world: &mut World, intent: &StartMatchedPlay, match_id: u32, map_id: u32) {
     let Some(host) = world.resource::<PlayerIndex>().get(intent.host) else {
         warn!("{intent:?}: the host is not in this world");
         return;
@@ -51,7 +100,7 @@ fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, ma
     }
 }
 
-/// Every general match but hide and seek starts an activity play no kind here opens.
+/// Without feature-activity no activity opens, so no general match has a play to start.
 #[cfg(all(feature = "world-play", not(feature = "feature-activity")))]
 fn start_general(_: &mut World, intent: &StartMatchedPlay, _: u32, _: u32) {
     warn!("{intent:?}: no open play to start");
