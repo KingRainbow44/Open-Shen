@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DeathZoneInfo, DeathZoneInfoNotify};
-use open_shen_resources::{CommonPolygon, CommonPolygons, DeathZoneConfig, PolygonKind, Table};
+use open_shen_resources::{
+    CommonPolygon, CommonPolygons, DeathRegionLevelRow, DeathZoneConfig, PolygonKind, Table,
+};
 use open_shen_types::{GroupId, Vec3};
 use tracing::debug;
 
@@ -123,6 +125,74 @@ pub fn set_switch(world: &mut World, owner: Entity, zone_id: u32, is_open: bool)
     send(world, Recipient::World { except: None }, notify);
 
     Some(Switch::Changed)
+}
+
+/// Official death zone play var: the zone level's base erosion.
+pub const BASE_EROSION_VAR: u32 = 3000;
+/// Official death zone play var: what the timer grows on top of the base.
+pub const EXTRA_EROSION_VAR: u32 = 3001;
+
+/// One `DeathRegionLevelExcelConfigData` row's erosion; `rate` is per timer tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Erosion {
+    pub base: f32,
+    pub rate: f32,
+}
+
+/// Official `getDeathZoneErosionConfig`: the zone's level row, `None` without zone or row.
+pub fn erosion_config(
+    zones: &Table<DeathZoneConfig>,
+    levels: &Table<DeathRegionLevelRow>,
+    zone_id: u32,
+) -> Option<Erosion> {
+    let level = zones.get(zone_id)?.level;
+    let row = levels.get(level)?;
+
+    Some(Erosion {
+        base: row.base_erosion,
+        rate: row.erosion_rate,
+    })
+}
+
+/// Official `getMaxVarValue`: the base up to `limit`, the extra up to what the base leaves.
+pub fn erosion_var_max(var: u32, base: f32, limit: f32) -> f32 {
+    match var {
+        BASE_EROSION_VAR => limit,
+        EXTRA_EROSION_VAR if limit >= base => limit - base,
+        _ => 0.0,
+    }
+}
+
+/// Official `updateBaseErosionVar` past its lookups: the new base and extra, `None` if unchanged.
+pub fn base_erosion_update(
+    config_base: f32,
+    base: f32,
+    extra: f32,
+    limit: f32,
+) -> Option<(f32, f32)> {
+    if (config_base - base).abs() <= f32::EPSILON {
+        return None;
+    }
+
+    let extra = if config_base + extra > limit {
+        limit - config_base
+    } else {
+        extra
+    };
+    Some((config_base, extra))
+}
+
+/// Official `updateExtraErosionVarOnTimer` past its lookups: the extra after one tick.
+pub fn extra_erosion_tick(rate: f32, base: f32, extra: f32, limit: f32, stopped: bool) -> f32 {
+    let max = erosion_var_max(EXTRA_EROSION_VAR, base, limit);
+    if rate > 0.0 && !stopped && max > extra {
+        return (extra + rate).min(max);
+    }
+    if rate < 0.0 {
+        return (extra + rate).max(0.0);
+    }
+
+    extra
 }
 
 /// Official `tryInitDeathZoneData`, in the owner's own world: a missing zone starts at its default.
@@ -289,6 +359,78 @@ mod tests {
         zones
             .map(|zone| (zone.id, zone.group_list.clone()))
             .collect()
+    }
+
+    fn levels() -> Table<DeathRegionLevelRow> {
+        let row = |death_zone_level, base_erosion, erosion_rate| DeathRegionLevelRow {
+            death_zone_level,
+            base_erosion,
+            erosion_rate,
+        };
+        let rows = vec![row(0, 0.0, -30.0), row(1, 20.0, 0.0), row(3, 40.0, 1.0)];
+        Table::from_rows("levels", rows).unwrap()
+    }
+
+    #[test]
+    fn erosion_config_reads_the_zones_level_row() {
+        let zone = |id, level| DeathZoneConfig {
+            id,
+            level,
+            ..DeathZoneConfig::default()
+        };
+        let zones = Table::from_rows("zones", vec![zone(1, 3), zone(2, 0), zone(3, 2)]).unwrap();
+
+        let levels = levels();
+
+        let config = |zone_id| erosion_config(&zones, &levels, zone_id);
+        assert_eq!(
+            config(1),
+            Some(Erosion {
+                base: 40.0,
+                rate: 1.0
+            })
+        );
+        assert_eq!(
+            config(2),
+            Some(Erosion {
+                base: 0.0,
+                rate: -30.0
+            })
+        );
+        assert_eq!(config(3), None);
+        assert_eq!(config(9), None);
+    }
+
+    #[test]
+    fn the_extra_var_tops_out_at_what_the_base_leaves_under_the_limit() {
+        assert_eq!(erosion_var_max(BASE_EROSION_VAR, 40.0, 100.0), 100.0);
+        assert_eq!(erosion_var_max(EXTRA_EROSION_VAR, 40.0, 100.0), 60.0);
+        assert_eq!(erosion_var_max(EXTRA_EROSION_VAR, 120.0, 100.0), 0.0);
+        assert_eq!(erosion_var_max(4100, 40.0, 100.0), 0.0);
+    }
+
+    #[test]
+    fn a_new_base_cuts_the_extra_to_stay_under_the_limit() {
+        assert_eq!(base_erosion_update(40.0, 40.0, 70.0, 100.0), None);
+        assert_eq!(
+            base_erosion_update(40.0, 20.0, 50.0, 100.0),
+            Some((40.0, 50.0))
+        );
+        assert_eq!(
+            base_erosion_update(40.0, 20.0, 70.0, 100.0),
+            Some((40.0, 60.0))
+        );
+    }
+
+    #[test]
+    fn the_timer_grows_the_extra_to_its_max_and_wears_it_off_to_0() {
+        assert_eq!(extra_erosion_tick(1.0, 40.0, 10.0, 100.0, false), 11.0);
+        assert_eq!(extra_erosion_tick(1.0, 40.0, 59.5, 100.0, false), 60.0);
+        assert_eq!(extra_erosion_tick(1.0, 40.0, 60.0, 100.0, false), 60.0);
+        assert_eq!(extra_erosion_tick(1.0, 40.0, 10.0, 100.0, true), 10.0);
+        assert_eq!(extra_erosion_tick(0.0, 20.0, 10.0, 100.0, false), 10.0);
+        assert_eq!(extra_erosion_tick(-30.0, 0.0, 10.0, 100.0, true), 0.0);
+        assert_eq!(extra_erosion_tick(-30.0, 0.0, 50.0, 100.0, false), 20.0);
     }
 
     fn configs(zones: Vec<DeathZoneConfig>) -> DeathZoneConfigs {
