@@ -7132,6 +7132,20 @@ pub struct ScenePlayReads {
   it, and the pass after the play moved on expires it and runs its close; the activity ending
   expires a met cond and closes its play; the seam's read holds only between activate and open.
 
+### 7.2 day execs (`Server/NewActivityExec.json`, FEA-384)
+
+Nothing runs them, by design. Official 3.4 has no day exec runner: an exec that fires on an
+activity day is a cond row whose cond is `NEW_ACTIVITY_COND_DAYS_GREAT_EQUAL` (3.4
+`NewActivityCondData` type 12, as 2001304 on day 15 or 5067001 to 5067006 on days 1 to 6), and
+`BaseActivity::updateCond` runs its `meet_exec` through `execActionVec` when it turns met. Every
+7.2 day exec repeats a meet exec of such a cond of its activity (2001's day 15 close is 2001304,
+3001's is 3001105, 5020's day 1 activate is 5020001), and the cond pass here already gives what
+a runner would: once per cond, the met state saved on the record across relogs and restarts, and
+a late first pass meeting each such cond whose day has passed. A runner beside it would run each exec
+twice (a second mail, a second quest accept). `day_execs` stays loaded for crystal link, whose
+level opens read their day from it; a level already open stays open, so its cond's open beside
+it changes nothing.
+
 ### Cond expiry at settle and the owner's own world reads (`cond.rs`, `lifecycle.rs`)
 
 Official `BaseActivity::settle` runs `internalUpdateAllConds` before anything else, and
@@ -9630,3 +9644,8 @@ most need an operator calendar entry, set through admin:
   activated cond"). Dragonspine's 3001203 and 5020's 5020010 now meet and open their plays; the
   cond pass after the open expires them, 3001203's expire exec closing play 3, as official. Tests
   seen failing on `todo!()` stubs first. In-game checks under FEA-384, not run.
+- [12-02-2026] (09:24:00) On `feat/feature-activity-day-execs` (FEA-384, FEA-380), against
+  official 3.4 `BaseActivity::updateCond` and `execActionVec` and the 3.4 `NewActivityCondData`
+  day conds: the 7.2 day execs need no runner ("7.2 day execs"), as each is a meet exec of a
+  `DAYS_GREAT_EQUAL` cond the cond pass already runs once on its day; a second runner would
+  double every exec. No code change; FEA-384's and FEA-380's lines and 071's say so.
