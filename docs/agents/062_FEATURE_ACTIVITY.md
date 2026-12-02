@@ -997,8 +997,8 @@ Rules (official 3.4, agent reading):
   `FAIL` without a record, `BONUS_ACTIVITY_NOT_UNREWARDED` (1509) unless unrewarded,
   `NOT_FOUND_CONFIG` without the row, the bag check's code, else marks it rewarded, adds the
   row's `rewardItemList` under `BONUS_ACTIVITY_REWARD` and limit type 43, resends the tags and
-  answers the record. Neither request has a 7.2 command id, so a 7.2 client can see the reward
-  tag but not claim it. Official 3.4 gives bonus activities no window
+  answers the record. The 7.2 client sends them on 27856 and 4668. Official 3.4 gives bonus
+  activities no window
   and its 60 s timer checks none; `[game.activity] bonus_activity_windows`, off by default as
   stricter than official, also requires an open `Server/BonusActivitySchedule.json` row (018) and
   re-checks on the timer. The rows load as the op activity schedules less the overlap check,
@@ -1062,11 +1062,11 @@ Rules (official 3.4, agent reading):
 - The refresh timer: one 60 s wall timer per player from its first login in the world (official
   `refresh_op_activity_timer_` and `op_activity_timer`, both 60 s), so a window edge reaches an
   online player within a minute.
-- `BonusActivityInfoReq` answers an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq`
-  `OP_ACTIVITY_NOT_OPEN`.
+- `BonusActivityInfoReq` lists every bonus record with its state; `GetBonusActivityRewardReq`
+  claims an unrewarded record (`src/bonus.rs`, Bonus activities above).
 - `GetOpActivityInfoReq` (base command 1927, no 7.2 cmd id) answers the data notify's list
   without a refresh first, as official `getCurOpActivityInfo`.
-- Not built: bonus activity progress and claims, login reward mails,
+- Not built: login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
 - Departure from official: official `isSameDay` is symmetric, so a clock moved back across a
@@ -8103,9 +8103,9 @@ most need an operator calendar entry, set through admin:
     windows behind `[game.activity] bonus_activity_windows` (Operation activities, FEA-243).
   - [x] Bonus activity watchers, added on open and deleted on close (Operation activities,
     FEA-243).
-  - [ ] A finished bonus activity and its claim (Operation activities, Not built). Blocked:
-    `BonusActivityInfoReq` and `GetBonusActivityRewardReq` have no 7.2 command id (client
-    recovery, FEA-242), so a finished one's reward could not be claimed.
+  - [x] A finished bonus activity and its claim (Operation activities, FEA-243). The 7.2 client
+    sends `BonusActivityInfoReq` on 27856 and `GetBonusActivityRewardReq` on 4668 (client
+    recovery, 12-02 entry).
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -9999,3 +9999,8 @@ most need an operator calendar entry, set through admin:
   activity's (5024). The tests were written against `todo!()` stubs, but the run deadline cut the
   failing run, so they were first run against the implementation. In-game checks under FEA-243
   and FEA-339, not run.
+- [12-02-2026] (21:20:37) Client recovery: the 7.2 client's bonus activity module sends
+  `BonusActivityInfoReq` on 27856 (no fields) and `GetBonusActivityRewardReq` on 4668 with
+  `bonus_activity_id` at 3 and a second uint32 at 1 that base has no field for; both are mapped
+  in the protocol's 7.2 overrides, so the existing handlers answer a 7.2 claim. In-game check
+  under FEA-243, not run.
