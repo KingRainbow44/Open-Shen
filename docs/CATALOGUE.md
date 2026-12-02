@@ -6542,8 +6542,8 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
   - [ ] **In-game:** in chess dungeon 7401, build gear 4's tower and rotate it; `FoundationRsp`
     answers retcode 0, a `PlatformStartRouteNotify` for the tower follows and the tower turns a
     quarter turn in about half a second; a second rotate at once answers 9266.
-    - blocked: server data (079 "Mechanicus rotation slots": which slots are the speed and the
-      angle; built on the guess speed 180 then angle 90)
+    - blocked: server data (079 "Mechanicus rotation slots": a limited event that never reruns
+      and the 7.2 client never reads the slots; built on the guess speed 180 then angle 90)
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the

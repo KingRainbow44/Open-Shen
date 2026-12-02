@@ -628,7 +628,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gate per-command frequency limits": no packet carries them; empty by default): PLT-77
 - [ ] server data (079 "Hide and seek end transfer positions": a limited event that never reruns): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes", the six v4-only skill ids; a limited event that never reruns): WLD-386 (test), FEA-275, WLD-347
-- [ ] server data (079 "Mechanicus rotation slots"): WLD-387 (test)
+- [ ] server data (079 "Mechanicus rotation slots": a limited event that never reruns): WLD-387 (test)
 - [ ] server data (079 "Mist trial exhibition server keys": a limited event that never reruns): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs": a limited event that never reruns): FEA-250
 - [ ] server data (079 "Security channel decrypt tables": a server white-box key no packet carries): ACC-17
