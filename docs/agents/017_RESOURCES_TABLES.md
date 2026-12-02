@@ -495,6 +495,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   is 040's `HalfRemote`, at its recorded range and width.
 - `GatherRow.save_type` (`saveType`, 159 of 763 7.2 rows): `GatherSaveType`, `None` when absent
   or unknown; 048 maps it to a refresh policy.
+- `GatherRow.extra_item_ids` (`extraItemIdVec`, 6 of 763 7.2 rows): items granted one each with
+  the row's item (048), empty when absent.
 - `WeaponRow`: `rank_level` (`rankLevel`, 1 to 5 in 7.2), the weapon's star rarity (024; 063
   reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as the depot id
   lists below), `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material`

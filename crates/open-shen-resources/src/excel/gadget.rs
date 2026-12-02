@@ -78,6 +78,8 @@ pub struct GatherRow {
     pub point_type: u32,
     pub gadget_id: GadgetId,
     pub item_id: ItemId,
+    #[serde(rename = "extraItemIdVec")]
+    pub extra_item_ids: Vec<ItemId>,
     /// Official replaces it by `saveType` through `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`.
     pub refresh_id: u32,
     pub is_forbid_guest: bool,
@@ -460,6 +462,19 @@ mod tests {
         assert_eq!(rows[0].point_location, "");
         assert_eq!(rows[1].point_location, "POINT_AIR");
         assert_eq!((rows[0].area_id, rows[1].area_id), (998, 0));
+    }
+
+    #[test]
+    fn a_gather_row_reads_its_extra_items_and_none_when_absent() {
+        let rows: Vec<GatherRow> = serde_json::from_str(
+            r#"[{"extraItemIdVec": [101713], "gadgetId": 70590057, "itemId": 107016,
+                 "pointType": 4012},
+                {"gadgetId": 70520001, "itemId": 101001, "pointType": 1001}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].extra_item_ids, [ItemId(101713)]);
+        assert!(rows[1].extra_item_ids.is_empty());
     }
 
     #[test]
