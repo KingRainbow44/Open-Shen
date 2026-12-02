@@ -45,7 +45,8 @@ pub fn stock() -> Vec<CommandSpec> {
         not(any(
             feature = "feature-activity",
             feature = "feature-gacha",
-            feature = "feature-role-combat"
+            feature = "feature-role-combat",
+            feature = "world-play"
         )),
         expect(unused_mut)
     )]
