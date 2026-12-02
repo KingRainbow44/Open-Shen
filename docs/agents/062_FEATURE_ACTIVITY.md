@@ -9273,7 +9273,7 @@ most need an operator calendar entry, set through admin:
     <limit>` (node `command.activity`, Online, custom).
   - Tests first, each against a `todo!()`: feature-activity
     `the_gm_score_adds_through_the_limit_and_answers_what_it_added`,
-    `the_gm_score_and_limit_refuse_a_closed_activity`,
+    `the_gm_score_and_limit_refuse_an_activity_with_no_open_record`,
     `the_gm_score_limit_sets_the_raw_limit_and_sends_the_info`; game
     `activity_parses_score_and_setscorelimit_and_refuses_a_bad_line`. The client side is the
     in-game checks of FEA-228, FEA-234 and FEA-363.

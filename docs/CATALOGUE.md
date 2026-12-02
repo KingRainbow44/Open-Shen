@@ -1363,7 +1363,7 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `rolecombat_takes_win_or_reset`, `the_console_win_pays_the_act_and_moves_the_run_on_once`, `the_console_win_refuses_a_theater_dungeon_29804_did_not_enter`; feature-role-combat `a_reset_drops_the_run_and_tells_the_client_once`
   - see also: FUT-11
 - [x] **ACC-300** `activity score <activity_id> <amount>` adds score to an opening activity up to its limit (feature-activity's `add_score`, official `addScoreWithLimit`, so its watchers move too) and `activity setscorelimit <activity_id> <limit>` sets that limit (official GM `ACTIVITY SETSCORELIMIT`); a closed activity is refused. FEA-228, FEA-234 and FEA-363 hold the in-game checks.
-  - unit-tested: game `activity_parses_score_and_setscorelimit_and_refuses_a_bad_line`; feature-activity `the_gm_score_adds_through_the_limit_and_answers_what_it_added`, `the_gm_score_and_limit_refuse_a_closed_activity`, `the_gm_score_limit_sets_the_raw_limit_and_sends_the_info`
+  - unit-tested: game `activity_parses_score_and_setscorelimit_and_refuses_a_bad_line`; feature-activity `the_gm_score_adds_through_the_limit_and_answers_what_it_added`, `the_gm_score_and_limit_refuse_an_activity_with_no_open_record`, `the_gm_score_limit_sets_the_raw_limit_and_sends_the_info`
   - see also: FEA-228, FEA-234, FEA-363
 
 ### 1.45 The seam: routes, facts and intents

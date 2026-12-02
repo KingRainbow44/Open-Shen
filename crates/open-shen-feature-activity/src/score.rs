@@ -467,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn the_gm_score_and_limit_refuse_a_closed_activity() {
+    fn the_gm_score_and_limit_refuse_an_activity_with_no_open_record() {
         let mut harness = Harness::new();
 
         let player = harness.player;
