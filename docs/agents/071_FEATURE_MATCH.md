@@ -477,8 +477,13 @@ keeps no ban). Known gap, as the chess punish: a ban lands before the snapshot, 
 snapshot fails and that re-enters the player (`LeaveAborted`) keeps the ban, and a stopping world's
 retried extract runs the scene hooks twice, so bounce conjuring can ban twice; both need a failed
 save. Not built: the island party galleries (down hill, raft, sail) and
-`IslandPartyMatchGallerySceneTransferAwaiter`, as no island party gallery starts here;
-`SceneTransferGuardComp::tryPunishQuitPlayer`, as no play here starts a transfer guard (033, MP-7).
+`IslandPartyMatchGallerySceneTransferAwaiter`. Official's galleries ban a leaver only in a
+gallery whose start source is `GALLERY_START_BY_MATCH`, while another player stays, by the
+`ActivityIslandPartyStageExcelConfigData` row's `matchId`; only that transfer awaiter sets the
+source, and it waits on an island party activity kind and the server-only transfer columns
+([079](079_SERVER_DATA.md#gallery-transfer-points-and-timeout)), so the hook would have no
+caller. `SceneTransferGuardComp::tryPunishQuitPlayer` neither: the guard starts only in plays
+not built here (033, MP-7).
 
 Hide and seek's settle ban, official `doPlayerDisappearPunish`, is built. A matched play
 (`is_record_score_`) keeps official's `seek_start_time_` (set as the seek stage starts),
@@ -925,9 +930,37 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
   calls `settle` (official `onBattleStop`): `clear`, then on a win every world player owes a
   reward at its own world's level (official reads the player's own world, 0 when that fails); a
   reward still owed makes the seam spawn the reward gadget; a match still targeting the play is
-  cancelled. Not built: official's `MpPlayBattleSettleEvent` to each world player (the Crucible
-  activity's watchers read it) and the battle scores (`calculateBattleInfo`), so the settle
-  passes no score.
+  cancelled.
+- Battle scores, official `GadgetCruciblePlay::getBattleScore` and `calculateBattleInfo` in
+  world-gadget's `play.rs`, with `CrucibleScoring` from `CONST_VALUE_CRUCIBLE_CONFIG` (7.2: a
+  900 s budget, `Fire,Water,Grass,Electric,Ice,Frozen,Wind,Rock,AntiFire`). The team score is
+  the budget less the cost time, 0 past it. A player's element score sums its uid values under
+  the element names; the first player with the highest nonzero score is the top scorer. Each
+  nonzero `<element>_ball` value of a name that reads as an `ElementType` is a ball submit;
+  the first player with the most balls is the top submitter. The game's
+  `MpPlayBattleHooks::scored` feeds `CrucibleMaxScore`, then each `CrucibleBallSubmitted`, then
+  `CrucibleMaxBall` to their players' watchers, then hands out titles (`assign_titles`): each
+  of the play's battle watchers (`MpPlayWatcherConfigData`, highest priority first) goes to the
+  first world player without a title who finished it. `GadgetPlayStopNotify` carries the team
+  score, and each uid info its title's watcher id and score: the top score for a
+  `TRIGGER_CRUCIBLE_MAX_SCORE` title held by the top scorer, the most balls for a
+  `TRIGGER_CRUCIBLE_MAX_BALL` one held by the top submitter, else 0 (official
+  `fillPlayerInfo`).
+- The settle event, official `MpPlayBattleSettleEvent`: after the reward gadget and before the
+  match cancel, each world player gets `MpPlayBattleSettled` with the play type, the outcome,
+  its own element score (0 without one), the team score and the world owner's world level.
+  Player-watcher's `TRIGGER_CRUCIBLE_ELEMENT_SCORE` adds the score of a Crucible battle (play
+  type 1), won or lost; `TRIGGER_CRUCIBLE_WORLD_LEVEL_SCORE` counts a win whose team score
+  reaches `param[0]` in a world at the player's own world level; `_MAX_SCORE`, `_MAX_BALL` and
+  `_SUBMIT_BALL` (`param[0]` the element type, 0 for any) count their events. As official,
+  `TRIGGER_MP_PLAY_BATTLE_WIN` hears only the scene play settle, so the Crucible's win rows do
+  not move on an mp play battle.
+- The battle watchers, official `onPlayerJoin` and `onPlayerExit`: the battle start drops and
+  re-adds each world player's battle watchers (051's `BattleWatchers`), the stop deletes them
+  after the settle. Not built: official's halfway joins and leaves
+  (`onWorldPlayerChangeEvent`) and the stop of a battle whose world leaves multiplayer
+  (`onWorldMpModeChangeEvent`), and the Crucible activity's best battle record
+  (`CrucibleActivity::onMpPlayBattleSettleEvent`, no Crucible activity kind here).
 - `revert_middle_state`, official `tryRevertMiddleState` from `onMatchCancel` (a match stop
   that is not `FINISH` for a match with an mp play id, in the own world): `Jump` goes back to
   `None`; a `Battle` whose gadget never started, 30 s past its prepare end, goes back to `None`
@@ -946,8 +979,10 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
 
 Tests (unit, `mp_play_battle.rs` and `persist.rs`): every transition above, `clear`'s leftovers,
 the settle's owed rewards, the four take refusals and the take, the revert's 30 s rule, the GM
-clear and match, the saved world levels round trip. In-game: the jump, prepare countdown, battle,
-interrupt, reward gadget and take (catalogue FEA-386 and FEA-387).
+clear and match, the saved world levels round trip; world-gadget's scoring, titles and stop
+notify, the game's event order and settle event, player-watcher's five Crucible triggers.
+In-game: the jump, prepare countdown, battle, interrupt, reward gadget and take, the settle's
+scores and titles (catalogue FEA-386 and FEA-387).
 
 ### Game glue (`open-shen-game`)
 
@@ -1649,3 +1684,11 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   alike), tests for the bounce conjuring and char amusement match check branches and the matched
   char amusement entry, and the notes on the context order, the leave skip and the settle's wall
   clock above. The mp check's test seen failing first.
+- [12-02-2026] On `feat/feature-match-battle-settle`, against official 3.4
+  `GadgetPlayBase::stop`, `GadgetCruciblePlay::getBattleScore`, `calculateBattleInfo`,
+  `fillPlayerInfo`, `onBattleStart`, `onBattleStop`, `onPlayerJoin`, `onPlayerExit`,
+  `BaseMpPlay::onBattleStop` and the five Crucible watchers: the battle scores, titles, settle
+  event and battle watchers, as "Mp play battle" now says (FEA-386). FEA-216's last two callers
+  stay unbuilt: the island party galleries ban only a match-started gallery, which only their
+  unbuilt transfer awaiter starts, and the transfer guard starts in no play here ("Punishment").
+  Tests seen failing on `todo!()` stubs first. In-game check recorded under FEA-386, not run.
