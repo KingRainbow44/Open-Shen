@@ -2739,3 +2739,12 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `remove_member` unlist first, and official `forceUnloadGroup` saves before its members leave.
   Tests `a_group_member_leaving_with_its_summoner_leaves_the_list_and_stays_dead` (world-gadget,
   seen failing first) and `an_unload_keeps_its_suite_monsters_alive_for_the_next_load`.
+- [12-02-2026] On `fix/world-group-leave-followups` (WLD-317): `remove_by_config`, which every
+  scripted removal by config goes through (`RemoveEntityByConfigId`, `KillEntityByConfigId`'s
+  lists, gadget scripts), now runs `record_deleted` after the removal, as official `delEntity`
+  records a current-suite member also when a script removes it. A suite change still records
+  nothing. Tests `a_suite_change_leaves_its_members_to_come_back_on_reload` and
+  `a_script_removal_keeps_a_current_suite_member_dead_but_not_an_extra_one` (world-group).
+  Left open: `KillGroupEntity`'s `kill_policy` path removes by entity and still records only a
+  kill; official runs the group entry removal after the disappear and region check, while
+  `on_member_leaving` runs before world-gadget's leaving hooks, since world-group installs first.

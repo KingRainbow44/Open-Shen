@@ -426,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.10** Env animals (4 tests): WLD-284, WLD-285, WLD-288
 - [ ] **WLD 5.1** Monster spawn, names and levels (5 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304
 - [ ] **WLD 5.2** Alert and engaged players (1 test): WLD-307
-- [ ] **WLD 5.3** Monster death and drops (11 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320, WLD-411
+- [ ] **WLD 5.3** Monster death and drops (12 tests): WLD-311, WLD-312, WLD-313, WLD-314, WLD-317, WLD-318, WLD-319, WLD-320, WLD-411
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334
 - [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387

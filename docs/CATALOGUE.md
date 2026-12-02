@@ -6031,15 +6031,20 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
   - [x] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
-- [x] **WLD-317** Summons alive by their owner die with it; a group member that leaves the scene with its summoner without dying (no HP to take) leaves its group's member list too and stays dead until a refresh if its suite holds it, as any member leaving its scene does (official `Group::delEntity`). A group unload or suite change leaves its members to come back.
+- [x] **WLD-317** Summons alive by their owner die with it; a group member that leaves the scene with its summoner without dying (no HP to take) leaves its group's member list too and stays dead until a refresh if its suite holds it, as any member leaving its scene does (official `Group::delEntity`). A group unload or suite change leaves its members to come back; a script removal by config keeps a member of the current suite dead too.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
     `a_group_member_leaving_with_its_summoner_leaves_the_list_and_stays_dead`,
     `a_summon_alive_by_its_summoner_dies_with_it`; world-group
-    `an_unload_keeps_its_suite_monsters_alive_for_the_next_load`; resources
+    `an_unload_keeps_its_suite_monsters_alive_for_the_next_load`,
+    `a_suite_change_leaves_its_members_to_come_back_on_reload`,
+    `a_script_removal_keeps_a_current_suite_member_dead_but_not_an_extra_one`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
     her.
+  - [ ] **In-game:** trigger a group whose script removes one of its starting gadgets by config
+    (`RemoveEntityByConfigId`), walk away until the group unloads, then come back; the gadget stays
+    gone until the group refreshes.
 - [x] **WLD-318** The rest of official `Monster::onDie`: a monster whose excel row names a
   `serverScript` runs `Scripts/Monster/<name>.lua`'s `OnDie(context, element_type, strike_type)`
   after its death drops, still in the scene (the killing hit's element and strike 0, else 0 and
