@@ -1839,3 +1839,9 @@ feature each proves:
   twice across its drops fails it). WLD-411 now says a fungus whose group script gives it another
   drop tag dies with the fungus tag and its rarity limit, as official. Tests on a `todo!()` stub
   failed first.
+- [12-02-2026] (08:31:21) Environment zones (WLD-205, WLD-286): official 7.2 spawns groupless
+  crabs and lizards in scene 3 outside the 7.1-era zones, so the later level-1 areas have animal
+  zones whose outlines are missing (079#scene-environment-zones). No server change: the spawner
+  already reads any scene's environment file, groupless fish are fish pool spawns and
+  `CreateMonsterFaceAvatar` places group monsters, so neither is a zone. WLD-286 gains an unticked
+  check for the later areas, waiting on the zones.

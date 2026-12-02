@@ -5408,6 +5408,10 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
       `weather clear`. Fixed for rerun: official 3.4 behaves the same (`createAnimal` counts an
       empty draw, `onWeatherChange` releases no slot), so the check was wrong and now waits for
       the zone's refresh.
+  - [ ] **In-game:** walk the shore and rocks of a scene 3 level-1 area past the 7.1-era zones
+    (10, 16, 21, 25 onwards) and stand still for a minute; crabs or lizards appear 5 to 40 m away
+    as they do in the older areas.
+    - waiting: server data (079 "Scene environment zones")
 - [x] **WLD-287** Scripts switch the spawner on, off, or off with the animals cleared (checked in-game
   through `SwitchSceneEnvAnimal` under WLD-200).
   - unit-tested: world-gadget `a_disabled_scene_runs_no_pass_until_enabled_again`,
