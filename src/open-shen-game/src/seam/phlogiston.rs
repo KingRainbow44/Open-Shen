@@ -38,8 +38,11 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     let Some((next, owed)) = changed(held, owed(world, player), event.change, limit as f32) else {
         return;
     };
+    let Ok(mut holder) = world.get_entity_mut(player) else {
+        return;
+    };
 
-    world.entity_mut(player).insert(PhlogistonOwed(owed));
+    holder.insert(PhlogistonOwed(owed));
     if next != held {
         set_prop(world, player, PlayerProp::CurPhlogiston, next);
         return;
@@ -334,5 +337,23 @@ mod tests {
         owner.set_phlogiston(0);
 
         assert_eq!(owner.shown(team), Some(0.0));
+    }
+
+    #[test]
+    fn a_change_for_a_despawned_player_is_dropped() {
+        let mut owner = Owner::spawned();
+        let player = owner.player;
+        emit(
+            &mut owner.world,
+            PhlogistonChanged {
+                player,
+                change: PhlogistonChange::By(-1.0),
+            },
+        );
+
+        owner.world.despawn(player);
+        owner.settle();
+
+        assert!(owner.world.get_entity(player).is_err());
     }
 }
