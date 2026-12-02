@@ -82,3 +82,17 @@ fn the_7_2_sign_in_and_op_activity_rows_load_and_gate_only_on_player_level() {
     assert_eq!(unknown.count(), 0);
     assert_eq!(short.count(), 6);
 }
+
+#[test]
+fn the_7_2_web_event_rows_load_and_list_their_watchers() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let h5 = &data.activity().h5;
+    let watchers = |event| h5.activities.get(event).unwrap().watcher_ids.clone();
+
+    assert_eq!(h5.activities.len(), 36);
+    assert_eq!(h5.watchers.len(), 229);
+    assert_eq!(watchers(1002), (5_002_001..=5_002_007).collect::<Vec<_>>());
+    assert!(watchers(1003).contains(&5_003_020));
+}
