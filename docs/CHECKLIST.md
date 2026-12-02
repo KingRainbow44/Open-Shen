@@ -472,7 +472,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (25 tests): QST-61, QST-62, QST-217, QST-290, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-223, QST-222, QST-77
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
-- [ ] **QST 9.7** The startability gate and quest accept data (127 tests): QST-85, QST-87, QST-88, QST-224, QST-225, QST-258, QST-282, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285
+- [ ] **QST 9.7** The startability gate and quest accept data (128 tests): QST-85, QST-87, QST-88, QST-224, QST-225, QST-258, QST-282, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285
 - [ ] **QST 9.8** NPC talks (5 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
 - [ ] **QST 9.10** Item giving (5 tests): QST-106, QST-107, QST-108
@@ -651,7 +651,6 @@ queued: builds, client recovery by method, then server data.
 
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
-- [ ] build (a pack carrying `Server/ChallengeCount.json`, 079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
@@ -804,7 +803,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
-- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test), DUN-12 (test)
+- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Spiral Abyss floor skip"): DUN-115 (test)

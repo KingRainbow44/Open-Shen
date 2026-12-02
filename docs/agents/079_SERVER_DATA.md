@@ -351,6 +351,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   now holds (`docs/wave79-unblocks`).
 - [12-02-2026] The hide and seek disappear punish entry (071, `feat/feature-match-matched-starts`):
   the 7.2 rows lack its three columns, the official 3.4 rows stand in.
+- [12-02-2026] Dated lines under the server group Lua, boss and blossom chest, challenge settle,
+  Natlan bounty and Stygian Onslaught entries: what the live pack now holds; the world boss chest
+  life times reworded for Andrius (`docs/wave80-unblocks`).
 
 ## Entries
 
@@ -501,6 +504,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   417 group scripts have no block entry, down from 441. Still missing: 133403169, 133403174 and
   133603022, the 417, and the new groups' triggers, regions and variables
   (`docs/wave79-unblocks`).
+- [12-02-2026] The live pack carries 133603022 (block 3603), NPC 1318's group in main 76052
+  (QST-276), and 133520096 (block 3520), both on demand and members only, so 25 of the 26 groups
+  whose Lua writes a global var have a script. Its new group scripts outnumber those it placed,
+  so 419 have no block entry, up from 417. Still missing: 133403169, 133403174 and 133611645, the
+  419, and the new groups' triggers, regions and variables
+  (`docs/wave80-unblocks`).
 
 ### Common Lua module bodies
 
@@ -853,8 +862,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-24-2026]` world boss chests built (048);
   `[11-28-2026]` dungeon boss chests built (050).
 - [12-02-2026] Partly settled: the chests' `resin` and `life_time` are those the pack's scripts set
-  (40 and 600 s for the world bosses, 60 and 1800 s in the weekly boss domains), so no rule by resin
-  is needed. Group 133719015's chest (config 15002) also has `monster_config_id` 15001 and
+  (40 and 600 s for the world bosses, 60 and 1800 s for the weekly bosses but Andrius, whose
+  chest in group 133002259 keeps official 3.4's 60 and 600 s), so no rule by resin is needed.
+  Group 133719015's chest (config 15002) also has `monster_config_id` 15001 and
   `life_time` 600, which its script lacks, and group 220258004's (config 4060) has
   `monster_config_id` 4063, not the script's 1002, a monster the group lacks; both are pack fixes.
   Still missing: the drop rows, and `take_num` of 133719015's chest (`docs/server-data-new-cases`).
@@ -862,6 +872,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   names monster 15001 with `life_time` 600, and 220258004's config 4060 names 4063. Its `take_num`
   100 on 133719015's chest is a pack choice, not official. Still missing: the drop rows, and that
   chest's official `take_num` (`docs/wave79-unblocks`).
+- [12-02-2026] The live pack gives scene 20236's chest (group 220236004, config 4017) a
+  `boss_chest` naming the group's only monster (config 4001), 60 resin, 1800 s and one take, as
+  every weekly boss domain chest. The gadget has no `drop_tag`, so it still claims nothing. Still
+  missing: its drop and the drop rows above (`docs/wave80-unblocks`).
 
 ### Subfield drops
 
@@ -1941,6 +1955,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   group id. World-group counts each such event on a running challenge unless its group's own
   triggers or Lua already counted it (047). Still missing: the server's use of
   `isSuccessWhenNotSettled` and the exit-sight flag of challenges newer than 3.4.
+- [12-02-2026] DUN-12: the live pack carries `Server/ChallengeCount.json`, challenge 282's row
+  (gadgets 70330503 and 70330895 dying) among them. Group 133401349 still lacks the trigger that
+  starts 282 and those gadgets ([Server group, block and scene
+  Lua](#server-group-block-and-scene-lua)) (`docs/wave80-unblocks`).
 
 ### Lua key server messages
 
@@ -4852,6 +4870,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   slot 1 (agent). Still missing: the regions' group scripts (the board gadget and the spawn
   point; the monster spawns at the region's center), what fails a fight on leaving the region or
   an avatar's death, when the ongoing notify is sent, and the weekly cap's source.
+- [12-02-2026] The live pack carries the group scripts of 6 of the 12 regions (133501234,
+  133503164, 133504308, 133509323, 133509326 and 133515150), members only: the board gadget
+  73003028 and the region's monsters. Still missing: 133501233, 133502086, 133502310, 133509324,
+  133509325 and 133517016, and every region group's triggers (`docs/wave80-unblocks`).
 
 ### Natlan donation rules
 
@@ -5486,6 +5508,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   enters 20001 on 4 and 20002 on 3, ahead of the difficulty row's 20005. Still missing:
   difficulties 1 and 2, the other seasons, the fights' challenges, the scene groups that run the
   fights, the popular lists and the claim drops (`docs/wave79-unblocks`).
+- [12-02-2026] FUT-12: the live pack's `Server/LeyLineFight.json` adds difficulties 1 and 2
+  (dungeon 20002, scene 30004, one monster per boss, no challenges) and moves some bosses'
+  dungeons, so the confirm, which takes the lowest boss's row, enters 20002 on 1 and 2, 20001 on
+  3 and 4, 20000 on 5 and 20002 on 6. Still missing: the other seasons, the fights' challenges, the
+  scene groups that run the fights, the popular lists and the claim drops
+  (`docs/wave80-unblocks`).
 
 ### Hide and seek reply command ids
 
