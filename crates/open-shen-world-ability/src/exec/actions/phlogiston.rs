@@ -7,7 +7,7 @@ use tracing::debug;
 use crate::exec::mixins::{PhlogistonChange, PhlogistonChanged, meter_owner};
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// Runs only if the 7.2 client sends the action's invoke, which no static read has shown.
+/// The 7.2 client sends every run as an `ONLY_SERVER` entry with no payload.
 pub(super) fn change_phlogiston(
     world: &mut World,
     ctx: &ExecCtx,
