@@ -177,6 +177,8 @@ struct TalentRow<'a> {
     open_config: &'a str,
     params: &'a [f32],
     add_props: &'a [AddProp],
+    /// The proud skill id when official `isTeamTalent` holds.
+    team_id: Option<u32>,
 }
 
 /// Official `foreachMyTalent`: talents, inherent proud skills, then each skill's level proud skill.
@@ -195,6 +197,7 @@ fn talent_rows<'a>(
             open_config: &talent.open_config,
             params: &talent.param_list,
             add_props: &talent.add_props,
+            team_id: None,
         });
     }
     for proud in depot
@@ -202,11 +205,7 @@ fn talent_rows<'a>(
         .iter()
         .filter_map(|id| tables.proud_skills.get(id.0))
     {
-        rows.push(TalentRow {
-            open_config: &proud.open_config,
-            params: &proud.param_list,
-            add_props: &proud.add_props,
-        });
+        rows.push(proud_row(proud));
     }
 
     let extras = tables
@@ -216,14 +215,19 @@ fn talent_rows<'a>(
         .unwrap_or_default();
     for (&skill, &level) in &depot.skill_levels {
         if let Some(proud) = skill_proud_skill(tables, skill, level, &extras) {
-            rows.push(TalentRow {
-                open_config: &proud.open_config,
-                params: &proud.param_list,
-                add_props: &proud.add_props,
-            });
+            rows.push(proud_row(proud));
         }
     }
     rows
+}
+
+fn proud_row(proud: &ProudSkillRow) -> TalentRow<'_> {
+    TalentRow {
+        open_config: &proud.open_config,
+        params: &proud.param_list,
+        add_props: &proud.add_props,
+        team_id: proud.is_team_talent().then_some(proud.proud_skill_id),
+    }
 }
 
 /// Official `SkillDepot::addSkillTalent` at `level` plus the group's extra levels.
@@ -270,6 +274,26 @@ pub fn talent_sources(
         });
     }
     sources
+}
+
+/// Official `foreachMyTalent` narrowed to `isTeamTalent`, each with its proud skill id.
+pub(crate) fn team_talents(
+    tables: &AvatarTables,
+    depot_id: SkillDepotId,
+    depot: &DepotState,
+) -> Vec<(u32, GrantedTalent)> {
+    let mut talents = Vec::new();
+    for row in talent_rows(tables, depot_id, depot) {
+        let Some(id) = row.team_id.filter(|_| !row.open_config.is_empty()) else {
+            continue;
+        };
+        let talent = GrantedTalent {
+            open_config: row.open_config.to_owned(),
+            params: row.params.to_vec(),
+        };
+        talents.push((id, talent));
+    }
+    talents
 }
 
 /// `ModifySkillPoint` deltas of the same talents and proud skills, by skill.

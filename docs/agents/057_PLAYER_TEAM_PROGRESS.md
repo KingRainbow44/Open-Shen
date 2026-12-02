@@ -79,6 +79,7 @@ src/team/active.rs           TeamMode, check_switch, switch_current, choose,
 src/team/lock.rs             TeamLockBy, lock, unlock, is_locked
 src/team/counters.rs         TeamCounterAvatars, counter_levels (pure), notify_counters
 src/team/resonance.rs        active_resonances (pure), rebuild
+src/team/talents.rs          rebuild (team passives)
 src/team/persist.rs          TEAMS entry
 src/scene_progress/mod.rs    SceneProgress, ScenePoints, is_point_unlocked, record_point,
                              lock_point, unlock_point, set_point_hidden, is_area_unlocked,
@@ -308,6 +309,33 @@ pub fn rebuild(world: &mut World);
   and `GrantedTalents[TeamResonance]` from the `openConfig` (056's `talent_cfg`), and sends
   `TeamResonanceChangeNotify { info_list }` to the world. In co-op the field avatars of every
   player count, as the official `TeamResonance` uses the scene team.
+
+### Team passives (`talents.rs`)
+
+```rust
+/// Official `TalentComp::onSceneTeamChange` for every field avatar.
+pub fn rebuild(world: &mut World);
+```
+
+- A proud skill is a team talent when official `ProudSkill::isTeamTalent` holds:
+  `proudSkillType` is `PROUD_SKILL_CORE` (1) or `effectiveForTeam` is set (017's
+  `ProudSkillRow::is_team_talent`). 7.2 marks 26 rows, all inherent passives (Xiao's climbing
+  stamina, Childe's party normal attack level, the map specialty passives) plus
+  `Talent_EnergyDisk`; none is core.
+- Official clones each team talent of a field avatar onto every other avatar of the same player's
+  scene team (`foreachMyAvatarInSceneTeam`, trial avatars included), keyed by the source's guid
+  and the talent id, and enables it there. Here `rebuild` writes those talents' open configs into
+  `GrantedTalents[TeamTalent]` and their `AddAbility` abilities into
+  `GrantedAbilities[TeamTalent]`, ordered by (source guid, proud skill id) as official's
+  `team_talent_map_`. The owner keeps its own copy under `Talent` (056). An avatar off the field
+  holds none; another player's avatars in co-op get nothing.
+- It runs with the resonance: the react system on `FieldAvatars` or a field avatar's depot or
+  promote change, and the game seam's team hook before the scene team update.
+- `filterConds` is not read: every 7.2 row lists only `TALENT_FILTER_NONE`, so official
+  `checkProudSkillCond` passes every avatar.
+- Not built: `AddTalentExtraLevel` in a team talent (Childe's `Tartaglia_PermanentSkill_3` and
+  `Talent_EnergyDisk`) raises nothing on the mates, as 056's extra levels read only the
+  constellations; the owner's own inherent passive does not raise its level either.
 
 ### Scene progression (`scene_progress/`)
 
@@ -1534,3 +1562,16 @@ None.
     request retcodes and the login notify (seen failing on `todo!()` stubs) and the save round
     trip in player-core; 067's end-to-end request test in feature-achievement. In-game checks
     under QST-293.
+- [12-01-2026] `feat/player-core-team-passive-talents` (ACC-298): team passives, design under
+  "Team passives". 017 reads `proudSkillType` and `effectiveForTeam` (an int in 7.2) into
+  `ProudSkillRow`; 056's `talent_rows` marks the team rows and `team_talents` lists them;
+  `team/talents.rs` `rebuild` grants them to the same player's other field avatars under the new
+  `AbilitySource::TeamTalent`, which world-ability turns into embryos and talent overrides as for
+  any other source. Tests seen failing first on `todo!()` stubs: resources
+  `a_proud_skill_is_a_team_talent_by_its_flag_or_the_core_type`; player-core
+  `a_team_passive_reaches_the_owners_other_field_avatars_only`,
+  `a_team_passive_grants_its_abilities_to_the_mate`,
+  `another_players_field_avatar_gets_no_team_passive`,
+  `leaving_the_field_drops_the_team_passive_from_both_sides`,
+  `a_new_team_passive_on_a_field_avatar_reaches_its_mates_on_settle`. Not built: the team
+  `AddTalentExtraLevel` (see the design). In-game checks under ACC-298, not run.

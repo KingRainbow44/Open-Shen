@@ -390,6 +390,25 @@ pub struct ProudSkillRow {
     /// `PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT` and the like; empty on most rows.
     pub life_effect_type: String,
     pub life_effect_params: Vec<String>,
+    /// Official `ProudSkillType`: 1 core, 2 inherent, 3 active; 7.2 adds 4 and 5.
+    pub proud_skill_type: u32,
+    /// 7.2 writes it as 1.
+    #[serde(deserialize_with = "int_flag")]
+    pub effective_for_team: bool,
+}
+
+/// Official `PROUD_SKILL_CORE`; no 7.2 row has it.
+const PROUD_SKILL_CORE: u32 = 1;
+
+impl ProudSkillRow {
+    /// Official `ProudSkill::isTeamTalent`: it also reaches the owner's other scene team avatars.
+    pub fn is_team_talent(&self) -> bool {
+        self.proud_skill_type == PROUD_SKILL_CORE || self.effective_for_team
+    }
+}
+
+fn int_flag<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(u32::deserialize(deserializer)? != 0)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -896,6 +915,20 @@ mod tests {
         assert_eq!(row.add_props.len(), 1);
         assert_eq!(row.add_props[0].prop_type, FightProp::AttackPercent);
         assert_eq!(row.param_list, [1.5, 0.0]);
+    }
+
+    #[test]
+    fn a_proud_skill_is_a_team_talent_by_its_flag_or_the_core_type() {
+        let rows: Vec<ProudSkillRow> = serde_json::from_str(
+            r#"[{"proudSkillId": 262301, "proudSkillType": 2, "effectiveForTeam": 1},
+                {"proudSkillId": 262101, "proudSkillType": 2},
+                {"proudSkillId": 1, "proudSkillType": 1}]"#,
+        )
+        .unwrap();
+
+        let team: Vec<bool> = rows.iter().map(ProudSkillRow::is_team_talent).collect();
+        assert_eq!(team, [true, false, true]);
+        assert_eq!(rows[0].proud_skill_type, 2);
     }
 
     #[test]

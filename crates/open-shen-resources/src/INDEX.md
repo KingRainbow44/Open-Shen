@@ -209,8 +209,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   watchers, the stages as phases), `camp_of_group`, `phase_open_day`, the little stage chain,
   the stage and phase watchers, and `activity_watchers` (the missions of an activity's phases).
 - `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
-  (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
-  level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
+  (with its cooldown columns, 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
+  level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params, and `is_team_talent` from `proudSkillType` and `effectiveForTeam`), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns, then the seeded server loadout columns with `weapon`), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
   its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);

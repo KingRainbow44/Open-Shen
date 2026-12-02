@@ -204,6 +204,8 @@ pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 1 passive; city 1, 4 h extra output.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
+/// The ability and open config of proud skill 903301, an `effectiveForTeam` passive.
+pub(crate) const TEAM_PASSIVE_ABILITY: &str = "Other_Passive_Team";
 /// Open configs of the level 2 proud skills of skill 90031 and of skill 90021 (a higher id).
 pub(crate) const SKILL_LEVEL_ABILITY: &str = "Other_Skill_90031_Level_2";
 pub(crate) const OTHER_SKILL_LEVEL_ABILITY: &str = "Other_Skill_90021_Level_2";
@@ -1500,6 +1502,12 @@ fn proud_rows() -> Vec<ProudSkillRow> {
             life_effect_params: ["1", "4", "10000", "0.25"].map(str::to_owned).to_vec(),
             ..proud(903_201, 9032, 1)
         },
+        ProudSkillRow {
+            open_config: TEAM_PASSIVE_ABILITY.to_owned(),
+            proud_skill_type: 2,
+            effective_for_team: true,
+            ..proud(903_301, 9033, 1)
+        },
         proud(930_101, 9301, 1),
         ProudSkillRow {
             coin_cost: 125,
@@ -1596,6 +1604,10 @@ fn open_configs() -> OpenConfigTable {
         (
             PROMOTE_PASSIVE_ABILITY.to_owned(),
             vec![add(PROMOTE_PASSIVE_ABILITY)],
+        ),
+        (
+            TEAM_PASSIVE_ABILITY.to_owned(),
+            vec![add(TEAM_PASSIVE_ABILITY)],
         ),
         (
             SKILL_LEVEL_ABILITY.to_owned(),

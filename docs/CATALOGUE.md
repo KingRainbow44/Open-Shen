@@ -1043,13 +1043,20 @@ Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`)
   - unit-tested: player-core `a_scene_team_fields_exactly_its_guids_until_an_empty_one_drops_it`, `a_led_scene_team_keeps_its_order_and_fields_the_named_lead`
 
 ### 1.34 Elemental resonance and team counters
-Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Milestones: M4, M8.
+Crates: player-core (`team/resonance.rs`, `team/counters.rs`, `team/talents.rs`). Plans: 057. Milestones: M4, M8.
 
 - [x] **ACC-190** Elemental resonance: the official resonances of a full field team (two of one element, four different elements), one per group, granted to the formal field avatars (trial avatars neither count nor get one) and shown in the party screen; a depot change moves it.
   - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`; game `a_second_pyro_swapped_in_updates_first_then_tells_each_stayer_its_quarter_attack`
   - see also: WLD-37, CMB-152
   - [x] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
+- [x] **ACC-298** Team passives: a passive marked for the team (official `isTeamTalent`: `effectiveForTeam`, or a core proud skill) also applies to the same player's other field avatars, trial avatars included, as official `TalentComp::onSceneTeamChange`; a team change, an ascension or a depot change moves it, and another player's avatars in co-op get nothing.
+  - partial: abilities and ability overrides reach the mates / a team passive that raises a talent level (Childe's party normal attack +1, `Talent_EnergyDisk`) raises nothing, on the owner too (`AddTalentExtraLevel` from passives unread)
+  - unit-tested: resources `a_proud_skill_is_a_team_talent_by_its_flag_or_the_core_type`; player-core `a_team_passive_reaches_the_owners_other_field_avatars_only`, `a_team_passive_grants_its_abilities_to_the_mate`, `another_players_field_avatar_gets_no_team_passive`, `leaving_the_field_drops_the_team_passive_from_both_sides`, `a_new_team_passive_on_a_field_avatar_reaches_its_mates_on_settle`
+  - crates: resources (`excel/avatar.rs`), player-core (`avatar/props.rs`, `team/talents.rs`), ecs (`seam.rs`), game seam `facts.rs`
+  - [ ] **In-game:** with Xiao (ascension 1 or more, his climbing passive) and another avatar in the team, switch to the other avatar and climb a cliff; the stamina bar drains about a fifth slower than with Xiao out of the team.
+  - [ ] **In-game:** with Klee (her map passive) in the team and another avatar on the field, open the map near Mondstadt; the Mondstadt local specialties show on the minimap, and with Klee out of the team they do not.
+  - [ ] **In-game:** in co-op, the host holds Xiao and the guest climbs with their own avatar; the guest's stamina drains at the normal rate.
 - [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
