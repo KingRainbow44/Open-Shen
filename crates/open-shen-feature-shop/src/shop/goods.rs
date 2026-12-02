@@ -94,6 +94,14 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
     }
 }
 
+/// Official `fillShopGoodsData`'s single limit: the row's, at most what a limited goods has left.
+pub(crate) fn single_limit(single: u32, view: &GoodsView) -> u32 {
+    match view.buy_limit {
+        0 => single,
+        limit => limit.saturating_sub(view.bought).min(single),
+    }
+}
+
 /// Official `getDiscountScoin`: down to a multiple of 5; a price cut to 5 or less stays whole.
 fn discount_scoin(rate: u32, scoin: u32) -> u32 {
     if rate == 0 || rate > 99 {
@@ -585,5 +593,26 @@ mod tests {
         assert_eq!(discount_scoin(90, 6), 6);
         assert_eq!(discount_scoin(0, 1000), 1000);
         assert_eq!(discount_scoin(100, 1000), 1000);
+    }
+
+    #[test]
+    fn a_single_limit_is_capped_by_what_a_limited_goods_has_left() {
+        let row = row();
+        let record = bought(3, "2026-11-21 10:00:00");
+
+        let limited = view(&row, record, 30, "2026-11-21 12:00:00");
+        let unlimited = view(
+            &ShopGoodsRow {
+                buy_limit: 0,
+                ..row
+            },
+            record,
+            30,
+            "2026-11-21 12:00:00",
+        );
+
+        assert_eq!(single_limit(4, &limited), 2);
+        assert_eq!(single_limit(1, &limited), 1);
+        assert_eq!(single_limit(4, &unlimited), 4);
     }
 }

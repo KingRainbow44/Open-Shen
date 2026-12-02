@@ -20,9 +20,9 @@ use open_shen_resources::{
     DropTables, ItemTables, LimitStrategy, LocalTime, MaterialRow, MultiTable, OpenStateRow,
     ProductCardRow, ProductIdRow, ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond,
     RecommendCondType, ResourcePack, RewardPlan, RewardPlanOption, RewardRow, ShopGoodsRow,
-    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
-    ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType,
-    WeaponTables,
+    ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow, ShopTables,
+    ShopmallEntranceRow, ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTables,
+    WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{
     ClientSeq, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -70,7 +70,7 @@ pub(crate) const CARD_A_ITEM: ItemId = ItemId(9102);
 pub(crate) const CARD_B_ITEM: ItemId = ItemId(9103);
 pub(crate) const ROTATE_LIST: [ItemId; 3] = [ItemId(9201), ItemId(9202), ItemId(9203)];
 
-/// 100 Mora and 3 gems for 2 items, 5 a day.
+/// 100 Mora and 3 gems for 2 items, 5 a day, at most 4 a buy.
 pub(crate) const LIMITED: u32 = 100_001;
 pub(crate) const EXPIRED: u32 = 100_002;
 /// Needs adventure rank 40.
@@ -300,6 +300,10 @@ pub(crate) fn shop_tables() -> ShopTables {
             rotate_order: order as u32 + 1,
         })
         .collect();
+    let special_keys = ShopSpecialKeysRow {
+        goods_id: LIMITED,
+        single_limit: 4,
+    };
     let entrances = [PAIMON, MCOIN_SHOP].map(|shop_type| ShopmallEntranceRow { shop_type });
     let level = |level: &str| RecommendCond {
         cond_type: RecommendCondType::PlayerLevelGe,
@@ -325,6 +329,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         goods: Table::from_rows("goods", goods_rows).unwrap(),
         mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
         mall_recommends: Table::from_rows("recommends", recommends).unwrap(),
+        special_keys: Table::from_rows("special keys", vec![special_keys]).unwrap(),
         rotates: MultiTable::from_rows("rotates", rotates),
         ..activity_shop_tables()
     }

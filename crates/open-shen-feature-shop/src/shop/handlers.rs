@@ -14,7 +14,7 @@ use open_shen_types::{ItemCount, Retcode, UnixMillis};
 use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
 
 use super::buy::{apply_buy, check_buy, check_shop_open, choose_one_group, selling, view_of};
-use super::goods::Visibility;
+use super::goods::{Visibility, single_limit};
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 use super::sheets::sheet_infos;
@@ -261,6 +261,8 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
     let item = selling(world, row)?;
 
     let window = Window::of(row, *world.resource::<DailyRules>());
+    let data = &world.resource::<GameData>().0;
+    let special = data.shop().special_keys.get(row.goods_id);
     let goods_item = ItemParam {
         item_id: item.0,
         count: row.item_count,
@@ -280,6 +282,7 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
         hcoin: row.cost_hcoin,
         begin_time: window.begin.map_or(0, secs),
         buy_limit: view.buy_limit,
+        single_limit: special.map_or(0, |special| single_limit(special.single_limit, &view)),
         scoin: view.scoin,
         ..ShopGoods::default()
     })
@@ -630,5 +633,26 @@ mod tests {
         assert_eq!(stale, Retcode::SHOP_CONTENT_NOT_MATCH.0);
         assert_eq!(bought, 0);
         assert_eq!(harness.count(MORA), 10_000 - 2 * 900);
+    }
+
+    #[test]
+    fn get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 1000);
+        harness.give(GEM, 10);
+        let ctx = harness.ctx();
+        let req = BuyGoodsReq {
+            goods: Some(harness.client_goods(LIMITED)),
+            shop_type: PAIMON,
+            buy_count: 3,
+            ..BuyGoodsReq::default()
+        };
+        on_buy_goods(&mut harness.world, &ctx, req);
+
+        let limited = harness.client_goods(LIMITED);
+        let plain = harness.client_goods(HIGH_LEVEL);
+
+        assert_eq!(limited.single_limit, 2);
+        assert_eq!(plain.single_limit, 0);
     }
 }
