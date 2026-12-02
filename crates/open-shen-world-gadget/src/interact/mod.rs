@@ -94,6 +94,8 @@ pub enum ItemLimit {
     Trifle(ItemLimitType),
     /// The code the general reward's creator gave it, `GeneralReward::item_limit`.
     GeneralReward(ItemLimitType),
+    /// Official `getDropLimitType` of the play's type.
+    MpPlay(ItemLimitType),
     Gather,
     EnvAnimal,
 }
@@ -127,7 +129,8 @@ impl InteractReward {
             ItemLimit::Chest(limit)
             | ItemLimit::Blossom(limit)
             | ItemLimit::Trifle(limit)
-            | ItemLimit::GeneralReward(limit) => limit,
+            | ItemLimit::GeneralReward(limit)
+            | ItemLimit::MpPlay(limit) => limit,
             ItemLimit::Gather => ItemLimitType::GATHER,
             ItemLimit::EnvAnimal => ItemLimitType::ENV_ANIMAL,
         }
