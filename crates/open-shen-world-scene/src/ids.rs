@@ -132,12 +132,16 @@ pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity
 
 /// Entities out of a query, put in one order whatever the archetype layout; unplaced ones last.
 pub fn sort_by_entity_id(world: &World, entities: &mut [Entity]) {
-    entities.sort_unstable_by_key(|&entity| {
-        let id = world
-            .get::<InScene>(entity)
-            .map(|in_scene| in_scene.id.raw());
-        (id.is_none(), id, entity)
-    });
+    entities.sort_unstable_by_key(|&entity| entity_id_order(world, entity));
+}
+
+/// [`sort_by_entity_id`]'s key, for lists that carry more than the entity.
+pub fn entity_id_order(world: &World, entity: Entity) -> (bool, Option<u32>, Entity) {
+    let id = world
+        .get::<InScene>(entity)
+        .map(|in_scene| in_scene.id.raw());
+
+    (id.is_none(), id, entity)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

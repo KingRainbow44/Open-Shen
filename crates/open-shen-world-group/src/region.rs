@@ -13,7 +13,7 @@ use open_shen_world_scene::aoi::{
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{EntityKind, Transform};
 use open_shen_world_scene::error::SceneError;
-use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
+use open_shen_world_scene::ids::{InScene, entity_id_order, sort_by_entity_id};
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::debug;
 
@@ -148,12 +148,7 @@ pub fn update_regions(
     } else {
         moved.iter(world).filter_map(candidate).collect()
     };
-    candidates.sort_unstable_by_key(|candidate| {
-        let id = world
-            .get::<InScene>(candidate.entity)
-            .map(|in_scene| in_scene.id.raw());
-        (id, candidate.entity)
-    });
+    candidates.sort_unstable_by_key(|candidate| entity_id_order(world, candidate.entity));
 
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
     drop_departed(world, &released);

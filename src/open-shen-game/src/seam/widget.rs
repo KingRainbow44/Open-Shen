@@ -49,7 +49,7 @@ use open_shen_world_gadget::vehicle::VehicleEntered;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::events::{AvatarSwitched, LeftScene, TransferFinished};
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, entity_id_order};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -1201,12 +1201,7 @@ fn all_widget_gadgets(world: &mut World) -> Vec<(Entity, WidgetGadget)> {
         .iter(world)
         .map(|(entity, at)| (entity, *at))
         .collect();
-    placed.sort_unstable_by_key(|(entity, _)| {
-        let id = world
-            .get::<InScene>(*entity)
-            .map(|in_scene| in_scene.id.raw());
-        (id.is_none(), id, *entity)
-    });
+    placed.sort_unstable_by_key(|(entity, _)| entity_id_order(world, *entity));
 
     placed
 }
