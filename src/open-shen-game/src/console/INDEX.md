@@ -26,7 +26,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `lockpoint`, `godmode`, `quest`, `quest-report`, `heal`, `killall`, `energy`, `hp`, `serverbuff`,
   `kick`, `list`, `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`,
-  `leveltag`, `dungeon`, `dailytask`, `daily`, `permission`,
+  `leveltag`, `dungeon`, `dungeonteam`, `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `train`, `abysswar`, `gcg`,
   `home`, `actdungeon`, `activity`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `gallery`, `hideandseek`, `rankedmatch`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
@@ -115,7 +115,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the
   target as owner), `group event <group_id> <EVENT_NAME> [params] [source]` (a
   script event raised on such a group, no official twin), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
-  target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`) and
+  target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`),
+  `dungeonteam <id>` (no official twin, world-dungeon's `candidate::form_by_gm` on the host) and
   `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
 - `serve.rs`: `R.game.{id}.admin.command` (a `QuestReport` op answered here before any player
   lookup), `R.game.{id}.admin.run`, `R.game.server.announce` and the 30 s command table refresh;

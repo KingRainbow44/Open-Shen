@@ -275,6 +275,7 @@ pub enum CommandError {
 | `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` | `command.group` | Online | custom | 046 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
+| `dungeonteam` | | `dungeonteam <dungeon_id>` | `command.dungeonteam` | Online | custom | 050 |
 | `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
 | `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
@@ -492,6 +493,14 @@ then 050's), without the request's entrance check; leaving returns the player wh
 (050's return point without an entrance). It answers `entering dungeon <id>`, or `cannot enter dungeon <id>:
 <retcode>`. Official's position arguments and the `QUIT`, `CLEAR`, `COUNT` and other subcommands
 are not built.
+
+`dungeonteam <dungeon_id>` has no official GM twin: it forms the host's co-op lobby for a dungeon
+the 7.2 client offers no lobby for (an effigy V2 dungeon has no entry point), through 050's
+`candidate::form_by_gm`: the create's checks without the entrance, then every other connected
+world player an invite would reach and at or above the dungeon's `limitLevel`, all ready with
+their slots filled, and the team info notify the create sends. The next `dungeon` or
+`actdungeon` entry of that dungeon by the host takes the whole team. It answers `formed a ready
+team of <n> for dungeon <id>`, or `cannot form a team for dungeon <id>: <retcode>`.
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).

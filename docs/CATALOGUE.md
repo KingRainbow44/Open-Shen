@@ -5706,10 +5706,14 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
     `a_dynamic_dungeon_adjusts_its_revise_level_by_its_world_level`,
     `outside_a_dungeon_there_is_no_dungeon_revise_level`,
     `the_dungeon_level_option_takes_the_dungeon_revise_level`
-  - [ ] **In-game:** in co-op in a dungeon, make a client gadget whose config sets `levelOption`
-    `DungeonLevel` (such as `SceneObj_RogueDungeon_Rune_Fire`); the partner's gate trace shows its
-    appear with `PROP_LEVEL` the dungeon's level revise plus 1, not its config level.
-    - waiting: build (a co-op dungeon entry spawning its `levelOption` `DungeonLevel` config, for Stygian Onslaught and Imaginarium Theater)
+  - see also: DUN-116
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5107001 5107
+    2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; in co-op, the host runs `dungeonteam 4048
+    @<host uid>`, then `actdungeon effigy2 1 1 10 @<host uid>`, and both players load into
+    dungeon 4048. The host starts the challenge at its worktop and presses room skill 10's button
+    (`ActivityAbility_BossChallenge_Ice_DestoryWall`); the guest's gate trace shows the appear of
+    gadget 44000543 (`BossChallengeV2__Rune_Fire`, `levelOption` `DungeonLevel`) with
+    `PROP_LEVEL` 40 (difficulty 1's revise level 39 plus 1), not 1.
 - [x] **WLD-303** In co-op, living big-world group monsters rescale to the player count on every
   join and leave (dungeon monsters and dying ones left alone).
   - unit-tested: world-gadget `a_player_count_change_rescales_monsters_in_the_scene`,
@@ -8087,6 +8091,24 @@ Crates: world-dungeon (`candidate.rs`), game seam (`dungeon.rs`). Plans: 050, 03
 - [x] **DUN-50** `DungeonCandidateTeamInviteNotify` carries its deadline on 7.2 (field 14, recovered statically; the 7.2 client's invite handler reads only the uid and the dungeon).
   - unit-tested: world-dungeon `the_invite_notify_carries_its_deadline_in_unix_seconds`; proto-v72 `v72_dungeon_candidate_team_invite_notify_carries_its_deadline_at_14`
   - [ ] **In-game:** in co-op, the host invites the guest to a domain team; the guest's invite prompt shows with the inviter and the domain, and the client log has no decode error for cmd 22038.
+- [x] **DUN-116** `dungeonteam <dungeon_id>` (a GM stand-in, not official): the host in co-op
+  forms a ready candidate team of every connected world player an invite would reach and at or
+  above the dungeon's level limit, with no entrance and no invites, for a dungeon the 7.2 client
+  offers no lobby for (an effigy V2 dungeon); the host's next `dungeon` or `actdungeon` entry of
+  that dungeon takes the whole team.
+  - plan: 050, 034
+  - unit-tested: world-dungeon `a_gm_team_takes_every_world_player_ready_and_enters_whole`,
+    `a_gm_team_is_refused_alone_to_a_guest_and_for_a_single_player_dungeon`,
+    `a_gm_team_leaves_out_a_player_the_activity_check_refuses`,
+    `a_gm_team_sends_the_team_info_once_as_create_does`, `a_gm_team_leaves_out_a_held_guest`,
+    `a_host_whose_only_guest_is_held_forms_no_gm_team`,
+    `a_gm_team_leaves_out_a_guest_below_the_level_limit`
+  - see also: WLD-302
+  - [ ] **In-game:** in co-op, both players at Adventure Rank 25 or above, the host runs
+    `dungeonteam 5008 @<host uid>`, then `dungeon 5008 @<host uid>`; the console answers `formed a
+    ready team of 2 for dungeon 5008`, both players load into Domain 5008 each fielding their
+    current avatar first, then the rest of their team, and leaving gives each player their own
+    party back.
 
 ### 8.13 Persistent dungeons
 Crates: world-dungeon (`persistent.rs`), script-world-dungeon. Plans: 050. Milestones: M7.

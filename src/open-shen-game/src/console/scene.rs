@@ -1,8 +1,10 @@
-//! The custom scene and group commands: `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`.
+//! The custom scene and group commands: `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`,
+//! `dungeonteam`.
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldOwner};
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{DungeonId, GroupId};
+use open_shen_world_dungeon::candidate::form_by_gm;
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{DynamicGroups, register_dynamic_group};
@@ -18,6 +20,7 @@ pub(super) const GROUP_USAGE: &str =
     "group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
+pub(super) const DUNGEON_TEAM_USAGE: &str = "dungeonteam <dungeon_id>";
 pub(super) const RAND_TASK_USAGE: &str = "randtask <rand_task_id>";
 
 const GM_REVISE_LEVEL: u32 = 0;
@@ -153,6 +156,20 @@ pub(super) fn dungeon(
     crate::seam::enter_by_gm(world, player, DungeonId(id))
         .map_err(|retcode| format!("cannot enter dungeon {id}: {retcode:?}"))?;
     Ok(vec![format!("entering dungeon {id}")])
+}
+
+/// No official twin: the host's lobby for a dungeon the 7.2 client offers none for.
+pub(super) fn dungeon_team(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let id = one_id(args, DUNGEON_TEAM_USAGE)?;
+    let members = form_by_gm(world, player, DungeonId(id))
+        .map_err(|retcode| format!("cannot form a team for dungeon {id}: {retcode:?}"))?;
+    Ok(vec![format!(
+        "formed a ready team of {members} for dungeon {id}"
+    )])
 }
 
 /// Official GM `RANDTASK TRYCREATE`: the scene's tasks cleared, then this one nearby.

@@ -20,8 +20,10 @@ settle and its countdown.
   (called from the game's leave on every disconnect) and the current avatar's `AvatarDied`; a leave that
   leaves the leader alone dismisses the team (not official);
   `team_players` (official `enterDungeon`'s team checks; another dungeon's team is no team, and
-  members gone from the world drop out), `chosen_avatars` (official `getPlayerChooseAvatarMap`,
-  for the seam's team lock) and `disband_entered`; `CandidateTeamChanged` for the
+  members gone from the world drop out), `form_by_gm` (the console's `dungeonteam`, not
+  official: every player an invite would reach, ready, no entrance), `chosen_avatars` (official
+  `getPlayerChooseAvatarMap`, for the seam's team lock) and `disband_entered`;
+  `CandidateTeamChanged` for the
   seam's info notify, then the queued leave notify; `CandidateTeamStarted` after an invite; on
   accept, `InviteAcceptMove` to the entry point (`TransferReason::DungeonInviteAccept`) from
   another scene or beyond `CONST_VALUE_DUNGEON_INVITE_NEED_TRANS_DISTANCE`; `CandidateChecks`, the

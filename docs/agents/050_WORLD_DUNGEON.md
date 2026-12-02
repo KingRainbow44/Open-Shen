@@ -2596,3 +2596,27 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   entry created the instance, never on a join. Tests
   `a_dungeon_created_again_on_its_kept_scene_keeps_its_level_configs` (seen failing first) and
   `another_dungeon_on_a_kept_scene_starts_from_the_rows_config`.
+- [12-02-2026] (08:37:52) DUN-116 on `feat/world-dungeon-coop-level-option` (build-first sprint),
+  for WLD-302's co-op `levelOption` check. Of the 7.2 configs whose `combat.property.levelOption` is
+  `DungeonLevel`, only effigy V2's `BossChallengeV2__Rune_Fire` (gadget 44000543, made by room skill
+  10's `ActivityAbility_BossChallenge_Ice_DestoryWall` on level 1) spawns in a dungeon open to a
+  team (`INVOLVE_SINGLE_MULTIPLE`, 4048 and 4052). The roguelike runes (the three
+  `SceneObj_RogueDungeon_Creature_*` configs among them), the Imaginarium Theater blessing and the
+  Ptahur phantom's bullet spawn only in single-player or plot dungeons (the Ptahur one in plot
+  dungeon 1252). `Activity_5_6_Flamingo_Attack` (`ConfigGadget_Activity_5_6_Vehicle_VS_Avatar`)
+  never spawns: no gadget row uses that `jsonName`. Official `enterEffigyChallengeDungeon` takes the
+  host's candidate team, but no 7.2 scene has an entry point for an effigy V2 dungeon and the 7.2
+  client draws no 5107 page, so no team can form. Design: `candidate::form_by_gm(world, host,
+  dungeon)` (GM stand-in, not official) runs `create`'s checks except the entrance, then adds every
+  other world player an invite would reach (not in a dungeon, a living avatar, the activity check
+  passed), each ready with its slots filled, with no entry point; official create ends with
+  `notifyTeamInfo`, so this sends the team info notify too, and a later leave or dismiss notify
+  names a team the clients have. A held (disconnected) player neither joins nor counts for the host
+  being in co-op, and a guest under the dungeon's `limitLevel` is left out, since entry would refuse
+  the whole team (`DUNGEON_CANDIDATE_TEAM_SOMEONE_LEVEL_LIMIT`); the console's `dungeonteam
+  <dungeon_id>` calls it on the host, and the next `dungeon` or `actdungeon` entry of that dungeon
+  takes the team as a client-made one. Unit tests: the team takes every world player ready and
+  enters whole; alone, a guest or a single-player dungeon is refused; a player the activity check
+  refuses, a held guest and a guest under the level limit are left out; a host whose only guest is
+  held is refused; the team info goes out once. The console wiring and the level are in-game only
+  (DUN-116, WLD-302).
