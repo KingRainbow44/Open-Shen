@@ -4,12 +4,16 @@ use std::fmt;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_proto::game::AvatarLinneaSkillCaptureNotify;
 use open_shen_resources::ConstValues;
-use open_shen_types::{AvatarId, MonsterId, UnixMillis};
+use open_shen_types::{AvatarId, MonsterId, Retcode, UnixMillis};
 
 use crate::state::WidgetState;
 
 pub const CAPTURE_PARAM: &str = "CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM";
+
+/// The 7.2 client's `RET_SKILL_CAPTURE_OVER_LIMIT`, which base `retcode.proto` lacks.
+pub const SKILL_CAPTURE_OVER_LIMIT: Retcode = Retcode(14780);
 
 /// Slots 0, 1 and 4 of `CAPTURE_PARAM`; what slots 2 (200003) and 3 (1004270000) mean is unknown.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +67,16 @@ pub enum NetRefusal {
     NoMonster,
     NotTheAvatar(AvatarId),
     Spent,
+}
+
+impl NetRefusal {
+    /// The 7.2 client reads only the retcode, and only the spent week's shows anything.
+    pub fn notify(self) -> Option<AvatarLinneaSkillCaptureNotify> {
+        (self == Self::Spent).then(|| AvatarLinneaSkillCaptureNotify {
+            retcode: SKILL_CAPTURE_OVER_LIMIT.0,
+            ..Default::default()
+        })
+    }
 }
 
 impl fmt::Display for NetRefusal {
@@ -320,5 +334,19 @@ mod tests {
 
         assert_eq!(check(unseen), Err(NetRefusal::OutOfView));
         assert_eq!(check(gadget), Err(NetRefusal::NoMonster));
+    }
+
+    #[test]
+    fn only_the_spent_week_tells_the_client_its_over_limit_retcode() {
+        let quiet = [
+            NetRefusal::OutOfView,
+            NetRefusal::NoMonster,
+            NetRefusal::NotTheAvatar(AvatarId(10000015)),
+        ];
+
+        let spent = NetRefusal::Spent.notify().map(|notify| notify.retcode);
+
+        assert_eq!(spent, Some(14780));
+        assert!(quiet.into_iter().all(|refusal| refusal.notify().is_none()));
     }
 }

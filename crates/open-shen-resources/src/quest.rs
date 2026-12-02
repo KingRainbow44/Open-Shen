@@ -8,6 +8,7 @@ use tracing::warn;
 use crate::binout::coop::read_configs;
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
+use crate::excel::abyss_war::AbyssWarLevelRow;
 use crate::excel::bargain::BargainRow;
 use crate::excel::coop::{CoopPointRow, CoopTables, MainCoopRow};
 use crate::excel::daily_task::DailyTaskTables;
@@ -71,6 +72,7 @@ const RANDOM_ELEM_EXCEL: &str = "ExcelBinOutput/RandomQuestElemPoolExcelConfigDa
 const SUB_SCENERY_EXCEL: &str = "ExcelBinOutput/QuestSubSceneryExcelConfigData.json";
 const HOLY_SOIL_REGION_EXCEL: &str = "ExcelBinOutput/HolySoilMapRegionExcelConfigData.json";
 const PLACE_EXCEL: &str = "ExcelBinOutput/QuestPlaceConfigData.json";
+const ABYSS_WAR_LEVEL_EXCEL: &str = "ExcelBinOutput/QuestAbyssWarLevelExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -104,6 +106,7 @@ pub struct QuestTables {
     pub sub_sceneries: Table<SubSceneryRow>,
     pub holy_soil_regions: Table<HolySoilRegionRow>,
     pub places: Table<QuestPlaceRow>,
+    pub abyss_war_levels: Table<AbyssWarLevelRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -416,6 +419,8 @@ impl QuestTables {
         let sub_sceneries = read_table(pack, SUB_SCENERY_EXCEL, &mut errors);
         let holy_soil_regions = read_table(pack, HOLY_SOIL_REGION_EXCEL, &mut errors);
         let places = read_table_as(pack, PLACE_EXCEL, Presence::Optional, &mut errors);
+        let abyss_war_levels =
+            read_table_as(pack, ABYSS_WAR_LEVEL_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -463,6 +468,7 @@ impl QuestTables {
                 sub_sceneries,
                 holy_soil_regions,
                 places,
+                abyss_war_levels,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -505,6 +511,7 @@ impl QuestTables {
             self.sub_sceneries.len(),
             self.holy_soil_regions.len(),
             self.places.len(),
+            self.abyss_war_levels.len(),
         ]
     }
 }

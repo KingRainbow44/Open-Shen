@@ -958,7 +958,8 @@ state of the crates they call.
 
 Sent through 058's builders: `QuestProgressUpdateNotify` (one per quest per update),
 `QuestUpdateQuestVarNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestTimeVarNotify`. Handled
-here: `QuestRenameAvatarReq` (`rename.rs`).
+here: `QuestRenameAvatarReq` (`rename.rs`) and the 7.2 `QuestAbyssWarStartLevelReq` (`abyss_war.rs`,
+answered by `QuestAbyssWarDataNotify`, also sent at login).
 
 ## Data
 
@@ -3650,3 +3651,26 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `QuestAbyssWarDataNotify` (29802), both now mapped (009 12-02); the server handles and sends
   neither yet. The aimed shot reaches the server as a `CaptureAnimalByAvatar` invoke (static,
   likely), so QST-286's capture check no longer waits on client recovery.
+- [12-02-2026] On `feat/player-quest-abyss-war-messages` (QST-59, QST-77, QST-286): the Abyss war
+  messages, built on the assumed answer to 079 "Post-3.4 quest, talk and watcher server types"
+  (12-02 lines). No official 3.4 code has the Abyss war, so there is no official handler to follow.
+  - `abyss_war::on_start_level` handles `QuestAbyssWarStartLevelReq` (1864): a level with a
+    `QuestAbyssWarLevelExcelConfigData` row (resources' new `abyss_war_levels`, optional) goes to
+    state 3 through `set_abyss_war_state`, whatever its state (5011 starts level 10 again after
+    501130 finishes it), with no quest check; a level with no row is ignored. Nothing answers the
+    request but the notify.
+  - `QuestAbyssWarDataNotify` (29802) carries both lists whole, in id order, the 7.2 quest module
+    storing it whole: sent in the quest login burst (even when empty) and after every level or
+    region write and the clear exec, through `audience`, so a write during the login refresh rides
+    the burst. The account values stay unsent (their lists at 4 and 12 are unread).
+  - Regions are not started in play: the region the 7.2 map sends on 1708 once the level runs is
+    unmapped. The level content now needs no plugin; the region content keeps 5011 to 5013 refused
+    under `UNBUILT_ABYSS_WAR_REGION_START` (renamed from `UNBUILT_ABYSS_WAR_START`).
+  - Tests: `a_listed_level_the_map_asks_for_runs_and_finishes_the_step_waiting_on_it`,
+    `a_finished_level_runs_again_and_one_with_no_row_never_does`,
+    `the_notify_lists_every_level_and_region_with_its_state_in_id_order`,
+    `the_quest_login_burst_sends_the_states_and_a_write_during_its_refresh_sends_nothing` (through
+    `notify::notify_all`), `clearing_the_abyss_war_empties_every_map_and_tells_the_client` and the
+    gate test's level and region cases, seen failing on `todo!()` or with the send removed first;
+    resources `an_abyss_war_level_reads_its_level_id`. In-game checks under QST-77 and QST-286,
+    not run.

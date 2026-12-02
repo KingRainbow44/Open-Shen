@@ -1798,3 +1798,11 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   `CaptureAnimalByAvatar` as an ability invoke (static, likely; 009 12-02), so the aimed shot
   check no longer waits on client recovery. `AvatarLinneaSkillCaptureNotify` is mapped on 5923
   with only its retcode read; the server does not send it yet.
+- [12-02-2026] On `feat/player-quest-abyss-war-messages` (FEA-385): a catch refused for the
+  week's spent nets sends `AvatarLinneaSkillCaptureNotify` with retcode 14780
+  (`RET_SKILL_CAPTURE_OVER_LIMIT`, `avatar_net::SKILL_CAPTURE_OVER_LIMIT`; base `retcode.proto`
+  lacks it), from `NetRefusal::notify`, so the aimed shot and the GM `widget catch` both send it;
+  the other refusals send nothing, since the 7.2 client reads only that retcode. Whether official
+  also sends the notify on a catch is not known (079 "Avatar net reset and refusal"). Test
+  `only_the_spent_week_tells_the_client_its_over_limit_retcode`, seen failing on `todo!()` first.
+  In-game check under FEA-385, not run.

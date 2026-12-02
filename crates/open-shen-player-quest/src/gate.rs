@@ -456,6 +456,8 @@ mod tests {
         let shop = with_content(QuestContentType::ShopSellOut, None);
         let pot = with_content(QuestContentType::FinishAnyFoodCook, None);
         let widget = with_content(QuestContentType::SpecificWidgetAttached, None);
+        let level = with_content(QuestContentType::AbyssWarLevelStateEqual, None);
+        let region = with_content(QuestContentType::AbyssWarLimitReigonStateEqual, None);
         let loaded = ["feature-craft", "feature-shop", "feature-widget"];
         let needs = |kind, plugin| {
             Startability::Blocked(vec![BlockReason::NeedsPlugin {
@@ -485,6 +487,17 @@ mod tests {
             needs(
                 QuestContentType::SpecificWidgetAttached,
                 "unbuilt-widget-attach"
+            )
+        );
+        assert_eq!(
+            startability_with(&level, None, MAIN, &[], &handlers),
+            Startability::Startable
+        );
+        assert_eq!(
+            startability_with(&region, None, MAIN, &loaded, &handlers),
+            needs(
+                QuestContentType::AbyssWarLimitReigonStateEqual,
+                "unbuilt-abyss-war-region-start"
             )
         );
     }

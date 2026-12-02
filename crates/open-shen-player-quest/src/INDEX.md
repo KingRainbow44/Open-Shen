@@ -8,6 +8,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 
 ---
 
+- `abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a level
+  with a level row to state 3, assumed), and `QuestAbyssWarDataNotify` with both state lists
+  whole, in the login burst (`notify_all`) and after each level or region write (`notify_changed`).
 - `accept_text.rs`: Accept rows for steps with no accept row from text facts (the client's
   successor links, the wiki's requirement): a main's first step waits on each named main's single
   `finishParent` step and the named adventure rank, a shown step right after a shown step on that
@@ -134,7 +137,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/records.rs`: The assumed contents on `ExecState`, moved by its exec writes and
   refreshed: `SCENERY_STATE_EQUAL` (a primary scenery's state code in `param_str`, `NONE` until
   activated), `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (unset reads
-  0; nothing writes state 3, so their mains stay refused), `EVENTS_ITEM_STATUS` (every listed
+  0; a level reaches state 3 from `QuestAbyssWarStartLevelReq`, a region from no play, so the
+  region content keeps their mains refused), `EVENTS_ITEM_STATUS` (every listed
   entry unlocked, 1, or not, 0), and `QUEST_CHECK_EQUAL` (refresh only: nothing records a check,
   so every check reads 0 and its mains stay refused).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
@@ -295,8 +299,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec_state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
   soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
-  limit region to a state, moving the steps reading it; `ABYSS_WAR_STARTED` is the 3 the 7.2
-  client names running and start).
+  limit region to a state, telling the client, then moving the steps reading it;
+  `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one
@@ -361,7 +365,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
-  `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list);
+  `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list, the Abyss
+  war states);
   `video_key_text`, the key as the decimal text 7.2 reads.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official

@@ -1674,8 +1674,8 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `QUEST_COND_PACK_HAVE_ITEM` | 24 | 0 | any item gain | `ItemsObtained`, narrowed by the item | matches |
   | `QUEST_COND_PLAYER_ENTER_REGION` | 33 | 0 | the avatar's movement in `CombatInvocationsNotify` into a group region | world-group's region enter, `QuestTrigger::EnterRegion` | matches `PlayerEnterLeaveRegionEvent` with `isQuestGroupRegionConfigID` |
   | `QUEST_COND_QUEST_VAR_EQUAL` | 87 | 0 | `QuestUpdateQuestVarReq` (the 7.2 client's quest Lua) | `vars::on_update_quest_var`, `quest_var_changed` | matches `onQuestUpdateQuestVarReq` |
-  | `ABYSS_WAR_LEVEL_STATE_EQUAL` | 0 | 12 | none (the quest's Abyss war execs) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; `UNBUILT_ABYSS_WAR_START` keeps 5011 to 5013 refused at accept | assumed: `[level, state]`, an unset level reading 0; state 3 waits on the Abyss war play, as no exec writes it to a level a step waits on |
-  | `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` | 0 | 12 | none (the quest's Abyss war execs) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; `UNBUILT_ABYSS_WAR_START` keeps 5011 to 5013 refused at accept | assumed: `[region, state]`, an unset region reading 0; state 3 waits on the Abyss war play, as its level sibling |
+  | `ABYSS_WAR_LEVEL_STATE_EQUAL` | 0 | 12 | `QuestAbyssWarStartLevelReq` (1864, the 7.2 Abyss war map), and the quest's Abyss war execs | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; needs no plugin at accept (059 12-02) | assumed: `[level, state]`, an unset level reading 0; state 3 from the map's start request, built on an assumed answer (059 12-02) |
+  | `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` | 0 | 12 | none (the quest's Abyss war execs) | `content/records.rs` on `ContentEvent::ExecState`, refreshed at start and login; `UNBUILT_ABYSS_WAR_REGION_START` keeps 5011 to 5013 refused at accept | assumed: `[region, state]`, an unset region reading 0; state 3 waits on the Abyss war play, as no exec writes it to a region a step waits on |
   | `ACHIEVEMENT_STATE_EQUAL` | 0 | 1 | none of its own: the achievement finishing, `TakeAchievementRewardReq` | feature-achievement's `AchievementMoved`, `QuestTrigger::AchievementStatus`, refreshed at start and login | assumed: `[achievement, status]` against the wire `Achievement.Status` code, an achievement with no entry reading `UNFINISHED` (1) |
   | `ACTIVITY_END` | 0 | 2 | none (a schedule ending) | `content/activity.rs`, refresh and `ActivityEnded` | recovered, from the 3.4 cond |
   | `ACTIVITY_TRIGGER_UPDATE` | 26 | 36 | the activity play the client reports | feature-activity's key count, `QuestTrigger::ActivityTriggerUpdate` | matches (activity, key) |
@@ -1895,3 +1895,6 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   `AVATAR_CAPTURE_ANIMAL`, `CALL_PLAYER_TRAIN_IN_RANGE`, `QUEST_CHECK_EQUAL`,
   `SPECIFIC_WIDGET_ATTACHED`, and `SCENERY_STATE_EQUAL` for a step failing on `RUNNING`. The
   three Irodori rows stay as they were. Docs only.
+- [12-02-2026] The Abyss war touchpoint rows follow 059's 12-02 entry: a level now reaches state 3
+  from the 7.2 map's `QuestAbyssWarStartLevelReq` and its content needs no plugin; the region
+  content alone keeps 5011 to 5013 refused, under `UNBUILT_ABYSS_WAR_REGION_START`. Docs only.
