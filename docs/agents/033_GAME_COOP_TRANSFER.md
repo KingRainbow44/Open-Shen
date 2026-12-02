@@ -2523,3 +2523,7 @@ the feature each proves:
   `onPSPlayerApplyEnterMpReq` and `onPlayerSetOnlyMPWithPSPlayerReq` answer a non-PlayStation
   player. No 7.2 command reaches them (009, same date); built on the assumed answer of q368, with
   the in-game check kept on its client recovery blocker. Tests seen failing on `todo!()` stubs.
+- [12-02-2026] (09:20:00) Official 3.4 `isInMpMode` checked for 050's candidate team host check
+  (`fix/world-group-owner-and-mp-held`): it reads only the world's flag, so a held (disconnected)
+  guest counts no more than any other player; world-dungeon's `is_host_in_mp` now reads
+  `WorldState.mode` too. In-game: DUN-45.
