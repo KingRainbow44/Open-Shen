@@ -1730,3 +1730,25 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   material, and applies the add pack list to materials only. Official's worn check stays in the
   stock check after the value (`checkSubItemBatch`). Tests for the split and guid check seen
   failing on `todo!()` first. In-game checks under FEA-372, not run.
+- [12-01-2026] Widget active check (`WidgetActiveExcelConfigData`, FEA-321 reworked), design:
+  official 3.4 `commonCheckWidgetBeforeUse` ends in `WidgetBase::checkIsWidgetActive`, answering
+  `WIDGET_NOT_ACTIVE` (1587): a `Resident` widget (`businessType`, absent is resident) always
+  passes; an `Activity` one needs its active row, a current scene, and either its own scene or the
+  row's guest flag (`KGFAOCOEDMO`), then any started gallery of the scene (`NAHGKIAMFIP`), region
+  holding the player (`FNIHLIGOIIP`, `group,config;...`), scene (`KHCJDCKBJAD`) or city
+  (`GHJKMJNFPMO`) of the row. Resources: `WidgetBusinessType`, `WidgetRow::business_type`,
+  `WidgetActive` (official `rewriteConfig`: a region entry not of two numbers fails the load),
+  `WidgetTables::active`. Feature-widget: `active::{WidgetPlace, WidgetPlaceRead, is_active}`,
+  called from `check_usable` in place of the `Activity` kind stand-in (the kind's own use still
+  answers not active, as its plays are not built); the seam installs `WidgetPlaceRead` (owner,
+  scene, city of the current level 1 area, running galleries, regions holding the current
+  avatar). Unit tests for the row reads, the place match and `check_usable`; the refusal itself
+  is an in-game check. Not built: official's 1 s active check timer of a slotted activity widget
+  and its `WidgetActiveChangeNotify` (`is_active` of the slot data). Tests seen failing first;
+  the in-game check under FEA-321 is not run.
+- [12-01-2026] (19:23:18) Widget active review fixes (FEA-321): the place reads a city only from
+  a current area in the player's current scene, through feature-exploration's `city_of_area` (no
+  city without that feature); `WidgetBusinessType` takes any other value as `Unknown`, which needs
+  an active row as official treats every type but `Resident`. FEA-322 notes that the crystal
+  widget 220049 is an activity widget, active only in scene 7. The business type test failed
+  first.

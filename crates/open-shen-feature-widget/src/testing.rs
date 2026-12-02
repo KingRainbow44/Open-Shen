@@ -11,7 +11,8 @@ use open_shen_resources::{
     AvatarTables, BuffRow, CaptureRow, CaptureTag, CaptureTagsRow, CdGroupRow, ConstValueRow,
     ConstValues, FireworksLaunchParam, FireworksLaunchRow, FireworksReformParam,
     FireworksReformRow, FireworksRow, HealMaterials, ItemTables, MaterialRow, MonsterTables,
-    ResourcePack, ServerBuffType, Table, WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+    ResourcePack, ServerBuffType, Table, WeaponTables, WidgetActive, WidgetBusinessType,
+    WidgetOccupyTag, WidgetRow, WidgetTables,
 };
 use open_shen_types::{
     DropId, GadgetId, ItemCount, ItemId, ItemLimitType, ItemType, MonsterId, SceneId, Uid,
@@ -69,6 +70,9 @@ pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
 pub(crate) const BOTH_SLOTS: ItemId = ItemId(220023);
 pub(crate) const BOTH_SLOTS_ABILITY: &str = "DynamicAbility_Toys_Endora";
 pub(crate) const RING: ItemId = ItemId(220021);
+/// An activity widget, active only in its own scene `CRYSTAL_SCENE`.
+pub(crate) const CRYSTAL: ItemId = ItemId(220049);
+pub(crate) const CRYSTAL_SCENE: SceneId = SceneId(7);
 pub(crate) const SCAN_CAMERA: ItemId = ItemId(220062);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
@@ -239,6 +243,10 @@ fn widget_tables() -> WidgetTables {
     };
     let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
     let scan_camera = row(SCAN_CAMERA, "ConfigWidgetScanCamera", 6, &[ActionPanel]);
+    let crystal = WidgetRow {
+        business_type: WidgetBusinessType::Activity,
+        ..row(CRYSTAL, "ConfigWidgetToyCrystal", 24, &[ActionPanel])
+    };
     let unresolved = WidgetRow {
         legacy_type: None,
         ..row(UNRESOLVED, "", 12, &[ActionPanel])
@@ -304,6 +312,7 @@ fn widget_tables() -> WidgetTables {
         seelie,
         both,
         ring,
+        crystal,
         unresolved,
         waypoint,
         buff_toy,
@@ -321,6 +330,11 @@ fn widget_tables() -> WidgetTables {
         hit_tree,
     ];
     let mut tables: WidgetTables = rows.into_iter().collect();
+    let crystal_active = WidgetActive {
+        scenes: [CRYSTAL_SCENE].into(),
+        ..WidgetActive::default()
+    };
+    tables.actives.insert(CRYSTAL, crystal_active);
     let group = |success_s, fail_s| CdGroupRow {
         success_s,
         fail_s,

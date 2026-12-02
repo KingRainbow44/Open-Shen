@@ -133,7 +133,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   optional `quickUseCostEnergy`),
   `CdGroupRow`s and the `gadgetConfigMap`'s `WidgetGadgetRow`s by gadget, the lunch box revive
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
-  material and the launch rows; any file absent loads empty.
+  material and the launch rows, `WidgetBusinessType` and the `WidgetActiveExcelConfigData` rows as
+  `WidgetActive` (`WidgetTables::active`, official `rewriteConfig`'s gallery, region pair, scene
+  and city sets); any file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) and `distance_xz` (to the nearest edge) from
@@ -480,8 +482,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `itemID`); `CaptureTagsRow` (`MonsterTables::capture_tag_configs`, keyed by the obfuscated tag
   id: the limit type a tag's drop and trifle land under, by its 3.4 name);
   `MonsterRelationshipRow` and `MonsterDropTagLimits` (official
-  `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity).
-- `excel/npc.rs`: `NpcRow`, the id alone.
+  `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity, the overload
+  tags' too); `MonsterRelOverloadRow`, `PolyMonsterDrop` and `MonsterPolyDrops` (the poly drop
+  types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
+- `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
   `checkDb*Config`, rows ended at load dropped (062).

@@ -81,9 +81,10 @@ use crate::excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::monster::{
     AnimalDescribeRow, CaptureRow, CaptureTagsRow, EntityMultiPlayerRow, EnvAnimalGatherRow,
     EnvAnimalWeightRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits,
-    MonsterRow, MonsterSpecialNameRow,
+    MonsterPolyDrops, MonsterRelOverloadRow, MonsterRelationshipRow, MonsterRow,
+    MonsterSpecialNameRow,
 };
-use crate::excel::npc::NpcRow;
+use crate::excel::npc::{NpcFirstMetRow, NpcRow, check_first_mets};
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
@@ -343,6 +344,7 @@ const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
 const MONSTER_RELATIONSHIP_EXCEL: &str = "ExcelBinOutput/MonsterRelationshipExcelConfigData.json";
+const MONSTER_REL_OVERLOAD_EXCEL: &str = "ExcelBinOutput/MonsterRelOverloadExcelConfigData.json";
 const MONSTER_SPECIAL_NAME_EXCEL: &str = "ExcelBinOutput/MonsterSpecialNameExcelConfigData.json";
 const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
@@ -352,6 +354,7 @@ const ENV_ANIMAL_WEIGHT_EXCEL: &str = "ExcelBinOutput/EnvAnimalWeightExcelConfig
 const CAPTURE_EXCEL: &str = "ExcelBinOutput/CaptureExcelConfigData.json";
 const CAPTURE_TAGS_EXCEL: &str = "ExcelBinOutput/CaptureTagsExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
+const NPC_FIRST_MET_EXCEL: &str = "ExcelBinOutput/NpcFirstMetExcelConfigData.json";
 const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
@@ -607,6 +610,7 @@ pub struct MonsterTables {
     /// Keyed by capture type, `CaptureTag::capture_type`.
     pub capture_tag_configs: Table<CaptureTagsRow>,
     pub drop_tag_limits: MonsterDropTagLimits,
+    pub poly_drops: MonsterPolyDrops,
 }
 
 #[derive(Debug, Default)]
@@ -1390,13 +1394,31 @@ impl MonsterTables {
         let mut load = AreaLoad::new(pack);
         let monsters: Vec<MonsterRow> = load.rows(MONSTER_EXCEL);
         warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
-        let relationships = load.rows(MONSTER_RELATIONSHIP_EXCEL);
-        let drop_tag_limits =
+        let relationships: Vec<MonsterRelationshipRow> = load.rows(MONSTER_RELATIONSHIP_EXCEL);
+        let overloads: Vec<MonsterRelOverloadRow> = load.optional_rows(MONSTER_REL_OVERLOAD_EXCEL);
+        let checked = MonsterPolyDrops::check_overloads(
+            MONSTER_REL_OVERLOAD_EXCEL,
+            &relationships,
+            &overloads,
+        );
+        if let Err(error) = checked {
+            load.errors.push(error);
+        }
+        let poly_drops =
+            MonsterPolyDrops::from_rows(MONSTER_RELATIONSHIP_EXCEL, &relationships, &overloads)
+                .unwrap_or_else(|error| {
+                    load.errors.push(error);
+                    MonsterPolyDrops::default()
+                });
+        let mut drop_tag_limits =
             MonsterDropTagLimits::from_rows(MONSTER_RELATIONSHIP_EXCEL, relationships)
                 .unwrap_or_else(|error| {
                     load.errors.push(error);
                     MonsterDropTagLimits::default()
                 });
+        if let Err(error) = drop_tag_limits.add_overloads(MONSTER_REL_OVERLOAD_EXCEL, &overloads) {
+            load.errors.push(error);
+        }
         let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
@@ -1413,6 +1435,7 @@ impl MonsterTables {
             captures: load.read_table(CAPTURE_EXCEL),
             capture_tag_configs: load.read_table(CAPTURE_TAGS_EXCEL),
             drop_tag_limits,
+            poly_drops,
         };
         load.finish(tables)
     }
@@ -1427,9 +1450,17 @@ impl MonsterTables {
 
     /// Official `getMonsterTypeId` then `findMonsterDescribeExcelConfig`; never an animal's.
     pub fn type_describe(&self, monster_id: MonsterId) -> Option<&MonsterDescribeRow> {
-        let digits = monster_id.0.to_string();
-        let type_id = digits.get(1..6)?.parse().ok()?;
-        self.describes.get(type_id)
+        self.describes.get(monster_type_id(monster_id)?)
+    }
+
+    /// Official `getCurrentMonsterDropTag` of a poly drop type; `None` for any other monster.
+    pub fn poly_drop_tag(
+        &self,
+        monster_id: MonsterId,
+        value: impl FnOnce(&str) -> Option<f32>,
+    ) -> Option<&str> {
+        self.poly_drops
+            .drop_tag(monster_type_id(monster_id)?, value)
     }
 
     /// Official `getMonsterTagsSet`: the monster's non-zero capture types.
@@ -1458,11 +1489,21 @@ impl MonsterTables {
     }
 }
 
+/// Official `getMonsterTypeId`: digits 2 to 6 of the id.
+fn monster_type_id(monster_id: MonsterId) -> Option<u32> {
+    monster_id.0.to_string().get(1..6)?.parse().ok()
+}
+
 impl NpcTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let npcs: Vec<NpcRow> = load.rows(NPC_EXCEL);
+        let first_mets: Table<NpcFirstMetRow> = load.optional_table(NPC_FIRST_MET_EXCEL);
+        if let Err(error) = check_first_mets(NPC_EXCEL, &npcs, &first_mets) {
+            load.errors.push(error);
+        }
         let tables = Self {
-            npcs: load.read_table(NPC_EXCEL),
+            npcs: load.table(NPC_EXCEL, npcs),
         };
         load.finish(tables)
     }
@@ -2485,6 +2526,28 @@ mod tests {
         assert_eq!(title(21010101), None);
         assert_eq!(title(28020307), None);
         assert_eq!(title(201), None);
+    }
+
+    #[test]
+    fn a_poly_drop_tag_is_read_by_digits_two_to_six_of_the_monster_id() {
+        let relationships = parse(
+            r#"[{"LOLEANKNHEC": true, "id": 60901, "monsterRarity": "MONSTER_RARITY_SMALL_MONSTER",
+                 "tagStr": "蕈兽"}]"#,
+        );
+        let overloads = parse(
+            r#"[{"FMFBICLMFGM": "MONSTER_POLY_DROP_GV", "PMBGKPBBFKO": "_MONSTER_FUNGUSSTATE_",
+                 "id": 60901, "LHLKAEFEFNK": [{"OIMJONFKJDG": "异化蕈兽", "paramList": [1]}]}]"#,
+        );
+        let tables = MonsterTables {
+            poly_drops: MonsterPolyDrops::from_rows("rel", &relationships, &overloads).unwrap(),
+            ..MonsterTables::default()
+        };
+        let tag = |id| tables.poly_drop_tag(MonsterId(id), |_| Some(1.0));
+
+        assert_eq!(tag(26090101), Some("异化蕈兽"));
+        assert_eq!(tag(26090102), Some("异化蕈兽"));
+        assert_eq!(tag(21010101), None);
+        assert_eq!(tag(60901), None);
     }
 
     #[test]
