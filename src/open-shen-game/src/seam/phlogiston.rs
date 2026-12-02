@@ -69,12 +69,15 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_player_core::basic::set_prop;
+    use open_shen_proto::game::{EnterSceneReadyReq, SceneInitFinishReq};
     use open_shen_resources::{ConstValueRow, ConstValues, ItemTables, ResourcePack, key_hash};
     use open_shen_types::{Uid, UnixMillis};
     use open_shen_world_ability::ServerGlobalValues;
+    use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 
     use super::*;
-    use crate::runtime::testing::{LEVEL, fixture_pack};
+    use crate::runtime::testing::{LEVEL, fixture_pack, scene_three_preset};
+    use crate::seam::facts::tests::send_request;
 
     const OWNER: Uid = Uid(1);
     const KEY: &str = "SGV_PlayerTeam_Phlogiston";
@@ -99,7 +102,8 @@ mod tests {
                 data: Arc::new(pack()),
                 now: UnixMillis(1_000_000),
             };
-            let parts = registry.new_world(&init, &|_| {});
+            let preset = scene_three_preset("");
+            let parts = registry.new_world(&init, &|world| preset.insert(world));
             let mut world = parts.world;
             let player = registry
                 .restore_player(
@@ -134,6 +138,27 @@ mod tests {
             );
         }
 
+        /// A fresh login entry up to `SceneInitFinishReq`, which joins the scene.
+        fn enter_scene(&mut self) {
+            let login = LoginEnter {
+                kind: LoginEnterKind::Fresh,
+            };
+            let token = begin_login_enter(&mut self.world, self.player, login)
+                .unwrap()
+                .0;
+
+            let ready = EnterSceneReadyReq {
+                enter_scene_token: token,
+                ..EnterSceneReadyReq::default()
+            };
+            let init = SceneInitFinishReq {
+                enter_scene_token: token,
+                ..SceneInitFinishReq::default()
+            };
+            send_request(&mut self.world, &self.registry, OWNER, ready.into());
+            send_request(&mut self.world, &self.registry, OWNER, init.into());
+        }
+
         fn shown(&self, team: Entity) -> Option<f32> {
             let values = self.world.get::<ServerGlobalValues>(team)?;
             values.get(key_hash(KEY))
@@ -166,13 +191,14 @@ mod tests {
     }
 
     #[test]
-    fn a_new_team_entity_starts_with_the_held_phlogiston() {
+    fn a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston() {
         let mut owner = Owner::spawned();
         owner.set_phlogiston(60);
-        let team = owner.world.spawn(TeamEntity { owner: OWNER }).id();
 
-        seed_team(&mut owner.world, team, ServerEntity::Team);
+        owner.enter_scene();
 
-        assert_eq!(owner.shown(team), Some(60.0));
+        let teams = teams_of(&owner.world, owner.player);
+        assert_eq!(teams.len(), 1);
+        assert_eq!(owner.shown(teams[0]), Some(60.0));
     }
 }
