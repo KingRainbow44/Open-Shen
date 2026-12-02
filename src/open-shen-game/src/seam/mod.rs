@@ -89,6 +89,7 @@ pub(crate) mod mp_play_battle;
 #[cfg(feature = "feature-exploration")]
 mod pari;
 mod pathfinding;
+mod phlogiston;
 mod quest;
 mod quest_entity;
 mod quest_exec;
@@ -174,6 +175,7 @@ fn build(r: &mut Registrar) {
     item::register(r);
     reunion_brief::register(r);
     weather_lock::register(r);
+    phlogiston::register(r);
     if r.has(open_shen_world_combat::PLUGIN.name) {
         climate::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
