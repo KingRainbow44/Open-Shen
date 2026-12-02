@@ -952,11 +952,32 @@ is `FAIL` (official's `getCurWorld<PlayerWorld>`); a guest is only logged, as of
 than official) refuses with `MP_NOT_IN_MY_WORLD`; no gadget of the id in the player's scene,
 another entity kind included (official's `findEntity<Gadget>`), is `ENTITY_NOT_EXIST`; a gadget
 that is not a `Projector`, or one outside any group, is `FAIL`. Op 1 (create the screen)
-sets `GEAR_START` (201), op 2 (destroy it) sets `DEFAULT` (0), each through `set_state`; op 1 at
-201, op 2 off 201 and any other op are `FAIL`. Official op 1 also stores the projector's entity
-id on its group, which the group's `Screen` gadgets (type 59) later carry as
-`ScreenInfo.projector_entity_id` with their `live_id`; screen gadget info is not built, so
-neither is that store.
+stores the projector's entity id on its group (`GroupProjector`, official
+`Group::setProjectorEntityId`), then sets `GEAR_START` (201); op 2 (destroy it) sets `DEFAULT`
+(0) and leaves the stored id, as official never clears it; it goes with the group entity when
+the group unloads. Both go through `set_state`; op 1 at 201, op 2 off 201 and any other op are
+`FAIL`.
+
+```rust
+/// Official `Group::projector_entity_id_`: on the group entity, set by op 1 only.
+#[derive(Component)]
+pub struct GroupProjector(pub EntityId);
+
+/// Official `ScreenComp`, fixed when the screen is created.
+#[derive(Component)]
+pub struct Screen { pub live_id: u32, pub projector: Option<EntityId> }
+```
+
+A `Screen` gadget (type 59) gets `Screen` at creation (`insert_kind`, official
+`modifyGadgetParamByArgs` then `ScreenComp`): `live_id` is its script's first argument and
+`projector` its group's `GroupProjector` at that moment; a screen with no argument, or outside a
+group, has both 0 (official logs "screen should have a live_id config"). It appears with
+`SceneGadgetInfo.screen_info` (`ScreenInfo { live_id = 1, projector_entity_id = 2 }`, the same
+numbers in the 7.2 client's protocol). Official sends no screen update: a screen already
+standing keeps what it was created with, and the group's Lua creates the screen on the
+projector's state change (scene 1's group 111101178), after op 1 has stored the id. Unit tests:
+the group store on op 1 and op 2, a screen's info at creation before and after op 1. In-game:
+the screen shows the projector's picture.
 
 ### Platforms (`platform.rs`)
 
@@ -4109,3 +4130,10 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   refuses with `FAIL` before the owner check, and an entity that is not a gadget is
   `ENTITY_NOT_EXIST`, as official. Tests seen failing first: world-gadget
   `an_entity_that_is_not_a_gadget_does_not_exist`, `a_home_world_refuses_before_the_owner_check`.
+- [12-01-2026] `feat/world-gadget-screen-info` (WLD-410): op 1 stores the projector's entity id
+  on its group (`GroupProjector`) before the state change, and op 2 leaves it, as official; a
+  `Screen` gadget gets `Screen` at creation and appears with `ScreenInfo`, as "Projectors" above
+  says. Official sends no screen update, so none is sent. Tests seen failing on a `todo!()` stub:
+  world-gadget `create_stores_the_projector_on_its_group_and_destroy_leaves_it`,
+  `a_screen_carries_the_projector_its_group_held_when_it_was_created`. In-game check under
+  WLD-410, not run.
