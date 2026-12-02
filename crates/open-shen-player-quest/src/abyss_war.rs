@@ -52,6 +52,12 @@ pub(crate) fn on_set_limit_region(
         return;
     }
 
+    let held = world.get::<ExecState>(ctx.player);
+    let started = held.and_then(|state| state.abyss_war.regions.get(&region));
+    if started == Some(&ABYSS_WAR_STARTED) {
+        return;
+    }
+
     set_abyss_war_state(
         world,
         ctx.player,
@@ -228,6 +234,18 @@ mod tests {
         };
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].limit_region_info_list, [region]);
+    }
+
+    #[test]
+    fn a_region_already_started_is_not_written_or_sent_again() {
+        let mut harness = Harness::new();
+        set_region(&mut harness, ABYSS_REGION);
+        harness.sent();
+
+        set_region(&mut harness, ABYSS_REGION);
+
+        assert!(harness.sent().is_empty());
+        assert_eq!(regions(&harness), BTreeMap::from([(ABYSS_REGION, 3)]));
     }
 
     #[test]
