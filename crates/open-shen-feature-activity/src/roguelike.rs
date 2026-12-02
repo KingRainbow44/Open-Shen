@@ -365,16 +365,42 @@ pub fn take_first_pass_reward(
     Ok(())
 }
 
-/// Official `checkSubActivityCoin` for coin C, as player-core's cost check runs it.
+/// Official `checkSubItemBatch` 0x86 (none open: `ACTIVITY_CLOSE`), then `checkSubActivityCoin`.
 pub(crate) fn check_coin_c(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
-    let (activity, _) = opening.ok_or(Retcode::FAIL)?;
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
     if saved.map_or(0, |saved| saved.coin_c) < count {
         return Err(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH);
     }
 
     Ok(())
+}
+
+/// Official `getActivityCoin` for coin C, `None` while no roguelike is open.
+pub(crate) fn coin_c(world: &World, player: Entity) -> Option<u32> {
+    let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)?;
+    let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
+
+    Some(saved.map_or(0, |saved| saved.coin_c))
+}
+
+/// Official `addActivityCoin` for coin C, as player-core's `grant` runs it; false when none added.
+pub(crate) fn add_coin_c(world: &mut World, player: Entity, count: u32) -> bool {
+    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
+    let Some((activity, _)) = opening else {
+        return false;
+    };
+    let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    let Some(coin_c) = saved.coin_c.checked_add(count) else {
+        return false;
+    };
+    saved.coin_c = coin_c;
+    write_detail(world, player, activity, &saved);
+
+    send_coin_info(world, player, activity);
+
+    true
 }
 
 /// Official `subActivityCoin` for coin C, run by player-core's `pay` once `check_coin_c` passed.

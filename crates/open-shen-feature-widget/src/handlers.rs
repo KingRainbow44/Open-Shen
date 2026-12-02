@@ -28,12 +28,9 @@ pub(crate) fn on_get_slot(
     ctx: &HandlerCtx,
     _: GetWidgetSlotReq,
 ) -> GetWidgetSlotRsp {
-    let slots = world
-        .get::<WidgetSlots>(ctx.player)
-        .cloned()
-        .unwrap_or_default();
+    let data = world.resource::<GameData>().0.clone();
     GetWidgetSlotRsp {
-        slot_list: slot::slot_list(&slots),
+        slot_list: slot::slot_list(world, ctx.player, &data),
         ..GetWidgetSlotRsp::default()
     }
 }
@@ -242,7 +239,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         lunch_box_data: Some(lunch_box_to_client(&state)),
         material_id_list: slots.quick_list.iter().map(|material| material.0).collect(),
         ehhhnebojil: slots.quick_list_extra,
-        slot_list: slot::slot_list(&slots),
+        slot_list: slot::slot_list(world, player, &data),
         cool_down_group_data_list: cooldown::all_to_client(&cd, tables),
         client_collector_data_list: collectors.collect(),
         background_active_widget_list: state

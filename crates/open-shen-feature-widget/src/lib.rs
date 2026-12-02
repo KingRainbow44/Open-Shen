@@ -74,6 +74,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::MIRACLE_RING);
     r.on_player(PlayerPhase::Spawned, anchor::on_spawned);
     r.on_player(PlayerPhase::Spawned, slot::on_spawned);
+    r.on_player(PlayerPhase::Spawned, active::arm);
     r.on_player(PlayerPhase::Login, cooldown::settle_player);
     r.on_player(PlayerPhase::Login, anchor::on_login);
     r.on_request(handlers::on_get_slot);

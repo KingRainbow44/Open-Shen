@@ -5,6 +5,8 @@ use open_shen_proto::game::Retcode;
 use open_shen_types::{Guid, ItemId};
 use tracing::warn;
 
+use super::AppliedVirtual;
+use super::grant::roguelike_coin_c;
 use crate::basic::props::{PlayerProp, queue_currency_notify};
 
 /// Materials, furniture and the currencies, one stack per item id.
@@ -51,8 +53,11 @@ impl ItemStacks {
     }
 }
 
-/// `ItemStacks::count` of the player, 0 when it has none.
+/// `ItemStacks::count` of the player, 0 when it has none; coin C is the open roguelike's.
 pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
+    if item == AppliedVirtual::RoguelikeCoinC.item_id() {
+        return roguelike_coin_c(world, player).unwrap_or(0);
+    }
     if ActivityCoins::holds(item) {
         let coins = world.get::<ActivityCoins>(player);
         return coins.map_or(0, |coins| coins.get(item));

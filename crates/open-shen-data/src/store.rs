@@ -286,6 +286,11 @@ impl Store {
         forward!(self.load_player(uid))
     }
 
+    /// Empty when the uid has no player row yet.
+    pub async fn player_finished_res_collections(&self, uid: Uid) -> Result<Vec<u32>, DataError> {
+        forward!(self.player_finished_res_collections(uid))
+    }
+
     pub async fn save_player(
         &self,
         write: &PlayerWrite,
@@ -563,6 +568,11 @@ pub(crate) fn stored_u64(value: u64) -> i64 {
 /// Bit-for-bit, not saturating: a replay request id uses all 64 bits.
 pub(crate) fn stored_bits(value: NonZeroU64) -> i64 {
     value.get() as i64
+}
+
+/// Each id as 4 little-endian bytes, the SQL backends' `finished_res_collections` column.
+pub(crate) fn stored_ids(ids: &[u32]) -> Vec<u8> {
+    ids.iter().flat_map(|id| id.to_le_bytes()).collect()
 }
 
 pub(crate) fn random_replay_request() -> NonZeroU64 {

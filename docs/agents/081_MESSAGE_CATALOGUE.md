@@ -15,7 +15,8 @@ match against an older client, logged packets) so the next recovery is mechanica
 
 # Agent - Message Catalogue
 
-Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1176 mapped, 35 partial, 127 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1416 rows over 1338 distinct messages: 1180 mapped, 34 partial, 124 missing for 7.2.
+Every client message the server code sends, handles or forwards, component by component, refreshed against `main` with the protocol submodule at `effe852`. 1418 rows over 1340 distinct messages: 1177 mapped, 35 partial, 128 missing for 7.2.
 
 ## How to use
 
@@ -91,15 +92,17 @@ Recovering the next message mechanically:
 | [open-shen-feature-craft](#open-shen-feature-craft) | 34 | 33 | 1 | 0 |
 | [open-shen-feature-achievement](#open-shen-feature-achievement) | 14 | 13 | 1 | 0 |
 | [open-shen-feature-gacha](#open-shen-feature-gacha) | 10 | 10 | 0 | 0 |
-| [open-shen-feature-gcg](#open-shen-feature-gcg) | 64 | 63 | 1 | 0 |
+| [open-shen-feature-gcg](#open-shen-feature-gcg) | 66 | 64 | 1 | 1 |
 | [open-shen-feature-mail](#open-shen-feature-mail) | 12 | 11 | 1 | 0 |
 | [open-shen-feature-match](#open-shen-feature-match) | 37 | 31 | 5 | 1 |
 | [open-shen-feature-shop](#open-shen-feature-shop) | 34 | 34 | 0 | 0 |
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1251 | 39 | 126 |
-| **Distinct messages** | 1338 | 1180 | 33 | 125 |
+| **All rows** | 1416 | 1251 | 40 | 125 |
+| **Distinct messages** | 1338 | 1180 | 34 | 124 |
+| **All rows** | 1418 | 1252 | 39 | 127 |
+| **Distinct messages** | 1340 | 1181 | 33 | 126 |
 
 ## open-shen-game
 
@@ -1826,12 +1829,14 @@ Folder `crates/open-shen-feature-gcg`. The card game: decks, levels, challenges 
 | `GCGLevelChallengeDeleteNotify` | S->C | 4888 | level_id_list | mapped | id: cmd id getter, field shape (the GCG dispatch's handler empties each listed level's finished challenges); fields: reader tags (level_id_list 6) (009, 11-25-2026) | `src/week.rs` `delete_notify`, `drop_finished_levels` |
 | `GCGLevelChallengeNotify` | S->C | 20732 | unlock_boss_challenge_list, level_list, unlock_world_challenge_list | mapped | id and fields: dump name | `src/login.rs` `level_challenge_notify` |
 | `GCGOperationReq` | C->S | 21496 | op_seq | mapped | id: dump name; fields: writer tags, dump name (op_seq) | `src/duel.rs` `on_operation`, `src/intent.rs` `ForwardDuelOperation` (`op` and `redirect_uid` ride along to multi, unread here) |
+| `GCGPVEStartGameReq` | C->S | 330 | level_id, game_id, affix_list | mapped | id: cmd id getter (the activity module's sender); fields: writer tags (level_id, game_id, affix_list) | `src/duel.rs` `start_pve`, `src/pve.rs` `plan_start` |
+| `GCGPVEStartGameRsp` | S->C | none | retcode* | missing | no 7.2 id: no v72 dump entry or override names it, base gives it no command and the older clients' tables none either; client recovery, a runtime read of the reply the official server sends after 330 (074 "Activity duels from the 7.2 client", GCG-103). Never sent, so a refused start is only logged | `src/duel.rs` `start_pve` (not sent) |
 | `GCGSettleNotify` | S->C | 2722 | forbid_finish_challenge_list, finished_challenge_id_list, reward_item_list, win_controller_id, reason, game_id, business_type, is_win | mapped | id: cmd id getter, AstaPS; fields: writer tags, dump name (forbid_finish_challenge_list, finished_challenge_id_list, game_id); writer tags, field shape (reward_item_list, is_win); writer tags (win_controller_id, reason, business_type) | `src/duel.rs` `end_duel` |
 | `GCGSettleOptionReq` | C->S | 27669 | option | mapped | id: field shape (its sender takes the settle option enum and is called from the settle page); fields: field shape (option) | `src/duel.rs` `on_settle_option` |
 | `GCGSettleOptionRsp` | S->C | 25780 | retcode, option | mapped | id: cmd id getter; fields: field shape (retcode, option) | `src/duel.rs` `on_settle_option` |
 | `GCGStartChallengeByCheckRewardReq` | C->S | 834 | level_type, level_id, config_id | mapped | id: cmd id getter; fields: writer tags, field shape (level_type); writer tags (level_id, config_id) | `src/duel.rs` `on_start_by_check_reward` |
 | `GCGStartChallengeByCheckRewardRsp` | S->C | 730 | exceeded_item_list, exceeded_item_type_list, config_id, retcode, level_type, level_id | mapped | id: dump name; fields: writer tags (exceeded_item_list, exceeded_item_type_list); dump name (config_id, retcode, level_type, level_id) | `src/duel.rs` `on_start_by_check_reward`, `answer_start` |
-| `GCGStartChallengeReq` | C->S | 28796 | level_type, level_id, config_id | mapped | id: field shape; fields: writer tags, field shape (level_type); writer tags (level_id, config_id) | `src/duel.rs` `on_start`, `start_duel` |
+| `GCGStartChallengeReq` | C->S | 28796 | level_type, level_id, config_id | mapped | id: field shape; fields: writer tags, field shape (level_type); writer tags (level_id, config_id) | `src/duel.rs` `on_start`, `start_duel`; `src/pve.rs` `plan_stage` (level types 12 and 13, the Endless Swarm and puzzle stages, as no 7.2 request is recovered for them) |
 | `GCGStartChallengeRsp` | S->C | 20162 | level_type, level_id, retcode, config_id | mapped | id and fields: dump name | `src/duel.rs` `answer_start` |
 | `GCGTCTavernChallengeDataNotify` | S->C | 22616 | tavern_challenge_list | mapped | id and fields: dump name | `src/login.rs` `tavern_notify` |
 | `GCGWeekChallengeInfoNotify` | S->C | 9792 | challenge_info_list, next_refresh_time, is_notify_npc_change | mapped | id and fields: dump name | `src/week.rs` `info_notify`, `send_info` |
@@ -2131,7 +2136,7 @@ Missing or partial messages across every component, the ones a player hits in no
 
 ### Card game
 
-30. `GCGGameBriefDataNotify` (feature-gcg, multi): `GCGGameBriefData.game_uid` and `verify_code` are unmapped. The duel, back-to-duel, init and settle option replies, the deck rename, card back and field pairs, the card count and proficiency notifies, `GCGDSCardData` and `GCGOperationReq.op_seq` were recovered.
+30. `GCGGameBriefDataNotify` (feature-gcg, multi): `GCGGameBriefData.game_uid` and `verify_code` are unmapped. The duel, back-to-duel, init and settle option replies, the deck rename, card back and field pairs, the card count and proficiency notifies, `GCGDSCardData` and `GCGOperationReq.op_seq` were recovered. `GCGPVEStartGameRsp` has no 7.2 id (client recovery, GCG-103).
 31. `GCGMessagePackNotify` (multi): the skill result's `before_hp`, `last_hp`, `result_seq`, `from_result_seq` and `src_card_guid`, the no-damage skill result's guids, element and seqs, and the phase change and controller update `allow_controller_map` have no 7.2 numbers; the controller lists, card moves, token changes and dice adds are mapped.
 
 ### World, combat and abilities
@@ -2707,6 +2712,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `GCGMessagePackNotify`: multi
 - `GCGOperationReq`: multi, feature-gcg, game (named)
 - `GCGOperationRsp`: feature-gcg, transport (named), multi (named)
+- `GCGPVEStartGameReq`: feature-gcg
+- `GCGPVEStartGameRsp`: feature-gcg
 - `GCGSettleNotify`: feature-gcg
 - `GCGSettleOptionReq`: game, feature-gcg
 - `GCGSettleOptionRsp`: game, feature-gcg
