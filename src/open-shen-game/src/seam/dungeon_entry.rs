@@ -28,7 +28,7 @@ use open_shen_world_dungeon::entry::{
     DailyEntrance, ExploreHint, Progress, ToBeExplored, daily_entrances, entrance_list,
     explore_hint, is_explorable, newly_explorable, to_be_explored_at_login, unexplorable,
 };
-use open_shen_world_scene::BIG_WORLD_MAIN_SCENE;
+use open_shen_world_scene::default_main_scene;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
@@ -53,18 +53,24 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(quest_finish_explores);
 }
 
+/// Official `getDefaultWorldMainSceneId`, whichever world the player stands in.
+fn world_main_scene(world: &World) -> SceneId {
+    default_main_scene(&world.resource::<GameData>().0)
+}
+
 /// Official `updateDungeonEntryExploreStateOnLogin`, run on each login, relogin included.
 fn hold_unexplored_on_login(world: &mut World, player: Entity) {
+    let main = world_main_scene(world);
     let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
     let finished = |quest| is_quest_finished(world, player, quest);
     let explorable = |row: &DungeonEntryRow| is_explorable(row, level, finished);
-    let unlocked = |point| is_point_unlocked(world, player, BIG_WORLD_MAIN_SCENE, point);
+    let unlocked = |point| is_point_unlocked(world, player, main, point);
     let data = &world.resource::<GameData>().0;
-    let held = unexplorable(data, BIG_WORLD_MAIN_SCENE, explorable);
-    let reachable = to_be_explored_at_login(data, BIG_WORLD_MAIN_SCENE, explorable, unlocked);
+    let held = unexplorable(data, main, explorable);
+    let reachable = to_be_explored_at_login(data, main, explorable, unlocked);
 
-    hold_unexplored(world, player, BIG_WORLD_MAIN_SCENE, held);
-    set_to_be_explored(world, player, BIG_WORLD_MAIN_SCENE, reachable);
+    hold_unexplored(world, player, main, held);
+    set_to_be_explored(world, player, main, reachable);
 }
 
 /// Official `onInteractDailyDungeonInfoNotify`: only the owner of the world marks its entrances.
@@ -77,7 +83,8 @@ fn interact_daily_dungeon_info(
         debug!("{} marks no domain seen: not the world's owner", ctx.uid);
         return;
     }
-    interact_to_be_explored(world, ctx.player, BIG_WORLD_MAIN_SCENE);
+    let main = world_main_scene(world);
+    interact_to_be_explored(world, ctx.player, main);
 }
 
 /// Official `onGetDungeonEntryExploreConditionReq`: only a held entrance still locked answers.
@@ -184,25 +191,27 @@ fn newly_opened(
     player: Entity,
     explorable: impl Fn(&DungeonEntryRow) -> bool,
 ) -> Vec<ToBeExplored> {
-    let Some(points) = scene_points(world, player, BIG_WORLD_MAIN_SCENE) else {
+    let main = world_main_scene(world);
+    let Some(points) = scene_points(world, player, main) else {
         return Vec::new();
     };
     let data = &world.resource::<GameData>().0;
 
-    newly_explorable(data, BIG_WORLD_MAIN_SCENE, &points.not_explored, explorable)
+    newly_explorable(data, main, &points.not_explored, explorable)
 }
 
 /// Official `onTriggerDungeonEntryEvent`'s sends: the release, the notify, then the event.
 fn to_be_explored(world: &mut World, player: Entity, opened: &[ToBeExplored]) {
+    let main = world_main_scene(world);
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
 
     for entrance in opened {
-        release_unexplored(world, player, BIG_WORLD_MAIN_SCENE, entrance.point_id);
+        release_unexplored(world, player, main, entrance.point_id);
 
         let notify = DungeonEntryToBeExploreNotify {
-            scene_id: BIG_WORLD_MAIN_SCENE.0,
+            scene_id: main.0,
             dungeon_entry_config_id: entrance.config_id,
             dungeon_entry_scene_point_id: entrance.point_id.0,
             ..DungeonEntryToBeExploreNotify::default()
@@ -350,7 +359,7 @@ fn daily_dungeon_entry_info(
     ctx: &HandlerCtx,
     _req: GetDailyDungeonEntryInfoReq,
 ) -> GetDailyDungeonEntryInfoRsp {
-    let scene_id = BIG_WORLD_MAIN_SCENE;
+    let scene_id = world_main_scene(world);
     let data = &world.resource::<GameData>().0;
     let now = world.resource::<WallClock>().now();
     let daily = *world.resource::<DailyRules>();

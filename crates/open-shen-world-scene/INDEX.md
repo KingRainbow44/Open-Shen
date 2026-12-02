@@ -13,7 +13,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
 - `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks) and
   `OwnedWorldCompBin` (a scene's weather and climate areas and its forecasts in
-  `SceneWeatherAreasBin`); pinned by `proto/schema.lock`.
+  `SceneWeatherAreasBin`, its spring pool); pinned by `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
 - `src/aoi/batch.rs`: Appear and disappear pushes per player, background avatars and last
   motions after a meet (`appear_extras`), `ViewHooks`.
@@ -82,7 +82,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `change_climate_meter` and `reset_climate_meter` (official `changeCurClimateMeter` and
   `resetCurClimateMeter`) move the meter for 045's climate actions.
 - `src/climate_rates.rs`: `JsonClimateType`, official's climate type codes and `is_trans`.
-- `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
+- `src/config.rs`: `WorldSceneConfig` (with `check_unexpected_pos`) and `SpeedCheckConfig`, the
+  `[game.world]` switches.
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
   `player_entered` from the init finish (replays for the last one waited on), and the end
@@ -166,7 +167,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.
 - `src/kind.rs`: `SceneKind` with its `sight` mode and `is_player_scene`, `SceneLifetime`, the scene
   kind markers.
-- `src/lib.rs`: Module list, `PLUGIN` and `BIG_WORLD_MAIN_SCENE`.
+- `src/lib.rs`: Module list, `PLUGIN`, `BIG_WORLD_MAIN_SCENE` and `default_main_scene`.
 - `src/level_config.rs`: `LevelConfigs` on a scene (official `level_config_name_vec_`: the scene
   row's level entity config, then each one added), `add_level_config`, `reset_level_configs` and
   the names `SceneDataNotify` lists.
@@ -195,7 +196,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/players.rs`: World and scene player lists: `WorldPlayerInfoNotify`,
   `ScenePlayerInfoNotify`, `HostPlayerNotify`, and the 1 s `WorldPlayerRTTNotify` timer.
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries;
-  `BIG_WORLD_MAIN_SCENE`, scene 3, which the game seam also reads.
+  `default_main_scene` (official `getDefaultWorldMainSceneId`: the default world's
+  `WorldExcelConfigData` main scene, else `BIG_WORLD_MAIN_SCENE`, scene 3), which a big world's
+  `WorldState::main_scene` and the game seam read.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/room_lock.rs`: Official `PlayerRoomScene`'s lock: `set_room_locked` (an entered room of
   the player's own world from anywhere, never the main scene; a guest's waits in
@@ -209,6 +212,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   fresh instance; it goes with its last player; a `WithWorld` kind is refused), `is_retired` and
   `reinstate_scene` (the index entry and the tag ops back),
   `players_in_scene`.
+- `src/spring.rs`: Official `PlayerWorldScene`'s spring: `SpringPool` on `OwnedScene`,
+  `SpringRules` (the spring consts), `spring_heal` (official `Avatar::useSpring`'s amounts,
+  `SpringUse` manual or auto), `change_pool`, `recover`, `spring_pool` and `edit_spring_pool`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
@@ -244,6 +250,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
   weather locked; the hour and each time set run the forecast refresh. `set_client_lock` (official
   `setIsGameTimeLockedByClient`): a per-player `ClientTimeLocked`; the owner's also stops the clock.
+- `src/unexpected_pos.rs`: Official `checkUnexpectedPos` behind `check_unexpected_pos`: the 15 s
+  timer, `in_open_area` (the scene's open area file, none holds everything) and `safe_spot` (the
+  scene row's `safePoint`), a `Gm` jump there.
 - `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
   (`scene_weather_areas`; `init_scene_weather`, official `initWeatherArea` once at spawn and none
   in a room; `open_weather_area` and `close_weather_area`, official `addWeatherArea` and
@@ -258,6 +267,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   its `trans_duration` kept in later notifies, dropped when the area closes),
   `weather_area_by_position`, and the `SceneAreaWeatherNotify` builder (official
   `WeatherArea::toClient`).
-- `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene` (with its room lock),
+- `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene` (with its room lock and
+  spring pool),
   `WorldRoot`,
   `set_mode`, the `WorldDataNotify` prop keys, `notify_mp_mode` and `notify_world_players`.

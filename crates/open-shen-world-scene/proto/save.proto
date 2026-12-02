@@ -42,6 +42,9 @@ message OwnedSceneBin {
   SceneWeatherAreasBin weather_areas = 7;
   // Official `SceneBin.is_locked` of a room scene.
   bool room_locked = 8;
+  // Official `SceneBin.cur_spring_volume`, the statues' heal pool.
+  float cur_spring_volume = 9;
+  uint64 last_spring_recover_ms = 10;
 }
 
 message SceneWeatherAreasBin {

@@ -88,6 +88,10 @@ pub struct ScenePoint {
     pub dungeon_roster_list: Vec<u32>,
     /// On a `DungeonExit`: the `DungeonEntry` of its own scene that it stands beside.
     pub entry_point_id: PointId,
+    /// On a `TOWER`: what it adds to its scene's spring once unlocked.
+    pub max_spring_volume: u32,
+    pub is_forbid_avatar_revive: bool,
+    pub is_forbid_avatar_auto_use_spring: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -173,7 +177,8 @@ mod tests {
             "6": {"$type": "DungeonEntry", "dungeonRandomList": [17, 18, 19, 20]},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
-                  "type": "TOWER", "forbidSimpleUnlock": true},
+                  "type": "TOWER", "forbidSimpleUnlock": true, "maxSpringVolume": 5000,
+                  "isForbidAvatarRevive": true, "isForbidAvatarAutoUseSpring": true},
             "9": {"alias": "", "pos": {"z": 2.0}},
             "10": {"$type": "DungeonWayPoint", "tranPos": {"x": 3.0}, "unlocked": true},
             "11": {"$type": "DungeonSlipRevivePoint"},
@@ -230,6 +235,11 @@ mod tests {
         assert_eq!(statue.gadget_id, GadgetId(70110009));
         assert_eq!(statue.trans_type, TransPointType::Tower);
         assert!(statue.forbid_simple_unlock);
+        assert_eq!(statue.max_spring_volume, 5000);
+        assert!(statue.is_forbid_avatar_revive && statue.is_forbid_avatar_auto_use_spring);
+        let bare = points.get(PointId(3)).unwrap();
+        assert_eq!(bare.max_spring_volume, 0);
+        assert!(!bare.is_forbid_avatar_revive && !bare.is_forbid_avatar_auto_use_spring);
         let jump = points.get(PointId(1)).unwrap();
         assert!(jump.unlocked);
         assert_eq!(jump.trans_type, TransPointType::Normal);

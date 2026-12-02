@@ -93,7 +93,7 @@ pub use binout::widget::{
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use climate_area::{ClimateAreaShape, ClimateAreaTypes, json_climate_type_code};
 pub use climate_config::ClimateConfig;
-pub use common_polygon::{CommonPolygon, CommonPolygons, PolygonKind};
+pub use common_polygon::{CommonPolygon, CommonPolygons, PolygonKind, SceneOpenArea};
 pub use config::ResourcesConfig;
 pub use environment_zone::{
     EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, ZONE_RAND_QUEST,
@@ -371,11 +371,11 @@ pub use excel::routine::{
 };
 pub use excel::salvage::{SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables};
 pub use excel::scene::{
-    CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, RefreshType,
-    SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow,
-    TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow, WorldAreaRow, WorldAreaType,
-    WorldLevelRow,
+    AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,
+    MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow,
+    RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond,
+    TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow,
+    WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 pub use excel::scenery::SubSceneryRow;
 pub use excel::server_message::{ServerMessageRow, ServerMessages};

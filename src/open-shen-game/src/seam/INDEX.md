@@ -185,7 +185,7 @@ and info hooks, and the moderation callout.
   player-core's `dungeon_records::entry_info`, both from the world owner, and the roster pools
   of player-core's `dungeon_records::roster_dungeons` at the wall clock. The
   `GetDailyDungeonEntryInfoReq`
-  handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `BIG_WORLD_MAIN_SCENE` from
+  handler (official `onGetDailyDungeonEntryInfoReq`): world-scene's `default_main_scene` from
   any world, the home included; world-dungeon's `entry::daily_entrances` with the requester's
   level, point unlocks and finished quests, each recommendation filled by
   `dungeon_records::entry_info` for the requester, the 7.2 `is_explorable` set from the
@@ -718,6 +718,12 @@ and info hooks, and the moderation callout.
   too, the shop's `HomeReads` over `HomeSnapshot::level`, the realm depot's trust rank. With
   player-quest too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out`
   `WorldReads` over feature-shop's `is_sold_out`.
+- `spring.rs`: Statues of The Seven (039): the `SpringUseReq` handler (official
+  `onSpringUseReq`), the region notifies (official `onEnterTransPointRegionNotify` and its exit:
+  the statue revive with `AVATAR_REVIVE_BY_STATUE`), the 1 s timer (each big world scene's pool
+  refill, then official `checkAvatarState`'s revive and `autoUseSpringForMyAvatar`), the pool's
+  `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` props on entry, change and statue unlock (the max
+  cached per scene), and the region forgotten on leaving the scene.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's

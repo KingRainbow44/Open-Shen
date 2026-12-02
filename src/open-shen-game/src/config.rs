@@ -88,6 +88,7 @@ pub struct GameSections {
 #[serde(default, deny_unknown_fields)]
 pub struct WorldSection {
     pub area_polygon_check: bool,
+    pub check_unexpected_pos: bool,
     pub climate_meter: bool,
     pub strict_point_scene: bool,
     pub strict_force_sync: bool,
@@ -104,6 +105,7 @@ impl Default for WorldSection {
     fn default() -> Self {
         Self {
             area_polygon_check: false,
+            check_unexpected_pos: false,
             climate_meter: true,
             strict_point_scene: false,
             strict_force_sync: false,

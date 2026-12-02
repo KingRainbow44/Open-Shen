@@ -7,6 +7,7 @@ use tracing::debug;
 
 use crate::ids::LevelTagId;
 use crate::players::world_player_info;
+use crate::spring::SpringPool;
 use crate::tags::SceneTagOp;
 use crate::time::{self, TimeLock};
 use crate::weather::{WeatherAreas, WeatherLock};
@@ -51,6 +52,7 @@ pub struct OwnedScene {
     pub weather_areas: Option<WeatherAreas>,
     /// Official `PlayerRoomScene`'s lock; only a room scene other than the main one takes it.
     pub room_locked: bool,
+    pub spring: SpringPool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

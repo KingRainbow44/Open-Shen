@@ -38,6 +38,24 @@ impl CommonPolygon {
     }
 }
 
+/// `scene<N>_open_area.json`: `[{"x", "y"}]`, the plane the scene keeps players in.
+#[derive(Debug, Default, Deserialize)]
+#[serde(from = "Vec<PlanePoint>")]
+pub struct SceneOpenArea(pub AreaPolygon);
+
+impl From<Vec<PlanePoint>> for SceneOpenArea {
+    fn from(points: Vec<PlanePoint>) -> Self {
+        Self(PlanePoint::polygon(&points))
+    }
+}
+
+impl SceneOpenArea {
+    /// Official `isInSceneOpenArea`: an empty file holds everything.
+    pub fn contains(&self, pos: Vec3) -> bool {
+        self.0.road_points.is_empty() || self.0.contains(pos)
+    }
+}
+
 /// `{"polygonId": 330301, "polygonType": "DeathZone", "points": [{"x", "y"}], "top": 162.0}`.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -98,6 +116,18 @@ mod tests {
         assert_eq!(bordered.shape.road_points[2], Vec3::new(10.0, 0.0, 10.0));
         assert_eq!(open.heights, None);
         assert_eq!(other.kind, PolygonKind::Other);
+    }
+
+    #[test]
+    fn an_open_area_holds_what_its_plane_polygon_holds_and_an_empty_one_everything() {
+        let square =
+            r#"[{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}, {"x": 0, "y": 10}]"#;
+        let area: SceneOpenArea = serde_json::from_str(square).unwrap();
+        let empty: SceneOpenArea = serde_json::from_str("[]").unwrap();
+
+        assert!(area.contains(Vec3::new(5.0, 900.0, 5.0)));
+        assert!(!area.contains(Vec3::new(5.0, 0.0, 15.0)));
+        assert!(empty.contains(Vec3::new(5.0, 0.0, 15.0)));
     }
 
     #[test]

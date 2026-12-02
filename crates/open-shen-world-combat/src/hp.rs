@@ -82,6 +82,14 @@ pub struct HpChange {
     pub kill_self_type: KillSelfType,
     /// Official `hurt_context_ptr_`'s element: set by a hit only, read by a controller's `OnDie`.
     pub hit_element: Option<ElementType>,
+    pub prop_change: Option<PropChangeParam>,
+}
+
+/// Official `FightPropNtfParam`: the notify's reason and params, in place of the HP reason's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PropChangeParam {
+    pub reason: PropChangeReason,
+    pub params: Vec<u32>,
 }
 
 impl HpChange {
@@ -95,6 +103,7 @@ impl HpChange {
             die_type: PlayerDieType::None,
             kill_self_type: KillSelfType::None,
             hit_element: None,
+            prop_change: None,
         }
     }
 }
@@ -146,7 +155,13 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
         return HpOutcome::Unchanged(Blocked::ZeroDelta);
     }
 
-    let real_delta = write_hp(world, entity, new, Some(change.reason));
+    let real_delta = write_hp(
+        world,
+        entity,
+        new,
+        Some(change.reason),
+        change.prop_change.as_ref(),
+    );
     if new > 0.0 {
         return HpOutcome::Changed { real_delta };
     }
@@ -247,7 +262,7 @@ pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32) {
         return;
     };
     let hp = (max_hp * ratio.clamp(0.0, 1.0)).max(1.0);
-    write_hp(world, entity, hp, None);
+    write_hp(world, entity, hp, None, None);
 }
 
 /// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact; returns the real delta.
@@ -256,6 +271,7 @@ pub(crate) fn write_hp(
     entity: Entity,
     hp: f32,
     reason: Option<HpReason>,
+    prop_change: Option<&PropChangeParam>,
 ) -> f32 {
     let Some(mut props) = world.get_mut::<FightProps>(entity) else {
         return 0.0;
@@ -271,14 +287,20 @@ pub(crate) fn write_hp(
         send_diff(world, entity, PropDiff(changed));
     }
     if let Some(reason) = reason {
-        send_hp_reason(world, entity, delta, reason);
+        send_hp_reason(world, entity, delta, reason, prop_change);
     }
     publish(world, entity, old, new, max_hp);
     mist_trial::on_heal(world, entity, delta);
     delta
 }
 
-fn send_hp_reason(world: &mut World, entity: Entity, delta: f32, reason: HpReason) {
+fn send_hp_reason(
+    world: &mut World,
+    entity: Entity,
+    delta: f32,
+    reason: HpReason,
+    prop_change: Option<&PropChangeParam>,
+) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
@@ -286,12 +308,17 @@ fn send_hp_reason(world: &mut World, entity: Entity, delta: f32, reason: HpReaso
     if viewers.is_empty() {
         return;
     }
+    let (prop_reason, param_list) = match prop_change {
+        Some(param) => (param.reason, param.params.clone()),
+        None => (reason.prop_change_reason(), Vec::new()),
+    };
     let notify = EntityFightPropChangeReasonNotify {
         prop_type: FightProp::CurHp.code(),
-        reason: reason.prop_change_reason(),
+        reason: prop_reason,
         change_hp_reason: game::ChangeHpReason(reason.code()),
         prop_delta: delta,
         entity_id: in_scene.id.raw(),
+        param_list,
         ..EntityFightPropChangeReasonNotify::default()
     };
     send(world, Recipient::Players(viewers), notify);
@@ -744,6 +771,32 @@ mod tests {
         assert_eq!(reason.reason, PropChangeReason::NONE);
         let changed = scene.events::<AvatarHpChanged>();
         assert_eq!((changed[0].uid, changed[0].cur_hp), (OWNER, 960.0));
+    }
+
+    #[test]
+    fn a_change_with_a_prop_change_param_sends_its_reason_and_params() {
+        let mut scene = Scene::new();
+        let (avatar, _) = creature(&mut scene);
+        damage(&mut scene, avatar, 100.0, HpReason::SubFall);
+        let statue = PropChangeParam {
+            reason: PropChangeReason::STATUE_RECOVER,
+            params: vec![7],
+        };
+        let change = HpChange {
+            prop_change: Some(statue),
+            ..HpChange::new(40.0, HpReason::AddStatue)
+        };
+
+        change_hp(&mut scene.world, avatar, change);
+
+        let (_, reason) = scene
+            .sent::<EntityFightPropChangeReasonNotify>()
+            .pop()
+            .unwrap();
+        assert_eq!(reason.reason, PropChangeReason::STATUE_RECOVER);
+        assert_eq!(reason.param_list, [7]);
+        assert_eq!(reason.change_hp_reason, game::ChangeHpReason::ADD_STATUE);
+        assert_eq!(reason.prop_delta, 40.0);
     }
 
     #[test]

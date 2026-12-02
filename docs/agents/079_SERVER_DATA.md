@@ -4772,7 +4772,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Distance check const slot order
 
 - **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `interact/check.rs`, the seam's
-  `GadgetInteractReq` in `interact.rs`).
+  `GadgetInteractReq` in `interact.rs`); `039_WORLD_SCENE_CORE.md` (the seam's `SpringUseReq` in
+  `spring.rs`).
 - **Missing:** which of the two `CONST_VALUE_DISTANCE_CHECK` slots (const id 145, `[50, 900]` in
   7.2) official `getDefaultCheckDistance` reads and which `getCheckDistanceAnticheatLogInterval`
   reads. Open Shen takes the first as the reject distance
@@ -5872,6 +5873,47 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   rises gives `maxCount`. One recording per item.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 056, `feat/player-core-main-prop-guarantee` (ACC-299).
+
+### Spring const slots
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` "Statues, the safe point and the main scene" (world-scene
+  `spring.rs`).
+- **Missing:** which slots of `CONST_VALUE_SPRING_RECOVER_PARAM` (`1`, `10`, `0.3`, `0.1`)
+  official's `getHpSpringRatio` and `getRecoverHpPercent` read, and of
+  `CONST_VALUE_SPRING_RECOVER_TIME` (`1500`, `15`) its `getSpringFullRecoverTime` and
+  `getSpringRecoverInterval`. Built on the guess slot 0 and slot 1 in that order: one HP per
+  volume, a manual use heals a tenth of max HP, the pool refills in 1500 s in 15 s ticks.
+- **Why server-side:** the client holds the rows, but the getters that pick their slots are server
+  code the 3.4 sources inline away.
+- **Packets:** `PlayerPropNotify` (down) with `CUR_SPRING_VOLUME` (10003) while the pool refills
+  after a heal, timestamped; `EntityFightPropChangeReasonNotify` (down) with change HP reason
+  `ADD_STATUE` and its `prop_delta`, next to the `CUR_SPRING_VOLUME` drop it costs, on walking a
+  hurt avatar onto a Statue of The Seven; `SpringUseRsp` (down, 4882) after the statue's manual
+  heal.
+- **Derivation:** the HP delta over the volume drop is the HP per volume; a manual heal's delta
+  over max HP is the percent; the interval between refill notifies is the tick and the step over
+  the max volume times the tick gives the full refill time. One recording of each settles it.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (CMB-170, CMB-171).
+
+### Scene open areas
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` "Statues, the safe point and the main scene" (world-scene
+  `unexpected_pos.rs`, resources `SceneOpenArea`).
+- **Missing:** a current `Scripts/Scene/3/scene3_open_area.json`, the xz polygon official
+  `checkUnexpectedPos` keeps players inside. The 7.2 pack holds the files of scenes 3 to 7, 9
+  and 2001 to 2005, but scene 3's outline predates the regions added since 3.x, so turning
+  `[game.world] check_unexpected_pos` on with this pack sends players in those regions to the
+  safe point every 15 s. That is why the switch stays off by default. A scene without a file
+  holds everything.
+- **Why server-side:** a server scene script file; the client never loads it.
+- **Packets:** none carries the polygon. A recording only shows where official stops a player:
+  `PlayerEnterSceneNotify` (down) with enter reason `GM` and the scene row's safe point position,
+  right after the avatar's last `EntityMoveInfo` outside the explored map.
+- **Derivation:** each recorded drag gives one point outside the area; a polygon needs many, so
+  only a rough outline follows.
+- **Recoverable:** guess only.
+- **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (WLD-415).
 
 ### Spiral Abyss floor skip
 

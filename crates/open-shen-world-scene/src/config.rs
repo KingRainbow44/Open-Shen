@@ -11,6 +11,8 @@ pub struct WorldSceneConfig {
     pub strict_force_sync: bool,
     /// Stricter than official until 045's `ResistClimateMixin`: no warmth slows the meter.
     pub climate_meter: bool,
+    /// Official `is_check_unexpected_pos`, off in its config too.
+    pub check_unexpected_pos: bool,
     pub speed_check: SpeedCheckConfig,
 }
 

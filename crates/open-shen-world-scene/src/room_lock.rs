@@ -8,7 +8,6 @@ use open_shen_types::{SceneId, SceneType};
 use tracing::debug;
 
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
-use crate::plugin::BIG_WORLD_MAIN_SCENE;
 use crate::world::{WorldState, owned_world, owned_world_mut};
 
 /// Official checks a room on its scene timer.
@@ -20,7 +19,7 @@ pub struct PendingRoomLocks(pub BTreeMap<SceneId, bool>);
 
 /// Official `lockPlayerRoomScene` and its unlock on the own world from anywhere; false for -1.
 pub fn set_room_locked(world: &mut World, player: Entity, scene_id: SceneId, locked: bool) -> bool {
-    if scene_id == BIG_WORLD_MAIN_SCENE {
+    if world.resource::<WorldState>().main_scene == Some(scene_id) {
         debug!("the main scene is never locked");
         return false;
     }
@@ -139,6 +138,7 @@ mod tests {
     use super::*;
     use crate::enter::Entering;
     use crate::kind::SceneKind;
+    use crate::plugin::BIG_WORLD_MAIN_SCENE;
     use crate::testing;
     use crate::world::{OwnedWorld, SceneLocation};
 

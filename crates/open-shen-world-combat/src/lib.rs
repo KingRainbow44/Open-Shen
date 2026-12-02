@@ -71,7 +71,10 @@ pub use hit::{
     AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitSource,
     HitSourceFn, HitVerdict, NoDamage, ShieldAbsorbed, validate_hit,
 };
-pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use hp::{
+    Blocked, HealAmount, HpChange, HpOutcome, HpReason, PropChangeParam, change_hp, heal,
+    set_hp_ratio,
+};
 pub use invoke::{AttackTarget, SkillAnchor};
 pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,

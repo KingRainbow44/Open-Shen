@@ -7,6 +7,7 @@ use open_shen_proto::game::{
     ForceDragBackTransferNotify, PostEnterSceneReq, PostEnterSceneRsp, RefreshEntityAuthNotify,
     SceneInitFinishReq, SceneInitFinishRsp, SceneWeatherForcastReq, SceneWeatherForcastRsp,
 };
+use open_shen_resources::ResourcePack;
 use open_shen_types::SceneId;
 use tracing::warn;
 
@@ -41,6 +42,7 @@ use crate::team::sync_scene_team;
 use crate::time::{
     self, TIME_SYNC_PERIOD, on_change_game_time, on_client_set_game_time, sync_game_time,
 };
+use crate::unexpected_pos::{UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer};
 use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
@@ -50,8 +52,21 @@ pub const PLUGIN: Plugin = Plugin {
     build,
 };
 
-/// Official default main scene of a big world.
+/// The player world's main scene when the pack has no `WorldExcelConfigData` row for it.
 pub const BIG_WORLD_MAIN_SCENE: SceneId = SceneId(3);
+
+const DEFAULT_WORLD_ID: &str = "CONST_VALUE_DEFAULT_WORLD_ID";
+
+/// Official `getDefaultWorldMainSceneId`: the default world's `WorldExcelConfigData` main scene.
+pub fn default_main_scene(data: &ResourcePack) -> SceneId {
+    let world_id = data.item().const_values.u32(DEFAULT_WORLD_ID);
+    let main = world_id.and_then(|world_id| data.scene().main_scene_of(world_id));
+
+    main.unwrap_or_else(|| {
+        warn!("no default world main scene in the pack, scene {BIG_WORLD_MAIN_SCENE} stands in");
+        BIG_WORLD_MAIN_SCENE
+    })
+}
 
 fn build(r: &mut Registrar) {
     r.init_world(init);
@@ -101,7 +116,7 @@ fn init(world: &mut World, init: &WorldInit) {
     world.insert_resource(WorldState {
         owner: init.owner,
         mode: WorldMode::Single,
-        main_scene: (init.kind == WorldKind::Big).then_some(BIG_WORLD_MAIN_SCENE),
+        main_scene: (init.kind == WorldKind::Big).then(|| default_main_scene(&init.data)),
         root,
         owner_pause: ClockState::Running,
     });
@@ -137,6 +152,7 @@ fn init(world: &mut World, init: &WorldInit) {
         (TIME_SYNC_PERIOD, sync_game_time),
         (WEATHER_CHECK_PERIOD, check_weather),
         (ROOM_LOCK_PERIOD, on_room_lock_timer),
+        (UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer),
     ] {
         let spec = TimerSpec {
             clock: Clock::Wall,
@@ -164,4 +180,61 @@ fn on_spawned(world: &mut World, player: Entity) {
         time::restore_game_clock(world);
     }
     start_climate_timer(world, player);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{
+        ConstValueRow, ConstValues, ItemTables, SceneTables, Table, WorldRow,
+    };
+
+    use super::*;
+
+    fn pack(default_world: Option<&str>, worlds: Vec<WorldRow>) -> ResourcePack {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        let rows = default_world.map(|id| ConstValueRow {
+            name: DEFAULT_WORLD_ID.to_owned(),
+            value: vec![id.to_owned()],
+        });
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", rows.into_iter().collect()).unwrap(),
+            ..ItemTables::default()
+        });
+        pack.set_scene(SceneTables {
+            worlds: Table::from_rows("worlds", worlds).unwrap(),
+            ..SceneTables::default()
+        });
+        pack
+    }
+
+    fn world(id: u32, main_scene_id: u32) -> WorldRow {
+        WorldRow {
+            id,
+            main_scene_id: SceneId(main_scene_id),
+            ..WorldRow::default()
+        }
+    }
+
+    #[test]
+    fn the_main_scene_is_the_default_worlds_row_and_scene_3_without_one() {
+        let worlds = || vec![world(1, 7), world(2, 2001)];
+
+        assert_eq!(default_main_scene(&pack(Some("1"), worlds())), SceneId(7));
+        assert_eq!(
+            default_main_scene(&pack(Some("2"), worlds())),
+            SceneId(2001)
+        );
+        assert_eq!(
+            default_main_scene(&pack(Some("9"), worlds())),
+            BIG_WORLD_MAIN_SCENE
+        );
+        assert_eq!(
+            default_main_scene(&pack(None, worlds())),
+            BIG_WORLD_MAIN_SCENE
+        );
+        assert_eq!(
+            default_main_scene(&pack(Some("1"), Vec::new())),
+            BIG_WORLD_MAIN_SCENE
+        );
+    }
 }

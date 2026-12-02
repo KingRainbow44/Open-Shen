@@ -1700,6 +1700,17 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
   - [x] **In-game:** in co-op, open the map on the guest; the host's marker moves as the host walks,
     updating every few seconds.
 
+- [x] **WLD-414** A big world's main scene is the default world's `WorldExcelConfigData` row
+  (`CONST_VALUE_DEFAULT_WORLD_ID`, official `getDefaultWorldMainSceneId`), scene 3 without the
+  row; room locks, the domain entrance explore states and the daily domain list follow it.
+  - unit-tested: world-scene `the_main_scene_is_the_default_worlds_row_and_scene_3_without_one`;
+    resources `area_rows_are_found_by_level_and_worlds_by_id`,
+    `a_world_row_reads_its_main_scene_and_sub_scenes`
+  - partial: world-scene and the game seam read it / feature-activity, player-core scene
+    progress, player-quest, player-watcher and world-dungeon still hold their own scene 3
+  - [ ] **In-game:** log in fresh on the 7.2 pack, open the domain list at a domain entrance in
+    Mondstadt and the map's daily domains; both list the scene 3 domains as before.
+
 ### 2.4 Scene team and field avatars
 Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
 - [x] **WLD-30** Switching the current avatar sends the replace disappear and appear under the old
@@ -1978,6 +1989,20 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: world-scene `leaving_a_quest_scene_range_emits_once_and_drops_it`
   - [ ] **In-game:** accept a quest that keeps the player near an area (a scene range), then walk
     far away; the quest reacts once (fails or rolls back) and walking back does not fire it again.
+
+- [x] **WLD-415** With `[game.world] check_unexpected_pos` on (off by default, as official), a
+  player standing outside its big world scene's open area is jumped every 15 s to the scene's
+  safe point (`safePoint`, its `tranPos` or else its own pose), reason `GM` (official
+  `checkUnexpectedPos`).
+  - unit-tested: world-scene `the_safe_spot_is_the_trans_spot_else_the_points_own_pose`,
+    `only_a_scene_with_an_open_area_file_has_an_outside`; resources
+    `a_scene_row_reads_its_safe_point`,
+    `an_open_area_holds_what_its_plane_polygon_holds_and_an_empty_one_everything`
+  - waiting: server data (079 "Scene open areas"), a current scene 3 outline: the pack's
+    predates the regions added since 3.x, so the switch stays off by default
+  - [ ] **In-game:** with `check_unexpected_pos = true`, walk into a scene 3 region added since
+    3.x, outside the pack's scene 3 open area, and wait 15 s; the loading screen clears at
+    scene 3's safe point.
 
 ### 2.7 Sight: appear and disappear
 Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
@@ -7102,6 +7127,62 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
 - [x] **CMB-45** `SceneEntityDrownReq` drowns a monster (die type `DRAWN`, one without HP straight through the death pipeline); bosses, avatars and gadgets are left alone, and an id outside the scene answers `ENTITY_NOT_EXIST`. The answer carries only `retcode`, as official 3.4.
   - unit-tested: world-combat `a_drowned_monster_dies_with_the_drown_die_type`, `the_response_carries_the_retcode_and_no_entity_id`, `a_second_request_for_a_dead_monster_kills_nothing`, `a_monster_without_hp_goes_through_the_death_pipeline`, `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`, `a_boss_is_left_alone`, `a_player_outside_any_scene_fails`
   - [x] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it plays its drown animation and disappears, and the gate log stops showing 1724 for it.
+
+- [x] **CMB-170** Each big world scene keeps a spring pool, the Statues of The Seven's heal
+  pool: its max is the sum of `maxSpringVolume` over the owner's unlocked statues of the scene, it
+  refills to the max over `CONST_VALUE_SPRING_RECOVER_TIME`, is saved with the scene, and
+  reaches the client as `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` in hundredths, on entering
+  the scene and to the owner on each change; unlocking a statue adds its volume. The pool lives
+  in the owner's saved world, which goes dirty only when the pool or its refill clock moves.
+  - unit-tested: world-scene `spring_rules_read_the_7_2_consts`,
+    `the_pool_is_kept_in_the_owners_saved_world`,
+    `only_a_moved_pool_or_clock_marks_the_save_changed`,
+    `the_pool_stays_within_zero_and_its_max`,
+    `the_pool_refills_whole_intervals_at_its_max_over_the_full_time`,
+    `a_full_or_empty_capped_pool_only_moves_its_clock`,
+    `owned_world_round_trips_without_a_transient_dungeons_tag_ops`; resources
+    `a_statue_point_reads_its_area_gadget_and_tower_type`; game
+    `an_unlock_sends_the_moved_pool_then_the_max_apart`
+  - [ ] **In-game:** with the gate trace on, unlock a Statue of The Seven; two `PlayerPropNotify`
+    follow, `CUR_SPRING_VOLUME` (10003) first, then `MAX_SPRING_VOLUME` (10002), each up by its
+    volume times 100.
+  - [ ] **In-game:** heal at a statue until the pool drops, then wait a minute nearby; with the
+    gate trace on, `CUR_SPRING_VOLUME` climbs back every 15 s.
+    - blocked: server data (079 "Spring const slots": the refill time and tick)
+- [x] **CMB-171** `SpringUseReq` heals the named avatar from the pool at a statue (official
+  `onSpringUseReq`): the requester's avatar, a big world scene, the player's level 1 area with a
+  statue (`NO_SPRING_IN_AREA`), its `TOWER` point not forbidding the spring, within 50 m
+  (`DISTANCE_LONG`); the heal is a tenth of max HP, capped at the missing HP and the pool, one
+  volume per HP, as `ADD_STATUE`; its `EntityFightPropChangeReasonNotify` carries reason
+  `STATUE_RECOVER` and `param_list` `[0]`, an auto heal's the statue point (official `useSpring`).
+  - unit-tested: world-scene `a_manual_use_heals_its_percent_of_max_hp_capped_at_the_missing_hp`,
+    `a_low_pool_pays_what_it_holds_and_an_empty_one_nothing`; world-combat
+    `a_change_with_a_prop_change_param_sends_its_reason_and_params`; resources
+    `a_world_area_row_reads_its_statue_point_and_terrain`,
+    `area_rows_are_found_by_level_and_worlds_by_id`
+  - [ ] **In-game:** with a hurt avatar, use the heal at a Statue of The Seven; `SpringUseRsp`
+    answers 0 with the guid, the avatar's HP rises and `CUR_SPRING_VOLUME` drops by the same
+    amount times 100.
+    - blocked: client recovery (the 7.2 `SpringUseReq` cmd id and fields)
+    - blocked: server data (079 "Spring const slots": the manual heal's percent)
+- [x] **CMB-172** Walking onto a Statue of The Seven (`EnterTransPointRegionNotify`) revives the
+  dead field avatars but the current one at the hurt revive percent, with the
+  `AVATAR_REVIVE_BY_STATUE` message in the main scene; while the current avatar stays within
+  30 m of the unlocked statue, the revive repeats each second and, 2 s in and with the owner's
+  auto heal on, each field avatar heals up to the owner's percent from the pool (official
+  `checkAvatarState`, `autoUseSpringForMyAvatar`). Statues forbidding revive or auto heal skip
+  it. Auto heal starts on for a new player (official born). Leaving the scene forgets the statue.
+  - unit-tested: world-scene
+    `an_auto_use_heals_up_to_the_percent_and_pays_one_volume_per_hp`,
+    `an_auto_use_at_or_above_the_percent_heals_nothing`; player-core
+    `born_data_gives_the_avatar_its_team_and_the_nickname`
+  - [ ] **In-game:** with a dead party member and a hurt current avatar, walk onto Mondstadt's
+    unlocked Statue of The Seven; the dead member revives with a statue message, and after about
+    2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
+  - [ ] **In-game:** on a fresh account, open a Statue of The Seven's menu; auto heal shows
+    switched on.
+  - [ ] **In-game:** with auto heal switched off in the statue's menu, walk a hurt avatar onto
+    the statue; its HP stays, and dead party members still revive.
 
 ### 7.7 Fall damage
 Crates: world-combat (`fall.rs`). Plans: 043. Milestones: M3.
@@ -14653,11 +14734,12 @@ Crates: game (seam `avatar.rs`, `team.rs`, `facts.rs`, `revive.rs`, `scene.rs`, 
 - [x] **MP-23** A multiplayer world's facts drive the client: the in-world clock keeps running while the Paimon menu is open, from the moment a co-op match succeeds until the world is single again.
   - see also: ACC-85
   - [x] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing the in-world clock.
-- [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button. The revive, like every co-op entry into a world scene, fields the player's co-op share again (official `initEnterSceneAvatar` reads the world's scene team), not its team's first avatars.
-  - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`, `a_host_left_alone_on_its_picked_pair_fields_its_selected_team_again_through_a_relog`
+- [x] **MP-24** A co-op player whose whole team dies sees the "Down" screen and is revived 5 s later (`rebornTeam`) at the nearest waypoint the host unlocked, since the 7.2 co-op down screen has no revive button, unless its current avatar stood back up during the wait (a statue reviving the others does not count). The revive, like every co-op entry into a world scene, fields the player's co-op share again (official `initEnterSceneAvatar` reads the world's scene team), not its team's first avatars.
+  - unit-tested: world-scene `a_co_op_revive_in_the_same_scene_keeps_the_share`, `a_co_op_move_to_another_world_scene_keeps_the_share`, `a_co_op_domain_fields_the_team_and_leaving_it_brings_the_share_back`, `a_co_op_entry_keeps_the_share_led_by_its_first_when_the_lead_is_outside_it`, `a_co_op_domain_on_the_candidate_lock_brings_the_share_back_after_a_switch_inside`, `a_kept_share_is_cut_to_its_lead_once_a_third_player_has_joined`, `leaving_the_world_drops_the_share`, `an_entry_keeps_the_share_led_by_its_first_when_the_current_avatar_is_outside_it`, `an_entry_fields_the_team_solo_or_without_a_share_that_fits_it`; game `a_co_op_host_revived_after_its_share_died_fields_the_share_again`, `a_co_op_wipe_whose_other_avatar_a_statue_revived_still_revives_the_team`, `an_entry_led_by_a_share_without_the_teams_lead_hands_the_lead_to_it`, `an_entry_whose_field_holds_the_teams_lead_leaves_the_lead_alone`, `a_host_left_alone_on_its_picked_pair_fields_its_selected_team_again_through_a_relog`
   - [x] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time menu stand still; once a guest has joined, open it again and the clock keeps running; after the guest leaves and you pick Return to Single-Player, it stands still again.
   - see also: WLD-20, WLD-303, CMB-6
-  - [x] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
+  - [ ] **In-game:** in co-op, let the guest's whole team die to monsters; the guest's "Down" screen shows, and about 5 s later the guest loads at the nearest waypoint the host unlocked with every avatar of its co-op share standing. Repeat with the host's team.
+  - [ ] **In-game:** in co-op, let the guest's whole team die next to the host's unlocked Statue of The Seven; about 5 s later the guest still loads at a waypoint with its co-op share standing.
   - [ ] **In-game:** in co-op, the guest fields two avatars of a three-avatar party, enters a co-op domain on its own field team (no lobby picks), switches inside to the avatar outside that pair, then leaves; back in the host's world the guest fields the same pair, led by the first of the two, and switching between them works.
   - [x] **In-game:** in co-op, the host picks a different pair in Party Setup, then the guest leaves; the host's party bar grows back to its selected team's four, the picked pair first, and a teleport and a `relog` of the host keep all four.
 - [x] **MP-25** A guest's map shows the host's unlocked waypoints and teleports to them (the world owner's unlocks).

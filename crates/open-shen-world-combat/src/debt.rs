@@ -141,7 +141,7 @@ pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: b
         write_paid(world, avatar, 0.0);
     }
     if healed > 0.0 {
-        write_hp(world, avatar, cur_hp + healed, None);
+        write_hp(world, avatar, cur_hp + healed, None, None);
         let reason = if mute {
             PropChangeReason::NONE
         } else {
