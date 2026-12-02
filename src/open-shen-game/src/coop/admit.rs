@@ -330,7 +330,10 @@ pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retc
         return Err(Retcode::MP_OWNER_NOT_ENTER);
     };
     host_takes_guests(world, player)?;
-    let dest = join_dest(world, player).ok_or(Retcode::FAIL)?;
+    let dest = match char_amusement_dest(world, player, guest) {
+        Some(dest) => dest?,
+        None => join_dest(world, player).ok_or(Retcode::FAIL)?,
+    };
     let allowed = world.get_resource_or_init::<AllowedGuests>();
     if !allowed.has_allowance(guest, now) {
         return Err(Retcode::MP_PLAYER_NOT_ALLOW_ENTER);
@@ -387,9 +390,14 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
     }
 
     let host = world.resource::<PlayerIndex>().get(owner)?;
+    let guest = world.get::<PlayerUid>(player)?.0;
+    let dest = match char_amusement_dest(world, host, guest) {
+        Some(dest) => dest.ok()?,
+        None => join_dest(world, host)?,
+    };
 
     Some(Arrival {
-        dest: join_dest(world, host)?,
+        dest,
         reason: coop_reason(CoopReason::Apply, None),
         from: ArrivalFrom::Elsewhere,
     })
@@ -410,7 +418,45 @@ fn dest_of(dest: Destination) -> TransferDest {
     }
 }
 
-/// Official `joinPlayerScene`: the host's destination, else its scene; never into a dungeon.
+/// Official `joinPlayerScene`'s char amusement dungeon: its team joins inside, nobody else joins.
+#[cfg(feature = "world-play")]
+fn char_amusement_dest(
+    world: &World,
+    host: Entity,
+    guest: Uid,
+) -> Option<Result<TransferDest, Retcode>> {
+    use open_shen_world_dungeon::DungeonScene;
+    use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
+
+    let (scene, scene_id) = match world.get::<Entering>(host) {
+        Some(entering) => (
+            scene_entity(world, entering.dest.scene_id)?,
+            entering.dest.scene_id,
+        ),
+        None => {
+            let presence = world.get::<ScenePresence>(host)?;
+            (presence.scene, presence.scene_id)
+        }
+    };
+    let dungeon = world.get::<DungeonScene>(scene)?;
+    let context = world.get::<CharAmusementContext>(scene)?;
+    if !context.slots.contains_key(&guest) {
+        return Some(Err(Retcode::MP_CUR_WORLD_NOT_ENTERABLE));
+    }
+
+    Some(Ok(TransferDest::Dungeon {
+        scene_id,
+        dungeon_id: dungeon.def.id,
+        at: None,
+    }))
+}
+
+#[cfg(not(feature = "world-play"))]
+fn char_amusement_dest(_: &World, _: Entity, _: Uid) -> Option<Result<TransferDest, Retcode>> {
+    None
+}
+
+/// Official `joinPlayerScene`: the host's destination, else its scene; no other dungeon is joined.
 fn join_dest(world: &World, host: Entity) -> Option<TransferDest> {
     let entering = world.get::<Entering>(host).copied();
     if let Some(dest) = entering.map(|entering| entering.dest)
@@ -665,6 +711,59 @@ mod tests {
         assert_eq!(leaving, Err(Retcode::MP_TARGET_ENTERING_OTHER));
         world.entity_mut(host).remove::<LeavingWorld>();
         assert!(host_admits(&mut world, GUEST).is_ok());
+    }
+
+    /// The host in dungeon 1 entered for a char amusement team of `team`.
+    #[cfg(feature = "world-play")]
+    fn in_char_amusement(world: &mut World, host: Entity, team: &[Uid]) {
+        use open_shen_resources::{CharAmusementStageRow, CharAmusementTables};
+        use open_shen_world_dungeon::def::DungeonKind;
+        use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
+
+        set_mode(world, WorldMode::Multi);
+        testing::into_dungeon(world, host, DungeonKind::Activity);
+        let stage = CharAmusementStageRow {
+            stage_id: 1,
+            level_list: vec![9],
+            ..CharAmusementStageRow::default()
+        };
+        let tables = CharAmusementTables {
+            stages: Table::from_rows("stages", vec![stage]).unwrap(),
+            ..CharAmusementTables::default()
+        };
+        let team = team.iter().copied().collect();
+        let context = CharAmusementContext::new(&tables, 1, &team).unwrap();
+        let scene = world.get::<ScenePresence>(host).unwrap().scene;
+        world.entity_mut(scene).insert(context);
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_char_amusement_teammate_joins_inside_the_hosts_dungeon() {
+        let (_, mut world, host) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        in_char_amusement(&mut world, host, &[HOST, GUEST]);
+
+        let arrival = host_admits(&mut world, GUEST).unwrap();
+
+        let inside = TransferDest::Dungeon {
+            scene_id: testing::DUNGEON_SCENE,
+            dungeon_id: open_shen_types::DungeonId(1),
+            at: None,
+        };
+        assert_eq!(arrival.dest, inside);
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_player_off_the_char_amusement_team_cannot_join_its_host() {
+        let (_, mut world, host) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        in_char_amusement(&mut world, host, &[HOST]);
+
+        let refused = host_admits(&mut world, GUEST).map(|_| ());
+
+        assert_eq!(refused, Err(Retcode::MP_CUR_WORLD_NOT_ENTERABLE));
     }
 
     /// Swaps in a pack whose only scene is `scene_id`, a single player dungeon.

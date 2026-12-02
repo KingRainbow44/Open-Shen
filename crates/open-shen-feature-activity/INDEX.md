@@ -94,7 +94,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/bounce_conjuring.rs`: The `BOUNCE_CONJURING` kind (official `BounceConjuringActivity`
   without coins or cards): chapter watchers added by `openDay` and listed while open, each
   chapter's best in `BounceConjuringDetailBin`, `gallery_settled` (`BounceConjuringSettleNotify`),
-  `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail.
+  `report_score` and the refresh of the `BOUNCE_CONJURING_SCORE` leaf, the detail, `check_match`
+  (official `checkGeneralMatch`'s case: one param, an open chapter).
 - `src/buoyant_combat.rs`: The `BUOYANT_COMBAT` kind (official `BuoyantCombatActivity`):
   `check_gallery`, `difficulty_levels` and `level_galleries` for the seam's
   `StartBuoyantCombatGalleryReq` and settle stop, `gallery_settled` (the reach score watcher,
@@ -128,7 +129,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/char_amusement.rs`: The `CHAR_AMUSEMENT` kind (official `CharAmusementActivity`):
   `finish_stage` for a won stage open from its `dayIndex` (079), keeping each stage's best finish
   time, moving `CHAR_AMUSEMENT_FINISH_STAGE_ID` watchers and resending the info; the detail lists
-  every stage row with its open flag and record, resent at the daily refresh.
+  every stage row with its open flag and record, resent at the daily refresh; `check_match`
+  (official `checkGeneralMatch`'s activity checks: one param, a stage open by its day).
 - `src/chess.rs`: The `CHESS` kind (official `ChessActivity` without its play): level, exp,
   finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
   `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
@@ -341,8 +343,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
   cleared on a new schedule), the saved hider count and hunter pick (`hider_count`,
-  `count_identity`, `choose_hunter`) and the personal skill gallery indexes, none without 079's
-  data.
+  `count_identity`, `choose_hunter`), the personal skill gallery indexes, none without 079's
+  data, and official `doPlayerDisappearPunish`'s count (`disappear_rule` from the official 3.4
+  rows, `count_away` banning per threshold passed and saving the rest in `disappear_time`).
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` (re-exported from types), `ActivityCondId`,
   `ExhibitionId` (its series is its row's) and `ExhibitionSeriesId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher (a bounce conjuring's chapter,

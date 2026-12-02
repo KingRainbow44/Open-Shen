@@ -22,7 +22,7 @@ use tracing::warn;
 
 use super::{MultistageKind, MultistagePlay, SceneMultistagePlays, char_amusement};
 use crate::error::PlayError;
-use crate::events::{HideAndSeekEnded, HideAndSeekEntered};
+use crate::events::{Disappearance, HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered};
 use crate::gallery::{self, GalleryId, StopReason};
 
 /// Official `proto::HideAndSeekStageType`; a new play sits at `Game` until its first stage.
@@ -178,6 +178,12 @@ pub struct HideAndSeekPlay {
     pub match_id: u32,
     /// Official `punish_uid_set_`: each banned once per play.
     pub punished: BTreeSet<Uid>,
+    /// Official `seek_start_time_`, unix seconds; 0 before the seek.
+    seek_start_s: u32,
+    /// Official `player_disconnect_map_`: unix seconds of each unreturned disconnect.
+    disconnected: BTreeMap<Uid, u32>,
+    /// Official `player_disappear_map_`: seconds of the seek each returned player missed.
+    away_s: BTreeMap<Uid, u32>,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
     /// Config ids of the map group's born points, the hunter's first.
@@ -209,6 +215,20 @@ impl HideAndSeekPlay {
         } else {
             None
         }
+    }
+
+    /// Official `updatePlayerDisappear`: the seek time a returning player missed.
+    fn count_away(&mut self, uid: Uid, now_s: u32) {
+        let Some(since_s) = self.disconnected.remove(&uid) else {
+            return;
+        };
+        if self.seek_start_s == 0 {
+            return;
+        }
+
+        let missed_s = now_s.saturating_sub(since_s.max(self.seek_start_s));
+        let away_s = self.away_s.entry(uid).or_default();
+        *away_s = away_s.saturating_add(missed_s);
     }
 
     fn born_index(&self, uid: Uid) -> Option<u32> {
@@ -297,6 +317,9 @@ fn spawn_play(
         skills: BTreeMap::new(),
         match_id: start.match_id,
         punished: BTreeSet::new(),
+        seek_start_s: 0,
+        disconnected: BTreeMap::new(),
+        away_s: BTreeMap::new(),
         durations,
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
@@ -536,6 +559,12 @@ pub(super) fn on_stage_start(world: &mut World, play: Entity) {
                 );
             }
         }
+        HideAndSeekStage::Seek => {
+            let now_s = now_s(world);
+            if let Some(mut held) = world.get_mut::<HideAndSeekPlay>(play) {
+                held.seek_start_s = now_s;
+            }
+        }
         _ => {}
     }
 }
@@ -590,6 +619,7 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity, success: bool) {
             next_stage(world, play);
         }
         HideAndSeekStage::Seek => {
+            report_disappeared(world, play);
             stop_gallery(world, play);
             next_stage(world, play);
         }
@@ -798,6 +828,61 @@ pub fn quit_punish(world: &mut World, uid: Uid, reason: LeaveWorldReason) -> Opt
     held.punished.insert(target).then_some((target, match_id))
 }
 
+/// Official `onPlayerDisconnect`: the time a play's player lost its connection.
+pub fn on_disconnect(world: &mut World, uid: Uid) {
+    let now_s = now_s(world);
+    let mut plays = world.query::<&mut HideAndSeekPlay>();
+    for mut held in plays.iter_mut(world) {
+        if held.camp(uid).is_some() {
+            held.disconnected.insert(uid, now_s);
+        }
+    }
+}
+
+fn now_s(world: &World) -> u32 {
+    let now = world.resource::<WallClock>().now();
+    u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
+}
+
+/// Official `doPlayerDisappearPunish`'s pick of a matched play; the game seam bans them.
+fn report_disappeared(world: &mut World, play: Entity) {
+    let Some(held) = world.get::<HideAndSeekPlay>(play) else {
+        return;
+    };
+    let Some(base) = world.get::<MultistagePlay>(play) else {
+        return;
+    };
+    if !held.records_score() {
+        return;
+    }
+
+    let on_scene = players_in_scene(world, base.scene);
+    let mut players = Vec::new();
+    for uid in &base.players {
+        if !on_scene.contains(uid) || held.punished.contains(uid) {
+            continue;
+        }
+        if held.disconnected.contains_key(uid) {
+            players.push((*uid, Disappearance::Disconnected));
+            continue;
+        }
+        match held.away_s.get(uid) {
+            Some(&secs) if secs > 0 => players.push((*uid, Disappearance::Away { secs })),
+            _ => {}
+        }
+    }
+    if players.is_empty() {
+        return;
+    }
+
+    let disappeared = HideAndSeekDisappeared {
+        activity_id: held.activity_id,
+        match_id: held.match_id,
+        players,
+    };
+    emit(world, disappeared);
+}
+
 /// Official `onPostEnterScene`, a same-scene transfer included.
 pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
@@ -807,6 +892,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
         return;
     };
     let plays: Vec<Entity> = plays.0.values().copied().collect();
+    let now_s = now_s(world);
     for play in plays {
         let Some(mut held) = world.get_mut::<HideAndSeekPlay>(play) else {
             continue;
@@ -814,6 +900,7 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
         let Some(camp) = held.camp(event.uid) else {
             continue;
         };
+        held.count_away(event.uid, now_s);
         if held.entered.contains(&event.uid) {
             super::notify_stage(world, play);
             continue;
@@ -997,6 +1084,103 @@ mod tests {
 
         assert_eq!(leave, None);
         assert!(!held(&harness, play).records_score());
+    }
+
+    /// A matched round of the owner hunting the guest, run to its seek.
+    fn matched_seek(harness: &mut Harness) {
+        harness.add_guest();
+        let matched = HideAndSeekStart {
+            match_id: 1001,
+            ..round(OWNER, &[OWNER, GUEST])
+        };
+        start(&mut harness.world, 1, matched).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+        harness.advance(Duration::from_secs(10 + 70 + 40));
+    }
+
+    fn disconnect(harness: &mut Harness, uid: Uid) {
+        on_disconnect(&mut harness.world, uid);
+        harness.settle();
+    }
+
+    fn reconnect(harness: &mut Harness, uid: Uid) {
+        harness.transfer(uid, BIG_WORLD);
+    }
+
+    #[test]
+    fn a_matched_settle_lists_the_still_disconnected_and_the_seek_time_the_returned_missed() {
+        let mut harness = Harness::new();
+        matched_seek(&mut harness);
+
+        harness.advance(Duration::from_secs(30));
+        disconnect(&mut harness, GUEST);
+        harness.advance(Duration::from_secs(70));
+        reconnect(&mut harness, GUEST);
+        disconnect(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(140));
+
+        let disappeared = HideAndSeekDisappeared {
+            activity_id: 5111,
+            match_id: 1001,
+            players: vec![
+                (OWNER, Disappearance::Disconnected),
+                (GUEST, Disappearance::Away { secs: 70 }),
+            ],
+        };
+        assert_eq!(harness.events::<HideAndSeekDisappeared>(), [disappeared]);
+    }
+
+    #[test]
+    fn a_disconnect_before_the_seek_misses_only_the_seek_and_one_back_before_it_nothing() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let matched = HideAndSeekStart {
+            match_id: 1001,
+            ..round(OWNER, &[OWNER, GUEST])
+        };
+        start(&mut harness.world, 1, matched).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+        disconnect(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(10));
+        reconnect(&mut harness, OWNER);
+        disconnect(&mut harness, GUEST);
+
+        harness.advance(Duration::from_secs(70 + 40 + 20));
+        reconnect(&mut harness, GUEST);
+        harness.advance(Duration::from_secs(220));
+
+        let disappeared = HideAndSeekDisappeared {
+            activity_id: 5111,
+            match_id: 1001,
+            players: vec![(GUEST, Disappearance::Away { secs: 20 })],
+        };
+        assert_eq!(harness.events::<HideAndSeekDisappeared>(), [disappeared]);
+    }
+
+    #[test]
+    fn an_unmatched_or_banned_players_settle_lists_nobody() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+        harness.advance(Duration::from_secs(10 + 70 + 40));
+        disconnect(&mut harness, GUEST);
+        harness.advance(Duration::from_secs(240));
+        assert!(harness.events::<HideAndSeekDisappeared>().is_empty());
+
+        let mut banned = Harness::new();
+        matched_seek(&mut banned);
+        disconnect(&mut banned, GUEST);
+        quit_punish(&mut banned.world, GUEST, LeaveWorldReason::Logout);
+        banned.advance(Duration::from_secs(240));
+
+        assert!(banned.events::<HideAndSeekDisappeared>().is_empty());
     }
 
     #[test]

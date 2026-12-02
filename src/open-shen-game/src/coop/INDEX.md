@@ -14,7 +14,8 @@ and the world chat channel.
   transfer login enters: the own world as owner, a `Target::Own` return with its own reason and
   `ArrivalFrom`, the host's or a home as guest, else the own world
   with a `JoinPlayerFailNotify` or `JoinHomeWorldFailNotify` retcode), `host_admits` (rechecks the
-  host, joins a host in a dungeon where it left the big world), `rejoin` (a held guest's relogin
+  host, joins a host in a dungeon where it left the big world, and a char amusement dungeon's
+  teammate inside it, refusing anyone else), `rejoin` (a held guest's relogin
   re-enters its unfinished entry, where it stands, else the host's join), `CoopReason` and
   `coop_reason`, `arrived` (a guest's slot filled with its nickname, the guest marked world-scene's
   `Unentered`, the others sent `PlayerPreEnterMpNotify`, and its slot opened with the 300 s timer,

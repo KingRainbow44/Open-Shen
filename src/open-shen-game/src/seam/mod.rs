@@ -277,6 +277,7 @@ fn build(r: &mut Registrar) {
         irodori_chess::register(r);
         irodori_master::register(r);
         luminance::register(r);
+        matched_play::register_activity(r);
         mist_trial::register(r);
         ranked_match::register(r);
         vintage::register(r);

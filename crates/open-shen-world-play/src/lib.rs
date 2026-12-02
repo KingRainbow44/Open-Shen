@@ -18,9 +18,10 @@ use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
 pub use events::{
-    CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, FleurFairDungeonFinished,
-    FleurFairDungeonWon, GallerySettled, GalleryStarted, HideAndSeekEnded, HideAndSeekEntered,
-    ScenePlayBattleSettled, ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
+    CharAmusementEnded, CharAmusementTeamSwitch, ChessDungeonSettled, Disappearance,
+    FleurFairDungeonFinished, FleurFairDungeonWon, GallerySettled, GalleryStarted,
+    HideAndSeekDisappeared, HideAndSeekEnded, HideAndSeekEntered, ScenePlayBattleSettled,
+    ScenePlayBattleToggled, SealBattleEnded, SettledPlayer,
 };
 pub use gallery::bounce_conjuring::{BounceConjuringPlayer, BounceConjuringSettle};
 pub use gallery::coin_collect::CoinCollectResult;

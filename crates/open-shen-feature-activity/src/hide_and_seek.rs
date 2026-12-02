@@ -153,6 +153,66 @@ pub fn count_identity(
     write_detail(world, player, activity, &detail);
 }
 
+/// Official `ActivityHideandSeekData`'s disappear punish columns: seconds of the seek missed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DisappearRule {
+    pub first_s: u32,
+    pub repeat_s: u32,
+}
+
+/// Official 3.4 rows that set `is_punish_disappear`; the 7.2 rows lack the columns (079).
+const DISAPPEAR_RULES: [(u32, DisappearRule); 1] = [(
+    5111,
+    DisappearRule {
+        first_s: 180,
+        repeat_s: 120,
+    },
+)];
+
+/// Official `doPlayerDisappearPunish` stops after the fourth ban and forgets the rest.
+const MAX_DISAPPEAR_PUNISHES: u32 = 4;
+
+/// Official `is_punish_disappear`: the activity's rule, none when it never bans.
+pub fn disappear_rule(activity: ActivityId) -> Option<DisappearRule> {
+    let mut rules = DISAPPEAR_RULES.iter();
+    rules
+        .find(|(id, _)| *id == activity.0)
+        .map(|(_, rule)| *rule)
+}
+
+/// Official `doPlayerDisappearPunish` on a returned player: the bans its saved time now earns.
+pub fn count_away(
+    world: &mut World,
+    player: Entity,
+    activity: ActivityId,
+    away_s: u32,
+    rule: DisappearRule,
+) -> u32 {
+    let Some(mut detail) = read_detail::<HideAndSeekDetailBin>(world, player, activity) else {
+        return 0;
+    };
+    let total_s = detail.disappear_time.saturating_add(away_s);
+    let (times, rest_s) = punish_count(total_s, rule);
+    detail.disappear_time = rest_s;
+    write_detail(world, player, activity, &detail);
+
+    times
+}
+
+/// The bans `total_s` earns and the seconds left over.
+fn punish_count(total_s: u32, rule: DisappearRule) -> (u32, u32) {
+    let (mut times, mut rest_s) = (0, total_s);
+    while rest_s > rule.first_s {
+        times += 1;
+        rest_s = rest_s.saturating_sub(rule.repeat_s);
+        if times == MAX_DISAPPEAR_PUNISHES {
+            return (times, 0);
+        }
+    }
+
+    (times, rest_s)
+}
+
 /// Official `startHideAndSeekByGm`'s pick: the highest hider count, the lowest uid on a tie.
 pub fn choose_hunter(counts: &BTreeMap<Uid, u32>) -> Option<Uid> {
     let mut hunter: Option<(Uid, u32)> = None;
@@ -249,6 +309,50 @@ mod tests {
         let world = &mut harness.world;
         count_identity(world, player, id(), HideAndSeekCamp::Hunter);
         assert_eq!(hider_count(world, player), 0);
+    }
+
+    #[test]
+    fn missed_seek_time_bans_past_the_first_and_each_repeat_threshold_at_most_four_times() {
+        let rule = DisappearRule {
+            first_s: 180,
+            repeat_s: 120,
+        };
+
+        assert_eq!(punish_count(0, rule), (0, 0));
+        assert_eq!(punish_count(180, rule), (0, 180));
+        assert_eq!(punish_count(181, rule), (1, 61));
+        assert_eq!(punish_count(300, rule), (1, 180));
+        assert_eq!(punish_count(301, rule), (2, 61));
+        assert_eq!(punish_count(1000, rule), (4, 0));
+    }
+
+    #[test]
+    fn only_the_official_3_4_activity_bans_a_disappearance() {
+        let rule = DisappearRule {
+            first_s: 180,
+            repeat_s: 120,
+        };
+
+        assert_eq!(disappear_rule(id()), Some(rule));
+        assert_eq!(disappear_rule(ActivityId(5023)), None);
+    }
+
+    #[test]
+    fn the_time_left_after_a_ban_is_saved_for_the_next_play() {
+        let mut harness = Harness::open(HIDE_AND_SEEK);
+        let rule = disappear_rule(id()).unwrap();
+        let player = harness.player;
+        assert_eq!(count_away(&mut harness.world, player, id(), 200, rule), 1);
+        harness.relog();
+
+        let player = harness.player;
+        let detail = HideAndSeekDetailBin::decode(&harness.record(HIDE_AND_SEEK).detail[..]);
+        assert_eq!(detail.unwrap().disappear_time, 80);
+        assert_eq!(count_away(&mut harness.world, player, id(), 100, rule), 0);
+        assert_eq!(count_away(&mut harness.world, player, id(), 1, rule), 1);
+        let banner = Harness::open(BANNER);
+        let mut world = banner.world;
+        assert_eq!(count_away(&mut world, banner.player, id(), 900, rule), 0);
     }
 
     #[test]

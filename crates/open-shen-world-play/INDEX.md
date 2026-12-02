@@ -16,6 +16,7 @@ seek, Irodori chess and mechanicus kinds.
   `CharAmusementEnded` (one per scene player at the play's end, for 062's activity; nothing
   receives it yet), `HideAndSeekEnded` (the game seam clears the owner's activity for that play
   index), `HideAndSeekEntered` (a play player's first entry and camp; the game seam counts it),
+  `HideAndSeekDisappeared` with its `Disappearance`s (the game seam bans them),
   `ScenePlayBattleSettled` with its `SettledPlayer`s (every world player and its battle uid
   values; the game seam routes it to the watchers), `ScenePlayBattleToggled` (a battle enabled or
   cleared; the game seam refreshes the match facts), `FleurFairDungeonFinished` (one per scene
@@ -180,8 +181,10 @@ seek, Irodori chess and mechanicus kinds.
   last ready cutting the stage to 5 s) and `select_skills` (v4 ids held in the play as
   `PickedSkills`, answered held or default), `entered` from `TransferFinished`
   before hide with `HideAndSeekEntered`, world-scene's `SingleAvatarMode` from the start to the
-  end or drop (fields grow back), and `HideAndSeekEnded` (also when its group's removal drops it,
-  which leaves the group registered).
+  end or drop (fields grow back), `HideAndSeekEnded` (also when its group's removal drops it,
+  which leaves the group registered), and official `doPlayerDisappearPunish`'s pick
+  (`on_disconnect`, the missed seek time counted at re-entry, `HideAndSeekDisappeared` at a
+  matched seek's end).
 - `src/multistage/irodori_chess.rs`: Official `IrodoriChessMultistagePlay` and its
   `IrodoriTowerDefensePlay`, no cards or towers' foundation part: `IrodoriChessContext` (the
   entry's cards and level on the dungeon scene), `IrodoriChessPlay` from the dungeon's map row

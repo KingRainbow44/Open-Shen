@@ -12,6 +12,7 @@ use open_shen_proto::game::{
     BounceConjuringGallerySettleInfo, BounceConjuringSettleNotify,
 };
 use open_shen_resources::{BounceConjuringChapterRow, NewActivityType, WatcherTriggerType};
+use open_shen_types::Retcode;
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
@@ -74,6 +75,25 @@ pub fn gallery_settled(world: &mut World, player: Entity, settle: &ChapterSettle
         write_detail(world, player, activity, &*detail);
         send_info(world, player, activity);
     }
+}
+
+/// Official `checkGeneralMatch`'s bounce conjuring case: the one param is an open chapter.
+pub fn check_match(world: &World, player: Entity, params: &[u32]) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::BounceConjuring);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let [chapter_id] = params else {
+        return Err(Retcode::FAIL);
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let chapter = data.activity().bounce_conjuring.chapters.get(*chapter_id);
+    // Official reads an unknown chapter's open time as 0, so it opens with the activity.
+    let open_day = chapter.map_or(0, |chapter| chapter.open_day);
+    if !is_chapter_open(world, player, activity, open_day) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
 }
 
 /// Official `BounceConjuringScoreWatcher`, raised on every settled player standing in the scene.
@@ -338,6 +358,48 @@ mod tests {
         assert!(shown(&harness).is_content_closed);
         assert!(listed(&harness).is_empty());
         assert!(!harness.sent_of::<ActivityInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_match_needs_the_opening_activity() {
+        let harness = Harness::open(BANNER);
+
+        let checked = check_match(&harness.world, harness.player, &[1]);
+
+        assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE));
+    }
+
+    #[test]
+    fn a_match_takes_exactly_one_param() {
+        let harness = Harness::open(BOUNCE);
+        let check = |params: &[u32]| check_match(&harness.world, harness.player, params);
+
+        assert_eq!(check(&[]), Err(Retcode::FAIL));
+        assert_eq!(check(&[1, 1]), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_match_waits_for_its_chapter_to_open() {
+        let mut harness = Harness::open(BOUNCE);
+        let check =
+            |harness: &Harness, chapter| check_match(&harness.world, harness.player, &[chapter]);
+        assert_eq!(check(&harness, 1), Ok(()));
+        assert_eq!(check(&harness, 2), Err(Retcode::FAIL));
+
+        harness.advance_to(UnixMillis(NOW.0 + 2 * DAY_MS));
+
+        assert_eq!(check(&harness, 2), Ok(()));
+    }
+
+    #[test]
+    fn a_match_on_an_unknown_chapter_counts_it_open_until_the_content_closes() {
+        let mut harness = Harness::open(BOUNCE);
+        assert_eq!(check_match(&harness.world, harness.player, &[99]), Ok(()));
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 10 * DAY_MS));
+
+        let checked = check_match(&harness.world, harness.player, &[99]);
+        assert_eq!(checked, Err(Retcode::FAIL));
     }
 
     #[test]
