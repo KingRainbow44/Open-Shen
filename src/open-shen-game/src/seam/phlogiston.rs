@@ -3,22 +3,70 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::prop;
 use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::{prop, set_prop};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_world_ability::group::teams_of;
 use open_shen_world_ability::values::{seed_server_global_values, set_server_global_value};
+use open_shen_world_ability::{PhlogistonChange, PhlogistonChanged};
 use open_shen_world_scene::info::{InfoHooks, ServerEntity};
 use open_shen_world_scene::team::entities::TeamEntity;
 
 /// Slot 0 names the team entity's `SGV_` key the bar reads, `SGV_PlayerTeam_Phlogiston` in 7.2.
 const TEAM_SGV_KEY: &str = "CONST_VALUE_PLAYER_PHLOGISTON_TEAM_SGV_KEY";
+const LIMIT: &str = "CONST_VALUE_PLAYER_PHLOGISTON_LIMIT";
+
+/// On the player, runtime only: what `CurPhlogiston`, rounded up, holds past the exact value.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+struct PhlogistonOwed(f32);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.resource_mut::<InfoHooks>().spawned.push(seed_team);
     });
     r.on_event(prop_changed);
+    r.on_event(phlogiston_changed);
+}
+
+fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
+    let player = event.player;
+    let data = world.resource::<GameData>().0.clone();
+    let Some(limit) = data.item().const_values.u32(LIMIT) else {
+        return;
+    };
+    let held = prop(world, player, PlayerProp::CurPhlogiston);
+    let (next, owed) = changed(held, owed(world, player), event.change, limit as f32);
+
+    world.entity_mut(player).insert(PhlogistonOwed(owed));
+    if next != held {
+        set_prop(world, player, PlayerProp::CurPhlogiston, next);
+        return;
+    }
+
+    let Some(key) = team_key(world) else {
+        return;
+    };
+    for team in teams_of(world, player) {
+        set_server_global_value(world, team, &key, next as f32 - owed);
+    }
+}
+
+/// The prop and what it owes after `change`, clamped to 0..`limit`; a sliver left keeps it at 1.
+fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> (i64, f32) {
+    let exact = match change {
+        PhlogistonChange::By(delta) => held as f32 - owed + delta,
+        PhlogistonChange::To(value) => value,
+    };
+    let exact = exact.clamp(0.0, limit);
+    let prop = exact.ceil();
+
+    (prop as i64, prop - exact)
+}
+
+fn owed(world: &World, player: Entity) -> f32 {
+    world
+        .get::<PhlogistonOwed>(player)
+        .map_or(0.0, |owed| owed.0)
 }
 
 fn prop_changed(world: &mut World, event: &PlayerEvent) {
@@ -33,9 +81,10 @@ fn prop_changed(world: &mut World, event: &PlayerEvent) {
     let Some(key) = team_key(world) else {
         return;
     };
+    let shown = new as f32 - owed(world, event.player);
 
     for team in teams_of(world, event.player) {
-        set_server_global_value(world, team, &key, new as f32);
+        set_server_global_value(world, team, &key, shown);
     }
 }
 
@@ -54,7 +103,7 @@ fn seed_team(world: &mut World, team: Entity, kind: ServerEntity) {
         return;
     };
 
-    let held = prop(world, player, PlayerProp::CurPhlogiston) as f32;
+    let held = prop(world, player, PlayerProp::CurPhlogiston) as f32 - owed(world, player);
     seed_server_global_values(world, team, &BTreeMap::from([(key, held)]));
 }
 
@@ -68,7 +117,6 @@ fn team_key(world: &World) -> Option<String> {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_player_core::basic::set_prop;
     use open_shen_proto::game::{EnterSceneReadyReq, SceneInitFinishReq};
     use open_shen_resources::{ConstValueRow, ConstValues, ItemTables, ResourcePack, key_hash};
     use open_shen_types::{Uid, UnixMillis};
@@ -129,6 +177,20 @@ mod tests {
                 PlayerProp::CurPhlogiston,
                 value,
             );
+            self.settle();
+        }
+
+        fn change(&mut self, change: PhlogistonChange) {
+            let player = self.player;
+            emit(&mut self.world, PhlogistonChanged { player, change });
+            self.settle();
+        }
+
+        fn held(&self) -> i64 {
+            prop(&self.world, self.player, PlayerProp::CurPhlogiston)
+        }
+
+        fn settle(&mut self) {
             let routes = self.registry.routes();
             settle(
                 &mut self.world,
@@ -171,8 +233,12 @@ mod tests {
             name: TEAM_SGV_KEY.to_owned(),
             value: vec![KEY.to_owned()],
         };
+        let limit = ConstValueRow {
+            name: LIMIT.to_owned(),
+            value: vec!["100".to_owned()],
+        };
         pack.set_item(ItemTables {
-            const_values: ConstValues::from_rows("consts", vec![key]).unwrap(),
+            const_values: ConstValues::from_rows("consts", vec![key, limit]).unwrap(),
             ..ItemTables::default()
         });
         pack
@@ -200,5 +266,29 @@ mod tests {
         let teams = teams_of(&owner.world, owner.player);
         assert_eq!(teams.len(), 1);
         assert_eq!(owner.shown(teams[0]), Some(60.0));
+    }
+
+    #[test]
+    fn a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value() {
+        let mut owner = Owner::spawned();
+        let team = owner.world.spawn(TeamEntity { owner: OWNER }).id();
+        owner.set_phlogiston(40);
+
+        owner.change(PhlogistonChange::By(-0.75));
+        let first = (owner.held(), owner.shown(team));
+        owner.change(PhlogistonChange::By(-0.75));
+
+        assert_eq!(first, (40, Some(39.25)));
+        assert_eq!((owner.held(), owner.shown(team)), (39, Some(38.5)));
+    }
+
+    #[test]
+    fn a_change_stays_between_zero_and_the_limit() {
+        let by = PhlogistonChange::By;
+
+        assert_eq!(changed(1, 0.0, by(-5.0), 100.0), (0, 0.0));
+        assert_eq!(changed(90, 0.5, by(30.0), 100.0), (100, 0.0));
+        assert_eq!(changed(10, 0.5, PhlogistonChange::To(4.0), 100.0), (4, 0.0));
+        assert_eq!(changed(10, 0.0, by(-0.25), 100.0), (10, 0.25));
     }
 }
