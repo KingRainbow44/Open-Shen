@@ -47,6 +47,8 @@ pub struct LoginPlatform(pub u32);
 pub struct ProfileSummary {
     pub nickname: String,
     pub level: u32,
+    /// Left empty here: player-quest owns it, so the game's save fills it.
+    pub finished_res_collections: Vec<u32>,
 }
 
 pub fn summary(world: &World, player: Entity) -> ProfileSummary {
@@ -56,6 +58,7 @@ pub fn summary(world: &World, player: Entity) -> ProfileSummary {
             .map(|profile| profile.nickname.clone())
             .unwrap_or_default(),
         level: level(world, player),
+        finished_res_collections: Vec::new(),
     }
 }
 

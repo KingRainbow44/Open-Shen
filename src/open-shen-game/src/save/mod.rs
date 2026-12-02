@@ -34,7 +34,7 @@ use crate::login::{OnlineEntry, PendingTransfer};
 use crate::multi::mp;
 use crate::runtime::{Laps, Route, RuntimeEnv, SessionRef, WorldCx, WorldKey, defer};
 use cadence::LastSave;
-use queue::{AfterAck, AggregateKey, SaveBody, SaveJob};
+use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
 use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +122,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
     let after_ack = offline::after_ack(cx.world, player);
     let unlisting = mp::unlisting(cx.world, player);
-    let summary = basic::summary(cx.world, player);
+    let summary = row_summary(cx.world, player);
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
@@ -419,7 +419,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
         version: versions.player,
         body: SaveBody::Player {
             envelope: Arc::new(outcome.envelope),
-            summary: basic::summary(cx.world, player),
+            summary: row_summary(cx.world, player),
         },
         after_ack,
     };
@@ -429,6 +429,16 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
         .entity_mut(player)
         .insert((versions, LastSave(now)));
     cx.env().saves.submit(job);
+}
+
+/// Official saves the finished res collections beside the player for dbgate's token reply.
+fn row_summary(world: &World, player: Entity) -> ProfileSummary {
+    ProfileSummary {
+        finished_res_collections: open_shen_player_quest::api::finished_res_collections(
+            world, player,
+        ),
+        ..basic::summary(world, player)
+    }
 }
 
 /// The official reconnect hold: saved at once, kept in the world until the grace runs out.
@@ -565,7 +575,6 @@ mod tests {
     use open_shen_world_dungeon::candidate::{CandidateMember, MemberState};
     use tokio::time::Instant;
 
-    use super::queue::ProfileSummary;
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::LoginEpoch;

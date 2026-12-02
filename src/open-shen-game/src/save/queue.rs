@@ -455,6 +455,7 @@ async fn send_player(
         nickname: summary.nickname,
         level: summary.level,
         blob: sealed.as_bytes().to_vec(),
+        finish_collection_id_list: summary.finished_res_collections,
         ..SavePlayerReq::default()
     };
 
@@ -653,6 +654,7 @@ mod tests {
                 summary: ProfileSummary {
                     nickname: "Traveler".to_owned(),
                     level: 7,
+                    ..ProfileSummary::default()
                 },
             },
             after_ack: AfterAck::Nothing,
