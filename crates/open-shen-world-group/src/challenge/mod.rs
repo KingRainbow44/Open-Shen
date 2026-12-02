@@ -667,16 +667,18 @@ fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
 /// Official `group_wtr_set_`: the groups the player sees a member of.
 fn groups_in_sight(world: &mut World, uid: Uid) -> Vec<Entity> {
     let mut query = world.query::<(Entity, &GroupViewers)>();
-    query
+    let groups: Vec<Entity> = query
         .iter(world)
         .filter(|(_, viewers)| viewers.0.contains_key(&uid))
         .map(|(group, _)| group)
-        .collect()
+        .collect();
+
+    by_group_id(world, groups)
 }
 
 fn groups_watching(world: &mut World, uid: Uid) -> Vec<Entity> {
     let mut query = world.query::<(Entity, &ChallengeSlots)>();
-    query
+    let groups: Vec<Entity> = query
         .iter(world)
         .filter(|(_, slots)| {
             slots
@@ -685,7 +687,19 @@ fn groups_watching(world: &mut World, uid: Uid) -> Vec<Entity> {
                 .any(|challenge| challenge.viewers.contains(&uid))
         })
         .map(|(group, _)| group)
-        .collect()
+        .collect();
+
+    by_group_id(world, groups)
+}
+
+/// Each group's challenges run in this order, so it can't be the query's.
+fn by_group_id(world: &World, mut groups: Vec<Entity>) -> Vec<Entity> {
+    groups.sort_unstable_by_key(|group| {
+        let held = world.get::<Group>(*group);
+        (held.map(|held| (held.scene_id, held.key.group)), *group)
+    });
+
+    groups
 }
 
 /// Official `finishChallenge`: the slot goes first, so a trigger on the event cannot see it.
