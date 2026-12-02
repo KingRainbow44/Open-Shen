@@ -393,7 +393,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.7** Sight: appear and disappear (3 tests): WLD-55, WLD-59
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
-- [ ] **WLD 2.10** Areas, scene unlocks and forces (8 tests): WLD-74, WLD-78, WLD-407, WLD-409
+- [ ] **WLD 2.10** Areas, scene unlocks and forces (11 tests): WLD-74, WLD-78, WLD-407, WLD-409, WLD-417
 - [ ] **WLD 2.11** Weather and climate (7 tests): WLD-79, WLD-80, WLD-394, WLD-81, WLD-84, WLD-398
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
@@ -647,6 +647,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (an mp play battle calling FEA-216's force quit hook): FEA-328 (test)
 - [ ] build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, which AstaPS-Resource's ability groups carry): CMB-33 (test)
+- [ ] build (a pack carrying `Server/TeamAbilityZone.json`): WLD-417 (test), CMB-116 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
 - [ ] build (the ranked match play reporting its level finishes to the watchers): QST-145 (test)
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
@@ -810,7 +811,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
-- [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
+- [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Spiral Abyss floor skip"): DUN-115 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264

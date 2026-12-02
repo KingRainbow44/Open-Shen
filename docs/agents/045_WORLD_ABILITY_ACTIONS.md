@@ -663,6 +663,30 @@ group adds and removes (044's `attach_ability_groups` and `detach_ability_groups
 Tests: the WLD-409 catalogue entry lists them (world-ability `area.rs`, resources
 `excel/scene.rs` and `tests/load.rs`); in-game, WLD-409's checks, one per region.
 
+### Team ability zones
+
+The frigid levels (`_Lv2`, `_Lv3`, the `_HighPriority_*`), `_WarmArea`, `_SnezBookAvailable` and
+`V7_2_DynamicAbility_IceCreature_SkillDisable_Team` reach the team entity by where the player
+stands, not by area row; no client file names the zones (079 "Snezhnaya frigid"). The optional
+pack file `Server/TeamAbilityZone.json` (018) carries them as outlines:
+`[{"abilityName", "sceneId", "bottom", "top", "points": [{"x", "y"}]}]`, `y` the world's z.
+
+- Resources, `server/team_ability_zone.rs`: `TeamAbilityZones::from_rows`, read strictly
+  (`deny_unknown_fields`; a `crossings` field is accepted and not read), a blank name or a
+  `bottom` above `top` fails the load. `abilities_at(scene, pos)` lists the names whose outline
+  holds `pos` on x and z (`AreaPolygon::contains`) between `bottom` and `top`, each once, in file
+  order. An outline under three points holds nothing. `SceneTables::team_ability_zones`, empty
+  without the file.
+- World-ability, `zone.rs`: `HeldZones` on the player, runtime only, the names it stands in. A
+  react system on a changed `PlayerLocation` or `ScenePresence` recomputes them and, on a change,
+  rebuilds the player's team entities (044's team refresh). A team entity's wanted list ends with
+  the held zone names, each as an embryo of origin `Zone`, skipping a name the list already holds
+  (an area group's `_Basic`), so a zone never doubles an ability and leaving it keeps one another
+  source gives. The scene joining hook drops `HeldZones`, as the area hold does.
+- Tests: resources (the lookup, the height band, a short outline, the strict load);
+  world-ability (attach on entering, removal on leaving, the height band, another scene, no
+  double with an area group, the scene change drop). In-game: WLD-417's checks.
+
 ### Skill cooldowns
 
 Official 3.4 `Skill` and `SkillComp` (hk4e-sources `gameserver/src/skill/`), with the 7.2 pack's
@@ -3433,3 +3457,14 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - Tests: resources `the_train_call_action_is_a_server_kind_with_no_fields`; world-ability
     `a_train_call_on_an_avatar_names_its_player`, `a_train_call_on_a_peers_avatar_names_nobody`,
     `a_train_call_on_no_avatar_names_nobody`, each seen failing first.
+- [12-02-2026] Build-first sprint, WLD-417 on `feat/world-ability-team-ability-zones` ("Team
+  ability zones"): the optional `Server/TeamAbilityZone.json` (018) loads strictly into
+  `SceneTables::team_ability_zones`, and `zone.rs` gives the player's team entities the
+  abilities of the zones its position is in, after its area groups and never doubling one. This
+  attaches CMB-116's `_Lv2`, `_Lv3`, `_HighPriority_*` and `_WarmArea` once a pack carries the
+  file; the official zone shapes stay in 079 "Snezhnaya frigid".
+  - Tests: resources `a_zone_holds_a_point_inside_its_outline_and_height_band`,
+    `overlapping_zones_give_each_name_once_in_file_order`,
+    `an_outline_under_three_points_holds_nothing`,
+    `a_blank_name_or_a_bottom_above_the_top_fails_the_load`; world-ability's seven `zone.rs`
+    tests, each seen failing first.

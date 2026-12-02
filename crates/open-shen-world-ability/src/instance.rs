@@ -25,6 +25,8 @@ pub enum Origin {
     Granted,
     /// A target ability of an ability group the owning player holds (`group.rs`).
     Group,
+    /// A team ability zone the owning player stands in (`zone.rs`).
+    Zone,
     /// `ABILITY_META_ADD_NEW_ABILITY`; never an embryo.
     Client,
 }

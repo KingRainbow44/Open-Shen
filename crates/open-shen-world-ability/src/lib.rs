@@ -17,6 +17,7 @@ pub mod state;
 pub mod sync;
 pub mod team;
 pub mod values;
+mod zone;
 
 #[cfg(test)]
 mod testing;
@@ -97,6 +98,12 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );
+        schedule.add_systems(
+            zone::sync_zone_abilities
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc)
+                .before(ResonanceResend),
+        );
     });
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
@@ -126,5 +133,6 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.avatar_entered.push(init::rebuild_abilities);
     hooks.avatar_left.push(init::clear_abilities);
     hooks.joining.push(area::drop_on_scene_change);
+    hooks.joining.push(zone::drop_on_scene_change);
     hooks.team_updated.push(grant::tell_field_grants);
 }
