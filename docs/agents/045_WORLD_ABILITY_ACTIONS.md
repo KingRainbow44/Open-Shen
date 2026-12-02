@@ -765,8 +765,8 @@ player clock is saved and stops offline here (054), so a start in player time re
 left time without reading the clock at load. Only a skill with at least
 `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` seconds left (5 in 7.2) is saved, settled at the save
 (official `SkillComp::toBin`), so the avatars part is re-encoded while a cooldown runs. A login
-gives a saved cooldown back only to a skill whose row sets `needStore` (official
-`SkillComp::init`; 056, 12-01-2026).
+gives every saved cooldown back; with `[game.player] official_cooldown_restore` on, only to a
+skill whose row sets `needStore` (official `SkillComp::init`; 056, 12-01-2026).
 
 Sync, both player-core: `AvatarInfo.skill_map` (official `SkillComp::toClient`) lists every skill
 with a cooldown left or a charge delta, with `pass_cd_time` and `full_cd_time_list` of the settled
