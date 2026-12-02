@@ -4,6 +4,7 @@ pub mod ability_group;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
+mod avatar_selection;
 pub mod bartender;
 mod blessing;
 mod bonus;

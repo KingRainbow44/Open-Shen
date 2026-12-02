@@ -79,6 +79,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ASTER_MID_CAMP_REFRESHABLE`, the collect count, `holds_schedule`, `is_mid_open`,
   `select_mid_difficulty`, `mid_battle_ended`, `mid_reward_destroyed`, `mid_camps` and
   `AsterMidCampsChanged` for the game seam, the settle's content close, the detail.
+- `src/avatar_selection.rs`: `select_avatar_card`, official `BaseActivity::selectAvatarCard`:
+  the `NewActivityAvatarSelectionExcelConfigData` row's cond, watchers and single pick, its cost
+  and the picked reward.
 - `src/bartender.rs`: The `BARTENDER` kind (official `BartenderActivity`): the material, story,
   level and develop module unlock execs in `BartenderDetailBin`, the story tasks a parent quest
   finishes, the default and quest formula unlocks,
@@ -349,8 +352,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
   `GetActivityScheduleReq` (the notify's list), `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
-  `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
-  client's `ActivityPlayOpenAnimNotify`.
+  `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` (the
+  pick is `avatar_selection.rs`'s) and the client's `ActivityPlayOpenAnimNotify`.
 - `src/hide_and_seek.rs`: The `HIDEANDSEEK` kind (official `HideAndSeekActivity`, reduced):
   the runtime play counter and in-play state (`next_play_index`, `set_in_play`, `end_play`,
   cleared on a new schedule), the saved hider count and hunter pick (`hider_count`,
