@@ -6,7 +6,7 @@ use tracing::warn;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
-use crate::exec_state::{AbyssWar, exec_state};
+use crate::exec_state::{AbyssWar, AbyssWarMap, exec_state, set_abyss_war_state};
 use crate::trigger::update;
 
 /// `["114,126,127", "1"]`: each listed level takes the state.
@@ -18,12 +18,8 @@ pub(super) fn set_abyss_war_level_state(
     let levels = params.list(0, &[','])?;
     let state = params.u32(1)?;
 
-    let mut held = exec_state(cx.world, cx.player);
-    for level in levels {
-        held.abyss_war.levels.insert(level, state);
-    }
+    set_abyss_war_state(cx.world, cx.player, AbyssWarMap::Level, &levels, state);
 
-    update(cx.world, cx.player, ContentEvent::ExecState);
     Ok(())
 }
 
@@ -34,12 +30,13 @@ pub(super) fn set_abyss_war_limit_region_state(
 ) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let (region, state) = (params.u32(0)?, params.u32(1)?);
-
-    exec_state(cx.world, cx.player)
-        .abyss_war
-        .regions
-        .insert(region, state);
-    update(cx.world, cx.player, ContentEvent::ExecState);
+    set_abyss_war_state(
+        cx.world,
+        cx.player,
+        AbyssWarMap::LimitRegion,
+        &[region],
+        state,
+    );
     Ok(())
 }
 
@@ -87,8 +84,12 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::exec_state::ExecState;
-    use crate::testing::{Harness, MAIN, QUEST, run_exec};
+    use crate::api;
+    use crate::exec_state::{ABYSS_WAR_STARTED, ExecState};
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::QuestState;
+    use crate::testing::{ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST, Harness, MAIN, QUEST, run_exec};
 
     fn abyss_war(harness: &Harness) -> AbyssWar {
         harness
@@ -115,6 +116,50 @@ mod tests {
         assert_eq!(held.regions, BTreeMap::from([(20238002, 2)]));
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn starting_a_level_or_region_finishes_the_step_waiting_on_it() {
+        let mut harness = Harness::new();
+        for quest in [ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Skip,
+            });
+        }
+        let (level, region) = (AbyssWarMap::Level, AbyssWarMap::LimitRegion);
+        let started = ABYSS_WAR_STARTED;
+
+        set_abyss_war_state(&mut harness.world, harness.player, level, &[10], 2);
+        set_abyss_war_state(
+            &mut harness.world,
+            harness.player,
+            region,
+            &[20238010],
+            started,
+        );
+        harness.settle();
+        let waiting = [ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST]
+            .map(|quest| api::state(&harness.world, harness.player, quest));
+        set_abyss_war_state(&mut harness.world, harness.player, level, &[9, 10], started);
+        set_abyss_war_state(
+            &mut harness.world,
+            harness.player,
+            region,
+            &[20238015],
+            started,
+        );
+        harness.settle();
+
+        assert_eq!(waiting, [QuestState::Unfinished; 2]);
+        for quest in [ABYSS_LEVEL_QUEST, ABYSS_REGION_QUEST] {
+            let now = api::state(&harness.world, harness.player, quest);
+            assert_eq!(now, QuestState::Finished);
+        }
+        let held = abyss_war(&harness);
+        assert_eq!(held.levels, BTreeMap::from([(9, 3), (10, 3)]));
+        assert_eq!(held.regions, BTreeMap::from([(20238010, 3), (20238015, 3)]));
     }
 
     #[test]

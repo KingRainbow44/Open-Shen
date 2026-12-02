@@ -8,8 +8,10 @@ use open_shen_resources::QuestExecType;
 use open_shen_types::{DungeonId, MainQuestId, QuestId, SceneId};
 use tracing::warn;
 
+use crate::content::ContentEvent;
 use crate::proto::{EventsItemBin, ExecStateBin, HeldExecBin, SceneVarBin, SceneryBin};
 use crate::state::QuestState;
+use crate::trigger::update;
 
 pub const EXEC_STATE: PersistEntry = PersistEntry {
     tag: "player-quest/exec-state",
@@ -79,6 +81,36 @@ pub struct AbyssWar {
     pub regions: BTreeMap<u32, u32>,
     /// Account key (1001) to its value.
     pub account: BTreeMap<u32, i64>,
+}
+
+/// Which `AbyssWar` map an id keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbyssWarMap {
+    Level,
+    LimitRegion,
+}
+
+/// The 7.2 client's `QuestAbyssWarLevelStatusRunning` and `QuestAbyssWarLimitRegionStatusStart`.
+pub const ABYSS_WAR_STARTED: u32 = 3;
+
+/// Writes `state` to each id of `map`, then moves the steps reading it.
+pub fn set_abyss_war_state(
+    world: &mut World,
+    player: Entity,
+    map: AbyssWarMap,
+    ids: &[u32],
+    state: u32,
+) {
+    let mut held = exec_state(world, player);
+    let states = match map {
+        AbyssWarMap::Level => &mut held.abyss_war.levels,
+        AbyssWarMap::LimitRegion => &mut held.abyss_war.regions,
+    };
+    for &id in ids {
+        states.insert(id, state);
+    }
+
+    update(world, player, ContentEvent::ExecState);
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

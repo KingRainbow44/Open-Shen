@@ -28,6 +28,7 @@ pub(crate) const SHOP: &str = "feature-shop";
 pub(crate) const TOWER: &str = "feature-tower";
 
 // No plugin has these names: each is a producer not built yet, so its mains stay refused.
+/// Nothing in play starts an Abyss war level or region (state 3); only the GM does.
 pub(crate) const UNBUILT_ABYSS_WAR_START: &str = "unbuilt-abyss-war-start";
 pub(crate) const UNBUILT_AVATAR_CATCH: &str = "unbuilt-avatar-animal-catch";
 pub(crate) const UNBUILT_MISC_RENAME: &str = "unbuilt-misc-rename";
