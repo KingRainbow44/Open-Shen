@@ -11,7 +11,9 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::intent::SendMail;
 use open_shen_player_core::item;
-use open_shen_player_quest::intent::{RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup};
+use open_shen_player_quest::intent::{
+    RefreshGroupSuite, RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup,
+};
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
@@ -3859,6 +3861,7 @@ pub(crate) struct Caught {
     pub scene_tags: Vec<SetSceneTag>,
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
+    pub suite_refreshes: Vec<RefreshGroupSuite>,
     pub bundle_marks: Vec<ShowGroupBundleMark>,
     pub bundle_activations: Vec<ActivateGroupBundle>,
     pub photo_refreshes: Vec<RefreshPhotoGroups>,
@@ -4035,6 +4038,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: LockRoomScene| {
             world.resource_mut::<Caught>().room_locks.push(intent)
+        });
+        r.on_intent(|world, intent: RefreshGroupSuite| {
+            world.resource_mut::<Caught>().suite_refreshes.push(intent)
         });
     },
 };

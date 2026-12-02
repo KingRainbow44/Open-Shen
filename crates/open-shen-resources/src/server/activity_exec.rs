@@ -83,6 +83,21 @@ pub enum NewActivityActionType {
     ActivateSceneMpPlay,
     OpenSceneMpPlay,
     CloseSceneMpPlay,
+    RefreshGroupSuite,
+    HideScenePoint,
+    ShowScenePoint,
+    LockPlayerWorldScene,
+    UnlockPlayerWorldScene,
+    UnregisterGroupBundle,
+    UnloadGroupBundle,
+    UnregisterAllGroupBundle,
+    ActiveItemGiving,
+    DeactiveItemGiving,
+    ModifyActivityCondDefault,
+    OperateSceneTagVec,
+    ActivityBannerNotify,
+    DisableTransferPointInteraction,
+    EnableTransferPointInteraction,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -193,6 +208,26 @@ impl TypeNamed for NewActivityActionType {
             "NEW_ACTIVITY_ACTION_ACTIVATE_SCENE_MP_PLAY" => Self::ActivateSceneMpPlay,
             "NEW_ACTIVITY_ACTION_OPEN_SCENE_MP_PLAY" => Self::OpenSceneMpPlay,
             "NEW_ACTIVITY_ACTION_CLOSE_SCENE_MP_PLAY" => Self::CloseSceneMpPlay,
+            // Official's own spelling.
+            "NEW_ACTIVIYT_ACTION_REFRESH_GROUP_SUITE" => Self::RefreshGroupSuite,
+            "NEW_ACTIVITY_ACTION_HIDE_SCENE_POINT" => Self::HideScenePoint,
+            "NEW_ACTIVITY_ACTION_SHOW_SCENE_POINT" => Self::ShowScenePoint,
+            "NEW_ACTIVITY_ACTION_LOCK_PLAYER_WORLD_SCENE" => Self::LockPlayerWorldScene,
+            "NEW_ACTIVITY_ACTION_UNLOCK_PLAYER_WORLD_SCENE" => Self::UnlockPlayerWorldScene,
+            "NEW_ACTIVITY_ACTION_UNREGISTER_GROUP_BUNDLE" => Self::UnregisterGroupBundle,
+            "NEW_ACTIVITY_ACTION_UNLOAD_GROUP_BUNDLE" => Self::UnloadGroupBundle,
+            "NEW_ACTIVITY_ACTION_UNREGISTER_ALL_GROUP_BUNDLE" => Self::UnregisterAllGroupBundle,
+            "NEW_ACTIVITY_ACTION_ACTIVE_ITEM_GIVING" => Self::ActiveItemGiving,
+            "NEW_ACTIVITY_ACTION_DEACTIVE_ITEM_GIVING" => Self::DeactiveItemGiving,
+            "NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT" => Self::ModifyActivityCondDefault,
+            "NEW_ACTIVITY_ACTION_OPERATE_SCENE_TAG_VEC" => Self::OperateSceneTagVec,
+            "NEW_ACTIVITY_ACTION_ACTIVITY_BANNER_NOTIFY" => Self::ActivityBannerNotify,
+            "NEW_ACTIVITY_ACTION_DISABLE_TRANSFER_POINT_INTERACTION" => {
+                Self::DisableTransferPointInteraction
+            }
+            "NEW_ACTIVITY_ACTION_ENABLE_TRANSFER_POINT_INTERACTION" => {
+                Self::EnableTransferPointInteraction
+            }
             _ => return None,
         };
 
@@ -461,9 +496,18 @@ mod tests {
             Some(NewActivityActionType::CloseSceneMpPlay)
         );
         assert_eq!(
-            read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),
-            None
+            read("NEW_ACTIVIYT_ACTION_REFRESH_GROUP_SUITE"),
+            Some(NewActivityActionType::RefreshGroupSuite)
         );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),
+            Some(NewActivityActionType::ModifyActivityCondDefault)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_ENABLE_TRANSFER_POINT_INTERACTION"),
+            Some(NewActivityActionType::EnableTransferPointInteraction)
+        );
+        assert_eq!(read("NEW_ACTIVITY_ACTION_OPEN_SUMO_STAGE"), None);
     }
 
     #[test]

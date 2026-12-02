@@ -46,7 +46,7 @@ pub struct ActivityRecord {
     pub selected_avatar_reward: Option<u32>,
     /// The kind's own bytes; the base never reads them.
     pub detail: Vec<u8>,
-    /// Official `cond_state_map_`, set by quest execs.
+    /// Official `cond_state_map_`, set by quest execs and `MODIFY_ACTIVITY_COND_DEFAULT`.
     pub cond_overrides: BTreeMap<ActivityCondId, CondActive>,
     /// Recorded push tips ids; all `START`, as 7.2 has no request that reads one.
     pub push_tips: BTreeSet<u32>,
@@ -161,7 +161,7 @@ pub enum BannerState {
     Cleared,
 }
 
-/// Quest execs `ACTIVE_ACTIVITY_COND_STATE` and `INACTIVE_ACTIVITY_COND_STATE`.
+/// Quest execs `ACTIVE_`/`INACTIVE_ACTIVITY_COND_STATE` and `MODIFY_ACTIVITY_COND_DEFAULT`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CondActive {
     Active,
