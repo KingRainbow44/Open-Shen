@@ -1391,6 +1391,7 @@ mod tests {
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
     use super::mark::{ChallengeMarked, EventMark};
     use super::*;
+    use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
     use crate::load::{UnloadReason, unload_group};
     use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TestOwner};
@@ -1745,6 +1746,49 @@ function action_tagged(context, evt) return 0 end
         fire(&mut world);
         assert!(!world.running(3));
         assert_eq!(world.harness.log(), ["7 won 3 3 0"]);
+    }
+
+    #[test]
+    fn an_avoid_trigger_challenge_meeting_its_goal_waits_for_its_script_to_win() {
+        let mut world = world();
+        world.begin(2, 25, &[0, 9, 1, 0, 5, 1]).unwrap();
+        let evt = ScriptEvent::default();
+        world.harness.raise(world.group, EventType::TimerEvent, evt);
+
+        let states: Vec<CondState> = slots(&world.harness.world, world.group)
+            .and_then(|slots| slots.get(ChallengeIndex(2)))
+            .map(|challenge| challenge.conds.iter().map(|cond| cond.state).collect())
+            .unwrap();
+        assert_eq!(states, [CondState::None, CondState::MeetFinished]);
+        assert!(world.running(2));
+        assert!(world.finishes().is_empty());
+
+        stop(
+            &mut world.harness.world,
+            world.group,
+            ChallengeIndex(2),
+            true,
+        )
+        .unwrap();
+        world.harness.settle();
+        assert!(world.finishes().pop().unwrap().1.is_success);
+    }
+
+    #[test]
+    fn an_avoid_trigger_challenge_fails_when_its_avoid_trigger_reaches_its_limit() {
+        let mut world = world();
+        world.begin(2, 25, &[0, 5, 2, 0, 9, 1]).unwrap();
+        let fire = |world: &mut World7| {
+            let evt = ScriptEvent::default();
+            world.harness.raise(world.group, EventType::TimerEvent, evt);
+        };
+
+        fire(&mut world);
+        assert!(world.running(2));
+
+        fire(&mut world);
+        assert!(!world.running(2));
+        assert!(!world.finishes().pop().unwrap().1.is_success);
     }
 
     #[test]
