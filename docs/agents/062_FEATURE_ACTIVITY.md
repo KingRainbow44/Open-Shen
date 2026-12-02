@@ -997,8 +997,8 @@ Rules (official 3.4, agent reading):
   `FAIL` without a record, `BONUS_ACTIVITY_NOT_UNREWARDED` (1509) unless unrewarded,
   `NOT_FOUND_CONFIG` without the row, the bag check's code, else marks it rewarded, adds the
   row's `rewardItemList` under `BONUS_ACTIVITY_REWARD` and limit type 43, resends the tags and
-  answers the record. Neither request has a 7.2 command id, so a 7.2 client can see the reward
-  tag but not claim it. Official 3.4 gives bonus activities no window
+  answers the record. The 7.2 client sends them on 27856 and 4668. Official 3.4 gives bonus
+  activities no window
   and its 60 s timer checks none; `[game.activity] bonus_activity_windows`, off by default as
   stricter than official, also requires an open `Server/BonusActivitySchedule.json` row (018) and
   re-checks on the timer. The rows load as the op activity schedules less the overlap check,
@@ -1062,11 +1062,11 @@ Rules (official 3.4, agent reading):
 - The refresh timer: one 60 s wall timer per player from its first login in the world (official
   `refresh_op_activity_timer_` and `op_activity_timer`, both 60 s), so a window edge reaches an
   online player within a minute.
-- `BonusActivityInfoReq` answers an empty `BonusActivityInfoRsp`; `GetBonusActivityRewardReq`
-  `OP_ACTIVITY_NOT_OPEN`.
+- `BonusActivityInfoReq` lists every bonus record with its state; `GetBonusActivityRewardReq`
+  claims an unrewarded record (`src/bonus.rs`, Bonus activities above).
 - `GetOpActivityInfoReq` (base command 1927, no 7.2 cmd id) answers the data notify's list
   without a refresh first, as official `getCurOpActivityInfo`.
-- Not built: bonus activity progress and claims, login reward mails,
+- Not built: login reward mails,
   official's item limit on sign-in rewards (`ITEM_LIMIT_SIGN_IN`; player-core has no item limit
   for it), the cond events beyond a level up, and the GM's `clearUseBonusCountByGm`.
 - Departure from official: official `isSameDay` is symmetric, so a clock moved back across a

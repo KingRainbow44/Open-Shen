@@ -67,7 +67,7 @@ Recovering the next message mechanically:
 | [open-shen-protobuf-compiler](#open-shen-protobuf-compiler) | 0 | 0 | 0 | 0 |
 | [open-shen-protobuf-fixtures](#open-shen-protobuf-fixtures) | 0 | 0 | 0 | 0 |
 | [open-shen-resources](#open-shen-resources) | 0 | 0 | 0 | 0 |
-| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 33 | 3 | 101 |
+| [open-shen-feature-activity](#open-shen-feature-activity) | 137 | 35 | 3 | 99 |
 | [open-shen-script-feature-activity](#open-shen-script-feature-activity) | 7 | 5 | 1 | 1 |
 | [open-shen-player-quest](#open-shen-player-quest) | 88 | 85 | 2 | 1 |
 | [open-shen-script](#open-shen-script) | 14 | 14 | 0 | 0 |
@@ -98,8 +98,8 @@ Recovering the next message mechanically:
 | [open-shen-feature-social](#open-shen-feature-social) | 48 | 48 | 0 | 0 |
 | [open-shen-feature-ugc](#open-shen-feature-ugc) | 14 | 4 | 1 | 9 |
 | [open-shen-feature-widget](#open-shen-feature-widget) | 34 | 32 | 2 | 0 |
-| **All rows** | 1416 | 1249 | 39 | 128 |
-| **Distinct messages** | 1338 | 1178 | 33 | 127 |
+| **All rows** | 1416 | 1251 | 39 | 126 |
+| **Distinct messages** | 1338 | 1180 | 33 | 125 |
 
 ## open-shen-game
 
@@ -719,8 +719,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `BartenderGetFormulaRsp` | S->C | none | retcode* | missing | no 7.2 type: 3364, once paired with it, is the tower defense enter reply (009 11-27 third pass) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicReq` | C->S | none | none | missing | absent from the 7.2 client: the export's two classes holding only `uid` and `index` have no cmd id, and no command holds the pair (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BonusActivityInfoReq` | C->S | none | none | missing | no 7.2 type paired with this name; its Rsp is mapped (867) | `src/op.rs` `on_bonus_activity_info` |
-| `BonusActivityInfoRsp` | S->C | 867 | none | mapped | id: dump name | `src/op.rs` `on_bonus_activity_info` (empty list) |
+| `BonusActivityInfoReq` | C->S | 27856 | none | mapped | id: cmd id getter | `src/bonus.rs` `on_bonus_activity_info` |
+| `BonusActivityInfoRsp` | S->C | 867 | bonus_activity_info_list (BonusActivityInfo: bonus_activity_id, state) | mapped | id and fields: dump name | `src/bonus.rs` `on_bonus_activity_info` |
 | `ChannelerSlabEnterLoopDungeonReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `ChannelerSlabEnterLoopDungeonRsp` | S->C | none | retcode* | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `ChannelerSlabLoopDungeonSelectConditionReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
@@ -770,8 +770,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `GearActivityFinishPlayPictureRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: the 7.2 dump has the type but no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `GetActivityInfoReq` | C->S | 22947 | activity_id_list | mapped | id: cmd id getter, logged packets; fields: writer tags, logged packets, field shape (activity_id_list) | `src/handlers.rs` `on_get_activity_info` |
 | `GetActivityInfoRsp` | S->C | 26746 | activity_info_list (ActivityInfo: meet_cond_list, expire_cond_list, is_starting*, is_banner_cleared*; ExpeditionActivityDetailInfo: cur_challenge_id*), activated_sale_id_list | partial | id: cmd id getter; fields: writer tags (activity_info_list, activated_sale_id_list); nested fields marked `*` are not mapped; 079 "Activity schedules and conditions" | `src/handlers.rs` `on_get_activity_info`, `src/info.rs` `activity_info` |
-| `GetBonusActivityRewardReq` | C->S | none | none | missing | no 7.2 type paired with this name; its Rsp is mapped (8909) | `src/op.rs` `on_get_bonus_activity_reward` |
-| `GetBonusActivityRewardRsp` | S->C | 8909 | retcode | mapped | id and fields: dump name | `src/op.rs` `on_get_bonus_activity_reward` (`OP_ACTIVITY_NOT_OPEN`) |
+| `GetBonusActivityRewardReq` | C->S | 4668 | bonus_activity_id | mapped | id: cmd id getter; fields: dump name (bonus_activity_id); the uint32 at 1 has no base field and is ignored | `src/bonus.rs` `on_get_bonus_activity_reward` |
+| `GetBonusActivityRewardRsp` | S->C | 8909 | bonus_activity_info_list, retcode | mapped | id and fields: dump name | `src/bonus.rs` `on_get_bonus_activity_reward` |
 | `GetSignInRewardReq` | C->S | 7846 | none | mapped | id: dump name | `src/op.rs` `on_get_sign_in_reward` |
 | `GetSignInRewardRsp` | S->C | 9501 | retcode | mapped | id and fields: dump name | `src/op.rs` `on_get_sign_in_reward` (`OP_ACTIVITY_NOT_OPEN`) |
 | `GravenInnocencePhotoFinishReq` | C->S | none | none | missing | absent from the 7.2 client: no command holds `object_id` (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
