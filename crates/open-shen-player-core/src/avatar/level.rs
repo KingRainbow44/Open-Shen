@@ -14,7 +14,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemLimitType, RewardId};
 
-use super::{AvatarCore, AvatarDepots, by_guid, info, props};
+use super::{AvatarCore, AvatarDepots, by_guid, info, props, skill};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{
@@ -359,6 +359,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
         return;
     };
     let proud_before = inherent_proud(world, avatar);
+    let extra_before = skill::extra_index_of(world, avatar);
     pay(world, cost);
 
     let after = AvatarCore {
@@ -376,6 +377,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     if inherent_proud(world, avatar) != proud_before {
         send_proud_skill_change(world, avatar);
     }
+    skill::notify_extra_levels(world, avatar, &extra_before);
     emit_promoted(world, avatar, after.promote_level);
 }
 

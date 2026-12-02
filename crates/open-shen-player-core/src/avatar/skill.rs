@@ -230,9 +230,9 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     };
     let current = depots.current;
     let state = depots.depots.entry(current).or_default();
-    let before = state.talents.clone();
     state.talents.insert(talent);
     let after = state.clone();
+    let before = extra_index_of(world, avatar);
     world.entity_mut(avatar).insert(depots);
     props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
@@ -253,6 +253,7 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     };
     send(world, Recipient::World { except: None }, notify);
     let unlocked = Unlocked {
+        avatar,
         guid,
         uid,
         depot: current,
@@ -267,6 +268,7 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
 }
 
 struct Unlocked {
+    avatar: Entity,
     guid: Guid,
     uid: Uid,
     depot: SkillDepotId,
@@ -277,7 +279,7 @@ struct Unlocked {
 fn send_mixin_notifies(
     world: &mut World,
     unlocked: &Unlocked,
-    before: &BTreeSet<TalentId>,
+    old: &BTreeMap<u32, u32>,
     after: &DepotState,
 ) {
     let data = world.resource::<GameData>().0.clone();
@@ -288,9 +290,9 @@ fn send_mixin_notifies(
     ) else {
         return;
     };
-    let old = extra_by_index(tables, before);
-    let new = extra_by_index(tables, &after.talents);
-    let charges = props::charge_deltas(tables, unlocked.depot, after);
+    let new = extra_index_of(world, unlocked.avatar);
+    let team = props::team_granted(world, unlocked.avatar);
+    let charges = props::charge_deltas(tables, unlocked.depot, after, &team);
     for mixin in tables.open_configs.get(&talent.open_config) {
         match mixin {
             TalentMixin::AddTalentExtraLevel {
@@ -304,13 +306,7 @@ fn send_mixin_notifies(
                     continue;
                 }
 
-                let notify = ProudSkillExtraLevelNotify {
-                    avatar_guid: unlocked.guid.0,
-                    talent_type: TALENT_TYPE_AVATAR_SKILL,
-                    talent_index: *talent_index,
-                    extra_level,
-                    ..Default::default()
-                };
+                let notify = extra_level_notify(unlocked.guid, *talent_index, extra_level);
                 send(world, Recipient::World { except: None }, notify);
             }
             TalentMixin::ModifySkillPoint { skill_id, .. } => {
@@ -337,14 +333,48 @@ pub(super) fn max_charge_count(max_charge_num: u32, delta: i32) -> u32 {
     max_charge_num.saturating_add_signed(delta)
 }
 
-/// `AddTalentExtraLevel` totals by `talentIndex`, `AvatarSkill` entries only.
-fn extra_by_index(tables: &AvatarTables, talents: &BTreeSet<TalentId>) -> BTreeMap<u32, u32> {
-    let mut extra = BTreeMap::new();
-    let configs = talents
+fn extra_level_notify(
+    guid: Guid,
+    talent_index: u32,
+    extra_level: u32,
+) -> ProudSkillExtraLevelNotify {
+    ProudSkillExtraLevelNotify {
+        avatar_guid: guid.0,
+        talent_type: TALENT_TYPE_AVATAR_SKILL,
+        talent_index,
+        extra_level,
+        ..Default::default()
+    }
+}
+
+/// Official `TalentAddExtraLevelMixin` holders: talents, inherent proud skills, then team talents.
+pub(crate) fn extra_configs<'a>(
+    tables: &'a AvatarTables,
+    depot: &DepotState,
+    team: &'a [GrantedTalent],
+) -> Vec<&'a str> {
+    let talents = depot
+        .talents
         .iter()
         .filter_map(|talent| tables.talents.get(talent.0))
-        .flat_map(|row| tables.open_configs.get(&row.open_config));
-    for mixin in configs {
+        .map(|row| row.open_config.as_str());
+    let inherent = depot
+        .inherent_proud
+        .iter()
+        .filter_map(|proud| tables.proud_skills.get(proud.0))
+        .map(|row| row.open_config.as_str());
+    let team = team.iter().map(|talent| talent.open_config.as_str());
+    talents.chain(inherent).chain(team).collect()
+}
+
+/// `AddTalentExtraLevel` totals by `talentIndex`, `AvatarSkill` entries only.
+fn extra_by_index(tables: &AvatarTables, configs: &[&str]) -> BTreeMap<u32, u32> {
+    let mut extra = BTreeMap::new();
+    let mixins = configs
+        .iter()
+        .filter(|config| !config.is_empty())
+        .flat_map(|config| tables.open_configs.get(config));
+    for mixin in mixins {
         if let TalentMixin::AddTalentExtraLevel {
             talent_type: TalentType::AvatarSkill,
             talent_index,
@@ -366,14 +396,14 @@ fn skill_at(depot: &AvatarSkillDepotRow, index: u32) -> Option<SkillId> {
     (skill.0 != 0).then_some(skill)
 }
 
-/// `proud_skill_extra_level_map`: proud skill group to the bonus of `talents`, uncapped.
+/// `proud_skill_extra_level_map`: proud skill group to the bonus of `configs`, uncapped.
 pub fn extra_levels(
     depot: &AvatarSkillDepotRow,
     tables: &AvatarTables,
-    talents: &BTreeSet<TalentId>,
+    configs: &[&str],
 ) -> BTreeMap<u32, u32> {
     let mut groups = BTreeMap::new();
-    for (index, extra_level) in extra_by_index(tables, talents) {
+    for (index, extra_level) in extra_by_index(tables, configs) {
         let group = skill_at(depot, index)
             .and_then(|skill| tables.skills.get(skill))
             .map_or(0, |row| row.proud_skill_group_id);
@@ -382,6 +412,66 @@ pub fn extra_levels(
         }
     }
     groups
+}
+
+/// `extra_levels` of the avatar's current depot, its team talents included.
+pub(crate) fn extra_levels_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let Some(depots) = world.get::<AvatarDepots>(avatar) else {
+        return BTreeMap::new();
+    };
+    let (Some(row), Some(state)) = (
+        tables.skill_depots.get(depots.current),
+        depots.current_state(),
+    ) else {
+        return BTreeMap::new();
+    };
+
+    let team = props::team_granted(world, avatar);
+    extra_levels(row, tables, &extra_configs(tables, state, &team))
+}
+
+/// The avatar's `talentIndex` totals, team talents included; empty with no current depot.
+pub(crate) fn extra_index_of(world: &World, avatar: Entity) -> BTreeMap<u32, u32> {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let Some(state) = world
+        .get::<AvatarDepots>(avatar)
+        .and_then(AvatarDepots::current_state)
+    else {
+        return BTreeMap::new();
+    };
+
+    let team = props::team_granted(world, avatar);
+    extra_by_index(tables, &extra_configs(tables, state, &team))
+}
+
+/// Official `changeExtraLevel`'s notify for each skill whose total moved since `before`.
+pub(crate) fn notify_extra_levels(world: &mut World, avatar: Entity, before: &BTreeMap<u32, u32>) {
+    let after = extra_index_of(world, avatar);
+    let data = world.resource::<GameData>().0.clone();
+    let (Some(guid), Some(depot)) = (
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+        world
+            .get::<AvatarDepots>(avatar)
+            .and_then(|depots| data.avatar().skill_depots.get(depots.current)),
+    ) else {
+        return;
+    };
+
+    let indices: BTreeSet<u32> = before.keys().chain(after.keys()).copied().collect();
+    for index in indices {
+        let extra_level = after.get(&index).copied().unwrap_or(0);
+        if before.get(&index).copied().unwrap_or(0) == extra_level
+            || skill_at(depot, index).is_none()
+        {
+            continue;
+        }
+
+        let notify = extra_level_notify(guid, index, extra_level);
+        send(world, Recipient::World { except: None }, notify);
+    }
 }
 
 pub(crate) fn on_avatar_skill_upgrade(
@@ -899,15 +989,18 @@ mod tests {
             let data = harness.world.resource::<GameData>().0.clone();
             let tables = data.avatar();
             let depot = tables.skill_depots.get(SkillDepotId(9003)).unwrap();
-            let all: BTreeSet<_> = TALENTS.into_iter().map(TalentId).collect();
+            let state = DepotState {
+                talents: TALENTS.into_iter().map(TalentId).collect(),
+                ..DepotState::default()
+            };
 
-            let extra = extra_levels(depot, tables, &all);
+            let extra = extra_levels(depot, tables, &extra_configs(tables, &state, &[]));
 
             assert_eq!(
                 extra.into_iter().collect::<Vec<_>>(),
                 [(9039, 3), (9302, 3)]
             );
-            let none = extra_levels(depot, tables, &BTreeSet::new());
+            let none = extra_levels(depot, tables, &[]);
             assert!(none.is_empty());
         }
     }
