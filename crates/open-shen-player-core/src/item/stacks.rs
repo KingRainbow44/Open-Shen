@@ -68,12 +68,11 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
 pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
 
 impl ActivityCoins {
-    /// Official `addVirtualItem`'s activity coins, plus 190, which avatar picks are priced in.
-    pub const IDS: [ItemId; 9] = [
+    /// Activity coins 7.2 avatar picks are priced in and no kind keeps; official has more.
+    pub const IDS: [ItemId; 8] = [
         ItemId(115),
         ItemId(127),
         ItemId(128),
-        ItemId(134),
         ItemId(137),
         ItemId(139),
         ItemId(151),

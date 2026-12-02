@@ -236,6 +236,8 @@ pub fn check_grant(
             Some(class @ (ItemClass::Weapon | ItemClass::Reliquary)) => {
                 equipment.add(class, count, overflowed);
             }
+            // The roguelike kind has no add path for coin C yet; `grant` loses it.
+            Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoinC)) => return Err(Retcode::FAIL),
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
             Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
                 check_slab_tokens(world, player, count)?;
@@ -765,6 +767,10 @@ fn apply(
                 new: false,
                 by_overflow_transform: false,
             });
+        }
+        AppliedVirtual::RoguelikeCoinC => {
+            warn!("{count} roguelike coin C lost: the roguelike kind adds none yet");
+            report.lost.push(ItemCount { item, count });
         }
         AppliedVirtual::HomeExp => {
             warn!("{count} home exp lost: official `addVirtualItem` never adds it");

@@ -50,6 +50,13 @@ pub struct AsterCurrencySpend {
     pub pay: fn(&mut World, Entity, ItemId, u32),
 }
 
+/// Official `RoguelikeDungeonActivity::checkSubActivityCoin` and `subActivityCoin` for item 134.
+#[derive(Resource, Clone, Copy)]
+pub struct RoguelikeCoinSpend {
+    pub check: fn(&World, Entity, u32) -> Result<(), Retcode>,
+    pub pay: fn(&mut World, Entity, u32),
+}
+
 /// Weapons or artifacts fed or consumed: each owned, unlocked, not worn and named once.
 pub fn check_equipment_cost(
     world: &World,
@@ -93,7 +100,7 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids summed first; currencies, materials, activity coins, slab and Aster tokens pay.
+/// Equal ids summed first; currencies, materials, activity coins and kinds' installed spends pay.
 pub fn check_cost(
     world: &World,
     player: Entity,
@@ -123,6 +130,12 @@ pub fn check_cost(
                     .get_resource::<AsterCurrencySpend>()
                     .ok_or(Retcode::FAIL)?;
                 (spend.check)(world, player, line.item, line.count)?;
+            }
+            Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoinC)) => {
+                let spend = world
+                    .get_resource::<RoguelikeCoinSpend>()
+                    .ok_or(Retcode::FAIL)?;
+                (spend.check)(world, player, line.count)?;
             }
             Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_))) if held < line.count => {
                 return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
@@ -185,6 +198,18 @@ pub fn pay(world: &mut World, token: CostToken) {
                 None => error!(
                     "paid {} of item {} with no spend installed",
                     line.count, line.item
+                ),
+            }
+            taken.push(*line);
+            continue;
+        }
+        if class == Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoinC)) {
+            let spend = world.get_resource::<RoguelikeCoinSpend>().copied();
+            match spend {
+                Some(spend) => (spend.pay)(world, player, line.count),
+                None => error!(
+                    "paid {} roguelike coin C with no spend installed",
+                    line.count
                 ),
             }
             taken.push(*line);
@@ -358,6 +383,31 @@ mod tests {
 
         assert_eq!(short, Err(Retcode::ITEM_COUNT_NOT_ENOUGH));
         assert_eq!(count(&harness.world, harness.player, coin), 3);
+    }
+
+    #[test]
+    fn roguelike_coin_c_is_checked_and_paid_through_the_installed_spend() {
+        let mut harness = Harness::spawned();
+        let coin = AppliedVirtual::RoguelikeCoinC.item_id();
+        let uninstalled = check(&harness, &[(coin, 1)]).map(|_| ());
+        harness.world.insert_resource(HeldTokens(5));
+        harness.world.insert_resource(RoguelikeCoinSpend {
+            check: |world, _, count| {
+                let held = world.resource::<HeldTokens>().0;
+                (held >= count)
+                    .then_some(())
+                    .ok_or(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH)
+            },
+            pay: |world, _, count| world.resource_mut::<HeldTokens>().0 -= count,
+        });
+
+        let short = check(&harness, &[(coin, 6)]).map(|_| ());
+        let paid = check(&harness, &[(coin, 2)]).unwrap();
+        pay(&mut harness.world, paid);
+
+        assert_eq!(uninstalled, Err(Retcode::FAIL));
+        assert_eq!(short, Err(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH));
+        assert_eq!(harness.world.resource::<HeldTokens>().0, 3);
     }
 
     #[test]
