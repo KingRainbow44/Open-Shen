@@ -619,6 +619,7 @@ pub(crate) mod tests {
             id: 9,
             character_list: vec![1],
             card_list: vec![],
+            reserve: Vec::new(),
         };
 
         GcgTables {

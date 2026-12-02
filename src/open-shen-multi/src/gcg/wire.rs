@@ -1588,6 +1588,7 @@ mod tests {
             seats: [seat_setup(SeatKind::Built), opponent],
             timers: None,
             mode: DuelMode::default(),
+            last_round: None,
         };
         let mut duel = Duel::new(&catalog, setup, 1).unwrap();
         duel.start(&catalog, DuelTime(0));

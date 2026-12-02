@@ -3,7 +3,8 @@ use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
 use crate::ops::Operation;
 use crate::proto::{self, operation_bin::Op};
 use crate::setup::{
-    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, Reserve, SeatKind,
+    SeatSetup,
 };
 
 impl DuelSetup {
@@ -30,6 +31,7 @@ impl DuelSetup {
             mode_character_statuses: self.mode.character_statuses.iter().map(|id| id.0).collect(),
             mode_automatic: self.mode.automatic,
             mode_discover_refreshes: self.mode.discover_refreshes,
+            last_round: self.last_round.unwrap_or(0),
             ..Default::default()
         }
     }
@@ -71,6 +73,7 @@ impl DuelSetup {
                 automatic: bin.mode_automatic,
                 discover_refreshes: bin.mode_discover_refreshes,
             },
+            last_round: (bin.last_round > 0).then_some(bin.last_round),
         })
     }
 }
@@ -89,6 +92,8 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
         hp_override: seat.hp_override.clone(),
         fixed_deck: seat.kind == SeatKind::Fixed,
         intentions: seat.intentions.iter().map(planned_intention_bin).collect(),
+        reserve: seat.reserve.cards.iter().map(|id| id.0).collect(),
+        reserve_repeats: seat.reserve.repeats.unwrap_or(0),
         ..Default::default()
     }
 }
@@ -124,6 +129,10 @@ fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
         field_show: bin.field_show,
         hp_override: bin.hp_override,
         intentions: bin.intentions.into_iter().map(planned_intention).collect(),
+        reserve: Reserve {
+            cards: bin.reserve.into_iter().map(CardId).collect(),
+            repeats: (bin.reserve_repeats > 0).then_some(bin.reserve_repeats),
+        },
     }
 }
 
@@ -280,6 +289,7 @@ mod tests {
             field_show: 3,
             hp_override: Vec::new(),
             intentions: Vec::new(),
+            reserve: Reserve::default(),
         };
         let fixed = SeatSetup {
             kind: SeatKind::Fixed,
@@ -292,6 +302,7 @@ mod tests {
             field_show: 0,
             hp_override: vec![0, 20],
             intentions: Vec::new(),
+            reserve: Reserve::default(),
         };
 
         DuelSetup {
@@ -305,6 +316,7 @@ mod tests {
                 round_bonus_ms: 0,
             }),
             mode: DuelMode::default(),
+            last_round: None,
         }
     }
 
@@ -345,6 +357,21 @@ mod tests {
             skip_reroll: true,
             ..DuelMode::default()
         };
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn an_endless_swarm_reserve_and_last_round_round_trip_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.seats[1].reserve = Reserve {
+            cards: vec![CardId(3201), CardId(3406)],
+            repeats: Some(3),
+        };
+        setup.last_round = Some(4);
 
         let bytes = setup.to_bin().encode_to_vec();
 

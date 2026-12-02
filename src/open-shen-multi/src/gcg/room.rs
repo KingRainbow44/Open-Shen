@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use open_shen_gcg_engine::ai::{AiTrees, PhaseKind, decide};
 use open_shen_gcg_engine::{
-    ActionKind, CardCatalog, CardId, CardSnapshot, CardState, Controller, DeckId, Duel, DuelSetup,
-    DuelTime, EndReason, Life, OpError, Operation, Outcome, Pack, SetupError,
+    ActionKind, CardCatalog, CardId, CardSnapshot, Controller, DeckId, Duel, DuelSetup, DuelTime,
+    EndReason, OpError, Operation, Outcome, Pack, SetupError,
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
@@ -505,8 +505,7 @@ impl Room {
                 continue;
             };
             let deck = &self.setup.seats[controller.index()].deck;
-            let opponents = self.duel.field(controller.other()).characters.iter();
-            let opponents = opponents.filter_map(|guid| self.duel.card(*guid));
+            let defeated = &outcome.stats[controller.other().index()].defeated_cards;
             settles.push(Settle {
                 uid,
                 settle: GcgSettle {
@@ -524,7 +523,7 @@ impl Room {
                     forbid_finish_challenges: self.meta.seats[controller.index()]
                         .forbid_finish_challenges
                         .clone(),
-                    defeated_opponent_cards: defeated_cards(opponents),
+                    defeated_opponent_cards: defeated.iter().map(|card| card.0).collect(),
                     ..GcgSettle::default()
                 },
             });
@@ -794,15 +793,6 @@ fn op_retcode(error: &OpError) -> Retcode {
 }
 
 /// The card ids of the characters defeated at the end; Endless Swarm scores the AI seat's.
-fn defeated_cards<'a>(characters: impl Iterator<Item = &'a CardState>) -> Vec<u32> {
-    let defeated = characters.filter(|card| {
-        let life = card.character.as_ref().map(|character| character.life);
-        life == Some(Life::Defeated)
-    });
-
-    defeated.map(|card| card.id.0).collect()
-}
-
 fn stats_bin(outcome: &Outcome, controller: Controller) -> GcgDuelStats {
     let stats = &outcome.stats[controller.index()];
     GcgDuelStats {
@@ -854,8 +844,8 @@ fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<Phase
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_gcg_engine::{
-        Aura, Awaiting, CardGuid, CharacterState, CostKind, DeckList, DuelMode, FirstHand, Phase,
-        SeatKind, SeatSetup, SkillTag, TestCatalog, Zone,
+        Awaiting, CostKind, DeckList, DuelMode, FirstHand, Phase, Reserve, SeatKind, SeatSetup,
+        SkillTag, TestCatalog,
     };
     use open_shen_proto::game::{
         GCGCard, GCGDiceSideType, GCGDuelChallenge, GCGMessagePack, GCGOperationDiscover,
@@ -897,6 +887,7 @@ pub(crate) mod tests {
             field_show: 0,
             hp_override: Vec::new(),
             intentions: Vec::new(),
+            reserve: Reserve::default(),
         }
     }
 
@@ -932,6 +923,7 @@ pub(crate) mod tests {
                 seats: [seat_setup(SeatKind::Built), seat_setup(second)],
                 timers: None,
                 mode: DuelMode::default(),
+                last_round: None,
             },
             seats,
             seed: 1,
@@ -2026,40 +2018,6 @@ pub(crate) mod tests {
         );
         assert_eq!(settle.custom_params, [9]);
         assert_eq!(settle.character_cards, [1101, 1201, 1301]);
-    }
-
-    #[test]
-    fn a_settle_lists_the_card_of_each_defeated_character_only() {
-        let character = |guid, id, life| CardState {
-            guid: CardGuid::new(guid).unwrap(),
-            id: CardId(id),
-            owner: Controller::B,
-            zone: Zone::Character,
-            tokens: BTreeMap::new(),
-            character: Some(CharacterState {
-                element: None,
-                hp: 0,
-                max_hp: 10,
-                energy: 0,
-                max_energy: 2,
-                aura: Aura::default(),
-                life,
-                attachments: Vec::new(),
-            }),
-            attached_to: None,
-            round_uses: BTreeMap::new(),
-            absorbed: Vec::new(),
-            prepares: None,
-            invalidated: false,
-            marks: BTreeMap::new(),
-        };
-        let cards = [
-            character(1, 3201, Life::Defeated),
-            character(2, 3202, Life::Alive),
-            character(3, 3201, Life::Defeated),
-        ];
-
-        assert_eq!(defeated_cards(cards.iter()), [3201, 3201]);
     }
 
     #[test]

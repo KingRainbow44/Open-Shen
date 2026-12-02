@@ -12,7 +12,7 @@ use crate::ops::Operation;
 use crate::output::{Pack, Reason};
 use crate::phase::Awaiting;
 use crate::script::{CardMark, Condition, DeckSpot, Effect, Place, Side, Target};
-use crate::setup::{DeckList, DuelMode, DuelSetup, FirstHand, SeatKind, SeatSetup};
+use crate::setup::{DeckList, DuelMode, DuelSetup, FirstHand, Reserve, SeatKind, SeatSetup};
 use crate::state::{Duel, Life, Zone};
 use crate::testing::{T0, create, give_omni, pass_round, run, set_hp, to_main};
 
@@ -61,6 +61,7 @@ fn seat(characters: [u32; 3]) -> SeatSetup {
         field_show: 0,
         hp_override: Vec::new(),
         intentions: Vec::new(),
+        reserve: Reserve::default(),
     }
 }
 
@@ -72,6 +73,7 @@ fn table(catalog: &CardCatalog, ours: [u32; 3], theirs: [u32; 3]) -> Duel {
         seats: [seat(ours), seat(theirs)],
         timers: None,
         mode: DuelMode::default(),
+        last_round: None,
     };
     let mut duel = Duel::new(catalog, setup, 1).unwrap();
     duel.start(catalog, T0);

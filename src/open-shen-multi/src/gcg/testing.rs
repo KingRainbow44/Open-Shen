@@ -265,6 +265,7 @@ fn tables() -> GcgTables {
         id: ENEMY,
         character_list: deck.characters.iter().map(|card| card.0).collect(),
         card_list: deck.cards.iter().map(|card| card.0).collect(),
+        reserve: Vec::new(),
     };
     let game = GcgGameRow {
         id: GAME,

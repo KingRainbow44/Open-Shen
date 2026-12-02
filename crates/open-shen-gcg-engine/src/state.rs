@@ -13,7 +13,7 @@ use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, Reserve, SeatKind, SeatSetup,
 };
 use crate::trigger::ScriptCtx;
 
@@ -182,6 +182,8 @@ pub struct DuelStats {
     pub cards_played: u32,
     pub summons_created: u32,
     pub bursts_used: u32,
+    /// Own characters defeated, in order, a reserve card's predecessor included.
+    pub defeated_cards: Vec<CardId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -200,6 +202,9 @@ pub(crate) struct Seat {
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
+    pub(crate) reserve: Reserve,
+    /// Reserve cards that have entered so far.
+    pub(crate) reserve_taken: u32,
     /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
     pub(crate) starting_characters: Vec<CardGuid>,
 }
@@ -304,10 +309,13 @@ pub(crate) struct PendingDiscover {
 
 impl Duel {
     pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError> {
-        let rule = catalog
+        let mut rule = catalog
             .rule(setup.rule)
             .ok_or(SetupError::UnknownRule(setup.rule))?
             .clone();
+        if let Some(last) = setup.last_round {
+            rule.round_limit = rule.round_limit.min(last.saturating_add(1));
+        }
         let unrunnable = catalog.unrunnable_reactions(&rule);
         if !unrunnable.is_empty() {
             return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
@@ -325,6 +333,8 @@ impl Duel {
                 card_back: seat.card_back,
                 field_show: seat.field_show,
                 intentions: seat.intentions,
+                reserve: seat.reserve,
+                reserve_taken: 0,
                 starting_characters: Vec::new(),
             }),
             first_hand: setup.first,
@@ -786,6 +796,7 @@ fn check_seat(
     let unknown_character = deck
         .characters
         .iter()
+        .chain(&seat.reserve.cards)
         .find(|id| catalog.character(**id).is_none());
     let unknown_card = deck.cards.iter().find(|id| catalog.card(**id).is_none());
     if let Some(id) = unknown_character.or(unknown_card) {

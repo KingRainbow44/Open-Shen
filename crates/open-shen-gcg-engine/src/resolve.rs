@@ -7,8 +7,9 @@ use crate::damage::Damage;
 use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::modifier::{Spend, Used};
 use crate::output::{Msg, Reason};
+use crate::reaction::Aura;
 use crate::script::{Effect, TriggerPoint};
-use crate::state::{Duel, EndReason, Life, Zone};
+use crate::state::{CharacterState, Duel, EndReason, Life, Zone};
 use crate::trigger::{Event, ScriptCtx};
 
 /// More actions than this in one resolve is a trigger loop in content; the duel ends.
@@ -335,6 +336,7 @@ impl Duel {
                 ..Event::at(TriggerPoint::CharacterDefeated, self.owner(guid))
             };
             fired.extend(self.collect(catalog, &event));
+            self.enter_reserve(catalog, guid);
         }
 
         fired
@@ -347,7 +349,7 @@ impl Duel {
         }
         let beaten: Vec<Controller> = Controller::ALL
             .into_iter()
-            .filter(|controller| self.all_defeated(*controller))
+            .filter(|controller| self.all_defeated(*controller) && !self.has_reserve(*controller))
             .collect();
         let winner = match beaten.as_slice() {
             [] => return false,
@@ -383,6 +385,8 @@ impl Duel {
         });
         self.drop_intentions(guid);
         self.stats[owner.index()].defeated_characters += 1;
+        let id = self.cards[&guid].id;
+        self.stats[owner.index()].defeated_cards.push(id);
         self.fields[owner.index()].round_vars.defeats += 1;
 
         let character = self
@@ -419,6 +423,48 @@ impl Duel {
         left
     }
 
+    fn has_reserve(&self, controller: Controller) -> bool {
+        let seat = &self.seats[controller.index()];
+
+        seat.reserve.nth(seat.reserve_taken).is_some()
+    }
+
+    /// The side's next reserve card takes the defeated character's place, unhurt and on stage.
+    fn enter_reserve(&mut self, catalog: &CardCatalog, guid: CardGuid) {
+        let seat = &mut self.seats[self.cards[&guid].owner.index()];
+        let Some(id) = seat.reserve.nth(seat.reserve_taken) else {
+            return;
+        };
+        seat.reserve_taken += 1;
+
+        let def = catalog
+            .character(id)
+            .expect("reserve cards checked by check_seat");
+        let card = self
+            .cards
+            .get_mut(&guid)
+            .expect("defeated characters exist");
+        card.id = id;
+        card.tokens.clone_from(&def.abc_tokens);
+        card.round_uses.clear();
+        card.character = Some(CharacterState {
+            element: def.element,
+            hp: def.hp,
+            max_hp: def.hp,
+            energy: 0,
+            max_energy: def.max_energy,
+            aura: Aura::default(),
+            life: Life::Alive,
+            attachments: Vec::new(),
+        });
+        self.match_skill_uses.retain(|(user, _), _| *user != guid);
+        let card = self.snapshot(guid);
+        self.emit(Msg::CardHenshin {
+            card,
+            skills: def.skills.clone(),
+        });
+    }
+
     fn all_defeated(&self, controller: Controller) -> bool {
         self.fields[controller.index()]
             .characters
@@ -441,7 +487,10 @@ mod tests {
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
     use crate::script::{Place, Side, Target};
-    use crate::testing::{T0, create, give_omni, in_main, msgs, set_hp, with_card};
+    use crate::setup::Reserve;
+    use crate::testing::{
+        T0, create, give_omni, in_main, msgs, set_hp, setup, started, to_main, with_card,
+    };
 
     const HITTING: u32 = 900_001;
     const GUARD: u32 = 900_002;
@@ -605,6 +654,77 @@ mod tests {
             })
         );
         assert_eq!(duel.awaiting(), &Awaiting::Nothing);
+    }
+
+    /// A's turn in round 1 with B's reserve the Dendro character, once.
+    fn against_a_reserve(catalog: &CardCatalog) -> Duel {
+        let mut setup = setup();
+        setup.seats[1].reserve = Reserve {
+            cards: vec![CardId(1701)],
+            repeats: Some(1),
+        };
+        let mut duel = started(catalog, setup, 1);
+        to_main(catalog, &mut duel, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+
+        duel
+    }
+
+    #[test]
+    fn a_defeated_character_turns_into_the_next_reserve_card_and_stays_on_stage() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = against_a_reserve(&catalog);
+        let fallen = duel.field(Controller::B).characters[0];
+        set_hp(&mut duel, fallen, 2);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        let card = duel.card(fallen).unwrap();
+        let character = card.character.as_ref().unwrap();
+        assert_eq!(card.id, CardId(1701));
+        assert_eq!(
+            (character.life, character.hp, character.energy),
+            (Life::Alive, 10, 0)
+        );
+        assert_eq!(duel.active(Controller::B), Some(fallen));
+        assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
+        let msgs = msgs(&packs);
+        let died = msgs
+            .iter()
+            .position(|msg| matches!(msg, Msg::CharDie { .. }));
+        let entered = msgs
+            .iter()
+            .position(|msg| matches!(msg, Msg::CardHenshin { card, .. } if card.guid == fallen));
+        assert!(died.unwrap() < entered.unwrap(), "{msgs:?}");
+        assert_eq!(duel.stats[1].defeated_cards, [CardId(1101)]);
+    }
+
+    #[test]
+    fn the_last_character_falls_into_the_reserve_until_it_is_spent() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = against_a_reserve(&catalog);
+        let characters = duel.field(Controller::B).characters.clone();
+        set_hp(&mut duel, characters[1], 0);
+        set_hp(&mut duel, characters[2], 0);
+        set_hp(&mut duel, characters[0], 2);
+
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+        assert!(duel.outcome().is_none());
+        duel.apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+        set_hp(&mut duel, characters[0], 2);
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        let outcome = duel.outcome().unwrap();
+        assert_eq!(outcome.winner, Some(Controller::A));
+        assert_eq!(
+            outcome.stats[1].defeated_cards,
+            [CardId(1101), CardId(1701)]
+        );
     }
 
     #[test]

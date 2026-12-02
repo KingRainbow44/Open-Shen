@@ -813,6 +813,7 @@ mod tests {
             id,
             schedule_id,
             game_id,
+            rounds: 0,
         };
         let infinite = vec![
             stage(1001, INFINITE_SCHEDULE, 60111),
