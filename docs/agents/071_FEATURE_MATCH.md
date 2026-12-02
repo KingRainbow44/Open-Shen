@@ -494,9 +494,15 @@ player once; for one away it adds the seconds to its own activity's saved rest
 bans once each time the total passes `firstPunishDisappearTime`, taking `repeatPunishDisappearTime`
 off after each, at most four times (then the rest is forgotten), and saves what is left. Only an
 activity with `isPunishDisappear` bans: the 7.2 rows lack the three server-only columns, so the
-official 3.4 rows stand in (5111: 180 s and 120 s; 5023: off), the gap kept in
-[079](079_SERVER_DATA.md#hide-and-seek-disappear-punish). Not built: official's `leave_uid_set_`
-skip, so a player who left the world and came back to a running play still counts its time. `punish`, below
+official 3.4 rows stand in as feature-activity's `DISAPPEAR_RULES` code table (5111: 180 s and
+120 s; 5023: off; a pack overlay takes over only if a later activity's rows differ), the gap kept
+in [079](079_SERVER_DATA.md#hide-and-seek-disappear-punish). Not built: official's
+`leave_uid_set_` skip, so a player who left the world and came back to a running play still
+counts a leftover disconnect; the leave itself bans or is forgiven, and the settle skips anyone
+banned or off the play's scene, so the difference is negligible. As official, a held player
+banned as disconnected at the settle is banned again when its reconnect grace runs out during the
+settle stage (`doPlayerDisappearPunish` adds nobody to `punish_uid_set_`), and the missed time is
+wall-clock seconds, so an admin clock shift forward during a seek counts as missed time. `punish`, below
 `force_quit`: `refresh` first, `times += 1`, `end = max(end, now) + punishTime` of the row with
 `times`, or of the last row when `times` is past the table. `refresh`, official
 `refreshMatchPunish`: each daily reset crossed since `last_refresh` (054's boundary) forgives
@@ -994,27 +1000,30 @@ game team goes to 074's table, never through `StartMatchedPlay`.
 
 - `StartMatchedPlay`: `seam/matched_play.rs` runs official `PlayerScenePlayComp::onMatchSucc` for
   an mp play target (051's "Scene play battles": an open scene play of a host in its own world
-  with no battle gets a Match battle) and only logs anything else, as official does for a play
-  that is not open. For an mp play target
-  it first runs official `PlayerMpPlayComp::onMatchSucc` (the jump below), as official
-  `onHostUnitMatchSucc` calls both. `JumpMpPlay` runs `seam/mp_play_battle.rs`'s jump.
-  with no battle gets a Match battle) and official `onGeneralMatchSucc`'s hide and seek case for
-  a general match of `MATCH_SUB_TYPE_HIDE`: `startHideAndSeekByMatch` on the host with the drawn
+  with no battle gets a Match battle). For an mp play target it first runs official
+  `PlayerMpPlayComp::onMatchSucc` (the jump below), as official `onHostUnitMatchSucc` calls both.
+  `JumpMpPlay` runs `seam/mp_play_battle.rs`'s jump. A general match runs official
+  `onGeneralMatchSucc`: first the host's `checkMpModeAvailability` (coop's `mp_mode_available`;
+  a refusal only logs and starts nothing), then its hide and seek case for
+  `MATCH_SUB_TYPE_HIDE`: `startHideAndSeekByMatch` on the host with the drawn
   param as the map and the team's profiles (`StartMatchedPlay::players`, kept from the confirm)
   for the hider counts: the world owner (`MP_NOT_IN_MY_WORLD`), the map's conds, a map unlock
   read in the map's own scene (`getMapMatchLimitIndexVec`, `HIDE_AND_SEEK_PLAY_MAP_NOT_OPEN`),
   the hunter the first member with the most hider plays, then `initHideAndSeekPlay` on the team,
   `HideAndSeekStart::match_id` kept on the play. Official `onGeneralMatchSucc`'s char amusement
   case for `MATCH_SUB_TYPE_CHAR_AMUSEMENT` ("Matched char amusement" below), nothing for
-  `MATCH_SUB_TYPE_BOUNCE_CONJURING` (official's default case). Official's
-  `checkMpModeAvailability` first is not built. Anything else only logs, as official does for a
-  play that is not open.
+  `MATCH_SUB_TYPE_BOUNCE_CONJURING` (official's default case). Anything else only logs, as
+  official does for a play that is not open.
 - Matched char amusement, official `onGeneralMatchSucc`'s char amusement case: on the host, the
   stage's dungeon by 062's `start_char_amusement` (official `createActivityDungeon`'s checks), the
   world turned multiplayer without a jump (official `setIsInMpMode`), then the host alone enters
   from where it stands (point 0, so leaving returns there; official `setQuitPosRot`) with the
   matched uids as the new instance's `DungeonScene::team` (official `setTeamUidSet`), so the
-  context's trial avatar slots cover the whole team, and the context keeps the match id. Each
+  context's trial avatar slots cover the whole team, and the context keeps the match id.
+  Official builds the context and assigns its trial avatars before the mp switch and stops on a
+  failure; here the context is built at the entry, but `start_char_amusement` already refuses
+  every row it needs (the stage, its first level, that level's trial avatars), so only the entry
+  itself can fail after the switch, as official. Each
   matched guest then joins through official `joinPlayerScene`'s char amusement branch in
   `coop/admit.rs`: a host in or bound for a dungeon holding a `CharAmusementContext` takes a
   listed guest inside it (`TransferDest::Dungeon` at the dungeon's own start, agent pick) and
@@ -1609,3 +1618,8 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   3.4 rows stand in ([079](079_SERVER_DATA.md#hide-and-seek-disappear-punish)). Tests seen
   failing on `todo!()` stubs first. In-game checks recorded under FEA-388, FEA-393 and FEA-394,
   FEA-389's and FEA-390's unblocked; none run.
+- [12-02-2026] Review fixes on `feat/feature-match-matched-starts`: official `onGeneralMatchSucc`'s
+  `checkMpModeAvailability` before every general match start (hide and seek and char amusement
+  alike), tests for the bounce conjuring and char amusement match check branches and the matched
+  char amusement entry, and the notes on the context order, the leave skip and the settle's wall
+  clock above. The mp check's test seen failing first.
