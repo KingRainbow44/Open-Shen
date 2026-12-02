@@ -6102,24 +6102,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   rules from enough Reveals; the got rule from the disappear notifies).
 - **Recorded:** `[12-02-2026]` plan 069, `feat/feature-exploration-pari-search` (FEA-173).
 
-### Avatar net catches per week
+### Avatar net reset and refusal
 
-- **Plans:** `072_FEATURE_WIDGET.md` (feature-widget `avatar_net.rs`: `NETS_PER_WEEK`, the week's
+- **Plans:** `072_FEATURE_WIDGET.md` (feature-widget `avatar_net.rs`: `NetParam`, the week's
   reset), FEA-385.
-- **Missing:** how many catches Linnea's own net (7.2 `CaptureAnimalByAvatar`, her aimed shot at a
-  capturable animal) allows a week, when the count resets, and the refusal past it. The server
-  allows five, refilled at the Monday reset, as the Fandom wiki gives them, and does nothing past
-  them.
-- **Why server-side:** the server checks the count and answers each catch with it; no 7.2 table or
-  ability config read so far holds the limit.
+- **Missing:** the limit itself is pack data (`CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM`:
+  Linnea 10000130, five a week, and the three quest animals of 76189 to 76191). Missing is when
+  the count resets, whether the listed quest animals count toward it, and the refusal past it.
+  The server refills the nets at the Monday reset, lets the quest animals through for free (agent
+  pick) and does nothing past the limit. Slot 2 of the const (200003) is in no refresh policy
+  table, so it does not name the reset either; slot 3 (1004270000) is a `ReminderExcelConfigData`
+  row, a client voice line.
+- **Why server-side:** the server checks the count and answers each catch with it.
 - **Packets:**
   - `AvatarLinneaSkillCaptureNotify` (down; unmapped in v72, 5923 per AstaPS; Starlight's 7.0
     numbering is 21488): taking an aimed shot as Linnea at a capturable animal, out of combat, six
-    times in one week, then once more after the Monday reset; with its `retcode`,
-    `cur_week_capture_num`, `entity_id` and `avatar_id`.
+    times in one week, then once more after the Monday reset, and once at a listed quest animal
+    with the week spent; with its `retcode`, `cur_week_capture_num`, `entity_id` and `avatar_id`.
   - `PlayerLoginRsp` and the login burst: whatever carries the week's count at login, if anything.
-- **Derivation:** the largest `cur_week_capture_num` on a zero `retcode` is the limit and the
-  `retcode` past it is the refusal; the first count after the reset dates it. One week of catches
+- **Derivation:** the `retcode` past the limit is the refusal; the first count after the reset
+  dates it; the quest animal's `retcode` and count say whether it is free. One week of catches
   and one catch after the reset settle it.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 072, `feat/feature-exploration-avatar-animal-capture` (FEA-385).

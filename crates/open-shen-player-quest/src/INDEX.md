@@ -465,8 +465,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `trigger.rs`: `QuestTrigger` (skills, dungeon entry and settles, a tower level passed, seal battle
   ends, chest opens, cleared pattern groups, widget uses, vehicle boardings, captures, caught fish,
   card game settles, exp overflows, region enters, activity trigger counts and Irodori themes too,
-  the assumed sold out shops, achievement moves, exhibition writes, widget slot changes and quest
-  pot dishes from the seam, and the assumed avatar animal catches, misc renames and train calls
+  the assumed sold out shops, achievement moves, exhibition writes, widget slot changes, quest
+  pot dishes and avatar animal catches from the seam, and the assumed misc renames and train calls
   nothing raises yet), `IrodoriKind`, `Entered` (the own home world as well), `trigger` (a dungeon
   settle recorded first; dungeon entry marks the run unsettled and runs its held execs, a settle or
   another scene clears it; any scene entry registers the scene and room ranges again and re-checks

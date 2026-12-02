@@ -41,9 +41,10 @@ authorities read.
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` for the
   target avatar's player (`train.rs`), `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested`
-  for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), skill cooldowns (`cooldown.rs`): the cooldown
-  `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
-  `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
+  for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), skill
+  cooldowns (`cooldown.rs`): the cooldown `AvatarSkillStart` queues into the avatar's
+  `SkillCooldowns`, changed by the granted talents' `ModifySkillCD`, `ModifyAvatarSkillCD`, and
+  `AvatarShareCDSkillStart` and `ClearShareCD` over
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
   in `mixins/mod.rs`, and `AttachAbilityStateResistance` (`resistance.rs`: official
   `ConfigBuffDebuffResistance` on the target until its modifier or ability detaches, and

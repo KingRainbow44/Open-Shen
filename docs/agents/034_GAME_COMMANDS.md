@@ -418,10 +418,11 @@ clears its save. Official's `UNREG`, `DELAY`, `RELOAD` and the batch forms are n
 every widget cooldown group and the anchor and bonfire uses of the target, sends each group as
 ready, and answers `cleared <n> widget cooldown groups`. Testers use it for a cooldown they cannot
 wait out, such as one stamped before a `time reset` and saved by a world that ended first.
-`widget catch <monster_id>` is ours too: it emits world-ability's `AvatarCaptureRequested` from
+`widget catch <monster_id>` is ours too: it builds world-ability's `AvatarCaptureRequested` from
 the target's current avatar, with Linnea's net tags (1001 to 1003), at the nearest monster of that
-id the target sees, so 072's seam settles it as her aimed shot would (FEA-385); no current avatar
-or no such monster in view is refused, otherwise it answers `<uid> cast a net at monster <id>`.
+id the target sees, and 072's seam settles it at once as her aimed shot would (FEA-385); no
+current avatar, no such monster in view or the seam's refusal (another avatar, a spent week, no
+bag room) is answered as an error, a catch as `<uid> caught monster <id>`.
 
 `gcg week <guest_id...>` (with `feature-gcg`) has no official GM twin (official `GCG
 REFRESH_WEEK_CHALLENGE` only rolls again): 074's `week::pin_guests` makes the ids, in order, the
@@ -1677,3 +1678,5 @@ None.
   (with `feature-widget`), the GM twin of Linnea's own net (072, FEA-385). Test:
   `widget_takes_clearcd_or_catch_and_one_monster_id`, seen failing on `todo!()` first. In-game
   checks under FEA-385 and QST-59, not run.
+- [12-02-2026] Review fix on the same branch: `widget catch` settles through the seam at once and
+  answers its refusal (another avatar, a spent week, no bag room) instead of queuing the request.

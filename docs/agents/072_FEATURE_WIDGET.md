@@ -452,17 +452,25 @@ Linnea's own net (7.2, FEA-385): her aimed shot at an animal runs the post-3.4 a
 1003, the key her target predicate also lists). World-ability emits `AvatarCaptureRequested` for
 an invoke on the sender's avatar or anything it owns, aimed at a target, and the seam
 (`seam/widget/avatar_capture.rs`) settles it as a net would, with the action's tags in place of a
-widget's: `can_capture_with` and `loot_with` (the tag-list cores of `can_capture` and `loot`),
-bag room, then `avatar_net::take`, the week's nets (`NETS_PER_WEEK`, five, refilled at Monday's
-reset; the Fandom wiki's numbers, 079#avatar-net-catches-per-week), saved in `WidgetCompBin`. A
-catch rolls and grants the drops, lays the trifles, removes the animal with `CAPTURE_DISAPPEAR`
-and raises quest's `AvatarCaptureAnimal` (059's `AVATAR_CAPTURE_ANIMAL`, which now needs this
-plugin). No pay, no `CaptureSucc`, codex entry, `AnimalCaptured` watcher step or group capture
-event: the wiki says such a catch counts toward no Zoo Tycoon achievement. With the nets spent or
-no bag room nothing happens; the 7.2 `AvatarLinneaSkillCaptureNotify` (retcode and the week's
-count) has no v72 message yet, so the client is told nothing beyond the disappear. The GM
-`widget catch <monster_id>` (034) emits the same request from the current avatar at the nearest
-such monster in view.
+widget's. `avatar_net::NetParam` reads `CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM`: slot 0 the
+one avatar that may catch (10000130), slot 1 the catches a week (5), slot 4 the quest animals of
+76189 to 76191, which cost no net (agent pick, so those quests always finish); slots 2 (200003)
+and 3 (1004270000, a reminder row) are not read. `AvatarNets::check` refuses, in order, a target
+not in the sender's `PlayerView`, one that is no monster, another avatar and a spent week (reset
+at Monday's reset, assumed: 079#avatar-net-reset-and-refusal), all before any drop is rolled. Then
+`can_capture_with` and `loot_with` (the tag-list cores of `can_capture` and `loot`), bag room,
+`avatar_net::spend` (the week's count saved in `WidgetCompBin`), the drops, the trifles, quest's
+`AvatarCaptureAnimal` (059's `AVATAR_CAPTURE_ANIMAL`, which now needs this plugin) and the net's
+group events, `AnyMonsterCapture`, the `CAPTURE_DISAPPEAR` despawn and
+`AnyMonsterCaptureAndDisappear`, with param1 0 (no material), so group scripts listening for a
+capture (133303025, 133303032, 133303033, 133008034) move on. No pay, no `CaptureSucc`, codex
+entry or `AnimalCaptured` watcher step: the Fandom wiki says such a catch counts toward no Zoo
+Tycoon achievement. A refused shot does nothing; the 7.2 `AvatarLinneaSkillCaptureNotify`
+(retcode and the week's count) has no v72 message yet, so the client is told nothing beyond the
+disappear. 7.2's second `CaptureAnimalByAvatar` site aims at the gadgets 73045051 and 73045146;
+the seam ignores any target that is no monster, so that branch does nothing. The GM
+`widget catch <monster_id>` (034) settles the same request from the current avatar at the nearest
+such monster in view and answers with the refusal, if any.
 
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
 
@@ -1781,3 +1789,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   week's count; whether the 7.2 client sends the action as an ability invoke is a client recovery
   item on the as-Linnea checks, and the GM twin stands in for it. Tests seen failing on `todo!()`
   first. In-game checks under FEA-385, QST-59 and QST-286, not run.
+- [12-02-2026] Review fixes on `feat/feature-exploration-avatar-animal-capture` (FEA-385): the
+  limit, the catching avatar and the free quest animals come from the 7.2 const (`NetParam`), the
+  wiki's constant is gone; the target must be in the sender's view; the count is checked before
+  the roll; the group capture events are raised; the GM `widget catch` reports the refusal. Tests
+  seen failing on `todo!()` first. In-game checks under FEA-385, not run.
