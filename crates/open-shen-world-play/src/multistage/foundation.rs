@@ -13,7 +13,7 @@ use open_shen_resources::{
     IrodoriChessMapRow,
 };
 use open_shen_types::{ConfigId, EntityId, GadgetId, LifeState, Retcode, Uid, Vec3};
-use open_shen_world_combat::{HpOutcome, HpReason, Life, kill};
+use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, kill};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::gadget::Gadget;
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
@@ -360,7 +360,27 @@ pub(super) fn kill_random_gears(world: &mut World, play: Entity, count: u32) {
     }
 }
 
-/// Official `procFoundationOnDie`, read when next asked: a gear gone frees its foundation.
+/// Official `procFoundationOnDie`: a gear dead by anything but a demolish frees its foundation.
+pub(crate) fn on_gear_died(world: &mut World, died: &CreatureDied) {
+    if died.reason == HpReason::SubGear {
+        return;
+    }
+    let Some(mut foundations) = world.try_query::<(Entity, &Foundation)>() else {
+        return;
+    };
+    let gadget = foundations
+        .iter(world)
+        .find(|(_, held)| held.gear == Some(died.entity))
+        .map(|(gadget, _)| gadget);
+    let Some(gadget) = gadget else {
+        return;
+    };
+
+    update(world, gadget, reset);
+    broadcast(world, gadget);
+}
+
+/// A gear gone without a death has no reason to read, so the next ask frees its foundation.
 fn free_dead_gear(world: &mut World, gadget: Entity) {
     let dead = world
         .get::<Foundation>(gadget)
@@ -643,7 +663,7 @@ fn scene_uids(world: &World, gadget: Entity) -> Vec<Uid> {
         .unwrap_or_default()
 }
 
-/// Official `toClient`, nothing once the play is gone; a foundation whose gear died shows init.
+/// Official `toClient`, nothing once the play is gone; a foundation whose gear left shows init.
 fn foundation_info(world: &World, gadget: Entity) -> Option<FoundationInfo> {
     let mut held = world.get::<Foundation>(gadget)?.clone();
     tower_play(world, &held).ok()?;
@@ -729,6 +749,8 @@ fn gear_script(config_id: ConfigId, gear: &Gear, pos: Vec3, rot: Vec3) -> Gadget
 mod tests {
     use std::collections::BTreeSet;
 
+    use open_shen_types::FightProp;
+    use open_shen_world_combat::{FightProps, HpGuards, refresh};
     use open_shen_world_dungeon::DungeonDef;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::{member, spawn_by_config};
@@ -856,6 +878,20 @@ mod tests {
         let scene = harness.scene();
         let group = open_shen_world_group::find_group(&harness.world, scene, CONTROL_GROUP)?;
         member(&harness.world, group, MemberKind::Gadget, ConfigId(point))
+    }
+
+    /// The built gear, given the HP its test row's missing combat config leaves out.
+    fn mortal_gear(harness: &mut Harness, gadget: Entity) -> Entity {
+        let gear = held(harness, gadget).gear.unwrap();
+        let mut entry = harness.world.entity_mut(gear);
+        let mut props = FightProps::default();
+        let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+        let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        refresh(&mut props, &sources);
+
+        entry.insert((props, Life::ALIVE, HpGuards::default()));
+        gear
     }
 
     #[test]
@@ -1200,6 +1236,44 @@ mod tests {
         assert_eq!(demolished, Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);
         assert_eq!(rebuilt, Retcode::SUCC);
         assert_eq!(points(&harness, play), after_kill - 500);
+    }
+
+    #[test]
+    fn a_gear_killed_by_anything_but_a_demolish_frees_its_foundation_and_tells_at_once() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadget = foundation(&mut harness, 0, Some(play));
+        locked_build(&mut harness, gadget, CHESS_GEARS[0]);
+        let gear = mortal_gear(&mut harness, gadget);
+        harness.drain();
+
+        kill(&mut harness.world, gear, HpReason::SubMonster, None);
+        harness.settle();
+
+        let held = held(&harness, gadget);
+        assert_eq!((held.status, held.tower_id), (FoundationStatus::INIT, 0));
+        assert_eq!((held.gear, held.only_op_uid), (None, None));
+        let notifies = harness.sent::<FoundationNotify>();
+        let info = notifies.last().unwrap().1.info.clone().unwrap();
+        assert_eq!(info.status, FoundationStatus::INIT);
+    }
+
+    #[test]
+    fn a_gear_dying_by_sub_gear_is_left_to_the_demolish_and_shows_init_when_asked() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadget = foundation(&mut harness, 0, Some(play));
+        locked_build(&mut harness, gadget, CHESS_GEARS[0]);
+        let gear = mortal_gear(&mut harness, gadget);
+        harness.drain();
+
+        kill(&mut harness.world, gear, HpReason::SubGear, None);
+        harness.settle();
+
+        assert_eq!(held(&harness, gadget).status, FoundationStatus::BUILT);
+        assert!(harness.sent::<FoundationNotify>().is_empty());
+        let info = foundation_info(&harness.world, gadget).unwrap();
+        assert_eq!(info.status, FoundationStatus::INIT);
     }
 
     #[test]
