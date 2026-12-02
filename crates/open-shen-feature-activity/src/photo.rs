@@ -228,7 +228,6 @@ mod tests {
             id,
             group_link_id,
             open_day,
-            scene_id: 3,
             watcher_id,
         };
         let positions = vec![

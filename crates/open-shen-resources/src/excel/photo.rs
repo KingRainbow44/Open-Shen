@@ -16,8 +16,6 @@ pub struct PhotoPosRow {
     pub group_link_id: u32,
     /// From 1, the schedule's first day.
     pub open_day: u32,
-    #[serde(rename = "sceneID")]
-    pub scene_id: u32,
     pub watcher_id: u32,
 }
 
@@ -62,7 +60,6 @@ mod tests {
             id: 5,
             group_link_id: 50_680_105,
             open_day: 3,
-            scene_id: 3,
             watcher_id: 15_068_005,
         };
         assert_eq!(row, expected);

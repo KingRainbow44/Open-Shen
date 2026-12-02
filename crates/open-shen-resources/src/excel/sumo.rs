@@ -18,7 +18,6 @@ pub struct SumoStageRow {
     pub schedule_id: u32,
     /// From 1, the schedule's first day.
     pub open_day: u32,
-    pub watcher_list: Vec<u32>,
 }
 
 impl Row for SumoStageRow {
@@ -74,7 +73,6 @@ mod tests {
             id: 2,
             schedule_id: 5_094_001,
             open_day: 2,
-            watcher_list: vec![1_509_404, 1_509_405, 1_509_406],
         };
         assert_eq!(row, expected);
     }
