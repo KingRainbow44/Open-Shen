@@ -104,12 +104,12 @@ pub(crate) const SPROUT_SECS: u32 = 86_400;
 pub(crate) const GROW_SECS: u32 = 252_000;
 /// Special type `ChangeBgmFurniture`: a scene holding one may change its music.
 pub(crate) const MUSIC_BOX: ItemId = ItemId(373336);
-/// Unlocked for everyone by its row.
 /// Special type `ServerGadget`, its row naming `SERVER_GADGET`, as 7.2's only row.
 pub(crate) const SERVER_PIECE: ItemId = ItemId(371118);
 pub(crate) const SERVER_GADGET: GadgetId = GadgetId(77309001);
 /// Special type `ServerGadget` with no server gadget row.
 pub(crate) const BARE_SERVER_PIECE: ItemId = ItemId(371119);
+/// Unlocked for everyone by its row.
 pub(crate) const DEFAULT_BGM: u32 = 105;
 pub(crate) const LOCKED_BGM: u32 = 101;
 /// Default unlocked, but its row allows it only in the exterior or only in a room.
