@@ -835,8 +835,12 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
     the operating bar's class returns 2).
   - While operating, the bar reads the operated entity's own phlogiston (0x14D380950: the
     operated id's entity, read by 0x14A9E41A0 with kind `Self`).
-  - Unrecovered: whether, in co-op, the player whose client reports the modifier is always the
-    one operating (a scene gadget's invokes come from its authority peer).
+  - The mixin checks no authority and no player (12-02 r99): its add (slot 45 of the runtime
+    mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated id on
+    whichever client applies the modifier, so the operator is the client that applies it.
+  - Unrecovered: whether a modifier applied from a remote peer's invoke also runs its mixins on
+    the other clients, and so whether the reporting client (the saurian's authority peer) is
+    always the one operating. Until then `added_by` stands for the operator.
 - Design: world-ability's `AppliedModifier` gains `added_by: Option<Uid>`, the player whose
   `AbilityMetaModifierChange` added it. Resources gains `MixinKind::OperateEntity` (no params).
   World-gadget `operate.rs` registers its hooks:
@@ -3750,3 +3754,9 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `the_operator_leaving_ends_its_operating_and_no_one_elses`,
     `a_phlogiston_change_tells_the_driver_and_the_operator_once_each`,
     `a_pick_from_the_operator_refills_the_saurian_it_operates`.
+- [12-02-2026] Operated entities, co-op operator (r99, ACC-305, ACC-306), static read of the 7.2
+  client: `OperateEntityMixin`'s add and remove check no authority and no player, only that the
+  owner entity has synced; the operator is whichever client applies the modifier. No field or
+  flag names another operator, so `operate.rs` keeps `added_by`. Whether other peers also run
+  a remotely applied modifier's mixins stays a client recovery item on ACC-305's and ACC-306's
+  checks.

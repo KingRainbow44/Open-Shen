@@ -733,7 +733,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the unused `TribalReputation` fields; the total reward claim is built): FEA-315 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: `TribalReputation`'s `CADGKKNAGKF` and `OAOIJDKDCHM` read as the bounty and donation rewards): FEA-352 (test), FEA-353 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
-- [ ] client recovery (static read of the 7.2 client: whether, in co-op, the player whose client adds an operated saurian's `OperateEntityMixin` modifier is always the one operating it): ACC-305 (test), ACC-306 (test)
+- [ ] client recovery (static read of the 7.2 client: whether an operated saurian's `OperateEntityMixin` modifier, which checks no authority or player, runs only on the reporting client or also on the peers that apply it remotely): ACC-305 (test), ACC-306 (test)
 - [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
 - [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
 - [ ] client recovery (the Snezhnaya train curves, which the pack lacks: an extraction of the 7.2 client's LevelDesign curve files; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
