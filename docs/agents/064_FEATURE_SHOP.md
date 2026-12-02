@@ -238,15 +238,17 @@ pub fn check_buy(world: &World, player: Entity, shop_type: u32, client: &ShopGoo
 pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan);
 ```
 
-`check_buy`, first failure answers: goods row exists in `shop_type` (`GOODS_NOT_EXIST`); the shop is
-open (`SHOP_NOT_OPEN`, from `openStateType` through `OpenStates::is_open`); visible and in time
-(`GOODS_NOT_IN_TIME`); precondition and level (`GOODS_PRECONDITION_NOT_SATISFIED`); the client's
-cost list and coin prices equal the row's (`SHOP_CONTENT_NOT_MATCH`, as the official `checkBuyGoods`
-compares them); `count >= 1` (`GOODS_BUY_NUM_ERROR`) and within `remaining`
-(`GOODS_BUY_NUM_NOT_ENOUGH`); cost `costItems * count` plus `costScoin`, `costHcoin`, `costMcoin`
-times count, built into one `Cost`, through `check_cost` (its retcode, `SCOIN_NOT_ENOUGH` and
-friends, comes back as is); room for `itemCount * count` through `check_grant`
-(`ITEM_EXCEED_LIMIT`).
+`check_buy`, first failure answers, in official `checkBuyGoods` order: goods row exists in
+`shop_type` (`GOODS_NOT_EXIST`); the shop is open (`SHOP_NOT_OPEN`, from `openStateType` through
+`OpenStates::is_open`); the player level in range and the activity sheet selling (`FAIL`); the
+selling item (`FAIL` for a rotating row selling nothing) equals the client's
+(`SHOP_CONTENT_NOT_MATCH`); visible and in time (`GOODS_NOT_IN_TIME`); `count >= 1`
+(`GOODS_BUY_NUM_ERROR`); within `remaining`, a closed pick-one goods having none
+(`GOODS_BUY_NUM_NOT_ENOUGH`); the precondition (`FAIL`, as official answers -1); the client's cost
+list and coin prices equal the row's, Mora at the discounted price (`SHOP_CONTENT_NOT_MATCH`); cost
+`costItems * count` plus the discounted Mora price, `costHcoin` and `costMcoin` times count, built
+into one `Cost`, through `check_cost` (its retcode, `SCOIN_NOT_ENOUGH` and friends, comes back as
+is); room for `itemCount * count` through `check_grant` (`ITEM_EXCEED_LIMIT`).
 
 `apply_buy`: `pay`, `grant(.., ActionReason::SHOP)`, update the record (`bought` reset first when
 the cycle moved), then the purchase goes to the shop watchers below.
