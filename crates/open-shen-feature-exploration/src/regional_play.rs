@@ -619,11 +619,11 @@ mod tests {
         enter_as(world, player, LIGHT_STONE_SCENE);
         let locked = set_var(world, player, ENERGY, 1.0);
         let death_zone = RegionalPlayVarType::DeathZoneExtraErosion;
-        let unbuilt = add_var(world, player, death_zone, 1.0);
+        let unheld_death_zone = add_var(world, player, death_zone, 1.0);
 
         assert_eq!(unheld, Err(VarRefused::NoPlay));
         assert_eq!(locked, Err(VarRefused::Locked));
-        assert_eq!(unbuilt, Err(VarRefused::NoPlay));
+        assert_eq!(unheld_death_zone, Err(VarRefused::NoPlay));
         assert_eq!(var_value(world, player, DARK_PRESSURE), 0.0);
     }
 
