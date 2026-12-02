@@ -533,6 +533,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow`, `RandTaskLevelRow` and
   `RandTaskTables` with official `findDropId`, `findGroupReviseLevel` (`revise_level`) and
   `genRandTaskIdByContentType` (`task_of_content`).
+- `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
+  from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play
+  key and level the watcher rows name.
 - `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level),
   `RegionSearchCondRow` (regions, conds and their logic, reward, total progress) and
   `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule), all three files optional.

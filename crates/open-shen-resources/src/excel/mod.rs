@@ -61,6 +61,7 @@ pub(crate) mod quest_place;
 pub(crate) mod quest_type;
 pub(crate) mod rand_task;
 pub(crate) mod random_quest;
+pub(crate) mod ranked_match;
 pub(crate) mod region_search;
 pub(crate) mod rename;
 pub(crate) mod reunion;

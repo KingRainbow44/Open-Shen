@@ -6975,6 +6975,30 @@ pub fn play_level_finished(world, player, &PlayLevelFinish)  // a play's settle 
 - Tests: the cond terms, the param operand, every field, each kind's play, level and threshold, a
   lost level. In-game checks under QST-145, blocked on a play that reports levels.
 
+The ranked match plays (activity 2050) do report: each of the four
+`ActivityRankedMatch{Shooting,Puzzle,SnowBall,Train}LevelExcelConfigData` tables names a level's
+gallery, and its key is the play key the watcher rows use (017's `RankedMatchTables`). Like an
+official 3.4 activity's `onGallerySettleEvent`, the game seam hands every `GallerySettled` to
+feature-activity, and a gallery one of those levels names reports that level for the player:
+success as the settle's (`LuaSuccess` or `Finished`), the settle's score and seconds.
+
+```rust
+// resources ranked_match.rs
+pub struct RankedMatchLevelRow { level_id: u32, gallery_id: u32 }
+pub struct RankedMatchTables { shooting, puzzle, snow_ball, train: Table<RankedMatchLevelRow> }
+pub fn level_of_gallery(&self, gallery_id) -> Option<(&'static str, u32)>  // play key, level
+// feature-activity play_level.rs
+pub fn ranked_match_settled(world, player, gallery_id, succeeded, score, elapsed_secs)
+```
+
+- No ranked match gallery has a kind module, so its settle score is 0; the score its group Lua
+  sets is missing and activity 2050 is a limited event that never reruns
+  (`079#ranked-match-level-scores`). The success kinds (the puzzle rows) need only the success.
+- GM `rankedmatch finish <gallery_id> <score>` (ours) reports a won level with that score.
+- Tests: each table's gallery finds its play key and level, another gallery none; a settled
+  ranked match gallery moves its play and level's watchers and another gallery moves none; the GM
+  line parses.
+
 ### Bounce conjuring chapters (`bounce_conjuring.rs`, build-first sprint)
 
 Official `BounceConjuringActivity` without its coins, exhibition cards and match punish (FEA-281).
@@ -9550,3 +9574,15 @@ most need an operator calendar entry, set through admin:
   activities only with `bonus_activity_windows`. `Server/BonusActivitySchedule.json` no longer
   fails the load on a window ending at its begin or an id with no excel row (dropped with a
   warning). Tests seen failing first; in-game check under FEA-243, not run.
+- [12-02-2026] On `feat/world-play-ranked-match-level-watchers` (QST-145): the ranked match plays
+  report their levels ("Activity play levels"): resources load the four ranked match level tables,
+  the game seam hands every `GallerySettled` to `ranked_match_settled` like an official 3.4
+  activity's `onGallerySettleEvent`, and the level naming the gallery reports its play key and
+  level with the settle's success, score and seconds; GM `rankedmatch finish` (ours) reports a won
+  level with a given score. The settle score reads 0: the levels' group Lua is missing and the
+  event never reruns (`079#ranked-match-level-scores`). Built on the assumed readings of the play
+  level kinds. `each_table_s_gallery_finds_its_play_key_and_level`,
+  `a_settled_ranked_match_gallery_reports_its_play_and_level` and the GM parse test seen failing
+  on `todo!()` first; `a_level_row_reads_its_7_2_shape` tests a serde derive with nothing to stub,
+  and `a_lost_or_other_gallery_moves_no_ranked_match_watcher` fails only on the `todo!()` (a no-op
+  body passes it). In-game checks under QST-145, not run.

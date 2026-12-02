@@ -634,6 +634,9 @@ and info hooks, and the moderation callout.
   `last_zone_level`; the random quest half, official `SceneEncounterRandQuest`: `RandQuestRules`,
   the owner meeting one random parent per slot (player-quest `random`, a template held back while
   a pattern it spawns has no script), its reward and removal, and the clear when a guest joins.
+- `ranked_match.rs`: With world-play and feature-activity, every `GallerySettled` to
+  feature-activity's `ranked_match_settled`, so a ranked match level's settle moves its play level
+  watchers.
 - `rename_audit.rs`: The item rename callout (`RenameAuditRequest`, official
   `AvatarRenameAuditData` as JSON, `submit`) and the `AvatarRenameAuditResult` and
   `ResetAvatarRename` offline op handlers over player-core's `on_audit_result` and `reset`; an op

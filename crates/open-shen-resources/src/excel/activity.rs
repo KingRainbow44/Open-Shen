@@ -38,6 +38,7 @@ use crate::excel::ley_line::LeyLineTables;
 use crate::excel::op_activity::OpActivityTables;
 use crate::excel::quest::{LogicType, Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::ranked_match::RankedMatchTables;
 use crate::excel::reunion::ReunionTables;
 use crate::excel::rogue_diary::RogueDiaryTables;
 use crate::excel::roguelike::RoguelikeTables;
@@ -1447,6 +1448,7 @@ pub struct ActivityTables {
     pub op: OpActivityTables,
     pub h5: H5ActivityTables,
     pub beyond_handbook_watchers: Table<BeyondHandbookWatcherRow>,
+    pub ranked_match: RankedMatchTables,
 }
 
 impl ActivityTables {
@@ -1574,6 +1576,7 @@ impl ActivityTables {
             op: OpActivityTables::load(pack, &mut errors),
             h5: H5ActivityTables::load(pack, &mut errors),
             beyond_handbook_watchers: table(pack, HANDBOOK_WATCHER_EXCEL, &mut errors),
+            ranked_match: RankedMatchTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1679,6 +1682,7 @@ impl ActivityTables {
         counts.extend(self.op.row_counts());
         counts.extend(self.h5.row_counts());
         counts.push(self.beyond_handbook_watchers.len());
+        counts.extend(self.ranked_match.row_counts());
         counts
     }
 }

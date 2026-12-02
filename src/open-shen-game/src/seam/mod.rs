@@ -93,6 +93,8 @@ mod quest_exec;
 mod quest_transmit;
 mod quest_vehicle;
 mod rand_task;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod ranked_match;
 pub(crate) mod rename_audit;
 #[cfg(feature = "feature-reunion")]
 mod reunion;
@@ -272,6 +274,7 @@ fn build(r: &mut Registrar) {
         irodori_master::register(r);
         luminance::register(r);
         mist_trial::register(r);
+        ranked_match::register(r);
         vintage::register(r);
     }
     #[cfg(feature = "world-play")]

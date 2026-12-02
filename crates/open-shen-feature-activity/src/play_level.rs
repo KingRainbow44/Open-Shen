@@ -1,4 +1,4 @@
-//! Post-3.4 activity play levels as their watchers read them; no play on main reports one yet.
+//! Post-3.4 activity play levels as their watchers read them; the ranked match plays report.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
@@ -44,6 +44,31 @@ pub fn play_level_finished(world: &mut World, player: Entity, finish: &PlayLevel
     for (kind, meets) in KINDS {
         watcher::report_with(world, player, kind, &(finish, meets), finished_level);
     }
+}
+
+/// A settled gallery a ranked match level names reports that level; any other gallery is skipped.
+pub fn ranked_match_settled(
+    world: &mut World,
+    player: Entity,
+    gallery_id: u32,
+    succeeded: bool,
+    score: u32,
+    elapsed_secs: u32,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some((play, level)) = data.activity().ranked_match.level_of_gallery(gallery_id) else {
+        return;
+    };
+
+    let finish = PlayLevelFinish {
+        play: play.to_owned(),
+        level,
+        succeeded,
+        score,
+        elapsed_secs,
+        ..PlayLevelFinish::default()
+    };
+    play_level_finished(world, player, &finish);
 }
 
 fn finished_level(
@@ -159,7 +184,7 @@ fn operand(config: &WatcherConfig, value: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use open_shen_player_watcher::{WatcherId, WatcherKind};
-    use open_shen_resources::TypeName;
+    use open_shen_resources::{RankedMatchLevelRow, RankedMatchTables, Table, TypeName};
 
     use super::*;
     use crate::testing::Harness;
@@ -329,5 +354,67 @@ mod tests {
 
         let cur = |id| watcher::progress(&harness.world, player, id).unwrap().cur;
         assert_eq!((cur(finished), cur(succeeded)), (1, 0));
+    }
+
+    fn ranked_match_harness() -> Harness {
+        let level = |level_id, gallery_id| RankedMatchLevelRow {
+            level_id,
+            gallery_id,
+        };
+        let shooting = vec![level(1, 90_401), level(2, 90_402)];
+        let puzzle = vec![level(6, 90_606)];
+
+        Harness::with_ranked_match(RankedMatchTables {
+            shooting: Table::from_rows("shooting", shooting).unwrap(),
+            puzzle: Table::from_rows("puzzle", puzzle).unwrap(),
+            ..RankedMatchTables::default()
+        })
+    }
+
+    #[test]
+    fn a_settled_ranked_match_gallery_reports_its_play_and_level() {
+        let mut harness = ranked_match_harness();
+        let player = harness.player;
+        let score_reach = WatcherTriggerType::ActivityPlayLevelSuccScoreReach;
+        let watchers = [
+            config(score_reach, ["RankedMatchShooting", "2", "4000", ""]),
+            config(score_reach, ["RankedMatchShooting", "1", "4000", ""]),
+            config(score_reach, ["RankedMatchShooting", "2", "6000", ""]),
+            config(
+                WatcherTriggerType::ActivityPlayLevelSucc,
+                ["RankedMatchPuzzle", "6", "", ""],
+            ),
+        ];
+        let ids: Vec<WatcherId> = (0..watchers.len() as u32)
+            .map(|index| WatcherId::new(WatcherKind::BattlePass, 40_104 + index))
+            .collect();
+        for (id, watcher) in ids.iter().zip(&watchers) {
+            watcher::add(&mut harness.world, player, *id, watcher);
+        }
+
+        ranked_match_settled(&mut harness.world, player, 90_402, true, 4000, 90);
+        ranked_match_settled(&mut harness.world, player, 90_606, true, 0, 30);
+        harness.settle();
+
+        let cur = |id: &WatcherId| watcher::progress(&harness.world, player, *id).unwrap().cur;
+        let progress: Vec<u32> = ids.iter().map(cur).collect();
+        assert_eq!(progress, [1, 0, 0, 1]);
+    }
+
+    #[test]
+    fn a_lost_or_other_gallery_moves_no_ranked_match_watcher() {
+        let mut harness = ranked_match_harness();
+        let player = harness.player;
+        let id = WatcherId::new(WatcherKind::BattlePass, 40_105);
+        let kind = WatcherTriggerType::ActivityPlayLevelSucc;
+        let watcher = config(kind, ["RankedMatchPuzzle", "6", "", ""]);
+        watcher::add(&mut harness.world, player, id, &watcher);
+
+        ranked_match_settled(&mut harness.world, player, 90_606, false, 0, 30);
+        ranked_match_settled(&mut harness.world, player, 90_801, true, 0, 30);
+        harness.settle();
+
+        let cur = watcher::progress(&harness.world, player, id).unwrap().cur;
+        assert_eq!(cur, 0);
     }
 }
