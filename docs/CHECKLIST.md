@@ -380,7 +380,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-203, ACC-204, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
 
-- [ ] **ACC 1.41** World and combat commands (2 tests): ACC-223, ACC-230
+- [ ] **ACC 1.41** World and combat commands (3 tests): ACC-223, ACC-230, ACC-301
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
 - [ ] **ACC 1.43** Session, server and clock commands (4 tests): ACC-236, ACC-275, ACC-239, ACC-294
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
@@ -648,7 +648,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`): WLD-202 (test), FEA-328 (test), FEA-215 (test), PRO-81 (test)
 - [ ] build (a scheduled general match activity, ranked match 2050 or island party 5083, and a matched hide and seek start that give the play a match id): PRO-261 (test), FEA-331 (test), MP-7
 - [ ] build (web event schedules from `H5ActivityExcelConfigData` owning their watchers, as official `PlayerH5ActivityComp` and `H5ActivityIdsNotify`): QST-160 (test), QST-167 (test)
-- [ ] build (the gallery start applying the gallery's `teamAbilityGroupList` to the team): CMB-33 (test)
+- [ ] build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, which AstaPS-Resource's ability groups carry): CMB-33 (test)
 - [ ] build (the ranked match play reporting its level finishes to the watchers): QST-145 (test)
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a Beyond handbook watcher owner adding the 6111 and 6113 watchers): QST-148 (test)
