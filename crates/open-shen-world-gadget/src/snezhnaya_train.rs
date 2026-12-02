@@ -192,11 +192,36 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
             return;
         }
     };
+    let Some(pos) = call_place(world, player, presence.scene_id, &state) else {
+        debug!("{}: no place to bring the train to", event.uid);
+        return;
+    };
 
     match callers_train(world, presence.scene, event.uid) {
-        Some(train) => move_train(world, train, state),
-        None => spawn_train(world, player, presence, event.uid, state),
+        Some(train) => move_train(world, train, pos, state),
+        None => spawn_train(world, presence.scene, pos, event.uid, state),
     }
+}
+
+/// The call's route place in the pack, else the caller's current avatar.
+fn call_place(
+    world: &World,
+    player: Entity,
+    scene_id: SceneId,
+    state: &SnezhnayaTrainState,
+) -> Option<Vec3> {
+    let data = &world.resource::<GameData>().0;
+    let route_place = data
+        .scene()
+        .routes
+        .get(scene_id, state.route_id)
+        .and_then(|route| route_pos(route, state.point_index, state.route_progress));
+    if route_place.is_some() {
+        return route_place;
+    }
+
+    let avatar = current_avatar(world, player)?;
+    world.get::<Transform>(avatar).map(|at| at.pos)
 }
 
 fn callers_train(world: &mut World, scene: Entity, caller: Uid) -> Option<Entity> {
@@ -207,12 +232,16 @@ fn callers_train(world: &mut World, scene: Entity, caller: Uid) -> Option<Entity
         .map(|(train, ..)| train)
 }
 
-fn move_train(world: &mut World, train: Entity, state: SnezhnayaTrainState) {
+/// The server position moves too, so the vision pass shows the train where it was called.
+fn move_train(world: &mut World, train: Entity, pos: Vec3, state: SnezhnayaTrainState) {
     let Some(at) = world.get::<InScene>(train).copied() else {
         return;
     };
     if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
         held.state = state.clone();
+    }
+    if let Some(mut transform) = world.get_mut::<Transform>(train) {
+        transform.pos = pos;
     }
 
     let viewers = viewers_of(world, train);
@@ -227,29 +256,17 @@ fn move_train(world: &mut World, train: Entity, state: SnezhnayaTrainState) {
     send(world, Recipient::Players(viewers), notify);
 }
 
-/// The overall row's train at the call's route place, else at the caller's current avatar.
+/// The overall row's train, standing at `pos`.
 fn spawn_train(
     world: &mut World,
-    player: Entity,
-    presence: ScenePresence,
+    scene: Entity,
+    pos: Vec3,
     caller: Uid,
     state: SnezhnayaTrainState,
 ) {
-    let data = world.resource::<GameData>().0.clone();
+    let data = &world.resource::<GameData>().0;
     let Some(gadget_id) = data.gadget().snezhnaya_trains.player_train() else {
         debug!("{caller}: the pack has no player train");
-        return;
-    };
-    let route_place = data
-        .scene()
-        .routes
-        .get(presence.scene_id, state.route_id)
-        .and_then(|route| route_pos(route, state.point_index, state.route_progress));
-    let caller_place = current_avatar(world, player)
-        .and_then(|avatar| world.get::<Transform>(avatar))
-        .map(|at| at.pos);
-    let Some(pos) = route_place.or(caller_place) else {
-        debug!("{caller}: no place to bring the train to");
         return;
     };
 
@@ -260,7 +277,7 @@ fn spawn_train(
     let entity = world.spawn(train).id();
     let spawn = GadgetSpawn {
         entity: Some(entity),
-        scene: presence.scene,
+        scene,
         gadget_id,
         pos,
         rot: Vec3::ZERO,
@@ -544,6 +561,8 @@ mod tests {
             panic!("the second call moves the first train");
         };
         assert_eq!(held.state.route_progress, 0.75);
+        let at = harness.world.get::<Transform>(*train).unwrap().pos;
+        assert_eq!(at, Vec3::new(165.0, 0.0, 150.0));
         let sent = harness.sent::<SnezhnayaTrainStateNotify>();
         let [(Recipient::Players(viewers), notify)] = &sent[..] else {
             panic!("one notify to the train's viewers: {sent:?}");
@@ -551,6 +570,29 @@ mod tests {
         assert_eq!(viewers, &[OWNER]);
         assert_eq!(notify.entity_id, harness.entity_id(*train).raw());
         assert_eq!(notify.train_state.as_ref(), Some(&held.state));
+    }
+
+    #[test]
+    fn a_second_call_out_of_the_trains_sight_brings_it_into_the_callers() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
+        harness.walk(avatar, FAR);
+        harness.sent::<SceneEntityAppearNotify>();
+
+        call(&mut harness, OWNER, Some(requested(4242, 0, 0.5)));
+        harness.tick();
+
+        let trains = trains(&mut harness);
+        let [(train, held)] = trains.as_slice() else {
+            panic!("the second call moves the first train");
+        };
+        assert_eq!(harness.world.get::<Transform>(*train).unwrap().pos, FAR);
+        assert_eq!(
+            appeared_state(&mut harness, *train),
+            Some(held.state.clone())
+        );
     }
 
     #[test]
