@@ -14,7 +14,7 @@ use open_shen_types::{ItemCount, Retcode, UnixMillis};
 use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
 
 use super::buy::{apply_buy, check_buy, check_shop_open, choose_one_group, selling, view_of};
-use super::goods::{Visibility, single_limit};
+use super::goods::{GoodsView, Visibility, single_limit};
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 use super::sheets::sheet_infos;
@@ -188,9 +188,9 @@ fn buy_one(
     let data = world.resource::<GameData>().0.clone();
     let row = data.shop().goods.get(goods_id).ok_or(Retcode::FAIL)?;
     let group = choose_one_group(data.shop(), row).into_iter();
-    Ok(group
-        .map(|row| goods_proto(world, player, row).unwrap_or_default())
-        .collect())
+    // Official fills each member shown or not, and stops at the first that fails to fill.
+    let filled = group.map_while(|row| fill_goods(world, row, &view_of(world, player, row)));
+    Ok(filled.collect())
 }
 
 /// Official `onBatchBuyGoodsReq`: one entry after another; the first refusal stops the rest.
@@ -252,12 +252,18 @@ pub(crate) fn on_get_activity_shop_sheet_info(
     rsp
 }
 
-/// Official `fillShopGoodsData`; `None` for hidden goods and a rotating row selling nothing.
+/// The goods as `GetShopReq` lists them; `None` for hidden goods.
 pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> Option<ShopGoods> {
     let view = view_of(world, player, row);
     if view.visible == Visibility::Hidden {
         return None;
     }
+
+    fill_goods(world, row, &view)
+}
+
+/// Official `fillShopGoodsData`; `None` for a rotating row selling nothing.
+fn fill_goods(world: &World, row: &ShopGoodsRow, view: &GoodsView) -> Option<ShopGoods> {
     let item = selling(world, row)?;
 
     let window = Window::of(row, *world.resource::<DailyRules>());
@@ -282,7 +288,7 @@ pub(crate) fn goods_proto(world: &World, player: Entity, row: &ShopGoodsRow) -> 
         hcoin: row.cost_hcoin,
         begin_time: window.begin.map_or(0, secs),
         buy_limit: view.buy_limit,
-        single_limit: special.map_or(0, |special| single_limit(special.single_limit, &view)),
+        single_limit: special.map_or(0, |special| single_limit(special.single_limit, view)),
         scoin: view.scoin,
         ..ShopGoods::default()
     })
@@ -574,7 +580,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest() {
+    fn a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest() {
         let mut harness = Harness::new();
         harness.give(GEM, 10);
         let ctx = harness.ctx();
@@ -596,7 +602,12 @@ mod tests {
             .iter()
             .map(|goods| (goods.goods_id, goods.bought_num, goods.buy_limit))
             .collect();
-        assert_eq!(answered, [(PICK_ONE_A, 1, 1), (PICK_ONE_B, 1, 1)]);
+        let filled = [
+            (PICK_ONE_A, 1, 1),
+            (PICK_ONE_B, 1, 1),
+            (PICK_ONE_HIDDEN, 1, 1),
+        ];
+        assert_eq!(answered, filled);
         assert_eq!(other.retcode, Retcode::GOODS_BUY_NUM_NOT_ENOUGH.0);
         assert_eq!(harness.count(CARD_B_ITEM), 1);
         assert_eq!(harness.count(CARD_A_ITEM), 0);

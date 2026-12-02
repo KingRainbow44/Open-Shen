@@ -10005,8 +10005,8 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** with Mondstadt reputation below level 4, open Blanche's general goods (shop
     1004) and note a Mora price; raise Mondstadt reputation to level 4 and reopen it; the price
     shows 90 percent of it, rounded down to a multiple of 5, and buying one takes that much Mora.
-- [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, as official `fillNChooseOneGoodsData`.
-  - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest`
+- [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, shown or not, as official `fillNChooseOneGoodsData`.
+  - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest`
   - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open, buy one of
     goods 1003105 to 1003110; `BuyGoodsRsp` lists all six, and the other five show sold out.
     - blocked: prerequisite (their precondition `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` reads a treasure hunt region this crate has no read for, so the six stay hidden)

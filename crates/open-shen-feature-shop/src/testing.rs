@@ -87,10 +87,11 @@ pub(crate) const SELL_OUT_B: u32 = 400_002;
 /// One gem each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
 pub(crate) const DEPOT_GOODS: u32 = 500_001;
 pub(crate) const DEPOT_RAISED_AT: u32 = 10;
-/// One gem each, one of the two to buy.
+/// One gem each, one of the three to buy; `PICK_ONE_HIDDEN` shows from adventure rank 40.
 pub(crate) const PICK_ONE_SHOP: u32 = 3001;
 pub(crate) const PICK_ONE_A: u32 = 600_001;
 pub(crate) const PICK_ONE_B: u32 = 600_002;
+pub(crate) const PICK_ONE_HIDDEN: u32 = 600_003;
 /// 1000 Mora in `CITY`, which takes 90 percent from its city's reputation level `DISCOUNT_LEVEL`.
 pub(crate) const DISCOUNTED: u32 = 100_006;
 pub(crate) const DISCOUNT_CITY: u32 = 1;
@@ -290,6 +291,10 @@ pub(crate) fn shop_tables() -> ShopTables {
         depot,
         pick_one(PICK_ONE_A, CARD_A_ITEM),
         pick_one(PICK_ONE_B, CARD_B_ITEM),
+        ShopGoodsRow {
+            min_show_level: 40,
+            ..pick_one(PICK_ONE_HIDDEN, LIMITED_ITEM)
+        },
     ];
     let rotates = ROTATE_LIST
         .iter()

@@ -164,7 +164,8 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   cycles' purchases in a history record; a record here keeps its count until the next buy, which
   a closed goods never gets). A closed goods shows one bought and none left
   (`GoodsCtx::choose_one_bought`), and `check_buy` refuses it with `GOODS_BUY_NUM_NOT_ENOUGH`.
-  `BuyGoodsRsp` lists the whole group by goods id (official `fillNChooseOneGoodsData`). 7.2's one
+  `BuyGoodsRsp` lists the whole group by goods id, each member whether the player sees it or not,
+  up to a rotating member selling nothing (official `fillNChooseOneGoodsData`). 7.2's one
   group, 1003001 (goods 1003105 to 1003110), sits behind the treasure hunt region precondition
   this crate cannot read yet.
 - `ShopSpecialKeysDataExcelConfigData` (official `fillShopGoodsData`): a goods with a row there
