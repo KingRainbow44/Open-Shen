@@ -2561,3 +2561,19 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_vehicle_phlogiston_change_moves_only_its_vehicles_value`. World-gadget
   `vehicle_limits_read_each_getter_from_its_slot` passed from the start, as the const read went
   in with the field. In-game check under ACC-305, not run.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): the vehicle phlogiston goes on the wire.
+  The protocol gains `VehiclePhlogistonNotify` (base command 2019, 7.2 cmd 24894 with `entity_id`
+  at 4 and `cur_phlogiston` at 5, read from the version dump, 009) and `VehicleInfo.cur_phlogiston`
+  (shared number 5). World-gadget tells the driver alone on each change that moves the value, as
+  official `notifyStamina` tells it the stamina; nothing goes out while the driver seat is free.
+  Who else the 7.2 client expects it from is not settled by the dump, so the driver alone is an
+  agent pick. The appear's vehicle info carries the held value. Boarding sends no notify: only
+  the driver's own ticks move the value, and the appear already shows it. Argument 136
+  (`AbilityMixinHumanDragonCollabPickPhlogistonBall`, a uint32 at 12 in the dump) stays unhandled:
+  the field's meaning and the refill amount are unread (CHECKLIST client recovery). Tests seen
+  failing first: proto-v72
+  `v72_vehicle_phlogiston_notify_is_24894_with_the_entity_at_4_and_the_value_at_5`; world-gadget
+  `a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves`,
+  `a_player_vehicle_appears_owned_with_its_config_stamina`. Proto-v72
+  `v72_vehicle_info_carries_the_phlogiston_at_5` passed once base had the field, as the shared
+  type keeps base numbering. In-game check under ACC-305, not run.
