@@ -322,7 +322,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **FEA 10.16** Gadgets (widgets) (M8): FEA-321 (official's 1 s active check of a slotted activity widget and its `WidgetActiveChangeNotify`)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 - [ ] **QST 9.1** The quest lifecycle (M5): QST-297 (exclusive NPC and place occupancy)
-- [ ] **QST 9.2** The quest log, variables and quest notifies (M5): QST-295 (the finished resource collections into `GetPlayerTokenRsp`: a dbgate column the game writes on save, the gate's lookup)
+- [ ] **QST 9.2** The quest log, variables and quest notifies (M5): QST-295 (the finished resource collections into `GetPlayerTokenRsp`: a dbgate column the game writes on save, dbgate filling the uid lookup from it)
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42

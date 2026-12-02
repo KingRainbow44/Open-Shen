@@ -97,7 +97,8 @@ permanent ban ends 50 years from now, sent past `i32::MAX` in the unsigned field
   `TOKEN_ERROR` for a revoked, missing, expired or foreign token;
   `AccountChangedNotify { account, change }`.
 - 029_DBGATE: `GetPlayerUidReq { account_id }`,
-  `GetPlayerUidRsp { retcode, uid, created, banned_until_ms, ban_reason }`, with `BLACK_UID` and
+  `GetPlayerUidRsp { retcode, uid, created, banned_until_ms, ban_reason,
+  finish_collection_id_list }`, the last copied into `GetPlayerTokenRsp`, with `BLACK_UID` and
   the ban's end and reason for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player.
 - 025_DISPATCH: reads this gate's `kcp` endpoint, load and state from node's
   `R.node.server.list`; the gate sends dispatch nothing (`GateHeartbeatNotify` is retired, human
@@ -1033,3 +1034,6 @@ proves:
     holds under PLT-85, PLT-87, PLT-88, PLT-90, PLT-93, PLT-95, PLT-96, PLT-255 to PLT-258 and
     PLT-262, where their state lives (PLT-85's and PLT-96's kick are ticked there; none was run
     here). The list now names the catalogue features per routing file. No task item was open.
+- [12-02-2026] (21:30:00) On `feat/dbgate-finished-res-collections` (QST-295): the success
+  `GetPlayerTokenRsp` carries dbgate's `finish_collection_id_list` from the uid lookup. Test
+  `token_response_carries_the_finished_collections_dbgate_answered`.

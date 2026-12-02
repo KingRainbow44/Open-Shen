@@ -193,6 +193,7 @@ message GetPlayerUidRsp {
   int32 retcode = 1; uint32 uid = 2; bool created = 3;
   uint64 banned_until_ms = 4;      // set with BLACK_UID, u64::MAX: permanent
   string ban_reason = 5;           // set with BLACK_UID
+  repeated uint32 finish_collection_id_list = 6;  // the player row's, for GetPlayerTokenRsp
 }
 
 message BlockData { uint32 block_id = 1; uint32 data_version = 2; bytes blob = 3; }
@@ -1068,3 +1069,8 @@ each proves:
   `max_connections`, before the `lanes` check, which had named `lanes` for it. The `lanes` test
   now loads a file SQLite URL, since an in-memory one always gets a pool of 1. Test
   `a_zero_max_connections_fails_to_load_under_its_own_key` failed first, on the `lanes` key.
+- [12-02-2026] (21:30:00) On `feat/dbgate-finished-res-collections` (QST-295):
+  `GetPlayerUidRsp` gains `finish_collection_id_list`, official's finished quest resource
+  collections saved beside the player and copied into `GetPlayerTokenRsp`. The gate copies it.
+  Not built: the player row column, the game writing it on save and dbgate filling it at the uid
+  lookup, so it goes out empty.

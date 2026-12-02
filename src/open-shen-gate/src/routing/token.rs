@@ -98,7 +98,7 @@ impl Routing {
 
     pub(super) fn on_uid_found(
         &mut self,
-        found: Result<Uid, Refusal>,
+        found: Result<FoundUid, Refusal>,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         if !matches!(self.phase, Phase::Verifying { .. }) {
@@ -111,11 +111,12 @@ impl Routing {
         else {
             unreachable!("checked just above");
         };
-        let uid = match found {
-            Ok(uid) => uid,
+        let found = match found {
+            Ok(found) => found,
             Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
-        let (response, seed) = match self.success_response(&request, uid) {
+        let uid = found.uid;
+        let (response, seed) = match self.success_response(&request, found) {
             Ok(issued) => issued,
             Err(retcode) => return self.refuse_token(retcode.into(), client_seq, out),
         };
@@ -135,12 +136,12 @@ impl Routing {
     fn success_response(
         &self,
         request: &GetPlayerTokenReq,
-        uid: Uid,
+        found: FoundUid,
     ) -> Result<(Box<GetPlayerTokenRsp>, SessionSeed), Retcode> {
         let server = ServerSeed::random();
         let mut response = Box::new(GetPlayerTokenRsp {
             retcode: Retcode::SUCC.0,
-            uid: uid.0,
+            uid: found.uid.0,
             account_uid: request.account_uid.clone(),
             token: request.account_token.clone(),
             key_id: request.key_id,
@@ -150,6 +151,7 @@ impl Routing {
             sub_channel_id: request.sub_channel_id,
             country_code: COUNTRY_CODE.into(),
             client_version_random_key: CLIENT_VERSION_RANDOM_KEY.into(),
+            finish_collection_id_list: found.finish_collection_id_list,
             ..GetPlayerTokenRsp::default()
         });
         let key = KeyId(request.key_id);
@@ -306,11 +308,18 @@ fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Veri
     }
 }
 
+/// dbgate's uid for an account, with what its player row hands the token reply.
+#[derive(Debug)]
+pub(crate) struct FoundUid {
+    pub uid: Uid,
+    pub finish_collection_id_list: Vec<u32>,
+}
+
 async fn find_uid(
     deps: &RoutingDeps,
     context: &Context,
     account: AccountId,
-) -> Result<Uid, Refusal> {
+) -> Result<FoundUid, Refusal> {
     static FAILED: Throttle = Throttle::new();
     let request = GetPlayerUidReq {
         account_id: account.0,
@@ -331,7 +340,10 @@ async fn find_uid(
     }
     match response.uid {
         0 => Err(Retcode::FAIL.into()),
-        uid => Ok(Uid(uid)),
+        uid => Ok(FoundUid {
+            uid: Uid(uid),
+            finish_collection_id_list: response.finish_collection_id_list,
+        }),
     }
 }
 
@@ -395,6 +407,7 @@ mod tests {
                 },
                 banned_until_ms: if banned { BAN_END_MS } else { 0 },
                 ban_reason: if banned { "spam" } else { "" }.into(),
+                finish_collection_id_list: vec![3001, 3002],
                 ..GetPlayerUidRsp::default()
             }
         })
@@ -550,6 +563,16 @@ mod tests {
         let (response, _) = only_response(harness.packets().await);
         assert_eq!(response.country_code, "US");
         assert_eq!(response.client_version_random_key, "c25-314dd05b0b5f");
+    }
+
+    #[tokio::test]
+    async fn token_response_carries_the_finished_collections_dbgate_answered() {
+        let bus = InProcessBus::new();
+        let mut harness = verified_session(&bus).await;
+
+        let (response, _) = only_response(harness.packets().await);
+
+        assert_eq!(response.finish_collection_id_list, [3001, 3002]);
     }
 
     #[tokio::test]
