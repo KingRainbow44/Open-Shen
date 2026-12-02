@@ -327,10 +327,13 @@ pub fn rebuild(world: &mut World);
   and the talent id, and enables it there. Here `rebuild` writes those talents' open configs into
   `GrantedTalents[TeamTalent]` and their `AddAbility` abilities into
   `GrantedAbilities[TeamTalent]`, ordered by (source guid, proud skill id) as official's
-  `team_talent_map_`. The owner keeps its own copy under `Talent` (056). An avatar off the field
-  holds none; another player's avatars in co-op get nothing.
+  `team_talent_map_`. The owner keeps its own copy under `Talent` (056). An avatar off the field,
+  or one with no current depot, owner or guid, holds none; another player's avatars in co-op get
+  nothing.
 - It runs with the resonance: the react system on `FieldAvatars` or a field avatar's depot or
-  promote change, and the game seam's team hook before the scene team update.
+  promote change, and the game seam's team hook before the scene team update. When it changes a
+  grant it asks for one more react pass, so world-ability's `Phase::World` grant sync sends the
+  mates' abilities in the same settle.
 - `filterConds` is not read: every 7.2 row lists only `TALENT_FILTER_NONE`, so official
   `checkProudSkillCond` passes every avatar.
 - Not built: `AddTalentExtraLevel` in a team talent (Childe's `Tartaglia_PermanentSkill_3` and
@@ -1574,4 +1577,9 @@ None.
   `another_players_field_avatar_gets_no_team_passive`,
   `leaving_the_field_drops_the_team_passive_from_both_sides`,
   `a_new_team_passive_on_a_field_avatar_reaches_its_mates_on_settle`. Not built: the team
-  `AddTalentExtraLevel` (see the design). In-game checks under ACC-298, not run.
+  `AddTalentExtraLevel` (see the design). In-game checks under ACC-298, not run. Review fixes:
+  `rebuild` asks for another react pass when it changed a grant and clears a field avatar that is
+  no member, and `effectiveForTeam` reads a bool too; tests seen failing first: player-core
+  `a_new_team_passive_reaches_the_world_phase_in_the_same_settle`,
+  `a_field_avatar_that_stops_being_a_member_loses_its_team_passive`; resources
+  `a_team_flag_reads_as_a_bool_too`.
