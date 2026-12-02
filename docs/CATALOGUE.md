@@ -11571,24 +11571,24 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     Under `RUST_LOG=open_shen_script=debug` the log shows the group's `TD_DeathFieldStandard
     GroupLoad` line with death zone state 1 (its zone from the `ConfigDeathZone` overlay), then its
     line that it set `SGV_DeathZoneState` from that state.
-  - [ ] **In-game:** open zone 330111 first (level 3, closed by default: a pack whose
-    `Server/ConfigDeathZone.json` opens it by default), then `tp -644 135 3750 3` into it (scene
-    3); the team gets `DeathZone_AbilityGroup` and `SGV_DeathZone_ErosionLevel` (base plus extra
-    erosion over 10, rounded down) each time the erosion changes. Walk out of the zone:
-    `RegionalPlayInfoNotify` keeps coming each second with `is_in_region` false while the extra
-    wears off, then one with `is_enabled` false on that same tick as the group comes off. Note
-    whether the erosion meter follows.
-    - blocked: prerequisite (no console command opens a death zone, and zone 330111 is closed by default)
-  - [ ] **In-game:** with zone 330111 open, stand in it until the extra erosion is above 0, then
-    teleport to another scene and back to a waypoint outside every zone (or relog there); on
-    entry the death zone play's `RegionalPlayInfoNotify` comes with `is_enabled` true and
-    `is_in_region` false, the team gets `DeathZone_AbilityGroup`, the extra wears off each second,
-    and the play ends with an `is_enabled` false notify.
-    - blocked: prerequisite (no console command opens a death zone, and zone 330111 is closed by default)
-  - [ ] **In-game:** with zone 330111 open, let the team fall inside it with the extra erosion
-    above 0 and revive; before the revive transfer `RegionalPlayInfoNotify` shows
-    `DeathZoneExtraErosion` (3001) at 0 and `SGV_DeathZone_ErosionLevel` drops to the base's level.
-    - blocked: prerequisite (no console command opens a death zone, and zone 330111 is closed by default)
+  - [ ] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
+    `Server/ConfigDeathZone.json`, restart and log in with a fresh account (a held zone keeps
+    its saved state), then `tp -644 135 3750 3` into it (scene 3); the team gets
+    `DeathZone_AbilityGroup` and `SGV_DeathZone_ErosionLevel` (base plus extra erosion over 10,
+    rounded down) each time the erosion changes. Walk out of the zone: `RegionalPlayInfoNotify`
+    keeps coming each second with `is_in_region` false while the extra wears off, then one with
+    `is_enabled` false on that same tick as the group comes off. Note whether the erosion meter
+    follows.
+  - [ ] **In-game:** pack edit: zone 330111 open on a fresh account as in the check above; stand
+    in it until the extra erosion is above 0, then teleport to another scene and back to a
+    waypoint outside every zone (or relog there); on entry the death zone play's
+    `RegionalPlayInfoNotify` comes with `is_enabled` true and `is_in_region` false, the team
+    gets `DeathZone_AbilityGroup`, the extra wears off each second, and the play ends with an
+    `is_enabled` false notify.
+  - [ ] **In-game:** pack edit: zone 330111 open on a fresh account as in the first death zone
+    play check; let the team fall inside it with the extra erosion above 0 and revive; before
+    the revive transfer `RegionalPlayInfoNotify` shows `DeathZoneExtraErosion` (3001) at 0 and
+    `SGV_DeathZone_ErosionLevel` drops to the base's level.
   - [ ] **In-game:** `tp -290 205 3311 3` (scene 3, group 133301302, `V3_0/DeathFieldPlay`); break
     the three nodes 302006 to 302008 with the dendro seeds beside them, kill every monster in the
     group: the suite 2 monsters 302001 to 302003 and the elite 302016 that node 302007 spawns when
@@ -11625,12 +11625,12 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
 - [x] **FEA-398** Death zone erosion by level (official `getDeathZoneErosionConfig`, `updateBaseErosionVar`, `updateExtraErosionVarOnTimer`): a zone's level picks its `DeathRegionLevelExcelConfigData` row for the base erosion and the erosion per tick of the death zone play.
   - unit-tested: resources `death_region_levels_read_the_scrambled_7_2_keys_level_0_included`; feature-exploration `erosion_config_reads_the_zones_level_row`, `the_extra_var_tops_out_at_what_the_base_leaves_under_the_limit`, `a_new_base_cuts_the_extra_to_stay_under_the_limit`, `the_timer_grows_the_extra_to_its_max_and_wears_it_off_to_0`, `the_death_zone_extra_erosion_tops_out_at_what_the_base_leaves`, `the_timer_grows_the_extra_inside_and_wears_it_off_outside`, `the_timer_does_nothing_without_the_level_row_it_reads`
   - see also: FEA-176
-  - [ ] **In-game:** open zone 330111 first (level 3, closed by default: a pack whose
-    `Server/ConfigDeathZone.json` opens it by default), then `tp -644 135 3750 3` into it (scene
-    3); the client gets a `RegionalPlayInfoNotify` for the death zone play with
-    `DeathZoneBaseErosion` (3000) at the zone level's base and `DeathZoneExtraErosion` (3001)
-    growing each tick up to 100 minus the base.
-    - blocked: prerequisite (no console command opens a death zone, and zone 330111 is closed by default)
+  - [ ] **In-game:** pack edit: set `"isDefaultOpen": true` on zone 330111 (level 3) in
+    `Server/ConfigDeathZone.json`, restart and log in with a fresh account (a held zone keeps
+    its saved state), then `tp -644 135 3750 3` into it (scene 3); the client gets a
+    `RegionalPlayInfoNotify` for the death zone play with `DeathZoneBaseErosion` (3000) at the
+    zone level's base and `DeathZoneExtraErosion` (3001) growing each tick up to 100 minus the
+    base.
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
 
