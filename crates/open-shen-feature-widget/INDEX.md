@@ -36,7 +36,8 @@ and fireworks.
   and arms a capture widget's skill.
 - `src/avatar_net.rs`: Linnea's own net: `NetParam` (the 7.2 const: her avatar, the week's
   limit, the free quest animals), `AvatarNets` (the week's catches, saved) with `check` (view,
-  monster, avatar, then the count, as `NetRefusal`) and `spend`, reset at Monday's reset.
+  monster, avatar, then the count, as `NetRefusal`) and `spend`, reset at Monday's reset;
+  `NetRefusal::notify`, the spent week's `AvatarLinneaSkillCaptureNotify` (retcode 14780).
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
