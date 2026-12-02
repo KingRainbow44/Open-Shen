@@ -863,7 +863,7 @@ pub struct SceneTables {
     pub climate: ClimateConfig,
     /// Empty when the pack has no `Scripts/Scene`.
     pub common_polygons: HashMap<SceneId, CommonPolygons>,
-    /// Only scenes with a `scene<N>_open_area.json`; the 7.2 pack has none.
+    /// Only scenes with a `scene<N>_open_area.json`; the 7.2 pack's scene 3 one predates its map.
     pub open_areas: HashMap<SceneId, SceneOpenArea>,
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
