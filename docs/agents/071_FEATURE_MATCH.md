@@ -968,19 +968,19 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
   stops as a loss (`GadgetPlayBase::stop(false)`, the settle above). World-gadget's
   `play::on_quit_mp_mode`, called by co-op's `quit_now` after the world turns single.
 - The Crucible activity's best battle, official `CrucibleActivity` (feature-activity's
-  `crucible.rs`, kind `NEW_ACTIVITY_CRUCIBLE`): the game hands each world player's opening
-  Crucible activity the settle as official `MpPlayBattleSettleEvent` sees it (`CrucibleSettle`:
-  play type, outcome, cost time, the world owner's world level and every world player's uid).
-  A won Crucible battle (play type 1) with a nonzero cost time replaces the record when none is
-  kept, its world level is higher, or at the same level its cost time is lower; the record keeps
-  the cost time, the world level and each world player's uid, nickname and head image
-  (`CrucibleDetailBin`, official `CrucibleScheduleBin`). Its detail (`CrucibleActivityDetailInfo`)
-  carries them with the `targetPosList` of the player's Crucible play (official
-  `findMpPlayPtrByType` and `findTargetPos`: the first mp play record of play type 1, open or
-  closed, through the seam's `MpPlayReads`). As official, no notify follows a new record. The
-  uids go in uid order (official walks the world's players in its own order). Not built:
-  official's `onSettle` group unload (no activity block groups here), its `SocialDetialEvent`
-  name refresh and the PSN online id (none here, sent empty).
+  `crucible.rs`, kind `NEW_ACTIVITY_CRUCIBLE`): the game hands every opening Crucible activity of
+  each world player, as official observes each, the settle as official `MpPlayBattleSettleEvent`
+  sees it (`CrucibleSettle`: play type, outcome, cost time, the world owner's world level and every
+  world player's uid). In each of them, a won Crucible battle (play type 1) with a nonzero cost
+  time replaces the record when none is kept, its world level is higher, or at the same level its
+  cost time is lower; the record keeps the cost time, the world level and each world player's uid,
+  nickname and head image (`CrucibleDetailBin`, official `CrucibleScheduleBin`). Its detail
+  (`CrucibleActivityDetailInfo`) carries them with the `targetPosList` of the player's Crucible
+  play (official `findMpPlayPtrByType` and `findTargetPos`: the first mp play record of play type
+  1, open or closed, through the seam's `MpPlayReads`). As official, no notify follows a new
+  record. The uids go in uid order (official walks the world's players in its own order). Not
+  built: official's `onSettle` group unload (no activity block groups here), its
+  `SocialDetialEvent` name refresh and the PSN online id (none here, sent empty).
 - `revert_middle_state`, official `tryRevertMiddleState` from `onMatchCancel` (a match stop
   that is not `FINISH` for a match with an mp play id, in the own world): `Jump` goes back to
   `None`; a `Battle` whose gadget never started, 30 s past its prepare end, goes back to `None`
