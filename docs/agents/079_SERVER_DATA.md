@@ -6140,7 +6140,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `excel/monster.rs`).
 - **Missing:** the 7.2 server's `FIGHT_PROP_ATTACK_MP_PERCENT` values of
   `EntityMultiPlayerExcelConfigData` row 1, the row most open world monsters name. Official 3.4
-  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The next pack seeds the 3.4 values.
+  gives 0.1, 0.25 and 0.4; the 7.2 client table has 0. The live pack carries the 3.4 values.
 - **Why server-side:** official reads its own copy of the table (`EntityMutiPlayerFixData` in
   hk4e-sources), which the client never receives.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) of a row 1 monster (a hilichurl) while
