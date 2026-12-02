@@ -356,6 +356,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   life times reworded for Andrius (`docs/wave80-unblocks`).
 - [12-02-2026] Drop landing and spread constants reworded for the split cap default of 30 and its
   7.2 source; the effigy V5 ability groups closed as a limited event's (`docs/wave81-cleanups`).
+- [12-02-2026] The Snezhnaya train calls entry (045, `feat/world-gadget-snezhnaya-train`): the
+  official call answer and a station train's start state.
 
 ## Entries
 
@@ -6491,3 +6493,31 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for 5023 and 5111 (the 3.4 rows); full for a later activity, a few rounds
   each.
 - **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-matched-starts`.
+
+### Snezhnaya train calls
+
+- **Plans:** `045_WORLD_ABILITY_ACTIONS.md` "Snezhnaya trains" (world-gadget `snezhnaya_train.rs`).
+- **Missing:** how official answers a train call: where the called train starts, whether and when
+  it starts moving, the clock its `start_time` counts on, and whether the call menu's request also
+  counts as the quest's train call; and a station train's state when it spawns. Today a call
+  places the caller's train at the call point, stopped, `start_time` the server's unix ms, and
+  both call paths raise the quest's train call; a station train stands stopped at its track's
+  first route.
+- **Why server-side:** the answer is server behaviour; the 7.2 client only sends the call point's
+  state and applies whatever state comes back.
+- **Packets:** at a call point in Snezhnaya (scene 3):
+  - `SnezhnayaTrainCallReq` (up, 24039) from the call menu, then the train's
+    `SceneEntityAppearNotify` (down, 4469) with `SceneGadgetInfo.snezhnaya_train_state` (27) or
+    its `SnezhnayaTrainStateNotify` (down, 27003) with the state and `entity_id`, each with the
+    packet time.
+  - The same after pressing the call trigger gadget 73154028, whose `AbilityInvocationsNotify`
+    (up) carries argument 78 with the state.
+  - Further 27003s while the called train runs, until it stops.
+  - The appear of a station train gadget (73094006, 73144074, 73154183, 73154191).
+- **Derivation:** the request's state against the answer's field by field gives the call rule:
+  the route, point and progress it starts from, `is_started`, and `start_time` against the packet
+  time (its clock). The later 27003s give when the train starts and stops. A station train's
+  appear state against its `SnezhnayaTrainTrackExcelConfigData` row gives its start rule. A few
+  calls from different call points settle it.
+- **Recoverable:** full.
+- **Recorded:** `[12-02-2026]` plan 045, `feat/world-gadget-snezhnaya-train` (CMB-173).
