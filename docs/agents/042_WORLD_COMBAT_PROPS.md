@@ -1115,8 +1115,8 @@ layer too, under `recompute_damage` only (11-29 entry).
   7.2 shape (`id`, `propPerVec` of `propType` and `propValueVec`; unknown columns accepted as
   every client excel row does); `init_monster_props` and `refresh_mp_props` are unchanged.
   Official 3.4 gives row 1 the ATK percents 0.1, 0.25 and 0.4 (as rows 2-5); the 7.2 client
-  table has 0 there and the next pack restores the 3.4 values, so a row 1 monster keeps its co-op
-  attack bonus (the 7.2 server's row 1: `079#co-op-scaling-row-1-attack`); world-combat's row 1
+  table has 0 there and the pack carries the 3.4 values, so a row 1 monster keeps its co-op
+  attack bonus (closed in `079#co-op-scaling-row-1-attack`); world-combat's row 1
   fixture keeps the 3.4 values, so `a_two_player_monster_gets_the_first_mp_percent_column` still
   pins the 1.1 attack factor. Gadget rows carry an `mpPropID` too, but the official game server
   never reads it, so gadgets stay unscaled. Tests:
