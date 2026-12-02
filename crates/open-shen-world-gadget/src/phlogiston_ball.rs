@@ -12,6 +12,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use tracing::debug;
 
 use crate::gadget::Gadget;
+use crate::operate::operating;
 use crate::trifle::{Trifle, pick_up};
 use crate::vehicle::{DRIVER_SEAT, Vehicle, on_phlogiston_changed, riding};
 
@@ -36,8 +37,8 @@ pub(crate) fn pick_ball(
     let Some(uid) = ctx.sender else {
         return Ok(());
     };
-    let Some(saurian) = driven_saurian(world, uid) else {
-        debug!("{uid}: phlogiston ball pick while driving no saurian, refused");
+    let Some(saurian) = refilled_saurian(world, uid) else {
+        debug!("{uid}: phlogiston ball pick while driving or operating no saurian, refused");
         return Ok(());
     };
     let id = payload.ball_entity_id;
@@ -59,10 +60,11 @@ pub(crate) fn pick_ball(
     Ok(())
 }
 
-/// The vehicle `uid` drives, if it holds its own phlogiston.
-fn driven_saurian(world: &World, uid: Uid) -> Option<Entity> {
-    let (vehicle, DRIVER_SEAT) = riding(world, uid)? else {
-        return None;
+/// The vehicle `uid` drives, else the one it operates, if it holds its own phlogiston.
+fn refilled_saurian(world: &World, uid: Uid) -> Option<Entity> {
+    let vehicle = match riding(world, uid) {
+        Some((vehicle, DRIVER_SEAT)) => vehicle,
+        _ => operating(world, uid)?,
     };
     world.get::<Vehicle>(vehicle)?.cur_phlogiston?;
     Some(vehicle)
@@ -111,9 +113,10 @@ mod tests {
     use open_shen_world_ability::{InstancedAbilityId, MixinSource};
 
     use super::*;
+    use crate::operate::set_operator;
     use crate::testing::{
         GUEST, Harness, OWNER, PARTICLE, PHLOGISTON_BALL, PHLOGISTON_BALL_DROP, PHLOGISTON_FOOD,
-        ROBOT_VACUUM, SKIFF, phlogiston_pack,
+        ROBOT_VACUUM, SKIFF, operated_by, phlogiston_pack,
     };
     use crate::trifle::{DropOrigin, spawn_trifle};
     use crate::vehicle::{Rider, VehicleSpawn, create_player_vehicle};
@@ -256,6 +259,21 @@ mod tests {
 
         assert_eq!(stage.held(stage.skiff), Some(32.5));
         assert_eq!(told, [(OWNER, 32.5)]);
+        assert!(!stage.present(ball));
+    }
+
+    #[test]
+    fn a_pick_from_the_operator_refills_the_saurian_it_operates() {
+        let mut stage = Stage::new(12.5);
+        stage.vehicle_mut(stage.skiff).seats.clear();
+        set_operator(&mut stage.harness.world, stage.skiff, operated_by(GUEST));
+        stage.harness.sent_kinds();
+        let ball = stage.ball(PHLOGISTON_BALL, GUEST);
+
+        let told = stage.pick(GUEST, stage.skiff, ball);
+
+        assert_eq!(stage.held(stage.skiff), Some(32.5));
+        assert_eq!(told, [(GUEST, 32.5)]);
         assert!(!stage.present(ball));
     }
 

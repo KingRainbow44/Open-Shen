@@ -46,6 +46,7 @@ use crate::gadget::{
     vision_level,
 };
 use crate::monster::level::owner_world_level;
+use crate::operate::Operator;
 use crate::vehicle_save::forget_saved;
 
 /// Official `enterVehicle` refuses every other slot.
@@ -559,7 +560,7 @@ fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
         ..VehicleStaminaNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
-    notify_phlogiston(world, vehicle);
+    tell_phlogiston(world, vehicle, uid);
 }
 
 /// Scene ms on the vehicle's scene clock; `None` out of any scene.
@@ -689,7 +690,7 @@ pub(crate) fn start_phlogiston(world: &World, gadget_id: GadgetId) -> Option<f32
         .and_then(|limits| limits.phlogiston_limit)
 }
 
-/// World-ability's `Vehicle` target spend or a ball's refill, told to the driver as stamina is.
+/// World-ability's `Vehicle` target spend or a ball's refill, told to the driver and operator.
 pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogistonChanged) {
     let Some(limit) = world
         .get_resource::<VehicleLimits>()
@@ -710,17 +711,30 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
     }
 }
 
-/// As official `notifyStamina`: to the driver only, nothing while the seat is free.
+/// As official `notifyStamina` for the driver, and for its operator too.
 fn notify_phlogiston(world: &mut World, vehicle: Entity) {
+    let driver = world
+        .get::<Vehicle>(vehicle)
+        .and_then(|held| held.seats.get(&DRIVER_SEAT))
+        .map(|rider| rider.uid);
+    let operator = world.get::<Operator>(vehicle).map(|operator| operator.uid);
+
+    if let Some(driver) = driver {
+        tell_phlogiston(world, vehicle, driver);
+    }
+    if let Some(operator) = operator.filter(|&operator| Some(operator) != driver) {
+        tell_phlogiston(world, vehicle, operator);
+    }
+}
+
+/// Nothing for a vehicle holding no phlogiston of its own.
+pub(crate) fn tell_phlogiston(world: &mut World, vehicle: Entity, uid: Uid) {
     let (Some(held), Some(in_scene)) =
         (world.get::<Vehicle>(vehicle), world.get::<InScene>(vehicle))
     else {
         return;
     };
-    let (Some(cur_phlogiston), Some(driver)) = (
-        held.cur_phlogiston,
-        held.seats.get(&DRIVER_SEAT).map(|rider| rider.uid),
-    ) else {
+    let Some(cur_phlogiston) = held.cur_phlogiston else {
         return;
     };
     let notify = VehiclePhlogistonNotify {
@@ -729,7 +743,7 @@ fn notify_phlogiston(world: &mut World, vehicle: Entity) {
         ..VehiclePhlogistonNotify::default()
     };
 
-    send(world, Recipient::Player(driver), notify);
+    send(world, Recipient::Player(uid), notify);
 }
 
 /// 042's `VehicleStaminaHooks::tick`: the timer step of the vehicle the player drives.
@@ -1274,9 +1288,10 @@ mod tests {
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
+    use crate::operate::set_operator;
     use crate::testing::{
         BIG_WORLD, DRILLHEAD, DRILLHEAD_JSON, GUEST, Harness, OWNER, PLAIN, ROBOT_VACUUM, SKIFF,
-        SKIFF_BUFF, phlogiston_pack, tagged_pack,
+        SKIFF_BUFF, operated_by, phlogiston_pack, tagged_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1603,6 +1618,51 @@ mod tests {
         assert_eq!(
             phlogiston_told(&mut harness),
             [(Recipient::Player(OWNER), id, 37.5)]
+        );
+    }
+
+    #[test]
+    fn a_phlogiston_change_tells_the_driver_and_the_operator_once_each() {
+        let data = phlogiston_pack(&["Skiff_Normal_01"]);
+        let mut harness = Harness::with_data(&[], data);
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(OWNER, scene, AT);
+        harness.enter(GUEST, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let change = VehiclePhlogistonChanged {
+            vehicle: skiff,
+            change: PhlogistonChange::By(-2.5),
+        };
+
+        set_operator(&mut harness.world, skiff, operated_by(GUEST));
+        harness.sent_kinds();
+        emit(&mut harness.world, change);
+        harness.settle();
+        let operated = phlogiston_told(&mut harness);
+        board(&mut harness, OWNER, skiff);
+        harness.sent_kinds();
+        emit(&mut harness.world, change);
+        harness.settle();
+        let both = phlogiston_told(&mut harness);
+        set_operator(&mut harness.world, skiff, operated_by(OWNER));
+        harness.sent_kinds();
+        emit(&mut harness.world, change);
+        harness.settle();
+        let driving_and_operating = phlogiston_told(&mut harness);
+
+        let id = harness.entity_id(skiff).raw();
+        assert_eq!(operated, [(Recipient::Player(GUEST), id, 47.5)]);
+        assert_eq!(
+            both,
+            [
+                (Recipient::Player(OWNER), id, 45.0),
+                (Recipient::Player(GUEST), id, 45.0)
+            ]
+        );
+        assert_eq!(
+            driving_and_operating,
+            [(Recipient::Player(OWNER), id, 42.5)]
         );
     }
 

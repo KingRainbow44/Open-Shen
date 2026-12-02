@@ -402,6 +402,7 @@ fn modifier_change(
         duration,
         element,
         applied_at: world.resource::<WallClock>().now(),
+        added_by: Some(sender.uid),
     };
     apply_modifier(world, entity, modifier)?;
     let name = &modifier_config.name;
@@ -656,6 +657,15 @@ mod tests {
             .get::<AbilityStates>(meta.avatar)
             .unwrap();
         assert!(states.has(AbilityState::Invincible));
+    }
+
+    #[test]
+    fn a_client_added_modifier_records_its_sender() {
+        let mut meta = Meta::new();
+
+        add_guarded(&mut meta, 7).unwrap();
+
+        assert_eq!(meta.modifier(7).unwrap().added_by, Some(OWNER));
     }
 
     #[test]

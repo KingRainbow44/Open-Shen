@@ -648,6 +648,7 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
         duration: None,
         element: None,
         applied_at: START,
+        added_by: None,
     }
 }
 
