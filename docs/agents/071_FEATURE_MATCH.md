@@ -556,7 +556,8 @@ pub fn close_mp_play(world: &mut World, player: Entity, play_id: u32)
   refuses it (`TypeStillOpen` with that play's id, the same id included); a closed one of the
   type is dropped (its owed rewards with it), then the record goes in.
 - `close_mp_play`, official `closeMpPlay` and `BaseMpPlay::close`: no record is `NoSuchPlay`; a
-  closed one answers `Ok(None)`; otherwise it is marked closed and, when the player's match
+  closed one answers `Ok(None)`; otherwise it is marked closed, its owed rewards are dropped
+  (official `BaseMpPlay::clear`; no world levels are kept to clear) and, when the player's match
   targets this mp play id (official `getMatchMpPlayId`), the match is cancelled
   (`CancelMatch` with `Cancelled`, official `cancelMatch`'s `PLAYER_CANCEL`).
 - The seam (`seam/mp_play.rs`) builds the record from the play's `MpPlayMatchExcelConfigData`
@@ -568,8 +569,11 @@ pub fn close_mp_play(world: &mut World, player: Entity, play_id: u32)
 - Callers: feature-activity's `ToggleMpPlay` intent from a cond's `OPEN_MP_PLAY` or
   `CLOSE_MP_PLAY` exec (official `BaseActivity::execAction`; the 7.2 rows have one, Crucible
   5001's cond 500102 on mp play 1), and the GM `mpplay open|close <play_id>` (official GM
-  `MPPLAY OPEN` and `CLOSE`). Aster 2001 and Dragonspine 3001 open scene plays 2 and 3 through
-  `OPEN_SCENE_MP_PLAY`, not mp plays.
+  `MPPLAY OPEN` and `CLOSE`). Aster 2001, Dragonspine 3001, 5020 and 2009 open scene plays 2, 3,
+  4 and 5 through `OPEN_SCENE_MP_PLAY`, not mp plays.
+- Outside the own world (a guest, or a guest's transfer login) the record still changes but no
+  group loads or unloads: official loads on the player's own main world scene, and the next
+  own-world login loads an open play's groups again.
 - Not built: the play itself (`prepareMpPlay`, `jumpMpPlay`, the battle, the reward gadget and
   `takeReward`), so `prepare_end_time` stays 0 and `JumpMpPlay` is only logged; the GM's `CLEAR`
   and `MATCH`.
