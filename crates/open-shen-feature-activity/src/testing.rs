@@ -519,6 +519,8 @@ pub(crate) const BOUNCE_SCORE_WATCHER: u32 = 1_503_203;
 /// Chapter 2's `BOUNCE_CONJURING_SCORE` of 2100 on `LATE_BOUNCE_GALLERY`.
 pub(crate) const LATE_BOUNCE_WATCHER: u32 = 1_503_212;
 pub(crate) const CRUCIBLE: u32 = 5001;
+/// A second Crucible, as 7.2 lists two.
+pub(crate) const LATE_CRUCIBLE: u32 = 5005;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
 pub(crate) const GCG_AUTO_BATTLE_CARD: u32 = 5230;
 /// A `WATER_SPIRIT_CHALLENGE` with 7.2's two region search conds on `REGION_PLAY`.
@@ -1675,6 +1677,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         ),
         kind(BOUNCE, NewActivityType::BounceConjuring),
         kind(CRUCIBLE, NewActivityType::Crucible),
+        kind(LATE_CRUCIBLE, NewActivityType::Crucible),
         kind(GCG_FESTIVAL, NewActivityType::GcgFestival),
         kind(GCG_AUTO_BATTLE_CARD, NewActivityType::GcgAutoBattleCard),
         with_conds(

@@ -8,7 +8,7 @@ use open_shen_resources::NewActivityType;
 use open_shen_types::Uid;
 use tracing::{debug, warn};
 
-use crate::dungeon_context::opening_of_type;
+use crate::dungeon_context::openings_of_type;
 use crate::ids::ActivityId;
 use crate::kind::ActivityKind;
 use crate::mp_play::mp_play_reads;
@@ -35,7 +35,7 @@ pub struct CrucibleSettle {
     pub uids: Vec<Uid>,
 }
 
-/// Official `onMpPlayBattleSettleEvent`: a won Crucible battle that beats the record replaces it.
+/// Official `onMpPlayBattleSettleEvent`: a won Crucible battle replaces each record it beats.
 pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle) {
     if settle.play_type != CRUCIBLE_PLAY_TYPE || !settle.is_win {
         return;
@@ -43,14 +43,13 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
     if settle.cost_time == 0 {
         return warn!("a won crucible battle took no time, its record is not kept");
     }
-    let Some((activity, _)) = opening_of_type(world, player, NewActivityType::Crucible) else {
+    let openings: Vec<_> = openings_of_type(world, player, NewActivityType::Crucible)
+        .map(|(activity, _)| activity)
+        .collect();
+    if openings.is_empty() {
         return debug!("no opening crucible activity, the battle is not recorded");
-    };
-
-    let record = read_detail::<CrucibleDetailBin>(world, player, activity).unwrap_or_default();
-    if !beats(&record, settle) {
-        return;
     }
+
     let best = CrucibleDetailBin {
         cost_time: settle.cost_time,
         battle_world_level: settle.battle_world_level,
@@ -61,7 +60,12 @@ pub fn battle_settled(world: &mut World, player: Entity, settle: &CrucibleSettle
             .collect(),
         ..CrucibleDetailBin::default()
     };
-    write_detail(world, player, activity, &best);
+    for activity in openings {
+        let record = read_detail::<CrucibleDetailBin>(world, player, activity).unwrap_or_default();
+        if beats(&record, settle) {
+            write_detail(world, player, activity, &best);
+        }
+    }
 }
 
 /// Official's record test: none kept, a higher world level, or the same level done faster.
@@ -193,6 +197,21 @@ mod tests {
             ..CrucibleDetailBin::default()
         };
         assert_eq!(record(&harness), Some(expected));
+    }
+
+    #[test]
+    fn a_won_battle_is_recorded_into_every_opening_crucible_activity() {
+        let mut harness = Harness::new();
+        harness.apply_next(vec![month(1, CRUCIBLE), month(2, LATE_CRUCIBLE)]);
+        settle(&mut harness, &won(240, 8));
+
+        let player = harness.player;
+        let record_of = |activity| {
+            let record = read_detail::<CrucibleDetailBin>(&harness.world, player, activity);
+            record.map(|record| (record.cost_time, record.battle_world_level))
+        };
+        assert_eq!(record_of(ActivityId(CRUCIBLE)), Some((240, 8)));
+        assert_eq!(record_of(ActivityId(LATE_CRUCIBLE)), Some((240, 8)));
     }
 
     #[test]

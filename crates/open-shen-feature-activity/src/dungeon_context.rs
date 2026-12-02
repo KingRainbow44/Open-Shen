@@ -200,16 +200,29 @@ pub fn opening_of_type(
     player: Entity,
     activity_type: NewActivityType,
 ) -> Option<(ActivityId, ActivityScheduleId)> {
-    let activities = world.get::<Activities>(player)?;
+    openings_of_type(world, player, activity_type).next()
+}
+
+/// Every opening record of that type, for a hook official registers once per activity.
+pub(crate) fn openings_of_type(
+    world: &World,
+    player: Entity,
+    activity_type: NewActivityType,
+) -> impl Iterator<Item = (ActivityId, ActivityScheduleId)> + '_ {
+    let activities = world.get::<Activities>(player).into_iter();
     let rows = &world.resource::<GameData>().0.activity().activities;
     let now = world.resource::<WallClock>().now();
-    let mut opening = activities.iter().filter(|(id, record)| {
-        let row = rows.get(id.0);
-        let of_type = row.is_some_and(|row| row.activity_type == TypeName::Known(activity_type));
-        of_type && record.is_opening(now)
-    });
+    let opening =
+        activities
+            .flat_map(|activities| activities.iter())
+            .filter(move |(id, record)| {
+                let row = rows.get(id.0);
+                let of_type =
+                    row.is_some_and(|row| row.activity_type == TypeName::Known(activity_type));
+                of_type && record.is_opening(now)
+            });
 
-    opening.next().map(|(id, record)| (*id, record.schedule_id))
+    opening.map(|(id, record)| (*id, record.schedule_id))
 }
 
 /// Official `checkEnterActivityDungeon` for the eight kinds a candidate team asks about.
