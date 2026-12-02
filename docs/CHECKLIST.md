@@ -447,7 +447,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (15 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
-- [ ] **CMB 7.18** Ability actions and values (11 tests): CMB-104, CMB-105, CMB-106, CMB-111, CMB-173
+- [ ] **CMB 7.18** Ability actions and values (12 tests): CMB-104, CMB-105, CMB-106, CMB-111, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (5 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (5 tests): DUN-1, DUN-2, DUN-3, DUN-5
@@ -729,7 +729,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
 - [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
-- [ ] client recovery (static read of the 7.2 client: the scene routes of the Snezhnaya train lines, which the pack lacks, and the clock the train apply counts `start_time` on, 045 "Snezhnaya trains"): CMB-173 (test)
+- [ ] client recovery (static read of the 7.2 client: the scene routes of the Snezhnaya train lines, which the pack lacks, the clock the train apply counts `start_time` on, whether it places a train by its state, what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127

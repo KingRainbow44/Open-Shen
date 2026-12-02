@@ -392,10 +392,12 @@ monster weapons and the monster death pipeline.
   `env_zones.rs`.
 - `src/snezhnaya_train.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
   `SceneGadgetInfo.snezhnaya_train_state` carries, and the caller), a track's station train
-  attached at spawn (`CurveMoveGadget`), the `SnezhnayaTrainCallReq` handler (emits
-  world-ability's `PlayerTrainCalled` with its state) and the `PlayerTrainCalled` answer: the
-  caller's train spawned at the call point (the pack's route point or the caller) or moved there
-  with `SnezhnayaTrainStateNotify`.
+  attached at spawn (`CurveMoveGadget`) only under `SnezhnayaTrainRules`
+  (`[game.world] station_train_state`), the `SnezhnayaTrainCallReq` handler (emits
+  world-ability's `PlayerTrainCalled` with its state unless the call is refused) and the
+  `PlayerTrainCalled` answer: the caller's train spawned at the call point (the pack's route
+  point or the caller) or moved there, server position included, with
+  `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
   `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a

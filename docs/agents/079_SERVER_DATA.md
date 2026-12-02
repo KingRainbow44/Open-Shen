@@ -6501,8 +6501,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   it starts moving, the clock its `start_time` counts on, and whether the call menu's request also
   counts as the quest's train call; and a station train's state when it spawns. Today a call
   places the caller's train at the call point, stopped, `start_time` the server's unix ms, and
-  both call paths raise the quest's train call; a station train stands stopped at its track's
-  first route.
+  both call paths raise the quest's train call; with `[game.world] station_train_state` on (off
+  by default) a station train stands stopped at its track's first route, else with no state.
 - **Why server-side:** the answer is server behaviour; the 7.2 client only sends the call point's
   state and applies whatever state comes back.
 - **Packets:** at a call point in Snezhnaya (scene 3):
