@@ -51,6 +51,7 @@ pub mod ley_line;
 pub mod lifecycle;
 pub mod luminance;
 pub mod mist_trial;
+pub mod mp_play;
 mod op;
 pub mod play;
 pub mod play_level;
