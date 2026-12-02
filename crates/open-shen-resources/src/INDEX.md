@@ -647,7 +647,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
-  `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
+  `is_item`, `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
   lines: an item once, else `max_drop_item_map`, the most of each item one roll gives), and
   `cycles`, the ids that close a loop, walked through chest materials like official.
 - `formula/gcg_pick.rs`: Card game pick drafts shared by feature-gcg and multi: `find_rule`
@@ -669,8 +669,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, accessors (`try_activity` and `try_gcg` for a
-  pack without them), `for_tests` and setters, the dangling
-  references by field and the drop cycle count.
+  pack without them), `for_tests` and setters, the fish drop item check once its areas load, the
+  dangling references by field and the drop cycle count.
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
@@ -762,8 +762,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`ExhibitionServerTrigger`: ids by dungeon and trigger, a reaction count id's reactions; a row
   without its dungeon or reactions fails the load); read as `ActivityTables::exhibition`.
 - `server/fish_drop.rs`: `FishDropRow` and `FishDropItem`, the optional `Server/FishDrop.json`
-  (a fish's drops past its reward row, its `dropIdList` stand-in); an unknown or repeated fish, or a
-  line outside its row's catches or with a bad count range, fails the load.
+  (a fish's drops past its reward row, its `dropIdList` stand-in); an unknown, repeated or 3.4
+  fish, or a line outside its row's catches or with a bad count range, fails the load, and
+  `check_fish_drop_items`, run once the drop and item areas load, fails an unknown item or one a
+  pool stocking the fish can drop.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.

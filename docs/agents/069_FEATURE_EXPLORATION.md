@@ -1558,7 +1558,8 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   fish's reward row and the drops of the fish's and the pool's `dropIdList` with
   `ACTION_REASON_FISH_SUCC` (a fish row listing no drop id takes its optional
   `Server/FishDrop.json` row instead, 018: each line drops on its share of the row's catches, `min`
-  to `max` of the item, cut by the output limits as a rolled drop), a strict bag check of the reward and a loose one per drop
+  to `max` of the item, cut by the output limits as a rolled drop; the load refuses a 3.4 fish's
+  row and a line paying what a pool stocking the fish drops), a strict bag check of the reward and a loose one per drop
   (`BAG_LIMIT`), `modify_reward_by_talent` on the reward lines with a fallback to the unmodified
   lines when the bag refuses the bonus, then one grant. The table half is pure (`catch_pay`: the
   merged reward, the fish's then the pool's nonzero drop ids, the pool's city; no row answers no
@@ -3256,3 +3257,8 @@ None.
   count range starting at 0 or reversed. Official 3.4 gives no 3.4 fish a drop, so the pack keeps
   rows only for the fish newer than 3.4 (079 "Fish catch drops"). In-game check under FEA-318, not
   run.
+- [12-02-2026] `feat/resources-fish-drop-bonus-schedule` (FEA-318), review fixes: the load now
+  fails a `Server/FishDrop.json` row for a 3.4 fish (official 3.4's empty `dropIdList` stands),
+  a line naming an unknown item, and a line whose item a pool stocking the fish can drop, which a
+  catch would pay twice (`check_fish_drop_items`, once the drop and item areas load). Tests seen
+  failing first; the in-game check now stocks a newer fish in pool 1002 by a pack edit.

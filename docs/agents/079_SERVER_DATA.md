@@ -3860,6 +3860,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each line drops on its `catches` of the row's `catches`, `min` to `max` of the item. The game
   pays it for a fish whose row lists no drop id (069). A row for a 3.4 fish contradicts official's
   empty column and stays out of the pack; the drop tree ids stay unknown.
+- [12-02-2026] FEA-318: the load now fails a row for a 3.4 fish and a line whose item a pool
+  stocking the fish can drop (the pool's `dropIdList` pays it already), so the derivation's pool
+  drop rolls must be gone from every line, as must unknown item ids.
 
 ### Dungeon strengthen points
 

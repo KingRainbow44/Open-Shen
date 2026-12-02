@@ -23,6 +23,7 @@ use crate::index::PathHashIndex;
 use crate::names::NameIndex;
 use crate::pack::PackDir;
 use crate::quest::QuestTables;
+use crate::server::fish_drop::check_fish_drop_items;
 
 #[derive(Debug)]
 pub struct ResourcePack {
@@ -191,6 +192,11 @@ impl ResourcePack {
         };
         if !errors.is_empty() {
             return Err(LoadError(errors));
+        }
+
+        let fish_drop_areas = [Area::Gadget, Area::Drop, Area::Item, Area::Weapon];
+        if fish_drop_areas.into_iter().all(wants) {
+            check_fish_drop_items(&resources).map_err(|error| LoadError(vec![error]))?;
         }
 
         let dangling: usize = resources.dangling_references().values().sum();
