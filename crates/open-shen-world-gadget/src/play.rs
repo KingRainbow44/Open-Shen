@@ -423,12 +423,11 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
 
 /// Official `getPlayerVec` and `fillPlayerInfo`; no nickname or picture, no battle score.
 fn world_uid_infos(world: &World) -> Vec<GadgetPlayUidInfo> {
-    let mut uids: Vec<Uid> = world
+    let uids: Vec<Uid> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
         .collect();
-    uids.sort_unstable();
 
     uids.into_iter()
         .map(|uid| GadgetPlayUidInfo {

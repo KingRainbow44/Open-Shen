@@ -75,14 +75,12 @@ pub fn require(world: &World, uid: Uid, action: HomeAction) -> Result<(), HomeEr
 /// Every player in this home world but the owner, entering ones included.
 pub fn visitors(world: &World) -> Vec<Uid> {
     let owner = world.resource::<WorldOwner>().uid;
-    let mut uids: Vec<Uid> = world
+    world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
         .filter(|uid| *uid != owner)
-        .collect();
-    uids.sort_unstable();
-    uids
+        .collect()
 }
 
 /// World side of official `canTryEnter` for 033; `allowed` is the uids its `AllowedGuests` holds.

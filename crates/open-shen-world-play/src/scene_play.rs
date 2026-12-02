@@ -1069,13 +1069,11 @@ fn schedule_once(
 
 /// Sorted, so the settle reaches the players in a fixed order.
 fn world_players(world: &World) -> Vec<Uid> {
-    let mut players: Vec<Uid> = world
+    world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
-        .collect();
-    players.sort_unstable();
-    players
+        .collect()
 }
 
 fn now_s(world: &World) -> u64 {

@@ -239,8 +239,7 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         }
     }
 
-    let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
-    players.sort_unstable();
+    let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     for (_, player) in players {
         let team = selected_avatars(world, player);
         if let Some(grown) = grow_field(world, player, &team) {
