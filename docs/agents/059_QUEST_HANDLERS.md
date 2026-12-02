@@ -3724,3 +3724,34 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   unknown: 079 "Post-3.4 quest, talk and watcher server types" (12-02), and client recovery for
   what the 7.2 client shows once the account performance finishes (29802's list at 12, the 7658
   reply). In-game checks under QST-77, not run.
+- [12-02-2026] Design, `feat/player-quest-abyss-war-account` (QST-59, QST-77): the account values
+  reach the 7.2 client (009 12-02, protocol 7ab3146). Its Abyss war battle report page, opened by
+  the client's own UI action with a stage number, sends `QuestAbyssWarAccountReq` (7295, no field)
+  and draws types 1002 to 1004 from the `QuestAbyssWarAccountRsp` (7658) list, and 1005 and 1006
+  from `QuestAbyssWarDataNotify`'s (29802) list; the erosion readout takes 1001 from the notify.
+  Each entry is a `QuestAbyssWarAccountInfo`: the type, its value, the value the page counts from
+  and the stages whose changes it steps through.
+  - `abyss_war.rs`: `account_info` makes one entry per held account value, the value clamped to
+    `i32`, `start_value` the same value and no stages, as the server holds no earlier value and
+    the four-param `ADD_ABYSS_WAR_ACCOUNT_DATA` (the only stage source) stays unbuilt, so the page
+    shows the number without counting. `data_notify` lists them at `account_info_list`, the login
+    burst included; `on_account` answers 7295 with `SUCC` and the same list.
+  - `ADD_ABYSS_WAR_ACCOUNT_DATA` (the two-param form) sends the notify after its add, since the
+    page reads 1005 and 1006 only from the notify and 501307 adds to both just before 501308's
+    talk shows the page; assumed, official's send is unknown.
+  - `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` sends the notify; the values stay as they are.
+    Assumed: what official changes at the finish (a new start value, the stages folded in) is
+    server-only (079 "Post-3.4 quest, talk and watcher server types").
+  - Tests: `the_notify_lists_each_account_value_as_its_own_start`,
+    `the_account_request_answers_every_account_value`,
+    `adding_account_data_tells_the_client_the_new_value`,
+    `finishing_the_account_performance_sends_the_account_values` (replacing the test that it sends
+    nothing). The handler registration is wiring. In-game checks under QST-77.
+- [12-02-2026] Built as designed above on `feat/player-quest-abyss-war-account` (QST-59, QST-77),
+  on the assumed sends: `abyss_war.rs` lists the account values in every
+  `QuestAbyssWarDataNotify` and answers `QuestAbyssWarAccountReq` (`on_account`); the two-param
+  `ADD_ABYSS_WAR_ACCOUNT_DATA` and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` send the notify. The four
+  tests were seen failing on `todo!()` stubs first. The start value, the stages and what the
+  finish changes stay server-only (079 "Post-3.4 quest, talk and watcher server types", 12-02);
+  which client action opens the battle report page in 501308's talk stays client recovery.
+  In-game checks under QST-77, not run.

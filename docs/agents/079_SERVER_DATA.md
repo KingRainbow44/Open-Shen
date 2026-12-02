@@ -1826,6 +1826,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   not the player's own, and what official sends after the account performance finishes. A
   recording of 501249 finishing in scene 20238 with a saurian out (`SceneEntityDisappearNotify`,
   down) and of 501308 finishing (`QuestAbyssWarDataNotify`, down, 29802) settles both.
+- [12-02-2026] The Abyss war account values (types 1001 to 1006), reworked on
+  `feat/player-quest-abyss-war-account` (059 12-02): the 7.2 client reads them from
+  `QuestAbyssWarDataNotify` (29802)'s list at 12 and the `QuestAbyssWarAccountRsp` (7658) reply,
+  each entry a value, the value the battle report counts from and the report stages (009 12-02).
+  The server sends each value as its own start and no stages; the two-param account add and the
+  performance finish send the notify. Still missing: the start value official sends, when it
+  sends the notify after an account add, what the finish changes (a new start, the stages folded
+  in), and the four-param `ADD_ABYSS_WAR_ACCOUNT_DATA` (`["1002", "1", "150,150", "-300,-200"]`,
+  501313), which the client's stage layout reads as a stage index and two change ranges. A
+  recording of 501307 to 501313 finishing with the battle report page opened in 501308's talk
+  (`QuestAbyssWarDataNotify`, down, 29802; `QuestAbyssWarAccountReq`, up, 7295;
+  `QuestAbyssWarAccountRsp`, down, 7658) settles them.
 
 ### Random tasks and encounter quests
 
