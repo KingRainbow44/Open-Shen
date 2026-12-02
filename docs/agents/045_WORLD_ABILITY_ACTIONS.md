@@ -734,10 +734,12 @@ calls").
     the caller's scene's tracks are cut. Refused with a
     debug line: a caller in no scene, a scene with no track in the pack (a domain), a speed or
     progress that is not finite or is negative, a route on none of the kept lines.
-  - The call place is the pack's scene route (the point, toward the next by the progress), or
-    the caller's current avatar when the pack lacks the route. The 7.2 client reads the id as a
-    curve, not a scene route (client recovery below), so the route lookup only stands in until
-    the curves are in the pack. The caller's own train in the
+  - The call place is on the curve the route id names, as the 7.2 client places it (client
+    recovery below): the point, toward the next by the progress clamped to 0..1. The curves are
+    `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, optional, one row per curve: its `id`
+    (the `_groupID`), `sceneId` and `points`, each a position. A curve of another scene does not
+    count. With no curve, the pack's scene route of that id stands in, then the caller's current
+    avatar; no pack carries the curves yet, so a call stands the train at the caller. The caller's own train in the
     scene takes the state and moves its server position there, so the vision pass shows it
     where it was called, its state in the appear; its viewers get `SnezhnayaTrainStateNotify`
     (27003) with its entity id. With none, the overall row's gadget spawns there, its appear
@@ -758,7 +760,8 @@ calls").
     `_points`, each a `pos`, three more vectors (likely the curve handles and a normal) and a
     float. The pack's source has no curve of blocks 3712, 3713 and 3721, so the train curves
     still have to be extracted from the 7.2 client's assets; a converter then writes each
-    curve's points under its id. Scene routes share the numbering without being curves
+    curve's id, scene and point positions to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`,
+    which the server reads (12-02). Scene routes share the numbering without being curves
     (AstaPS's Routes hold an unrelated three-point route 371200008), so they are no substitute.
   - `start_time` counts on the scene time: the apply takes the client's clock (0x14E6A16D0), which
     the `SceneTimeNotify` handler (0x1507E0AB0) sets from `scene_time`, in ms, not unix ms.
@@ -767,9 +770,10 @@ calls").
 - Not built: the server moving the train entity along its route (the client runs it from the
   state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
-- Tests: resources (the row shapes, a bad route id, the lookups); world-ability (the action's
+- Tests: resources (the row shapes, a bad route id, the lookups, the curves absent, written or
+  with an unknown field); world-ability (the action's
   body); world-gadget (the call state, its refusals and line cap, the station state and its
-  switch, the route place, the spawn, the move with its position and viewers, a move out of
+  switch, the place on a curve or route, the call on a curve, the spawn, the move with its position and viewers, a move out of
   sight, one train per caller, the despawn on leaving, the 24039 handler and its refusal, no
   train in a domain, a station train's appear); game (the switch in the preset). In-game:
   CMB-173's checks.
@@ -3760,3 +3764,16 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   flag names another operator, so `operate.rs` keeps `added_by`. Whether other peers also run
   a remotely applied modifier's mixins stays a client recovery item on ACC-305's and ACC-306's
   checks.
+- [12-02-2026] Snezhnaya train curves (`feat/world-gadget-snezhnaya-train-curves`, CMB-173): the
+  server reads the 7.2 client's train curves from `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`
+  (`SnezhnayaTrainTables::paths`, `path_in`; empty when the pack lacks the file) and places a
+  called train on its curve, falling back to the scene route and then the caller. No pack
+  carries the curves of blocks 3712, 3713 and 3721 yet: the extraction from the 7.2 client's
+  assets is still open, so CMB-173's call check keeps its client recovery line.
+  - Tests: resources `a_path_is_found_by_its_route_id_in_its_own_scene_only`,
+    `a_pack_without_train_curves_loads_them_empty`,
+    `train_curves_load_their_scene_and_points_by_route_id`,
+    `a_train_curve_with_an_unknown_field_fails_the_load`; world-gadget
+    `a_place_lies_between_its_point_and_the_next_by_the_clamped_progress` (was the route place
+    test), `a_call_on_a_curve_of_the_pack_brings_the_train_onto_the_curve`; each seen failing
+    first but the absent and unknown field loads, which the loader line passed from the start.
