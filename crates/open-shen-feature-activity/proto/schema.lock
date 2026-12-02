@@ -432,6 +432,18 @@ message RoguelikeStageBin
   field 34 viewed_cards uint32 repeated
   field 35 viewed_curses uint32 repeated
   field 36 chosen_card_types map<uint32,uint32> repeated
+message SalesmanMpDetailBin
+  field 1 status int32 implicit
+  field 2 day_index uint32 implicit
+  field 3 last_deliver_day_index uint32 implicit
+  field 4 is_has_taken_special_reward bool implicit
+  field 5 normal_rewards uint32 repeated
+  field 6 obtained_normal_rewards uint32 repeated
+  field 7 obtained_special_rewards uint32 repeated
+  field 8 obtained_special_materials uint32 repeated
+  field 9 obtained_special_drops uint32 repeated
+  field 10 finished_talks uint32 repeated
+  field 11 deliver_day_indexes uint32 repeated
 message SignInRecordBin
   field 1 schedule_id uint32 implicit
   field 2 sign_in_count uint32 implicit

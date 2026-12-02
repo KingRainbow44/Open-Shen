@@ -69,6 +69,7 @@ pub mod roguelike_cell;
 pub mod roguelike_run;
 mod sale;
 mod salesman;
+mod salesman_mp;
 mod save;
 pub mod score;
 mod sign_in;
@@ -186,6 +187,7 @@ fn build(r: &mut Registrar) {
     r.on_event(delivery::on_progressed);
     r.on_event::<TalkFinished>(aster::on_talk_finished);
     r.on_event::<TalkFinished>(retired_page::on_talk_finished);
+    r.on_event::<TalkFinished>(salesman_mp::on_talk_finished);
     r.on_event::<TalkFinished>(vintage_market::on_talk_finished);
     r.on_event::<QuestStateChanged>(bartender::on_quest_state_changed);
     r.on_event::<QuestStateChanged>(delivery::on_quest_state_changed);
@@ -224,6 +226,9 @@ fn build(r: &mut Registrar) {
     r.on_intent(graven_innocence::mark_photo_stage);
     r.on_intent(lantern_rite::mark_opened_stage);
     r.on_request(salesman::on_take_reward);
+    r.on_request(salesman_mp::on_deliver_item);
+    r.on_request(salesman_mp::on_get_auth_info);
+    r.on_request(salesman_mp::on_take_special_reward);
     r.on_request(spice::on_finish_make_spice);
     r.on_request(vintage_market::on_deliver);
     r.on_request(vintage_store::on_start_store_play);

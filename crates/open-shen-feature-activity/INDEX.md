@@ -38,7 +38,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   (with its exp and each day's obtained exp), the treasure seelie's `TreasureSeelieDetailBin` and
   `TreasureSeelieRegionBin` (opened chests, done), the Irodori's
   `IrodoriDetailBin` (satisfied flower themes, poetry themes), the delivery's `DeliveryDetailBin` (today's
-  finished quests), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
+  finished quests), the salesman MP's `SalesmanMpDetailBin` (day, status, drawn and obtained
+  rewards, delivered days, finished talks, the special reward flag), the rogue diary's `RogueDiaryDetailBin`, `RogueDiaryStageBin`,
   `RogueDiaryProgressBin` (rooms, cards, team, run avatars, tiredness, repair drawn, coins, time),
   `RogueDiaryRoomPairBin`, `RogueDiaryAvatarKeyBin` and `RogueDiaryAvatarBin`, the roguelike's
   `RoguelikeDetailBin` with its `RoguelikeStageBin` runs, `RoguelikeRuneCountBin` rune counts,
@@ -525,6 +526,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `weapon_upgrade_ratio` (official `getActivitySaleWeaponUpgradeRatio`), installed as
   player-core's `WeaponSaleRatio`.
 - `src/salesman.rs`: Official `onSalesmanTakeRewardReq`: answers 0 with nothing done.
+- `src/salesman_mp.rs`: The `SALESMAN_MP` kind (official `SalesmanMpActivity`): the day and its
+  drawn reward, `deliver_item` (`SalesmanDeliverItemReq`), `take_special_reward`
+  (`SalesmanTakeSpecialRewardReq`), `auth_reward` (`GetAuthSalesmanInfoReq`, the world owner's
+  reward), the talk record, the salesman conds and the detail.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
