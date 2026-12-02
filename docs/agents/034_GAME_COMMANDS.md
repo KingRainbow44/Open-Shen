@@ -244,7 +244,7 @@ pub enum CommandError {
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
-| `mail` | | `mail <title> <body> [item_id:count...]` | `command.mail` | Player | `SendMail` | multi (036) |
+| `mail` | | `mail <title> <body> [item_id:count...] [--item-limit-type <type>]` | `command.mail` | Player | `SendMail` | multi (036) |
 | `recharge` | | `recharge mcoin\|card <config_id> \| recharge battle-pass` | `command.recharge` | Online | `GrantProduct` | 064 |
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
@@ -1669,3 +1669,7 @@ None.
   `Start`) through player-quest's `set_abyss_war_state`, moving the steps that wait on it (059),
   and replies `started Abyss war <Level|LimitRegion> <id>`. Test:
   `abysswar_takes_start_a_map_and_one_id`. In-game checks under QST-59 and QST-286, not run.
+- [12-02-2026] (02:32:32) `feat/feature-mail-item-limit-type`: `mail` takes
+  `--item-limit-type <type>` anywhere on the line (`ArgReader::option_u32`), stored on the mail
+  so its claim counts under that type, none when left out (065's entry of this date). Test:
+  `mail_takes_an_item_limit_type_wherever_it_stands`. In-game check under FEA-72, not run.

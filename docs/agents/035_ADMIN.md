@@ -235,6 +235,7 @@ message AnnounceOp { string text = 1; uint32 seconds = 2; }
 message SendMailOp {
   string title = 1; string content = 2; string sender = 3;
   repeated open_shen.common.ItemCount items = 4; uint32 expire_days = 5;
+  uint32 item_limit_type = 6;   // 0: none, as official muip mails
 }
 message CustomOp { string name = 1; repeated string args = 2; }
 enum ProductKind { PRODUCT_KIND_NONE = 0; PRODUCT_KIND_MCOIN = 1; PRODUCT_KIND_CARD = 2;
@@ -844,7 +845,7 @@ message Kick {}
 message OnlineCount {}
 message Announce { string text = 1; uint32 seconds = 2; }
 message SendMail { string title = 1; string content = 2; string sender = 3;
-  repeated ItemStack items = 4; uint32 expire_days = 5; }
+  repeated ItemStack items = 4; uint32 expire_days = 5; uint32 item_limit_type = 6; }
 message RunCommandRequest { string region = 1; uint32 target_uid = 2; string line = 3; }
 message OpReply { repeated string output = 1; }
 
@@ -1015,7 +1016,7 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
   player quest <uid> (accept|finish) <quest_id> [--force]
   player heal <uid>
   player kick <uid>
-  player mail <uid> <title> <content> [--item ID:COUNT]... [--expire-days D]
+  player mail <uid> <title> <content> [--item ID:COUNT]... [--expire-days D] [--item-limit-type T]
   player recharge <uid> (mcoin|card) <config_id>
   player recharge <uid> battle-pass
   player unlockmap <uid>
@@ -1489,3 +1490,6 @@ feature each proves:
     holds under PLT-201 to PLT-306, where their state lives (the `player recharge mcoin` one no
     longer waits on 064's crystal amounts: PLT-295 holds it). The list now names the catalogue
     features.
+- [12-02-2026] (02:32:32) `feat/feature-mail-item-limit-type`: `SendMail` and `SendMailOp` take
+  `item_limit_type` (6), the CLI's `player mail` `--item-limit-type`, so a hand-sent mail's claim
+  counts under that type (065's entry of this date, FEA-72).

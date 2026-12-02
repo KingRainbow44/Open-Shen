@@ -488,7 +488,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.1** Wishes (3 tests): FEA-14, FEA-17, FEA-19
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
 - [ ] **FEA 10.4** Top-up and recharge (3 tests): FEA-64, FEA-294, FEA-295
-- [ ] **FEA 10.5** Mail (10 tests): FEA-69, FEA-72, FEA-74, FEA-76, FEA-77
+- [ ] **FEA 10.5** Mail (5 tests): FEA-69, FEA-72, FEA-74, FEA-76, FEA-77
 - [ ] **FEA 10.6** Friends, profiles and private chat (12 tests): FEA-80, FEA-361, FEA-82, FEA-83, FEA-90, FEA-91, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (15 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
@@ -652,7 +652,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the ranked match play reporting its level finishes to the watchers): QST-145 (test)
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a Beyond handbook watcher owner adding the 6111 and 6113 watchers): QST-148 (test)
-- [ ] build (admin's and the console's `mail` taking an item limit type): FEA-72 (test)
 - [ ] build (world pickups, drop gadgets and chests, checked through `check_loose`): ACC-95 (test)
 - [ ] build (drowning that kills a team at or under the drown cut, once official is confirmed): CMB-134 (test)
 - [ ] build (sending `CheckSegmentCRCNotify` (5951) at login): PLT-312
