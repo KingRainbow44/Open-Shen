@@ -467,6 +467,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   groups that start Pitch Pot galleries 61001 to 61005 (scene 3, in the 7.2 gallery table): no pack
   Lua starts one (CMB-83). Packets: `SceneEntityAppearNotify` (down, 4469) by a Pitch Pot and the
   `GalleryStartNotify` (down) that follows its start.
+- [12-01-2026] The Snezhnaya player train (045, QST-59): no group the pack carries places the
+  call trigger gadget 73154028, whose button runs `CallPlayerSnezhnayaTrain`, or a player train
+  (73094085, 73144001, 73144055, 73144056, 73144059, 74053009), so a train call reaches the server
+  only through the GM `train call`. Packets: `SceneEntityAppearNotify` (down, 4469) carrying the
+  trigger gadget near a station and a player train after a call, with their group and config ids,
+  and the `AbilityInvocationsNotify` (up, 4433) entry with argument 78 that the press sends.
 
 ### Common Lua module bodies
 

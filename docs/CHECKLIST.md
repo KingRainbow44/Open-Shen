@@ -447,7 +447,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (13 tests): CMB-88, CMB-89, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169
-- [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-106, CMB-111
+- [ ] **CMB 7.18** Ability actions and values (6 tests): CMB-104, CMB-105, CMB-106, CMB-111, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (5 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (4 tests): CMB-117, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (5 tests): DUN-1, DUN-2, DUN-3, DUN-5
@@ -641,7 +641,7 @@ queued: builds, client recovery by method, then server data.
 ### Waiting
 - [ ] build (the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and the item use that raises the light stone energy): FEA-204 (test)
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
-- [ ] build (the Abyss war play writing state 3 when a level or limit region is cleared, an avatar's own animal capture, and the ability action `CallPlayerSnezhnayaTrain` with its gadget): QST-59 (test), QST-286 (test)
+- [ ] build (the Abyss war play writing state 3 when a level or limit region is cleared, and an avatar's own animal capture): QST-59 (test), QST-286 (test)
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`): WLD-202 (test), FEA-328 (test), FEA-215 (test), PRO-81 (test)
