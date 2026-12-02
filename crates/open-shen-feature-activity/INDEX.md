@@ -607,6 +607,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `Caught` stands in for 069's bundles and catches mails, `finish_bundle` stands in for its
   `finish`, `relog_with` puts back what no plugin here saves, `request` takes the reply an
   `on_notify` handler placed itself, and `deliver` runs an `on_notify` that places none.
+- `src/transfer_point.rs`: Official `disable_transfer_point_interaction_set_`: `change` (the
+  `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` execs and their notify) and `disabled_in` (the
+  pairs the cond notify and `GetActivityInfoRsp` list).
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`): at start each
   region's spot groups drawn with their tier's tokens, one bonus solution per bonus spot and the
   fragment shares; the active region's groups registered at its revise level, tokens (item 114
@@ -622,9 +625,6 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the game seam): a listed chest of the earliest open region not yet done is recorded, and its
   last one finishes the region, moves `TREASURE_SEELIE_DONE_REGION` and rechecks the conds.
   Coins, orbs and the detail are not built.
-- `src/transfer_point.rs`: Official `disable_transfer_point_interaction_set_`: `change` (the
-  `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` execs and their notify) and `disabled_in` (the
-  pairs the cond notify and `GetActivityInfoRsp` list).
 - `src/trial_avatar.rs`: The `TRIAL_AVATAR` kind (official `TrialAvatarActivity`): the detail
   lists each index of the schedule row with its reward and passed and received flags;
   `start_trial_avatar` (the enter request's checks, for the game seam: a `TRIAL_AVATAR`
