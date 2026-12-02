@@ -649,6 +649,9 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (an mp play battle calling FEA-216's force quit hook): FEA-328 (test)
 - [ ] build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, which AstaPS-Resource's ability groups carry): CMB-33 (test)
 - [ ] build (a pack carrying `Server/TeamAbilityZone.json`): WLD-417 (test), CMB-116 (test)
+- [ ] build (a pack carrying `Server/GameplayRecommendation.json`, 079 "Gameplay recommendation config"): ACC-177 (test)
+- [ ] build (a pack carrying the 23 level tag series 079 "Level tag series beyond the client table" lists): WLD-99
+- [ ] build (a pack fixing two boss chests, 079 "Boss and blossom chests": group 133719015's config 15002 with `monster_config_id` 15001 and `life_time` 600, group 220258004's config 4060 with `monster_config_id` 4063): WLD-239, DUN-44
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
@@ -656,6 +659,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] build (sending the 7.2 `AvatarLinneaSkillCaptureNotify` (5923) with a net catch's retcode, 009 12-02): FEA-385
 - [ ] build (handling the 7.2 `QuestAbyssWarStartLevelReq` (1864) and sending `QuestAbyssWarDataNotify` (29802), 009 12-02): QST-59, QST-77 (test), QST-286
+- [ ] build (the v72 map of `PlayerEyePointStateNotify` swapping 13 and 14: 7.2 sends `region_group_id` at 13 and `region_config_id` at 14, 079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
+- [ ] build (feeding each challenge's count from the events 079 "Challenge settle and counting" says raise it, in place of the missing controller Lua): DUN-12 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -743,9 +748,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Blossom day offset"): FEA-128
-- [ ] server data (079 "Boss and blossom chests"): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
+- [ ] server data (079 "Boss and blossom chests": the drop rows): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
 - [ ] server data (079 "Card game card count limits"): PLT-279
-- [ ] server data (079 "Challenge settle and counting"): DUN-12 (test)
 - [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,039 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
@@ -761,7 +765,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
-- [ ] server data (079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] server data (079 "General match limit lists", 079 "Hide and seek play open and map unlock execs"): FEA-382
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
 - [ ] server data (079 "GCG arena match pool"): GCG-102 (test)
@@ -777,18 +780,18 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 348 of the 575 gallery names the pack does not define): WLD-331, FEA-246
-- [ ] server data (079 "Gameplay recommendation config"): ACC-177 (test)
+- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and most weapons): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields", all but the 217 bundle defaults the pack holds): FEA-171, FEA-172
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77 (test)
-- [ ] server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit"): PLT-268
+- [ ] server data (079 "Home furniture group configs"): PLT-268
 - [ ] server data (079 "Home group follow members"): HOM-100 (test)
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
-- [ ] server data (079 "Level tag series beyond the client table"): WLD-99
+- [ ] server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table): WLD-99
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
 - [ ] server data (079 "Monster drop tags"): WLD-315
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
@@ -817,9 +820,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Subfield drops"): ACC-101
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
-- [ ] server data (079 "Summon drop and elite flags"): WLD-265 (test)
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)
-- [ ] server data (079 "Trial avatar combat force"): ACC-147
+- [ ] server data (079 "Trial avatar combat force": a grant while a fielded owned copy outweighs the trial): ACC-147
 - [ ] server data (079 "Trial avatar loadouts", trial ids newer than 3.4): ACC-172
 - [ ] server data (079 "Tribal chapter states"): QST-26
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315 (test)

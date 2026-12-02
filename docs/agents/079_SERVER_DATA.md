@@ -339,6 +339,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recovery, a pack build or no blocker; dated lines under the train and widget, Automatic Artistry,
   Theater and Pitch Pot gaps moved here from client recovery and prerequisites
   (`docs/blocker-rule-reword`).
+- [12-02-2026] Dated lines under the eye point region ids, home wood exchange limit and summon drop
+  and elite flags entries (settled), and under the trial avatar combat force, level tag series, boss
+  and blossom chests, challenge settle and gameplay recommendation entries (partly settled, with
+  what is still missing) (`docs/server-data-new-cases`).
 
 ## Entries
 
@@ -827,6 +831,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `take_num` partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-24-2026]` world boss chests built (048);
   `[11-28-2026]` dungeon boss chests built (050).
+- [12-02-2026] Partly settled: the chests' `resin` and `life_time` are those the pack's scripts set
+  (40 and 600 s for the world bosses, 60 and 1800 s in the weekly boss domains), so no rule by resin
+  is needed. Group 133719015's chest (config 15002) also has `monster_config_id` 15001 and
+  `life_time` 600, which its script lacks, and group 220258004's (config 4060) has
+  `monster_config_id` 4063, not the script's 1002, a monster the group lacks; both are pack fixes.
+  Still missing: the drop rows, and `take_num` of 133719015's chest (`docs/server-data-new-cases`).
 
 ### Subfield drops
 
@@ -1886,6 +1896,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `isSuccessWhenNotSettled` from its own row byte and holds the pack's values, so only the
   server's use of it is missing; the recording above (a father ending over the sandworm's running
   2012002) still settles it.
+- [12-02-2026] Partly settled: what raises each challenge's count is known per challenge id (the
+  monster or gadget whose death, or the gadget whose state change, counts, in its own group or
+  another), enough to check the built counting and to feed the controller-fed counts without the
+  controller Lua. Still missing: the server's use of `isSuccessWhenNotSettled` and the exit-sight
+  flag of challenges newer than 3.4 (`docs/server-data-new-cases`).
 
 ### Lua key server messages
 
@@ -2609,6 +2624,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   side) to the thresholds; several recordings per character.
 - **Recoverable:** partial (thresholds bound the formula, the exact form stays a fit).
 - **Recorded:** `[11-20-2026]` plan 056, `feat/player-core-trial-avatars`.
+- [12-02-2026] Partly settled: 7.2 fields a granted trial avatar and benches the owned copy, a
+  stronger owned copy included. Still missing: a grant while the owned copy is fielded and outweighs
+  the trial under the 3.4 formula, the only case the comparison decides
+  (`docs/server-data-new-cases`).
 
 ### Scene nav data
 
@@ -2678,6 +2697,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown; settled first by checking the 7.2 client for a second series table
   or a series field on `LevelTagExcelConfigData`. If none, full from recordings.
 - **Recorded:** `[11-20-2026]` plan 039, `feat/script-level-tag-and-reminders`.
+- [12-02-2026] Partly settled: the 7.2 server holds its own series for many of these tags. Changing
+  to one drops the others of its set, one subgroup each: 92-93, 94-95, 96-97, 98-99, 108-110,
+  115-116, 117-118, 124-125, 126-129, 136-138, 142-144, 147-149, 150-152, 153-154, 155-156, 171-173,
+  176-177, 180-181, 183-184, 185-186, 187-188, 189-190 and 191-192. The pack's
+  `LevelTagGroupsExcelConfigData` can carry them as rows past its last id. Still missing: the series
+  of the other out-of-table tags, and these sets' initial tags and change cooldowns
+  (`docs/server-data-new-cases`).
 
 ### Dungeon first pass rewards
 
@@ -2882,6 +2908,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   50, weekly, the official 3.4 value for every other wood (a human-approved seed, not a recorded
   value); a `GetHomeExchangeWoodInfoRsp` recording of those woods' `exchange_limit` replaces it.
   The 7.2 client's `materialList` (eight materials) wins over the overlay's 3.4 list (five).
+- [12-02-2026] Settled: every 7.2 wood, the 7.2-only ones included, has an `exchange_limit` of 50
+  with the weekly refresh, so the seed above is the 7.2 value and nothing is missing
+  (`docs/server-data-new-cases`).
 
 ### Tribal chapter states
 
@@ -4041,6 +4070,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   requests (1901, and 989 for the asked element) in row order; the set requests (802, 1929)
   answer no sets, since the set entry's fields past `permillage` are unread (client recovery).
   Still missing: each avatar's weapons and sets (per element for the travelers).
+- [12-02-2026] Partly settled: most avatars' artifact main stats per slot (per element for the
+  travelers) and some avatars' weapons are known, as rows in the
+  `Server/GameplayRecommendation.json` shape for the next pack. Still missing: every skill order,
+  every artifact set and the other avatars' weapons (`docs/server-data-new-cases`).
 
 ### GCG tavern character quests
 
@@ -5421,6 +5454,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   elite abilities included) and `hasDrop` false bans its HP drops. The pack names neither 7.2
   key, so the 3.4 fallback (no drops, not elite) stays; naming `KKIEMHEJMHG` as either one is a
   pack rename, no code change (WLD-265 built on it).
+- [12-02-2026] Settled: 7.2 spawns the moon slimes', the gecko's and the cicin mages' summons not
+  elite, and none of them drops, so `KKIEMHEJMHG` is neither `isElite` nor `hasDrop` and the 3.4
+  fallback is the 7.2 behaviour (`docs/server-data-new-cases`).
 
 ### GCG pick draft rules
 
@@ -5518,6 +5554,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-29-2026]` plan 009, `docs/proto-v72-recovery-batch-11-29`.
 - [11-30-2026] Built on an agent guess until a recording: 13 is mapped as `region_config_id`, 14
   as `region_group_id` (009, same date); the recording above settles or swaps them.
+- [12-02-2026] Settled: 7.2 sends `region_group_id` at 13 and `region_config_id` at 14, the reverse
+  of the guess above. The v72 map keeps the guess until its overrides swap the two, a protocol build
+  (`docs/server-data-new-cases`).
 
 ### GCG Heated Battle Mode rules
 
