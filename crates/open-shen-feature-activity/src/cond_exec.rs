@@ -909,7 +909,7 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     send_to(world, player, notify);
 }
 
-/// Official `checkAndTryNotifyBanner`: again for a met cond, or an expired one, whose list sends it.
+/// Official `checkAndTryNotifyBanner`: resent for a met or expired cond whose list carries it.
 pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = world
         .get::<Activities>(player)
