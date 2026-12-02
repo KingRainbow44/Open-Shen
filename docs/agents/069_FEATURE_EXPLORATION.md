@@ -3368,3 +3368,13 @@ None.
   without a relog, while a `"06:00:00"` refresh keeps its camps past it: the build already did
   both, so only the lapse test is new (`past_refresh_time`, pulled out of `repair`, seen failing
   first). In-game check under FEA-128, not run.
+- [12-02-2026] `feat/proto-v72-batch-r93` (FEA-173), static analysis of the 7.2 client (009
+  12-02 r93). The Amrita Pool page shows Reveal (`btnRadar`) while offering 6 is below its max
+  level and its `OfferingPariDetailData` uint32 at 13 (`JDCCOJLEIBP`) is at least the pari row's
+  threshold column, read as `openHintGadgetLimit` (30), the only count column of the row; the
+  Si Long page (offering 8) compares the same field with its own thresholds, not settled. So 13 is
+  the hint gadgets got: `offering::client_data` now sends the kept count (`pari_got`), refreshed by
+  each `OfferingInteractRsp`, the login notify and `PlayerOfferingRsp`. The hint notify's uint32 at
+  11 is the hint mark's `GeneralMarkData.subAreaID`; mapped as `sub_area_id` and left 0, as no
+  reader of it was found. Test `a_pari_offering_counts_its_kept_hint_gadgets`, seen failing first.
+  In-game checks under FEA-173, not run.

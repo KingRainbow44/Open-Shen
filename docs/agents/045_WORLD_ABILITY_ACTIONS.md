@@ -3486,3 +3486,20 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   7.2 client sends it as an ability invoke is not recovered; the as-Linnea in-game checks wait on
   a runtime read. Tests: resources `the_avatar_capture_action_reads_its_capture_tags`,
   world-ability's four `capture.rs` tests, each seen failing first.
+- [12-02-2026] `feat/proto-v72-batch-r93` (CMB-173), the Snezhnaya train state mapped from the 7.2
+  client (009 12-02 r93): `SnezhnayaTrainState` rides `SceneGadgetInfo.snezhnaya_train_state`
+  (27), `SnezhnayaTrainCallReq` (24039, client sent) and `SnezhnayaTrainStateNotify` (27003, the
+  state and the train's `entity_id`). Nothing sends or handles them yet. What the gadget builder
+  needs, from the client's train apply (0x14C807870):
+  - `route_line_list`: the lines of route ids the train runs; `route_id` must be one of them, else
+    the client starts at the first route of the first line.
+  - `route_id`, `point_index` and `route_progress` (0..1 to the next point) place the train;
+    `speed` is copied in; `start_time` is in client milliseconds, so the client advances the train
+    by the time since it while `is_started` is set.
+  - Unmapped and unread by the apply: the state's bool at 8 and uint32s at 9 and 10;
+    `start_index` (11) is mapped but not read there either.
+  - The appear (`SceneGadgetInfo` 27) must carry the state for a train gadget (73094085 and its
+    variants); 27003 moves an existing one; what 24039 asks the server to do and how official
+    answers it is server behaviour (079 "Server group, block and scene Lua").
+  - `AbilityActionCallPlayerSnezhnayaTrain` carries the same state at 4; base has no message for
+    it yet, so CMB-173 still reads no body.

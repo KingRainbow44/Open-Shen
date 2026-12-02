@@ -3755,3 +3755,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   finish changes stay server-only (079 "Post-3.4 quest, talk and watcher server types", 12-02);
   which client action opens the battle report page in 501308's talk stays client recovery.
   In-game checks under QST-77, not run.
+- [12-02-2026] `feat/proto-v72-batch-r93` (QST-59, QST-77): `QuestAbyssWarDataNotify`'s list at 4
+  is the Abyss war map's mist areas (009 12-02 r93): `mist_area_list`, each a `mist_area_id` (a
+  1-based index into the map's mist overlays) and `is_open` (an open area's mist is hidden, and a
+  newly opened one plays its clear animation). Its source is likely `SET_ABYSS_WAR_MIST_AREA`,
+  which no 7.2 quest row uses, so the server holds no mist state and sends the list empty (079
+  "Post-3.4 quest, talk and watcher server types", 12-02). The uint32 at 11 has no reader in the
+  7.2 client and stays unmapped.

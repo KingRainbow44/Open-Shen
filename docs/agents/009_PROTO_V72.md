@@ -7765,3 +7765,44 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     nothing new when `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` runs. The four-param
     `ADD_ABYSS_WAR_ACCOUNT_DATA` (`["1002", "1", "150,150", "-300,-200"]`) matches a stage: an
     index and two change ranges.
+- [12-02-2026] `feat/proto-v72-batch-r93`, static analysis of the 7.2 client (protocol 3841d5e to
+  9d0285b; CMB-171, FEA-173, FEA-373, FEA-374, FEA-381, QST-59, QST-77, CMB-173), the golden
+  tests seen failing first.
+  - `SpringUseReq` is 21317 (getter 0x1492281B0, `mov ax,5345h`, class LOFIEMLJHKA), `guid` at 10
+    under the obfuscated name `SpringUseRsp.guid` carries. Its one sender (0x1507C59C0) sits in the
+    module whose 4882 handler (0x1507EB4D0) shows the retcode, and is called from a team page
+    (0x148BF98C0) with a team avatar's guid only while that avatar's 1010 fight prop is below its
+    2000. CMB-171's handler now decodes on 7.2.
+  - `H5ActivityIdsNotify` is 21224 (getter 0x15398DD70, class GPLIHELKJIN): its map at 11 and its
+    uint32 at 2 under the obfuscated name the 4759 request and the 20074 reply give
+    `client_red_dot_timestamp`, base's shape. No C# method takes it or 20074, so the web event
+    pages read both outside the C# code; FEA-381's ids notify now reaches the 7.2 client.
+  - Not placed, as before (12-01 entries): `SetH5ActivityRedDotTimestampRsp` (a retcode alone fits
+    hundreds of unplaced commands, and nothing in C# builds 4759 to tie one to) and
+    `SingleStartBrickBreakerRsp` (`is_dungeon`'s obfuscated name sits only in 5980 and
+    `ParentQuest`, so no unplaced command has the reply's shape).
+  - `QuestAbyssWarDataNotify`'s list at 4 is `mist_area_list`: entries of a `mist_area_id` at 4
+    and the dump's `is_open` at 1. The quest module's handler (0x153481C50) passes the list to the
+    Abyss war data's diff (0x14C82D080), and the map's `UpdateMistAnim` (0x14C3D5A50) sets each
+    mist overlay (`MonoLevelMap` 0x218, indexed by the id less 1) to alpha 0 when open, then plays
+    the clear animation for the entries newly opened. The uint32 at 11 has no reader among the
+    Abyss war data's users and stays unmapped.
+  - The pari hint notify's uint32 at 11 is `sub_area_id`: the mark builder (0x14B2F9400) hands it
+    to the mark manager (0x14D60DCF0), whose mark init (0x14C325280) stores it in
+    `GeneralMarkData.subAreaID` (0x40), always set; no reader of it was found. The map layer at 4
+    lands in `_mapLayerID`.
+  - The Amrita Pool page's refresh (0x14AFF4280) shows Reveal (`btnRadar`) while offering 6 is
+    below its max level and 0x14CA45E30 holds: offering 6's detail is `OfferingPariDetailData`
+    (571) and its uint32 at 13 (`JDCCOJLEIBP`, instance offset 0x1C) is at least the pari row's
+    column at 0x20, read as `openHintGadgetLimit`. Reveal sends 4168 through 0x14B2F8A20. The Si
+    Long page (0x14F1357E0) compares the same field with its own thresholds.
+  - The Snezhnaya train state (class ECPDMNNLFCO) is `SnezhnayaTrainState`, carried by
+    `SceneGadgetInfo` at 27 (outside the content oneof), by `SnezhnayaTrainCallReq` 24039 at 10
+    (getter 0x153A8A3F0; its sender 0x14AF7FCF0 fills it from the call point nearest the player)
+    and by `SnezhnayaTrainStateNotify` 27003 at 7 with `entity_id` at 11 (getter 0x15392DC30;
+    handlers 0x153A445E0 and 0x153A46090). Fields, as the train apply (0x14C807870) reads them:
+    the dump's `start_time` (1, a client millisecond time), `route_id` (2), `point_index` (3),
+    `route_progress` (4, clamped to 0..1), the dump's `speed` (5) and `is_started` (6),
+    `route_line_list` (7, each a `route_id_list` at 1, looked up by the line setter 0x14C8067E0)
+    and the dump's `start_index` (11, not read by the apply). The bool at 8 and the uint32s at 9
+    and 10 stay unmapped. Base gains commands 2017 and 2018.
