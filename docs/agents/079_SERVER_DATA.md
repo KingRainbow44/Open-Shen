@@ -6101,3 +6101,25 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (hint gadgets, positions and block entries full; the pick and scatter
   rules from enough Reveals; the got rule from the disappear notifies).
 - **Recorded:** `[12-02-2026]` plan 069, `feat/feature-exploration-pari-search` (FEA-173).
+
+### Avatar net catches per week
+
+- **Plans:** `072_FEATURE_WIDGET.md` (feature-widget `avatar_net.rs`: `NETS_PER_WEEK`, the week's
+  reset), FEA-385.
+- **Missing:** how many catches Linnea's own net (7.2 `CaptureAnimalByAvatar`, her aimed shot at a
+  capturable animal) allows a week, when the count resets, and the refusal past it. The server
+  allows five, refilled at the Monday reset, as the Fandom wiki gives them, and does nothing past
+  them.
+- **Why server-side:** the server checks the count and answers each catch with it; no 7.2 table or
+  ability config read so far holds the limit.
+- **Packets:**
+  - `AvatarLinneaSkillCaptureNotify` (down; unmapped in v72, 5923 per AstaPS; Starlight's 7.0
+    numbering is 21488): taking an aimed shot as Linnea at a capturable animal, out of combat, six
+    times in one week, then once more after the Monday reset; with its `retcode`,
+    `cur_week_capture_num`, `entity_id` and `avatar_id`.
+  - `PlayerLoginRsp` and the login burst: whatever carries the week's count at login, if anything.
+- **Derivation:** the largest `cur_week_capture_num` on a zero `retcode` is the limit and the
+  `retcode` past it is the refusal; the first count after the reset dates it. One week of catches
+  and one catch after the reset settle it.
+- **Recoverable:** full.
+- **Recorded:** `[12-02-2026]` plan 072, `feat/feature-exploration-avatar-animal-capture` (FEA-385).

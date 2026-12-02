@@ -447,6 +447,23 @@ on player-watcher's `AnimalCaptured`, carrying the material, the monster, the mo
 `describeId` (none without a row) and `match_tags` (the widget's tags the monster also has),
 read on the assumed layout under Open questions.
 
+Linnea's own net (7.2, FEA-385): her aimed shot at an animal runs the post-3.4 ability action
+`CaptureAnimalByAvatar` (045), whose unnamed `IICNFAPHEGO` list holds the capture tags (1001 to
+1003, the key her target predicate also lists). World-ability emits `AvatarCaptureRequested` for
+an invoke on the sender's avatar or anything it owns, aimed at a target, and the seam
+(`seam/widget/avatar_capture.rs`) settles it as a net would, with the action's tags in place of a
+widget's: `can_capture_with` and `loot_with` (the tag-list cores of `can_capture` and `loot`),
+bag room, then `avatar_net::take`, the week's nets (`NETS_PER_WEEK`, five, refilled at Monday's
+reset; the Fandom wiki's numbers, 079#avatar-net-catches-per-week), saved in `WidgetCompBin`. A
+catch rolls and grants the drops, lays the trifles, removes the animal with `CAPTURE_DISAPPEAR`
+and raises quest's `AvatarCaptureAnimal` (059's `AVATAR_CAPTURE_ANIMAL`, which now needs this
+plugin). No pay, no `CaptureSucc`, codex entry, `AnimalCaptured` watcher step or group capture
+event: the wiki says such a catch counts toward no Zoo Tycoon achievement. With the nets spent or
+no bag room nothing happens; the 7.2 `AvatarLinneaSkillCaptureNotify` (retcode and the week's
+count) has no v72 message yet, so the client is told nothing beyond the disappear. The GM
+`widget catch <monster_id>` (034) emits the same request from the current avatar at the nearest
+such monster in view.
+
 ### Per-kind state (`state.rs`, `anchor.rs`, `report.rs`)
 
 ```rust
@@ -1757,3 +1774,10 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   light stone energy is built (045's two var actions, 069's item use), so FEA-204's quick use
   checks run after `give 101713 3`. Two checks added under FEA-204 (the item and the charge
   point's action), not run.
+- [12-02-2026] On `feat/feature-exploration-avatar-animal-capture` (FEA-385, QST-59, QST-286):
+  Linnea's own net, design under Capture. Built in feature-widget rather than
+  feature-exploration: the net's checks and loot are the capture widget's, over the action's
+  tags. Not built: `AvatarLinneaSkillCaptureNotify` (no v72 message) and any login sync of the
+  week's count; whether the 7.2 client sends the action as an ability invoke is a client recovery
+  item on the as-Linnea checks, and the GM twin stands in for it. Tests seen failing on `todo!()`
+  first. In-game checks under FEA-385, QST-59 and QST-286, not run.

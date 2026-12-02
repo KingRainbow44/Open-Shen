@@ -3633,3 +3633,15 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     keeps 5011 to 5013 refused at accept. No official 3.4 code has the Abyss war.
   - Test: `starting_a_level_or_region_finishes_the_step_waiting_on_it`. In-game checks under
     QST-59 and QST-286, not run.
+- [12-02-2026] On `feat/feature-exploration-avatar-animal-capture` (QST-59, QST-286):
+  `AVATAR_CAPTURE_ANIMAL` has its producer. Feature-widget's seam settles 7.2 Linnea's own net
+  (`CaptureAnimalByAvatar`, 045 and 072, FEA-385) and raises `AvatarCaptureAnimal` with the
+  catching avatar and the monster, so the content needs feature-widget (`WIDGET` in `handler.rs`)
+  and `UNBUILT_AVATAR_CATCH` is gone. 76189 to 76191 wait on no producer now, but their
+  entrances (7618901, 7619001, 7619101, started from Linnea's Naturalist Archive) have no
+  `Server/QuestAccept.json` row, so they still open only by `--force`. The
+  `"avatar;monster"` reading of `param_str` stays assumed. The GM `widget catch <monster_id>`
+  (034) runs the catch from the current avatar. Test:
+  `the_avatar_catch_mains_need_feature_widget_and_no_other_plugin` (real pack), seen failing
+  first. In-game checks under QST-59 (the GM twin) and QST-286 (the aimed shot, waiting on client
+  recovery), not run.
