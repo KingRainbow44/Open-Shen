@@ -13036,9 +13036,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the 5012 entry and a delivery made on each of five days (shift the
     clock a day between them), talk to the salesman; the client sends 9914,
     answered by 7781 with retcode 0, drop 200010001's items arrive, and a second try is not sent.
-    - waiting: client recovery (protocol mapping: the 7.2 `SalesmanActivityDetailInfo` maps only
-      `status`, `day_index` and the reward map; the client sends 9914 only on its 8 and 10 and
-      the flag at 9, 009 12-01 third pass)
   - [ ] **In-game:** with a calendar entry for activity 5033, take four echo shells and claim reward 10 on the event page; `EchoShellTakeRewardRsp` answers retcode 0, reward 3049001 is granted and the next `ActivityInfoNotify` lists 10 in `taken_reward_list`.
     - blocked: prerequisite (the 7.2 client has no `EchoShellTakeRewardReq`, 009 12-02)
   - [ ] **In-game:** with a calendar entry for activity 5084, interact with the conch of group
