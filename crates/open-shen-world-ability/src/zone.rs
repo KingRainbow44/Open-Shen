@@ -3,7 +3,7 @@
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::TeamAbilityZones;
-use open_shen_types::SceneId;
+use open_shen_types::{SceneId, Vec3};
 use open_shen_world_scene::enter::{Entering, SameScene, ScenePresence};
 use open_shen_world_scene::location::PlayerLocation;
 
@@ -14,6 +14,10 @@ use crate::instance::Origin;
 /// On the player, runtime only: the zone names its team entities hold, in file order.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HeldZones(Vec<String>);
+
+/// On the player until the area sync has run, so its team entities rebuild once.
+#[derive(Component)]
+pub(crate) struct ZonesMoved;
 
 pub(crate) type ZoneQuery = (
     Entity,
@@ -26,17 +30,29 @@ pub(crate) type ZoneFilter = (
     Or<(Changed<PlayerLocation>, Changed<ScenePresence>)>,
 );
 
-/// React schedule: rebuilds the team entities of a player whose zone names changed.
+/// React schedule, before the area sync: holds the zone names a moved player now stands in.
 pub(crate) fn sync_zone_abilities(
     world: &mut World,
     players: &mut QueryState<ZoneQuery, ZoneFilter>,
 ) {
+    let moved: Vec<_> = players
+        .iter(world)
+        .map(|(player, presence, location, held)| {
+            let at = presence.zip(location);
+            let at = at.map(|(presence, location)| (presence.scene_id, location.pos));
+            (player, at, held.cloned())
+        })
+        .collect();
+    if moved.is_empty() {
+        return;
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let zones = &data.scene().team_ability_zones;
     let mut changed = Vec::new();
-    for (player, presence, location, held) in players.iter(world) {
-        let now = zone_names(zones, presence, location);
-        let before = held.map_or(&[][..], |held| &held.0[..]);
+    for (player, at, held) in moved {
+        let now = zone_names(zones, at);
+        let before = held.as_ref().map_or(&[][..], |held| &held.0[..]);
         if before != now {
             changed.push((player, now));
         }
@@ -44,18 +60,27 @@ pub(crate) fn sync_zone_abilities(
 
     for (player, now) in changed {
         hold(world, player, now);
+        world.entity_mut(player).insert(ZonesMoved);
     }
 }
 
-fn zone_names(
-    zones: &TeamAbilityZones,
-    presence: Option<&ScenePresence>,
-    location: Option<&PlayerLocation>,
-) -> Vec<String> {
-    let (Some(presence), Some(location)) = (presence, location) else {
+/// React schedule, after the area sync: one rebuild sees both, so a hand-off keeps its instance.
+pub(crate) fn refresh_zone_abilities(
+    world: &mut World,
+    players: &mut QueryState<Entity, With<ZonesMoved>>,
+) {
+    let moved: Vec<Entity> = players.iter(world).collect();
+    for player in moved {
+        world.entity_mut(player).remove::<ZonesMoved>();
+        refresh(world, player, GroupTarget::Team);
+    }
+}
+
+fn zone_names(zones: &TeamAbilityZones, at: Option<(SceneId, Vec3)>) -> Vec<String> {
+    let Some((scene, pos)) = at else {
         return Vec::new();
     };
-    let names = zones.abilities_at(presence.scene_id, location.pos);
+    let names = zones.abilities_at(scene, pos);
 
     names.into_iter().map(str::to_owned).collect()
 }
@@ -67,6 +92,7 @@ pub(crate) fn drop_on_scene_change(world: &mut World, player: Entity, _: SceneId
         .is_some_and(|entering| entering.origin.same_scene() == SameScene::No);
     if changes_scene && world.get::<HeldZones>(player).is_some() {
         hold(world, player, Vec::new());
+        refresh(world, player, GroupTarget::Team);
     }
 }
 
@@ -76,8 +102,6 @@ fn hold(world: &mut World, player: Entity, names: Vec<String>) {
     } else {
         world.entity_mut(player).insert(HeldZones(names));
     }
-
-    refresh(world, player, GroupTarget::Team);
 }
 
 /// The held zone names a team entity's list does not already hold.
@@ -281,6 +305,58 @@ mod tests {
             count(&standing.harness, standing.team, TEAM_GROUP_ABILITY),
             1
         );
+    }
+
+    #[test]
+    fn leaving_the_area_into_a_zone_in_one_pass_keeps_the_instance() {
+        let mut standing = standing();
+        stand_in_group_area(&mut standing);
+        let ids = |standing: &Standing| -> Vec<_> {
+            let abilities = standing.harness.world.get::<Abilities>(standing.team);
+            abilities
+                .unwrap()
+                .iter()
+                .map(|instance| instance.id)
+                .collect()
+        };
+        let before = ids(&standing);
+
+        let location = PlayerLocation {
+            pos: IN_GROUP_ZONE,
+            ..PlayerLocation::default()
+        };
+        let mut player = standing.harness.world.entity_mut(standing.player);
+        player.remove::<CurrentArea>();
+        player.insert(location);
+        standing.harness.settle();
+
+        assert_eq!(ids(&standing), before);
+    }
+
+    #[test]
+    fn leaving_a_zone_into_the_area_in_one_pass_keeps_the_instance() {
+        let mut standing = standing();
+        stand_at(&mut standing, IN_GROUP_ZONE);
+        let ids = |standing: &Standing| -> Vec<_> {
+            let abilities = standing.harness.world.get::<Abilities>(standing.team);
+            abilities
+                .unwrap()
+                .iter()
+                .map(|instance| instance.id)
+                .collect()
+        };
+        let before = ids(&standing);
+        let area = CurrentArea {
+            scene: SceneId(3),
+            level1: AreaId(GROUP_AREA),
+            level2: AreaId(0),
+        };
+        let location = PlayerLocation::default();
+        let mut player = standing.harness.world.entity_mut(standing.player);
+        player.insert((area, location));
+        standing.harness.settle();
+
+        assert_eq!(ids(&standing), before);
     }
 
     /// `join_scene`'s joining hooks for a move into `scene`, without its spawns.

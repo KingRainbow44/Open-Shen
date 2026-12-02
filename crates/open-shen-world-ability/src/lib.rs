@@ -101,6 +101,12 @@ fn build(r: &mut Registrar) {
         schedule.add_systems(
             zone::sync_zone_abilities
                 .in_set(Phase::World)
+                .before(area::sync_area_groups),
+        );
+        schedule.add_systems(
+            zone::refresh_zone_abilities
+                .in_set(Phase::World)
+                .after(area::sync_area_groups)
                 .before(CombatSet::Recalc)
                 .before(ResonanceResend),
         );

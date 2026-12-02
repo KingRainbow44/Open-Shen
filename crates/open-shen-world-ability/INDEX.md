@@ -222,8 +222,9 @@ authorities read.
   (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
   the value actions share.
 - `src/zone.rs`: `sync_zone_abilities`, the `Server/TeamAbilityZone.json` names whose zone holds
-  the player's position, kept as `HeldZones` and given to its team entities (`zone_wanted` skips a
-  name the list already holds), and `drop_on_scene_change`, the joining hook that drops them
-  before a new scene's team entity builds.
+  the player's position, kept as `HeldZones` before the area sync; `refresh_zone_abilities`, which
+  gives them to its team entities after it (`zone_wanted` skips a name the list already holds);
+  and `drop_on_scene_change`, the joining hook that drops them before a new scene's team entity
+  builds.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
   then its config abilities).
