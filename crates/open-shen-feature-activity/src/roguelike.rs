@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_core::item::{self, ActionReason, Cost};
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ActionReasonType, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp, RogueAvatarInfo,
@@ -15,7 +16,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     NewActivityActionType, NewActivityType, RogueStageRow, ShikigamiUnlockCond,
-    ShikigamiUnlockType, reward,
+    ShikigamiUnlockType, WatcherTriggerType, reward,
 };
 use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, LifeState, Retcode, RewardId};
 use tracing::{debug, warn};
@@ -235,8 +236,16 @@ pub fn upgrade_shikigami(
     )?;
     detail.shikigami.insert(group_id, level);
     write_detail(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::RogueShikigamiUpgrade;
+    watcher::report_with(world, player, kind, &(group_id, level), shikigami_step);
     send_info(world, player, activity);
     Ok(level)
+}
+
+/// Official `RogueShikigamiUpgradeWatcher`: `tryCorrectProgress` to the level of group p0.
+fn shikigami_step(config: &WatcherConfig, &(group_id, level): &(u32, u32)) -> Option<Step> {
+    (config.param(0) == Some(group_id)).then_some(Step::Set(level))
 }
 
 /// Official `onUpgradeRoguelikeShikigamiReq`: group and level only on success; 7.2 has no id.
@@ -493,10 +502,11 @@ fn team_info(world: &World, player: Entity, bin: &RoguelikeStageBin) -> RogueSho
 mod tests {
     use open_shen_player_core::avatar::mirror::{self, MirrorAvatar};
     use open_shen_player_core::basic::guid::next_guid;
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
-        RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table, TypeName,
+        RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table, TriggerConfig, TypeName,
     };
 
     use open_shen_types::UnixMillis;
@@ -777,6 +787,34 @@ mod tests {
             held,
             BTreeMap::from([(COIN_A, 0), (COIN_B, 50), (COIN_C, 0)])
         );
+    }
+
+    #[test]
+    fn a_shikigami_upgrade_sets_its_groups_watchers_to_the_new_level() {
+        let mut harness = Harness::open_in(ROGUELIKE, shikigami_pack());
+        edit_detail(&mut harness, |detail| {
+            detail.coin_b = 1000;
+            detail.shikigami.insert(1, 1);
+        });
+        edit_detail(&mut harness, passed_stage_one);
+        let watch = |harness: &mut Harness, id: u32, group: &str| {
+            let mut trigger = TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::RogueShikigamiUpgrade),
+                params: Default::default(),
+            };
+            trigger.params[0] = group.into();
+            let id = WatcherId::new(WatcherKind::Activity, id);
+            let config = WatcherConfig::new(&trigger, 10);
+            watcher::add(&mut harness.world, harness.player, id, &config);
+            id
+        };
+        let own = watch(&mut harness, 1, "1");
+        let other = watch(&mut harness, 2, "2");
+
+        assert_eq!(upgrade(&mut harness, 1, 2), Ok(2));
+
+        let cur = |id| watcher::progress(&harness.world, harness.player, id).map(|p| p.cur);
+        assert_eq!((cur(own), cur(other)), (Some(2), Some(0)));
     }
 
     #[test]
