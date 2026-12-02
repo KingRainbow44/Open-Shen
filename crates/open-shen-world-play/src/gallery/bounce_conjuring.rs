@@ -8,9 +8,11 @@ use open_shen_proto::game::{
     scene_gallery_info,
 };
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::scene::players_in_scene;
 
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
-use crate::gallery::{Gallery, SettleDetail, StopReason, mark_info, recipients};
+use crate::gallery::{Gallery, SettleDetail, StopReason, mark_info, recipients, running_with};
 
 pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::BounceConjuring,
@@ -94,6 +96,32 @@ pub struct BounceConjuringSettle {
     pub total_destroyed_machine_count: u32,
     /// Every gallery player, a default record for one who never scored.
     pub players: BTreeMap<Uid, BounceConjuringPlayer>,
+}
+
+/// Official `onStart` takes the first match row of this sub type as the gallery's match.
+const MATCH_SUB_TYPE: &str = "MATCH_SUB_TYPE_BOUNCE_CONJURING";
+
+/// Official `onPlayerLeaveScene`: the match a leaver of a shared run is banned from.
+pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    let shared = running_with(world, scene, uid).into_iter().any(|gallery| {
+        world
+            .get::<Gallery>(gallery)
+            .is_some_and(|held| held.kind == GalleryKind::BounceConjuring && held.players.len() > 1)
+    });
+    let others_stay = players_in_scene(world, scene)
+        .into_iter()
+        .any(|other| other != uid);
+    if !shared || !others_stay {
+        return None;
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let rows = data.dungeon().matches.iter();
+    rows.filter(|row| row.match_sub_type == MATCH_SUB_TYPE)
+        .map(|row| row.id)
+        .min()
 }
 
 fn init(world: &mut World, gallery: Entity) -> Result<(), Retcode> {
@@ -248,6 +276,29 @@ mod tests {
             Some(scene_gallery_info::Info::BounceConjuringInfo(totals))
         );
         assert_eq!(harness.sent::<SceneGalleryInfoNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_leaver_of_a_shared_run_is_banned_while_another_player_stays() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        started(&mut harness);
+        let owner = harness.player(OWNER);
+        assert_eq!(force_quit_match(&harness.world, owner), Some(BOUNCE_MATCH));
+
+        harness.leave(GUEST);
+
+        assert_eq!(force_quit_match(&harness.world, owner), None);
+    }
+
+    #[test]
+    fn a_lone_run_bans_nobody() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        harness.add_guest();
+
+        let owner = harness.player(OWNER);
+        assert_eq!(force_quit_match(&harness.world, owner), None);
     }
 
     #[test]

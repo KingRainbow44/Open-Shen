@@ -146,7 +146,7 @@ impl PickedSkills {
     }
 }
 
-/// What official `initHideAndSeekPlay` hands `createPlay`; `is_record_score` is always false.
+/// What official `initHideAndSeekPlay` hands `createPlay`; only a match id records the score.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HideAndSeekStart {
     pub map_id: u32,
@@ -176,6 +176,8 @@ pub struct HideAndSeekPlay {
     pub skills: BTreeMap<Uid, PickedSkills>,
     /// Official `match_id_`, from the start.
     pub match_id: u32,
+    /// Official `punish_uid_set_`: each banned once per play.
+    pub punished: BTreeSet<Uid>,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
     /// Config ids of the map group's born points, the hunter's first.
@@ -184,6 +186,11 @@ pub struct HideAndSeekPlay {
 }
 
 impl HideAndSeekPlay {
+    /// Official `is_record_score_`, which no GM start here asks for.
+    pub fn records_score(&self) -> bool {
+        self.match_id != 0
+    }
+
     /// Official `getPreyUidvec`.
     pub fn prey_uids(&self) -> Vec<Uid> {
         self.entered
@@ -289,6 +296,7 @@ fn spawn_play(
         ready: BTreeSet::new(),
         skills: BTreeMap::new(),
         match_id: start.match_id,
+        punished: BTreeSet::new(),
         durations,
         transport_points: map.transport_point_list.clone(),
         owner: start.owner,
@@ -656,7 +664,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo, s
             hunter_uid: held.hunter.0,
             hider_uid_list: held.hiders.keys().map(|uid| uid.0).collect(),
             map_id: held.map_id,
-            is_record_score: false,
+            is_record_score: held.records_score(),
             battle_info_map: battle_info_map
                 .into_iter()
                 .map(|(uid, info)| (uid, classic_battle_info(info)))
@@ -671,7 +679,7 @@ pub(super) fn fill(world: &World, play: Entity, info: &mut MultistagePlayInfo, s
         hunter_uid: held.hunter.0,
         hider_uid_list: held.hiders.keys().map(|uid| uid.0).collect(),
         map_id: held.map_id,
-        is_record_score: false,
+        is_record_score: held.records_score(),
         battle_info_map,
         ..HideAndSeekV4StageInfo::default()
     };
@@ -758,6 +766,36 @@ fn classic_battle_info(info: HideAndSeekV4PlayerBattleInfo) -> HideAndSeekPlayer
         costume_id: info.costume_id,
         ..HideAndSeekPlayerBattleInfo::default()
     }
+}
+
+/// Official `LeaveWorldReason` past `NONE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaveWorldReason {
+    Logout,
+    BackMyWorld,
+    KickByOwner,
+}
+
+/// Official `onPlayerLeaveWorld`'s `tryPunishQuitPlayer`: whom an entered player's leave bans.
+pub fn quit_punish(world: &mut World, uid: Uid, reason: LeaveWorldReason) -> Option<(Uid, u32)> {
+    let mut plays = world.query::<(Entity, &HideAndSeekPlay)>();
+    let (play, held) = plays
+        .iter(world)
+        .find(|(_, held)| held.entered.contains(&uid))?;
+    if !held.records_score() || held.punished.contains(&held.owner) {
+        return None;
+    }
+
+    let target = match reason {
+        LeaveWorldReason::KickByOwner => held.owner,
+        LeaveWorldReason::Logout | LeaveWorldReason::BackMyWorld => uid,
+    };
+    let match_id = held.match_id;
+    // Official marks the target punished only once `findOnlinePlayer` finds it.
+    world.resource::<PlayerIndex>().get(target)?;
+
+    let mut held = world.get_mut::<HideAndSeekPlay>(play)?;
+    held.punished.insert(target).then_some((target, match_id))
 }
 
 /// Official `onPostEnterScene`, a same-scene transfer included.
@@ -892,6 +930,73 @@ mod tests {
         let play = start(&mut harness.world, 1, matched).unwrap();
 
         assert_eq!(held(&harness, play).match_id, 1001);
+    }
+
+    fn matched_round(harness: &mut Harness) {
+        harness.add_guest();
+        let matched = HideAndSeekStart {
+            match_id: 1001,
+            ..round(OWNER, &[OWNER, GUEST, THIRD])
+        };
+        start(&mut harness.world, 1, matched).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+    }
+
+    #[test]
+    fn a_matched_play_bans_an_entered_leaver_once() {
+        let mut harness = Harness::new();
+        matched_round(&mut harness);
+        let world = &mut harness.world;
+
+        assert_eq!(quit_punish(world, THIRD, LeaveWorldReason::Logout), None);
+        let back = quit_punish(world, GUEST, LeaveWorldReason::BackMyWorld);
+        let again = quit_punish(world, GUEST, LeaveWorldReason::Logout);
+
+        assert_eq!((back, again), (Some((GUEST, 1001)), None));
+        let owner = quit_punish(world, OWNER, LeaveWorldReason::Logout);
+        assert_eq!(owner, Some((OWNER, 1001)));
+    }
+
+    #[test]
+    fn an_owner_s_kick_bans_the_owner_and_then_no_other_leaver() {
+        let mut harness = Harness::new();
+        matched_round(&mut harness);
+        let world = &mut harness.world;
+
+        let kick = quit_punish(world, GUEST, LeaveWorldReason::KickByOwner);
+        let after = quit_punish(world, GUEST, LeaveWorldReason::Logout);
+
+        assert_eq!((kick, after), (Some((OWNER, 1001)), None));
+    }
+
+    #[test]
+    fn a_ban_target_gone_from_the_world_is_not_marked_punished() {
+        let mut harness = Harness::new();
+        matched_round(&mut harness);
+        harness.leave(OWNER);
+        let world = &mut harness.world;
+
+        let kick = quit_punish(world, GUEST, LeaveWorldReason::KickByOwner);
+        let logout = quit_punish(world, GUEST, LeaveWorldReason::Logout);
+
+        assert_eq!((kick, logout), (None, Some((GUEST, 1001))));
+    }
+
+    #[test]
+    fn an_unmatched_play_bans_nobody_and_shows_no_score() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let play = start(&mut harness.world, 1, round(OWNER, &[OWNER, GUEST])).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        harness.arrive(GUEST);
+
+        let leave = quit_punish(&mut harness.world, GUEST, LeaveWorldReason::Logout);
+
+        assert_eq!(leave, None);
+        assert!(!held(&harness, play).records_score());
     }
 
     #[test]

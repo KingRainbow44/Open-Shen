@@ -23,8 +23,8 @@ use open_shen_resources::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables, IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
     IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables,
-    ItemTables, MechanicusMapPointRow, MonsterTables, MpPlayAbilityGroupRow, MpPlayGroupRow,
-    MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
+    ItemTables, MatchRow, MechanicusMapPointRow, MonsterTables, MpPlayAbilityGroupRow,
+    MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
     Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
     WeaponTables,
 };
@@ -98,6 +98,8 @@ pub(crate) const BUOYANT_COMBAT: GalleryId = GalleryId(8003);
 pub(crate) const ELECTROHERCULES: GalleryId = GalleryId(71022);
 /// Scene 3, 180 s, a bounce conjuring row.
 pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
+/// The 7.2 bounce conjuring match row.
+pub(crate) const BOUNCE_MATCH: u32 = 1002;
 /// Irodori master level 1's `GALLERY_TYPE_SWORD_WAY` row, 420 s.
 pub(crate) const MASTER: GalleryId = GalleryId(17001);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
@@ -890,6 +892,14 @@ fn scene_play_ability_groups() -> Vec<MpPlayAbilityGroupRow> {
     ]
 }
 
+fn bounce_match() -> MatchRow {
+    MatchRow {
+        id: BOUNCE_MATCH,
+        match_sub_type: "MATCH_SUB_TYPE_BOUNCE_CONJURING".to_owned(),
+        ..MatchRow::default()
+    }
+}
+
 fn scene_play_match() -> MpPlayMatchRow {
     MpPlayMatchRow {
         id: SCENE_PLAY,
@@ -1015,6 +1025,8 @@ fn pack() -> ResourcePack {
             scene_play_ability_groups(),
         )
         .unwrap(),
+        matches: ResourceTable::from_rows("MatchExcelConfigData.json", vec![bounce_match()])
+            .unwrap(),
         ..DungeonTables::default()
     });
     pack

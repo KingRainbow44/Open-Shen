@@ -43,6 +43,30 @@ pub fn punish(
         .saturating_add(punish_time(rows, entry.times));
 }
 
+/// Official `matchPunish` on `player`, the hook each matched play's force quit calls.
+pub fn force_quit(world: &mut World, player: Entity, match_id: u32) {
+    if world.get_entity(player).is_err() {
+        return;
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+
+    let mut punishes = world
+        .get::<MatchPunish>(player)
+        .cloned()
+        .unwrap_or_default();
+    punish(
+        &mut punishes,
+        &data.dungeon().match_punishes,
+        match_id,
+        now,
+        rules,
+    );
+    world.entity_mut(player).insert(punishes);
+}
+
 /// The end of a ban still running at `now`.
 pub fn ban_end(punishes: &MatchPunish, match_id: u32, now: UnixMillis) -> Option<UnixMillis> {
     let end = punishes.entries.get(&match_id)?.end;
@@ -224,6 +248,18 @@ mod tests {
 
         assert_eq!(ban_end(&punishes, 7, next_day), Some(after(NOW, 86_400)));
         assert_eq!(punishes.entries[&7].times, 0);
+    }
+
+    #[test]
+    fn a_force_quit_bans_the_player_from_its_match_and_a_second_lengthens_it() {
+        let mut harness = Harness::alone();
+
+        force_quit(&mut harness.world, harness.host, 7);
+        assert_eq!(harness.ban_end(7), Some(after(NOW, 60)));
+        force_quit(&mut harness.world, harness.host, 7);
+
+        assert_eq!(harness.ban_end(7), Some(after(NOW, 240)));
+        assert_eq!(harness.ban_end(8), None);
     }
 
     fn ban_info(harness: &mut Harness) -> PlayerGetForceQuitBanInfoRsp {

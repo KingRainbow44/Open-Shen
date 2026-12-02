@@ -192,7 +192,7 @@ pub(crate) mod tests {
         stock_harness_with(fixture_pack(), preset).await
     }
 
-    async fn stock_harness_with(pack: ResourcePack, preset: WorldPreset) -> Harness {
+    pub(crate) async fn stock_harness_with(pack: ResourcePack, preset: WorldPreset) -> Harness {
         let built = crate::GameBuilder::stock().assemble().unwrap();
         let (registry, offline_ops) = (built.registry, built.offline_ops);
         let login_save = LoginSaveConfig::default();

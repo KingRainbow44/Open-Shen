@@ -1,12 +1,13 @@
 //! With world-play, the char amusement dungeon's trial avatars, and its won stages for 062.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_match::punish::force_quit;
 use open_shen_player_core::avatar::TrialId;
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_types::{Guid, SceneId};
 use open_shen_world_play::CharAmusementTeamSwitch;
-use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
+use open_shen_world_play::multistage::char_amusement::{CharAmusementContext, force_quit_match};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
@@ -22,10 +23,19 @@ enum Lending {
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
-        world.resource_mut::<InfoHooks>().joining.push(on_joining);
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.joining.push(on_joining);
+        hooks.player_leaving.push(punish_leaver);
     });
     r.on_event(on_team_switch);
     r.on_event(on_left_scene);
+}
+
+/// A leave hook, so a logout's ban lands before the save snapshot.
+fn punish_leaver(world: &mut World, player: Entity) {
+    if let Some(match_id) = force_quit_match(world, player) {
+        force_quit(world, player, match_id);
+    }
 }
 
 /// With feature-activity, 062 records a won stage.
