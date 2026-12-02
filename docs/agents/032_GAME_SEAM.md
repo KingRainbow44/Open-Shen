@@ -485,6 +485,7 @@ Each item: intent, who pushes it, what the executor calls.
   or its player's team by the row's `serverBuffType`, `secs` truncated to milliseconds as 045's
   `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff { avatar,
   buff_id }`: `del_avatar_buff(world, avatar, BuffId(buff_id))`, which world-combat exports.
+  034's `serverbuff add` pushes `AddServerBuff` for the current avatar.
 - `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
 - `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core's `check_cost` and
   `pay` for the smaller of `count` and the held count, nothing at 0, with

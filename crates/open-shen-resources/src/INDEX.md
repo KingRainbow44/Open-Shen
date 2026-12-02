@@ -47,8 +47,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ChangeFrigidParams` with `FrigidCostType` and `FrigidPriority`, `ResistFrigidParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
-  `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `CreateGadgetOnKillParams` and
-  `FinishWatcherParams`).
+  `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `RegionalPlayVarParams`,
+  `CreateGadgetOnKillParams` and `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `BulletWane` and
   `DamageWane` (official `getDamagePercentageWaneRatio`), the `TriggerAttackTargetMapEvent` map
@@ -844,8 +844,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/regional_play.rs`: `RegionalPlayConfigs`, the optional `Server/ConfigRegionalPlay.json`
   (official `regional_play/ConfigRegionalPlay.json`, plays by name: `playType`, `bindScene`,
   `abilityGroupNameList`, `isTeam`, `varList`, `offeringID`), read as
-  `ExplorationTables::regional_plays`; `RegionalPlayVarType` with its id, lookups by scene and by
-  var; a scene two plays bind, or a var type two plays list, fails the load.
+  `ExplorationTables::regional_plays`; `RegionalPlayVarType` with its id and name, lookups by
+  scene and by var; a scene two plays bind, or a var type two plays list, fails the load.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
