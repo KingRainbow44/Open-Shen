@@ -113,8 +113,9 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
     let mut records = held.clone();
     let mut ops = Vec::new();
     for (&schedule_id, record) in &mut records.0 {
-        if let Some(schedule) = tables.schedules.get(schedule_id) {
-            ops.extend(refresh_record(&inputs, tables, schedule, record, now));
+        match tables.schedules.get(schedule_id) {
+            Some(schedule) => ops.extend(refresh_record(&inputs, tables, schedule, record, now)),
+            None => ops.extend(deletes(tables, record.activity_id)),
         }
     }
 
@@ -159,6 +160,17 @@ fn refresh(world: &mut World, player: Entity, notify: Notify) {
 enum WatcherOp {
     Delete(u32),
     Add { id: u32, cur: u32 },
+}
+
+fn deletes(tables: &H5ActivityTables, activity_id: u32) -> Vec<WatcherOp> {
+    let Some(activity) = tables.activities.get(activity_id) else {
+        return Vec::new();
+    };
+    activity
+        .watcher_ids
+        .iter()
+        .map(|&id| WatcherOp::Delete(id))
+        .collect()
 }
 
 /// Official `H5Activity::refreshH5Activity`; `watcher::add_from` skips a watcher already live.
@@ -793,6 +805,29 @@ mod tests {
         assert_eq!(bytes, GOLDEN);
         let decoded = from_bin(H5ActivitiesCompBin::decode(GOLDEN).unwrap());
         assert_eq!(decoded, (H5RedDot(1234), records));
+    }
+
+    #[test]
+    fn a_schedule_gone_from_the_pack_takes_its_watchers_and_their_progress() {
+        let mut harness = Harness::with_h5(tables(10, Vec::new()));
+        let record = H5Activity {
+            activity_id: EVENT,
+            ..H5Activity::default()
+        };
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(H5Activities(BTreeMap::from([(SCHEDULE, record)])));
+        let config = WatcherConfig::new(&watcher_row(ONCE, false, 1).trigger_config, 2);
+        watcher::add(&mut harness.world, player, h5_watcher(ONCE), &config);
+        gacha(&mut harness);
+
+        harness.relog();
+
+        let saved = watcher::saved_progress(&harness.world, harness.player, h5_watcher(ONCE));
+        assert!(records(&harness).0.is_empty());
+        assert_eq!((live(&harness, ONCE), saved), (None, None));
     }
 
     #[test]
