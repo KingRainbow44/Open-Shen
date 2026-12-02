@@ -7623,3 +7623,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     not reached: 26325 (a list of the store op info at 12) and 21520 (one at 9) are the store
     request candidates, seven unmapped commands hold two uint32 lists for the fungus training
     pick, and 29054, 33 and 6388 (a stage id alone) for the hunting start and camp finish.
+- [12-01-2026] (22:50:00) `fix/proto-v72-client-runtime-reads`, runtime reads of the 7.2 client
+  for the client recovery lines static analysis could not settle.
+  - Settled as unread: `AddNoGachaAvatarCardNotify` (8119, class `LAMKMLDFFAI`). Wire 12 lands in
+    `KMKCCIDOEAM` (0x24), wire 2 in `LAIHNKJBOCL` (0x30), `avatar_id` 6 in `NLNJDCDLHHE`, `reason`
+    14 in `BBAODGPBJLN`, `item_id` 13 in `PJAGIOHBKLD`. The handler (`HBIJFOJIFAH.BDNDKECIOKL`)
+    and the new character card were run with both fields forced to 90 and 6 before the handler:
+    the card drew the same, name and stars only, no level or ascension. Nothing in 7.2 tells the
+    two apart, so the guess stays and ACC-129's level check is blocked (PRO-60).
