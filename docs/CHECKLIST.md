@@ -660,7 +660,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (sending the 7.2 `AvatarLinneaSkillCaptureNotify` (5923) with a net catch's retcode, 009 12-02): FEA-385
 - [ ] build (handling the 7.2 `QuestAbyssWarStartLevelReq` (1864) and sending `QuestAbyssWarDataNotify` (29802), 009 12-02): QST-59, QST-77 (test), QST-286
 - [ ] build (a pack carrying official 3.4's group 305001001, the Crucible's born and reward points and its gadget, and the server loading that head group): FEA-386 (test), FEA-387 (test)
-- [ ] build (the v72 map of `PlayerEyePointStateNotify` swapping 13 and 14: 7.2 sends `region_group_id` at 13 and `region_config_id` at 14, 079 "Eye point region ids"): WLD-360, PRO-13, PRO-34
 - [ ] build (feeding each challenge's count from the events 079 "Challenge settle and counting" says raise it, in place of the missing controller Lua): DUN-12 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)

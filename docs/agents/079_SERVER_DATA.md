@@ -5563,6 +5563,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Settled: 7.2 sends `region_group_id` at 13 and `region_config_id` at 14, the reverse
   of the guess above. The v72 map keeps the guess until its overrides swap the two, a protocol build
   (`docs/server-data-new-cases`).
+- [12-02-2026] Built: the v72 map carries `region_group_id` at 13 and `region_config_id` at 14
+  (009, same date, `fix/proto-v72-eye-point-region-fields`).
 
 ### GCG Heated Battle Mode rules
 

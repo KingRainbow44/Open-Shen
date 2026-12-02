@@ -738,13 +738,12 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   fields; replace the enter scene placeholders and regenerate.
 - [ ] For each gap an M1 command still has after the tool runs, recover it from the 7.2 client
   (input 7), try it live through a remap where the gate allows, commit it into `overrides.json`
-  with its source, and regenerate. Blocked (client recovery, PRO-13): the last two, the eye point
-  pair below and `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92), are
-  mapped by agent guesses (Progress, 11-30-2026), neither recovered nor tried live.
-  - [ ] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
-    `region_group_id`. Waiting (build): 7.2 sends `region_group_id` at 13 and `region_config_id`
-    at 14 (079 "Eye point region ids", 12-02), the reverse of the mapped guess; the overrides swap
-    them. `PlayerLoginRsp.is_new_player` (15) and
+  with its source, and regenerate. Blocked (client recovery, PRO-13): the last one,
+  `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92), is mapped by agent
+  guesses (Progress, 11-30-2026), neither recovered nor tried live.
+  - [x] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
+    `region_group_id`, mapped at 14 and 13 as 7.2 sends them (079 "Eye point region ids", Progress
+    12-02-2026). `PlayerLoginRsp.is_new_player` (15) and
     `region_entity_id` (15) are mapped.
 - [x] Add the base additions decided for M1 (63 stable command ids, three
   `PlayerEnterSceneNotify` fields), bless the lock and regenerate.
@@ -7717,3 +7716,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     write; the flags' getters have no direct caller, so which is `is_already_finished` and which
     `is_can_take_reward` is not settled. The client never sends the request (12-01 entry), so the
     reply stays retcode-only.
+- [12-02-2026] (05:52:00) `fix/proto-v72-eye-point-region-fields` (protocol 400f359, PRO-34,
+  WLD-360): `PlayerEyePointStateNotify` maps `region_group_id` at 13 and `region_config_id` at 14,
+  as 7.2 sends them (079 "Eye point region ids"), the reverse of the 11-30 guess. The golden test
+  was seen failing first. Open Shen sets both by name in world-scene `eye_notify`, so the group
+  and config ids reach the swapped numbers with no change there.
