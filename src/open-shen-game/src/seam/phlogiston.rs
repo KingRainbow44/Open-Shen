@@ -35,7 +35,9 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
         return;
     };
     let held = prop(world, player, PlayerProp::CurPhlogiston);
-    let (next, owed) = changed(held, owed(world, player), event.change, limit as f32);
+    let Some((next, owed)) = changed(held, owed(world, player), event.change, limit as f32) else {
+        return;
+    };
 
     world.entity_mut(player).insert(PhlogistonOwed(owed));
     if next != held {
@@ -51,16 +53,22 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
     }
 }
 
-/// The prop and what it owes after `change`, clamped to 0..`limit`; a sliver left keeps it at 1.
-fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> (i64, f32) {
+/// The prop and what it owes after `change`, clamped to 0..`limit`; `None` if nothing moves.
+fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> Option<(i64, f32)> {
     let exact = match change {
+        PhlogistonChange::By(delta) if delta == 0.0 => return None,
         PhlogistonChange::By(delta) => held as f32 - owed + delta,
         PhlogistonChange::To(value) => value,
     };
+    if !exact.is_finite() {
+        return None;
+    }
+
     let exact = exact.clamp(0.0, limit);
     let prop = exact.ceil();
+    let next = (prop as i64, prop - exact);
 
-    (prop as i64, prop - exact)
+    (next != (held, owed)).then_some(next)
 }
 
 fn owed(world: &World, player: Entity) -> f32 {
@@ -286,9 +294,25 @@ mod tests {
     fn a_change_stays_between_zero_and_the_limit() {
         let by = PhlogistonChange::By;
 
-        assert_eq!(changed(1, 0.0, by(-5.0), 100.0), (0, 0.0));
-        assert_eq!(changed(90, 0.5, by(30.0), 100.0), (100, 0.0));
-        assert_eq!(changed(10, 0.5, PhlogistonChange::To(4.0), 100.0), (4, 0.0));
-        assert_eq!(changed(10, 0.0, by(-0.25), 100.0), (10, 0.25));
+        assert_eq!(changed(1, 0.0, by(-5.0), 100.0), Some((0, 0.0)));
+        assert_eq!(changed(90, 0.5, by(30.0), 100.0), Some((100, 0.0)));
+        assert_eq!(
+            changed(10, 0.5, PhlogistonChange::To(4.0), 100.0),
+            Some((4, 0.0))
+        );
+        assert_eq!(changed(10, 0.0, by(-0.25), 100.0), Some((10, 0.25)));
+    }
+
+    #[test]
+    fn a_change_that_moves_nothing_or_is_not_finite_is_dropped() {
+        let (by, to) = (PhlogistonChange::By, PhlogistonChange::To);
+
+        assert_eq!(changed(40, 0.1, by(0.0), 100.0), None);
+        assert_eq!(changed(100, 0.0, by(2.0), 100.0), None);
+        assert_eq!(changed(0, 0.0, by(-2.0), 100.0), None);
+        assert_eq!(changed(40, 0.0, to(40.0), 100.0), None);
+        assert_eq!(changed(40, 0.0, by(f32::NAN), 100.0), None);
+        assert_eq!(changed(40, 0.0, by(f32::NEG_INFINITY), 100.0), None);
+        assert_eq!(changed(40, 0.0, to(f32::INFINITY), 100.0), None);
     }
 }
