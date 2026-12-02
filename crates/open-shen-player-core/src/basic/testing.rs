@@ -7,23 +7,24 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
     AvatarExtraLevelRow, AvatarFlycloakRow, AvatarHeroEntityRow, AvatarIdentityType,
-    AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, BirthdayMailRow, ConstValueRow, ConstValues, CountRange, CraftTables,
-    CurveInfo, DestroyRule, DropCountLimits, DropEntry, DropRow, DropTables, EntityAbility,
-    EquipAffixRow, ExclusivePlatform, ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond,
-    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExpireRule, FetterCardRow,
-    FetterCond, FetterCondType, FetterLevelRow, FetterRow, ForgeRow, FurnitureRow,
-    GameplayRecommendationRow, InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits,
-    ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MainPropShare,
-    MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow, PlayerLevelRow,
-    ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType,
-    QuestTables, RecommendedMainProps, RecommendedSkills, RecommendedWeapon, ReliquaryAffixRow,
-    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin,
-    TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarInappropriateNameRow, AvatarLevelRow, AvatarPromoteRow, AvatarRenameRow,
+    AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
+    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, BirthdayMailRow, ConstValueRow,
+    ConstValues, CountRange, CraftTables, CurveInfo, DestroyRule, DropCountLimits, DropEntry,
+    DropRow, DropTables, EntityAbility, EquipAffixRow, ExclusivePlatform, ExclusiveRuleRow,
+    ExclusiveRuleType, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
+    ExpeditionTimeReward, ExpireRule, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
+    FetterRow, ForgeRow, FurnitureRow, GameplayRecommendationRow, InherentProudSkillOpen,
+    ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
+    LevelLockRow, LocalTime, MainPropShare, MaterialDeleteRow, MaterialRow, MaterialType,
+    MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OutputLimit,
+    OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
+    PropGrowCurve, ProudSkillRow, QualityType, QuestTables, RecommendedMainProps,
+    RecommendedSkills, RecommendedWeapon, ReliquaryAffixRow, ReliquaryDecomposeRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin, TalentType,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -262,6 +263,8 @@ pub(crate) const FETTER_REWARD: RewardId = RewardId(200_011);
 pub(crate) const OTHER_DEFAULT_COSTUME: CostumeId = CostumeId(990_300);
 pub(crate) const OTHER_COSTUME: CostumeId = CostumeId(990_301);
 pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
+/// Made up: what a Lumine trial wears when its row names no costume.
+pub(crate) const LUMINE_REPLACE_COSTUME: CostumeId = CostumeId(990_303);
 /// Made up: `ITEM_USE_GAIN_COSTUME` of `OTHER_COSTUME` on gain, as 7.2's 340000.
 pub(crate) const COSTUME_ITEM: ItemId = ItemId(900_305);
 /// Made up, unlocked by `OTHER_COSTUME`, as 7.2's `PROFILE_PICTURE_UNLOCK_BY_COSTUME` rows.
@@ -424,6 +427,8 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
         trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
         costumes: Table::from_rows("costumes", costume_rows()).unwrap(),
+        replace_costumes: Table::from_rows("replace costumes", vec![lumine_replace_costume()])
+            .unwrap(),
         flycloaks: Table::from_rows("flycloaks", flycloak_rows()).unwrap(),
         fetter_levels: Table::from_rows("fetter levels", fetter_level_rows()).unwrap(),
         fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
@@ -1101,6 +1106,13 @@ fn costume_rows() -> Vec<AvatarCostumeRow> {
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
         aether,
     ]
+}
+
+fn lumine_replace_costume() -> AvatarReplaceCostumeRow {
+    AvatarReplaceCostumeRow {
+        avatar_id: LUMINE,
+        replace_costume_id: LUMINE_REPLACE_COSTUME.0,
+    }
 }
 
 /// Made up: `OTHER_AVATAR`'s skill order on depot 9901, its sands and weapons plain and for 7.

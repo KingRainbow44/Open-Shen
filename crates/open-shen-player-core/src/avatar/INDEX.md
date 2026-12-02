@@ -190,5 +190,5 @@ the avatar save part and the avatar login notifies.
   `initTrialConfig`: a row with the seeded server columns takes its own weapon at the dynamic
   level, artifacts, talents, inherent proud skills and skill level, each list its template's when
   flagged; a row without them the template's and the avatar's initial weapon; the row's
-  `specifiedCostumeId` worn), and the `Spawned`
+  `specifiedCostumeId` worn, else the avatar's replace costume row), and the `Spawned`
   rebuild of saved trial avatars.

@@ -586,7 +586,12 @@ fn loadout(world: &World, player: Entity, trial_id: TrialId) -> Option<Loadout> 
         relics.push(trial_relic(&data, *id)?);
     }
 
-    let costume = (row.specified_costume_id != 0).then_some(CostumeId(row.specified_costume_id));
+    let replace = tables.replace_costumes.get(avatar_id);
+    let costume = match (row.specified_costume_id, replace) {
+        (0, Some(replace)) => Some(CostumeId(replace.replace_costume_id)),
+        (0, None) => None,
+        (specified, _) => Some(CostumeId(specified)),
+    };
 
     Some(Loadout {
         avatar_id,
@@ -707,8 +712,9 @@ mod tests {
     use crate::basic::props::set_prop;
     use crate::basic::testing::{
         AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, DYNAMIC_SEEDED_TRIAL, FAVONIUS_SWORD,
-        Harness, LUMINE, LUMINE_TRIAL, NOW, OTHER_AVATAR, OTHER_COSTUME, RELIC, ROWLESS_TRIAL,
-        SEEDED_TRIAL, TALENTS, TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
+        Harness, LUMINE, LUMINE_REPLACE_COSTUME, LUMINE_TRIAL, NOW, OTHER_AVATAR, OTHER_COSTUME,
+        RELIC, ROWLESS_TRIAL, SEEDED_TRIAL, TALENTS, TEMPLATED_TRIAL, TRAVELER_DEPOT_TRIAL, TRIAL,
+        UID,
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
@@ -835,7 +841,7 @@ mod tests {
     }
 
     #[test]
-    fn a_trial_wears_its_rows_specified_costume_and_otherwise_the_default() {
+    fn a_trial_wears_its_rows_costume_else_its_avatars_replace_costume_else_the_default() {
         let worn = |trial| {
             let mut harness = Harness::spawned();
             born(&mut harness);
@@ -844,7 +850,8 @@ mod tests {
         };
 
         assert_eq!(worn(SEEDED_TRIAL), OTHER_COSTUME.0);
-        assert_eq!(worn(LUMINE_TRIAL), 0);
+        assert_eq!(worn(LUMINE_TRIAL), LUMINE_REPLACE_COSTUME.0);
+        assert_eq!(worn(TRIAL), 0);
     }
 
     #[test]
