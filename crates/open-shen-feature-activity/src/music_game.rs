@@ -79,8 +79,9 @@ fn on_watcher_finished(world: &mut World, player: Entity, activity: ActivityId, 
     if saved.all_cond_levels_finished {
         return;
     }
-    let mut cond_watchers = cond_watchers(&data, activity).into_iter();
-    if cond_watchers.all(|id| finished(world, id)) {
+    let cond_watchers = cond_watchers(&data, activity);
+    // Official's set never holds a watcher of 5050's, so its flag never sets.
+    if !cond_watchers.is_empty() && cond_watchers.iter().all(|&id| finished(world, id)) {
         saved.all_cond_levels_finished = true;
         write_detail(world, player, activity, &saved);
     }
@@ -157,6 +158,9 @@ mod tests {
     /// Another activity's song; its first watcher is no cond watcher of this one.
     const OTHER_SONG: u32 = 12_020_101;
     const ALL_LEVELS_COND: u32 = 5_050_011;
+    /// Its watcher is in no song's list, as 5050's are in 7.2.
+    const UNLISTED: u32 = 5051;
+    const UNLISTED_WATCHER: u32 = 15_051_001;
 
     fn reach_score(id: u32) -> ActivityWatcherRow {
         let mut params: [Box<str>; 5] = Default::default();
@@ -180,18 +184,27 @@ mod tests {
         }
     }
 
+    fn music_row(activity_id: u32, watchers: Vec<u32>) -> NewActivityRow {
+        NewActivityRow {
+            activity_id,
+            activity_type: TypeName::Known(NewActivityType::MusicGame),
+            watchers,
+            ..NewActivityRow::default()
+        }
+    }
+
     fn pack() -> ResourcePack {
         let mut tables = activity_tables();
         let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
-        activities.push(NewActivityRow {
-            activity_id: MUSIC_GAME,
-            activity_type: TypeName::Known(NewActivityType::MusicGame),
-            watchers: SONG_ONE.into_iter().chain(SONG_TWO).collect(),
-            ..NewActivityRow::default()
-        });
+        activities.push(music_row(
+            MUSIC_GAME,
+            SONG_ONE.into_iter().chain(SONG_TWO).collect(),
+        ));
+        activities.push(music_row(UNLISTED, vec![UNLISTED_WATCHER]));
         tables.activities = Table::from_rows("activities", activities).unwrap();
         let mut watchers: Vec<ActivityWatcherRow> = tables.watchers.iter().cloned().collect();
-        watchers.extend(SONG_ONE.into_iter().chain(SONG_TWO).map(reach_score));
+        let listed = SONG_ONE.into_iter().chain(SONG_TWO);
+        watchers.extend(listed.chain([UNLISTED_WATCHER]).map(reach_score));
         tables.watchers = Table::from_rows("watchers", watchers).unwrap();
         let songs = vec![
             song(1, vec![1, 2, 3, 0], SONG_ONE.to_vec()),
@@ -293,5 +306,16 @@ mod tests {
         assert!(!after_one.contains(&ALL_LEVELS_COND));
         let met = harness.record(MUSIC_GAME).conds_in(CondState::Met);
         assert!(met.contains(&ALL_LEVELS_COND));
+    }
+
+    #[test]
+    fn an_activity_listing_no_songs_watcher_never_finishes_all_levels() {
+        let mut harness = Harness::open_in(UNLISTED, pack());
+        let player = harness.player;
+
+        finish(&mut harness, UNLISTED_WATCHER);
+
+        let saved = read_detail::<MusicGameDetailBin>(&harness.world, player, ActivityId(UNLISTED));
+        assert!(!saved.unwrap().all_cond_levels_finished);
     }
 }
