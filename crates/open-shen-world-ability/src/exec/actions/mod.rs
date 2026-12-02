@@ -14,6 +14,7 @@ mod revive;
 mod skill;
 pub(crate) mod stamina;
 mod tag;
+mod train;
 mod values;
 
 pub use affix::{equip_affix_list, notify_affix_cooldowns};
@@ -28,6 +29,7 @@ pub use skill::AvatarSkillStarted;
 pub(crate) use stamina::change_avatar_stamina;
 pub use tag::EntityTags;
 pub(crate) use tag::entity_info;
+pub use train::PlayerTrainCalled;
 pub(crate) use values::top_owner;
 pub use values::{modifier_applier, set_server_override};
 
@@ -36,7 +38,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 37] = [
+    let own: [(ActionKind, ActionFn); 38] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
@@ -50,6 +52,10 @@ pub(super) fn register(executors: &mut Executors) {
             cooldown::avatar_share_cd_skill_start,
         ),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
+        (
+            ActionKind::CallPlayerSnezhnayaTrain,
+            train::call_player_snezhnaya_train,
+        ),
         (
             ActionKind::ChangeEnviroWeather,
             climate::change_enviro_weather,

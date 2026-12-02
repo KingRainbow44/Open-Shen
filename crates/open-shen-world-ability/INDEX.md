@@ -37,7 +37,8 @@ authorities read.
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
   `UseItem` into the `UseItemFromAbility` intent for an avatar using it on itself (`item.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
-  top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
+  top owner avatar (`cook.rs`), `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` for the
+  target avatar's player (`train.rs`), skill cooldowns (`cooldown.rs`): the cooldown
   `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
   `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
