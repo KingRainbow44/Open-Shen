@@ -1730,8 +1730,8 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
 
 Not built:
 
-- The death zone play's stop-adding switch (`setStopAddExtraErosion`) and its respawn reset; the
-  play itself is built (`death_zone_play`, below). The limit is
+- The death zone play's stop-adding switch (`setStopAddExtraErosion`); the play itself is built
+  (`death_zone_play`, below). The limit is
   `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 (100), and slot 1 (10) is the erosion per level
   (`getDeathZonePerLevelErosion`, the step of `updateErosionSGV`). Client recovery for it,
   done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base erosion as `BHLAHIJIGCB` and
@@ -1853,19 +1853,25 @@ and `tryStartDeathZone`, over the `DeathZone` play of `Server/ConfigRegionalPlay
 pub const EROSION_LEVEL_SGV: &str = "SGV_DeathZone_ErosionLevel";
 pub enum Step { Start, End, Tick, Idle }
 pub struct PlayState { pub held: bool, pub in_region: bool, pub extra: f32, pub init_extra: f32 }
-pub fn step(state: PlayState, polygon_changed: bool) -> Step;
+pub fn step(state: PlayState) -> Step;
 pub fn timer_extra(in_region: bool, zone: Option<Erosion>, outside: Option<Erosion>,
     (base, extra, limit): (f32, f32, f32)) -> Option<f32>;
 pub fn erosion_level(in_region: bool, base: f32, extra: f32, per_level: f32) -> Option<f32>;
-pub fn on_check(world: &mut World, player: Entity, zone: u32, polygon_changed: bool,
+pub fn on_check(world: &mut World, player: Entity, zone: u32,
     attach: impl FnOnce(&mut World, PlayGroups), detach: impl FnOnce(&mut World, PlayGroups))
     -> Option<f32>;
+pub fn resume(world: &mut World, player: Entity, attach: impl FnOnce(&mut World, PlayGroups))
+    -> Option<f32>;
+pub fn on_reborn_team(world: &mut World, player: Entity,
+    detach: impl FnOnce(&mut World, PlayGroups)) -> Option<f32>;
 ```
 
 - `step`: in region (`checkSpecialIsInRegion`: the player's zone is open in the scene owner's
-  map) with no play held starts it (`checkCanCreateRegionalPlay`); a held play ends only on a
-  polygon change outside its region once the extra is back at its `initValue`
-  (`REGIONAL_PLAY_MODE_DELAY`, `checkSpecialCanDestory`); anything else held ticks.
+  map) with no play held starts it (`checkCanCreateRegionalPlay`); a held play ends outside its
+  region once the extra is back at its `initValue` (`REGIONAL_PLAY_MODE_DELAY`,
+  `checkSpecialCanDestory`); anything else held ticks. Official checks it on a polygon change and
+  after every var write (`setVarValue`), so the tick that wears the extra off ends the play, and
+  so does a zone closed under the player once the extra is gone.
 - `timer_extra`: `extra_erosion_tick` at the zone level's rate in region and at level 0's outside
   (the play config sets no `defaultConfigID`); `None` without the row.
 - `erosion_level`: `updateErosionSGV`'s level, base plus extra in region and the extra alone
@@ -1875,22 +1881,40 @@ pub fn on_check(world: &mut World, player: Entity, zone: u32, polygon_changed: b
   play's own one second timer rides it. It starts (`enable`: vars at `initValue`, the ability
   group on the team, then `updateBaseErosionVar`), ends (`disable`), or ticks: the base update in
   region, which also picks up a zone switched meanwhile (`onDeathZoneStatusChange`), then the
-  extra tick. Each step that leaves the play held sends `RegionalPlayInfoNotify`, with
-  `is_in_region` false outside; it answers the level for the seam to set on the team entity only
-  on a start or a changed var, as official sets it from `onVarChanged`.
+  extra tick, which stores the extra only when it changed. Each start or tick sends
+  `RegionalPlayInfoNotify`, with `is_in_region` false outside, then ends the play if `step` says
+  so after the tick; it answers the level for the seam to set on the team entity only on a start
+  or a changed var, as official sets it from `onVarChanged`. The seam sends
+  `PlayerDeathZoneNotify` for a changed zone before it runs the play, as official
+  `onChangePolygon` does.
+- `resume`, official `tryResumeDeathZone`: on entering a world or room scene (the seam checks the
+  kind) with no play held and the extra away from its `initValue`, the play starts outside its
+  region, so it wears the extra off and ends; the next check picks up a zone the player stands
+  in. Official also resumes when the player can start it there; the next check does that here.
+- `on_reborn_team`, official `onRebornTeam`: the seam's team revive (`rebornTeam`) calls it before
+  the revive transfer. Each var of the held play flagged `isCanBeResetAfterRespawn` (7.2: only
+  `DeathZoneExtraErosion`) goes to 0, the notify goes out, and the play ends if that leaves it
+  worn off outside; it answers the level like `on_check`. A play not held is left alone.
 - Official sends a second notify when a tick changes a var (`onVarChanged`, then `onTimer`); one
   is sent here.
 
 Tests: `an_open_zone_starts_the_play_and_a_closed_one_or_none_does_not`,
-`the_play_ends_on_a_polygon_change_outside_once_its_extra_wore_off`,
+`a_held_play_ends_outside_once_its_extra_wore_off`,
 `the_timer_grows_the_extra_inside_and_wears_it_off_outside`,
 `the_timer_does_nothing_without_the_level_row_it_reads`,
 `the_erosion_level_counts_the_base_only_inside`,
 `no_erosion_level_without_a_positive_erosion_per_level`,
 `walking_into_an_open_zone_starts_the_play_once_with_its_groups`,
 `a_closed_zone_starts_nothing`, `leaving_the_zone_with_no_extra_ends_the_play_at_once`,
-`the_play_outlives_its_zone_while_extra_erosion_is_left`. The seam's SGV write and the client's
-answer are in-game checks (FEA-176, FEA-398).
+`the_play_outlives_its_zone_while_extra_erosion_is_left`,
+`the_tick_that_wears_the_extra_off_outside_ends_the_play`,
+`a_zone_closed_under_the_player_ends_the_play_once_worn_off`,
+`leftover_extra_erosion_resumes_the_play_outside_until_it_wears_off`,
+`nothing_resumes_without_leftover_extra_or_with_the_play_held`,
+`a_team_revive_in_the_zone_zeroes_the_extra_and_keeps_the_play`,
+`a_team_revive_outside_zeroes_the_extra_and_ends_the_play`,
+`a_team_revive_without_the_play_held_changes_nothing`. The seam's SGV write, its resume on scene
+entry, its revive hook and the client's answer are in-game checks (FEA-176, FEA-398).
 
 ### `death_zone`: zones matched from the client polygons
 
@@ -3495,3 +3519,9 @@ None.
   on the team) and ends on a polygon change outside once its extra wore off. `regional_play`
   gains `enable`, `disable`, `store_var` and `send_info` for it. Tests written first and seen
   failing on `todo!()` stubs. In-game checks under FEA-176 and FEA-398, not run.
+- [12-02-2026] Same branch, after review: the play ends on the tick its extra wears off outside
+  (official `setVarValue` then `checkCanDestory`), not only on a polygon change; it resumes on
+  entering a world or room scene with extra erosion left (`tryResumeDeathZone`); a team revive
+  zeroes the extra (`onRebornTeam`, `isCanBeResetAfterRespawn`); a tick stores the extra only
+  when it changed; `PlayerDeathZoneNotify` goes before the play runs; leaving the scene drops the
+  outside marker. Tests written first and seen failing on `todo!()` stubs.
