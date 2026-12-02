@@ -1194,12 +1194,21 @@ fn gadget_of(world: &World, entity: Entity) -> Option<GadgetId> {
         .map(|gadget| gadget.gadget_id)
 }
 
+/// In entity id order, so the gadget lists sent never follow the archetype layout.
 fn all_widget_gadgets(world: &mut World) -> Vec<(Entity, WidgetGadget)> {
     let mut placed = world.query::<(Entity, &WidgetGadget)>();
-    placed
+    let mut placed: Vec<(Entity, WidgetGadget)> = placed
         .iter(world)
         .map(|(entity, at)| (entity, *at))
-        .collect()
+        .collect();
+    placed.sort_unstable_by_key(|(entity, _)| {
+        let id = world
+            .get::<InScene>(*entity)
+            .map(|in_scene| in_scene.id.raw());
+        (id.is_none(), id, *entity)
+    });
+
+    placed
 }
 
 fn owned(world: &mut World, uid: Uid) -> Vec<(Entity, WidgetGadget)> {
