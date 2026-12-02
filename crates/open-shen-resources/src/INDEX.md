@@ -440,7 +440,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and return lists),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
   max level, food exp, sub stat levels, `DestroyRule` and return lists),
-  `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
+  `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow` (with the 3.4-seeded
+  `guaranteeDepotId`), `EquipAffixRow` keyed by
   `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow`,
   `ReliquaryAffixRow` and `ReliquaryPowerupRow` with the overlay weights, `BuffRow`
   (`BuffExcelConfigData`: `ServerBuffType`, time, group, persistent, leave scene,
@@ -791,6 +792,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a
   season's popular characters; `LeyLineReliquaryDropRow` (with `LeyLineDropItem`) of
   `Server/LeyLineReliquaryDrop.json`, an artifact claim's items per domain and resin cost type.
+- `server/main_prop_guarantee.rs`: `MainPropGuaranteeRow`, the optional
+  `Server/ReliquaryMainPropGuarantee.json` (official 3.4 `ReliquaryMainPropGuaranteeExcelConfig`:
+  each row's main prop depot, its count range `ceil(range * base)`), read into
+  `ItemTables::main_prop_guarantees`; an unknown main prop or a range without two ends fails the
+  load.
 - `server/material_delete.rs`: `MaterialDeleteRow`, `ExpireRule` and `RoundType`, the optional
   `Server/MaterialDelete.json` overlay of expiring materials (official 3.4
   `MaterialDeleteExcelConfig`: `id`, `expireType`, `expireTimeParam`, `returnItemMap`,

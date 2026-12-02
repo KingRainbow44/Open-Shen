@@ -126,6 +126,7 @@ use crate::server::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
 use crate::server::item_limit::{ItemLimits, item_limits};
+use crate::server::main_prop_guarantee::{MainPropGuaranteeRow, main_prop_guarantees};
 use crate::server::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::recommendation::GameplayRecommendationRow;
 use crate::server::regional_play::{RegionalPlayConfigs, read_regional_plays};
@@ -440,6 +441,7 @@ const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
+const MAIN_PROP_GUARANTEE_OVERLAY: &str = "Server/ReliquaryMainPropGuarantee.json";
 const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
 const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
@@ -535,6 +537,8 @@ pub struct ItemTables {
     /// Keyed by rank and level.
     pub reliquary_levels: Table<ReliquaryLevelRow>,
     pub reliquary_sets: Table<ReliquarySetRow>,
+    /// Optional, server-only; without it no artifact main stat is guaranteed.
+    pub main_prop_guarantees: Table<MainPropGuaranteeRow>,
     /// Weapon refinements and artifact set bonuses.
     pub equip_affixes: Table<EquipAffixRow>,
     /// In excel order, which official's weighted pick walks.
@@ -1191,6 +1195,12 @@ impl ItemTables {
                 weigh_main_props(MAIN_STAT_WEIGHT_OVERLAY, &mut main_props, weights)
             });
         load.errors.extend(weighed.err());
+        let main_prop_guarantees = read_rows(pack, MAIN_PROP_GUARANTEE_OVERLAY, Presence::Optional)
+            .and_then(|rows| main_prop_guarantees(MAIN_PROP_GUARANTEE_OVERLAY, &main_props, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
         let mut affixes: Vec<ReliquaryAffixRow> = load.rows(RELIQUARY_AFFIX_EXCEL);
         warn_unknown(RELIQUARY_AFFIX_EXCEL, &affixes, AFFIX_UNKNOWN);
         let weighed = read_rows(pack, SUB_STAT_WEIGHT_OVERLAY, Presence::Optional)
@@ -1227,6 +1237,7 @@ impl ItemTables {
             reliquary_affixes: load.table(RELIQUARY_AFFIX_EXCEL, affixes),
             reliquary_levels: load.table(RELIQUARY_LEVEL_EXCEL, levels),
             reliquary_sets: load.read_table(RELIQUARY_SET_EXCEL),
+            main_prop_guarantees,
             equip_affixes: load.table(EQUIP_AFFIX_EXCEL, equip_affixes),
             reliquary_powerups,
             buffs: load.read_table(BUFF_EXCEL),

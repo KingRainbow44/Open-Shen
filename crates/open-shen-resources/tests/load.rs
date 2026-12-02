@@ -4102,6 +4102,15 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (hp_percent.prop_depot_id, hp_percent.prop_type),
         (1000, FightProp::HpPercent)
     );
+    assert_eq!(item.main_prop_guarantees.len(), 26);
+    let recharge = item.main_prop_guarantees.get(10007).unwrap();
+    assert_eq!(
+        (
+            recharge.main_prop_depot_id,
+            recharge.guarantee_counts.clone()
+        ),
+        (1000, 50..=100)
+    );
     assert_eq!(item.reliquary_affixes.len(), 350);
     let multiples: Vec<_> = item
         .reliquary_powerups

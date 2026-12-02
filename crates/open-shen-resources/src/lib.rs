@@ -468,6 +468,7 @@ pub use server::ley_line::{
     LeyLineDropItem, LeyLineFightChallenge, LeyLineFightMonster, LeyLineFightRow,
     LeyLinePopularAvatarRow, LeyLineReliquaryDropRow,
 };
+pub use server::main_prop_guarantee::MainPropGuaranteeRow;
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::recommendation::{
