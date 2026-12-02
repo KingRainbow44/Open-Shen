@@ -638,20 +638,38 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   10054, in the prop's units (its limit is `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`). Each change of
   prop 10054 sets that value on the owner's team entity (`ServerGlobalValueChangeNotify`), and a
   new team entity starts with the held prop in its `team_ability_info`; without the const row
-  nothing is shown.
-  - crates: game (seam `phlogiston.rs`)
+  nothing is shown. The client's spend, a `ChangePhlogistonMixin` tick (ability invoke argument
+  135, `AbilityMixinChangePhlogiston`, no payload field), moves prop 10054 by the site's
+  `interval` (0.3 s unless set) times `speed`: off under `Cost`, onto it under `Add`, to `speed`
+  under `Set`, clamped to 0..the limit; the prop is the exact value rounded up and the team entity
+  shows the exact value. Target `Vehicle` moves nothing.
+  - crates: world-ability (`exec/mixins/phlogiston.rs`), game (seam `phlogiston.rs`), resources
   - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
-    `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`
-  - partial: the bar's value from prop 10054 / the client's spend (`AbilityMixinChangePhlogiston`,
-    ability invoke argument 135) is not applied to prop 10054, so a scene entry shows the unspent
-    prop again
-    - waiting: client recovery (static read of the 7.2 client: the payload of ability invoke
-      argument 135 and how the server applies it, with
-      `CONST_VALUE_PHLOGISTON_MAX_CLIENT_PRE_COST_RATIO`)
+    `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`,
+    `a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value`,
+    `a_change_stays_between_zero_and_the_limit`; world-ability
+    `a_cost_tick_on_an_avatar_spends_its_players_interval_times_speed`,
+    `an_add_tick_on_the_team_entity_adds_and_a_set_tick_sets_the_speed`,
+    `a_vehicle_target_moves_no_players_phlogiston`; resources
+    `the_change_phlogiston_mixin_reads_its_speed_cost_type_interval_and_target`
+  - partial: a rider's `Auto` spend lands on the player / the client spends the saurian's own
+    phlogiston, which is not held
   - see also: ACC-304, WLD-416
   - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
     another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds
     `SGV_PlayerTeam_Phlogiston` at 40 and the phlogiston bar shows 40 of 100.
+  - [ ] **In-game:** in Natlan with prop 10054 at 100, use Mualani's skill (Sharky's Surging
+    Bite) and surf on water for a few seconds; the client sends ability invoke argument 135 every
+    0.3 s, `PlayerPropNotify` lowers prop 10054 a unit at a time, each tick's
+    `ServerGlobalValueChangeNotify` lowers `SGV_PlayerTeam_Phlogiston` by the site's 0.3 times
+    speed, the bar drains smoothly, and after a relog the bar shows the spent value.
+  - [ ] **In-game:** keep spending until the bar is empty; prop 10054 stops at 0, the bar stays
+    empty and the skill's spend ends as the bar runs out, with no value below 0 sent.
+  - [ ] **In-game:** stand in a Natlan phlogiston wind (gadget ability
+    `PhlogistonwindChangePhlogiston_Team`); the bar fills by 9 per tick up to 100.
+    - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
+      mode's `interval * speed` per tick; the client applies none of it, so it is built on that
+      guess)
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.

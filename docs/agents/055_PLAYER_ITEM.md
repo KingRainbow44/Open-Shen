@@ -399,8 +399,10 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    0 without the row, so nothing is added), as 3.4 has no phlogiston: the 7.2 const is the
    source, the multiply by the count follows the energy ops; the game seam's `phlogiston.rs`
    shows the prop on the owner's team entity, where the 7.2 bar reads it; the client's spend,
-   ability invoke argument 135 `AbilityMixinChangePhlogiston`, is client recovery: its payload
-   has no message in the protocol and nothing in the data says how the server applies it), and
+   ability invoke argument 135 `AbilityMixinChangePhlogiston` with no payload field, runs the
+   site's `ChangePhlogistonMixin`: `interval` (0.3 s unless set) times `speed` off under `Cost`,
+   onto it under `Add`, `speed` itself under `Set`, clamped to 0..the limit, the prop rounded up
+   and the exact value shown), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -2481,3 +2483,31 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `SceneInitFinishReq`): game `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`,
   seen failing with the spawned hook left out, replaces
   `a_new_team_entity_starts_with_the_held_phlogiston`.
+- [12-02-2026] `feat/player-core-phlogiston-spend` (ACC-305): static read of the 7.2 client.
+  `ChangePhlogistonMixin` (`COEBIMEKIEF`: `speed`, the `Cost`/`Add`/`Set` type at
+  `MEMACNMBBDG`, the tick `interval` at `NCLCCLKGFMH`, 0.3 s by its constructor, and `targetType`
+  `Auto`/`Self`/`Team`/`Vehicle`) starts a repeating timer of `interval` on add; each tick sends
+  ability invoke argument 135 with an empty `DLABLMMMBBC` (`AbilityMixinChangePhlogiston`, mapped
+  on 135 in base and v72) and, under `Cost` only, pre-spends `interval * speed` locally. The
+  pre-spend lowers a predicted value, not the client's copy of `SGV_PlayerTeam_Phlogiston`: each
+  server value resets the prediction, and the client zeroes its own copy only when the prediction
+  passes 0 by more than `CONST_VALUE_PHLOGISTON_MAX_CLIENT_PRE_COST_RATIO` (0.5) of the limit.
+  So the server owns the drain: world-ability's `ChangePhlogistonMixin` executor emits
+  `PhlogistonChanged` for the tick's player (an avatar's, a team entity's owner, else the
+  modifier's applier or the sender, as the frigid tick), `By(-interval * speed)` under `Cost`,
+  `By(interval * speed)` under `Add`, `To(speed)` under `Set`, and none for target `Vehicle`
+  (vehicle phlogiston is not held). The game seam applies it to `CurPhlogiston` clamped to
+  0..`CONST_VALUE_PLAYER_PHLOGISTON_LIMIT` (dropped without the row): the prop is the exact value
+  rounded up, the owed fraction is held runtime only, and the team entity shows the exact value.
+  The server needs no pre-cost rule: its clamp at 0 is the value the client's overshoot zeroes to.
+  `Add` and `Set` are built on the assumed answer (`Add` per second like `Cost`, `Set` the speed
+  as is): the client applies neither, so their server side is a guess. `Auto` on a rider whose
+  saurian holds phlogiston is spent from the vehicle on the client and from the player here.
+  Tests seen failing first: resources
+  `the_change_phlogiston_mixin_reads_its_speed_cost_type_interval_and_target`; world-ability
+  `a_cost_tick_on_an_avatar_spends_its_players_interval_times_speed`,
+  `an_add_tick_on_the_team_entity_adds_and_a_set_tick_sets_the_speed`,
+  `a_vehicle_target_moves_no_players_phlogiston`; game
+  `a_spend_lowers_the_prop_by_whole_units_and_shows_the_exact_value`,
+  `a_change_stays_between_zero_and_the_limit`; v72 golden
+  `v72_change_phlogiston_takes_its_empty_payload_on_135`. In-game checks under ACC-305, not run.
