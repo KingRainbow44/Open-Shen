@@ -28,7 +28,7 @@ pub(crate) const SHOP: &str = "feature-shop";
 pub(crate) const TOWER: &str = "feature-tower";
 
 // No plugin has these names: each is a producer not built yet, so its mains stay refused.
-pub(crate) const UNBUILT_ABYSS_WAR_CLEAR: &str = "unbuilt-abyss-war-clear";
+pub(crate) const UNBUILT_ABYSS_WAR_START: &str = "unbuilt-abyss-war-start";
 pub(crate) const UNBUILT_AVATAR_CATCH: &str = "unbuilt-avatar-animal-catch";
 pub(crate) const UNBUILT_MISC_RENAME: &str = "unbuilt-misc-rename";
 pub(crate) const UNBUILT_QUEST_CHECK: &str = "unbuilt-quest-check";
