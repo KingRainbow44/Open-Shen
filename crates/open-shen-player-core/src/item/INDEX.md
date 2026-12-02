@@ -81,6 +81,13 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   A book's `ITEM_USE_UNLOCK_CODEX`, the four `ITEM_USE_GAIN_GCG_*` ops and a maze time item's
   `ITEM_USE_ADD_DUNGEON_COND_TIME` run nothing here: the codex, feature-gcg and the game seam's
   dungeon glue act on the `ItemUsed`.
+- `guarantee.rs`: The artifact main stat guarantee, official `generateReliquaryMainPropId` past
+  the plain roll: `MainPropGuarantees` (official `reliquary_guarantee_depot_map_`, per guarantee
+  depot each guarantee row's `GuaranteeCount`), `guarantee_depot` (a rank 5 artifact whose main
+  depot a guarantee row names and whose set's `guaranteeDepotId` is 1 or 2), `settle_main_prop`
+  (every row's miss counted, a count outside its range restarted, the most overdue main prop of
+  the artifact's depot forced and its count redrawn; a roll no row names changes nothing) and
+  `main_prop`, which `relic::roll_new` runs.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults; `BagOverrides` and
   `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
@@ -129,12 +136,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
   daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
+  history, the cooldowns, the currency debt, the main stat guarantee counts, the expiry batches, the owed delete returns, the
   item limit counts, the drop row, limit type and reward counts and the obtain totals; trial gear
   is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
-  three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
+  three), `initial_appends`, `roll_new` (the main roll through the guarantee), and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
 - `relic_upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
   `apply_exp` (levels, and one sub stat roll per `addPropLevels` entry crossed), `check_upgrade`

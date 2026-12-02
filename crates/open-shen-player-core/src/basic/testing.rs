@@ -509,6 +509,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         reliquary_affixes: Table::from_rows("affixes", affix_rows()).unwrap(),
         reliquary_levels: Table::from_rows("relic levels", reliquary_level_rows()).unwrap(),
         reliquary_sets: Table::from_rows("sets", reliquary_set_rows()).unwrap(),
+        main_prop_guarantees: Table::default(),
         equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
         reliquary_powerups: Vec::new(),
         buffs: Table::default(),
@@ -757,6 +758,7 @@ fn reliquary_set_rows() -> Vec<ReliquarySetRow> {
         set_id: RELIC_SET,
         set_need_num: vec![2, 4],
         equip_affix_id: 290_001,
+        guarantee_depot_id: 0,
     }]
 }
 

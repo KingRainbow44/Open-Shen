@@ -8,6 +8,7 @@ use open_shen_resources::WeaponRow;
 use open_shen_types::{Guid, ItemId};
 use tracing::warn;
 
+use super::guarantee::MainPropGuarantees;
 use super::notify::queue_change;
 use super::pay::owned_equipment;
 use super::relic;
@@ -162,10 +163,15 @@ fn spawn_reliquary(
         .reliquaries
         .get(item_id)
         .ok_or(ItemError::Unknown(item_id))?;
+    let mut guarantees = world
+        .get::<MainPropGuarantees>(player)
+        .cloned()
+        .unwrap_or_default();
     let mut rng = world.resource_mut::<WorldRng>();
     let mut below = |bound| rng.below(bound);
-    let (main_prop, append_props) =
-        relic::roll_new(&data, row, &mut below).ok_or(ItemError::Unrollable(item_id))?;
+    let (main_prop, append_props) = relic::roll_new(&data, row, &mut guarantees, &mut below)
+        .ok_or(ItemError::Unrollable(item_id))?;
+    world.entity_mut(player).insert(guarantees);
     let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
     let entity = spawn_object(world, player, guid)?;
     let relic = Reliquary {

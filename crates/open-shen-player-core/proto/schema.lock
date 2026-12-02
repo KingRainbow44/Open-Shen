@@ -107,6 +107,8 @@ message FetterBin
   field 1 level uint32 implicit
   field 2 exp uint32 implicit
   field 3 rewarded_levels uint32 repeated
+message GuaranteeDepotBin
+  field 1 main_props map<uint32,MainPropGuaranteeBin> repeated
 message ItemCompBin
   field 1 stacks StackBin repeated
   field 2 weapons WeaponBin repeated
@@ -122,6 +124,7 @@ message ItemCompBin
   field 12 obtain_totals map<uint32,uint32> repeated
   field 13 limit_type_counts DropCountsBin implicit
   field 14 reward_counts DropCountsBin implicit
+  field 15 guarantee_depots map<uint32,GuaranteeDepotBin> repeated
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit
@@ -129,6 +132,9 @@ message ItemLimitCountBin
 message ItemLimitRecordBin
   field 1 last_refresh_ms fixed64 implicit
   field 2 counts ItemLimitCountBin repeated
+message MainPropGuaranteeBin
+  field 1 miss_count uint32 implicit
+  field 2 guarantee_count uint32 implicit
 message MapMarkBin
   field 1 scene_id uint32 implicit
   field 2 name string implicit
