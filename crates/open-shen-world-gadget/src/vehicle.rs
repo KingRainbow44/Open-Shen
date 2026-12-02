@@ -717,7 +717,7 @@ fn notify_phlogiston(world: &mut World, vehicle: Entity) {
         .get::<Vehicle>(vehicle)
         .and_then(|held| held.seats.get(&DRIVER_SEAT))
         .map(|rider| rider.uid);
-    let operator = world.get::<Operator>(vehicle).map(|operator| operator.0);
+    let operator = world.get::<Operator>(vehicle).map(|operator| operator.uid);
 
     if let Some(driver) = driver {
         tell_phlogiston(world, vehicle, driver);
@@ -1291,7 +1291,7 @@ mod tests {
     use crate::operate::set_operator;
     use crate::testing::{
         BIG_WORLD, DRILLHEAD, DRILLHEAD_JSON, GUEST, Harness, OWNER, PLAIN, ROBOT_VACUUM, SKIFF,
-        SKIFF_BUFF, phlogiston_pack, tagged_pack,
+        SKIFF_BUFF, operated_by, phlogiston_pack, tagged_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1635,7 +1635,7 @@ mod tests {
             change: PhlogistonChange::By(-2.5),
         };
 
-        set_operator(&mut harness.world, skiff, GUEST);
+        set_operator(&mut harness.world, skiff, operated_by(GUEST));
         harness.sent_kinds();
         emit(&mut harness.world, change);
         harness.settle();
@@ -1645,7 +1645,7 @@ mod tests {
         emit(&mut harness.world, change);
         harness.settle();
         let both = phlogiston_told(&mut harness);
-        set_operator(&mut harness.world, skiff, OWNER);
+        set_operator(&mut harness.world, skiff, operated_by(OWNER));
         harness.sent_kinds();
         emit(&mut harness.world, change);
         harness.settle();

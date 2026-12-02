@@ -3,14 +3,20 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::ConfigMixin;
 use open_shen_types::Uid;
-use open_shen_world_ability::{ExecCtx, ExecError, MixinHooks, MixinSlot, Modifiers};
+use open_shen_world_ability::{
+    ExecCtx, ExecError, InstancedModifierId, MixinHooks, MixinSlot, ModifierScope, Modifiers,
+};
 use tracing::debug;
 
 use crate::vehicle::tell_phlogiston;
 
 /// The player operating this entity; the 7.2 client operates one entity at a time.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Operator(pub Uid);
+pub struct Operator {
+    pub uid: Uid,
+    /// Only this modifier's removal ends the operating; another player may have taken over.
+    pub modifier: (ModifierScope, InstancedModifierId),
+}
 
 pub(crate) const HOOKS: MixinHooks = MixinHooks {
     on_invoke: None,
@@ -20,10 +26,15 @@ pub(crate) const HOOKS: MixinHooks = MixinHooks {
 };
 
 fn start(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Result<(), ExecError> {
-    let added_by = ctx
-        .modifier
-        .and_then(|key| world.get::<Modifiers>(ctx.entity)?.get(key)?.added_by);
-    let Some(uid) = added_by else {
+    let operator = ctx.modifier.and_then(|modifier| {
+        let uid = world
+            .get::<Modifiers>(ctx.entity)?
+            .get(modifier)?
+            .added_by?;
+
+        Some(Operator { uid, modifier })
+    });
+    let Some(operator) = operator else {
         debug!(
             "{}: operated through a modifier no player added",
             ctx.entity
@@ -31,23 +42,27 @@ fn start(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Res
         return Ok(());
     };
 
-    set_operator(world, ctx.entity, uid);
+    set_operator(world, ctx.entity, operator);
     Ok(())
 }
 
 fn stop(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Result<(), ExecError> {
-    if let Ok(mut entity) = world.get_entity_mut(ctx.entity) {
-        entity.remove::<Operator>();
+    let ours = world
+        .get::<Operator>(ctx.entity)
+        .is_some_and(|operator| Some(operator.modifier) == ctx.modifier);
+
+    if ours {
+        world.entity_mut(ctx.entity).remove::<Operator>();
     }
 
     Ok(())
 }
 
-/// `uid` operates `entity` and nothing else, told the phlogiston of a vehicle holding some.
-pub(crate) fn set_operator(world: &mut World, entity: Entity, uid: Uid) {
-    stop_operating(world, uid);
-    world.entity_mut(entity).insert(Operator(uid));
-    tell_phlogiston(world, entity, uid);
+/// The operator works `entity` and nothing else, told the phlogiston of a vehicle holding some.
+pub(crate) fn set_operator(world: &mut World, entity: Entity, operator: Operator) {
+    stop_operating(world, operator.uid);
+    world.entity_mut(entity).insert(operator);
+    tell_phlogiston(world, entity, operator.uid);
 }
 
 /// The entity `uid` operates.
@@ -55,7 +70,7 @@ pub fn operating(world: &World, uid: Uid) -> Option<Entity> {
     let mut operated = world.try_query::<(Entity, &Operator)>()?;
     operated
         .iter(world)
-        .find_map(|(entity, operator)| (operator.0 == uid).then_some(entity))
+        .find_map(|(entity, operator)| (operator.uid == uid).then_some(entity))
 }
 
 fn stop_operating(world: &mut World, uid: Uid) {
@@ -83,12 +98,12 @@ mod tests {
     };
 
     use super::*;
-    use crate::testing::{GUEST, Harness, OWNER, SKIFF, phlogiston_pack};
+    use crate::testing::{GUEST, Harness, OPERATE, OWNER, SKIFF, phlogiston_pack};
     use crate::vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const HELD: f32 = 12.5;
-    const OPERATE: InstancedModifierId = InstancedModifierId(7);
+    const TAKEN_OVER: InstancedModifierId = InstancedModifierId(8);
 
     struct Stage {
         harness: Harness,
@@ -125,9 +140,9 @@ mod tests {
         }
 
         /// The modifier lands, then its `OperateEntityMixin` hook runs as world-ability's would.
-        fn add(&mut self, entity: Entity, added_by: Option<Uid>) {
+        fn add(&mut self, entity: Entity, id: InstancedModifierId, added_by: Option<Uid>) {
             let modifier = AppliedModifier {
-                id: OPERATE,
+                id,
                 scope: ModifierScope::Ability,
                 parent_entity: Some(entity),
                 parent_ability: InstancedAbilityId(1),
@@ -151,15 +166,15 @@ mod tests {
                 added_by,
             };
             apply_modifier(&mut self.harness.world, entity, modifier).unwrap();
-            self.hook(entity, HOOKS.on_added.unwrap());
+            self.hook(entity, id, HOOKS.on_added.unwrap());
         }
 
-        fn remove(&mut self, entity: Entity) {
-            self.hook(entity, HOOKS.on_removed.unwrap());
+        fn remove(&mut self, entity: Entity, id: InstancedModifierId) {
+            self.hook(entity, id, HOOKS.on_removed.unwrap());
         }
 
-        fn hook(&mut self, entity: Entity, hook: MixinFn) {
-            let key = (ModifierScope::Ability, OPERATE);
+        fn hook(&mut self, entity: Entity, id: InstancedModifierId, hook: MixinFn) {
+            let key = (ModifierScope::Ability, id);
             let ctx = ExecCtx {
                 entity,
                 caster: entity,
@@ -186,7 +201,7 @@ mod tests {
         }
 
         fn operator(&self, entity: Entity) -> Option<Uid> {
-            self.harness.world.get::<Operator>(entity).map(|it| it.0)
+            self.harness.world.get::<Operator>(entity).map(|it| it.uid)
         }
 
         fn phlogiston_told(&mut self) -> Vec<(Recipient, f32)> {
@@ -208,7 +223,7 @@ mod tests {
         let mut stage = Stage::new();
         let saurian = stage.saurian(OWNER);
 
-        stage.add(saurian, Some(GUEST));
+        stage.add(saurian, OPERATE.1, Some(GUEST));
 
         assert_eq!(stage.operator(saurian), Some(GUEST));
         assert_eq!(operating(&stage.harness.world, GUEST), Some(saurian));
@@ -222,8 +237,8 @@ mod tests {
         let first = stage.saurian(OWNER);
         let second = stage.saurian(GUEST);
 
-        stage.add(first, Some(GUEST));
-        stage.add(second, Some(GUEST));
+        stage.add(first, OPERATE.1, Some(GUEST));
+        stage.add(second, OPERATE.1, Some(GUEST));
 
         assert_eq!(stage.operator(first), None);
         assert_eq!(stage.operator(second), Some(GUEST));
@@ -233,12 +248,25 @@ mod tests {
     fn removing_the_modifier_ends_the_operating() {
         let mut stage = Stage::new();
         let saurian = stage.saurian(OWNER);
-        stage.add(saurian, Some(GUEST));
+        stage.add(saurian, OPERATE.1, Some(GUEST));
 
-        stage.remove(saurian);
+        stage.remove(saurian, OPERATE.1);
 
         assert_eq!(stage.operator(saurian), None);
         assert_eq!(operating(&stage.harness.world, GUEST), None);
+    }
+
+    #[test]
+    fn removing_an_earlier_operators_modifier_keeps_the_player_who_took_over() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+        stage.add(saurian, TAKEN_OVER, Some(OWNER));
+
+        stage.remove(saurian, OPERATE.1);
+
+        assert_eq!(stage.operator(saurian), Some(OWNER));
+        assert_eq!(operating(&stage.harness.world, OWNER), Some(saurian));
     }
 
     #[test]
@@ -246,7 +274,7 @@ mod tests {
         let mut stage = Stage::new();
         let saurian = stage.saurian(OWNER);
 
-        stage.add(saurian, None);
+        stage.add(saurian, OPERATE.1, None);
 
         assert_eq!(stage.operator(saurian), None);
         assert!(stage.phlogiston_told().is_empty());
@@ -257,8 +285,8 @@ mod tests {
         let mut stage = Stage::new();
         let theirs = stage.saurian(OWNER);
         let ours = stage.saurian(GUEST);
-        stage.add(theirs, Some(GUEST));
-        stage.add(ours, Some(OWNER));
+        stage.add(theirs, OPERATE.1, Some(GUEST));
+        stage.add(ours, OPERATE.1, Some(OWNER));
 
         let guest = stage.harness.player(GUEST);
         on_leaving(&mut stage.harness.world, guest);

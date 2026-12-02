@@ -116,7 +116,7 @@ mod tests {
     use crate::operate::set_operator;
     use crate::testing::{
         GUEST, Harness, OWNER, PARTICLE, PHLOGISTON_BALL, PHLOGISTON_BALL_DROP, PHLOGISTON_FOOD,
-        ROBOT_VACUUM, SKIFF, phlogiston_pack,
+        ROBOT_VACUUM, SKIFF, operated_by, phlogiston_pack,
     };
     use crate::trifle::{DropOrigin, spawn_trifle};
     use crate::vehicle::{Rider, VehicleSpawn, create_player_vehicle};
@@ -266,7 +266,7 @@ mod tests {
     fn a_pick_from_the_operator_refills_the_saurian_it_operates() {
         let mut stage = Stage::new(12.5);
         stage.vehicle_mut(stage.skiff).seats.clear();
-        set_operator(&mut stage.harness.world, stage.skiff, GUEST);
+        set_operator(&mut stage.harness.world, stage.skiff, operated_by(GUEST));
         stage.harness.sent_kinds();
         let ball = stage.ball(PHLOGISTON_BALL, GUEST);
 

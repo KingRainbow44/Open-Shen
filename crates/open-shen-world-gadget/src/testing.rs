@@ -34,6 +34,7 @@ use open_shen_types::{
     ItemCount, ItemId, ItemLimitType, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType,
     Uid, UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_ability::{InstancedModifierId, ModifierScope};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -50,6 +51,8 @@ use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+use crate::operate::Operator;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
@@ -1112,6 +1115,17 @@ pub(crate) fn weapon_ability_pack(json_names: &[&str]) -> ResourcePack {
     let mut data = pack();
     data.set_ability(ability);
     data
+}
+
+pub(crate) const OPERATE: (ModifierScope, InstancedModifierId) =
+    (ModifierScope::Ability, InstancedModifierId(7));
+
+/// `uid` operating through the `OPERATE` modifier.
+pub(crate) fn operated_by(uid: Uid) -> Operator {
+    Operator {
+        uid,
+        modifier: OPERATE,
+    }
 }
 
 const PHLOGISTON_ABILITY: &str = "Vehicle_Test_SpendOwnPhlogiston";

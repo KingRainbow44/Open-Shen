@@ -289,8 +289,8 @@ monster weapons and the monster death pipeline.
   and the `SceneNpcInfo` hook, which reads the room from the room sight.
 - `src/operate.rs`: 7.2's `OperateEntityMixin` hooks: the player whose invoke added its modifier
   (`AppliedModifier::added_by`) becomes the entity's `Operator`, one entity per player, told a
-  vehicle's own phlogiston; the remove, the player's leaving and a despawn end it; `operating`
-  (045 "Operated entities", ACC-306).
+  vehicle's own phlogiston; that modifier's remove, the player's leaving and a despawn end it;
+  `operating` (045 "Operated entities", ACC-306).
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
   state, worktop options, platform, blossom chest, boss chest, custom gadget tree): persistent gadgets, chests and blossom chests
   per group, saved from live

@@ -3736,15 +3736,17 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   read of the 7.2 client: `OperateEntityMixin` starts operating on its modifier's add and stops
   on its remove, with no request and no seat ("Operated entities"). Built: world-ability's
   `AppliedModifier::added_by`, resources' `MixinKind::OperateEntity`, world-gadget's `Operator`
-  set from the adder and cleared on the remove, a second operated entity or the operator's
-  leaving; the vehicle phlogiston notify goes to the operator too and a pick refills the operated
-  saurian. Whether the reporting client is always the operator in co-op stays a client recovery
-  item on ACC-305's and ACC-306's checks.
+  set from the adder and cleared on the remove of that same modifier, a second operated entity or
+  the operator's leaving; the vehicle phlogiston notify goes to the operator too and a pick
+  refills the operated saurian. Whether the reporting client is always the operator in co-op
+  stays a client recovery item on ACC-305's and ACC-306's checks.
   - Tests: resources `the_gadget_mixins_read_their_fields`; world-ability
     `a_client_added_modifier_records_its_sender`; world-gadget
     `the_player_who_added_the_modifier_operates_its_entity_and_hears_its_phlogiston`,
     `operating_a_second_entity_stops_operating_the_first`,
-    `removing_the_modifier_ends_the_operating`, `a_modifier_no_player_added_names_no_operator`,
+    `removing_the_modifier_ends_the_operating`,
+    `removing_an_earlier_operators_modifier_keeps_the_player_who_took_over`,
+    `a_modifier_no_player_added_names_no_operator`,
     `the_operator_leaving_ends_its_operating_and_no_one_elses`,
     `a_phlogiston_change_tells_the_driver_and_the_operator_once_each`,
     `a_pick_from_the_operator_refills_the_saurian_it_operates`.
