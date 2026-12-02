@@ -778,10 +778,10 @@ pub enum LeaveWorldReason {
 
 /// Official `onPlayerLeaveWorld`'s `tryPunishQuitPlayer`: whom an entered player's leave bans.
 pub fn quit_punish(world: &mut World, uid: Uid, reason: LeaveWorldReason) -> Option<(Uid, u32)> {
-    let mut plays = world.query::<&mut HideAndSeekPlay>();
-    let mut held = plays
-        .iter_mut(world)
-        .find(|held| held.entered.contains(&uid))?;
+    let mut plays = world.query::<(Entity, &HideAndSeekPlay)>();
+    let (play, held) = plays
+        .iter(world)
+        .find(|(_, held)| held.entered.contains(&uid))?;
     if !held.records_score() || held.punished.contains(&held.owner) {
         return None;
     }
@@ -790,9 +790,12 @@ pub fn quit_punish(world: &mut World, uid: Uid, reason: LeaveWorldReason) -> Opt
         LeaveWorldReason::KickByOwner => held.owner,
         LeaveWorldReason::Logout | LeaveWorldReason::BackMyWorld => uid,
     };
-    held.punished
-        .insert(target)
-        .then_some((target, held.match_id))
+    let match_id = held.match_id;
+    // Official marks the target punished only once `findOnlinePlayer` finds it.
+    world.resource::<PlayerIndex>().get(target)?;
+
+    let mut held = world.get_mut::<HideAndSeekPlay>(play)?;
+    held.punished.insert(target).then_some((target, match_id))
 }
 
 /// Official `onPostEnterScene`, a same-scene transfer included.
@@ -966,6 +969,19 @@ mod tests {
         let after = quit_punish(world, GUEST, LeaveWorldReason::Logout);
 
         assert_eq!((kick, after), (Some((OWNER, 1001)), None));
+    }
+
+    #[test]
+    fn a_ban_target_gone_from_the_world_is_not_marked_punished() {
+        let mut harness = Harness::new();
+        matched_round(&mut harness);
+        harness.leave(OWNER);
+        let world = &mut harness.world;
+
+        let kick = quit_punish(world, GUEST, LeaveWorldReason::KickByOwner);
+        let logout = quit_punish(world, GUEST, LeaveWorldReason::Logout);
+
+        assert_eq!((kick, logout), (None, Some((GUEST, 1001))));
     }
 
     #[test]
