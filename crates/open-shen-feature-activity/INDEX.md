@@ -546,8 +546,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
   `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
-  rune counts), `take_first_pass_reward`, and `check_coin_c` and `spend_coin_c`, which back
-  player-core's `RoguelikeCoinSpend`.
+  rune counts), `take_first_pass_reward`, `check_coin_c` and `spend_coin_c`, which back
+  player-core's `RoguelikeCoinSpend`, and `coin_c` and `add_coin_c`, which back its
+  `RoguelikeCoinGrant`.
 - `src/roguelike_card.rs`: Official `RoguelikeMiscMgr`'s cards and curses: `draw_cards`
   (`doRoguelikeDungeonCardByLua`, the room's depot, the SSR guarantee), `refresh_cards` (coin A
   cost, free refreshes), `select_card` and `give_up_cards` (`CardRoomDone`: the room's `FINISH`),
