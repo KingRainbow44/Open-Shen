@@ -538,7 +538,11 @@ Seal battles (official `GadgetSealComp`, `SealBattleBase`):
   (official `onBeforeLeaveScene`); the seal's hook (`on_leaving`) ends the battle there, so the
   end notify reaches the gadget's viewers first, as official. That end handles
   `EVENT_SEAL_BATTLE_END` at once (`raise_now`, official `Group::handleEvent`), and the hook
-  runs ahead of world-group's, so a trigger condition still finds the seal in its group. Other
+  runs ahead of world-group's. On a direct despawn (gadget death, `leave_dead`, `kill_self`, an
+  ability kill) a trigger therefore still finds the seal in its group; a removal through
+  world-group's `remove_member` (suite removal, `RemoveEntityByConfigId`,
+  `KillEntityByConfigId`) unlists it before the despawn, so there it is already gone. On a gadget
+  death the end now runs before the queued `GadgetDied` handling and `EVENT_ANY_GADGET_DIE`. Other
   ends keep the queued raise: official handles every end at once, but here the
   `EVENT_ANY_MONSTER_DIE` of a winning kill and the tick's progress decrease are queued, and an
   end run ahead of them would reorder them. A despawn that skips `despawn_entities` (a scene's)

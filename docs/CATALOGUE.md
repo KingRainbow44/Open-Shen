@@ -7037,7 +7037,8 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
   a kill-monster seal's ring, when the starter leaves the scene, or at once when the seal despawns;
   the ring and timer go and the seal stays closed. Setting the clock back mid-battle keeps the
   battle the time it had left. A seal leaving the scene handles `EVENT_SEAL_BATTLE_END` at once
-  (official `onBeforeLeaveScene`), so the end trigger's condition still finds it in its group.
+  (official `onBeforeLeaveScene`), so on a direct despawn the end trigger still finds it in its
+  group.
   - unit-tested: world-play `a_seal_battle_is_lost_when_time_runs_out`,
     `a_clock_set_back_keeps_a_seal_battle_its_remaining_time`,
     `a_kill_monster_seal_is_lost_the_first_second_nobody_stands_inside`,
