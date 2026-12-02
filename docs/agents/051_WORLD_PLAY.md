@@ -1683,10 +1683,29 @@ pub(crate) fn foundation_content(world: &World, entity: Entity, info: &mut Scene
 - Rebuild: status built (9255), a play (860), both gear rows (5), the new gear's limit unless it
   is the same gadget (9265), the total at most the limit (9264), the cost less the refund within
   the points (9254, nothing when the refund covers it); then a demolish and a build.
-- Rotate: status built (9255), a play (860), the gear row (5), rotation enabled (9263); the turn
-  itself, official's `PlatformComp::rotateBySpeedAndAngle` over the mechanicus rotation constants,
-  is not built, so a rotate past its checks answers `FAIL`, as official does for a gear with no
-  platform.
+- Rotate: status built (9255), a play (860), the gear row (5), rotation enabled (9263), the
+  standing gear and its platform (`FAIL`), then one turn at a time: the last turn's scene time
+  plus `|angle / speed|` seconds must have passed (9266, on the check pass too; the last turn
+  starts at 0, so a scene younger than one turn refuses the first rotate too). The real pass
+  turns the gear with 048's `rotate_by_speed_and_angle` (official
+  `PlatformComp::rotateBySpeedAndAngle`) and records the scene time; a failed turn is `FAIL`. A
+  gear whose row enables rotation spawns as a point array platform (official
+  `fillTowerGadgetParam` sets `MOVING_PLATFORM_ROUTE`).
+- The turn: a one way, turn mode point array route of one point (array 0, point 1, arrive range
+  2) to the gear's rotation with `angle` added to its yaw (`fmod` 360) at `speed` degrees a
+  second, set up and started as `SetPlatformPointArray` does (`PlatformStartRouteNotify`); its
+  one way end raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the gear's group.
+- Speed and angle are slots 0 and 1 of `CONST_VALUE_MECHANICUS_ROTATION_PARAM` (180 and 90).
+  Official reads them through `getMechanicusRotation1Speed` and `getMechanicusRotation1Angle`,
+  whose slots the 3.4 sources do not show; built on the guess that speed comes first (a quarter
+  turn in half a second, 079#mechanicus-rotation-slots). A missing slot is 0.
+
+```rust
+// world-gadget platform.rs (048)
+pub fn rotate_by_speed_and_angle(world: &mut World, gadget: Entity, degrees_per_s: f32,
+    angle: f32) -> Result<(), GadgetError>;   // NotAPlatform unless a point array platform
+// Foundation gains last_rotate_ms: u64, official last_rotate_scene_time_ms_
+```
 - `foundation_info` (official `toClient`, only while the play runs): the status, the locker, the
   builder alone once one built else every scene player, the tower id.
 - Costs and refunds are the rows' own; the chess card effects that scale them or change the tower
@@ -2996,3 +3015,11 @@ None.
   with the play, the chess `KILL_GEARS` card kills towers, Irodori's `ADD_TARGET_GEAR_NUM` and
   `MOD_REFUND_BY_COST` cards apply, and `MultistagePlayFinishStageReq` handles its event before
   answering. Tests seen failing first. In-game checks under WLD-387, not run.
+- [12-01-2026] The foundation rotate on `feat/world-play-foundation-rotate`, as designed under
+  "Foundations and `FoundationReq`", against official 3.4 `FoundationComp::procRotate`,
+  `rotateBuildingGagdet`, `TowerDefensePlay::fillTowerGadgetParam` and
+  `PlatformComp::rotateBySpeedAndAngle`: a rotating gear spawns as a point array platform, a
+  rotate turns it by the mechanicus rotation constants (048's `rotate_by_speed_and_angle`) and
+  answers 9266 until the turn's time has passed. The constants' slots are a guess
+  (079#mechanicus-rotation-slots). Tests seen failing on `todo!()` first. In-game check under
+  WLD-387, not run.
