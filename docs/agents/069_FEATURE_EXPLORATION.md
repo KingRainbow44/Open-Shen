@@ -1706,9 +1706,9 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   `CONST_VALUE_DIRTY_WATER_PARAM` slot 0 (100; the slot is an agent pick after official's
   `CONST_VALUE_DEATH_ZONE_PARAM`), the death zone's `DeathZoneBaseErosion` (3000) and
   `DeathZoneExtraErosion` (3001) through `death_zone::erosion_var_max` over
-  `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 and the held base, `MoonFatigueValue` (6700) 100 (a guess: the 7.2 client's
-  fatigue abilities treat 100 as full). A guest in another's world reads and writes
-  its own map (`mp_var_map_`); an add of 0 is refused.
+  `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 and the held base, `MoonFatigueValue` (6700) 100 (a
+  guess: the 7.2 client's fatigue abilities treat 100 as full). A guest in another's world reads
+  and writes its own map (`mp_var_map_`); an add of 0 is refused.
 - `set_dark_pressure_level`: the last play, still held, must be Michiae Matsuri's and the level a
   `MichiaeErosionAreaExcelConfigData` area.
 - The light stone's energy: official `isVarCanBeModified` and `getMaxVarValue` read
@@ -1733,10 +1733,10 @@ Not built:
 - The death zone play: started on entering an open zone's polygon (`onChangePolygon`,
   `checkCanCreateRegionalPlay`), with a delayed end, its timer and its play SGVs
   (`updateErosionSGV`). The erosion math under it is built (below); the limit is
-  `CONST_VALUE_DEATH_ZONE_PARAM` (100 and 10, read as the erosion limit and the erosion per
-  level: 10 as the limit would sit below every level's base). Client recovery for it, done: 7.2
-  keeps the level row's `level` as `EKDJLHIJEKG`, its base erosion as `BHLAHIJIGCB` and its
-  erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3: 0/-30, 20/0, 40/0, 40/1).
+  `CONST_VALUE_DEATH_ZONE_PARAM` slot 0 (100), and slot 1 (10) is the erosion per level
+  (`getDeathZonePerLevelErosion`, the step of `updateErosionSGV`). Client recovery for it,
+  done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base erosion as `BHLAHIJIGCB` and
+  its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3: 0/-30, 20/0, 40/0, 40/1).
   `ExplorationTables::death_region_levels` loads them (FEA-398).
 - The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
   `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
