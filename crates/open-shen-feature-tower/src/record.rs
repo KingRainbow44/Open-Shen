@@ -73,6 +73,8 @@ pub struct MonthlySummary {
     pub best_level_index: u32,
     pub total_stars: u32,
     pub combat: FightSummary,
+    /// Official `is_interact`: a later period's first visit already read it.
+    pub interacted: bool,
 }
 
 /// Official `TowerMonthlyCombatRecord`; settle fills it.

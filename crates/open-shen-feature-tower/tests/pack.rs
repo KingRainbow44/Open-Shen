@@ -1,4 +1,4 @@
-use open_shen_feature_tower::{OPEN_STATE, TowerFloorId, TowerScheduleId, reward, schedule};
+use open_shen_feature_tower::{OPEN_STATE, TowerFloorId, TowerScheduleId, reward, schedule, skip};
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{Area, LocalTime, ResourcePack, ResourcesConfig};
 use open_shen_types::TimeZone;
@@ -58,4 +58,18 @@ fn the_7_2_schedule_on_2026_11_19_is_125_with_its_spire_floors() {
         }
     }
     assert_eq!(schedule::floor_index(&lineup, TowerFloorId(1143)), Some(12));
+}
+
+#[test]
+fn the_7_2_skip_rows_skip_floor_9_after_floor_11_and_floors_9_and_10_after_floor_12() {
+    let Some(data) = real_pack(&[Area::Tower]) else {
+        return;
+    };
+    let tables = data.tower();
+
+    let skips: Vec<_> = (1..=12)
+        .map(|best| skip::skip_floor_index(tables, best))
+        .collect();
+
+    assert_eq!(skips, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 10]);
 }

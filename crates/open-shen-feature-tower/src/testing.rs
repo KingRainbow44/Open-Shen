@@ -318,6 +318,13 @@ impl Harness {
         self.world.resource_mut::<GameData>().0 = Arc::new(pack);
     }
 
+    /// Swaps in other tower tables, the rest of the test pack kept.
+    pub fn set_tower(&mut self, tables: TowerTables) {
+        let mut pack = test_pack();
+        pack.set_tower(tables);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
     /// Teams for `floor` through the select request: Keqing, then Bennett on a two-team floor.
     pub fn choose_teams(&mut self, floor: u32) {
         let past_cooldown = self.world.resource::<WallClock>().now().0 + 4000;

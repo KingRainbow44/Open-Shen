@@ -77,6 +77,7 @@ fn to_bin(
             best_level_index: summary.best_level_index,
             total_stars: summary.total_stars,
             combat: Some(fight_to_bin(&summary.combat)),
+            interacted: summary.interacted,
             ..MonthlySummaryBin::default()
         })
         .collect();
@@ -260,6 +261,7 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
                 best_level_index: summary.best_level_index,
                 total_stars: summary.total_stars,
                 combat: fight_from_bin(summary.combat.unwrap_or_default()),
+                interacted: summary.interacted,
             };
             (TowerScheduleId(summary.schedule_id), loaded)
         })
@@ -352,6 +354,7 @@ mod tests {
             best_level_index: 2,
             total_stars: 29,
             combat,
+            interacted: true,
         };
         let records = TowerRecords {
             schedule: Some(TowerScheduleId(125)),

@@ -14,9 +14,10 @@ record handbook.
 - `proto/save.proto`: Save messages `TowerCompBin`, `FloorRecordBin`, `MonthlySummaryBin`,
   `FightSummaryBin`, `FightStatisticBin`, `TowerProgressBin`, `TeamBin`, `TowerBuffListBin` (the
   daily offers), `AvatarStateBin`; pinned by `proto/schema.lock`.
-- `src/handlers.rs`: `TowerAllDataReq` (refresh, first interact, the next enterable floor's
-  record, floor open times, monthly briefs), `TowerRecordHandbookReq`, `TowerBriefDataNotify`
-  (the login burst at rank 2600), `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`.
+- `src/handlers.rs`: `TowerAllDataReq` (refresh, first interact with `skip.rs`'s first visit,
+  the next enterable floor's record, floor open times, monthly briefs), `TowerRecordHandbookReq`,
+  `TowerBriefDataNotify` (the login burst at rank 2600), `TowerFloorRecordChangeNotify`,
+  `TowerCurLevelRecordChangeNotify`.
 - `src/lib.rs`: `PLUGIN` (`feature-tower`), `OPEN_STATE` (42, no 7.2 row, so always open), the
   ids `TowerScheduleId`, `TowerFloorId`, `TowerBuffId` and `StarMask`; the tower opening and
   `DailyRefresh` run `record::check_and_refresh`.
@@ -42,7 +43,8 @@ record handbook.
   `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
   level; runs on entrance floors are kept) and the wall timer at `schedule::next_change`.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or
-  level row), `TowerGetFloorStarRewardReq` claiming every reached chest at once, progress kept as
+  level row), `grant_or_mail` (a full bag mails the tower overflow mail),
+  `TowerGetFloorStarRewardReq` claiming every reached chest at once, progress kept as
   the official chest index 1 to 3.
 - `src/schedule.rs`: `current` (override window first, then the highest excel id open),
   `next_change`, `entrance`, `lineup`, `check_floor_enterable` (official order and retcodes),
@@ -53,6 +55,10 @@ record handbook.
   stars, past the entrance the team avatars' reveals, the level's fight merged and the summary's
   combat pairs, the `watchers.rs` reports, the end notify the seam puts in `DungeonSettleNotify`; a stale attempt
   changes nothing.
+- `src/skip.rs`: Official `trySkipFloorAndGrantReward`, a period's first visit: the last
+  summary past the corridor read once (`interacted`), its best floor's
+  `TowerSkipFloorExcelConfigData` row skipping floors to three stars with their first pass
+  rewards, then the commemorative reward.
 - `src/team.rs`: `order_teams`, `check_teams` and `TowerTeamSelectReq` (3 second throttle,
   `IS_IN_DUNGEON` while a level runs, run restarted at level 1).
 - `src/testing.rs`: Test-only tower tables (levels with dungeons, monster levels and buff
@@ -64,4 +70,5 @@ record handbook.
   `DONE_TOWER_GADGET_UNHURT` by floor, level and a gadget not hurt in the level) and to
   player-quest (`QuestTrigger::FinishTowerLevel`).
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: no 7.2 tower open state
-  row, schedule 125 current on 2026-11-19 with its four spire floors and every star chest.
+  row, schedule 125 current on 2026-11-19 with its four spire floors and every star chest, the
+  two skip rows.
