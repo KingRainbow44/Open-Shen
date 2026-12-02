@@ -456,7 +456,7 @@ fn exit_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
 
 /// Official `fireSettleResultEvent`'s `finished_watcher_set`.
 #[cfg(feature = "world-play")]
-fn finished_mp_play_watchers(world: &World, uid: Uid, play_id: u32) -> BTreeSet<u32> {
+pub(super) fn finished_mp_play_watchers(world: &World, uid: Uid, play_id: u32) -> BTreeSet<u32> {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return BTreeSet::new();
     };
@@ -1247,7 +1247,7 @@ fn avatar_owner(world: &World, entity: Entity) -> Option<Entity> {
     owner_of(world, entity).map(|(player, _)| player)
 }
 
-fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
+pub(super) fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         trace!("watcher route for {uid}, who is not in this world, skipped");
         return;

@@ -350,6 +350,70 @@ pub(super) fn reach_mp_play_record(
     (*is_win && finished).then_some(Step::Add(1))
 }
 
+/// Official `GadgetCruciblePlay::getPlayType`, the only play the element score counts.
+const CRUCIBLE_PLAY_TYPE: u32 = 1;
+
+/// Official `CrucibleElementScoreWatcher`: each Crucible battle adds the player's element score.
+pub(super) fn crucible_element_score(
+    _: &Cx,
+    _: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MpPlayBattleSettled {
+        play_type, score, ..
+    } = *event
+    else {
+        return None;
+    };
+    (play_type == CRUCIBLE_PLAY_TYPE).then_some(Step::Add(score))
+}
+
+/// Official `CrucibleWorldLevelScoreWatcher`: a win scoring p0 or more at the own world level.
+pub(super) fn crucible_world_level_score(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::MpPlayBattleSettled {
+        is_win,
+        team_score,
+        battle_world_level,
+        ..
+    } = *event
+    else {
+        return None;
+    };
+    let own_level = prop(cx.world, cx.player, PlayerProp::WorldLevel);
+
+    let reached = is_win
+        && team_score >= config.param(0).unwrap_or(0)
+        && own_level == i64::from(battle_world_level);
+    reached.then_some(Step::Add(1))
+}
+
+/// Official `CrucibleMaxScoreWatcher`.
+pub(super) fn crucible_max_score(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::CrucibleMaxScore).then_some(Step::Add(1))
+}
+
+/// Official `CrucibleMaxBallWatcher`.
+pub(super) fn crucible_max_ball(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    matches!(event, WatcherEvent::CrucibleMaxBall).then_some(Step::Add(1))
+}
+
+/// Official `CrucibleSubmitBallWatcher`: p0 the element type, 0 for any.
+pub(super) fn crucible_submit_ball(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::CrucibleBallSubmitted { element_type, num } = *event else {
+        return None;
+    };
+    let wanted = config.param(0).unwrap_or(0);
+    (wanted == 0 || wanted == element_type).then_some(Step::Add(num))
+}
+
 /// Official `EnterVehicleWatcher`: p0 the vehicle type.
 pub(super) fn enter_vehicle(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
     let WatcherEvent::VehicleEntered { vehicle_type } = *event else {
@@ -964,6 +1028,110 @@ mod tests {
         harness.feed(settle_result(0, 0, &[3_010_115]));
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn battle_settled(play_type: u32, is_win: bool, score: u32, team_score: u32) -> WatcherEvent {
+        WatcherEvent::MpPlayBattleSettled {
+            play_type,
+            is_win,
+            score,
+            team_score,
+            battle_world_level: 3,
+        }
+    }
+
+    #[test]
+    fn crucible_element_score_adds_each_crucible_battles_own_score_won_or_lost() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::CrucibleElementScore,
+            ["", "", "", "", ""],
+            10_000,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(battle_settled(1, true, 1_200, 500));
+        harness.feed(battle_settled(1, false, 300, 0));
+        harness.feed(battle_settled(3, true, 4_000, 500));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1_500);
+    }
+
+    #[test]
+    fn crucible_world_level_score_needs_a_win_scoring_its_bound_at_the_own_world_level() {
+        let mut harness = Harness::new();
+        harness.run(|world, player| set_prop(world, player, PlayerProp::WorldLevel, 3));
+        let watcher = config(
+            WatcherTriggerType::CrucibleWorldLevelScore,
+            ["720", "", "", "", ""],
+            5,
+        );
+        harness.add(ID, &watcher);
+
+        harness.feed(battle_settled(1, true, 0, 720));
+        harness.feed(battle_settled(1, true, 0, 719));
+        harness.feed(battle_settled(1, false, 0, 900));
+        harness.feed(WatcherEvent::MpPlayBattleSettled {
+            play_type: 1,
+            is_win: true,
+            score: 0,
+            team_score: 900,
+            battle_world_level: 4,
+        });
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn crucible_max_score_and_max_ball_count_each_title() {
+        let mut harness = Harness::new();
+        let ball = WatcherId::new(WatcherKind::MpPlay, 2);
+        harness.add(
+            ID,
+            &config(
+                WatcherTriggerType::CrucibleMaxScore,
+                ["", "", "", "", ""],
+                5,
+            ),
+        );
+        harness.add(
+            ball,
+            &config(WatcherTriggerType::CrucibleMaxBall, ["", "", "", "", ""], 5),
+        );
+
+        harness.feed(WatcherEvent::CrucibleMaxScore);
+        harness.feed(WatcherEvent::CrucibleMaxBall);
+        harness.feed(WatcherEvent::CrucibleMaxBall);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+        assert_eq!(harness.progress(ball).unwrap().cur, 2);
+    }
+
+    #[test]
+    fn crucible_submit_ball_counts_its_element_or_any_for_zero() {
+        let mut harness = Harness::new();
+        let any = WatcherId::new(WatcherKind::MpPlay, 2);
+        let water = config(
+            WatcherTriggerType::CrucibleSubmitBall,
+            ["2", "", "", "", ""],
+            10,
+        );
+        harness.add(ID, &water);
+        harness.add(
+            any,
+            &config(
+                WatcherTriggerType::CrucibleSubmitBall,
+                ["0", "", "", "", ""],
+                20,
+            ),
+        );
+
+        let submit = |element_type, num| WatcherEvent::CrucibleBallSubmitted { element_type, num };
+        harness.feed(submit(2, 4));
+        harness.feed(submit(1, 3));
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 4);
+        assert_eq!(harness.progress(any).unwrap().cur, 7);
     }
 
     #[test]

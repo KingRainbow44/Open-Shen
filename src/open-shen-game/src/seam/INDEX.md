@@ -549,8 +549,10 @@ and info hooks, and the moderation callout.
   battle over feature-match's records: `JumpMpPlay` and the match success's jump (born point
   jumps, a single world turned multiplayer), the 5 s player count, the prepare countdown and
   battle with their notifies and group events, the interrupt and pull back, a close's leftovers,
-  world-gadget's `MpPlayBattleHooks` (the crucible play's start and settle), the reward gadget and
-  its take (called from `interact.rs`), and the GM clear's leftovers.
+  world-gadget's `MpPlayBattleHooks` (the crucible play's start joining each player's battle
+  watchers, its scores fed as Crucible watcher events with each title, and its settle: the settle
+  event to each player, then the battle watchers dropped), the reward gadget and its take (called
+  from `interact.rs`), and the GM clear's leftovers.
 - `pari.rs`: With feature-exploration, `OfferingPariSearchReq` and
   `OfferingPariTakeFinishRewardReq` over the hint gadgets of the pari row's group scripts (a
   group in no block in the scene of the row's listed ones; got when world-group's `dead_gadgets`

@@ -45,7 +45,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   (the burst's `CataLogFinishedGlobalWatcherAllDataNotify`).
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`,
   `GalleryTimeUp` official `GalleryTimeUpEvent`, `ScenePlayBattleSettled` and
-  `ScenePlayBattleSettleResult` official `ScenePlayBattleSettleEvent` and its result event, `VehicleEntered` and `VehicleExited` official
+  `ScenePlayBattleSettleResult` official `ScenePlayBattleSettleEvent` and its result event,
+  `MpPlayBattleSettled` official `MpPlayBattleSettleEvent`, `CrucibleMaxScore`, `CrucibleMaxBall`
+  and `CrucibleBallSubmitted` official `CrucibleMaxElementScore`, `CrucibleSubmitMaxBall` and
+  `CrucibleSubmitBall` from the game seam, `VehicleEntered` and `VehicleExited` official
   `EnterVehicleEvent` and `ExitVehicleEvent` with the 3.4 vehicle type code, `VehicleDashed`
   official `VehicleDashEvent` from the game seam, `VehicleKilled`
   official `VehicleKilledEvent` (type code, killed by a monster), `GroupActionMarked`
@@ -238,7 +241,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `TELEPORT_WITH_CERTAIN_PORTAL` (a jump to point p0 of scene 3), `MP_PLAY_BATTLE_WIN` (a won
   battle of play type p0), `MP_PLAY_GROUP_STATISTIC` (the player's uid value p0 against p1 by the
   ordering p2, won or lost), `REACH_MP_PLAY_SCORE` (a win scoring p1 in a world no lower than the
-  player's own) and `REACH_MP_PLAY_RECORD` (a win with mp play watcher p1 finished).
+  player's own), `REACH_MP_PLAY_RECORD` (a win with mp play watcher p1 finished),
+  `CRUCIBLE_ELEMENT_SCORE` (a Crucible battle's own element score, won or lost),
+  `CRUCIBLE_WORLD_LEVEL_SCORE` (a win with a team score of p0 at the own world level),
+  `CRUCIBLE_MAX_SCORE`, `CRUCIBLE_MAX_BALL` and `CRUCIBLE_SUBMIT_BALL` (p0 the element, 0 any).
 - `table/stats.rs`: `FLY`, `DASH`, `CLIMB`, `CUR_AVATAR_HURT` (each `Interval` of its activity),
   `CUR_AVATAR_ABILITY_STATE` (p0 in the tick's state bits), `CUR_AVATAR_HURT_BY_SPECIFIC_ABILITY`
   and `KILLED_BY_SPECIFIC_ABILITY` (p0's names, `;` or `,` separated, list the tick's or the

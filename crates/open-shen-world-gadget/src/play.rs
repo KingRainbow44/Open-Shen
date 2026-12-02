@@ -11,7 +11,8 @@ use open_shen_proto::game::{
     GadgetPlayStopNotify, GadgetPlayUidInfo, GadgetPlayUidOpNotify, MpPlayRewardInfo,
     SceneEntityInfo, gadget_play_info, scene_entity_info,
 };
-use open_shen_types::Uid;
+use open_shen_resources::ConstValues;
+use open_shen_types::{ElementType, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -25,6 +26,12 @@ use crate::gadget::now_s;
 /// Official `GadgetCruciblePlay::getPlayType`.
 const CRUCIBLE_PLAY_TYPE: u32 = 1;
 
+/// Slot 0 official `mp_play_crucible_score_param_`, slot 1 its `element_name_vec_`.
+const CRUCIBLE_CONFIG: &str = "CONST_VALUE_CRUCIBLE_CONFIG";
+
+/// Official `calculateBattleInfo` reads a player's balls of an element under this suffix.
+const BALL_SUFFIX: &str = "_ball";
+
 /// A running play's timers, cancelled when it stops.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct PlayTimers {
@@ -32,7 +39,7 @@ struct PlayTimers {
     stop: Option<TimerId>,
 }
 
-/// Official `GadgetCruciblePlay`; the crucible's mp play battle itself is not built.
+/// Official `GadgetCruciblePlay`; players joining or leaving mid-battle are not followed.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GadgetPlay {
     pub duration_s: u32,
@@ -63,13 +70,6 @@ impl Event for GadgetPlayStageChanged {}
 #[derive(Resource, Clone, Copy)]
 pub struct MpPlayRead(pub fn(&World, Entity, u32) -> Option<u32>);
 
-/// Official `onBattleStart` and `onBattleStop` into the scene owner's mp play, by scene.
-#[derive(Resource, Clone, Copy)]
-pub struct MpPlayBattleHooks {
-    pub start: fn(&mut World, Entity, u32),
-    pub stop: fn(&mut World, Entity, MpPlayBattleEnd),
-}
-
 /// Official `MpPlayRewardComp`: the reward gadget of an mp play's win, its appear kept current.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MpPlayRewardPoint {
@@ -77,12 +77,185 @@ pub struct MpPlayRewardPoint {
     pub info: MpPlayRewardInfo,
 }
 
-/// Official `MpPlayBattleResult`, without the scores the crucible does not count yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Official `onBattleStart`, `calculateBattleInfo`'s watcher pass and `onBattleStop`, by scene.
+#[derive(Resource, Clone, Copy)]
+pub struct MpPlayBattleHooks {
+    pub start: fn(&mut World, Entity, u32),
+    /// Feeds the battle's crucible events and answers each player's title.
+    pub scored: fn(&mut World, Entity, u32, &BattleInfo) -> BTreeMap<Uid, BattleTitle>,
+    pub stop: fn(&mut World, Entity, MpPlayBattleEnd),
+}
+
+/// Official `MpPlayBattleResult`; `team_score` is official `score`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MpPlayBattleEnd {
     pub mp_play_id: u32,
     pub is_win: bool,
     pub cost_time: u32,
+    pub team_score: u32,
+    /// Official `uid_score_map`, every world player's element score.
+    pub uid_scores: BTreeMap<Uid, u32>,
+}
+
+/// Official `CONST_VALUE_CRUCIBLE_CONFIG`; a test world without the row scores nothing.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct CrucibleScoring {
+    /// A battle scores the seconds of this budget it left unused.
+    pub score_budget_s: u32,
+    /// The uid value keys an element score sums, `Fire` to `AntiFire` on 7.2.
+    pub element_names: Vec<String>,
+}
+
+/// What official `calculateBattleInfo` works out at a stop.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BattleInfo {
+    /// Official `uid_score_map_`: the sum of a player's element values, 0 without any.
+    pub uid_scores: BTreeMap<Uid, u32>,
+    /// The first player with the highest nonzero element score.
+    pub max_score: Option<(Uid, u32)>,
+    /// Each player's nonzero `<element>_ball` values, official `CrucibleSubmitBall`.
+    pub balls: Vec<SubmittedBalls>,
+    /// The first player with the most balls, if any submitted one.
+    pub max_ball: Option<(Uid, u32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SubmittedBalls {
+    pub uid: Uid,
+    pub element: ElementType,
+    pub num: u32,
+}
+
+/// A player's settle title, official `uid_watcher_map_`, with what its watcher counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BattleTitle {
+    pub watcher_id: u32,
+    pub trigger: TitleTrigger,
+}
+
+/// Official `calculateBattleInfo` shows a value only for these two triggers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleTrigger {
+    MaxScore,
+    MaxBall,
+    Other,
+}
+
+impl CrucibleScoring {
+    pub fn from_const_values(values: &ConstValues) -> Self {
+        let names = values
+            .get(CRUCIBLE_CONFIG)
+            .and_then(|slots| slots.get(1))
+            .map(|names| {
+                let names = names.split(',').filter(|name| !name.is_empty());
+                names.map(str::to_owned).collect()
+            })
+            .unwrap_or_default();
+
+        Self {
+            score_budget_s: values.u32(CRUCIBLE_CONFIG).unwrap_or(0),
+            element_names: names,
+        }
+    }
+
+    /// Official `getBattleScore`: the budget less the cost, 0 past the budget.
+    pub fn battle_score(&self, cost_time: u32) -> u32 {
+        self.score_budget_s.saturating_sub(cost_time)
+    }
+
+    /// Official `calculateBattleInfo`'s scores and balls over the play's uid values.
+    pub fn battle_info(
+        &self,
+        uid_values: &BTreeMap<Uid, BTreeMap<String, u32>>,
+        players: &[Uid],
+    ) -> BattleInfo {
+        let mut info = BattleInfo::default();
+        for &uid in players {
+            let score = uid_values
+                .get(&uid)
+                .map_or(0, |values| self.element_score(values));
+            info.uid_scores.insert(uid, score);
+            if score > info.max_score.map_or(0, |(_, top)| top) {
+                info.max_score = Some((uid, score));
+            }
+        }
+
+        for &uid in players {
+            let balls = self.balls(uid, uid_values.get(&uid));
+            let count = balls
+                .iter()
+                .fold(0u32, |sum, ball| sum.saturating_add(ball.num));
+            info.balls.extend(balls);
+            if count > info.max_ball.map_or(0, |(_, top)| top) {
+                info.max_ball = Some((uid, count));
+            }
+        }
+
+        info
+    }
+
+    fn element_score(&self, values: &BTreeMap<String, u32>) -> u32 {
+        let named = self
+            .element_names
+            .iter()
+            .filter_map(|name| values.get(name));
+        named.fold(0, |sum, value| sum.saturating_add(*value))
+    }
+
+    /// Official skips a name that reads as no `ElementType`.
+    fn balls(&self, uid: Uid, values: Option<&BTreeMap<String, u32>>) -> Vec<SubmittedBalls> {
+        let mut balls = Vec::new();
+        for name in &self.element_names {
+            let element = ElementType::from_excel_name(name);
+            if element == ElementType::Unknown {
+                continue;
+            }
+            let key = format!("{name}{BALL_SUFFIX}");
+            let num = values
+                .and_then(|values| values.get(&key))
+                .copied()
+                .unwrap_or(0);
+            if num != 0 {
+                balls.push(SubmittedBalls { uid, element, num });
+            }
+        }
+
+        balls
+    }
+}
+
+impl BattleInfo {
+    /// Official `uid_watcher_value_map_`: the top value behind a player's title, else 0.
+    pub fn title_score(&self, uid: Uid, title: Option<&BattleTitle>) -> u32 {
+        let top = match title.map(|title| title.trigger) {
+            Some(TitleTrigger::MaxScore) => self.max_score,
+            Some(TitleTrigger::MaxBall) => self.max_ball,
+            Some(TitleTrigger::Other) | None => None,
+        };
+
+        top.filter(|&(holder, _)| holder == uid)
+            .map_or(0, |(_, value)| value)
+    }
+}
+
+/// Official title pass: each watcher, in priority order, goes to the first untitled finisher.
+pub fn assign_titles(
+    watchers: &[u32],
+    players: &[Uid],
+    finished: impl Fn(Uid, u32) -> bool,
+) -> BTreeMap<Uid, u32> {
+    let mut untitled = players.to_vec();
+    let mut titles = BTreeMap::new();
+    for &watcher in watchers {
+        if untitled.is_empty() {
+            break;
+        }
+        if let Some(index) = untitled.iter().position(|&uid| finished(uid, watcher)) {
+            titles.insert(untitled.remove(index), watcher);
+        }
+    }
+
+    titles
 }
 
 impl GadgetPlay {
@@ -372,7 +545,7 @@ enum Outcome {
     Lost,
 }
 
-/// Official `GadgetPlayBase::stop`; the crucible's battle score and rewards are not built.
+/// Official `GadgetPlayBase::stop` with the crucible's `getBattleScore` and `calculateBattleInfo`.
 fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
     let Some(held) = world.get::<GadgetPlay>(gadget) else {
         return;
@@ -389,22 +562,36 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
     let mp_play_id = held.mp_play_id;
     let is_win = outcome == Outcome::Won;
 
-    let uid_info_list = world_uid_infos(world);
+    let players = world_players(world);
+    let fallback = CrucibleScoring::default();
+    let scoring = world.get_resource::<CrucibleScoring>().unwrap_or(&fallback);
+    let team_score = scoring.battle_score(cost_time);
+    let info = scoring.battle_info(&held.uid_values, &players);
+    let hooks = battle_hooks(world, gadget);
+    let titles = match hooks {
+        Some((hooks, scene)) => (hooks.scored)(world, scene, mp_play_id, &info),
+        None => BTreeMap::new(),
+    };
+
+    let uid_info_list = uid_infos(&players, &info, &titles);
     let notify = |entity_id| GadgetPlayStopNotify {
         uid_info_list: uid_info_list.clone(),
         play_type: CRUCIBLE_PLAY_TYPE,
         entity_id,
         is_win,
         cost_time,
+        score: team_score,
         ..GadgetPlayStopNotify::default()
     };
     notify_viewers(world, gadget, notify);
 
-    if let Some((hooks, scene)) = battle_hooks(world, gadget) {
+    if let Some((hooks, scene)) = hooks {
         let end = MpPlayBattleEnd {
             mp_play_id,
             is_win,
             cost_time,
+            team_score,
+            uid_scores: info.uid_scores,
         };
         (hooks.stop)(world, scene, end);
     }
@@ -421,21 +608,34 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
     raise_play_event(world, gadget, EventType::GadgetPlayStop, is_win.into());
 }
 
-/// Official `getPlayerVec` and `fillPlayerInfo`; no nickname or picture, no battle score.
-fn world_uid_infos(world: &World) -> Vec<GadgetPlayUidInfo> {
+/// Official `getPlayerVec`: the world's players, here by uid.
+fn world_players(world: &World) -> Vec<Uid> {
     let mut uids: Vec<Uid> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
         .collect();
     uids.sort_unstable();
+    uids
+}
 
-    uids.into_iter()
-        .map(|uid| GadgetPlayUidInfo {
+/// Official `GadgetCruciblePlay::fillPlayerInfo`; no nickname or picture.
+fn uid_infos(
+    players: &[Uid],
+    info: &BattleInfo,
+    titles: &BTreeMap<Uid, BattleTitle>,
+) -> Vec<GadgetPlayUidInfo> {
+    let uid_info = |&uid: &Uid| {
+        let title = titles.get(&uid);
+        GadgetPlayUidInfo {
             uid: uid.0,
+            score: info.title_score(uid, title),
+            battle_watcher_id: title.map_or(0, |title| title.watcher_id),
             ..GadgetPlayUidInfo::default()
-        })
-        .collect()
+        }
+    };
+
+    players.iter().map(uid_info).collect()
 }
 
 fn battle_hooks(world: &World, gadget: Entity) -> Option<(MpPlayBattleHooks, Entity)> {
@@ -514,6 +714,7 @@ fn notify_viewers<M: Command>(world: &mut World, gadget: Entity, notify: impl Fn
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
+    use open_shen_resources::ConstValueRow;
     use open_shen_types::Vec3;
     use open_shen_world_group::load::{UnloadReason, unload_group};
 
@@ -742,6 +943,8 @@ mod tests {
     #[derive(Resource, Default)]
     struct Battles(Vec<String>);
 
+    const TOP_SCORER_WATCHER: u32 = 2_010_103;
+
     fn battle_hooks() -> MpPlayBattleHooks {
         fn log(world: &mut World, line: String) {
             world.get_resource_or_init::<Battles>().0.push(line);
@@ -749,16 +952,36 @@ mod tests {
 
         MpPlayBattleHooks {
             start: |world, _, play_id| log(world, format!("start {play_id}")),
+            scored: |world, _, play_id, info| {
+                log(world, format!("scored {play_id} {:?}", info.max_score));
+                let title = BattleTitle {
+                    watcher_id: TOP_SCORER_WATCHER,
+                    trigger: TitleTrigger::MaxScore,
+                };
+                BTreeMap::from([(OWNER, title)])
+            },
             stop: |world, _, end| log(world, format!("{end:?}")),
         }
     }
 
+    fn scoring(budget_s: u32, names: &[&str]) -> CrucibleScoring {
+        CrucibleScoring {
+            score_budget_s: budget_s,
+            element_names: names.iter().map(|name| (*name).to_owned()).collect(),
+        }
+    }
+
     #[test]
-    fn a_start_and_its_stop_reach_the_mp_play_battle() {
+    fn a_start_and_its_stop_reach_the_mp_play_battle_with_its_scores() {
         let (mut harness, gadget) = crucible_world(Some(MpPlayRead(open_mp_play_33)));
         harness.world.insert_resource(battle_hooks());
+        harness
+            .world
+            .insert_resource(scoring(900, &["Fire", "Water"]));
 
         start(&mut harness.world, gadget).unwrap();
+        set_uid_value(&mut harness.world, gadget, OWNER, "Fire", 30).unwrap();
+        set_uid_value(&mut harness.world, gadget, OWNER, "Water", 10).unwrap();
         harness.advance(Duration::from_secs(13));
         add_progress(&mut harness.world, gadget, 3300).unwrap();
 
@@ -766,9 +989,147 @@ mod tests {
             mp_play_id: 33,
             is_win: true,
             cost_time: 10,
+            team_score: 890,
+            uid_scores: BTreeMap::from([(OWNER, 40)]),
         };
+        let scored = format!("scored 33 {:?}", Some((OWNER, 40)));
         let battles = &harness.world.resource::<Battles>().0;
-        assert_eq!(battles, &["start 33".to_owned(), format!("{end:?}")]);
+        assert_eq!(
+            battles,
+            &["start 33".to_owned(), scored, format!("{end:?}")]
+        );
+        let sent = harness.sent::<GadgetPlayStopNotify>();
+        let notify = &sent[0].1;
+        let owner = GadgetPlayUidInfo {
+            uid: OWNER.0,
+            score: 40,
+            battle_watcher_id: TOP_SCORER_WATCHER,
+            ..GadgetPlayUidInfo::default()
+        };
+        assert_eq!(
+            (notify.score, notify.uid_info_list.clone()),
+            (890, vec![owner])
+        );
+    }
+
+    #[test]
+    fn crucible_scoring_reads_its_budget_and_element_names() {
+        let row = |value: &[&str]| ConstValueRow {
+            name: CRUCIBLE_CONFIG.to_owned(),
+            value: value.iter().map(|slot| (*slot).to_owned()).collect(),
+        };
+        let values = |rows| ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap();
+
+        let read = CrucibleScoring::from_const_values(&values(vec![row(&[
+            "900",
+            "Fire,Water,AntiFire",
+            "",
+        ])]));
+        let missing = CrucibleScoring::from_const_values(&values(Vec::new()));
+
+        assert_eq!(read, scoring(900, &["Fire", "Water", "AntiFire"]));
+        assert_eq!(missing, CrucibleScoring::default());
+    }
+
+    #[test]
+    fn the_battle_score_is_the_budget_left_and_nothing_past_it() {
+        let scoring = scoring(900, &[]);
+
+        assert_eq!(scoring.battle_score(240), 660);
+        assert_eq!(scoring.battle_score(900), 0);
+        assert_eq!(scoring.battle_score(901), 0);
+    }
+
+    fn values(entries: &[(Uid, &str, u32)]) -> BTreeMap<Uid, BTreeMap<String, u32>> {
+        let mut values: BTreeMap<Uid, BTreeMap<String, u32>> = BTreeMap::new();
+        for &(uid, key, value) in entries {
+            values.entry(uid).or_default().insert(key.to_owned(), value);
+        }
+        values
+    }
+
+    #[test]
+    fn element_scores_sum_the_named_values_and_the_first_highest_tops_them() {
+        let scoring = scoring(900, &["Fire", "Water"]);
+        let third = Uid(3);
+        let values = values(&[
+            (OWNER, "Fire", 5),
+            (OWNER, "Water", 3),
+            (OWNER, "Fire_ball", 7),
+            (GUEST, "Fire", 8),
+            (GUEST, "Rock", 50),
+        ]);
+
+        let info = scoring.battle_info(&values, &[OWNER, GUEST, third]);
+
+        let scores = BTreeMap::from([(OWNER, 8), (GUEST, 8), (third, 0)]);
+        assert_eq!(info.uid_scores, scores);
+        assert_eq!(info.max_score, Some((OWNER, 8)));
+    }
+
+    #[test]
+    fn balls_list_each_nonzero_element_ball_and_the_most_balls_top_them() {
+        let scoring = scoring(900, &["Fire", "Water", "Bogus"]);
+        let values = values(&[
+            (OWNER, "Fire_ball", 2),
+            (OWNER, "Water_ball", 0),
+            (GUEST, "Water_ball", 3),
+            (GUEST, "Bogus_ball", 9),
+        ]);
+
+        let info = scoring.battle_info(&values, &[OWNER, GUEST]);
+
+        let ball = |uid, element, num| SubmittedBalls { uid, element, num };
+        let balls = [
+            ball(OWNER, ElementType::Fire, 2),
+            ball(GUEST, ElementType::Water, 3),
+        ];
+        assert_eq!(info.balls, balls);
+        assert_eq!(info.max_ball, Some((GUEST, 3)));
+        assert_eq!(info.max_score, None);
+    }
+
+    #[test]
+    fn titles_go_in_watcher_order_to_the_first_finisher_without_one() {
+        let third = Uid(3);
+        let done = [(OWNER, 10), (GUEST, 10), (OWNER, 11), (third, 12)];
+
+        let titles = assign_titles(&[10, 11, 12], &[OWNER, GUEST, third], |uid, id| {
+            done.contains(&(uid, id))
+        });
+
+        assert_eq!(titles, BTreeMap::from([(OWNER, 10), (third, 12)]));
+    }
+
+    #[test]
+    fn a_title_shows_its_top_value_only_to_the_player_holding_it() {
+        let info = BattleInfo {
+            max_score: Some((OWNER, 50)),
+            max_ball: Some((GUEST, 4)),
+            ..BattleInfo::default()
+        };
+        let title = |trigger| BattleTitle {
+            watcher_id: 1,
+            trigger,
+        };
+
+        assert_eq!(
+            info.title_score(OWNER, Some(&title(TitleTrigger::MaxScore))),
+            50
+        );
+        assert_eq!(
+            info.title_score(GUEST, Some(&title(TitleTrigger::MaxScore))),
+            0
+        );
+        assert_eq!(
+            info.title_score(GUEST, Some(&title(TitleTrigger::MaxBall))),
+            4
+        );
+        assert_eq!(
+            info.title_score(OWNER, Some(&title(TitleTrigger::Other))),
+            0
+        );
+        assert_eq!(info.title_score(OWNER, None), 0);
     }
 
     #[test]
