@@ -15,6 +15,7 @@ use crate::binout::ability::attack::{
 };
 use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate};
+use crate::binout::ability::{AbilityState, ability_states};
 
 /// Interned `$type`, kept for logs and for kinds the enums do not name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,6 +33,7 @@ pub enum ActionKind {
     AddClimateMeter,
     AddHpDebts,
     AddServerBuff,
+    AttachAbilityStateResistance,
     AttackByEnergy,
     AvatarShareCdSkillStart,
     AvatarSkillStart,
@@ -91,10 +93,11 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 56] = [
+    pub const SERVER: [Self; 57] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddServerBuff,
+        Self::AttachAbilityStateResistance,
         Self::AttackByEnergy,
         Self::AvatarShareCdSkillStart,
         Self::AvatarSkillStart,
@@ -162,6 +165,7 @@ impl ActionKind {
             Self::AddClimateMeter => "AddClimateMeter",
             Self::AddHpDebts => "AddHPDebts",
             Self::AddServerBuff => "AddServerBuff",
+            Self::AttachAbilityStateResistance => "AttachAbilityStateResistance",
             Self::AttackByEnergy => "AttackByEnergy",
             Self::AvatarShareCdSkillStart => "AvatarShareCDSkillStart",
             Self::AvatarSkillStart => "AvatarSkillStart",
@@ -287,6 +291,7 @@ pub enum ActionParams {
     UseItem(UseItemParams),
     ClimateMeter(ClimateMeterParams),
     EnviroWeather(EnviroWeatherParams),
+    StateResistance(StateResistanceParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -947,6 +952,27 @@ pub struct EnviroWeatherParams {
     pub trans_duration_s: f32,
 }
 
+/// `AttachAbilityStateResistance`: `durationRatio` is the share of a listed state's duration cut.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StateResistanceParams {
+    #[serde(rename = "resistanceListID")]
+    pub resistance_list_id: u32,
+    #[serde(deserialize_with = "ability_states")]
+    pub resistance_buff_debuffs: Vec<AbilityState>,
+    pub duration_ratio: f32,
+}
+
+impl Default for StateResistanceParams {
+    fn default() -> Self {
+        Self {
+            resistance_list_id: 0,
+            resistance_buff_debuffs: Vec::new(),
+            duration_ratio: 1.0,
+        }
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -1043,6 +1069,7 @@ impl ActionParams {
             ActionKind::UseItem => typed(object).map(Self::UseItem),
             ActionKind::AddClimateMeter => typed(object).map(Self::ClimateMeter),
             ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
+            ActionKind::AttachAbilityStateResistance => typed(object).map(Self::StateResistance),
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
@@ -2150,6 +2177,42 @@ mod tests {
             (ActionKind::UseItem, ActionParams::UseItem(expected))
         );
         assert_eq!(cook, (ActionKind::RequestEscoffierFood, ActionParams::None));
+    }
+
+    #[test]
+    fn the_state_resistance_action_reads_its_list_states_and_ratio() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+            (kind, ActionParams::parse(kind, &object))
+        };
+
+        let listed = parse(
+            r#"{ "$type": "AttachAbilityStateResistance", "resistanceListID": 14002,
+                 "resistanceBuffDebuffs": ["ElementFrozen", "Struggle"], "durationRatio": 0.4,
+                 "canBeHandledOnRecover": true, "doOffStage": true }"#,
+        );
+        let bare =
+            parse(r#"{ "$type": "AttachAbilityStateResistance", "resistanceListID": 11002 }"#);
+
+        let expected = StateResistanceParams {
+            resistance_list_id: 14002,
+            resistance_buff_debuffs: vec![AbilityState::ElementFrozen, AbilityState::Struggle],
+            duration_ratio: 0.4,
+        };
+        assert_eq!(
+            listed,
+            (
+                ActionKind::AttachAbilityStateResistance,
+                ActionParams::StateResistance(expected)
+            )
+        );
+        let immune = StateResistanceParams {
+            resistance_list_id: 11002,
+            resistance_buff_debuffs: Vec::new(),
+            duration_ratio: 1.0,
+        };
+        assert_eq!(bare.1, ActionParams::StateResistance(immune));
     }
 
     #[test]
