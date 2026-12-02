@@ -928,7 +928,8 @@ and info hooks, and the moderation callout.
   world-gadget as well; the gate keeps that content's main refused (`unbuilt-widget-attach`).
   The world gets feature-widget's `WidgetPlaceRead` over `widget/place.rs`.
 - `widget/avatar_capture.rs`: Linnea's own net, world-ability's `AvatarCaptureRequested` settled
-  as a capture over its tags (`settle`, also the GM `widget catch`'s): `AvatarNets::check`,
+  as a capture over its tags (`settle`, also the GM `widget catch`'s): `AvatarNets::check` (a
+  spent week sends the refusal's `AvatarLinneaSkillCaptureNotify`),
   `can_capture_with`, `loot_with`, bag room, `avatar_net::spend`, then drops, trifles, quest's
   `AvatarCaptureAnimal`, the group capture events and `CAPTURE_DISAPPEAR`.
 - `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the

@@ -52,8 +52,15 @@ pub(crate) fn settle(
     };
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
-    let catch = nets.check(&param, shot, now, rules);
-    let catch = catch.map_err(|refusal| refusal.to_string())?;
+    let catch = match nets.check(&param, shot, now, rules) {
+        Ok(catch) => catch,
+        Err(refusal) => {
+            if let Some(notify) = refusal.notify() {
+                send(world, Recipient::Player(uid), notify);
+            }
+            return Err(refusal.to_string());
+        }
+    };
     let monster = catch.monster;
     let loot = capture::can_capture_with(&data, &event.capture_tags, monster)
         .then(|| capture::loot_with(&data, &event.capture_tags, monster).ok())
