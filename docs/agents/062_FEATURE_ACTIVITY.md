@@ -7162,7 +7162,10 @@ All `on_request`, so notifies precede the response (020).
   `ACTIVITY_AVATAR_SELECTION_REWARD`, the activity type's `avatarLimitType`); a priced row then
   needs equal, non-empty cost lists with no zero count (`FAIL`) and the items held
   (`ITEM_COUNT_NOT_ENOUGH` 609), which it takes; the pick is kept on the record and the reward
-  granted through the reward output check. The 7.2 rows lack `isNotConsumeItem`; official 3.4
+  granted through the reward output check. Every priced 7.2 row costs an activity's own
+  `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); only 122 has a spend
+  path (the slab kind's), so the rest refuse with 609 until the activity token spend task below
+  is built. The 7.2 rows lack `isNotConsumeItem`; official 3.4
   sets it on exactly the rows without a cost, so a row with neither cost list is free (client
   recovery would settle whether the 7.2 client still holds the column). The 7.2 rows'
   `trialAvatarIdList` and a scrambled list on schedules 6010001 to 6016001 have no 3.4 reader.
@@ -8246,6 +8249,10 @@ most need an operator calendar entry, set through admin:
   exhibition cards are not built.
 - [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
   plays and the water spirit kind" (FEA-173).
+- [ ] Activity token spend: count and take the activities' own `ITEM_VIRTUAL` tokens (115, 127,
+  128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, each through its
+  activity as 122 goes through the slab kind, so priced avatar picks succeed (FEA-339); tests
+  first.
 
 ## Open questions
 
