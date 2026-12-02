@@ -24,7 +24,7 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::handler::{
     ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
-    UNBUILT_ABYSS_WAR_CLEAR, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_QUEST_CHECK,
+    UNBUILT_ABYSS_WAR_START, UNBUILT_AVATAR_CATCH, UNBUILT_MISC_RENAME, UNBUILT_QUEST_CHECK,
     UNBUILT_TRAIN_CALL_GADGET, UNBUILT_WIDGET_ATTACH,
 };
 use crate::lifecycle::check_state;
@@ -654,13 +654,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     ),
     recovered(QuestContentType::LeaveVehicle, scene::leave_vehicle, None),
     recovered_on(
-        UNBUILT_ABYSS_WAR_CLEAR,
+        UNBUILT_ABYSS_WAR_START,
         QuestContentType::AbyssWarLevelStateEqual,
         records::abyss_war_level_state_equal,
         Some(records::abyss_war_level_state_equal_now),
     ),
     recovered_on(
-        UNBUILT_ABYSS_WAR_CLEAR,
+        UNBUILT_ABYSS_WAR_START,
         QuestContentType::AbyssWarLimitReigonStateEqual,
         records::abyss_war_limit_region_state_equal,
         Some(records::abyss_war_limit_region_state_equal_now),

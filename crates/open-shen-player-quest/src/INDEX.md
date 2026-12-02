@@ -293,8 +293,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   picking the refill), `CREATE_PATTERN_GROUP` (`CreatePatternGroup`, the pattern at a dummy point
   of scene 3) and `REMOVE_PATTERN_GROUP` (`RemovePatternGroup`), owned by the exec's parent quest.
 - `exec_state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs) and
-  `EXEC_STATE`, its `player-quest/exec-state` save part.
+  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs),
+  `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
+  limit region to a state, moving the steps reading it; `ABYSS_WAR_STARTED` is the 3 the 7.2
+  client names running and start).
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one

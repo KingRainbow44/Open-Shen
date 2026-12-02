@@ -3619,3 +3619,17 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   Lua sends: 079 "Server group, block and scene Lua". The checks use `quest accept --force`, which
   skips the gate. In-game checks under QST-59 and QST-286, not run.
 
+- [12-02-2026] (00:46:14) On `feat/player-quest-abyss-war-state`: the Abyss war contents' state 3
+  is a start, not a clear. The 7.2 client names the level states `None`, `NotRefresh`,
+  `ReadyToAccept`, `Running` (3), `Finish` and `Unavaliable`, and the limit region states `None`,
+  `Close`, `ToBeStarted`, `Start` (3) and `ToBeClosed`; the execs' 1, 2 and 4 read the same way
+  (501104's level 1 to 4 finishes it, 501107's region 20238005 to 2 readies it for 501116).
+  - Player-quest's `exec_state::set_abyss_war_state` writes a state to levels or a limit region
+    and queues `ContentEvent::ExecState`; the level and region execs now call it, and
+    `ABYSS_WAR_STARTED` names the 3. The GM `abysswar start <level|region> <id>` (034) writes it,
+    so a `--force` accepted 501124 or 501302 finishes from the console.
+  - What starts a level or region in play is not known (079 "Post-3.4 quest, talk and watcher
+    server types", 12-02), so `UNBUILT_ABYSS_WAR_CLEAR` is renamed `UNBUILT_ABYSS_WAR_START` and
+    keeps 5011 to 5013 refused at accept. No official 3.4 code has the Abyss war.
+  - Test: `starting_a_level_or_region_finishes_the_step_waiting_on_it`. In-game checks under
+    QST-59 and QST-286, not run.

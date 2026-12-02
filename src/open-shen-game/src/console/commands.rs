@@ -9,6 +9,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::scene_progress::relock_points;
 use open_shen_player_quest::daily::set_by_gm;
+use open_shen_player_quest::exec_state::{ABYSS_WAR_STARTED, AbyssWarMap, set_abyss_war_state};
 use open_shen_player_quest::report::{QuestReport, render_json, render_text, report_live};
 use open_shen_proto::game::{ActionReasonType, ClientReconnectNotify};
 use open_shen_resources::{Lang, NameKind};
@@ -389,6 +390,15 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(train),
         },
+        CommandSpec {
+            name: "abysswar",
+            aliases: &[],
+            usage: ABYSSWAR_USAGE,
+            summary: "start an Abyss war level or limit region for the player",
+            node: Some("command.abysswar"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(abyss_war),
+        },
         #[cfg(feature = "feature-gcg")]
         CommandSpec {
             name: "gcg",
@@ -620,6 +630,38 @@ fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
     emit(world, PlayerTrainCalled { uid });
 
     Ok(vec![format!("called the train of {uid}")])
+}
+
+const ABYSSWAR_USAGE: &str = "abysswar start <level|region> <id>";
+
+/// What the Abyss war play does on starting a level or limit region; no server data drives it yet.
+fn abyss_war(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let (map, id) = abyss_war_arg(args)?;
+
+    set_abyss_war_state(world, player, map, &[id], ABYSS_WAR_STARTED);
+
+    Ok(vec![format!("started Abyss war {map:?} {id}")])
+}
+
+fn abyss_war_arg(args: &[String]) -> Result<(AbyssWarMap, u32), String> {
+    let usage = || format!("usage: {ABYSSWAR_USAGE}");
+    let [start, map, id] = args else {
+        return Err(usage());
+    };
+    if !start.eq_ignore_ascii_case("start") {
+        return Err(usage());
+    }
+
+    let map = if map.eq_ignore_ascii_case("level") {
+        AbyssWarMap::Level
+    } else if map.eq_ignore_ascii_case("region") {
+        AbyssWarMap::LimitRegion
+    } else {
+        return Err(usage());
+    };
+    let id = id.parse().map_err(|_| usage())?;
+
+    Ok((map, id))
 }
 
 const DAILYTASK_USAGE: &str = "dailytask set <daily_task_id...>";
@@ -2956,6 +2998,28 @@ mod tests {
         assert_eq!(parse("CLEARCD"), Ok(()));
         let usage = Err(format!("usage: {WIDGET_USAGE}"));
         for refused in ["", "clear", "clearcd 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn abysswar_takes_start_a_map_and_one_id() {
+        let parse = |line: &str| abyss_war_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("start level 10"), Ok((AbyssWarMap::Level, 10)));
+        let region = Ok((AbyssWarMap::LimitRegion, 20238015));
+        assert_eq!(parse("START Region 20238015"), region);
+        let usage = Err(format!("usage: {ABYSSWAR_USAGE}"));
+        for refused in [
+            "",
+            "start",
+            "start level",
+            "start level x",
+            "start level -1",
+            "start area 10",
+            "set level 10",
+            "start level 10 11",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

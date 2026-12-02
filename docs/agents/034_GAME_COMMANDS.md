@@ -263,6 +263,7 @@ pub enum CommandError {
 | `wintercamp` | | `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]` | `command.wintercamp` | Online | custom | 062 (with `world-play`) |
 | `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `train` | | `train call` | `command.train` | Online | custom | 045, 059 |
+| `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
@@ -1662,3 +1663,9 @@ None.
   `CallPlayerSnezhnayaTrain` would (045), moving a `CALL_PLAYER_TRAIN_IN_RANGE` step whose range
   holds the player (059), and replies `called the train of <uid>`. In-game check under QST-59,
   not run.
+- [12-02-2026] `abysswar start <level|region> <id>` (node `command.abysswar`, Online, custom):
+  what starts an Abyss war level or limit region in play is unknown (079 "Post-3.4 quest, talk
+  and watcher server types"), so this writes state 3 (the 7.2 client's level `Running`, region
+  `Start`) through player-quest's `set_abyss_war_state`, moving the steps that wait on it (059),
+  and replies `started Abyss war <Level|LimitRegion> <id>`. Test:
+  `abysswar_takes_start_a_map_and_one_id`. In-game checks under QST-59 and QST-286, not run.
