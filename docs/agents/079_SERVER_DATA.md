@@ -6026,19 +6026,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   taken as never sent while the tower is open.
 - **Open:** the 7.2 `TowerScheduleExcelConfigData` column `CACGKJMEHFE` is 1 from schedule 96
   on and absent before; it is read as the schedule's floor skip switch (`floor_skip`) and only
-  such a schedule skips (inferred). Its meaning could also be a monthly cadence marker.
+  such a schedule skips (inferred). Its meaning could also be a monthly cadence marker. The 7.2
+  answer to a `TowerAllDataReq` without `is_interact` sent before the period's first visit,
+  while a skip is pending, is unknown; it is built as `CAN_NOT_SKIP` with index 0.
 - **Why server-side:** the rule is server code newer than the 3.4 sources; the client only shows
   what `TowerAllDataRsp` says.
 - **Packets:** the first `TowerAllDataRsp` (down, 5207) of a period, sent when the Abyss menu is
   first opened at the teleporter (`TowerAllDataReq` with `is_interact`); the item notifies and
-  mails around it; and `TowerFloorRecordChangeNotify` for the skipped floors.
+  mails around it; `TowerFloorRecordChangeNotify` for the skipped floors; and any
+  `TowerAllDataRsp` of that period sent before it.
 - **Derivation:** item notifies or mails with reason `TOWER_SKIP_FLOOR_REWARD` right after the
   skipping answer settle whether 7.2 grants the skipped chambers' rewards and which; their
-  absence, with the skipped floors' records at three stars, means nothing is granted.
+  absence, with the skipped floors' records at three stars, means nothing is granted. The
+  `skip_floor_state` (662) and `skip_to_floor_index` (1) of an answer before the skipping one
+  settle the answer before the first visit.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 070, `feat/feature-tower-skip-floor` (DUN-115).
 - `[12-02-2026]` plan 070, `fix/feature-tower-skip-answer` (DUN-115): the row pick,
   `skip_to_floor_index` and `skip_floor_state` settled as above; the reward map stays open.
+- `[12-02-2026]` plan 070, `fix/feature-tower-skip-answer` (DUN-115): the answer before the
+  period's first visit added to Open.
 
 ### Web event schedules
 

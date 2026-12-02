@@ -317,7 +317,12 @@ Official `trySkipFloorAndGrantReward`, run by `TowerAllDataReq` with `is_interac
    `TAKEN_REWARD` and no items. While the tower is open, an answer of a period with no skip says
    `CAN_NOT_SKIP`; only a closed tower answers `NONE`. Official 3.4 loads the table and never
    reads it, so the grant is built on the 3.4 skeleton; 7.2 answers list no items in the map
-   (079 "Spiral Abyss floor skip").
+   (079 "Spiral Abyss floor skip"). An answer before the period's first visit says
+   `CAN_NOT_SKIP` even with a skip pending (7.2's answer there is open, 079). A period skipped
+   under a save from before field 8 answers `CAN_NOT_SKIP` until it ends (accepted). A clock
+   set back into a skipped period keeps its summary's index while its rollover drops the
+   skipped floors' records, so it answers `TAKEN_REWARD` over empty floors (accepted, admin
+   clock only).
 4. The last summary's `commemorativeReward`, when set, is granted or mailed under
    `TOWER_COMMEMORATIVE_REWARD` and `TOWER_MONTHLY`, and named in `commemorative_reward_id`.
 
@@ -571,7 +576,7 @@ message FloorRecordBin { uint32 floor_id = 1; map<uint32, uint32> level_stars = 
 message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
                             uint32 best_level_index = 3; uint32 total_stars = 4;
                             FightSummaryBin combat = 5; bool interacted = 6;
-                            uint32 full_star_floor_index = 7; }
+                            uint32 full_star_floor_index = 7; uint32 skip_to_floor_index = 8; }
 message TowerProgressBin { uint32 floor_id = 1; uint32 level_index = 2; repeated TeamBin teams = 3;
                            repeated uint32 buffs = 4; reserved 5; uint32 state = 6;
                            bool reset_pending = 7; repeated AvatarStateBin mirror_avatars = 8; }
@@ -697,6 +702,8 @@ Unit tests:
   `a_summary_is_read_by_one_first_visit_only`,
   `a_later_answer_of_a_skipped_period_sends_taken_reward_and_the_floor`,
   `a_later_answer_of_a_period_without_a_skip_sends_can_not_skip`,
+  `the_answer_reads_the_running_periods_skip_not_the_last_ones`,
+  `a_look_before_the_periods_first_visit_sends_can_not_skip`,
   `the_first_visit_grants_the_last_periods_commemorative_reward`,
   `a_last_period_without_its_schedule_row_fails_one_first_visit`,
   `a_best_floor_short_of_full_stars_skips_nothing`,
@@ -711,8 +718,8 @@ Unit tests:
   `the_7_2_skip_rows_skip_floor_9_after_floor_11_and_floors_9_and_10_after_floor_12`,
   `the_7_2_schedules_switch_the_floor_skip_on_from_96`; resources `excel/tower.rs`
   `a_7_2_schedule_row_reads_its_floor_skip_switch`.
-- `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers, `interacted` and
-  `full_star_floor_index` included),
+- `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers, `interacted`,
+  `full_star_floor_index` and `skip_to_floor_index` included),
   `a_saved_in_level_run_loads_as_teams_chosen`, `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
@@ -1084,3 +1091,7 @@ each proves:
   - 7.2 answers list no items in `skip_floor_granted_reward_item_map`, the granting one
     included; the grant stays on the 3.4 skeleton until it is known whether 7.2 grants them
     (079 "Spiral Abyss floor skip").
+- [12-02-2026] (05:54:28) `fix/feature-tower-skip-answer`, DUN-115 review fixes: the save block
+  names field 8, two tests pin the answer to the running period's summary and to an answer
+  before the first visit, and the old-save and clock-rewind edges are recorded as accepted
+  (First visit above).
