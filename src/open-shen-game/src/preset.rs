@@ -44,6 +44,7 @@ use crate::config::{
 use crate::coop::CoopTimes;
 use crate::login::born::{AUTO_BORN_AVATAR, AutoBorn};
 use crate::login::ping::PingChecks;
+use crate::login::segment_crc::SegmentTrees;
 use crate::quest_scripts::load_quest_scripts;
 use crate::seam::audit::AuditCallout;
 
@@ -75,6 +76,7 @@ pub struct WorldPreset {
     teams: TeamLimits,
     cooldown_restore: CooldownRestore,
     ping_checks: PingChecks,
+    segment_trees: SegmentTrees,
     ability: AbilityConfig,
     combat: CombatConfig,
     limits: CombatLimits,
@@ -181,6 +183,7 @@ impl WorldPreset {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
             },
+            segment_trees: SegmentTrees::default(),
             combat: CombatConfig {
                 abyss_kill_limbo_monster: game.combat.abyss_kill_limbo_monster,
             },
@@ -253,6 +256,14 @@ impl WorldPreset {
         }
     }
 
+    /// `[game.segment_crc] dir`'s trees, read once at start.
+    pub(crate) fn with_segment_trees(self, segment_trees: SegmentTrees) -> Self {
+        Self {
+            segment_trees,
+            ..self
+        }
+    }
+
     /// The builder's activity kinds, one map shared by every world.
     #[cfg(feature = "feature-activity")]
     pub(crate) fn with_activity_kinds(
@@ -320,6 +331,7 @@ impl WorldPreset {
         world.insert_resource(self.teams);
         world.insert_resource(self.cooldown_restore);
         world.insert_resource(self.ping_checks);
+        world.insert_resource(self.segment_trees.clone());
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);
         world.insert_resource(self.dungeon);

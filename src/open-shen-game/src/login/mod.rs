@@ -10,6 +10,7 @@ pub mod language;
 mod load;
 pub(crate) mod node;
 pub mod ping;
+pub mod segment_crc;
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
@@ -20,7 +21,8 @@ use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge}
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, ProtocolVersion, Registrar};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    PingReq, PlayerForceExitReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq,
+    CheckSegmentCRCReq, PingReq, PlayerForceExitReq, PlayerLogoutReq, PlayerSetLanguageReq,
+    SetPlayerBornDataReq,
 };
 use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
@@ -45,7 +47,7 @@ use crate::save::wait::SaveWaitCache;
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
 const LOGIN_FRAMES: usize = 64;
 
-/// The game binary's own handlers: ping, language, logout and the born screen.
+/// The game binary's own handlers: ping, segment CRC, language, logout and the born screen.
 pub fn plugin() -> Plugin {
     Plugin {
         name: "game-login",
@@ -57,6 +59,7 @@ pub fn plugin() -> Plugin {
 fn register(registrar: &mut Registrar) {
     registrar.persist(crate::save::offline::OFFLINE_OP_CURSOR);
     registrar.on_request::<PingReq, _>(ping::on_ping);
+    registrar.on_notify::<CheckSegmentCRCReq>(segment_crc::on_check_segment_crc);
     registrar.on_request::<PlayerSetLanguageReq, _>(language::on_set_language);
     registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);
     registrar.on_request::<PlayerForceExitReq, _>(crate::save::on_force_exit);

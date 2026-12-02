@@ -1,6 +1,7 @@
 //! `[game]` and its sections; logic crates get their values through world resources, not serde.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
@@ -76,6 +77,8 @@ pub struct GameSections {
     pub coop: CoopSection,
     #[serde(default)]
     pub login_save: LoginSaveConfig,
+    #[serde(default)]
+    pub segment_crc: SegmentCrcSection,
     #[serde(default)]
     pub console: ConsoleConfig,
     #[serde(default)]
@@ -328,6 +331,13 @@ impl Default for DailySection {
             timezone: TimeZone::host(),
         }
     }
+}
+
+/// Official `is_segment_crc_open` with its `crc_dir`: unset is off.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SegmentCrcSection {
+    pub dir: Option<PathBuf>,
 }
 
 /// Developer switches, all off by default; none belongs on a public server.

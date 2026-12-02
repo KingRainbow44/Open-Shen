@@ -28,7 +28,8 @@ The game server: world tasks, login and save, offline operations.
   `default_teams` other than 4 or a `max_teams` below it, an empty or duplicate hotfix
   `version`, and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970),
   `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
-  `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
+  `reply_timeout_ms`), `SegmentCrcSection` (`[game.segment_crc] dir`, unset is off),
+  `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
   timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
   `free_recharge`, on by default).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
@@ -117,7 +118,8 @@ The game server: world tasks, login and save, offline operations.
   `world-home` `[game.home] leave_room_at_main_house` as world-home's `HomeSceneConfig`,
   and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
-  `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
+  `[game.coop]`, login's `AutoBorn` from `[game.debug]`, login's `SegmentTrees` read from
+  `[game.segment_crc] dir` (a bad tree refusing the start), `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
   start, each scene's first `born_point_list` point as `SceneBornPoints`, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
   `[game.daily] timezone`, the process's one `QuestExecFailures` and, with

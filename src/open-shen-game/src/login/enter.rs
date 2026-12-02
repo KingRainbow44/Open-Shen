@@ -31,6 +31,7 @@ use super::driver::LoginError;
 use super::hotfix::with_versions;
 use super::language::{ClientLanguage, PlayerCreatedAt};
 use super::ping::PingClock;
+use super::segment_crc;
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::coop::{self, Target};
 use crate::multi::mp;
@@ -287,11 +288,15 @@ fn enter_or_await_born(
         cx.world
             .resource_mut::<Outbox>()
             .send(Recipient::Player(uid), notify);
+        segment_crc::start(cx.world, player, uid);
         return Retcode::SUCC;
     }
     let join_fail = input.transfer.as_ref().and_then(join_fail);
     match burst_and_enter(cx.world, cx.registry, player, join_fail, call) {
-        Ok(()) => Retcode::SUCC,
+        Ok(()) => {
+            segment_crc::start(cx.world, player, uid);
+            Retcode::SUCC
+        }
         Err(retcode) => {
             refuse_entry(cx.world, uid, retcode);
             retcode
