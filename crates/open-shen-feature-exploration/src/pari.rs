@@ -202,7 +202,7 @@ fn finish_held_hint(world: &mut World, player: Entity, group: GroupId, config: C
     }
 }
 
-/// Pays the row's `finishReward` once every point is got; `Ok` is the reply's item list.
+/// Pays `finishReward` once every hint group has points, all got; `Ok` is the reply's items.
 pub fn take_finish_reward(
     world: &mut World,
     player: Entity,
@@ -218,7 +218,9 @@ pub fn take_finish_reward(
         return Err(Retcode::OFFERING_PARI_FINISH_REWARD_HAS_TAKEN);
     }
     let points = with_kept(world, player, offering_id, points);
-    if points.is_empty() || points.iter().any(|point| !point.got) {
+    let found = |group: &GroupId| points.iter().any(|point| point.group == *group);
+    let every_group_found = row.hint_group_id_list.iter().all(found);
+    if points.is_empty() || !every_group_found || points.iter().any(|point| !point.got) {
         return Err(Retcode::OFFERING_PARI_NOT_FINISH);
     }
 
@@ -257,8 +259,12 @@ mod tests {
     use crate::testing::*;
 
     fn point(config: u32, x: f32, got: bool) -> PariPoint {
+        point_in(PARI_GROUP, config, x, got)
+    }
+
+    fn point_in(group: GroupId, config: u32, x: f32, got: bool) -> PariPoint {
         PariPoint {
-            group: PARI_GROUP,
+            group,
             config: ConfigId(config),
             pos: Vec3::new(x, 10.0, 0.0),
             got,
@@ -448,11 +454,27 @@ mod tests {
     }
 
     #[test]
+    fn the_finish_reward_waits_for_a_point_in_every_hint_group() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        let player = harness.player;
+        let one_group = [point(1, 0.0, true), point(2, 10.0, true)];
+
+        let result = take_finish_reward(&mut harness.world, player, OFFERING_STEP, &one_group);
+
+        assert_eq!(result, Err(Retcode::OFFERING_PARI_NOT_FINISH));
+        assert_eq!(harness.count(GEM), 0);
+    }
+
+    #[test]
     fn the_finish_reward_pays_once_every_point_is_got() {
         let mut harness = Harness::new();
         harness.open_offerings();
         let player = harness.player;
-        let all_got = [point(1, 0.0, true), point(2, 10.0, true)];
+        let all_got = [
+            point(1, 0.0, true),
+            point_in(PARI_SECOND_GROUP, 2, 10.0, true),
+        ];
 
         let early = take_finish_reward(&mut harness.world, player, OFFERING_STEP, &open_points());
         let first = take_finish_reward(&mut harness.world, player, OFFERING_STEP, &all_got);

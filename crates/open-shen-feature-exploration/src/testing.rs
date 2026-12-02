@@ -185,8 +185,9 @@ pub(crate) const SHRINE_VAR: u32 = 7603901;
 /// A stack-limit-1 widget.
 pub(crate) const WIDGET: ItemId = ItemId(220123);
 
-/// `OFFERING_STEP`'s pari group, open at one got; `OFFERING_AUTO`'s row pays no finish reward.
+/// `OFFERING_STEP`'s pari groups, open at one got; `OFFERING_AUTO`'s row pays no finish reward.
 pub(crate) const PARI_GROUP: GroupId = GroupId(133316110);
+pub(crate) const PARI_SECOND_GROUP: GroupId = GroupId(133316121);
 pub(crate) const PARI_GADGET: GadgetId = GadgetId(70350496);
 
 /// `CITY`'s wealth blossom, one camp moving after every claim.
@@ -614,7 +615,7 @@ fn pari_rows() -> Vec<OfferingPariRow> {
         offering_id: OFFERING_STEP,
         finish_reward: OFFERING_REWARD,
         hint_gadget_id_list: vec![PARI_GADGET],
-        hint_group_id_list: vec![PARI_GROUP],
+        hint_group_id_list: vec![PARI_GROUP, PARI_SECOND_GROUP],
         hint_position_offset: 50.0,
         hint_radius: 80.0,
         open_hint_gadget_limit: 1,

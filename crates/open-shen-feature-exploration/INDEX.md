@@ -98,7 +98,9 @@ list).
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/pari.rs`: Pari search (069 `pari`): `PariPoint`s the seam reads from a pari row's groups,
   `search` (`OfferingPariSearchResultNotify` near the nearest hint gadget not got, held in
-  `PariHints` until `point_got` sends `OfferingPariSearchFinishNotify`) and `take_finish_reward`.
+  `PariHints` until `point_got` sends `OfferingPariSearchFinishNotify`; `point_got` also keeps
+  the point got in `OfferingRecord::pari_got`) and `take_finish_reward` (a point in every hint
+  group, all got).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link`,
   `/region-search` and `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/natlan-bounty`,
