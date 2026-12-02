@@ -572,6 +572,7 @@ message VintageStoreBin
   field 5 random_pools map<uint32,VintageRandomPoolBin> repeated
 message WaterSpiritDetailBin
   field 1 region_search_play_id uint32 implicit
+  field 2 scene_play_id uint32 implicit
 message WinterCampBattleBin
   field 1 id uint32 implicit
   field 2 is_finished bool implicit

@@ -189,6 +189,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
     r.on_event(delivery::on_progressed);
+    r.on_event(water_spirit::on_scene_play_opened);
     r.on_event::<TalkFinished>(aster::on_talk_finished);
     r.on_event::<TalkFinished>(retired_page::on_talk_finished);
     r.on_event::<TalkFinished>(salesman_mp::on_talk_finished);

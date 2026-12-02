@@ -588,13 +588,72 @@ pub fn close_mp_play(world: &mut World, player: Entity, play_id: u32)
   `CLOSE_MP_PLAY` exec (official `BaseActivity::execAction`; the 7.2 rows have one, Crucible
   5001's cond 500102 on mp play 1), and the GM `mpplay open|close <play_id>` (official GM
   `MPPLAY OPEN` and `CLOSE`). Aster 2001, Dragonspine 3001, 5020 and 2009 open scene plays 2, 3,
-  4 and 5 through `OPEN_SCENE_MP_PLAY`, not mp plays.
+  4 and 5 through the scene mp play execs below, not mp plays.
 - Outside the own world (a guest, or a guest's transfer login) the record still changes but no
   group loads or unloads: official loads on the player's own main world scene, and the next
   own-world login loads an open play's groups again.
 - Not built: the play itself (`prepareMpPlay`, `jumpMpPlay`, the battle, the reward gadget and
   `takeReward`), so `prepare_end_time` stays 0 and `JumpMpPlay` is only logged; the GM's `CLEAR`
   and `MATCH`.
+
+Scene play records also follow official 3.4 `PlayerScenePlayComp` and `BaseScenePlay` (FEA-384),
+opened by an activity cond's scene mp play execs:
+
+```rust
+// feature-activity mp_play.rs
+pub struct ToggleScenePlay { pub uid: Uid, pub play_id: u32, pub change: ScenePlayChange,
+    pub activity_id: u32 }
+pub enum ScenePlayChange { Activate, Open, Close }
+// the seam's answer to an open that went through, none to a refused one
+pub struct ScenePlayOpened { pub uid: Uid, pub activity_id: u32, pub play_id: u32 }
+// game seam/scene_play.rs, each Err only logged by the exec, answered by the GM
+pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Result<(), String>;
+pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String>;
+pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String>;
+```
+
+- feature-activity reads `NEW_ACTIVITY_ACTION_ACTIVATE_SCENE_MP_PLAY`, `OPEN_SCENE_MP_PLAY` and
+  `CLOSE_SCENE_MP_PLAY` (`param[0]` the scene play id, no param or an unreadable one refused as
+  official `execAction`) and asks the seam with `ToggleScenePlay`. 7.2 rows: Aster 2001 (2001114
+  activates 2, 2001303 opens it, 2001304 and 2001303's expiry close it), Dragonspine 3001 (3001204
+  activates 3, 3001203 opens it, 3001105 and 3001203's expiry close it), 5020 (5020001 activates
+  4, 5020010 opens it, 5020001's expiry closes it) and Winter Camp 2009 (2009007 activates and
+  opens 5, its expiry closes it).
+- `activate`, official `createAndInitScenePlay` then `activateScenePlay`: a record not closed
+  refuses it (`scene play already exist`); otherwise a fresh record (`play_type` from the
+  `MpPlayMatchExcelConfigData` row, the first entry as `randomOneMpConfigId`) in phase
+  `Activated`, the entry's `activate_group_list` loaded with its `revise_id`.
+- `open`, official `openScenePlay`: only an `Activated` record opens (a missing, closed or open
+  one is refused); phase `Open`, the entry's `group_list` loaded, then `EVENT_SCENE_MP_PLAY_OPEN`
+  (`param1` the play type, `param2` the play, the player's uid) to each activate group, as
+  `notifyScenePlayOpenEvent`. Official always has the main world scene; before it exists here
+  (an open in the login hooks, or the player in a dungeon or home) the event waits on the player
+  and is raised on its next `SceneInitFinished` in scene 3, once per still-open play.
+- `close`, official `closeScenePlay`: no record or a closed one is refused; the play's battle is
+  interrupted, the activate groups unloaded and, for an open play, the open groups too, then the
+  record is marked closed.
+- Each change that went through sends `ScenePlayInfoListNotify`, official `notifyAllData` at the
+  end of `activateScenePlay`, `openScenePlay` and `closeScenePlay`.
+- Own world rule, as the mp play's: outside the own world only the record and the list change;
+  no group loads or unloads, no open event and no battle interrupt (official works on the
+  player's own main world scene; the next own-world login loads the groups again).
+- The GM `sceneplay open` runs `activate` then `open` (official GM `CREATE`, `ACTIVATE`, `OPEN`),
+  `sceneplay close` runs `close`, both refused outside the own world as before; an open whose
+  event waits for the main world scene says so.
+- Official `WaterSpiritActivity::execAction` holds the scene play its open exec opened
+  (`WaterSpiritDetailBin.scene_play_id`, field 2): on the seam's `ScenePlayOpened` it closes the
+  one held before (not for the same play, as its region search) and holds the new one, so a
+  refused open keeps the old one; it forgets it on a close exec of it and closes it in `onClear`
+  (settle and drop here, as its region search play).
+- Not built: `NEW_ACTIVITY_COND_SCENE_MP_PLAY_ACTIVATED` (062's cond reader leaves it false), so
+  3001203 and 5020010 never meet and plays 3 and 4 stay activated; 7.2's day execs
+  (`Server/NewActivityExec.json`: 2001 and 3001 close on day 15, 5020 activates on day 1), which
+  no reader runs.
+- Tests: the three execs read their play id and refuse a missing one; each asks the seam; the
+  water spirit holds, replaces and closes its scene play; the seam's activate, open and close
+  move the phase, load and unload the two group lists, refuse out of order and only record
+  outside the own world; an open before the main world scene raises its event once the scene
+  is up; the water spirit swaps its held play only on the seam's answer.
 
 Scene play: `ScenePlayOwnerCheckReq` (7.2 21411), `ScenePlayOwnerStartInviteReq` (22320) and
 `ScenePlayGuestReplyInviteReq` (25808) are answered in `scene_play.rs`, official
@@ -1315,3 +1374,21 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   at the match start, the map's at the matched start (`isMeetMatchCond`,
   `getMapMatchLimitIndexVec`); the matched start's match id rides on `HideAndSeekStart`; unused
   retcode 9160 dropped. Tests seen failing first.
+- [12-02-2026] (01:02:55) FEA-384 on `feat/feature-activity-scene-mp-play-execs`, against official
+  3.4 `BaseActivity::execAction`, `WaterSpiritActivity::execAction` and `onClear`,
+  `PlayerScenePlayComp::createAndInitScenePlay`, `activateScenePlay`, `openScenePlay` and
+  `closeScenePlay` and `BaseScenePlay`: the three scene mp play execs run as "Mp play and scene
+  play" describes, through feature-activity's `ToggleScenePlay` and the seam's `activate`, `open`
+  and `close`, which the GM `sceneplay open|close` now reuses (official GM `CREATE`, `ACTIVATE`
+  and `OPEN`; each step resends the list as official `notifyAllData`). Endora's 5020 keeps its
+  scene play in `WaterSpiritDetailBin` field 2. Agent pick, as its region search: the held play
+  moves when the open is asked, a refused open included. Tests seen failing on `todo!()` stubs
+  first. Not built: the `SCENE_MP_PLAY_ACTIVATED` cond (Dragonspine's and 5020's opens wait on
+  it) and the 7.2 day execs. In-game checks recorded under FEA-384, not run.
+- [12-02-2026] (02:23:01) Review fixes on `feat/feature-activity-scene-mp-play-execs` (FEA-384):
+  an open before the main world scene exists keeps its `EVENT_SCENE_MP_PLAY_OPEN` on the player
+  and raises it on the owner's next `SceneInitFinished` in scene 3, and the GM `sceneplay open`
+  says when it waits; the water spirit takes the new scene play only on the seam's
+  `ScenePlayOpened`, so a refused open keeps the held one, as official (the earlier agent pick is
+  dropped for scene plays; its region search keeps it). Tests seen failing on `todo!()` stubs
+  first.

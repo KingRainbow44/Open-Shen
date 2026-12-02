@@ -284,6 +284,7 @@ fn build(r: &mut Registrar) {
             #[cfg(feature = "feature-activity")]
             if r.has(open_shen_feature_activity::PLUGIN.name) {
                 mp_play::register_activity(r);
+                scene_play::register_activity(r);
             }
         }
         if r.has(open_shen_player_quest::PLUGIN.name) {

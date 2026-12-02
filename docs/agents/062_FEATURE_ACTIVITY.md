@@ -7060,7 +7060,12 @@ message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
   activity finished, so 5020001 expires and its expire exec closes play 1001 there.
   Agent pick: the detail takes the new play when the open is asked, so a refused open of another
   play still moves it (official keeps the old id); 7.2 has one play.
-- Not built: the water spirit's coins, scene play and phase, and its `checkCondIsMeet` override
+- The kind also holds the scene play its `OPEN_SCENE_MP_PLAY` exec opened (`scene_play_id`,
+  field 2), but only once the seam answers the open with `ScenePlayOpened`: then the play held
+  before closes and the new one is held, a refused open keeping the old one (official returns
+  before touching it); a close of it forgets it, settle closes it (071 "Mp play and scene play",
+  FEA-384).
+- Not built: the water spirit's coins and phase, and its `checkCondIsMeet` override
   (`FINISH_WATER_SPIRIT_PHASE`).
 - Tests: the two cond types over the reads; a finished search and play meeting their conds on
   the finish; the replaced play named once, not for the same play; settle closing the held play

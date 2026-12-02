@@ -125,7 +125,7 @@ fn owner_open_play(world: &World, _scene: Entity, play_id: u32) -> Option<u32> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::sync::Arc;
 
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
@@ -143,8 +143,12 @@ mod tests {
     const HOST: Uid = Uid(1);
     const GUEST: Uid = Uid(2);
     const MAIN_SCENE: SceneId = SceneId(3);
-    const PLAY: u32 = 1;
-    const GROUP: GroupId = GroupId(133_003_549);
+    pub(in crate::seam) const PLAY: u32 = 1;
+    /// A second play with no groups.
+    pub(in crate::seam) const BARE_PLAY: u32 = 2;
+    pub(in crate::seam) const GROUP: GroupId = GroupId(133_003_549);
+    /// Play 1's activate group, which only a scene play loads.
+    pub(in crate::seam) const ACTIVATE_GROUP: GroupId = GroupId(133_003_550);
 
     const SCENE_3: &str = "
 scene_config = {
@@ -157,7 +161,9 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 ";
 
     const BLOCK_1: &str = "groups = { { id = 133003549, dynamic_load = true, \
-                           pos = { x = 150, y = 0, z = 150 } } }";
+                           pos = { x = 150, y = 0, z = 150 } }, \
+                           { id = 133003550, dynamic_load = true, \
+                           pos = { x = 160, y = 0, z = 160 } } }";
 
     const GROUP_SCRIPT: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
 
@@ -186,33 +192,41 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     }
 
     fn pack() -> ResourcePack {
-        let matched = MpPlayMatchRow {
-            id: PLAY,
-            play_type: 1,
+        let matched = |id| MpPlayMatchRow {
+            id,
+            play_type: id,
             ..MpPlayMatchRow::default()
         };
         let entry = MpPlayGroupRow {
             entry_id: 1,
             play_id: PLAY,
             group_list: vec![GROUP],
+            activate_group_list: vec![ACTIVATE_GROUP],
+            ..MpPlayGroupRow::default()
+        };
+        let bare = MpPlayGroupRow {
+            entry_id: 2,
+            play_id: BARE_PLAY,
             ..MpPlayGroupRow::default()
         };
 
         let mut pack = fixture_pack();
+        let matches = vec![matched(PLAY), matched(BARE_PLAY)];
         pack.set_dungeon(DungeonTables {
-            mp_play_matches: Table::from_rows("matches", vec![matched]).unwrap(),
-            mp_play_groups: Table::from_rows("groups", vec![entry]).unwrap(),
+            mp_play_matches: Table::from_rows("matches", matches).unwrap(),
+            mp_play_groups: Table::from_rows("groups", vec![entry, bare]).unwrap(),
             ..DungeonTables::default()
         });
         pack
     }
 
-    /// The host's big world with a guest in it on a transfer login, play 1's group scripted.
-    fn world() -> (World, Entity, Entity) {
+    /// The host's big world with a guest in it on a transfer login, play 1's groups scripted.
+    pub(in crate::seam) fn world() -> (World, Entity, Entity) {
         let files = [
             ("Scene/3/scene3.lua", SCENE_3),
             ("Scene/3/scene3_block1.lua", BLOCK_1),
             ("Scene/3/scene3_group133003549.lua", GROUP_SCRIPT),
+            ("Scene/3/scene3_group133003550.lua", GROUP_SCRIPT),
             ("Scene/groups_replacement.lua", "replacements = {}"),
         ];
         let files = files
@@ -263,7 +277,11 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     }
 
     fn held(world: &World) -> bool {
-        world.resource::<DynamicGroups>().holds(MAIN_SCENE, GROUP)
+        holds(world, GROUP)
+    }
+
+    pub(in crate::seam) fn holds(world: &World, group: GroupId) -> bool {
+        world.resource::<DynamicGroups>().holds(MAIN_SCENE, group)
     }
 
     fn is_open(world: &World, player: Entity) -> bool {
