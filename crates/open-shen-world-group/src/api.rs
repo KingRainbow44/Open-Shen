@@ -12,7 +12,7 @@ use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::{
-    Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
+    FromGroup, Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
     PatternGroupIndex,
 };
 use crate::home::is_home_scene;
@@ -21,7 +21,7 @@ use crate::load::{
     load_group_now, load_strategy_allows, on_finish_unload, scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
-use crate::records::GroupRecords;
+use crate::records::{GroupRecords, record_deleted};
 use crate::scripts::SceneGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::suite::{SuiteState, suite_script};
@@ -174,7 +174,7 @@ fn respawn_first_dead_monster(world: &mut World, group: Entity) {
     }
 }
 
-/// `ScriptLib.RemoveEntityByConfigId` and `KillEntityByConfigId`.
+/// `ScriptLib.RemoveEntityByConfigId` and `KillEntityByConfigId`; a suite member stays dead.
 pub fn remove_by_config(
     world: &mut World,
     group: Entity,
@@ -185,7 +185,15 @@ pub fn remove_by_config(
     let Some(entity) = member(world, group, kind, config) else {
         return false;
     };
+    let from = world.get::<FromGroup>(entity).copied();
     remove_member(world, entity, mode);
+    // Kill-if-alive skips a member that is not alive, and it stays listed.
+    if let Some(from) = from
+        && member(world, group, kind, config) != Some(entity)
+    {
+        record_deleted(world, from);
+    }
+
     true
 }
 
