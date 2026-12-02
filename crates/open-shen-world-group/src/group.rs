@@ -198,6 +198,19 @@ impl GroupMembers {
     }
 }
 
+/// 039 `InfoHooks::leaving`, as official `Group::delEntity`: a leaving member drops off the list.
+pub(crate) fn on_member_leaving(world: &mut World, entity: Entity) {
+    let Some(from) = world.get::<FromGroup>(entity).copied() else {
+        return;
+    };
+    let key = (from.kind, from.config_id);
+    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
+        && members.0.get(&key) == Some(&entity)
+    {
+        members.0.remove(&key);
+    }
+}
+
 /// 040 `ViewHooks`: counts the members entering each player's view.
 pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[Entity]) {
     for (group, count) in groups_of(world, entities) {
