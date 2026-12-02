@@ -429,11 +429,13 @@ fn refill_pools(world: &mut World) {
     let Some(mut scenes) = world.try_query::<&SceneRoot>() else {
         return;
     };
-    let scenes: Vec<SceneId> = scenes
+    let mut scenes: Vec<SceneId> = scenes
         .iter(world)
         .filter(|root| root.kind == SceneKind::BigWorld)
         .map(|root| root.id)
         .collect();
+    // Each refill tells the owner its pool, so the last scene's is the one it keeps.
+    scenes.sort_unstable();
     let now = world.resource::<WallClock>().now().0;
     let rules = *world.resource::<SpringRules>();
 
