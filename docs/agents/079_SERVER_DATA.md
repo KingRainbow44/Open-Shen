@@ -1717,6 +1717,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `CALL_PLAYER_TRAIN_IN_RANGE` and `SPECIFIC_WIDGET_ATTACHED` count (QST-59, QST-286, main 7016).
   Packets: `QuestProgressUpdateNotify` (down, 4955) around each train call and each widget slotted
   during 701608.
+- [12-02-2026] What starts an Abyss war level or limit region (QST-59, QST-286, 059 Progress
+  12-02 00:46:14). State 3, which every Abyss war content of 5011 to 5013 waits on, is the 7.2
+  client's `QuestAbyssWarLevelStatusRunning` for a level and `QuestAbyssWarLimitRegionStatusStart`
+  for a limit region, not a clear; the execs write it only to levels 130, 131, 133, 134, 136, 137
+  and 201. Missing: what moves a level from `ReadyToAccept` (2) or unset to `Running`, and a region
+  from `ToBeStarted` (2) or unset to `Start` (a 7.2 request sent from the Abyss war map, entering
+  the region, or the server group Lua of scene 20238, whose groups carry no triggers). Through
+  5011, the down packets and any up request between 501107's finish (region 20238005 to 2) and
+  501116 finishing, and between 501123 and 501124 finishing (level 10), name the start and what
+  sets it off. Until then only the GM `abysswar start` starts one, and the gate keeps 5011 to
+  5013 refused at accept.
 
 ### Random tasks and encounter quests
 
