@@ -133,7 +133,7 @@ pub struct ChapterRow {
     pub in_activity_need_player_level: u32,
 }
 
-/// `QuestResCollectionExcelConfigData`: official reads only the id; the 7.2 rest is scrambled.
+/// `QuestResCollectionExcelConfigData`: official uses only the id; the 7.2 rest is scrambled.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct QuestResCollectionRow {
