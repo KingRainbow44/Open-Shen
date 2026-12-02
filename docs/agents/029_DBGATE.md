@@ -218,6 +218,7 @@ message LoadBlocksRsp {
 
 message SavePlayerReq {
   uint32 uid = 1; uint32 data_version = 2; string nickname = 3; uint32 level = 4; bytes blob = 5;
+  repeated uint32 finish_collection_id_list = 6;  // the player row's, read back at GetPlayerUidReq
 }
 message SavePlayerRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
 
@@ -488,8 +489,10 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   left 0 and the ban's `banned_until_ms` (`BAN_PERMANENT` as `u64::MAX`) and `ban_reason`, which
   the gate sends with its 21 (human answer 027#ban-details, `convert::uid_rsp`), a set
   `deleted_at` is `ACCOUNT_NOT_EXIST` (agent: no 7.2 retcode for a deleted player is known); the
-  gate copies either into `GetPlayerTokenRsp` (027). Register rate limits from the
-  official handler are not in scope.
+  gate copies either into `GetPlayerTokenRsp` (027). A ready uid also answers the player row's
+  `finished_res_collections` (empty before the first save) as `finish_collection_id_list`, which
+  the gate copies into `GetPlayerTokenRsp` as official dbgate does with the summary the game saved
+  beside the player (QST-295). Register rate limits from the official handler are not in scope.
 - **Bans and deletion.** `ban` writes `set_uid_ban(uid, Some(until), reason)`, `unban` clears it.
   `delete` writes `mark_player_deleted(uid, now, now + delete_grace)` (`delete_grace_secs`
   converted to milliseconds here, the only place); `reactivate` within the
@@ -616,6 +619,9 @@ impl Store {
     pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError>;
     /// `player_uid.created_at`; `None` when the uid has no row.
     pub async fn uid_created_at(&self, uid: Uid) -> Result<Option<UnixMillis>, DataError>;
+    /// The player row's `finished_res_collections`; empty when the uid has no row.
+    pub async fn player_finished_res_collections(&self, uid: Uid)
+        -> Result<Vec<u32>, DataError>;
     /// Replaces 014's signature; a duplicate request id returns its old seq and `false`.
     pub async fn append_offline_op(&self, uid: Uid, request_id: Option<OfflineOpRequestId>,
         kind: u32, payload: &[u8], now: UnixMillis) -> Result<(OfflineOpSeq, bool), DataError>;
@@ -640,6 +646,14 @@ impl Store {
 ```
 
 The `offline_op_dead` table is 014's, created by 015's migration `0006_offline_op_dead`.
+
+Migration `0011_player_finished_res_collections.sql` per backend: `ALTER TABLE player ADD COLUMN
+finished_res_collections` as a nullable `BLOB` (`BYTEA` on Postgres), each id 4 little-endian
+bytes; NULL (a row no save has written it to yet) reads as no ids, a length off a multiple of 4 is
+`Corrupt`. `PlayerWrite` and `PlayerRecord` carry it as `finished_res_collections: Vec<u32>`,
+`SavePlayerReq.finish_collection_id_list` fills it and every save overwrites it; an import
+(`ImportPlayerReq` has no such field) clears it until the next save. MongoDB keeps it as an array
+of integers on the player document, a missing field reading as none, and `SCHEMA_VERSION` is 11.
 
 Migration `0004_offline_op_request.sql` per backend (the number 014's ledger assigns this plan):
 `ALTER TABLE offline_op ADD COLUMN request_id INTEGER NOT NULL DEFAULT 0` and
@@ -1074,3 +1088,12 @@ each proves:
   collections saved beside the player and copied into `GetPlayerTokenRsp`. The gate copies it.
   Not built: the player row column, the game writing it on save and dbgate filling it at the uid
   lookup, so it goes out empty.
+- [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): the player
+  row's `finished_res_collections` column (migration 0011 on SQLite, Postgres and MySQL, an array
+  field on MongoDB, `SCHEMA_VERSION` 11), `SavePlayerReq.finish_collection_id_list` writing it on
+  every save, and the uid lookup answering it in `GetPlayerUidRsp.finish_collection_id_list`. The
+  game fills the save from player-quest's `finished_res_collections`. Tests: data
+  `the_player_row_keeps_the_finished_res_collections_of_its_last_save` (SQLite run here; Postgres,
+  MySQL and MongoDB need their test urls), dbgate
+  `the_uid_lookup_carries_the_finished_res_collections_of_the_last_save` and
+  `a_save_carries_its_finished_res_collections_onto_the_row`.
