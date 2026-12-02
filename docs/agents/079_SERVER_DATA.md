@@ -1906,6 +1906,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   official 3.4's script for each of the 34 7.2 random tasks, patterns 1, 19, 23, 29 and 30
   among them, so every random task and random quest template spawns. Left to confirm in game:
   the reward cap's slot pick (`CONST_VALUE_RAND_TASK_REFRESH_PARAM`).
+- [12-02-2026] (`feat/player-quest-table-readers`, QST-297) Random steps' exclusive NPC lists:
+  official fills each random step's `exclusive_npc_list` and `shared_npc_list` from server-only
+  random quest columns (placeholder text such as `{QuestNpcID}`), and orders the steps waiting
+  on a freed NPC by `exclusiveNpcPriority`, which the 7.2 rows carry. Neither the 7.2 rows nor
+  official 3.4 data hold the two lists. Packets: none names them directly; a recording of a random
+  quest whose NPC another running quest already holds, with its `QuestListUpdateNotify` (down,
+  24303) states, would show which step waits. Recoverable: guess only (the template's
+  `{QuestNpcID}` sample is the likely list).
 
 ### Daily commission pools
 

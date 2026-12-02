@@ -1875,3 +1875,29 @@ its permission node).
 - [11-28-2026] (18:13:18) From 080 (human answer 2026-11-28): accept rows rebuilt from a recording of the official
   server take the new `OverlaySource::Captured`; no quest rule reads it, and an older server
   refuses a pack carrying it.
+- [12-02-2026] (13:20:15) `feat/player-quest-table-readers`: three tables official 3.4 reads and
+  main did not. Design, each from official 3.4:
+  - Chapter pre-open (QST-296): `ChapterRow` gains `activity_id` (official `related_activity_id`)
+    and `in_activity_need_player_level`. `chapter::is_pre_open` is official `isChapterPreOpen`: the
+    chapter is in `QuestBook::pre_open_chapters`, or its activity is open (`WorldReads::
+    activity_open`, official `isActivityOpen`; the game seam fills it from feature-activity's
+    records, no plugin reads no). `chapter::need_level` takes `in_activity_need_player_level` for
+    a pre-open chapter, else `need_player_level`; `can_start_parent`, the `ChapterStateNotify`
+    level lock and the story quest unlock (8005) read it. An accept records the chapter in
+    `pre_open_chapters` after the quest is placed, before it starts (official
+    `tryRecordChapterPreOpenByQuestId`); the set is saved (`QuestCompBin.pre_open_chapters` 6).
+    `PERSONAL_LINE_UNLOCK` holds for an unlocked line or a pre-open chapter of the step's main.
+    Unit tests in `chapter.rs`, `personal_line.rs` and `persist.rs`; in-game check under QST-296.
+  - Quest resource collections (QST-295): `QuestResCollectionExcelConfigData` loads its `id`
+    (official reads no other column), `MainQuestRow` gains `res_id`, and `QuestTables` indexes the
+    mains of each collection (official `parent_quest_res_collection_map`).
+    `api::finished_res_collections` is official `getAllFinishQuestResCollection`: a collection
+    whose mains have each finished once; one no main names never is. Unit tests in `api.rs` and a
+    pack test. Not built: official hands the list to `GetPlayerTokenRsp.finish_collection_id_list`
+    through a summary the game saves beside the player and dbgate reads at the token, which needs
+    a dbgate column and the gate's lookup (029, 027).
+  - `RandomQuestRow.exclusive_npc_priority` loads (QST-297). Official copies it onto the random
+    step's config and reads it only in `internalUnregisterResource`'s order of the steps waiting
+    on a freed exclusive NPC (lower first). Not built: exclusive NPC and place occupancy is not
+    built, and no 7.2 or 3.4 random step row carries its `exclusiveNpcList` (079 "Random tasks
+    and encounter quests", dated line).
