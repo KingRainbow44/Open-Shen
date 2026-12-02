@@ -98,6 +98,9 @@ pub struct TowerScheduleRow {
     pub monthly_level_config_id: u32,
     /// Granted on the next period's first visit; 3.4 sets none and 7.2 lacks the column.
     pub commemorative_reward: RewardId,
+    /// 1 lets the schedule's first visit skip floors; 7.2 sets it from schedule 96 on (inferred).
+    #[serde(alias = "CACGKJMEHFE")]
+    pub floor_skip: u32,
 }
 
 /// The dump pads `schedules` with `{}`; a slot with a floor list but no time is an error.
@@ -241,7 +244,7 @@ impl Row for TowerBuffRow {
     }
 }
 
-/// Floor indexes, 1 to 12: last period's best floor to the last floor this period skips.
+/// Floor indexes, 1 to 12: last period's full star floor to the last floor this period skips.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TowerSkipFloorRow {
@@ -335,6 +338,15 @@ mod tests {
         );
         assert_eq!(row.reward_group, 15);
         assert_eq!(row.monthly_level_config_id, 2209);
+    }
+
+    #[test]
+    fn a_7_2_schedule_row_reads_its_floor_skip_switch() {
+        let json = r#"{"scheduleId": 96, "CACGKJMEHFE": 1}"#;
+
+        let row: TowerScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.floor_skip, 1);
     }
 
     #[test]
