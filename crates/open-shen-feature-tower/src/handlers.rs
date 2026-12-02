@@ -5,7 +5,6 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_proto::game::tower_all_data_rsp::TowerSkipFloorState;
 use open_shen_proto::game::{
     TowerAllDataReq, TowerAllDataRsp, TowerBriefDataNotify, TowerCurLevelRecord,
     TowerCurLevelRecordChangeNotify, TowerFightRecordPair, TowerFloorRecord,
@@ -67,11 +66,7 @@ pub(crate) fn on_all_data(
         .iter()
         .find(|(id, _)| Some(id.0) == previous)
         .map(|(id, summary)| monthly_brief(*id, summary));
-    let skip_floor_state = if visit.skip_to_floor_index == 0 {
-        TowerSkipFloorState::NONE
-    } else {
-        TowerSkipFloorState::HAS_REWARD
-    };
+    let (skip_floor_state, skip_to_floor_index) = skip::skip_answer(&view.records, &visit);
 
     TowerAllDataRsp {
         tower_schedule_id: view.records.schedule.map_or(0, |id| id.0),
@@ -84,7 +79,7 @@ pub(crate) fn on_all_data(
         is_first_interact,
         monthly_brief: latest_brief,
         last_schedule_monthly_brief,
-        skip_to_floor_index: visit.skip_to_floor_index,
+        skip_to_floor_index,
         skip_floor_granted_reward_item_map: visit.skip_rewards.into_iter().collect(),
         skip_floor_state,
         commemorative_reward_id: visit.commemorative_reward.map_or(0, |reward| reward.0),

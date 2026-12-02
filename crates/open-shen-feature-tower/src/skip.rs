@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::item::ActionReason;
 use open_shen_proto::game::ActionReasonType;
+use open_shen_proto::game::tower_all_data_rsp::TowerSkipFloorState;
 use open_shen_resources::{TowerScheduleRow, TowerTables};
 use open_shen_types::{ItemLimitType, Retcode, RewardId};
 use tracing::warn;
@@ -25,6 +26,27 @@ pub struct FirstVisit {
     /// Item id to count, summed over the skipped levels' first pass rewards.
     pub skip_rewards: BTreeMap<u32, u32>,
     pub commemorative_reward: Option<RewardId>,
+}
+
+/// 7.2's `skip_floor_state` and `skip_to_floor_index`; `NONE` only while the tower is closed.
+pub fn skip_answer(records: &TowerRecords, visit: &FirstVisit) -> (TowerSkipFloorState, u32) {
+    let Some(running) = records.schedule else {
+        return (TowerSkipFloorState::NONE, 0);
+    };
+    let skip_index = records
+        .summaries
+        .get(&running)
+        .map_or(0, |summary| summary.skip_to_floor_index);
+
+    let state = if skip_index == 0 {
+        TowerSkipFloorState::CAN_NOT_SKIP
+    } else if visit.skip_to_floor_index != 0 {
+        TowerSkipFloorState::HAS_REWARD
+    } else {
+        TowerSkipFloorState::TAKEN_REWARD
+    };
+
+    (state, skip_index)
 }
 
 /// Official `findSkipFloorIndex`: the last floor index this period skips, 0 for none.
@@ -108,9 +130,12 @@ pub(crate) fn try_skip_floor_and_grant_reward(
         let lineup = schedule::lineup(&entrance, Some(&sched));
         let skipped = skipped_floors(&lineup, &entrance, skip_index);
         if !skipped.is_empty() {
-            visit.skip_to_floor_index = skip_index + 1;
+            visit.skip_to_floor_index = skip_index;
             filled = fill_stars(tables, &mut records, &skipped);
             count_skipped(&mut records, sched.id(), &lineup, &entrance, &skipped);
+
+            let running = records.summaries.entry(sched.id()).or_default();
+            running.skip_to_floor_index = skip_index;
         }
     }
     world.entity_mut(player).insert(records);
@@ -224,7 +249,6 @@ fn grant_skipped(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::tower_all_data_rsp::TowerSkipFloorState;
     use open_shen_proto::game::{TowerAllDataReq, TowerAllDataRsp};
     use open_shen_resources::{Table, TowerSkipFloorRow};
 
@@ -355,7 +379,7 @@ mod tests {
         let levels: Vec<_> = skipped.levels.values().copied().collect();
         assert_eq!(levels, [ALL_STARS; 3]);
         assert_eq!(skipped.star_reward_progress, 0);
-        assert_eq!(rsp.skip_to_floor_index, 4);
+        assert_eq!(rsp.skip_to_floor_index, 3);
         assert_eq!(rsp.skip_floor_state, TowerSkipFloorState::HAS_REWARD);
         let floors: Vec<_> = rsp
             .tower_floor_record_list
@@ -388,7 +412,7 @@ mod tests {
         let rsp = visit(&mut harness);
 
         assert_eq!(rsp.skip_to_floor_index, 0);
-        assert_eq!(rsp.skip_floor_state, TowerSkipFloorState::NONE);
+        assert_eq!(rsp.skip_floor_state, TowerSkipFloorState::CAN_NOT_SKIP);
         assert!(
             !records(&harness)
                 .floors
@@ -412,8 +436,38 @@ mod tests {
         let again = visit(&mut harness);
 
         assert!(again.is_first_interact);
-        assert_eq!(again.skip_to_floor_index, 0);
+        assert_eq!(again.skip_floor_state, TowerSkipFloorState::TAKEN_REWARD);
         assert_eq!(harness.count(GEM), 60);
+    }
+
+    #[test]
+    fn a_later_answer_of_a_skipped_period_sends_taken_reward_and_the_floor() {
+        let mut harness = Harness::new();
+        harness.set_tower(skipping_tables());
+        set_summary(&mut harness, PREVIOUS_SCHEDULE, full_stars(4));
+        visit(&mut harness);
+
+        let later = visit(&mut harness);
+
+        assert!(!later.is_first_interact);
+        assert_eq!(later.skip_floor_state, TowerSkipFloorState::TAKEN_REWARD);
+        assert_eq!(later.skip_to_floor_index, 3);
+        assert!(later.skip_floor_granted_reward_item_map.is_empty());
+        let running = &records(&harness).summaries[&TowerScheduleId(SCHEDULE)];
+        assert_eq!(running.skip_to_floor_index, 3);
+    }
+
+    #[test]
+    fn a_later_answer_of_a_period_without_a_skip_sends_can_not_skip() {
+        let mut harness = Harness::new();
+        harness.set_tower(skipping_tables());
+        set_summary(&mut harness, PREVIOUS_SCHEDULE, summary(4, 3));
+        visit(&mut harness);
+
+        let later = visit(&mut harness);
+
+        assert_eq!(later.skip_floor_state, TowerSkipFloorState::CAN_NOT_SKIP);
+        assert_eq!(later.skip_to_floor_index, 0);
     }
 
     #[test]
@@ -539,8 +593,9 @@ mod tests {
         set_summary(&mut harness, PREVIOUS_SCHEDULE, full_stars(4));
         harness.set_now(at("2026-12-20 04:00:00"));
 
-        visit(&mut harness);
+        let rsp = visit(&mut harness);
 
+        assert_eq!(rsp.skip_floor_state, TowerSkipFloorState::NONE);
         let previous = &records(&harness).summaries[&TowerScheduleId(PREVIOUS_SCHEDULE)];
         assert!(!previous.interacted);
         assert_eq!(harness.count(GEM), 0);

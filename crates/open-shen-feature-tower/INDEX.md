@@ -62,7 +62,7 @@ record handbook.
   its schedule row checked first, then on a schedule with `floor_skip` its full star floor's
   `TowerSkipFloorExcelConfigData` row filling the levels not yet passed to three stars with
   their first pass rewards and counting them in the running summary, then the commemorative
-  reward.
+  reward; `skip_answer`, each answer's `skip_floor_state` and `skip_to_floor_index`.
 - `src/team.rs`: `order_teams`, `check_teams` and `TowerTeamSelectReq` (3 second throttle,
   `IS_IN_DUNGEON` while a level runs, run restarted at level 1).
 - `src/testing.rs`: Test-only tower tables (levels with dungeons, monster levels and buff

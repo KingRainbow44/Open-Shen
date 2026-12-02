@@ -80,6 +80,8 @@ pub struct MonthlySummary {
     pub interacted: bool,
     /// The highest floor past the corridor at full stars when the period ended; 0 for none.
     pub full_star_floor_index: u32,
+    /// The last floor index this period's first visit skipped; 0 for no skip.
+    pub skip_to_floor_index: u32,
 }
 
 /// Official `TowerMonthlyCombatRecord`; settle fills it.
