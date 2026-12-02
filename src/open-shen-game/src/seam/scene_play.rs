@@ -1,6 +1,8 @@
 //! Official `PlayerScenePlayComp` over world-play's battles: its groups, battles and GM commands.
 
 use open_shen_ecs::prelude::*;
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::mp_play::{ScenePlayChange, ToggleScenePlay};
 use open_shen_feature_match::play::{
     PlayKind, PlayPhase, PlayRecord, PlayRecords, notify_scene_plays, on_play_closed,
     on_play_opened,
@@ -40,6 +42,137 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(battle_toggled);
     r.on_player(PlayerPhase::Login, reload_groups);
     r.on_player(PlayerPhase::Leaving, interrupt_owned);
+}
+
+#[cfg(feature = "feature-activity")]
+pub(super) fn register_activity(r: &mut Registrar) {
+    r.on_intent(toggle_by_activity);
+}
+
+/// Official `execAction`'s scene mp play execs, which only log a refusal.
+#[cfg(feature = "feature-activity")]
+fn toggle_by_activity(world: &mut World, intent: ToggleScenePlay) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    let done = match intent.change {
+        ScenePlayChange::Activate => activate(world, player, intent.play_id),
+        ScenePlayChange::Open => open(world, player, intent.play_id),
+        ScenePlayChange::Close => close(world, player, intent.play_id),
+    };
+    if let Err(error) = done {
+        warn!("{intent:?} refused: {error}");
+        return;
+    }
+
+    if let Some(replaced) = intent.replaces
+        && let Err(error) = close(world, player, replaced)
+    {
+        warn!("{intent:?}: the replaced play stays: {error}");
+    }
+}
+
+/// Official `createAndInitScenePlay` then `activateScenePlay`: a play not closed refuses it.
+pub(crate) fn activate(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    if live_play(world, player, play_id).is_some() {
+        return Err(format!("scene play {play_id} is already activated"));
+    }
+    let play_type = world
+        .resource::<GameData>()
+        .0
+        .dungeon()
+        .mp_play_matches
+        .get(play_id)
+        .map(|row| row.play_type)
+        .ok_or_else(|| format!("no mp play match row for scene play {play_id}"))?;
+    let entry = entry_of(world, play_id).ok_or_else(|| format!("no entry for {play_id}"))?;
+
+    let record = PlayRecord {
+        entry_id: entry.entry_id,
+        play_type,
+        phase: PlayPhase::Activated.code(),
+        ..PlayRecord::default()
+    };
+    on_play_opened(world, player, PlayKind::ScenePlay, play_id, record);
+    if own_world(world, uid) {
+        load(world, uid, &entry.activate_group_list, entry.revise_id);
+    }
+
+    notify_scene_plays(world, player);
+    Ok(())
+}
+
+/// Official `openScenePlay`: only an activated play opens, telling its activate groups.
+pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let play = activated_play(world, player, play_id)
+        .ok_or_else(|| format!("scene play {play_id} is not activated"))?;
+    let entry_id = play.entry_id;
+    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
+
+    if let Some(mut records) = world.get_mut::<PlayRecords>(player)
+        && let Some(record) = records.scene_plays.get_mut(&play_id)
+    {
+        record.phase = PlayPhase::Open.code();
+    }
+    if own_world(world, uid) {
+        load(world, uid, &entry.group_list, entry.revise_id);
+        raise_open(world, uid, play, &entry.activate_group_list);
+    }
+
+    notify_scene_plays(world, player);
+    Ok(())
+}
+
+/// Official `closeScenePlay`: the battle interrupted, then the groups of its phase unloaded.
+pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let Some(play) = live_play(world, player, play_id) else {
+        return Err(format!("scene play {play_id} is not activated"));
+    };
+    let entry_id = play.entry_id;
+    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
+    let open = open_play(world, player, play_id).is_some();
+
+    if own_world(world, uid) {
+        if let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) {
+            let _ = scene_play::interrupt(world, scene, play_id);
+        }
+        unload(world, uid, &entry.activate_group_list);
+        if open {
+            unload(world, uid, &entry.group_list);
+        }
+    }
+    on_play_closed(world, player, PlayKind::ScenePlay, play_id);
+
+    notify_scene_plays(world, player);
+    Ok(())
+}
+
+/// Official `notifyScenePlayOpenEvent`; no main world scene loaded tells no group.
+fn raise_open(world: &mut World, uid: Uid, play: ScenePlayRef, activate_groups: &[GroupId]) {
+    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
+        return;
+    };
+
+    let evt = ScriptEvent {
+        param1: play.play_type.into(),
+        param2: play.play_id.into(),
+        uid: Some(uid),
+        ..ScriptEvent::default()
+    };
+    for &group_id in activate_groups {
+        if let Some(group) = find_or_load_group(world, scene, group_id) {
+            let event = GroupEvent::new(
+                EventType::SceneMpPlayOpen,
+                GroupTarget::Group(group),
+                evt.clone(),
+            );
+            raise_now(world, event);
+        }
+    }
 }
 
 /// The owner and play of every enabled battle, for `MatchFacts`; only main world scenes hold any.
@@ -165,75 +298,19 @@ fn interrupt_owned(world: &mut World, player: Entity) {
     }
 }
 
-/// Official GM `SCENEPLAY CREATE`, `ACTIVATE` and `OPEN` in one; the list is resent for the GM.
+/// Official GM `SCENEPLAY CREATE`, `ACTIVATE` and `OPEN` in one.
 pub(crate) fn open_by_gm(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = own_player(world, player)?;
-    let play_type = world
-        .resource::<GameData>()
-        .0
-        .dungeon()
-        .mp_play_matches
-        .get(play_id)
-        .map(|row| row.play_type)
-        .ok_or_else(|| format!("no mp play match row for scene play {play_id}"))?;
-    let entry = entry_of(world, play_id).ok_or_else(|| format!("no entry for {play_id}"))?;
-    if live_play(world, player, play_id).is_some() {
-        return Err(format!("scene play {play_id} is already activated"));
-    }
-    let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
+    own_player(world, player)?;
+    activate(world, player, play_id)?;
 
-    let record = PlayRecord {
-        entry_id: entry.entry_id,
-        play_type,
-        phase: PlayPhase::Open.code(),
-        ..PlayRecord::default()
-    };
-    on_play_opened(world, player, PlayKind::ScenePlay, play_id, record);
-    load(world, uid, &entry.activate_group_list, entry.revise_id);
-    load(world, uid, &entry.group_list, entry.revise_id);
-
-    let evt = ScriptEvent {
-        param1: play_type.into(),
-        param2: play_id.into(),
-        uid: Some(uid),
-        ..ScriptEvent::default()
-    };
-    for &group_id in &entry.activate_group_list {
-        if let Some(group) = find_or_load_group(world, scene, group_id) {
-            let event = GroupEvent::new(
-                EventType::SceneMpPlayOpen,
-                GroupTarget::Group(group),
-                evt.clone(),
-            );
-            raise_now(world, event);
-        }
-    }
-
-    notify_scene_plays(world, player);
-    Ok(())
+    open(world, player, play_id)
 }
 
-/// Official GM `SCENEPLAY CLOSE`: the battle interrupted, then its groups unloaded.
+/// Official GM `SCENEPLAY CLOSE`.
 pub(crate) fn close_by_gm(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let uid = own_player(world, player)?;
-    let Some(play) = live_play(world, player, play_id) else {
-        return Err(format!("scene play {play_id} is not activated"));
-    };
-    let entry_id = play.entry_id;
-    let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
-    let open = open_play(world, player, play_id).is_some();
+    own_player(world, player)?;
 
-    if let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) {
-        let _ = scene_play::interrupt(world, scene, play.play_id);
-    }
-    unload(world, uid, &entry.activate_group_list);
-    if open {
-        unload(world, uid, &entry.group_list);
-    }
-    on_play_closed(world, player, PlayKind::ScenePlay, play_id);
-
-    notify_scene_plays(world, player);
-    Ok(())
+    close(world, player, play_id)
 }
 
 /// Official GM `SCENEPLAY BATTLE`: past the play being live, only the direct enable needs it open.
@@ -279,6 +356,17 @@ fn live_play(world: &World, player: Entity, play_id: u32) -> Option<ScenePlayRef
         .get(&play_id)?;
 
     (!record.closed).then(|| play_ref(play_id, record))
+}
+
+/// A play created and not closed, still waiting to open.
+fn activated_play(world: &World, player: Entity, play_id: u32) -> Option<ScenePlayRef> {
+    let record = world
+        .get::<PlayRecords>(player)?
+        .scene_plays
+        .get(&play_id)?;
+    let activated = !record.closed && record.phase == PlayPhase::Activated.code();
+
+    activated.then(|| play_ref(play_id, record))
 }
 
 fn play_ref(play_id: u32, record: &PlayRecord) -> ScenePlayRef {
@@ -329,5 +417,149 @@ pub(super) fn load(world: &mut World, uid: Uid, groups: &[GroupId], revise_id: u
 pub(super) fn unload(world: &mut World, uid: Uid, groups: &[GroupId]) {
     for &group in groups {
         unregister_dynamic_group(world, uid, MAIN_WORLD_SCENE, group, Unload::Now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seam::mp_play::tests::{ACTIVATE_GROUP, BARE_PLAY, GROUP, PLAY, holds, world};
+
+    /// The phase code and the closed flag of `play_id`'s record.
+    fn record(world: &World, player: Entity, play_id: u32) -> Option<(u32, bool)> {
+        let record = world
+            .get::<PlayRecords>(player)?
+            .scene_plays
+            .get(&play_id)?;
+
+        Some((record.phase, record.closed))
+    }
+
+    fn loaded(world: &World) -> (bool, bool) {
+        (holds(world, ACTIVATE_GROUP), holds(world, GROUP))
+    }
+
+    #[test]
+    fn an_activate_loads_the_activate_groups_and_an_open_the_rest() {
+        let (mut world, host, _) = world();
+
+        activate(&mut world, host, PLAY).unwrap();
+        let activated = (record(&world, host, PLAY), loaded(&world));
+        open(&mut world, host, PLAY).unwrap();
+
+        let activated_code = PlayPhase::Activated.code();
+        assert_eq!(activated, (Some((activated_code, false)), (true, false)));
+        let open_code = PlayPhase::Open.code();
+        assert_eq!(record(&world, host, PLAY), Some((open_code, false)));
+        assert_eq!(loaded(&world), (true, true));
+    }
+
+    #[test]
+    fn an_open_needs_an_activated_play_and_an_activate_no_live_one() {
+        let (mut world, host, _) = world();
+
+        let early_open = open(&mut world, host, PLAY);
+        activate(&mut world, host, PLAY).unwrap();
+        let second_activate = activate(&mut world, host, PLAY);
+        open(&mut world, host, PLAY).unwrap();
+        let second_open = open(&mut world, host, PLAY);
+
+        assert!(early_open.is_err());
+        assert!(second_activate.is_err());
+        assert!(second_open.is_err());
+        assert_eq!(
+            record(&world, host, PLAY),
+            Some((PlayPhase::Open.code(), false))
+        );
+    }
+
+    #[test]
+    fn a_close_unloads_the_groups_of_its_phase_and_a_second_close_is_refused() {
+        let (mut world, host, _) = world();
+        activate(&mut world, host, PLAY).unwrap();
+
+        close(&mut world, host, PLAY).unwrap();
+        let after_activated = loaded(&world);
+        activate(&mut world, host, PLAY).unwrap();
+        open(&mut world, host, PLAY).unwrap();
+        close(&mut world, host, PLAY).unwrap();
+
+        assert_eq!(after_activated, (false, false));
+        assert_eq!(loaded(&world), (false, false));
+        assert_eq!(
+            record(&world, host, PLAY).map(|(_, closed)| closed),
+            Some(true)
+        );
+        assert!(close(&mut world, host, PLAY).is_err());
+        assert!(close(&mut world, host, BARE_PLAY).is_err());
+    }
+
+    #[test]
+    fn a_guests_changes_are_recorded_but_load_no_group_into_the_host_world() {
+        let (mut world, _, guest) = world();
+
+        activate(&mut world, guest, PLAY).unwrap();
+        open(&mut world, guest, PLAY).unwrap();
+        let opened = loaded(&world);
+        close(&mut world, guest, PLAY).unwrap();
+
+        assert_eq!(opened, (false, false));
+        assert_eq!(
+            record(&world, guest, PLAY).map(|(_, closed)| closed),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn the_gm_open_activates_and_opens_and_is_refused_for_a_guest() {
+        let (mut world, host, guest) = world();
+
+        open_by_gm(&mut world, host, PLAY).unwrap();
+        let by_guest = open_by_gm(&mut world, guest, PLAY);
+
+        assert_eq!(
+            record(&world, host, PLAY),
+            Some((PlayPhase::Open.code(), false))
+        );
+        assert_eq!(loaded(&world), (true, true));
+        assert!(by_guest.is_err());
+        assert_eq!(record(&world, guest, PLAY), None);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn an_activity_open_closes_the_play_it_replaces_only_once_it_opens() {
+        let (mut world, host, _) = world();
+        activate(&mut world, host, PLAY).unwrap();
+        open(&mut world, host, PLAY).unwrap();
+        let toggle = |play_id, change, replaces| ToggleScenePlay {
+            uid: Uid(1),
+            play_id,
+            change,
+            replaces,
+        };
+
+        toggle_by_activity(
+            &mut world,
+            toggle(BARE_PLAY, ScenePlayChange::Open, Some(PLAY)),
+        );
+        let refused = record(&world, host, PLAY);
+        toggle_by_activity(
+            &mut world,
+            toggle(BARE_PLAY, ScenePlayChange::Activate, None),
+        );
+        toggle_by_activity(
+            &mut world,
+            toggle(BARE_PLAY, ScenePlayChange::Open, Some(PLAY)),
+        );
+
+        assert_eq!(refused, Some((PlayPhase::Open.code(), false)));
+        assert_eq!(
+            record(&world, host, PLAY).map(|(_, closed)| closed),
+            Some(true)
+        );
+        assert_eq!(loaded(&world), (false, false));
+        let bare = record(&world, host, BARE_PLAY);
+        assert_eq!(bare, Some((PlayPhase::Open.code(), false)));
     }
 }

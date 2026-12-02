@@ -721,7 +721,9 @@ and info hooks, and the moderation callout.
   `enabled_battles` for `MatchFacts`, refreshed on each `ScenePlayBattleToggled`, the login reload
   of an activated or open play's groups (`loadDynamicGroups`, the record's entry's `reviseId`; a
   relogin and a disabled entry skip it), the logout
-  interrupt, and the GM `open_by_gm`, `close_by_gm` and `battle_by_gm` (`GmBattle`).
+  interrupt, `activate`, `open` and `close` (official `activateScenePlay`, `openScenePlay` and
+  `closeScenePlay`; outside the own world only the record changes) for feature-activity's
+  `ToggleScenePlay` and the GM `open_by_gm` and `close_by_gm`, and `battle_by_gm` (`GmBattle`).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
