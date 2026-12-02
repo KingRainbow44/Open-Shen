@@ -7,7 +7,6 @@ use open_shen_feature_match::play::{
     MpPlayRefusal, PlayRecord, PlayRecords, close_mp_play, open_mp_play,
 };
 use open_shen_world_gadget::play::MpPlayRead;
-#[cfg(feature = "feature-activity")]
 use tracing::warn;
 
 use super::quest_exec::own_world;
@@ -91,7 +90,7 @@ fn refusal_text(refusal: MpPlayRefusal) -> String {
     }
 }
 
-/// Official `BaseMpPlay::onLogin` for each open play; a relogin or a guest's login loads none.
+/// Official `BaseMpPlay::onLogin`: groups and an owed reward gadget, none on a relogin or as guest.
 fn reload_groups(world: &mut World, player: Entity) {
     let relogin = world
         .get::<LoginInfo>(player)
@@ -103,16 +102,26 @@ fn reload_groups(world: &mut World, player: Entity) {
         return;
     }
 
-    let open: Vec<u32> = world
+    let open: Vec<(u32, u32, bool)> = world
         .get::<PlayRecords>(player)
         .into_iter()
-        .flat_map(|records| records.mp_plays.values())
-        .filter(|record| !record.closed)
-        .map(|record| record.entry_id)
+        .flat_map(|records| records.mp_plays.iter())
+        .filter(|(_, record)| !record.closed)
+        .map(|(&play_id, record)| {
+            let owed = !record.reward_remaining.is_empty();
+            (play_id, record.entry_id, owed)
+        })
         .collect();
-    for entry_id in open {
+
+    for (play_id, entry_id, owed) in open {
         if let Some(entry) = entry(world, entry_id) {
             load(world, uid, &entry.group_list, entry.revise_id);
+        }
+        if !owed {
+            continue;
+        }
+        if let Err(error) = super::mp_play_battle::create_reward_gadget(world, player, play_id) {
+            warn!("mp play {play_id}: reward gadget not recreated at login: {error}");
         }
     }
 }
@@ -131,8 +140,12 @@ pub(super) mod tests {
     use std::sync::Arc;
 
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
-    use open_shen_resources::{DungeonTables, MpPlayGroupRow, MpPlayMatchRow, ResourcePack, Table};
-    use open_shen_types::{GroupId, SceneId, Uid, UnixMillis};
+    use open_shen_resources::{
+        ConstValueRow, ConstValues, DungeonTables, ItemTables, MpPlayGroupRow, MpPlayMatchRow,
+        ResourcePack, Table,
+    };
+    use open_shen_types::{ConfigId, GroupId, SceneId, Uid, UnixMillis};
+    use open_shen_world_gadget::play::MpPlayRewardPoint;
     use open_shen_world_group::dynamic::DynamicGroups;
     use open_shen_world_group::load::GroupLoadConfig;
     use open_shen_world_group::scripts::{MemberLevels, SceneScripts, load_scene_scripts};
@@ -167,7 +180,12 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
                            { id = 133003550, dynamic_load = true, \
                            pos = { x = 160, y = 0, z = 160 } } }";
 
-    const GROUP_SCRIPT: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
+    const GROUP_SCRIPT: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }\n\
+                                points = { { config_id = 3, pos = { x = 150, y = 0, z = 150 }, \
+                                rot = { x = 0, y = 0, z = 0 } } }";
+    const REWARD_POINT: ConfigId = ConfigId(3);
+    /// The fixture's plain gadget.
+    const PLAIN_GADGET: u32 = 70_220_001;
 
     fn scene_scripts(cache: &Arc<ScriptCache>) -> SceneScripts {
         let spec = |grid_width_m, range_m| VisionSpec {
@@ -204,6 +222,8 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             play_id: PLAY,
             group_list: vec![GROUP],
             activate_group_list: vec![ACTIVATE_GROUP],
+            reward_group_id: GROUP,
+            reward_config_id: REWARD_POINT,
             ..MpPlayGroupRow::default()
         };
         let bare = MpPlayGroupRow {
@@ -218,6 +238,22 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             mp_play_matches: Table::from_rows("matches", matches).unwrap(),
             mp_play_groups: Table::from_rows("groups", vec![entry, bare]).unwrap(),
             ..DungeonTables::default()
+        });
+        pack
+    }
+
+    /// `pack` with the mp play reward gadget set to the fixture's plain gadget.
+    fn reward_pack() -> ResourcePack {
+        let reward_gadget = ConstValueRow {
+            name: "CONST_VALUE_MP_PLAY_CONFIG".to_owned(),
+            value: vec![PLAIN_GADGET.to_string()],
+        };
+        let const_values = ConstValues::from_rows("const values", vec![reward_gadget]).unwrap();
+
+        let mut pack = pack();
+        pack.set_item(ItemTables {
+            const_values,
+            ..ItemTables::default()
         });
         pack
     }
@@ -335,5 +371,42 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
         assert!(!by_guest);
         assert!(held(&world));
+    }
+
+    #[test]
+    fn a_login_but_not_a_relogin_brings_back_the_reward_gadget_of_an_owed_play() {
+        let (mut world, host, _) = world();
+        world.resource_mut::<GameData>().0 = Arc::new(reward_pack());
+        let owed = PlayRecord {
+            entry_id: 1,
+            play_type: 1,
+            reward_remaining: vec![HOST],
+            reward_world_levels: [(HOST, 0)].into(),
+            ..PlayRecord::default()
+        };
+        let records = PlayRecords {
+            mp_plays: [(PLAY, owed)].into(),
+            ..PlayRecords::default()
+        };
+        let relogin = LoginInfo {
+            kind: LoginKind::Relogin,
+            is_new: false,
+        };
+        world.entity_mut(host).insert((records, relogin));
+        let reward_gadget = |world: &World| {
+            world.get::<PlayRecords>(host).unwrap().mp_plays[&PLAY]
+                .battle
+                .reward_gadget
+        };
+
+        reload_groups(&mut world, host);
+        let after_relogin = reward_gadget(&world);
+        world.entity_mut(host).remove::<LoginInfo>();
+        reload_groups(&mut world, host);
+
+        assert_eq!(after_relogin, None);
+        let gadget = reward_gadget(&world).unwrap();
+        let point = world.get::<MpPlayRewardPoint>(gadget).unwrap();
+        assert_eq!(point.info.remain_uid_list, [HOST.0]);
     }
 }

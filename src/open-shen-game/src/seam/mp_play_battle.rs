@@ -35,7 +35,7 @@ use open_shen_world_scene::enter::{
 };
 use open_shen_world_scene::entity::{Transform, VisionContext};
 use open_shen_world_scene::ids::entity_by_id;
-use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::scene::{get_or_spawn_scene, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::warn;
@@ -375,8 +375,12 @@ fn world_levels(world: &World) -> Vec<(Uid, u32)> {
 }
 
 /// Official `createRewardGadget`: one reward gadget at the entry's reward point.
-fn create_reward_gadget(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
-    let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
+pub(super) fn create_reward_gadget(
+    world: &mut World,
+    player: Entity,
+    play_id: u32,
+) -> Result<(), String> {
+    let scene = get_or_spawn_scene(world, MAIN_WORLD_SCENE).map_err(|error| error.to_string())?;
     let record = live_or_closed(world, player, play_id).ok_or("no record")?;
     let row = entry(world, record.entry_id).ok_or("no entry for the play")?;
     let info = reward_info(record, row.resin_cost);
