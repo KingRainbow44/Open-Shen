@@ -2017,7 +2017,8 @@ Crates: world-scene (`ids.rs`, `entity.rs`, `scene.rs`, `kind.rs`). Plans: 039. 
     `a_missing_target_or_scene_fails_before_anything_is_spawned`,
     `an_entity_listed_twice_disappears_once`,
     `despawn_reports_ids_of_entities_removed_in_the_same_call`,
-    `leaving_hooks_run_on_non_avatars_while_their_viewers_still_hold_them`
+    `leaving_hooks_run_on_non_avatars_while_their_viewers_still_hold_them`,
+    `a_batch_entity_a_leaving_hook_despawns_is_skipped_by_the_outer_despawn`
 - [x] **WLD-43** Scenes spawn on demand with their kind from the scene row (world, room, dungeon,
   home); a home scene cannot spawn in a big world.
   - unit-tested: world-scene `get_or_spawn_scene_returns_the_same_entity_for_one_scene_id`,
