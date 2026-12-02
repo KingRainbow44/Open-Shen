@@ -54,7 +54,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `pick_born`, `place_fish`, `spawn_scene_fish` from `spawn::respawn`, one pond's refresh after
   an update).
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
-  `update_frame` (the seam's picture check run before the set), `frame_list`; `HomeCustomFurniture`, `sync_custom` (deployed
+  `update_frame` (the seam's picture check run before the set), `frame_list`;
+  `HomeCustomFurniture`, `sync_custom` (deployed
   `CustomBaseFurnitrue` pieces), `init_custom`, `check_custom_edit`, `custom_edit_items`,
   `apply_custom_edit` (the repair against owned parts), `custom_info`
   (`HomeCustomFurnitureInfoNotify`).
@@ -70,7 +71,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `record_type` (official `getRecordTypeByGroupId`), `moved_groups` (the groups whose root piece
   left or changed guid in a save).
 - `src/handlers.rs`: The music change, edit mode, arrangement, no change save, scene jump,
-  transfer, kick, weed and companion summon requests, the group record get (the group's record and record type) and
+  transfer, kick, weed and companion summon requests, the group record get (the group's record
+  and record type) and
   clear (the owner's only), the basic info get (`HomeBasicInfoNotify` to the asker, none
   outside a home), the online status (the map's guest list: the visitors' cards to the owner, empty
   to anyone else),

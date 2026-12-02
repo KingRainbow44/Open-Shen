@@ -1898,3 +1898,4 @@ character's stats at level 1 and after a level and ascension).
   `unlockCond`). 7.2's scrambled keys read by value shape against official 3.4's columns. Unit
   tests per row and the pack test
   `the_real_pack_world_home_and_play_table_readers_match_the_7_2_data`.
+- [12-02-2026] (19:27:32) Corrected: 7.2's `isEnableMpPrepare` is 3.4's mp prepare switch.

@@ -378,7 +378,8 @@ and info hooks, and the moderation callout.
   of the owner's home and for every entered scene on `HomeLevelChanged`, recorded in 075),
   `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost, then 075's `plant_sown`), `HomeEditCustomFurnitureReq` (052's check, then its repair with the owner's item
-  counts), `HomeUpdatePictureFrameInfoReq` (052's frame, then 060's `check_picture` on the owner), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies,
+  counts), `HomeUpdatePictureFrameInfoReq` (052's frame, then 060's `check_picture` on the
+  owner), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies,
   then 075's `HomeBlueprintInfoNotify`), `HomePreviewBlueprintReq` (075's `blueprint::preview`
   with 052's edit mode, the current realm and its unlocked exterior blocks, and the scene the
   player stands in),
