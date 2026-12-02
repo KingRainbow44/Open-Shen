@@ -729,6 +729,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
 - [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
+- [ ] client recovery (the version dump: `VehiclePhlogistonNotify` is 7.2 cmd 24894 with `entity_id` 4 and `cur_phlogiston` 5 (float), and `VehicleInfo.cur_phlogiston` is 7.2 field 5 (float); the protocol has neither, so a vehicle's own phlogiston is held but never sent): ACC-305 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
@@ -816,5 +817,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Tribal chapter states"): QST-26
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315 (test)
 - [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
+- [ ] server data (079 "Vehicle phlogiston start value"): ACC-305 (test)
 - [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
 - [ ] server data (079 "Web event schedules"): FEA-381

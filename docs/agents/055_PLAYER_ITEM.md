@@ -2538,3 +2538,26 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `the_change_phlogiston_action_reads_its_value_cost_type_and_target`. World-ability
   `a_tick_reads_the_global_value_the_client_set_on_the_caster` passed from the start, as the
   lookup existed. In-game checks under ACC-305, not run.
+- [12-02-2026] `feat/game-vehicle-phlogiston` (ACC-305): a vehicle's own phlogiston. Design:
+  world-ability's `ChangePhlogistonMixin` tick and `ChangePhlogiston` action on target `Vehicle`
+  emit `VehiclePhlogistonChanged { vehicle, change }` for the site's holder (the pack puts every
+  `Vehicle` site on the saurian's own abilities: `Vehicle_Natsaurus_Drillhead_Small_ElementalArt_01`
+  on the `Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01` gadgets), with the same
+  `By`/`To` amounts as the player's spend and no `PhlogistonChanged`. World-gadget's `Vehicle`
+  holds `cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` (50 in 7.2, read
+  into `VehicleLimits`; a change that is not finite moves nothing, and without the row nothing
+  moves). A player vehicle starts at the limit, a documented guess (official's start value is
+  server data, 079#vehicle-phlogiston-start-value); a group vehicle holds none, as it holds no
+  stamina. Nothing goes on the wire: the protocol has neither `VehiclePhlogistonNotify` nor
+  `VehicleInfo.cur_phlogiston`, though the version dump settles both (client recovery line in
+  CHECKLIST). `Auto` stays on the player: the pack does not say which saurians hold their own
+  bar (only the collaboration drillhead's abilities name `Vehicle`, and its
+  `PhlogistonAreaMixin` is unread). Tests seen failing first: world-ability
+  `a_vehicle_target_tick_moves_its_holders_phlogiston_not_a_players`,
+  `a_vehicle_target_action_moves_its_holders_phlogiston_not_a_players`; world-gadget
+  `vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value`,
+  `a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value`,
+  `a_player_vehicle_starts_with_its_phlogiston_at_the_limit`,
+  `a_vehicle_phlogiston_change_moves_only_its_vehicles_value`. World-gadget
+  `vehicle_limits_read_each_getter_from_its_slot` passed from the start, as the const read went
+  in with the field. In-game check under ACC-305, not run.

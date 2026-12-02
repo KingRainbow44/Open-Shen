@@ -6491,3 +6491,24 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for 5023 and 5111 (the 3.4 rows); full for a later activity, a few rounds
   each.
 - **Recorded:** `[12-02-2026]` plan 071, `feat/feature-match-matched-starts`.
+
+### Vehicle phlogiston start value
+
+- **Plans:** `055_PLAYER_ITEM.md` (world-gadget `vehicle.rs`: `create_player_vehicle`,
+  `Vehicle::cur_phlogiston`), ACC-305.
+- **Missing:** the phlogiston a Natlan saurian vehicle holds when it is made, and whether official
+  refills it on its own. The limit is client data (`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50);
+  the start value and any refill are the server's. Today a player vehicle starts at the limit and
+  only its `Vehicle` target sites move it.
+- **Why server-side:** the server makes the vehicle and owns its value; the client only shows
+  what the server sends.
+- **Packets:** riding a collaboration drillhead saurian (gadget 45003012, 45003013 or 45003015):
+  - `SceneEntityAppearNotify` (down, 4469) for the new vehicle: its
+    `SceneGadgetInfo.vehicle_info.cur_phlogiston` (7.2 field 5).
+  - `VehiclePhlogistonNotify` (down, 24894; `entity_id` 4, `cur_phlogiston` 5) after each spend
+    of its elemental art, then while it stands idle and after its rider picks up a phlogiston ball
+    (ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`).
+- **Derivation:** the appear's `cur_phlogiston` is the start value; notifies with no spend between
+  them show a refill and its rate per second; one ride with a pause settles both.
+- **Recoverable:** full.
+- **Recorded:** `[12-02-2026]` plan 055, `feat/game-vehicle-phlogiston` (ACC-305).
