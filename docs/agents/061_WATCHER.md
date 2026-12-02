@@ -1177,9 +1177,9 @@ achievements) under the feature each proves:
   entry (3.4 never raises it); `FUNGUS_FIGHTER_CULTIVATE_FUNGUS` is built on the official
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
-  `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); the other 51 wait on
-  their plays (Progress, 11-26 17:00, 11-27 20:41, 11-28 00:02 and 20:17). Blocked on those
-  plays, most on their requests' 7.2 command ids or server data (062).
+  `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); later sweeps built
+  the kinds whose plays landed, and the 24 left wait on a part of their play main lacks (Progress,
+  12-02). Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -3043,3 +3043,28 @@ achievements) under the feature each proves:
 - [12-01-2026] `add_from` on `feat/feature-activity-h5-events`: official `addWatcher`'s initial
   progress, for 062's web events, which keep each watcher's progress in their records. Its test
   failed on a `todo!()` stub first.
+- [12-02-2026] QST-181 on `feat/player-quest-owner-watcher-kinds`: every battle pass kind with no
+  table entry, checked against main. Two owners landed, so two `Leaf` entries:
+  - `ROGUE_FINISH_WITH_AVATAR_NUM_LESS_THAN` (75905: p0 6, p1 3): official
+    `RogueFinishWithAvatarNumLessThanWatcher` adds 1 when stage p1 passes with at most p0 avatars
+    (the param struct holds the count first, and the 7.2 data has no stage 6). 062's level settle
+    reports it on the stage pass, for a stage in combat, with the onstage and backstage avatars of
+    its entry (official `buildSettleEvent` from `onRogueDungeonSuccess`).
+  - `ROGUE_SHIKIGAMI_UPGRADE` (75903: p0 1, progress 10): official
+    `RogueShikigamiUpgradeWatcher` sets the progress to the new level of shikigami group p0, which
+    062's `upgrade_shikigami` reports after the save.
+  - Still waiting on a part of their play main lacks: `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL`
+    (the spring room's heal, official `healOnstageAvatars`, sets the used flag),
+    `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (the chess settle's tower count),
+    the two `BLESSING_*` (picture exchange and redeem), `PHOTO_FINISH_POS_ID` (the photo finish
+    request), `SUMO_TOTAL_MAX_SCORE_REACH` (the sumo galleries),
+    `GRAVEN_INNOCENCE_CARVE_COMPLETE_NUM` (the carve edits), and the two `MECHANICUS_*` (the
+    multistage play's dungeon settle with its kill count and difficulty).
+  - Still waiting on a 062 kind main does not have: `GROUP_FLIGHT_CHALLENGE_REACH_POINTS`,
+    `SEA_LAMP_MINI_QUEST`, `LUNA_RITE_SEARCH`, `POTION_STAGE_LEVEL_PASS_NUM`,
+    `ISLAND_PARTY_REACH_SCORE`, `INSTABLE_SPRAY_REACH_SCORE`,
+    `MUQADAS_POTION_LEVEL_WEAKNESS_NUM`, `ROCK_BOARD_EXPLORE_FINISH_STAGE_ID`, the three
+    `BRICK_BREAKER_*`, `DUEL_HEART_FINISH_LEVEL`, `TEAM_CHAIN_SCORE_REACH` and the two `LAN_V3_*`.
+    `FINISH_CUSTOM_DUNGEON_OFFICIAL` waits with the other custom dungeon kinds on 073.
+  - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
+    QST-181, not run.
