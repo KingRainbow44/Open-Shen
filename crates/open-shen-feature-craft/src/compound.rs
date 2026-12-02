@@ -11,8 +11,8 @@ use open_shen_proto::game::{
     PlayerCompoundMaterialBoostRsp, PlayerCompoundMaterialReq, PlayerCompoundMaterialRsp, Retcode,
     TakeCompoundOutputReq, TakeCompoundOutputRsp,
 };
-use open_shen_resources::{CompoundRow, CompoundType, ResourcePack, drop};
-use open_shen_types::{DropId, ItemCount, ItemId, ItemLimitType};
+use open_shen_resources::{CompoundRow, CompoundType, ResourcePack};
+use open_shen_types::{ItemCount, ItemId, ItemLimitType};
 use tracing::{debug, warn};
 
 use crate::cook::item_params;
@@ -92,7 +92,7 @@ pub fn enqueue(
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
     if row.compound_type == CompoundType::RandomCook {
-        check_drop_room(world, player, &data, row.drop_id)?;
+        item::check_drop_loose(world, player, row.drop_id, reason())?;
     } else {
         let output = scaled(&row.output_vec, req.count).ok_or(Retcode::FAIL)?;
         if output.is_empty() {
@@ -197,7 +197,7 @@ pub fn take(
 
     let granted = match drop_roll {
         Some((drop_id, count)) => {
-            check_drop_room(world, player, &data, drop_id)?;
+            item::check_drop_loose(world, player, drop_id, reason())?;
             let level = basic::level(world, player);
             let limit = reason().item_limit;
             item::roll_drop(world, player, drop_id, count, level, limit).map_err(|error| {
@@ -375,23 +375,6 @@ fn shorten(queues: &mut CompoundQueues, waiting: &[u32], total: u32, now: u32, f
         past = next_past;
         point = fixed_now.saturating_add(next_past);
     }
-}
-
-/// Official `checkFrontLooseGrantDropItems`: every item the drop could give, before the roll.
-fn check_drop_room(
-    world: &mut World,
-    player: Entity,
-    data: &ResourcePack,
-    drop_id: DropId,
-) -> Result<(), Retcode> {
-    if !data.drops().drops.contains(drop_id) {
-        return Err(Retcode::NOT_FOUND_CONFIG);
-    }
-    let reachable: Vec<ItemCount> = drop::reachable_items(data, drop_id)
-        .into_iter()
-        .map(|item| ItemCount { item, count: 1 })
-        .collect();
-    item::check_loose(world, player, &reachable, reason())
 }
 
 fn group_ids(data: &ResourcePack, group_id: u32) -> impl Iterator<Item = u32> + '_ {
