@@ -39,22 +39,23 @@ use open_shen_resources::{
     GachaStageRow, GachaTargetRow, GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow,
     GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
     GravenInnocenceCarveStageRow, GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow,
-    GravenInnocenceRaceLevelRow, GravenInnocenceRow, GroupLinksBundleRow, HideAndSeekBasicRow,
-    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, IrodoriChessCardRow,
-    IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow,
-    IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType,
-    IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
-    ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow,
-    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable, MusicGameBasicRow,
-    MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow, NewActivitySaleType,
-    NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow, QualityType,
-    QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow,
-    SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType,
-    SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    GravenInnocenceRaceLevelRow, GravenInnocenceRow, GroupLinksBundleRow, H5ActivityTables,
+    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
+    IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
+    IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
+    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
+    IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
+    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
+    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
+    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
+    QualityType, QuestTables, ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType,
+    SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow,
+    SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow,
+    SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow, SlabConditionType,
+    SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow, SlabLoopRewardRow,
+    SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
+    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -4032,6 +4033,16 @@ impl Harness {
         let mut pack = test_pack();
         pack.set_activity(ActivityTables {
             op,
+            ..activity_tables()
+        });
+        Self::restored_in(&SaveEnvelope::default(), pack)
+    }
+
+    /// `new`, with `h5` for the pack's web event tables.
+    pub(crate) fn with_h5(h5: H5ActivityTables) -> Self {
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            h5,
             ..activity_tables()
         });
         Self::restored_in(&SaveEnvelope::default(), pack)

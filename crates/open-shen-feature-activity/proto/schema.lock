@@ -253,6 +253,13 @@ message GravenPhotoObjectBin
   field 2 finish_time uint32 implicit
 message H5ActivitiesCompBin
   field 1 client_red_dot_timestamp uint32 implicit
+  field 2 activities H5ActivityBin repeated
+message H5ActivityBin
+  field 1 schedule_id uint32 implicit
+  field 2 activity_id uint32 implicit
+  field 3 last_refresh_ms uint64 implicit
+  field 4 finished_watchers uint32 repeated
+  field 5 watcher_progress map<uint32,uint32> repeated
 message HideAndSeekDetailBin
   field 1 hider_count uint32 implicit
 message IrodoriChessLevelBin

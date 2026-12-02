@@ -29,6 +29,7 @@ use crate::excel::graven_innocence::{
     GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
     GravenInnocenceRow,
 };
+use crate::excel::h5_activity::H5ActivityTables;
 use crate::excel::hide_and_seek::HideAndSeekTables;
 use crate::excel::irodori::IrodoriPoetryTables;
 use crate::excel::irodori_chess::IrodoriChessTables;
@@ -1441,6 +1442,7 @@ pub struct ActivityTables {
     pub spice: SpiceTables,
     pub trial_avatar: TrialAvatarActivityTables,
     pub op: OpActivityTables,
+    pub h5: H5ActivityTables,
 }
 
 impl ActivityTables {
@@ -1565,6 +1567,7 @@ impl ActivityTables {
             spice: SpiceTables::load(pack, &mut errors),
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
             op: OpActivityTables::load(pack, &mut errors),
+            h5: H5ActivityTables::load(pack, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1667,6 +1670,7 @@ impl ActivityTables {
         counts.extend(self.trial_avatar.row_counts());
         counts.extend(self.vintage_market.row_counts());
         counts.extend(self.op.row_counts());
+        counts.extend(self.h5.row_counts());
         counts
     }
 }

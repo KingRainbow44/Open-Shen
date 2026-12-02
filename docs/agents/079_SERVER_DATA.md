@@ -5956,3 +5956,23 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   with and without nine stars, floor 12 with and without nine stars, floor 10.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 070, `feat/feature-tower-skip-floor` (DUN-115).
+
+### Web event schedules
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Web events" (feature-activity `h5_activity.rs`),
+  `018_RESOURCE_PACK.md`.
+- **Missing:** the rows of official `t_h5_activity_schedule_config`: each web event schedule's
+  id, `H5ActivityExcelConfigData` event id, begin, end and content close times, prefab path, the
+  two links and the entrance flag. The pack's `Server/H5ActivitySchedule.json` is optional and
+  ships absent, so no web event opens and no `H5ActivityWatcherExcelConfigData` watcher is added.
+- **Why server-side:** an ops database table; the client gets only `GetAllH5ActivityInfoRsp`.
+- **Packets:** `GetAllH5ActivityInfoRsp` (down, 20074), sent when the client asks for the web
+  events, and `H5ActivityIdsNotify` (down, unmapped in 7.2) at login and on a schedule change.
+- **Derivation:** each `H5ActivityInfo` gives `begin_time`, `end_time`, `content_close_time`,
+  `prefab_path`, `url` and `is_entrance_open` directly; the 7.2 schema maps no schedule or event
+  id in it, so `H5ActivityIdsNotify`'s map (schedule id to event id) or the client's tab for the
+  link names them. One recording per schedule while it runs; past schedules cannot be recorded.
+- **Recoverable:** partial: the 7.2 command and field numbers for the ids are unrecovered, and
+  a recording gives only the link the region's server picked (official sends `url_cn` on an
+  internal server, `url_os` otherwise).
+- **Recorded:** `[12-01-2026]` plan 062, `feat/feature-activity-h5-events` (FEA-381).

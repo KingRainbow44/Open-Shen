@@ -265,6 +265,9 @@ pub use excel::graven_innocence::{
     GravenInnocenceRow,
 };
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
+pub use excel::h5_activity::{
+    H5ActivityCond, H5ActivityRow, H5ActivityScheduleRow, H5ActivityTables, H5ActivityWatcherRow,
+};
 pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables,

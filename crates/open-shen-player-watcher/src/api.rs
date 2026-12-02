@@ -64,7 +64,20 @@ pub fn set_leaf_refresh(world: &mut World, kind: WatcherTriggerType, refresh: Re
 
 /// Idempotent: a second add with the same config keeps progress; another config is ignored.
 pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherConfig) {
-    if insert(world, player, id, config) {
+    if insert(world, player, id, config, None) {
+        client::announce_added(world, player, id);
+    }
+}
+
+/// Official `addWatcher` with `initial_progress`: one not live starts at `cur`, not its save.
+pub fn add_from(
+    world: &mut World,
+    player: Entity,
+    id: WatcherId,
+    config: &WatcherConfig,
+    cur: u32,
+) {
+    if insert(world, player, id, config, Some(cur)) {
         client::announce_added(world, player, id);
     }
 }
@@ -88,6 +101,7 @@ pub(crate) fn insert(
     player: Entity,
     id: WatcherId,
     config: &WatcherConfig,
+    start: Option<u32>,
 ) -> bool {
     let now = world.get_resource::<WallClock>().map(WallClock::now);
     let mut entity = world.entity_mut(player);
@@ -98,9 +112,17 @@ pub(crate) fn insert(
         }
         return false;
     }
-    let saved = watchers.dormant.remove(&id);
-    let added_at = if saved.is_none() { now } else { None };
-    let saved = saved.unwrap_or_default();
+    let (saved, added_at) = match (start, watchers.dormant.remove(&id)) {
+        (Some(cur), _) => (
+            Saved {
+                cur,
+                ..Saved::default()
+            },
+            now,
+        ),
+        (None, Some(saved)) => (saved, None),
+        (None, None) => (Saved::default(), now),
+    };
     let state = WatcherState {
         config: Arc::new(config.clone()),
         cur: saved.cur,
@@ -531,6 +553,23 @@ mod tests {
             saved_progress(&harness.world, harness.player, dormant),
             None
         );
+    }
+
+    #[test]
+    fn add_from_starts_at_its_progress_over_a_save_and_keeps_a_live_watcher() {
+        let mut harness = Harness::new();
+        let dormant = WatcherId::new(WatcherKind::Activity, ACHIEVEMENT.id);
+        harness.set_dormant(dormant, 4);
+        harness.add(ACHIEVEMENT, &obtain(10));
+        harness.obtain(ITEM, 3);
+
+        harness.run(|world, player| {
+            add_from(world, player, dormant, &obtain(10), 7);
+            add_from(world, player, ACHIEVEMENT, &obtain(10), 9);
+        });
+
+        assert_eq!(harness.progress(dormant).unwrap().cur, 7);
+        assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 3);
     }
 
     #[test]

@@ -10,7 +10,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 ---
 
 - `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
-  fires `WatcherProgressed` at once, others refresh), `add_all` (`add` for each, the combat
+  fires `WatcherProgressed` at once, others refresh), `add_from` (`add` starting a watcher not
+  live at a given progress, not its save), `add_all` (`add` for each, the combat
   grants redone once at the end), `remove`, `delete` (official `delWatcher`: no change notify,
   a dormant save dropped too), `delete_kind` (`delete` for every live or dormant watcher of one
   kind), `progress`, `saved_progress` (a dormant watcher's

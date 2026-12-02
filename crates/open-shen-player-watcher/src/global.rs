@@ -254,7 +254,7 @@ fn enable(world: &mut World, player: Entity, row: &GlobalWatcherRow) -> bool {
     let id = WatcherId::new(WatcherKind::Global, row.id);
     let config = WatcherConfig::new(&row.trigger_config, row.progress);
 
-    insert(world, player, id, &config) && is_live(world, player, id)
+    insert(world, player, id, &config, None) && is_live(world, player, id)
 }
 
 /// Official `internalDisableGlobalWatcher` keeps the progress for a later enable.

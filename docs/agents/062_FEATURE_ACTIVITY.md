@@ -7041,6 +7041,90 @@ pub(crate) fn detach(world: &mut World, player: Entity, activity: ActivityId);
   sends nothing. `aster.rs`: a login after the content closed adds no groups and no row
   watchers. The seam call is wiring (in-game check under FEA-369).
 
+### Web events (`h5_activity.rs`, agent, FEA-381, build-first sprint)
+
+Official 3.4 `PlayerH5ActivityComp` and `H5Activity`: web events open by schedule and own their
+`H5ActivityWatcherExcelConfigData` watchers (kind `H5Activity`); the web page reads the progress,
+the server only keeps it. The schedules were the ops database table
+`t_h5_activity_schedule_config`, so they come from an optional pack overlay the game reads itself,
+as the op activity ones do (`079#web-event-schedules`).
+
+```rust
+// open-shen-resources excel/h5_activity.rs, ActivityTables::h5
+pub enum H5ActivityCond { PlayerLevel(u32), RegisterTimeGreatEqual(LocalTime), DayCountGreatEqual(u32) }
+pub struct H5ActivityRow { pub h5_activity_id: u32, pub cond_comb: LogicType,
+    pub cond_list: Vec<H5ActivityCond>, pub watcher_ids: Vec<u32> } // ids filled at load
+pub struct H5ActivityWatcherRow { pub id: u32, pub h5_activity_id: u32, pub cond_comb: LogicType,
+    pub cond_list: Vec<H5ActivityCond>, pub is_daily_refresh: bool,
+    pub trigger_config: TriggerConfig, pub progress: u32 }
+// Server/H5ActivitySchedule.json, key scheduleId; contentCloseTime absent closes at endTime
+pub struct H5ActivityScheduleRow { pub schedule_id: u32, pub activity_id: u32,
+    pub begin_time: UnixMillis, pub end_time: UnixMillis, pub content_close_time: UnixMillis,
+    pub prefab_path: String, pub url_cn: String, pub url_os: String, pub is_entrance_open: bool }
+pub struct H5ActivityTables { pub activities: Table<H5ActivityRow>,
+    pub watchers: Table<H5ActivityWatcherRow>, pub schedules: Table<H5ActivityScheduleRow> }
+// feature-activity h5_activity.rs: official H5Activity, by schedule id
+pub(crate) struct H5Activity { activity_id: u32, last_refresh: UnixMillis, finished: BTreeSet<u32>,
+    progress: BTreeMap<u32, u32> } // official h5_activity_watcher_progress_map_
+#[derive(Component)] pub(crate) struct H5Activities(BTreeMap<u32, H5Activity>);
+```
+
+Rules (official 3.4):
+
+- Load (`H5ActivityExcelConfigMgr::rewriteConfig`, `checkH5ActivityExcelConfig`,
+  `rewriteH5ActivityCondConfigVec`): padding conds are dropped; a level or day count param that is
+  not a number, a register time that is not `YYYY-MM-DD HH:MM:SS`, an unknown cond type, an
+  activity id past 2000, a day count cond on an activity row, or a watcher of an activity with no
+  row fails the load. Each activity lists its watchers by id.
+- Schedules (`loadDbH5ActivityConfig`, `rewriteDbH5ActivityConfig`, `checkDbH5ActivityConfig`): a
+  zero begin or end, a content close before the begin or after the end, an activity with no row,
+  or two schedules of one activity whose `[begin, content close)` windows overlap fail the load.
+  Ended rows are kept (official drops none).
+- Refresh (`refreshH5ActivityComp`): each record refreshes first; then every schedule with
+  `begin <= now < end` whose activity row's conds hold is wanted; records of other schedules go
+  (their watchers already went at the content close); a wanted schedule without a record gains one
+  and refreshes. Deletes run before adds, so a record still open re-adds a watcher another record
+  of its event dropped. A one-shot wall timer goes at the next begin, end or content close after now when
+  it is within a day. It runs at login (no notify; the burst sends it), on the timer and a level
+  up (`H5ActivityIdsNotify` only when a record was added) and at the daily refresh (the notify
+  always).
+- A record's refresh (`H5Activity::refreshH5Activity`): before its begin or from its content
+  close every watcher of the activity is deleted. Otherwise, with `last_refresh` on an earlier
+  reset day (player-core's `DailyRules`, as `op.rs`), each `isDailyRefresh` watcher is deleted and
+  forgotten as finished, its kept progress with it; a watcher whose conds fail is deleted; a
+  watcher whose conds hold, not finished and not live is added at the record's kept progress
+  (061's `add_from`, official `addWatcher`'s initial progress). `last_refresh` becomes now.
+- Load (`PlayerH5ActivityComp::init`, `H5Activity::init`): each record takes its activity id from
+  its schedule row. A record whose row left the pack is dropped (official) and its activity's
+  watchers deleted with it (agent: official leaves them); the login refresh does both, as only it
+  holds the watchers.
+- Conds (`checkH5ActivityConds`, combined by the row's `condComb`): player level at least the
+  param; register time at least the param (the region's time zone); day count: the reset days
+  since the schedule's begin at least the param less one (no record, as for an activity row,
+  is unmet).
+- Progress (`onWatcherProgressUpdate`, `recordWatcherProgressBeforeContentClose`): for each
+  record of the progressed `H5Activity` watcher's activity, before the content close and not yet
+  finished, the progress is kept in the record; at its target the watcher is deleted, remembered
+  as finished, its kept progress dropped, and the server logs it. After a record's content close
+  the watcher is deleted; another record still open keeps its progress and re-adds it at the next
+  refresh, as official.
+- `H5ActivityIdsNotify` (base 797; the 7.2 client has no command id, so the gate drops it) in the
+  login burst at rank 5500: each record's schedule id to activity id, with the red dot timestamp.
+- `GetAllH5ActivityInfoReq` (base 2004) answers each record's schedule, its activity, window,
+  prefab, the `url_os` link (official picks `url_cn` only on an internal server) and entrance
+  flag, with the red dot timestamp (`getAllH5ActivityInfo`). The 7.2 `H5ActivityInfo` maps no
+  schedule or activity id.
+- Departure: official `onDailyRefresh` notifies the ids twice when a record opens at the reset
+  (once from the refresh, once after it); here once, as the 7.2 client has no command id for it.
+- Not built: the GM's `getPlayerMemH5ActivityData` and the red point refresh
+  (`checkAndNotifyRedPointChange`, `UpdateRedPointNotify`).
+- Tests: resources `h5_activity.rs` (the rows, the load checks, the schedule checks); feature-activity
+  `h5_activity.rs` (open and closed schedules, the day count cond, finishing, the daily refresh,
+  the content close, the timer's notify, the burst, the request, a relog, the golden bytes, a
+  schedule opening in another's closed tail, a schedule gone from the pack, the event re-read at
+  load); player-watcher `add_from`.
+  In-game: QST-160 (5002005) and QST-167 (5003020) with a pack row, FEA-381.
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -7179,6 +7263,8 @@ settled.
 | `Server/ActivitySchedule` | overlay, seeded empty (pack format 2.17) | pack calendar entries, read by multi (036) |
 | `SignInCondExcelConfigData`, `SignInDayExcelConfigData`, `OpActivityExcelConfigData` | present, 21, 105 and 13 rows; the cond's total day count is scrambled (`JCDDGMCHOIN`); no day rows for configs 10014 to 10019 | sign-in conds and day rewards, op activity bonus counts (`op.rs`) |
 | `Server/SignInSchedule`, `Server/OpActivitySchedule` | overlay, seeded empty (pack format 2.18) | sign-in and op activity windows, read by the game (`op.rs`) |
+| `H5ActivityExcelConfigData`, `H5ActivityWatcherExcelConfigData` | present, 36 and 229 rows, named; every watcher's only cond is a day count of 1 | web events and their watchers (`h5_activity.rs`) |
+| `Server/H5ActivitySchedule` | overlay, absent (`079#web-event-schedules`) | web event schedules, read by the game (`h5_activity.rs`) |
 | `SignInPeriod`, `BonusActivity` excel | present | not read; stubs |
 
 `Server/ActivitySchedule` row, key `scheduleId` (018 format):
@@ -9293,3 +9379,15 @@ most need an operator calendar entry, set through admin:
 - [12-02-2026] FEA-380 on `feat/feature-match-mp-play-open`: `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`
   are read (resources) and run on every activity as official `execAction`, asking the seam with
   `ToggleMpPlay` (`mp_play.rs`), as the cond exec section now says. Tests seen failing first.
+- [12-01-2026] FEA-381 on `feat/feature-activity-h5-events`: web events ("Web events"):
+  `excel/h5_activity.rs` loads the event and watcher rows and the optional
+  `Server/H5ActivitySchedule.json` with official 3.4's checks, and `h5_activity.rs` keeps a
+  record per open schedule that owns the event's watchers, as official `PlayerH5ActivityComp`
+  and `H5Activity`, sends `H5ActivityIdsNotify` at rank 5500 and answers
+  `GetAllH5ActivityInfoReq`. The schedules are server data (`079#web-event-schedules`). QST-160's
+  and QST-167's web event checks now run with a pack row. Tests failed on `todo!()` first.
+  In-game checks under FEA-381, QST-160 and QST-167, not run.
+- [12-01-2026] FEA-381 review fixes on `feat/feature-activity-h5-events`: each record keeps its
+  watchers' progress and re-adds them with it, as official, so a schedule opening in another's
+  closed tail no longer loses progress; a record whose schedule left the pack takes its watchers
+  with it; a loaded record takes its event from the schedule row. Tests failed first.
