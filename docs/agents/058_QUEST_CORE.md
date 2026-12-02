@@ -1907,3 +1907,27 @@ its permission node).
     holds them (the shared list empty on every step) and they will be seeded into the pack, so
     QST-297 waits on the occupancy code only (079 "Random tasks and encounter quests", dated
     line).
+- [12-02-2026] (21:22:14) `feat/player-quest-exclusive-npc-occupancy` (QST-297): exclusive NPC
+  occupancy after official 3.4's `PlayerQuestComp`.
+  - `RandomQuestRow` reads `exclusiveNpcList` and `sharedNpcList` as official's text (comma
+    separated ids or `{Name}` placeholders, filled and split on `,` at the main's accept, official
+    `replaceElemContent` and `splitToList`); an id list reads as the same text, an absent column
+    as empty, so the 7.2 rows load unchanged until the pack carries the 3.4 lists.
+  - `occupancy.rs`: `Occupancy` is official `occupied_npc_map_` and its place twin (NPC or place to
+    the started steps holding it, `registerOccupiedNpc`, `unregisterOccupiedNpc`);
+    `is_npc_held_by_other` is `isNpcOccupied(npc, quest)` and `all_npcs_free_for` is
+    `checkIsQuestNpcAllAvailable` over a step's exclusive and shared NPCs.
+  - `waiting_order` is `internalUnregisterResource`'s candidate comparator: a step of the freeing
+    main's series first, then one with exclusive places, one with exclusive NPCs, one of the
+    freeing main itself, the lower `exclusive_npc_priority`, the earlier accept time, the lower
+    quest id. Official collects the candidates from every unstarted step listing a freed NPC or
+    place, exclusive or shared, then starts each that `canStartQuest` allows.
+  - Not built: filling the lists at a random main's accept (`random.rs`), registering at a step's
+    start, releasing at its finish, fail or removal (`tryRollbackSharedQuests` re-accepts the
+    shared steps of an unfinished one) and starting the waiting steps in the order above. The
+    start order is unsettled: official queues each allowed candidate (a step without exclusive
+    NPCs queues the rest of the set with it) and starts the queue back to front through
+    `startQuestImm`; whether the operator queue then runs it front to back needs the operator's
+    drain read, so the wiring waits on that read too.
+  - Unit tests in `occupancy.rs` and `random_quest.rs`; the in-game check under QST-297 waits on
+    the wiring and the pack seed.
