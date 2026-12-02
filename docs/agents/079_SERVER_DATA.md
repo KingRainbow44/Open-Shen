@@ -346,6 +346,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Dated lines under the server group Lua, pari search hint gadget, regional play,
   fish catch drop, Snezhnaya frigid and Stygian Onslaught entries: what the live pack now holds,
   and the pack rule for on-demand groups (`docs/wave78-unblocks`).
+- [12-02-2026] Dated lines under the server group Lua, boss and blossom chest, level tag series,
+  gadget play config, gameplay recommendation and Stygian Onslaught entries: what the live pack
+  now holds (`docs/wave79-unblocks`).
 
 ## Entries
 
@@ -492,6 +495,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   list lacks stays unloaded until the list names it. Still missing: 133403169, 133403174 and
   133603022, the 441, and the new groups' triggers, regions and variables
   (`docs/wave78-unblocks`).
+- [12-02-2026] The live pack places more of those group scripts in a block of their scene, so
+  417 group scripts have no block entry, down from 441. Still missing: 133403169, 133403174 and
+  133603022, the 417, and the new groups' triggers, regions and variables
+  (`docs/wave79-unblocks`).
 
 ### Common Lua module bodies
 
@@ -849,6 +856,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `life_time` 600, which its script lacks, and group 220258004's (config 4060) has
   `monster_config_id` 4063, not the script's 1002, a monster the group lacks; both are pack fixes.
   Still missing: the drop rows, and `take_num` of 133719015's chest (`docs/server-data-new-cases`).
+- [12-02-2026] WLD-239, DUN-44: the live pack carries both chest fixes: 133719015's config 15002
+  names monster 15001 with `life_time` 600, and 220258004's config 4060 names 4063. Its `take_num`
+  100 on 133719015's chest is a pack choice, not official. Still missing: the drop rows, and that
+  chest's official `take_num` (`docs/wave79-unblocks`).
 
 ### Subfield drops
 
@@ -2721,6 +2732,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `LevelTagGroupsExcelConfigData` can carry them as rows past its last id. Still missing: the series
   of the other out-of-table tags, and these sets' initial tags and change cooldowns
   (`docs/server-data-new-cases`).
+- [12-02-2026] WLD-99: the live pack's `LevelTagGroupsExcelConfigData` carries the 23 sets above as
+  series 32 to 54, one subgroup each, with no initial tags or change cooldowns (the loader's empty
+  list and 0). Still missing: the series of the other out-of-table tags, and these series' initial
+  tags and change cooldowns (`docs/wave79-unblocks`).
 
 ### Dungeon first pass rewards
 
@@ -3108,6 +3123,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   live in activity 5001's group 305001001, which official 3.4 holds and the 7.2 pack lacks, so
   the 7.2 Crucible waits on a build: a pack carrying that group and the server loading it as a
   head group.
+- [12-02-2026] FEA-386 and FEA-387: the live pack carries official 3.4's group 305001001, its
+  entry in scene 3 block 3003 (`dynamic_load`), so its born and reward points resolve. The
+  Crucible still waits on a build: the server loading it as a head group, since no mp play group
+  list names it (`docs/wave79-unblocks`).
 
 ### Gadget chain event groups
 
@@ -4103,6 +4122,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   travelers) and some avatars' weapons are known, as rows in the
   `Server/GameplayRecommendation.json` shape for the next pack. Still missing: every skill order,
   every artifact set and the other avatars' weapons (`docs/server-data-new-cases`).
+- [12-02-2026] ACC-177: the live pack carries `Server/GameplayRecommendation.json` with the
+  artifact main stats per slot (per element for the travelers) and some avatars' weapons. Still
+  missing: every skill order, every artifact set and the other avatars' weapons
+  (`docs/wave79-unblocks`).
 
 ### GCG tavern character quests
 
@@ -5433,6 +5456,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and for boss 1006063 on 5. Still missing: difficulties 1 to 3, the other seasons, the fights'
   challenges, the scene groups that run the fights, the popular lists and the claim drops
   (`docs/wave78-unblocks`).
+- [12-02-2026] FUT-12: the live pack's `Server/LeyLineFight.json` adds difficulty 3 (dungeon
+  20002 for its three bosses), and boss 1006053 of difficulty 4 runs in 20001, so the confirm
+  enters 20001 on 4 and 20002 on 3, ahead of the difficulty row's 20005. Still missing:
+  difficulties 1 and 2, the other seasons, the fights' challenges, the scene groups that run the
+  fights, the popular lists and the claim drops (`docs/wave79-unblocks`).
 
 ### Hide and seek reply command ids
 
