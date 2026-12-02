@@ -897,7 +897,7 @@ mod tests {
     }
 
     #[test]
-    fn a_seal_end_trigger_condition_still_finds_the_leaving_seal_in_its_group() {
+    fn a_leaving_seal_runs_its_end_trigger_inside_the_despawn() {
         let mut harness = Harness::new();
         let gadget = seal(&mut harness);
         start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
@@ -908,7 +908,6 @@ mod tests {
             param: 0,
         };
         despawn_entities(&mut harness.world, &[gadget], miss);
-        harness.settle();
 
         assert_eq!(harness.sequence(), ["9 19 91 0"]);
     }

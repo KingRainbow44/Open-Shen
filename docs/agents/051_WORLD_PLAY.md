@@ -3192,3 +3192,6 @@ None.
   trigger's condition still finds the seal in its group (official `onBeforeLeaveScene` and
   `battleEnd`). Other ends stay queued, as under "Seal battles". Test seen failing first. In-game
   check under WLD-391, not run.
+- [12-02-2026] (18:23:52) Review fixes for the leaving seal end: the listing claim is limited to
+  direct despawns, the WLD-391 leave check moved to group 133007230's loss path, and the new test
+  asserts the end trigger runs inside the despawn. Not run in game.
