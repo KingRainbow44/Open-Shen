@@ -65,7 +65,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
     goods::goods_view(row, record, &cx)
 }
 
-/// Official `getShopScoinDiscountRate`: the shop's rate once its city's reputation level reaches it.
+/// Official `getShopScoinDiscountRate`: the rate once the shop's city reputation reaches its level.
 fn scoin_discount_rate(world: &World, player: Entity, shop: &ShopRow) -> u32 {
     if shop.city_id == 0 || shop.city_discount_level == 0 {
         return 0;
