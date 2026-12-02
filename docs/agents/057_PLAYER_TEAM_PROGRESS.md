@@ -336,9 +336,15 @@ pub fn rebuild(world: &mut World);
   mates' abilities in the same settle.
 - `filterConds` is not read: every 7.2 row lists only `TALENT_FILTER_NONE`, so official
   `checkProudSkillCond` passes every avatar.
-- Not built: `AddTalentExtraLevel` in a team talent (Childe's `Tartaglia_PermanentSkill_3` and
-  `Talent_EnergyDisk`) raises nothing on the mates, as 056's extra levels read only the
-  constellations; the owner's own inherent passive does not raise its level either.
+- `AddTalentExtraLevel` in a team talent (Childe's `Tartaglia_PermanentSkill_3` and
+  `Talent_EnergyDisk`) raises the mate's skill at that `talentIndex`, as official
+  `TalentAddExtraLevelMixin::enable` on the clone `tryEnableTeamTalent` makes for the mate, then
+  `changeExtraLevel`. 056's extra levels count the talents, the inherent proud skills (so the
+  owner's own passive raises its own skill once) and `GrantedTalents[TeamTalent]`. When `rebuild`
+  changes a member's team talents it rebuilds that avatar's `Talent` source (the raised level
+  proud skill), its scene info (`proud_skill_extra_level_map`) and sends
+  `ProudSkillExtraLevelNotify` to the scene team for each skill whose total moved, 0 when it
+  leaves.
 
 ### Scene progression (`scene_progress/`)
 
@@ -1583,3 +1589,9 @@ None.
   `a_new_team_passive_reaches_the_world_phase_in_the_same_settle`,
   `a_field_avatar_that_stops_being_a_member_loses_its_team_passive`; resources
   `a_team_flag_reads_as_a_bool_too`.
+- [12-02-2026] `fix/player-core-promote-hp-team-talents` (ACC-298): team talents'
+  `AddTalentExtraLevel` raises the mates' and the owner's skill levels, with the raised level
+  proud skill, `proud_skill_extra_level_map` and `ProudSkillExtraLevelNotify`; tests
+  `a_team_level_passive_raises_the_mates_skill_and_tells_the_team`,
+  `a_team_level_passive_raises_its_owners_own_skill_once`,
+  `leaving_the_field_takes_the_mates_extra_level_back`. In-game check under ACC-298, not run.

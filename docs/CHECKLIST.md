@@ -366,7 +366,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.16** Item use and cooldowns (10 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305, ACC-306
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
-- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
+- [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (2 tests): ACC-134, ACC-307
 - [ ] **ACC 1.22** Talents and constellations (3 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (4 tests): ACC-142, ACC-146
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (5 tests): ACC-151, ACC-156, ACC-158, ACC-285
@@ -376,7 +376,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.30** Renames and recommendations (6 tests): ACC-174, ACC-175, ACC-176, ACC-177
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
-- [ ] **ACC 1.34** Elemental resonance and team counters (5 tests): ACC-190, ACC-191, ACC-298
+- [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (1 test): ACC-193
 - [ ] **ACC 1.36** Map pins and map areas (8 tests): ACC-197, ACC-290, ACC-293, ACC-295
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-203, ACC-204, ACC-205, ACC-207
