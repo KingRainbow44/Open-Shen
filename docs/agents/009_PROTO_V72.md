@@ -7375,11 +7375,13 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Still unmapped: the set entry's two uint32 lists (14, 6) and two maps (4, 5), the reliquary
     responses' two-uint32 pairs (7, 9) and 9326's set lists at 2 and 8, which base lacks (which
     of the two is the element one is unread).
-- [12-01-2026] (19:37:31) `docs/settle-static-client-recovery`, the catalogue's client recovery
-  lines that a static audit of the 7.2 version dump (the dump) and the single-file export (the
-  export) settles, by the census rule of the 11-27 (19:35:17) entry: an export class without a
-  `CmdId` has no 7.2 command, and a field's obfuscated name is the same in every class. Nothing
-  enters `overrides.json`; the settled catalogue and checklist lines move to `prerequisite`.
+- [12-01-2026] (19:37:31) `docs/settle-static-client-recovery` (protocol 9abc8ea to 2bb3cf7; the
+  bump also carries fb9e2fc, 08e0cf2 and a79c79f, the world watcher messages and the music brief
+  guids): the catalogue's client recovery lines that a static audit of the 7.2 version dump (the
+  dump) and the single-file export (the export) settles, by the census rule of the 11-27
+  (19:35:17) entry: an export class without a `CmdId` has no 7.2 command, and a field's
+  obfuscated name is the same in every class. Nothing enters `overrides.json`; the settled
+  catalogue and checklist lines move to `prerequisite`.
   - Absent from 7.2 as commands:
     - `StartEffigyChallengeReq`, `SelectEffigyChallengeConditionReq` and
       `TakeEffigyFirstPassRewardReq` (FEA-245, FEA-367, PRO-160): their classes have no `CmdId`,
@@ -7412,8 +7414,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     - `RogueDungeonPlayerCellChangeNotify` (FEA-283): the classes of its shape have no `CmdId`.
     - `GalleryBalloonShootNotify`, `GalleryBulletHitNotify`, `GalleryFlowerCatchNotify` and
       `GalleryFallCatchNotify` (PRO-184, WLD-344): the first two's classes have no `CmdId`; the one
-      command holding the flower catch's names is 6303, `HomeBalloonGalleryScoreNotify`; no class
-      holds the fall catch's names, the weaker case.
+      command holding the flower catch's names is 6303, `HomeBalloonGalleryScoreNotify`; the only
+      class holding four of the fall catch's names has no `CmdId`.
     - `SeaLampContributeItemReq` and `SeaLampTakeContributionRewardReq` (PRO-174): no class holds
       `config_id` with `activity_id`, and the commands holding the contribution's names are reward
       batch replies.
@@ -7434,8 +7436,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100` pins it; it passed on its
     first run, as nothing was unmapped.
   - `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) is not fieldless in 7.2: the dump gives
-    `stage_id` 7 and two uint64 lists at 12 and 8. Which list is onstage is not read, so v72
-    maps none of the three yet (FEA-283, PRO-178, QST-260, QST-286).
+    an unnamed uint32 at 7 (likely the stage) and two uint64 lists at 12 and 8. Which list is
+    onstage is not read, so v72 maps none of the three yet (FEA-283, PRO-178, QST-260, QST-286).
   - Still client recovery: `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` (its
     reply is 22650), `StartBuoyantCombatGalleryReq`, `FungusCultivateReq`, `RogueCellUpdateNotify`,
     the Vintage Market store requests, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify`,

@@ -5458,8 +5458,8 @@ the diary start is reachable only on the base schema.
   `ActivityDungeon::Roguelike`.
 - The v72 `RoguelikeSelectAvatarAndEnterDungeonReq` maps no field, only its command id 9347, so a
   7.2 client's entry reads as stage 0 and is refused (`FAIL`, no stage row). The 7.2 message holds
-  `stage_id` at 7 and two uint64 lists at 12 and 8 (009 12-01); which list is onstage is client
-  recovery, and until v72 maps them no run starts from a 7.2 client.
+  an unnamed uint32 at 7 (likely the stage) and two uint64 lists at 12 and 8 (009 12-01); which
+  list is onstage is client recovery, and until v72 maps them no run starts from a 7.2 client.
 - Left run (q378, banked and assumed; agent pick): official keeps a cancelled level's stage in
   combat for `RogueResumeDungeonReq` or `RoguelikeGiveUpReq`, and neither has a 7.2 command id.
   A 9347 for that stage resumes it instead of refusing it, as official `resumeRoguelikeDungeon`

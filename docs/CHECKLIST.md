@@ -570,9 +570,10 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (the 7.2 command id of `StartBuoyantCombatGalleryReq`, built on the base schema, q369 assumed): FEA-285 (test)
+- [ ] client recovery (the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (the v72 `RoguelikeDungeonActivityDetailInfo` has no rune lists: its uint32 lists at 1 and 4 are unnamed): FEA-283 (test)
 - [ ] client recovery (the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5 and 14 are unnamed): FEA-283 (test)
-- [ ] client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the uint64 list at 12 or at 8, is onstage; its `stage_id` is 7, 009 12-01): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test)
+- [ ] client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage), 009 12-01): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test)
 - [ ] client recovery (the 7.2 command id of the roguelike shikigami upgrade request, built on the base schema, q368 assumed): FEA-283 (test)
 - [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: `FungusCultivateReq`, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` and the Vintage Market store requests): PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-175 (test)
 - [ ] client recovery (`RogueCellUpdateNotify` has no 7.2 command id): FEA-283 (test)
