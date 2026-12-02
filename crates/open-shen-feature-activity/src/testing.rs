@@ -510,7 +510,6 @@ pub(crate) const CRYSTAL_LEVEL_WATCHER: u32 = 15_067_001;
 pub(crate) const CRYSTAL_TOTAL_WATCHER: u32 = 15_067_019;
 /// A `BOUNCE_CONJURING` listing no watcher of its own; its content stays open 10 days.
 pub(crate) const BOUNCE: u32 = 5032;
-pub(crate) const CRUCIBLE: u32 = 5001;
 /// Chapter 1's, open from day 1.
 pub(crate) const BOUNCE_GALLERY: u32 = 7006;
 /// Chapter 2's, open from day 3.
@@ -519,6 +518,7 @@ pub(crate) const LATE_BOUNCE_GALLERY: u32 = 7013;
 pub(crate) const BOUNCE_SCORE_WATCHER: u32 = 1_503_203;
 /// Chapter 2's `BOUNCE_CONJURING_SCORE` of 2100 on `LATE_BOUNCE_GALLERY`.
 pub(crate) const LATE_BOUNCE_WATCHER: u32 = 1_503_212;
+pub(crate) const CRUCIBLE: u32 = 5001;
 pub(crate) const GCG_FESTIVAL: u32 = 5119;
 pub(crate) const GCG_AUTO_BATTLE_CARD: u32 = 5230;
 /// A `WATER_SPIRIT_CHALLENGE` with 7.2's two region search conds on `REGION_PLAY`.
