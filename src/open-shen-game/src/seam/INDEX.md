@@ -545,15 +545,17 @@ and info hooks, and the moderation callout.
   over feature-match's records: `open` and `close` (the entry's groups loaded or unloaded on the
   player's own main world only) for the GM `mpplay` and feature-activity's `ToggleMpPlay`, the
   own-world login reload of an open play's groups and of a reward gadget still owed, and
-  world-gadget's `MpPlayRead` (the world owner's open play and its prepare end).
+  world-gadget's `MpPlayRead` (the world owner's open play and its prepare end); with
+  feature-activity, `MpPlayReads` (the target of a player's first play of a type, open or closed).
 - `mp_play_battle.rs`: With world-play, feature-match and world-group, official `BaseMpPlay`'s
   battle over feature-match's records: `JumpMpPlay` and the match success's jump (born point
   jumps, a single world turned multiplayer), the 5 s player count, the prepare countdown and
   battle with their notifies and group events, the interrupt and pull back, a close's leftovers,
   world-gadget's `MpPlayBattleHooks` (the crucible play's start joining each player's battle
   watchers, its scores fed as Crucible watcher events with each title, and its settle: the settle
-  event to each player, then the battle watchers dropped), the reward gadget and its take (called
-  from `interact.rs`), and the GM clear's leftovers.
+  event to each player and, with feature-activity, to each player's Crucible activity, then the
+  battle watchers dropped; a halfway join or leave adds or drops one player's), the reward gadget
+  and its take (called from `interact.rs`), and the GM clear's leftovers.
 - `pari.rs`: With feature-exploration, `OfferingPariSearchReq` and
   `OfferingPariTakeFinishRewardReq` over the hint gadgets of the pari row's group scripts (a
   group in no block in the scene of the row's listed ones; got when world-group's `dead_gadgets`

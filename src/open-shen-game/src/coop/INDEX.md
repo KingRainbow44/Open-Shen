@@ -103,7 +103,8 @@ and the world chat channel.
   `home.rs`'s quit; a refusal carries `quit_mp_valid_time`) and `SceneKickPlayerReq` handlers,
   `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at once
   when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else
-  every guest is kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld`
+  every guest is kicked first and the quit ends with the last one out; a started crucible play
+  then stops as a loss), `left` (`PlayerLeftWorld`
   and the world chat's leave line, or for a guest gone before its world enter the facts refresh and
   the monster rescale, its TIMEOUT left to the slot timer; then every field grown back from its
   selected team and kept as the co-op share; the world stays multiplayer until the host asks or

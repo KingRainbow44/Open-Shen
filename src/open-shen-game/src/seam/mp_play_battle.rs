@@ -77,6 +77,8 @@ pub(super) fn register(r: &mut Registrar) {
             start: battle_started,
             scored: battle_scored,
             stop: battle_stopped,
+            join: joined_halfway,
+            exit: left_halfway,
         };
         world.insert_resource(hooks);
     });
@@ -350,6 +352,20 @@ fn battle_started(world: &mut World, _scene: Entity, play_id: u32) {
     }
 }
 
+/// Official `onPlayerJoin` of a halfway join: the player's battle watchers dropped and re-added.
+fn joined_halfway(world: &mut World, uid: Uid, play_id: u32) {
+    if let Some(watchers) = world.get_resource::<BattleWatchers>().copied() {
+        (watchers.join)(world, uid, play_id);
+    }
+}
+
+/// Official `onPlayerExit` of a player leaving the world mid-battle.
+fn left_halfway(world: &mut World, uid: Uid, play_id: u32) {
+    if let Some(watchers) = world.get_resource::<BattleWatchers>().copied() {
+        (watchers.exit)(world, uid, play_id);
+    }
+}
+
 /// Official `calculateBattleInfo`'s events, then each title from the battle watchers they moved.
 fn battle_scored(
     world: &mut World,
@@ -439,6 +455,8 @@ fn battle_stopped(world: &mut World, _scene: Entity, end: MpPlayBattleEnd) {
         let settled = settle_event(&end, play_type, battle_world_level, uid);
         feed_uid(world, uid, &settled);
     }
+    #[cfg(feature = "feature-activity")]
+    crucible_settled(world, &end, play_type, battle_world_level);
 
     let target = world.get::<MatchState>(player).and_then(MatchState::target);
     if target == Some(MatchTarget::MpPlay(play_id))
@@ -468,6 +486,32 @@ fn settle_event(
         score: end.uid_scores.get(&uid).copied().unwrap_or(0),
         team_score: end.team_score,
         battle_world_level,
+    }
+}
+
+/// Official `MpPlayBattleSettleEvent` as each world player's Crucible activity hears it.
+#[cfg(feature = "feature-activity")]
+fn crucible_settled(
+    world: &mut World,
+    end: &MpPlayBattleEnd,
+    play_type: u32,
+    battle_world_level: u32,
+) {
+    use open_shen_feature_activity::crucible::{CrucibleSettle, battle_settled};
+
+    let uids = world_uids(world);
+    let settle = CrucibleSettle {
+        play_type,
+        is_win: end.is_win,
+        cost_time: end.cost_time,
+        battle_world_level,
+        uids: uids.clone(),
+    };
+
+    for uid in uids {
+        if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+            battle_settled(world, player, &settle);
+        }
     }
 }
 
