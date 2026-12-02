@@ -32,8 +32,9 @@ file's `areaId` only when no 7.2 area holds it.
 **What is missing:**
 
 - `ZONE_ANIMAL` zones for the other 7.2 level-1 areas of scene 3 (10, 16, 21 and 25 onwards,
-  `WorldAreaConfigData`; area 9 has only the moved zones). Whether 7.2 has animal zones there at
-  all is not known.
+  `WorldAreaConfigData`; area 9 has only the moved zones). Official 7.2 has animal zones there:
+  it spawns crabs and lizards outside every zone the pack has. Their outlines, `envType`, caps
+  and refresh times are not known.
 - Environment files for every scene other than 3, 4 and 9.
 - Proof that the 7.1-era zones still match the 7.2 map beyond their area numbers (see "Areas
   that moved"). Nobody has checked a zone's outline against the 7.2 client.

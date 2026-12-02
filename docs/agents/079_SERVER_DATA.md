@@ -571,6 +571,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   4 and 9 zones. 42 of scene 3's animal zones name a level-1 area other than the 7.2 polygon
   around them (area 5 to 9 for 33 of them) and would never spawn; the load moves each animal zone
   to the 7.2 polygon around it. Elsewhere animals still appear only by script or console spawn.
+- `[12-02-2026]` 049: official 7.2 spawns groupless crabs and lizards in scene 3 outside every
+  zone of the 7.1-era set, so its later level-1 areas do have `ZONE_ANIMAL` zones; their
+  polygons, `envType`, caps and refresh times are what is missing. An outline needs each groupless
+  spawn's position together with the player's level-1 area: one animal id spans many zones across
+  the map, so its bounding box settles no zone. Groupless fish are fish pool spawns (official
+  `FishPoolComp`) and `CreateMonsterFaceAvatar` places group monsters, so neither outlines an
+  animal or ambush zone. The loader reads any scene's `scene<N>_environment.json`, so recovered
+  zones need no server change.
 
 ### Gadget and monster controllers
 
