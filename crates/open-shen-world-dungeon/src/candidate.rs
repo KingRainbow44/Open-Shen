@@ -364,15 +364,7 @@ fn create(
     ctx: &HandlerCtx,
     req: &DungeonCandidateTeamCreateReq,
 ) -> Result<(), Retcode> {
-    if !is_host_in_mp(world, ctx.uid) {
-        return Err(Retcode::FAIL);
-    }
-    let dungeon_id = DungeonId(req.dungeon_id);
-    let def =
-        DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
-    if def.involve != Involve::SingleMultiple {
-        return Err(Retcode::FAIL);
-    }
+    let def = team_dungeon(world, ctx.uid, DungeonId(req.dungeon_id))?;
     let scene_id = world
         .get::<ScenePresence>(ctx.player)
         .ok_or(Retcode::FAIL)?
@@ -389,8 +381,36 @@ fn create(
     if !entrance {
         return Err(Retcode::FAIL);
     }
-    check_activity(world, ctx.player, dungeon_id, &def.kind)?;
-    if gallery_started(world, ctx.player) {
+
+    let team = led_team(world, ctx.player, ctx.uid, &def, Some((scene_id, point_id)))?;
+    *world.resource_mut::<CandidateTeam>() = team;
+    emit(world, CandidateTeamChanged);
+    Ok(())
+}
+
+/// Official create's host and dungeon checks, before its entrance check.
+fn team_dungeon(world: &World, uid: Uid, dungeon_id: DungeonId) -> Result<DungeonDef, Retcode> {
+    if !is_host_in_mp(world, uid) {
+        return Err(Retcode::FAIL);
+    }
+    let def =
+        DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
+    if def.involve != Involve::SingleMultiple {
+        return Err(Retcode::FAIL);
+    }
+    Ok(def)
+}
+
+/// Official create's checks after the entrance: a team led by the host, ready.
+fn led_team(
+    world: &World,
+    host: Entity,
+    uid: Uid,
+    def: &DungeonDef,
+    entry_point: Option<(SceneId, PointId)>,
+) -> Result<CandidateTeam, Retcode> {
+    check_activity(world, host, def.id, &def.kind)?;
+    if gallery_started(world, host) {
         return Err(Retcode::ANY_GALLERY_STARTED);
     }
 
@@ -399,16 +419,14 @@ fn create(
         _ => 4,
     };
     let mut team = CandidateTeam {
-        dungeon_id: Some(dungeon_id),
-        entry_point: Some((scene_id, point_id)),
+        dungeon_id: Some(def.id),
+        entry_point,
         player_limit,
         ..CandidateTeam::default()
     };
-    add_member(world, &mut team, ctx.uid)?;
+    add_member(world, &mut team, uid)?;
     team.members[0].state = MemberState::Ready;
-    *world.resource_mut::<CandidateTeam>() = team;
-    emit(world, CandidateTeamChanged);
-    Ok(())
+    Ok(team)
 }
 
 /// Official `onDungeonCandidateTeamInviteReq`: the last refusal is the answer, the rest still go.
