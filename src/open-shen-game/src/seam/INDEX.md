@@ -164,7 +164,8 @@ and info hooks, and the moderation callout.
   `chosen_avatars` through player-core's quest team lock (a held quest lock is kept) until its
   `DungeonLeft` drops it without a preset sync (`unlock_without_sync`), so the co-op team from
   before the entry fields again; `team.rs`'s `may_enter` hook refuses each member's
-  transfer), `enter_activity_dungeon` (with feature-activity: that entry, then `attach_start`: the
+  transfer), `enter_activity_dungeon` (with feature-activity: that entry, the effigy and slab
+  picks' level entity configs when it created the instance, then `attach_start`: the
   start's `ActivityDungeon` and `SceneReviseLevel` on the new scene, which it returns, after
   feature-activity's `entered`; with world-play
   too, a char amusement start's `CharAmusementContext` for the instance's team and an Irodori
@@ -921,6 +922,13 @@ and info hooks, and the moderation callout.
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
   any height, the nearest moved on x and height) settled by `settle_search`.
+- `widget/miracle_ring.rs`: The miracle ring's world side (official `PlayerMiracleRingComp`,
+  FEA-372): `UseMiracleRingReq` (place the ring gadget, or retract it silently, then the
+  material's cooldown notify), `MiracleRingDeliverItemReq` (feature-widget's checks and value,
+  the stock, the pay, state 201), `MiracleRingTakeRewardReq` (plain success), the ring's death
+  hook (the tag-picked drops, the bag and ground split, `MiracleRingDropResultNotify`), and its
+  destroy on the owner's combat, view exit (040's `ViewHooks`), scene leave or 100 m leash; the
+  three miracle ring watchers.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then

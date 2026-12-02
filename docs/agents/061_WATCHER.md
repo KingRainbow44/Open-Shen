@@ -673,7 +673,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `HomeBgmUnlockEvent` | 3 | `HOME_UNLOCK_BGM_COUNT` 3 | 075 `report` | M8+ |
 | `HomeLimitedShopBuyEvent` | 3 | `HOME_LIMITED_SHOP_BUY` 3 | 075 `report` | M8+ |
 | `ObtainWoodEvent` | 3 | `OBTAIN_WOOD_TYPE` 2, `OBTAIN_WOOD_COUNT` 1 | 075 `report` | M8+ |
-| `PlaceMiracleRingEvent` | 3 | `PLACE_MIRACLE_RING` 3 | 072 `report` | M8+ |
+| `PlaceMiracleRingEvent` | 3 | `PLACE_MIRACLE_RING` 3 | 072's seam `report_with` (one each); built | M8+ |
 | `PlayerEnterHomeEvent` | 3 | `ENTER_SELF_HOME` 3 | 075 `report` | M8+ |
 | `ScenePlayBattleSettleResultEvent` | 3 | `REACH_MP_PLAY_SCORE` 2, `REACH_MP_PLAY_RECORD` 1 | 051 `ScenePlayBattleSettled` (route, a win only); built | M8+ |
 | `SkilledAtRecipeEvent` | 3 | `SKILLED_AT_RECIPE` 3 | 068 `report_with`, refresh via `set_leaf_refresh` | M8+ |
@@ -689,8 +689,8 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `FishingFailEvent` | 1 | `FISHING_FAIL_NUM` 1 | 069 `report` | M8+ |
 | `FishingShockEvent` | 1 | `SHOCK_FISH_NUM` 1 | 069 `report` | M8+ |
 | `GCGSaveDeckEvent` | 1 | `GCG_VALID_DECK_NUM` 1 | 074 `report_with_cx`, refresh via `set_leaf_refresh`; built | M8+ |
-| `MiracleRingDeliverItemEvent` | 1 | `MIRACLE_RING_DELIVER_ITEM` 1 | 072 `report` | M8+ |
-| `MiracleRingTakeRewardEvent` | 1 | `MIRACLE_RING_TAKE_REWARD` 1 | 072 `report` | M8+ |
+| `MiracleRingDeliverItemEvent` | 1 | `MIRACLE_RING_DELIVER_ITEM` 1 | 072's seam `report_with` (one each); built | M8+ |
+| `MiracleRingTakeRewardEvent` | 1 | `MIRACLE_RING_TAKE_REWARD` 1 | 072's seam `report_with` (one each); built | M8+ |
 | `MusicGameSaveUgcEvent` | 1 | `MUSIC_GAME_SAVE_UGC` 1 | 073 `report` | M8+ |
 | `MusicGameSettleOthersUgcEvent` | 1 | `MUSIC_GAME_SETTLE_OTHERS_UGC` 1 | 073 `report` | M8+ |
 | `PlayCustomDungeonEvent` | 1 | `PLAY_OTHER_CUSTOM_DUNGEON` 1 | 073 `report` | M8+ |
@@ -1135,8 +1135,8 @@ achievements) under the feature each proves:
 - [x] M8 leaf entries: `UNLOCK_SPECIFIC_ANIMAL_CODEX` (067's codex reports, which a missing entry
   dropped) and `CITY_REPUTATION_LEVEL` (069, refreshable); tests first.
 - [ ] M8 leaf entries with no table entry on main, each waiting on its owner: the custom
-  dungeon and music game kinds (073, stubs only) and the miracle ring kinds (072, stub-only
-  widget). Built: `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
+  dungeon and music game kinds (073, stubs only). Built: the miracle ring kinds (072's ring,
+  FEA-372), `MP_PLAY_BATTLE_WIN`, `MP_PLAY_GROUP_STATISTIC`, `REACH_MP_PLAY_SCORE` and
   `REACH_MP_PLAY_RECORD` (server entries on 051's settle, Progress 11-30), `CAPTURE_ANIMAL` (a server entry, on 072's assumed layout), the card game, `HOME_DO_PLANT`,
   `KILL_MONSTERS_WITHOUT_VEHICLE`, the vehicle kinds, `RAND_TASK` and `UNLOCK_SPECIFIC_FORGE_OR`;
   `GCG_OBTAIN_COIN` gets no entry, as 3.4 never raises it (Progress, 11-28 08:20).
@@ -2997,3 +2997,8 @@ achievements) under the feature each proves:
   `irodori_chess_stage_reach_score_is_a_leaf_the_chess_settle_reports` and
   `winter_camp_snowman_compleiet_is_a_leaf_the_snowman_edit_reports`; 062's settle and edit
   tests failed on the dropped report first. Not run.
+- [12-01-2026] (17:36:52) The miracle ring kinds get their owner on
+  `feat/feature-activity-miracle-ring`: `PLACE_MIRACLE_RING`, `MIRACLE_RING_DELIVER_ITEM` and
+  `MIRACLE_RING_TAKE_REWARD` are `Leaf` entries, and 072's ring (FEA-372) reports each with one,
+  as official 3.4's watchers add 1 on every place, delivery and taken reward. Test
+  `the_miracle_ring_kinds_are_leaves_the_ring_reports`. In-game checks under FEA-372, not run.

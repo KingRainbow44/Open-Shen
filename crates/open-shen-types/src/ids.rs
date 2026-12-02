@@ -132,6 +132,7 @@ impl ItemLimitType {
     pub const REUNION_REWARD: Self = Self(92);
     pub const AVATAR_PROMOTE_REWARD: Self = Self(93);
     pub const ACTIVITY_TREASURE_MAP_REWARD: Self = Self(95);
+    pub const MIRACLE_RING_REWARD: Self = Self(98);
     pub const ACTIVITY_EXPEDITION_REWARD: Self = Self(99);
     pub const COOP_TASK_REWARD: Self = Self(1403);
     pub const HIT_TREE_DROP: Self = Self(1501);

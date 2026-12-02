@@ -81,6 +81,11 @@ pub(crate) const DEFAULT_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Avatar_T
 pub(crate) const LEVEL_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Avatar");
 pub(crate) const LEVEL_SCENE_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Scene");
 pub(crate) const LEVEL_TEAM_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Team");
+/// A dungeon's added config, giving `EXTRA_*_ABILITY` to avatars, the scene and team entities.
+pub(crate) const EXTRA_LEVEL: &str = "Level_Extra";
+pub(crate) const EXTRA_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Extra_Avatar");
+pub(crate) const EXTRA_SCENE_ABILITY: AbilityHash = AbilityHash::of("Level_Extra_Scene");
+pub(crate) const EXTRA_TEAM_ABILITY: AbilityHash = AbilityHash::of("Level_Extra_Team");
 pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
 pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
 /// The only target ability of the `AVATAR_GROUP` ability group.
@@ -122,7 +127,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 27] = [
+const NAMES: [&str; 30] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -147,6 +152,9 @@ const NAMES: [&str; 27] = [
     "Level_Test_Avatar",
     "Level_Test_Scene",
     "Level_Test_Team",
+    "Level_Extra_Avatar",
+    "Level_Extra_Scene",
+    "Level_Extra_Team",
     "Group_Test_Avatar",
     "Group_Test_Team",
     "Group_Test_Team_B",
@@ -266,6 +274,11 @@ pub(crate) fn ability_tables() -> AbilityTables {
         abilities: scene_abilities.clone(),
         team_abilities: entity(&[("Level_Test_Team", false)]).abilities,
     };
+    let extra_level = LevelEntity {
+        avatar_abilities: entity(&[("Level_Extra_Avatar", false)]).abilities,
+        abilities: entity(&[("Level_Extra_Scene", false)]).abilities,
+        team_abilities: entity(&[("Level_Extra_Team", false)]).abilities,
+    };
     let world_level = LevelEntity {
         abilities: scene_abilities,
         ..LevelEntity::default()
@@ -280,6 +293,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
         level_entities: HashMap::from([
             ("Level_Test".to_owned(), level),
             ("Level_World".to_owned(), world_level),
+            (EXTRA_LEVEL.to_owned(), extra_level),
         ]),
         defaults: DefaultAbilities {
             default_avatar_abilities: names(&["Avatar_Test_Default"]),

@@ -110,8 +110,8 @@ authorities read.
   hit), 7.2's heal tag check on `PredicateCtx::heal_tag` (`EKFEGIIACOL`; false outside a heal),
   `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
-  `GrantedTalents` change (config abilities, the `avatarAbilities` of its scene's level entity
-  config, `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
+  `GrantedTalents` change (config abilities, the `avatarAbilities` of each level entity config
+  its scene holds, in order (`scene_levels`), `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability
   groups;
   talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
@@ -198,9 +198,10 @@ authorities read.
   `on_transfer_finished` (to an arriving player, peers' team entity abilities as their owners'
   init adds, then their override maps by name, then their live modifiers as their owners' adds).
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
-  `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons, and on a team
-  entity its scene's level config `teamAbilities` (dungeons too), then its owner's team ability
-  groups (`server_entity_wanted`).
+  `InfoHooks::spawned`, then the `abilities` of every level config the scene holds, dungeons too,
+  and on a team entity the `teamAbilities` of every level config its scene holds, then its
+  owner's team ability groups (`server_entity_wanted`); `level_configs_changed` rebuilds the
+  scene entity's list on `InfoHooks::level_configs_changed`.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
   `GlobalValues`, `ServerGlobalValues`, `key_of`,

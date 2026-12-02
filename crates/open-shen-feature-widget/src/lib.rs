@@ -11,6 +11,7 @@ pub mod handlers;
 pub mod hit_tree;
 pub mod kind;
 pub mod light_stone;
+pub mod miracle_ring;
 mod persist;
 pub mod proto;
 pub mod report;
@@ -68,6 +69,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::WIDGET);
     r.persist(persist::FIREWORKS);
+    r.persist(persist::MIRACLE_RING);
     r.on_player(PlayerPhase::Spawned, anchor::on_spawned);
     r.on_player(PlayerPhase::Spawned, slot::on_spawned);
     r.on_player(PlayerPhase::Login, cooldown::settle_player);
@@ -86,8 +88,15 @@ fn build(r: &mut Registrar) {
     r.on_event(cooldown::on_clock_rewound);
     r.on_event(weather_wizard::on_player_event);
     r.on_event(attach_group::on_player_event);
-    r.login_notify(RANK_WIDGET, handlers::notify_all);
+    r.on_event(miracle_ring::on_player_event);
+    r.login_notify(RANK_WIDGET, notify_all);
     r.login_notify(RANK_FIREWORKS, fireworks::notify_all);
+}
+
+/// `AllWidgetDataNotify`, then official `PlayerMiracleRingComp::notifyAllData`.
+fn notify_all(world: &mut World, player: Entity) {
+    handlers::notify_all(world, player);
+    miracle_ring::notify_all(world, player);
 }
 
 pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {

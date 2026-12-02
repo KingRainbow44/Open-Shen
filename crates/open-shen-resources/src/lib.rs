@@ -178,8 +178,8 @@ pub use excel::delivery::{
 };
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryCond,
-    DungeonEntryRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool, DungeonRosterRow,
-    DungeonRow, DungeonSerialRow,
+    DungeonEntryRow, DungeonLevelEntityRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool,
+    DungeonRosterRow, DungeonRow, DungeonSerialRow,
 };
 pub use excel::echo_shell::{
     EchoShellDungeonRow, EchoShellRewardRow, EchoShellRow, EchoShellTables, EchoShellType,
@@ -308,6 +308,7 @@ pub use excel::matching::{
     DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow,
     MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
 };
+pub use excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow, MiracleTag};
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EntityMultiPlayerRow,
     EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow,
@@ -469,6 +470,7 @@ pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::recommendation::{
     GameplayRecommendationRow, MainPropShare, RecommendedMainProps, RecommendedSkills,
+    RecommendedWeapon,
 };
 pub use server::regional_play::{
     RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType,

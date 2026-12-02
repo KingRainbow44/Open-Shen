@@ -1,15 +1,18 @@
-//! The `feature-widget/widget` and `feature-widget/fireworks` save parts.
+//! The `feature-widget/widget`, `feature-widget/fireworks` and `feature-widget/miracle-ring` parts.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
+use open_shen_resources::MiracleTag;
 use open_shen_types::{ItemId, SceneId, UnixMillis, Vec3};
 
 use crate::config::CdGroupId;
 use crate::cooldown::{CooldownEntry, Cooldowns, UseOutcome};
 use crate::fireworks::{Fireworks, FireworksParam, LaunchScheme};
+use crate::miracle_ring::MiracleRing;
 use crate::proto::{
     AnchorPointBin, CooldownBin, DetectorHintBin, FireworksCompBin, FireworksLaunchSchemeBin,
-    FireworksParamBin, FireworksReformBin, VectorBin, WidgetCompBin,
+    FireworksParamBin, FireworksReformBin, MiracleRingCompBin, MiracleRingDropBin, VectorBin,
+    WidgetCompBin,
 };
 use crate::slot::WidgetSlots;
 use crate::state::{AnchorPoint, DetectorHint, WidgetState};
@@ -36,6 +39,17 @@ pub const FIREWORKS: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<Fireworks>(cx),
     save: save_fireworks,
     load: load_fireworks,
+};
+
+/// Official `PlayerMiracleRingCompBin`; the placed ring and its last use stay unsaved.
+pub const MIRACLE_RING: PersistEntry = PersistEntry {
+    tag: "feature-widget/miracle-ring",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<MiracleRing>(cx),
+    save: save_miracle_ring,
+    load: load_miracle_ring,
 };
 
 fn save_widget(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -65,6 +79,50 @@ fn load_fireworks(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let loaded = fireworks_from_bin(FireworksCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(loaded);
     Ok(())
+}
+
+fn save_miracle_ring(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let ring = cx.root().get::<MiracleRing>().cloned().unwrap_or_default();
+    miracle_ring_to_bin(&ring).encode(out);
+    Ok(())
+}
+
+fn load_miracle_ring(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let loaded = miracle_ring_from_bin(MiracleRingCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(loaded);
+    Ok(())
+}
+
+fn miracle_ring_to_bin(ring: &MiracleRing) -> MiracleRingCompBin {
+    let drops = ring
+        .delivered
+        .iter()
+        .map(|(tag, &count)| MiracleRingDropBin {
+            tag: tag.code(),
+            count,
+            ..MiracleRingDropBin::default()
+        });
+
+    MiracleRingCompBin {
+        last_take_reward_time: ring.last_take_reward_s,
+        drops: drops.collect(),
+        ..MiracleRingCompBin::default()
+    }
+}
+
+/// A tag code this build doesn't know is dropped with its count.
+fn miracle_ring_from_bin(bin: MiracleRingCompBin) -> MiracleRing {
+    let delivered = bin
+        .drops
+        .into_iter()
+        .filter_map(|drop| Some((MiracleTag::from_code(drop.tag)?, drop.count)));
+
+    MiracleRing {
+        last_take_reward_s: bin.last_take_reward_time,
+        delivered: delivered.collect(),
+        ..MiracleRing::default()
+    }
 }
 
 fn vector_to_bin(v: Vec3) -> VectorBin {
@@ -383,5 +441,27 @@ mod tests {
 
         assert_eq!(loaded, fireworks);
         assert_ne!(FIREWORKS.tag, WIDGET.tag);
+    }
+
+    #[test]
+    fn the_miracle_ring_keeps_its_reward_time_and_tags_but_not_the_placed_ring() {
+        let ring = MiracleRing {
+            last_take_reward_s: 1_795_003_200,
+            delivered: BTreeMap::from([(MiracleTag::Scoin, 14), (MiracleTag::SkillBook, 3)]),
+            placed: Some(crate::miracle_ring::PlacedRing {
+                entity_id: open_shen_types::EntityId::from_raw(5),
+                pos: Vec3::new(1.0, 2.0, 3.0),
+            }),
+            last_use_s: 1_795_003_100,
+        };
+
+        let loaded = miracle_ring_from_bin(miracle_ring_to_bin(&ring));
+
+        let expected = MiracleRing {
+            placed: None,
+            last_use_s: 0,
+            ..ring
+        };
+        assert_eq!(loaded, expected);
     }
 }

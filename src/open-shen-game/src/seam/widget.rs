@@ -5,6 +5,7 @@ mod detect;
 mod hit_tree;
 #[cfg(feature = "feature-exploration")]
 mod light_stone;
+mod miracle_ring;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -59,6 +60,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_anchor_point_op);
     r.on_request(capture::on_capture_animal);
     r.on_request(hit_tree::on_quick_hit_tree);
+    miracle_ring::register(r);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
     r.on_event(detect::gathered);
@@ -942,6 +944,7 @@ fn destroy_near_fights(world: &mut World, fighting: &mut QueryState<Entity, Adde
         if current.is_some_and(|avatar| fighters.contains(&avatar)) {
             destroy_combat_nearby(world, uid);
             remove_nearby_bonfires(world, uid);
+            miracle_ring::on_enter_combat(world, player, uid);
         }
     }
 }

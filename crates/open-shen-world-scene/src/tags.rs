@@ -11,6 +11,7 @@ use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use crate::error::SceneError;
 use crate::events::{LevelTagChanged, SceneTagChanged};
 use crate::ids::{LevelTagId, SceneTagId};
+use crate::level_config::notified_level_configs;
 use crate::location::PlayerLocation;
 use crate::scene::{players_in_scene, scene_entity};
 use crate::world::{WorldState, owned_world, owned_world_mut};
@@ -304,6 +305,7 @@ fn apply_scene_tag_ops(
                 .into_iter()
                 .map(|tag| tag.0)
                 .collect(),
+            level_config_name_list: notified_level_configs(world, scene),
             ..SceneDataNotify::default()
         };
         send(

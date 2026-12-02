@@ -74,12 +74,7 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
 
 /// A recovered 7.2 `$type`'s kind, or a 3.4 `ConfigWidgetToy*` or legacy `ConfigWidget*` one.
 pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
-    let recovered = RECOVERED_TYPES.binary_search_by_key(&name, |&(obfuscated, _)| obfuscated);
-    let name = recovered.map_or(name, |found| RECOVERED_TYPES[found].1);
-    let core = name
-        .strip_prefix("ConfigWidgetToy")
-        .or_else(|| name.strip_prefix("ConfigWidget"))?;
-    let kind = match core {
+    let kind = match class_core(name)? {
         "AnchorPoint" => WidgetKind::AnchorPoint,
         "Bonfire" => WidgetKind::Bonfire,
         "LunchBox" => WidgetKind::LunchBox,
@@ -118,6 +113,14 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
     Some(kind)
 }
 
+/// The class name past its `ConfigWidgetToy` or `ConfigWidget` prefix, the recovered name first.
+fn class_core(name: &str) -> Option<&str> {
+    let recovered = RECOVERED_TYPES.binary_search_by_key(&name, |&(obfuscated, _)| obfuscated);
+    let name = recovered.map_or(name, |found| RECOVERED_TYPES[found].1);
+    name.strip_prefix("ConfigWidgetToy")
+        .or_else(|| name.strip_prefix("ConfigWidget"))
+}
+
 /// The recovered `$type` first, else the legacy one; two that disagree leave the row unusable.
 pub fn kind_of(row: &WidgetRow) -> Option<WidgetKind> {
     let recovered = kind_of_type(&row.type_name);
@@ -139,6 +142,13 @@ pub fn bonfire(tables: &WidgetTables) -> Option<&WidgetRow> {
 pub fn hit_tree(tables: &WidgetTables) -> Option<&WidgetRow> {
     let mut rows = tables.widgets.values();
     rows.find(|row| kind_of(row) == Some(WidgetKind::QuickHitTree))
+}
+
+/// Official `findWidgetConfig<ConfigWidgetToyMiracleRing>`: its kind is shared, so by class.
+pub fn miracle_ring(tables: &WidgetTables) -> Option<&WidgetRow> {
+    let is_ring = |name: &str| class_core(name) == Some("MiracleRing");
+    let mut rows = tables.widgets.values();
+    rows.find(|row| is_ring(&row.type_name) || row.legacy_type.as_deref().is_some_and(is_ring))
 }
 
 /// Every material with no kind, for the pack validation report.
