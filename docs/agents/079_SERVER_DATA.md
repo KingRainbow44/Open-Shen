@@ -3040,6 +3040,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Act_GI_Photo_MonsterClear`. The server reads it as an optional column and builds the photo
   tracking marks on it (062 "Stubbed kinds, part 7"); until a pack carries it, no photo bundle
   counts as cleared until its script invalidates it.
+- [12-01-2026] FEA-284: the pack's `GravenInnocenceExcelConfigData` row 2015 carries official
+  3.4's `photoGroupVarName` `Act_GI_Photo_MonsterClear`, so the photo variable is no longer
+  missing. The post-3.4 bundles without a default and the 37 rewards without a drop remain
+  (`docs/wave76-unblocks`).
 
 ### Expedition content duration
 
@@ -5609,6 +5613,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   locks, is absent from 7.2 as well. Official 3.4 data names scene 1068 for activity 5062; the
   server reads it as an optional column and, without it, locks no room (062 "Stubbed kinds,
   part 7").
+- [12-01-2026] FEA-285: the pack's `BartenderBasicExcelConfigData` row for activity 5062 carries
+  official 3.4's `sceneId` 1068, so the room lock no longer waits on server data. Formulas 1023
+  and 1024 still have neither column (`docs/wave76-unblocks`).
 
 ### Aster ability groups
 
@@ -5726,6 +5733,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row's ATK percent for that player count; one recording per count from 2 to 4.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 042, `fix/world-ability-entity-multiplayer-scaling` (CMB-6).
+- [12-01-2026] Closed, nothing left to record: the pack's `EntityMultiPlayerExcelConfigData` row
+  1 carries official 3.4's `FIGHT_PROP_ATTACK_MP_PERCENT` 0.1, 0.25 and 0.4 (CMB-6,
+  `docs/wave76-unblocks`).
 
 ### Mechanicus rotation slots
 
