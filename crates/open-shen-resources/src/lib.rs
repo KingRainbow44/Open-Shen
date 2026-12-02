@@ -380,8 +380,8 @@ pub use excel::shop::{
     BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,
     BattlePassScheduleRow, CardProductType, LimitStrategy, ProductCardRow, ProductIdRow,
     ProductMcoinRow, ProductPlayRow, ProductPlayType, RecommendCond, RecommendCondType,
-    ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
-    ShopmallEntranceRow, ShopmallRecommendRow,
+    ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopSpecialKeysRow,
+    ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
 };
 pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};

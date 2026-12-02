@@ -19,6 +19,7 @@ const SHOP_GOODS_EXCEL: &str = "ExcelBinOutput/ShopGoodsExcelConfigData.json";
 const SHOPMALL_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ShopmallEntranceExcelConfigData.json";
 const SHOPMALL_RECOMMEND_EXCEL: &str = "ExcelBinOutput/ShopmallRecommendConfigData.json";
 const SHOP_ROTATE_EXCEL: &str = "ExcelBinOutput/ShopRotateExcelConfigData.json";
+const SHOP_SPECIAL_KEYS_EXCEL: &str = "ExcelBinOutput/ShopSpecialKeysDataExcelConfigData.json";
 const BATTLE_PASS_SCHEDULE_EXCEL: &str = "ExcelBinOutput/BattlePassScheduleExcelConfigData.json";
 const BATTLE_PASS_LEVEL_EXCEL: &str = "ExcelBinOutput/BattlePassLevelExcelConfigData.json";
 const BATTLE_PASS_MISSION_EXCEL: &str = "ExcelBinOutput/BattlePassMissionExcelConfigData.json";
@@ -458,6 +459,24 @@ impl Row for ShopRotateRow {
     }
 }
 
+/// The most one buy of a goods may take, which the client's count picker stops at.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopSpecialKeysRow {
+    pub goods_id: u32,
+    /// 7.2 scrambles the key; official 3.4's rows match it by value.
+    #[serde(alias = "MLLJAOFLIBO")]
+    pub single_limit: u32,
+}
+
+impl Row for ShopSpecialKeysRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.goods_id
+    }
+}
+
 /// An activity shop's sheets for one activity schedule, keyed by the schedule id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -770,6 +789,7 @@ pub struct ShopTables {
     pub mall_entrances: Table<ShopmallEntranceRow>,
     pub mall_recommends: Table<ShopmallRecommendRow>,
     pub rotates: MultiTable<ShopRotateRow>,
+    pub special_keys: Table<ShopSpecialKeysRow>,
     pub battle_pass_schedules: Table<BattlePassScheduleRow>,
     pub battle_pass_levels: Table<BattlePassLevelRow>,
     pub battle_pass_missions: Table<BattlePassMissionRow>,
@@ -795,6 +815,7 @@ impl ShopTables {
                 SHOP_ROTATE_EXCEL,
                 rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
             ),
+            special_keys: table(pack, SHOP_SPECIAL_KEYS_EXCEL, &mut errors),
             battle_pass_schedules: schedules(pack, &battle_pass_levels, &mut errors),
             battle_pass_levels,
             battle_pass_missions: table(pack, BATTLE_PASS_MISSION_EXCEL, &mut errors),
@@ -826,6 +847,7 @@ impl ShopTables {
             self.mall_entrances.len(),
             self.mall_recommends.len(),
             self.rotates.len(),
+            self.special_keys.len(),
             self.battle_pass_schedules.len(),
             self.battle_pass_levels.len(),
             self.battle_pass_missions.len(),
@@ -1211,6 +1233,15 @@ mod tests {
             (row.precondition, row.precondition_param),
             (ShopPrecondition::HomeLevel, 1)
         );
+    }
+
+    #[test]
+    fn a_7_2_special_keys_row_reads_its_scrambled_single_limit() {
+        let json = r#"{"MLLJAOFLIBO": 300, "goodsId": 201013}"#;
+
+        let row: ShopSpecialKeysRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.goods_id, row.single_limit), (201013, 300));
     }
 
     #[test]
