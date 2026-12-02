@@ -1741,6 +1741,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   a level with `QuestAbyssWarStartLevelReq` (1864, the level id) and sends the level's region on
   1708 once the level runs. Still missing: whether the server accepts every level asked for or
   checks its quest first, and what 1708 makes it do with the region; the same packets settle it.
+- [12-02-2026] Built on the assumed answer to the entry above (059 12-02): the server starts every
+  level 1864 names that has a `QuestAbyssWarLevelExcelConfigData` row, finished or not (5011
+  starts level 10 again after 501130 finishes it), with no quest check, and sends
+  `QuestAbyssWarDataNotify` (29802) at login and on each level or region write. Still missing:
+  whether official checks the level's quest or state first, and what 1708 does with the region.
 - [12-02-2026] When the server adds the Beyond handbook's watchers
   (`BeyondHandbookWatcherExcelConfigData`, 073 "Beyond handbook watchers", QST-148). Built as every
   row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a
@@ -6197,6 +6202,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and one catch after the reset settle it.
 - **Recoverable:** full.
 - **Recorded:** `[12-02-2026]` plan 072, `feat/feature-exploration-avatar-animal-capture` (FEA-385).
+- [12-02-2026] The refusal's client half (009 12-02): past the limit the server now sends
+  `AvatarLinneaSkillCaptureNotify` (5923) with retcode 14780 (`RET_SKILL_CAPTURE_OVER_LIMIT`), the
+  one field the 7.2 client reads. Still missing: the reset day, whether the quest animals count,
+  and whether official also sends the notify on a catch; the packets above settle them.
 
 ### On-gain chest drops
 
