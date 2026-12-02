@@ -742,8 +742,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   pair below and `GetPlayerTokenRsp`'s `is_login_white_list` and `is_watchdog_uid` (PLT-92), are
   mapped by agent guesses (Progress, 11-30-2026), neither recovered nor tried live.
   - [ ] Left by "Base gap lists": `PlayerEyePointStateNotify`'s `region_config_id` and
-    `region_group_id`. Blocked (server data, 079 "Eye point region ids"): the 7.2 client reads
-    neither 13 nor 14, and nothing in it orders them (Progress, 11-27 13:04 and 11-29). `PlayerLoginRsp.is_new_player` (15) and
+    `region_group_id`. Waiting (build): 7.2 sends `region_group_id` at 13 and `region_config_id`
+    at 14 (079 "Eye point region ids", 12-02), the reverse of the mapped guess; the overrides swap
+    them. `PlayerLoginRsp.is_new_player` (15) and
     `region_entity_id` (15) are mapped.
 - [x] Add the base additions decided for M1 (63 stable command ids, three
   `PlayerEnterSceneNotify` fields), bless the lock and regenerate.

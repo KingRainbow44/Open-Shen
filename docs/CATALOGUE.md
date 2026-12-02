@@ -836,7 +836,7 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `av
 - [x] **ACC-147** Combat force (official `calcAvatarCombatForce` and the comparison factor) weighs a trial character against a fielded formal one.
   - unit-tested: player-core `the_7_2_force_row_parses_in_official_order`, `combat_force_weighs_every_layer_and_the_highest_element_bonuses`, `the_comparison_factor_follows_skill_levels_and_constellations`
   - partial: the 3.4 formula runs on the 7.2 nine-value row / 7.2's V2 row and convert ratio are not used
-  - waiting: server data (079 "Trial avatar combat force")
+  - waiting: server data (079 "Trial avatar combat force": a grant while a fielded owned copy outweighs the trial)
 - [x] **ACC-287** The avatar burst ends with the 7.2-only `AvatarPriorityListNotify` (27330), both avatar id lists empty; the 7.2 crafting bench page's character pick reads both and stops the page's set-up when the notify never came.
   - unit-tested: player-core `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`
   - partial: both lists are sent empty / what the official server lists there is not recovered
@@ -1015,11 +1015,11 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - partial: official 3.4's skill order and artifact main stats from `Server/GameplayRecommendation.json`: the skill order on the single request and the Training Guide batch; the main stats on the character screen's `GetReliquaryRecommendationRsp` (9326: an entry per slot at 5, or per slot of the asked element at 14 for the two travelers) and on 28383's reliquary responses, each share with `main_prop_id` at 9 and `permillage` at 2 (009, 11-30) / the 7.2 request's set and weapon variants (802, 1929, 1901, 989) answer `SUCC` in 3.4's shape (agent pick, 056 12-01): weapons from the row's `weapons` with availability `NONE`, sets with no entries, since the set entry maps only `permillage`; official 3.4 has no set or weapon data, so the rows hold none
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`, `the_character_screen_gets_each_slots_main_props_plain_or_for_its_element`, `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, `the_set_variants_answer_succ_with_no_sets_and_echo_the_element`, `the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`, `a_recommendation_row_reads_its_weapons_plain_and_per_element`; proto-v72 `v72_reliquary_recommendation_rsp_lists_main_props_on_5_and_14`, `v72_gameplay_recommendation_req_asks_sets_at_802_and_1929_and_weapons_at_1901_and_989`, `v72_gameplay_recommendation_rsp_lists_set_shares_and_weapon_entries`
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row for a party avatar, open the handbook's Training Guide; that avatar's skill order follows the row, and the others fall back to the client's own order.
-    - waiting: server data (079 "Gameplay recommendation config")
+    - waiting: server data (079 "Gameplay recommendation config": the skill orders)
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row giving an avatar's sands main
     stats, open that avatar's artifact page and its recommended artifacts; the sands slot
     recommends the row's main stats, and an avatar without a row recommends none.
-    - waiting: server data (079 "Gameplay recommendation config")
+    - waiting: build (a pack carrying `Server/GameplayRecommendation.json`)
   - [ ] **In-game:** open an avatar's recommended artifact sets and its recommended weapons on the
     character screen; each lists the sets and weapons official recommends for that avatar.
     - waiting: client recovery (IDA: what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; 9326's set lists at 2 and 8 are not in base; the weapon entry's availability rule is unread and sent as `NONE`)
@@ -1029,7 +1029,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
     avatar; the page lists the row's weapons in order with their tiers, and an avatar without a row
     lists none.
     - waiting: client recovery (IDA: which screen sends the 1901/989 weapon variants)
-    - waiting: server data (079 "Gameplay recommendation config": the weapons)
+    - waiting: build (a pack carrying `Server/GameplayRecommendation.json`)
 
 ### 1.31 Party setup
 Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (seam `team.rs`). Plans: 057, 032. Milestones: M1, M4.
@@ -2155,8 +2155,9 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
 - [x] **WLD-360** The eye point notify carries its region fields to the 7.2 client.
   - partial: `PlayerEyePointStateNotify` sent with all 12 fields mapped for 7.2, the region entity
     id at 15, the key the client stores its eye point region by, and the config id and group id at
-    the guessed 13 and 14 (the client leaves both unread; PRO-34)
-  - waiting: server data (079 "Eye point region ids")
+    13 and 14 / the two the wrong way round: 7.2 sends the group id at 13 and the config id at 14
+    (PRO-34)
+  - waiting: build (the v72 map swapping 13 and 14, 079 "Eye point region ids")
 - [x] **WLD-67** Players hold group vision type sets: their own set (type 1 by default) united with
   each region's `vision_type_list` they stand in, a held mutex source type hiding its targets from
   the region sets, reset on a scene change.
@@ -2753,7 +2754,8 @@ Crates: world-scene (`tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     level tag from day (1) to night (2); the scene reloads in night lighting.
 - [x] **WLD-99** A level tag in no series is applied and kept, removing no other level tag.
   - unit-tested: world-scene `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`
-  - waiting: server data (079 "Level tag series beyond the client table")
+  - waiting: build (a pack carrying the 23 series 079 "Level tag series beyond the client table" lists)
+  - waiting: server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table)
   - [x] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
     `quest accept 7513607 --force` and `quest finish 7513607`, whose exec changes to level tag 137
     `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498 and 1500 go
@@ -4453,7 +4455,7 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `a_claim_tells_who_opened_a_chest_of_which_refresh_type`; game
     `a_resin_blossom_chest_claim_pays_the_row_resin_then_grants_the_roll`,
     `a_blossom_chest_claim_short_of_resin_or_condensed_resin_is_resin_not_enough`
-  - waiting: server data (079 "Boss and blossom chests")
+  - waiting: server data (079 "Boss and blossom chests": the drop rows)
   - see also: FEA-132
   - [ ] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375 (scene 3),
     `tp 1561 268 -1325 3`, touch it and defeat its monsters; the chest (config 375006) appears as
@@ -4547,7 +4549,8 @@ Crates: world-gadget (`blossom_chest.rs`, `boss_chest.rs`, `reward.rs`, `reward_
     `an_unclaimed_chest_goes_at_its_life_time`,
     `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
     `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
-  - waiting: server data (079 "Boss and blossom chests")
+  - waiting: server data (079 "Boss and blossom chests": the drop rows of the world bosses newer than 3.4)
+  - waiting: build (a pack giving group 133719015's chest, config 15002, `monster_config_id` 15001 and `life_time` 600)
   - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.
@@ -5014,8 +5017,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
     `affixList` joining the summoned monster's affixes, and an `isElite` summon spawning elite
-    built / the 7.2 keys of `hasDrop` and `isElite` are unknown, so a 7.2 summon drops no HP
-    drops and is not elite, as every official 3.4 summon row has it (079)
+    built / no 7.2 row is known to set `hasDrop` or `isElite`, so a 7.2 summon drops no HP drops
+    and is not elite, which is also the 7.2 behaviour (079)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
@@ -5057,10 +5060,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [x] **In-game:** in co-op, set grass alight with Pyro, then a guest joins the world; the guest
     sees the burning grass, and the log has no "ability ScenePropSyncMixin not implemented" line.
   - [ ] **In-game:** with the gate trace on, fight a moon slime (20012301) until it summons, then a
-    Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries the `is_elite`
-    079's recording of its kind gave (a cicin: false), and only a kind recorded dropping HP drops
-    drops them as its HP falls (a cicin: none).
-    - waiting: server data (079 "Summon drop and elite flags")
+    Cryo Cicin Mage until hers do; each summon's `SceneEntityAppearNotify` carries `is_elite`
+    false, and no summon drops anything as its HP falls or when it dies.
 - [x] **WLD-266** `KillSelf` kills a creature through its HP, at once or after its duration, then
   removes it; HP-less gadgets leave before the next action. A client gadget is left to its
   creator's `EvtDestroyGadgetNotify`, as official.
@@ -7827,7 +7828,7 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - partial: the conditions count what their group's events and Lua report (DUN-6 to DUN-11, DUN-77), `isSuccessWhenNotSettled` settles as DUN-14's best guess and the exit-sight settle flag is seeded from official 3.4 (DUN-111) / the group and gadget controller Lua behind exploding-barrel and controller-fed counts, and the exit-sight flag of challenges newer than 3.4
   - see also: DUN-14, DUN-111
   - [ ] **In-game:** start a challenge its group counts by exploding barrels and let no barrel explode; the counter stays at 0, then each barrel that explodes raises it by one.
-    - waiting: server data (079 "Challenge settle and counting": the controller Lua that feeds the count)
+    - waiting: build (feeding each challenge's count from the events 079 "Challenge settle and counting" says raise it, in place of the missing controller Lua)
 - [x] **DUN-77** The reaction count types count reactions on a monster of the challenge's own group (official `metaHandleUpdateElementReaction`): `ELEMENT_REACTION_COUNT` its one reaction type (any type starts, as official's `enumValToStr` names an unknown one too), `CRYSTAL_ELEMENT_REACTION_COUNT` its included crystallize elements, `SWIRL_ELEMENT_REACTION_COUNT` its included swirl elements; the first two only when the trigger's top owner is an avatar, swirl from any trigger, as official.
   - unit-tested: world-group `the_reaction_types_read_their_params_and_show_their_count`, `element_reaction_count_counts_only_its_reaction_by_an_avatar`, `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`, `swirl_counts_its_included_swirls_from_any_trigger`, `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`, `an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge`, `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`, `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`; world-combat `a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one`, `an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner`
   - partial: the crystal and swirl sets are official 3.4's four each / the 7.2 `MoonCrystallizeWater` (42), `StarSwirlIce` (47) and `StarSwirlWind` (48) count for neither, as no official or 7.2 client grouping places them
@@ -8081,7 +8082,8 @@ Crates: world-dungeon (`statue.rs`), world-gadget (statue claims), game seam (`i
 - [x] **DUN-44** Boss chests inside dungeon scenes (weekly bosses) open for their resin with the boss's drop. Outside dungeons this is WLD-230; the weekly discount is ACC-205 and WLD-240.
   - unit-tested: world-gadget `a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon`, `a_qualified_guest_below_the_hosts_world_level_claims_in_a_dungeon`, `a_chest_in_a_dungeon_scene_no_dungeon_runs_in_refuses_with_the_week_limit`; player-core `a_dungeon_take_fills_its_serial_for_each_of_its_dungeons_without_the_world_count`, `a_serial_taken_in_an_earlier_week_starts_over`, `a_dungeon_without_a_row_a_serial_or_its_serial_row_is_full_and_counts_nothing`, `serial_boss_chest_takes_encode_to_the_golden_bytes`, `dungeon_records_round_trip`; game `a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial`, `a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing`, `a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount`, `a_boss_chest_claim_in_its_domain_pays_the_discount_and_fills_the_domains_serial`
   - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche), and so does scene 20179 (dungeons 139 to 142), whose script names Scaramouche's `「正机之神」` tag and claims with its rows / the newer ones have no drop rows and refuse with `FAIL`
-  - waiting: server data (079 "Boss and blossom chests")
+  - waiting: server data (079 "Boss and blossom chests": the drop rows of the weekly bosses newer than 3.4)
+  - waiting: build (a pack giving group 220258004's chest, config 4060, `monster_config_id` 4063)
   - [ ] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
 - [x] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
   - partial: an op activity bonus claim priced as original resin, its rolls the highest bonus ratio an open op activity with bonus left today lists for the dungeon at the player's level (the earliest schedule end on a tie; `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` or 7.2 `SOURCE_TYPE_RELIQUARY_DUNGEON` row covers, `OP_ACTIVITY_BONUS_NOT_FOUND` with bonus left but none fitting, else `OP_ACTIVITY_NOT_OPEN`), official's daily double limit (past twice the day cap or the activity's bonus value one roll and no spend), the bonus spent after the grant's item notifies with `OpActivityUpdateNotify`; a Reunion privilege claim (with the `feature-reunion` cargo feature) checked before the cost against FUT-13's running reunion (a use left today, the dungeon's type in the privilege row, else `FAIL`), priced as the row's statue cost for two rolls, its use spent after the grant's item notifies with `ReunionPrivilegeChangeNotify` / nothing for the 7.2 page's V2 privilege (FUT-13)
@@ -10853,7 +10855,7 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
 - [x] **FEA-132** The finished camp's chest (`CreateBlossomChestByGroupId`) appears for every player in the world with its resin prompt, needing the full progress and dropping at the camp's world level; a world level change reaches only camps not yet started.
   - unit-tested: feature-exploration `a_chest_needs_the_full_progress_and_drops_at_the_camp_world_level`, `a_world_level_change_reaches_only_camps_not_yet_started`; script-feature-exploration `create_blossom_chest_is_minus_one_before_the_camp_finishes_then_creates_the_chest`
   - partial: the chest rolls its `BlossomRefresh` row's `dropVec` from `Server/DropTable` / the official drop rows; group blossom chests the camp did not make still refuse
-  - waiting: server data (079 "Boss and blossom chests")
+  - waiting: server data (079 "Boss and blossom chests": the drop rows)
   - see also: WLD-233, WLD-237
   - [ ] **In-game:** `tp 1561 268 -1325 3` while group 133001375 holds today's blossom, touch it and
     kill the wave; the group's finish calls `CreateBlossomChestByGroupId(context, 133001375,
@@ -15875,7 +15877,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - waiting: server data (079 "Battle pass reward plans")
 - [x] **PLT-268** Home overlays: `Server/HomeworldGroup/<jsonName>.json` furniture group configs (radius, height, units) and `Server/HomeWorldWood.json` wood exchange limits (a seed limit of 50, weekly, for woods it leaves out) (HOM).
   - unit-tested: resources `the_official_shape_with_unit_poses_reads_radius_and_height`, `a_unit_that_is_not_virtual_furniture_or_listed_twice_fails_the_load`, `a_server_row_writes_its_limit_and_other_woods_take_the_seed`, `a_refresh_type_other_than_weekly_is_refused`
-  - waiting: server data (079 "Home furniture group configs"), server data (079 "Home wood exchange limit")
+  - waiting: server data (079 "Home furniture group configs")
 - [x] **PLT-269** `Server/DailyAttendanceConfig.json` overrides the encounter point amounts it names; the rest keep their defaults.
   - unit-tested: resources `the_daily_attendance_config_overrides_the_keys_it_names`, `the_defaults_fill_four_stages_with_120_resin_and_a_chest_is_a_quarter_or_half_stage`, `a_key_left_out_keeps_its_default`
   - waiting: server data (079 "Encounter point amounts")
@@ -16269,9 +16271,9 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / the last gaps, `GetPlayerTokenRsp`'s white list and watchdog flags (PLT-92) and `PlayerEyePointStateNotify`'s region config and group ids (PRO-34), are mapped by agent guesses (009, 11-30), neither recovered nor tried live
+  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / the last gaps: `GetPlayerTokenRsp`'s white list and watchdog flags (PLT-92) are mapped by agent guesses (009, 11-30), neither recovered nor tried live, and `PlayerEyePointStateNotify`'s region config and group ids (PRO-34) the wrong way round (7.2 sends the group id at 13)
   - waiting: client recovery (a runtime read of the 7.2 client: `GetPlayerTokenRsp` white list flags)
-  - waiting: server data (079 "Eye point region ids")
+  - waiting: build (the v72 map swapping 13 and 14, 079 "Eye point region ids")
 - [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
 - [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
@@ -16367,9 +16369,10 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
     `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`,
     `v72_eye_point_state_notify_takes_the_guessed_region_ids_at_13_and_14`
   - partial: all 12 base fields are mapped (the use flag at 7, the stream filter at 10, the
-    shape at 12 and the region entity id at 15 by the client's handler); the config id and group
-    id at 13 and 14 are an agent guess (the 7.2 client never reads either, 009 11-30)
-  - waiting: server data (079 "Eye point region ids")
+    shape at 12 and the region entity id at 15 by the client's handler) / the config id and group
+    id at 13 and 14 are mapped the wrong way round: 7.2 sends the group id at 13 and the config id
+    at 14
+  - waiting: build (the v72 map swapping 13 and 14, 079 "Eye point region ids")
   - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
