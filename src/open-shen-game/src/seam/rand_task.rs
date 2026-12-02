@@ -14,7 +14,7 @@ use open_shen_proto::game::{AddRandTaskInfoNotify, RemoveRandTaskInfoNotify, Vec
 use open_shen_resources::{
     ConstValues, EnvironmentZone, ResourcePack, ZONE_RAND_QUEST, ZONE_RAND_TASK,
 };
-use open_shen_types::{DropId, GroupId, MainQuestId, Uid, Vec3};
+use open_shen_types::{DropId, GroupId, MainQuestId, SceneId, Uid, Vec3};
 use open_shen_world_combat::StaminaHooks;
 use open_shen_world_group::dynamic::{
     PatternPlace, PatternScripts, create_pattern_group, remove_pattern_group,
@@ -250,12 +250,14 @@ fn start(world: &mut World) {
 
 fn on_check(world: &mut World, _: Fired) {
     let mut roots = world.query::<(Entity, &SceneRoot)>();
-    let scenes: Vec<Entity> = roots
+    let mut scenes: Vec<(SceneId, Entity)> = roots
         .iter(world)
         .filter(|(_, root)| root.kind == SceneKind::BigWorld)
-        .map(|(scene, _)| scene)
+        .map(|(scene, root)| (root.id, scene))
         .collect();
-    for scene in scenes {
+    // Each scene draws from the one world RNG, so the draws follow this order.
+    scenes.sort_unstable();
+    for (_, scene) in scenes {
         check_scene(world, scene);
     }
 }
