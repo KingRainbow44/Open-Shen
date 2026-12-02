@@ -1038,6 +1038,7 @@ message SavePlayerReq
   field 3 nickname string implicit
   field 4 level uint32 implicit
   field 5 blob bytes implicit
+  field 6 finish_collection_id_list uint32 repeated
 message SavePlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit

@@ -218,6 +218,7 @@ message LoadBlocksRsp {
 
 message SavePlayerReq {
   uint32 uid = 1; uint32 data_version = 2; string nickname = 3; uint32 level = 4; bytes blob = 5;
+  repeated uint32 finish_collection_id_list = 6;  // the player row's, read back at GetPlayerUidReq
 }
 message SavePlayerRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
 
@@ -488,8 +489,11 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   left 0 and the ban's `banned_until_ms` (`BAN_PERMANENT` as `u64::MAX`) and `ban_reason`, which
   the gate sends with its 21 (human answer 027#ban-details, `convert::uid_rsp`), a set
   `deleted_at` is `ACCOUNT_NOT_EXIST` (agent: no 7.2 retcode for a deleted player is known); the
-  gate copies either into `GetPlayerTokenRsp` (027). Register rate limits from the
-  official handler are not in scope.
+  gate copies either into `GetPlayerTokenRsp` (027). A ready uid also answers the player row's
+  `finished_res_collections` (empty before the first save) as `finish_collection_id_list`, which
+  the gate copies into `GetPlayerTokenRsp` as official dbgate does with the summary the game saved
+  beside the player (QST-295). A corrupt column is logged and answered as an empty list, as
+  official dbgate does on a parse failure, so it never blocks a login. Register rate limits from the official handler are not in scope.
 - **Bans and deletion.** `ban` writes `set_uid_ban(uid, Some(until), reason)`, `unban` clears it.
   `delete` writes `mark_player_deleted(uid, now, now + delete_grace)` (`delete_grace_secs`
   converted to milliseconds here, the only place); `reactivate` within the
@@ -589,7 +593,8 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   Dbgate never decodes them.
 - **Import.** Reads the row; if `stored data_version != expected_data_version` the import is
   `STALE` and nothing is written. Otherwise it verifies the blob and saves it at
-  `expected + 1`. Callers must hold logins in node first (035); dbgate cannot check that.
+  `expected + 1`, keeping the row's `finished_res_collections` (a corrupt one is dropped, as at
+  the uid lookup). Callers must hold logins in node first (035); dbgate cannot check that.
 
 ```rust
 pub(crate) struct LoadedPlayer {
@@ -616,6 +621,9 @@ impl Store {
     pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError>;
     /// `player_uid.created_at`; `None` when the uid has no row.
     pub async fn uid_created_at(&self, uid: Uid) -> Result<Option<UnixMillis>, DataError>;
+    /// The player row's `finished_res_collections`; empty when the uid has no row.
+    pub async fn player_finished_res_collections(&self, uid: Uid)
+        -> Result<Vec<u32>, DataError>;
     /// Replaces 014's signature; a duplicate request id returns its old seq and `false`.
     pub async fn append_offline_op(&self, uid: Uid, request_id: Option<OfflineOpRequestId>,
         kind: u32, payload: &[u8], now: UnixMillis) -> Result<(OfflineOpSeq, bool), DataError>;
@@ -640,6 +648,16 @@ impl Store {
 ```
 
 The `offline_op_dead` table is 014's, created by 015's migration `0006_offline_op_dead`.
+
+Migration `0011_player_finished_res_collections.sql` per backend: `ALTER TABLE player ADD COLUMN
+finished_res_collections` as a nullable `BLOB` (`BYTEA` on Postgres), each id 4 little-endian
+bytes; NULL (a row no save has written it to yet) reads as no ids, a length off a multiple of 4 is
+`Corrupt`. `PlayerWrite` carries it as `finished_res_collections: Vec<u32>`,
+`SavePlayerReq.finish_collection_id_list` fills it and every save overwrites it; an import
+(`ImportPlayerReq` has no such field) writes back the stored list. Only
+`player_finished_res_collections` reads it: `load_player` and `PlayerRecord` leave it out, so a
+corrupt column never fails a load. MongoDB keeps it as an array
+of integers on the player document, a missing field reading as none, and `SCHEMA_VERSION` is 11.
 
 Migration `0004_offline_op_request.sql` per backend (the number 014's ledger assigns this plan):
 `ALTER TABLE offline_op ADD COLUMN request_id INTEGER NOT NULL DEFAULT 0` and
@@ -823,6 +841,9 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `two_appends_without_a_request_id_both_queue`
 - `find_by_nickname_never_returns_blobs`
 - `import_with_a_wrong_expected_version_writes_nothing`
+- `an_import_keeps_the_stored_finished_res_collections`
+- `a_corrupt_finished_res_collections_column_answers_none_and_still_imports` (SQLite on a
+  temporary file)
 - `a_banned_uid_is_answered_black_uid`
 - `an_expired_ban_no_longer_refuses`
 - `a_deleted_player_is_answered_account_not_exist_until_reactivated`
@@ -1074,3 +1095,17 @@ each proves:
   collections saved beside the player and copied into `GetPlayerTokenRsp`. The gate copies it.
   Not built: the player row column, the game writing it on save and dbgate filling it at the uid
   lookup, so it goes out empty.
+- [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): the player
+  row's `finished_res_collections` column (migration 0011 on SQLite, Postgres and MySQL, an array
+  field on MongoDB, `SCHEMA_VERSION` 11), `SavePlayerReq.finish_collection_id_list` writing it on
+  every save, and the uid lookup answering it in `GetPlayerUidRsp.finish_collection_id_list`. The
+  game fills the save from player-quest's `finished_res_collections`. Tests: data
+  `the_player_row_keeps_the_finished_res_collections_of_its_last_save` (SQLite run here; Postgres,
+  MySQL and MongoDB need their test urls), dbgate
+  `the_uid_lookup_carries_the_finished_res_collections_of_the_last_save` and
+  `a_save_carries_its_finished_res_collections_onto_the_row`.
+- [12-02-2026] (23:20:00) Review fixes on the same branch: `load_player` and `PlayerRecord` no
+  longer read `finished_res_collections`, the uid lookup and the import answer a corrupt column as
+  an empty list with a warning instead of failing, and the import keeps the stored list. Tests:
+  dbgate `an_import_keeps_the_stored_finished_res_collections` and
+  `a_corrupt_finished_res_collections_column_answers_none_and_still_imports`.

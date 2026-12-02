@@ -39,6 +39,7 @@ fn player(uid: Uid, version: u32, nickname: &str) -> PlayerWrite {
             level: 3,
         },
         blob: SealedBlob::seal(BlobKind::Player, nickname.as_bytes()).unwrap(),
+        finished_res_collections: Vec::new(),
     }
 }
 
@@ -100,6 +101,29 @@ async fn append(store: &Store, op: NewOfflineOp) -> AppendOutcome {
 }
 
 #[tokio::test]
+async fn the_uid_lookup_carries_the_finished_res_collections_of_the_last_save() {
+    let store = store().await;
+    let uid = uid_for(&store, 1).await;
+    let saved = PlayerWrite {
+        finished_res_collections: vec![1001, 1002],
+        ..player(uid, 1, "Aether")
+    };
+    ops::save_player(&store, saved, NOW).await.unwrap();
+
+    let outcome = ops::player_uid(&store, AccountId(1), FIRST, NOW)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome,
+        UidOutcome::Ready {
+            uid,
+            created: false,
+            finished_res_collections: vec![1001, 1002],
+        }
+    );
+}
+
+#[tokio::test]
 async fn the_first_uid_request_creates_and_the_second_returns_the_same_uid() {
     let store = store().await;
     let first = ops::player_uid(&store, AccountId(1), FIRST, NOW)
@@ -112,14 +136,16 @@ async fn the_first_uid_request_creates_and_the_second_returns_the_same_uid() {
         first,
         UidOutcome::Ready {
             uid: FIRST,
-            created: true
+            created: true,
+            finished_res_collections: Vec::new(),
         }
     );
     assert_eq!(
         second,
         UidOutcome::Ready {
             uid: FIRST,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
     assert_eq!(first.retcode(), Retcode::SUCC);
@@ -439,7 +465,8 @@ async fn a_banned_uid_is_answered_black_uid() {
         lifted,
         UidOutcome::Ready {
             uid,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
 }
@@ -456,7 +483,8 @@ async fn an_expired_ban_no_longer_refuses() {
         outcome,
         UidOutcome::Ready {
             uid,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
 }
@@ -496,7 +524,8 @@ async fn a_deleted_player_is_answered_account_not_exist_until_reactivated() {
         outcome,
         UidOutcome::Ready {
             uid,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
 }
@@ -550,6 +579,84 @@ async fn a_reactivate_that_loses_to_the_purge_is_refused() {
         let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
     }
     assert_eq!(refused, None);
+}
+
+/// Six bytes, off the 4-byte id stride: a hand-edited or half-restored row.
+const CORRUPT_FINISHED: &str = "UPDATE player SET finished_res_collections = x'010203040506'";
+
+#[tokio::test]
+async fn a_corrupt_finished_res_collections_column_answers_none_and_still_imports() {
+    let path = std::env::temp_dir().join(format!(
+        "open-shen-dbgate-ops-finished-{}.db",
+        std::process::id()
+    ));
+    let url = format!("sqlite://{}", path.display());
+    let config = DatabaseConfig {
+        url: url.clone(),
+        ..DatabaseConfig::default()
+    };
+    let store = Store::connect(&config).await.unwrap();
+    let uid = uid_for(&store, 1).await;
+    ops::save_player(&store, player(uid, 1, "Aether"), NOW)
+        .await
+        .unwrap();
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::raw_sql(CORRUPT_FINISHED)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let outcome = ops::player_uid(&store, AccountId(1), FIRST, NOW).await;
+    let import = ImportRequest {
+        uid,
+        expected: DataVersion(1),
+        summary: PlayerSummary {
+            nickname: "imported".into(),
+            level: 9,
+        },
+        blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+    };
+    let imported = ops::import_player(&store, import, NOW).await;
+    pool.close().await;
+    store.close().await;
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+
+    assert_eq!(
+        outcome.unwrap(),
+        UidOutcome::Ready {
+            uid,
+            created: false,
+            finished_res_collections: Vec::new(),
+        }
+    );
+    assert_eq!(imported.unwrap(), SaveResult::Written);
+}
+
+#[tokio::test]
+async fn an_import_keeps_the_stored_finished_res_collections() {
+    let store = store().await;
+    let uid = uid_for(&store, 1).await;
+    let saved = PlayerWrite {
+        finished_res_collections: vec![1001, 1002],
+        ..player(uid, 1, "Aether")
+    };
+    ops::save_player(&store, saved, NOW).await.unwrap();
+    let import = ImportRequest {
+        uid,
+        expected: DataVersion(1),
+        summary: PlayerSummary {
+            nickname: "imported".into(),
+            level: 9,
+        },
+        blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+    };
+    let imported = ops::import_player(&store, import, NOW).await.unwrap();
+    assert_eq!(imported, SaveResult::Written);
+
+    let finished = store.player_finished_res_collections(uid).await.unwrap();
+    assert_eq!(finished, [1001, 1002]);
 }
 
 #[tokio::test]
