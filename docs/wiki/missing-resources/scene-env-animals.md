@@ -16,9 +16,10 @@ plane), `top`, `bottom`, `isUseHeightRange`, `animalMaxNum` and `refreshTime`.
 (scene, the player's level-1 area, point), keeps only `ZONE_ANIMAL` zones, and draws the animal
 from the zone's `envType` row of `EnvAnimalWeightExcelConfigData`, by game hour and weather.
 
-**What is present:** the pack's `Scripts/` come from the 7.1-era script set, which carries
-environment files for scenes 3, 4 and 9 only. Scene 3 has 426 zones, 323 of them `ZONE_ANIMAL`,
-in level-1 areas 1 to 8, 11 to 14, 17 to 20 and 22 to 24. Every `envType` they use has a 7.2
+**What is present:** the pack's `Scripts/` carry environment files for scenes 3, 4 and 9 only.
+Scene 3 has 453 zones, 350 of them `ZONE_ANIMAL`, in level-1 areas 1 to 8, 11 to 14, 17 to 20,
+22 to 24, 33 to 35 and 41. Of those, 323 come from the 7.1-era script set; the rest, in areas 33,
+34, 35 and 41 and one in area 8, are fitted, not official. Every `envType` they use has a 7.2
 `EnvAnimalWeightExcelConfigData` row.
 
 **Areas that moved:** the 7.2 client reports which level-1 area the player stands in from its
@@ -36,7 +37,7 @@ file's `areaId` only when no 7.2 area holds it.
   Official 7.2 has animal zones there: it spawns crabs and lizards outside every zone the pack
   has. Their outlines, `envType`, caps and refresh times are not known.
 - Official outlines, caps and refresh times for the pack's zones in areas 33, 34, 35 and 41 and
-  its later ones in area 8, which are fitted, not official.
+  its later one in area 8, which are fitted, not official.
 - Environment files for every scene other than 3, 4 and 9.
 - Proof that the 7.1-era zones still match the 7.2 map beyond their area numbers (see "Areas
   that moved"). Nobody has checked a zone's outline against the 7.2 client.
