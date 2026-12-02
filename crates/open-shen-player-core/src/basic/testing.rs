@@ -510,6 +510,8 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         share_cds: Table::default(),
         material_deletes: Table::from_rows("deletes", material_delete_rows()).unwrap(),
         item_limits: item_limits(),
+        miracle_rings: Table::default(),
+        miracle_ring_drops: Table::default(),
     });
     pack
 }
