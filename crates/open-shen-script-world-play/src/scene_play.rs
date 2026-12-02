@@ -347,6 +347,11 @@ mod tests {
     /// A direct battle of scene play 2, its owner inside, so prepared at once.
     fn with_battle(body: &str) -> Harness {
         let mut harness = Harness::new(body);
+        enable_battle(&mut harness);
+        harness
+    }
+
+    fn enable_battle(harness: &mut Harness) {
         let scene = harness.scene();
         let play = ScenePlayRef {
             play_id: SCENE_PLAY,
@@ -354,7 +359,6 @@ mod tests {
             entry_id: SCENE_PLAY,
         };
         scene_play::enable(&mut harness.world, scene, play, BattleKind::Direct).unwrap();
-        harness
     }
 
     fn set_state(harness: &mut Harness, state: BattleState) {
@@ -537,7 +541,7 @@ mod tests {
                 { group_id = 0, config_id = 92 }))\n\
              Record(context, ScriptLib.CreateScenePlayGeneralRewardGadget(context, \
                 { group_id = 0, config_id = 93 }))";
-        let mut harness = with_battle(body);
+        let mut harness = Harness::new(body);
         let players = [
             (harness.player(), 1),
             (harness.add_guest(GUEST), 0),
@@ -546,6 +550,8 @@ mod tests {
         for (player, level) in players {
             harness.world.entity_mut(player).insert(WorldLevel(level));
         }
+        // Enabled after the guests: a direct battle is interrupted when a second player enters.
+        enable_battle(&mut harness);
 
         assert_eq!(harness.call(), ["-1", "0"]);
         let gadget = harness.gadget(FOUNDATION);

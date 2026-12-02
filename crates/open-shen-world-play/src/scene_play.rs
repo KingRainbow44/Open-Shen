@@ -1,6 +1,6 @@
 //! Official `BaseScenePlayBattle`: a scene play's battle phases, progress, uid values and settle.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
@@ -11,6 +11,11 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::MpPlayGroupRow;
 use open_shen_types::{ConfigId, GadgetId, Uid};
+use open_shen_world_ability::GroupTarget as AbilityTarget;
+use open_shen_world_ability::{
+    attach_ability_groups, attach_avatar_ability_groups, detach_ability_groups,
+    detach_avatar_ability_groups,
+};
 use open_shen_world_group::api::member;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
@@ -27,6 +32,7 @@ use tracing::debug;
 
 use crate::error::PlayError;
 use crate::events::{ScenePlayBattleSettled, ScenePlayBattleToggled, SettledPlayer};
+use crate::gallery::ability::GroupChange;
 
 /// Official `player_count_timer_ptr_`, started at the init and kept until the clear.
 const COUNT_PERIOD: Duration = Duration::from_secs(5);
@@ -78,6 +84,11 @@ impl BattleState {
 
     const fn is_running(self) -> bool {
         !matches!(self, Self::None | Self::Stop)
+    }
+
+    /// Official registers the world player observer at the prepare and drops it at the clear.
+    const fn watches_players(self) -> bool {
+        !matches!(self, Self::None | Self::Init)
     }
 }
 
@@ -159,6 +170,8 @@ pub struct ScenePlayBattle {
     pub progress: u32,
     pub param: BattleParam,
     pub uid_values: BTreeMap<Uid, BTreeMap<String, i64>>,
+    /// Official `join_player_map_`: the world's players at the prepare and those entering after.
+    pub joined: BTreeSet<Uid>,
     pub team_entity_gadget: GadgetId,
     interrupting: bool,
     timers: BattleTimers,
@@ -202,6 +215,22 @@ impl ScenePlayBattle {
 /// On the owner's main world scene, keyed by play id; a cleared battle stays at `None`.
 #[derive(Component, Clone, Debug, Default)]
 pub struct ScenePlayBattles(pub BTreeMap<u32, ScenePlayBattle>);
+
+/// The game seam's mp play watchers at official `onPlayerJoin` and `onPlayerExit`.
+#[derive(Resource, Clone, Copy)]
+pub struct BattleWatchers {
+    pub join: fn(&mut World, Uid, u32),
+    pub exit: fn(&mut World, Uid, u32),
+}
+
+impl Default for BattleWatchers {
+    fn default() -> Self {
+        Self {
+            join: |_, _, _| {},
+            exit: |_, _, _| {},
+        }
+    }
+}
 
 /// `ScenePlayBattleUidOp`'s arguments past the battle.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -272,6 +301,7 @@ pub fn enable(
         progress: 0,
         param: BattleParam::default(),
         uid_values: BTreeMap::new(),
+        joined: BTreeSet::new(),
         team_entity_gadget: GadgetId(0),
         interrupting: false,
         timers,
@@ -560,7 +590,7 @@ pub fn stop(
         result,
     );
 
-    clear(world, scene, play_id);
+    emit(world, ClearQueued { scene, play_id });
     Ok(())
 }
 
@@ -579,7 +609,7 @@ fn score(world: &World, play_type: u32, is_win: bool, cost_time: u32) -> u32 {
     budget.saturating_sub(cost_time)
 }
 
-/// Queued behind the result handlers a Lua call queued, which official runs before the clear.
+/// Queued behind the settle and any result handler a Lua call queued, as official runs both first.
 #[derive(Debug)]
 pub(crate) struct ClearQueued {
     scene: Entity,
@@ -609,8 +639,15 @@ fn clear(world: &mut World, scene: Entity, play_id: u32) {
     }
 }
 
-/// Official `onBattleClear`'s reset; the kind, owner and team gadget stay until the next enable.
+/// Official `onBattleClear`: joined players exit, then a reset that keeps kind, owner and gadget.
 fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
+    let joined = battle(world, scene, play_id)
+        .filter(|held| held.state != BattleState::None)
+        .map(|held| held.joined.clone());
+    for uid in joined.into_iter().flatten() {
+        exit(world, scene, play_id, uid);
+    }
+
     let cleared = with_battle(world, scene, play_id, |held| {
         if held.state == BattleState::None {
             return None;
@@ -637,6 +674,113 @@ fn clear_now(world: &mut World, scene: Entity, play_id: u32) {
     toggled(world, owner, play_id, false);
 }
 
+/// Official `onWorldPlayerChangeEvent` on entering; a stopped battle only waits for its clear.
+pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    for (scene, play_id, kind, state) in watching_battles(world) {
+        if state == BattleState::Stop {
+            continue;
+        }
+        if kind == BattleKind::Direct && world.resource::<PlayerIndex>().len() > 1 {
+            if let Err(error) = interrupt(world, scene, play_id) {
+                debug!("scene play {play_id}: interrupt on {uid} entering failed: {error}");
+            }
+        } else {
+            join(world, scene, play_id, uid);
+        }
+    }
+}
+
+/// Official `onWorldPlayerChangeEvent` on leaving, which counts the world without the leaver.
+pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let staying = world.resource::<PlayerIndex>().len().saturating_sub(1);
+
+    for (scene, play_id, kind, state) in watching_battles(world) {
+        if kind == BattleKind::Direct
+            && staying > 1
+            && state.is_running()
+            && let Err(error) = interrupt(world, scene, play_id)
+        {
+            debug!("scene play {play_id}: interrupt on {uid} leaving failed: {error}");
+        }
+
+        let joined = battle(world, scene, play_id).is_some_and(|held| held.joined.contains(&uid));
+        if joined {
+            exit(world, scene, play_id, uid);
+        }
+    }
+}
+
+fn watching_battles(world: &mut World) -> Vec<(Entity, u32, BattleKind, BattleState)> {
+    let mut scenes = world.query::<(Entity, &ScenePlayBattles)>();
+    let battles = scenes.iter(world).flat_map(|(scene, battles)| {
+        let watching = battles
+            .0
+            .iter()
+            .filter(|(_, held)| held.state.watches_players());
+        watching.map(move |(&play_id, held)| (scene, play_id, held.kind, held.state))
+    });
+
+    battles.collect()
+}
+
+/// Official `onPlayerJoin`: the play's watchers, then its ability groups, then the join.
+fn join(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+
+    let watchers = world.resource::<BattleWatchers>().join;
+    watchers(world, uid, play_id);
+    change_play_groups(world, player, play_id, GroupChange::Attach);
+    with_battle(world, scene, play_id, |held| held.joined.insert(uid));
+}
+
+/// Official `onPlayerExit`: the uid values, the watchers, the ability groups, then the join.
+fn exit(world: &mut World, scene: Entity, play_id: u32, uid: Uid) {
+    with_battle(world, scene, play_id, |held| {
+        held.uid_values.remove(&uid);
+        held.joined.remove(&uid);
+    });
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+
+    let watchers = world.resource::<BattleWatchers>().exit;
+    watchers(world, uid, play_id);
+    change_play_groups(world, player, play_id, GroupChange::Detach);
+}
+
+/// The play's named `MpPlayAbilityGroupExcelConfigData` rows, on their avatar or on every one.
+fn change_play_groups(world: &mut World, player: Entity, play_id: u32, change: GroupChange) {
+    let data = world.resource::<GameData>().0.clone();
+    let rows = data.dungeon().mp_play_ability_groups_of(play_id);
+    let named = || rows.iter().filter(|row| !row.ability_group_name.is_empty());
+    let one = named()
+        .filter(|row| row.avatar_id.0 != 0)
+        .map(|row| (row.avatar_id, row.ability_group_name.as_str()));
+    let every = named()
+        .filter(|row| row.avatar_id.0 == 0)
+        .map(|row| row.ability_group_name.as_str());
+
+    match change {
+        GroupChange::Attach => {
+            attach_avatar_ability_groups(world, player, one);
+            attach_ability_groups(world, player, AbilityTarget::Avatars, every);
+        }
+        GroupChange::Detach => {
+            detach_avatar_ability_groups(world, player, one);
+            detach_ability_groups(world, player, AbilityTarget::Avatars, every);
+        }
+    }
+}
+
 fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
     let toggle = ScenePlayBattleToggled {
         owner,
@@ -646,7 +790,7 @@ fn toggled(world: &mut World, owner: Uid, play_id: u32, enabled: bool) {
     emit(world, toggle);
 }
 
-/// Official `onBattlePrepare`; joining the world's players to the battle is not built.
+/// Official `onBattlePrepare`, which joins every world player after the info.
 fn prepare(world: &mut World, scene: Entity, play_id: u32) {
     let Some(held) = battle(world, scene, play_id) else {
         return;
@@ -674,6 +818,9 @@ fn prepare(world: &mut World, scene: Entity, play_id: u32) {
 
     raise_state(world, scene, play_id);
     broadcast_info(world, scene, play_id);
+    for uid in world_players(world) {
+        join(world, scene, play_id, uid);
+    }
 }
 
 fn move_progress(world: &mut World, scene: Entity, play_id: u32, progress: u32) {
@@ -941,6 +1088,9 @@ fn whole_seconds(secs: u64) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::AvatarId;
+    use open_shen_world_ability::{AbilityGroups, GroupTarget};
+
     use super::*;
     use crate::testing::*;
 
@@ -1042,14 +1192,14 @@ mod tests {
     }
 
     #[test]
-    fn a_direct_battle_is_interrupted_once_a_second_player_is_in_the_world() {
+    fn a_direct_battle_is_interrupted_as_a_second_player_enters_the_world() {
         let mut harness = Harness::new();
         harness.load_control_group();
         enable_direct(&mut harness);
-        harness.add_guest();
         harness.sequence();
 
-        harness.advance(COUNT_PERIOD);
+        harness.add_guest();
+        harness.settle();
 
         assert_eq!(state(&harness), BattleState::None);
         assert_eq!(play_lines(&mut harness), ["9 play 54 3 2 2 1"]);
@@ -1247,5 +1397,173 @@ mod tests {
             (sent[0].1.uid_list.clone(), sent[0].1.param_index),
             (vec![OWNER.0], 6)
         );
+    }
+
+    /// Each hook call as a sequence line.
+    fn record_watchers(harness: &mut Harness) {
+        fn line(world: &mut World, line: String) {
+            world.resource_mut::<Sequence>().0.push(line);
+        }
+        let watchers = BattleWatchers {
+            join: |world, uid, play_id| line(world, format!("join {} {play_id}", uid.0)),
+            exit: |world, uid, play_id| line(world, format!("exit {} {play_id}", uid.0)),
+        };
+        harness.world.insert_resource(watchers);
+    }
+
+    fn watcher_lines(harness: &mut Harness) -> Vec<String> {
+        harness
+            .sequence()
+            .into_iter()
+            .filter(|line| line.starts_with("join") || line.starts_with("exit"))
+            .collect()
+    }
+
+    /// The play's groups `uid` holds: on every avatar, and on the test avatar alone.
+    fn play_groups(harness: &Harness, uid: Uid) -> (Vec<String>, Vec<String>) {
+        let Some(groups) = harness.world.get::<AbilityGroups>(harness.player(uid)) else {
+            return (Vec::new(), Vec::new());
+        };
+        let every = groups.held(GroupTarget::Avatars).iter().cloned().collect();
+        let avatar = groups.held_for(AvatarId(10000001));
+        let avatar = avatar.into_iter().flatten().cloned().collect();
+
+        (every, avatar)
+    }
+
+    fn joined(harness: &Harness) -> Vec<Uid> {
+        let held = battle(&harness.world, harness.scene(), SCENE_PLAY).unwrap();
+        held.joined.iter().copied().collect()
+    }
+
+    #[test]
+    fn the_prepare_joins_the_world_s_players_to_the_play_s_watchers_and_named_ability_groups() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        record_watchers(&mut harness);
+
+        enable_direct(&mut harness);
+
+        assert_eq!(joined(&harness), [OWNER]);
+        assert_eq!(watcher_lines(&mut harness), ["join 1 2"]);
+        let (every, avatar) = play_groups(&harness, OWNER);
+        assert_eq!(
+            (every, avatar),
+            (
+                vec![MP_PLAY_GROUP.to_owned()],
+                vec![MP_PLAY_AVATAR_GROUP.to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn a_player_entering_after_the_prepare_joins_and_one_leaving_exits_with_its_uid_values() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        record_watchers(&mut harness);
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Match).unwrap();
+        prepare(&mut harness.world, scene, SCENE_PLAY);
+        harness.settle();
+        harness.sequence();
+
+        harness.add_guest();
+        harness.settle();
+        set_uid_value(&mut harness.world, scene, SCENE_PLAY, GUEST, "kills", 3).unwrap();
+        let guest = harness.player(GUEST);
+        assert_eq!(joined(&harness), [OWNER, GUEST]);
+        assert_eq!(play_groups(&harness, GUEST).0, [MP_PLAY_GROUP]);
+        harness.leave(GUEST);
+
+        assert_eq!(watcher_lines(&mut harness), ["join 2 2", "exit 2 2"]);
+        assert_eq!(joined(&harness), [OWNER]);
+        let held = battle(&harness.world, scene, SCENE_PLAY).unwrap();
+        assert!(!held.uid_values.contains_key(&GUEST));
+        assert!(harness.world.get_entity(guest).is_err());
+    }
+
+    #[test]
+    fn a_player_entering_before_the_prepare_is_joined_by_the_prepare_alone() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        record_watchers(&mut harness);
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Match).unwrap();
+        harness.settle();
+
+        harness.add_guest();
+        harness.settle();
+        assert!(joined(&harness).is_empty());
+        prepare(&mut harness.world, scene, SCENE_PLAY);
+        harness.settle();
+
+        assert_eq!(joined(&harness), [OWNER, GUEST]);
+        assert_eq!(watcher_lines(&mut harness), ["join 1 2", "join 2 2"]);
+    }
+
+    #[test]
+    fn a_stop_outside_lua_queues_the_clear_behind_the_settle() {
+        let mut harness = Harness::new();
+        record_watchers(&mut harness);
+        started(&mut harness);
+        let scene = harness.scene();
+
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Win).unwrap();
+        assert_eq!(state(&harness), BattleState::Stop);
+        assert_eq!(joined(&harness), [OWNER]);
+        harness.settle();
+
+        assert_eq!(harness.events::<ScenePlayBattleSettled>().len(), 1);
+        assert_eq!(watcher_lines(&mut harness), ["exit 1 2"]);
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(play_groups(&harness, OWNER), (Vec::new(), Vec::new()));
+    }
+
+    #[test]
+    fn a_player_leaving_while_the_clear_is_queued_still_exits() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        record_watchers(&mut harness);
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Match).unwrap();
+        prepare(&mut harness.world, scene, SCENE_PLAY);
+        harness.add_guest();
+        harness.sequence();
+
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Lose).unwrap();
+        harness.leave(GUEST);
+
+        assert_eq!(watcher_lines(&mut harness), ["exit 2 2", "exit 1 2"]);
+        assert_eq!(state(&harness), BattleState::None);
+    }
+
+    #[test]
+    fn a_leave_interrupts_a_direct_battle_only_while_two_players_stay() {
+        const THIRD: Uid = Uid(3);
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.add_guest();
+        harness.add_guest_as(THIRD);
+        enable_direct(&mut harness);
+        harness.sequence();
+
+        harness.leave(THIRD);
+        assert_eq!(state(&harness), BattleState::None);
+        assert_eq!(play_lines(&mut harness), ["9 play 54 3 2 2 1"]);
+    }
+
+    #[test]
+    fn a_leave_from_a_direct_battle_of_two_exits_without_an_interrupt() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        harness.add_guest();
+        enable_direct(&mut harness);
+        harness.sequence();
+
+        harness.leave(GUEST);
+
+        assert_eq!(state(&harness), BattleState::Prepare);
+        assert_eq!(joined(&harness), [OWNER]);
+        assert!(harness.sent::<ScenePlayBattleInterruptNotify>().is_empty());
     }
 }

@@ -308,8 +308,8 @@ pub use excel::ley_line::{
 };
 pub use excel::mail::{BirthdayMailRow, MailRow, effective_birthday_mail};
 pub use excel::matching::{
-    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow,
-    MpPlayMatchRow, MpPlayReward, MpPlayScoreRow,
+    DraftPosition, DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayAbilityGroupRow,
+    MpPlayGroupRow, MpPlayMatchRow, MpPlayReward, MpPlayScoreRow, MpPlayWatcherRow,
 };
 pub use excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow, MiracleTag};
 pub use excel::monster::{

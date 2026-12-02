@@ -3034,3 +3034,6 @@ achievements) under the feature each proves:
   follows official `onActivityTakeWatcherRewardBatchReq` and `takeWatcherReward` ("World
   watchers" item 3): the batch takes each row on its own and skips one that fails instead of all
   or nothing, a missing row is `FAIL`. Tests seen failing on `todo!()` stubs first. Not run.
+- [12-01-2026] `MpPlay` watchers have an owner: a scene play battle's join adds the play's
+  `MpPlayWatcherConfigData` rows and its exit deletes them (051 "Scene play battle joins",
+  WLD-413), so `REACH_MP_PLAY_RECORD` reads the set the player held finished at the win.

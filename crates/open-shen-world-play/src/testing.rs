@@ -23,9 +23,10 @@ use open_shen_resources::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
     HideAndSeekTables, IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
     IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables,
-    ItemTables, MechanicusMapPointRow, MonsterTables, MpPlayGroupRow, MpPlayMatchRow,
-    MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
-    TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow, WeaponTables,
+    ItemTables, MechanicusMapPointRow, MonsterTables, MpPlayAbilityGroupRow, MpPlayGroupRow,
+    MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
@@ -185,6 +186,10 @@ pub(crate) const TEAM_START_GROUP: &str = "AbilityGroup_Test_TeamStart";
 pub(crate) const PICKS: [&str; 2] = ["AbilityGroup_Test_Pick0", "AbilityGroup_Test_Pick1"];
 /// `TIMED`'s only `selectableTeamAbilityGroupList` entry.
 pub(crate) const TEAM_PICK: &str = "AbilityGroup_Test_TeamPick";
+/// `SCENE_PLAY`'s ability group row on the test avatar alone.
+pub(crate) const MP_PLAY_AVATAR_GROUP: &str = "AbilityGroup_Test_MpPlayAvatar";
+/// `SCENE_PLAY`'s ability group row on every avatar.
+pub(crate) const MP_PLAY_GROUP: &str = "AbilityGroup_Test_MpPlay";
 /// Coin collect skill 1, 7.2's: both groups on every avatar.
 pub(crate) const COIN_SKILL: u32 = 1;
 pub(crate) const COIN_SKILL_GROUPS: [&str; 2] = [
@@ -637,6 +642,8 @@ fn ability_groups() -> AbilityGroupTable {
         COIN_SKILL_GROUPS[1],
         FLEUR_GROUPS[0],
         FLEUR_GROUPS[1],
+        MP_PLAY_AVATAR_GROUP,
+        MP_PLAY_GROUP,
     ];
     let groups = names.map(|name| {
         let group = AbilityGroup {
@@ -862,8 +869,23 @@ fn scene_play() -> MpPlayGroupRow {
         center_radius: 250,
         prepare_secs: 20,
         single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
+        ability_group_list: vec![1, 2, 3],
         ..MpPlayGroupRow::default()
     }
+}
+
+/// The scene play's rows: one avatar's, every avatar's and one with no name, granting nothing.
+fn scene_play_ability_groups() -> Vec<MpPlayAbilityGroupRow> {
+    let row = |index, name: &str, avatar_id| MpPlayAbilityGroupRow {
+        index,
+        ability_group_name: name.to_owned(),
+        avatar_id: AvatarId(avatar_id),
+    };
+    vec![
+        row(1, MP_PLAY_AVATAR_GROUP, 10000001),
+        row(2, MP_PLAY_GROUP, 0),
+        row(3, "", 0),
+    ]
 }
 
 fn scene_play_match() -> MpPlayMatchRow {
@@ -984,6 +1006,11 @@ fn pack() -> ResourcePack {
         mp_play_scores: ResourceTable::from_rows(
             "MpPlayScoreExcelConfigData.json",
             vec![dragon_spine_score()],
+        )
+        .unwrap(),
+        mp_play_ability_groups: ResourceTable::from_rows(
+            "MpPlayAbilityGroupExcelConfigData.json",
+            scene_play_ability_groups(),
         )
         .unwrap(),
         ..DungeonTables::default()
@@ -1150,9 +1177,13 @@ impl Harness {
 
     /// The guest joined at scene 3's born point.
     pub fn add_guest(&mut self) -> Entity {
-        self.restore(GUEST, WorldRole::Guest);
-        self.give_avatar(GUEST);
-        let player = self.player(GUEST);
+        self.add_guest_as(GUEST)
+    }
+
+    pub fn add_guest_as(&mut self, uid: Uid) -> Entity {
+        self.restore(uid, WorldRole::Guest);
+        self.give_avatar(uid);
+        let player = self.player(uid);
         let arrival = Arrival {
             dest: TransferDest::Born {
                 scene_id: BIG_WORLD,
@@ -1161,9 +1192,15 @@ impl Harness {
             from: ArrivalFrom::Elsewhere,
         };
         begin_arrival(&mut self.world, player, arrival).unwrap();
-        self.arrive(GUEST);
+        self.arrive(uid);
         set_mode(&mut self.world, WorldMode::Multi);
         player
+    }
+
+    /// `uid` leaves the world through the registry's `Leaving` hooks.
+    pub fn leave(&mut self, uid: Uid) {
+        self.registry.extract_player(&mut self.world, uid).unwrap();
+        self.settle();
     }
 
     fn give_avatar(&mut self, uid: Uid) {

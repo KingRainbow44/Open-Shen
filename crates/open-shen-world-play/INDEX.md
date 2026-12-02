@@ -218,12 +218,16 @@ seek, Irodori chess and mechanicus kinds.
   entry's area), the prepare (single prepare for a direct battle), ready, `prestart`, start and
   time-up timers on the wall clock, `add_progress`, `sub_progress`, `fail`, uid values,
   `set_team_entity_gadget`, `uid_op`, `interrupt`, `stop` (the score, `ScenePlayBattleSettled`,
-  the result event and notify, then the clear), `ScenePlayBattleToggled` on each enable and
-  clear, the state, stage, result and interrupt events to the entry's notify groups (found or
-  loaded, run at once outside Lua; under a Lua call they queue and the clear queues behind them,
-  `ClearQueued`), `ScenePlayBattleInfoNotify` to the scene and
-  `direct_battle_running` (co-op listing 1227); team entities, born transfers, joins, combat
-  statistics and rewards are not built.
+  the result event and notify, then the clear, `ClearQueued` behind the settle),
+  `ScenePlayBattleToggled` on each enable and clear, the state, stage, result and interrupt
+  events to the entry's notify groups (found or loaded, run at once outside Lua; under a Lua call
+  they queue and the clear queues behind them), `ScenePlayBattleInfoNotify` to the scene and
+  `direct_battle_running` (co-op listing 1227), joins (`joined`: the world's players at the
+  prepare, a player entering after it on `PlayerPhase::Spawned`, a direct battle interrupted
+  instead; the play's ability group rows on their avatar or all, and `BattleWatchers`, the game's
+  mp play watcher hooks) and exits (on `PlayerPhase::Leaving` until the clear runs, a direct
+  battle interrupted first while two players stay, and at the clear: the uid values, the
+  watchers and the groups); team entities, born transfers and rewards are not built.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster, energy charge with its kill charges and 50 m reach),
   the one second tick, `SealBattleBeginNotify`, `SealBattleProgressNotify`, `SealBattleEndNotify`,

@@ -31,6 +31,10 @@ use open_shen_player_watcher::{
     ChallengeSuccess, SceneClass, Step, WatcherConfig, WatcherEvent, WeeklyBoss, add_raw, feed,
     on_current_avatar_changed, report_with, report_with_cx, set_leaf_refresh,
 };
+#[cfg(feature = "world-play")]
+use open_shen_player_watcher::{
+    WatcherId, WatcherKind, WatcherStatus, add, delete, progress, remove,
+};
 use open_shen_proto::game::MotionState;
 use open_shen_resources::{AvatarTables, WatcherTriggerType};
 use open_shen_types::{
@@ -63,6 +67,8 @@ use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::PlayerActionMarked;
 use open_shen_world_group::group::Group;
 use open_shen_world_group::variable::GroupVariableSet;
+#[cfg(feature = "world-play")]
+use open_shen_world_play::scene_play::BattleWatchers;
 #[cfg(feature = "world-play")]
 use open_shen_world_play::{
     CoinCollectResult, GalleryId, GallerySettled, ScenePlayBattleSettled, SettleDetail, StopReason,
@@ -165,6 +171,13 @@ pub(super) fn register_gcg(r: &mut Registrar) {
 
 #[cfg(feature = "world-play")]
 pub(super) fn register_play(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let watchers = BattleWatchers {
+            join: join_mp_play_watchers,
+            exit: exit_mp_play_watchers,
+        };
+        world.insert_resource(watchers);
+    });
     r.on_event(gallery_settled);
     r.on_event(gallery_scored);
     r.on_event(coin_collect_settled);
@@ -378,7 +391,7 @@ fn gallery_settled(world: &mut World, event: &GallerySettled) {
     }
 }
 
-/// Official `ScenePlayBattleSettleEvent` to every world player, its result event on a win only.
+/// Official `onBattleStop`: the settle event to every player, then on a win its result event.
 #[cfg(feature = "world-play")]
 fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
     let battle_world_level = world
@@ -395,19 +408,67 @@ fn scene_play_settled(world: &mut World, event: &ScenePlayBattleSettled) {
             values: player.values.clone(),
         };
         feed_uid(world, player.uid, &settled);
-        if !event.is_win {
-            continue;
-        }
+    }
+    if !event.is_win {
+        return;
+    }
 
-        // No mp play watcher is owned yet, so none is finished at the win.
+    for player in &event.players {
         let result = WatcherEvent::ScenePlayBattleSettleResult {
             is_win: true,
             score: event.score,
             battle_world_level,
-            finished_watchers: BTreeSet::new(),
+            finished_watchers: finished_mp_play_watchers(world, player.uid, event.play_id),
         };
         feed_uid(world, player.uid, &result);
     }
+}
+
+/// Official `onPlayerJoin`: each of the play's watchers is dropped if held, then added afresh.
+#[cfg(feature = "world-play")]
+fn join_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+
+    for row in data.dungeon().mp_play_watchers_of(play_id) {
+        let id = WatcherId::new(WatcherKind::MpPlay, row.id);
+        let config = WatcherConfig::new(&row.trigger_config, row.progress);
+        remove(world, player, id);
+        delete(world, player, id);
+        add(world, player, id, &config);
+    }
+}
+
+/// Official `onPlayerExit`: `delWatcher`, with no change notify.
+#[cfg(feature = "world-play")]
+fn exit_mp_play_watchers(world: &mut World, uid: Uid, play_id: u32) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+
+    for row in data.dungeon().mp_play_watchers_of(play_id) {
+        delete(world, player, WatcherId::new(WatcherKind::MpPlay, row.id));
+    }
+}
+
+/// Official `fireSettleResultEvent`'s `finished_watcher_set`.
+#[cfg(feature = "world-play")]
+fn finished_mp_play_watchers(world: &World, uid: Uid, play_id: u32) -> BTreeSet<u32> {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return BTreeSet::new();
+    };
+    let data = &world.resource::<GameData>().0;
+    let rows = data.dungeon().mp_play_watchers_of(play_id);
+
+    let finished = rows.into_iter().filter(|row| {
+        let id = WatcherId::new(WatcherKind::MpPlay, row.id);
+        progress(world, player, id).is_some_and(|held| held.status == WatcherStatus::Finished)
+    });
+
+    finished.map(|row| row.id).collect()
 }
 
 /// What a balloon or fall reach score watcher reads: the gallery and the owner's own score.
@@ -1214,6 +1275,173 @@ mod tests {
     use super::*;
 
     const HILICHURL: MonsterId = MonsterId(21010101);
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read() {
+        use open_shen_ecs::signal::SignalQueue;
+        use open_shen_player_watcher::{finish, progress};
+        use open_shen_resources::{DungeonTables, MpPlayWatcherRow};
+
+        const UID: Uid = Uid(1);
+        let row = |id, progress, is_disuse| MpPlayWatcherRow {
+            id,
+            mp_play_id: 3,
+            progress,
+            is_disuse,
+            ..MpPlayWatcherRow::default()
+        };
+        let rows = vec![
+            row(3010101, 1, false),
+            row(3010102, 5, false),
+            row(3010103, 1, true),
+        ];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_dungeon(DungeonTables {
+            mp_play_watchers: Table::from_rows("watchers", rows).unwrap(),
+            ..DungeonTables::default()
+        });
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<SignalQueue>();
+        let player = world.spawn(PlayerUid(UID)).id();
+        let watcher = |id| WatcherId::new(WatcherKind::MpPlay, id);
+        let cur = |world: &World, id| progress(world, player, watcher(id)).map(|held| held.cur);
+
+        join_mp_play_watchers(&mut world, UID, 3);
+        finish(&mut world, player, watcher(3010101));
+        let finished = finished_mp_play_watchers(&world, UID, 3);
+        let disused = cur(&world, 3010103);
+        join_mp_play_watchers(&mut world, UID, 3);
+        let rejoined = (cur(&world, 3010101), cur(&world, 3010102));
+        exit_mp_play_watchers(&mut world, UID, 3);
+
+        assert_eq!(finished, BTreeSet::from([3010101]));
+        assert_eq!(disused, None);
+        assert_eq!(rejoined, (Some(0), Some(0)));
+        assert_eq!((cur(&world, 3010101), cur(&world, 3010102)), (None, None));
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones() {
+        use open_shen_ecs::persist::WorldRole;
+        use open_shen_ecs::prelude::*;
+        use open_shen_resources::{
+            DungeonTables, MpPlayGroupRow, MpPlayWatcherRow, TriggerConfig, TypeName,
+        };
+        use open_shen_types::{EntityId, Guid, UnixMillis};
+        use open_shen_world_play::scene_play::{self, BattleEnd, BattleKind, ScenePlayRef};
+        use open_shen_world_scene::scene::SceneRoot;
+        use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+        use crate::runtime::testing::fixture_pack;
+
+        const UID: Uid = Uid(1);
+        const PLAY: u32 = 3;
+        const STATISTIC: u32 = 3010104;
+        const RECORD: u32 = 9;
+        let center = Vec3::new(10.0, 0.0, 10.0);
+        let trigger = |trigger, [p0, p1, p2]: [&str; 3]| TriggerConfig {
+            trigger: TypeName::Known(trigger),
+            params: [p0, p1, p2, "", ""].map(Box::from),
+        };
+        let statistic = MpPlayWatcherRow {
+            id: STATISTIC,
+            mp_play_id: PLAY,
+            trigger_config: trigger(
+                WatcherTriggerType::MpPlayGroupStatistic,
+                ["kills", "3", "4"],
+            ),
+            progress: 1,
+            ..MpPlayWatcherRow::default()
+        };
+        let entry = MpPlayGroupRow {
+            entry_id: PLAY,
+            play_id: PLAY,
+            center_pos_list: vec![center.x, center.y, center.z],
+            center_radius: 50,
+            prepare_secs: 20,
+            ..MpPlayGroupRow::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_dungeon(DungeonTables {
+            mp_play_groups: Table::from_rows("groups", vec![entry]).unwrap(),
+            mp_play_watchers: Table::from_rows("watchers", vec![statistic]).unwrap(),
+            ..DungeonTables::default()
+        });
+
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_watcher::PLUGIN);
+        registrar.add(open_shen_world_play::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(pack),
+            now: UnixMillis(1_794_970_800_000),
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let (mut world, mut react) = (parts.world, parts.react);
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+
+        let root = SceneRoot {
+            id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner: UID,
+        };
+        let scene = world.spawn(root).id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: root.id,
+            kind: root.kind,
+        };
+        world.entity_mut(player).insert(presence);
+        let avatar = spawn_object(&mut world, player, Guid::new(UID, 1)).unwrap();
+        let field = OnField {
+            slot: 0,
+            weapon_id: EntityId::from_raw(0),
+        };
+        let stand = Transform {
+            pos: center,
+            ..Transform::default()
+        };
+        world
+            .entity_mut(avatar)
+            .insert((field, CurrentAvatar, stand));
+        let reach = ["3", &STATISTIC.to_string(), ""];
+        let record = WatcherConfig::new(&trigger(WatcherTriggerType::ReachMpPlayRecord, reach), 1);
+        add(
+            &mut world,
+            player,
+            WatcherId::new(WatcherKind::MpPlay, RECORD),
+            &record,
+        );
+
+        let play = ScenePlayRef {
+            play_id: PLAY,
+            play_type: 3,
+            entry_id: PLAY,
+        };
+        scene_play::enable(&mut world, scene, play, BattleKind::Direct).unwrap();
+        scene_play::set_uid_value(&mut world, scene, PLAY, UID, "kills", 3).unwrap();
+        scene_play::stop(&mut world, scene, PLAY, BattleEnd::Win).unwrap();
+        settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        let held = |id| progress(&world, player, WatcherId::new(WatcherKind::MpPlay, id));
+        assert_eq!(held(RECORD).map(|held| held.cur), Some(1));
+        assert_eq!(held(STATISTIC), None);
+    }
 
     fn world_with_hilichurl() -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");

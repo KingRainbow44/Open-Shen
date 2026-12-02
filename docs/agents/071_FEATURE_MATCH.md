@@ -1222,3 +1222,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   seam's `onMatchSucc` needs the host in its own world. Tests
   `a_lone_owner_skip_start_jumps_into_the_play` and
   `an_agreed_skip_invite_jumps_into_the_play_with_the_world` updated.
+- [12-01-2026] The mp play tables this plan's feature-match never read: `MpPlayAbilityGroup` and
+  `MpPlayWatcher` are read at a scene play battle's joins in world-play and the game seam, not
+  here (051 "Scene play battle joins", WLD-413); `MpPlayStatistic` is not loaded, as official 3.4
+  reads none of what it computes.
