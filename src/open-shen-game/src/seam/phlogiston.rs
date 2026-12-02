@@ -49,7 +49,7 @@ fn phlogiston_changed(world: &mut World, event: &PhlogistonChanged) {
         return;
     };
     for team in teams_of(world, player) {
-        set_server_global_value(world, team, &key, next as f32 - owed);
+        set_server_global_value(world, team, &key, shown(next, owed));
     }
 }
 
@@ -71,6 +71,11 @@ fn changed(held: i64, owed: f32, change: PhlogistonChange, limit: f32) -> Option
     (next != (held, owed)).then_some(next)
 }
 
+/// Never below 0: a prop set to 0 elsewhere can still owe a fraction.
+fn shown(held: i64, owed: f32) -> f32 {
+    (held as f32 - owed).max(0.0)
+}
+
 fn owed(world: &World, player: Entity) -> f32 {
     world
         .get::<PhlogistonOwed>(player)
@@ -89,7 +94,7 @@ fn prop_changed(world: &mut World, event: &PlayerEvent) {
     let Some(key) = team_key(world) else {
         return;
     };
-    let shown = new as f32 - owed(world, event.player);
+    let shown = shown(new, owed(world, event.player));
 
     for team in teams_of(world, event.player) {
         set_server_global_value(world, team, &key, shown);
@@ -111,7 +116,10 @@ fn seed_team(world: &mut World, team: Entity, kind: ServerEntity) {
         return;
     };
 
-    let held = prop(world, player, PlayerProp::CurPhlogiston) as f32 - owed(world, player);
+    let held = shown(
+        prop(world, player, PlayerProp::CurPhlogiston),
+        owed(world, player),
+    );
     seed_server_global_values(world, team, &BTreeMap::from([(key, held)]));
 }
 
@@ -314,5 +322,17 @@ mod tests {
         assert_eq!(changed(40, 0.0, by(f32::NAN), 100.0), None);
         assert_eq!(changed(40, 0.0, by(f32::NEG_INFINITY), 100.0), None);
         assert_eq!(changed(40, 0.0, to(f32::INFINITY), 100.0), None);
+    }
+
+    #[test]
+    fn the_shown_value_never_drops_below_zero() {
+        let mut owner = Owner::spawned();
+        let team = owner.world.spawn(TeamEntity { owner: OWNER }).id();
+        owner.set_phlogiston(40);
+        owner.change(PhlogistonChange::By(-0.75));
+
+        owner.set_phlogiston(0);
+
+        assert_eq!(owner.shown(team), Some(0.0));
     }
 }
