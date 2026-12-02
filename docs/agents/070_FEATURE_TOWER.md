@@ -74,6 +74,7 @@ crates/open-shen-feature-tower/
   src/team.rs       team validation (pure)
   src/reward.rs     floor star and first-pass reward ids (pure)
   src/settle.rs     on_dungeon_settled, TowerSettle
+  src/skip.rs       a period's first visit: the floor skip and the commemorative reward
   src/handlers.rs   the tower requests
   src/persist.rs    PersistEntry and save/load
 ```
@@ -274,6 +275,37 @@ closed, as official `checkAndRefresh`. When the saved id differs from the curren
 
 A player offline across two rotations is handled the same way at login; nothing runs per month on
 the server.
+
+### First visit (`skip.rs`)
+
+```rust
+pub struct FirstVisit { pub skip_to_floor_index: u32, pub skip_rewards: BTreeMap<u32, u32>,
+    pub commemorative_reward: Option<RewardId> }
+pub fn skip_floor_index(tables: &TowerTables, best_floor_index: u32) -> u32;
+pub fn skipped_floors(lineup: &[TowerFloorId], entrance: &[TowerFloorId], skip_index: u32)
+    -> Vec<TowerFloorId>;
+pub fn last_summary(records: &TowerRecords, entrance: &[TowerFloorId]) -> Option<TowerScheduleId>;
+```
+
+Official `trySkipFloorAndGrantReward`, run by `TowerAllDataReq` with `is_interact` while
+`first_interact_done` is false, before the next floor opens:
+
+1. The last summary is the highest finished schedule id whose best floor is past the corridor
+   with a level passed (official writes no summary for any other period). None, or one already
+   `interacted` (saved), adds nothing; otherwise it is marked `interacted`.
+2. `TowerSkipFloorExcelConfigData` keyed by its best floor index names the last floor index
+   skipped (`findSkipFloorIndex`, 0 without a row). Each lineup floor up to it past the entrance
+   gets three stars on every level, `star_reward_progress` untouched so the chests stay claimable,
+   and each level's first pass reward (`chamber_reward`) is granted or mailed under
+   `TOWER_SKIP_FLOOR_REWARD` with the floor's item limit. The answer carries
+   `skip_to_floor_index` (the next floor index), the items as `skip_floor_granted_reward_item_map`
+   and `skip_floor_state` `HAS_REWARD`; later answers carry none of them. Official 3.4 loads the
+   table and never reads it, so this step and its outputs are built on the 3.4 skeleton (079
+   "Spiral Abyss floor skip").
+3. The last summary's schedule row gone fails the answer (`FAIL`, `is_first_interact` set,
+   `first_interact_done` left false, so the next visit goes on). Its `commemorativeReward`, when
+   set, is granted or mailed under `TOWER_COMMEMORATIVE_REWARD` and `TOWER_MONTHLY`, and named in
+   `commemorative_reward_id`.
 
 ### Teams (`team.rs`)
 
@@ -552,7 +584,7 @@ as official, since the official server tears the dungeon down on logout.
 
 | Request | Response | Notes |
 |---|---|---|
-| `TowerAllDataReq` | `TowerAllDataRsp` | refresh first; `is_interact` sets `first_interact_done` |
+| `TowerAllDataReq` | `TowerAllDataRsp` | refresh first; the first `is_interact` runs the first visit, then sets `first_interact_done` |
 | `TowerTeamSelectReq` | `TowerTeamSelectRsp` | `TowerCurLevelRecordChangeNotify` first |
 | `TowerEnterLevelReq` | `TowerEnterLevelRsp` | 032 answers: 050's entry notifies, then the Rsp |
 | `TowerBuffSelectReq` | `TowerBuffSelectRsp` | |
@@ -563,7 +595,8 @@ as official, since the official server tears the dungeon down on logout.
 Sent: `TowerBriefDataNotify` at login (031 burst, rank 2600) and on schedule change,
 `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`, and the `TowerLevelEndNotify`
 the seam puts in `DungeonSettleNotify`. Not sent here: `TowerLevelStarCondNotify`, `TowerMiddleLevelChangeTeamNotify` (050).
-`TowerDailyRewardProgressChangeNotify` is never sent. `skip_floor_state` is always `NONE` (Data).
+`TowerDailyRewardProgressChangeNotify` is never sent. `skip_floor_state` is `HAS_REWARD` on the
+first visit that skips floors, else `NONE` (First visit).
 
 ## Data
 
@@ -574,12 +607,12 @@ the seam puts in `DungeonSettleNotify`. Not sent here: `TowerLevelStarCondNotify
 | `TowerLevelExcelConfigData` | excel | present; `conds` read by 050 |
 | `TowerRewardExcelConfigData` | excel | present |
 | `TowerBuffExcelConfigData` | excel | present |
-| `TowerSkipFloorExcelConfigData` | excel | blocked: both fields obfuscated |
+| `TowerSkipFloorExcelConfigData` | excel | present; keys aliased (best floor 11 skips to 9, 12 to 10) |
 | `TowerScheduleOverride` | overlay | optional, hand-authored |
 | `RewardExcelConfigData` | excel | present (017) |
 
 `scheduleRewards.minStarCount` has no named reward id; schedule star rewards are blocked.
-`commemorative_reward_id` is 0.
+`commemorativeReward` is set by no 3.4 row and absent from 7.2, so `commemorative_reward_id` is 0.
 
 ## Tests
 
@@ -639,7 +672,16 @@ Unit tests:
 - player-quest `content/dungeon.rs`: `finish_tower_level_matches_its_floor_and_level`.
 - `reward.rs`: `the_reward_group_row_wins_over_the_floor_row`,
   `claiming_star_rewards_drains_every_reached_tier`, `a_claimed_tier_is_never_granted_twice`.
-- `persist.rs`: `tower_records_round_trip` (the statistic and the daily offers included),
+- `skip.rs`: `the_row_of_last_periods_best_floor_names_the_last_floor_skipped`,
+  `a_skip_leaves_out_the_entrance_floors`,
+  `the_last_summary_is_the_latest_finished_period_past_the_corridor`,
+  `the_first_visit_after_a_best_floor_the_table_names_skips_its_floors`,
+  `a_skip_grants_each_skipped_levels_first_pass_reward`,
+  `a_best_floor_the_table_does_not_name_skips_nothing`, `a_summary_is_read_by_one_first_visit_only`,
+  `the_first_visit_grants_the_last_periods_commemorative_reward`,
+  `a_last_period_without_its_schedule_row_fails_one_first_visit`; `tests/pack.rs`
+  `the_7_2_skip_rows_skip_floor_9_after_floor_11_and_floors_9_and_10_after_floor_12`.
+- `persist.rs`: `tower_records_round_trip` (the statistic, the daily offers and `interacted` included),
   `a_saved_in_level_run_loads_as_teams_chosen`, `the_kept_overworld_values_round_trip`.
 - `mirror.rs`: `reading_takes_hp_and_energy_as_fractions_of_their_max`,
   `a_dead_avatar_reads_as_zero_hp`, `an_avatar_below_a_hundredth_of_hp_comes_back_dead`,
@@ -654,6 +696,7 @@ In-game checks live in `docs/CATALOGUE.md` (8.14 to 8.17, the Spiral Abyss) unde
 each proves:
 
 - `schedule.rs`, `record.rs`, `persist.rs`: DUN-52, DUN-53, DUN-54, DUN-56, DUN-102.
+- `skip.rs`: DUN-115.
 - `team.rs`, `progress.rs`: DUN-57, DUN-58, DUN-59, DUN-60.
 - `mirror.rs`: DUN-66.
 - `settle.rs`, `reward.rs`, `watchers.rs`: DUN-68, DUN-71, DUN-72.
@@ -668,7 +711,10 @@ each proves:
   `resetCurLevelMirrorAvatarBeforeEnterLevel`, `resetMirrorAvatarCurProp`),
   `gameserver/src/player/avatar/mirror_avatar.cpp` (`initByAvatar`), `gameserver/src/handler/` tower
   handler, `hk4e_proto` `bin.server` `PlayerTowerCompBin`, `TowerCurLevelRecordBin`,
-  `TowerMonthlySummaryBin`.
+  `TowerMonthlySummaryBin`; `trySkipFloorAndGrantReward` and `requestAllData`, and
+  `hk4e_data/src/txt_data_manual/TowerExcelConfig.cpp` (`rewriteTowerSkipFloorConfig`,
+  `findSkipFloorIndex`).
+- Fandom wiki: the Spiral Abyss page (floors 9 and 10 skipped after full stars on 11 or 12).
 - Grasscutter: `src/main/java/emu/grasscutter/game/tower/TowerManager.java`,
   `game/tower/TowerSystem.java`, `game/tower/TowerScheduleConfig.java`.
 - AstaPS: `src/main/java/emu/grasscutter/game/tower/TowerManager.java` (resume rule, star claim
@@ -707,6 +753,8 @@ each proves:
   save fields; 032 keeps, puts on and puts back the values in the seam's `tower.rs`.
 - [x] `record.rs`, `progress.rs`, `persist.rs`: the daily offers cache (official
   `daily_level_buff_map`), cleared by `check_and_refresh` on a new day, saved with the tower.
+- [x] `skip.rs`: tests, then the first visit (official `trySkipFloorAndGrantReward`) over
+  `TowerSkipFloorExcelConfigData` and the commemorative reward.
 
 ## Open questions
 
@@ -962,3 +1010,17 @@ each proves:
     `DungeonDieOptionReq` `OPT_CANCEL`, settled as result 2. Official 3.4
     `onDungeonDieOptionReq` sends `DIE_OPT_CANCEL` to `handlePlayerQuitDungeon(DIE_OPTION, 2, ...)`,
     a fail, so this matches official; nothing changed.
+- [12-01-2026] (20:53:41) `feat/feature-tower-skip-floor`, DUN-115: the first visit (`skip.rs`,
+  design above) and `TowerSkipFloorExcelConfigData`.
+  - Official 3.4 `trySkipFloorAndGrantReward` grants only the commemorative reward: the skip map
+    `rewriteTowerSkipFloorConfig` builds has no reader (`findSkipFloorIndex` is never called),
+    and its 3.4 rows (best floors 1 to 12 to 0, 3, 6 or 9) are an older rule. The 7.2 rows are
+    two: `LDKEKEKFOCM` is official `prev_level_index` (11, 12) and `HPPGLPGFOKP`
+    `cur_level_index` (9, 10), as the rows' texts read "skip Floor 9" and "skip Floors 9 and 10";
+    no seed is needed.
+  - Built on the 3.4 skeleton (step 1's summary, its best floor as the key) with the Fandom
+    wiki's outcome; whether 7.2 also asks full stars, which rewards it grants and when it sends
+    `TAKEN_REWARD` are server data (079 "Spiral Abyss floor skip"). Agent picks: the running
+    period's summary is left to the next pass, and the skip sends no floor notify, as the answer
+    carries the records.
+  - `MonthlySummary` gained `interacted` (save field 6).

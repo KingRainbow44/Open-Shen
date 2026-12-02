@@ -7940,6 +7940,16 @@ Crates: feature-tower (`schedule.rs`, `record.rs`, `handlers.rs`). Plans: 070. M
 - [x] **DUN-56** The tower state (records, summaries, the run, the daily offers, the kept overworld values) is saved; a run saved inside a level loads with its teams chosen.
   - unit-tested: feature-tower `schema_matches_the_lock_file`, `tower_records_round_trip`, `the_kept_overworld_values_round_trip`, `an_empty_tower_round_trips_without_a_schedule`, `a_saved_in_level_run_loads_as_teams_chosen`
   - [ ] **In-game:** log out inside a chamber and log back in; the chamber is abandoned, no stars are recorded and the teams stay chosen.
+- [x] **DUN-115** A period's first Abyss menu open reads the last period past the corridor once (official `trySkipFloorAndGrantReward`): its best floor picks the `TowerSkipFloorExcelConfigData` row (7.2: floor 11 skips floor 9, floor 12 skips floors 9 and 10), the skipped floors get three stars on every chamber with their star chests left to claim, each chamber's first pass reward is granted (`TOWER_SKIP_FLOOR_REWARD`) and listed with the floor to start on; then its schedule's commemorative reward, if any; a last period whose schedule row is gone fails that one answer.
+  - unit-tested: feature-tower `the_row_of_last_periods_best_floor_names_the_last_floor_skipped`, `a_skip_leaves_out_the_entrance_floors`, `the_last_summary_is_the_latest_finished_period_past_the_corridor`, `the_first_visit_after_a_best_floor_the_table_names_skips_its_floors`, `a_skip_grants_each_skipped_levels_first_pass_reward`, `a_best_floor_the_table_does_not_name_skips_nothing`, `a_summary_is_read_by_one_first_visit_only`, `the_first_visit_grants_the_last_periods_commemorative_reward`, `a_last_period_without_its_schedule_row_fails_one_first_visit`, `the_7_2_skip_rows_skip_floor_9_after_floor_11_and_floors_9_and_10_after_floor_12`, `tower_records_round_trip`; resources `a_skip_floor_row_reads_its_7_2_keys_as_the_last_and_the_skipped_floor`, `a_schedule_row_reads_its_commemorative_reward`
+  - partial: built on the 3.4 skeleton / whether 7.2 asks full stars on the best floor, which rewards it grants and when it sends `TAKEN_REWARD` (079 "Spiral Abyss floor skip")
+  - [ ] **In-game:** with a finished period in the save whose best is floor 12 (admin-set clock), open the Abyss menu at the teleporter in the next period; the skip notice lists the granted items, floors 9 and 10 show three stars on every chamber, floor 11 is open, and the floor 9 and 10 star chests can each be claimed once.
+    - blocked: server data (079 "Spiral Abyss floor skip")
+    - blocked: client recovery (the `skip_floor_state` the notice needs)
+  - [ ] **In-game:** the same with a best of floor 11; only floor 9 is skipped and floor 10 is open.
+    - blocked: server data (079 "Spiral Abyss floor skip")
+  - [ ] **In-game:** with a pack whose last finished schedule row sets `commemorativeReward`, open the Abyss menu in the next period; that reward arrives once, and not again after a relog.
+    - blocked: prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward)
 
 ### 8.15 Spiral Abyss: teams, entry and blessings
 Crates: feature-tower (`team.rs`, `progress.rs`), game seam (`tower.rs`). Plans: 070, 050, 032. Milestones: M7.

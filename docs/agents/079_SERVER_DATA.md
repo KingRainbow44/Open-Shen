@@ -5745,3 +5745,30 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   confirms the wait. One recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 051, `feat/world-play-foundation-rotate` (WLD-387).
+
+### Spiral Abyss floor skip
+
+- **Plans:** `070_FEATURE_TOWER.md` "First visit" (feature-tower `skip.rs`).
+- **Missing:** the 7.2 server's floor skip rule. Official 3.4 `trySkipFloorAndGrantReward` keeps
+  only the commemorative reward; its skip table is loaded and never read. The 7.2 client has the
+  rows (best floor 11 skips floor 9, 12 skips 9 and 10) and the Fandom wiki says the floors are
+  skipped after full stars on floor 11 or 12. Built on the 3.4 skeleton: the last period's best
+  floor picks the row; the skipped floors get three stars on every chamber, each chamber's first
+  pass reward is granted under `TOWER_SKIP_FLOOR_REWARD`, the star chests stay claimable, and
+  only that first visit's answer carries `skip_to_floor_index`, the reward map and
+  `HAS_REWARD`.
+- **Why server-side:** the rule is server code newer than the 3.4 sources; the client only shows
+  what `TowerAllDataRsp` says.
+- **Packets:** the first `TowerAllDataRsp` (down, 5207) of a period, sent when the Abyss menu is
+  first opened at the teleporter (`TowerAllDataReq` with `is_interact`), and the next one in the
+  same period; the item notifies between them; and the last period's
+  `last_schedule_monthly_brief` (1725) and `TowerRecordHandbookRsp` (down, 23737) row for the
+  best floor, chamber and stars.
+- **Derivation:** the brief's best floor and stars against `skip_to_floor_index` (1) settle
+  whether full stars or only the floor count; `tower_floor_record_list` (14) gives the stars and
+  `floor_star_reward_progress` set on the skipped floors; `skip_floor_granted_reward_item_map`
+  (3) and the item notifies' reason give which rewards are granted; `skip_floor_state` (662) in
+  both answers gives when `HAS_REWARD` and `TAKEN_REWARD` are sent. One recording per last-period
+  result: floor 11 with and without nine stars, floor 12 with and without nine stars, floor 10.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 070, `feat/feature-tower-skip-floor` (DUN-115).
