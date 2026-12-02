@@ -528,8 +528,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (official `addScoreWithLimit`: up to the record's limit, then the
   `ACTIVITY_SCORE_EXCEED_VALUE` report and the info), `set_score_limit` (the `SET_SCORE_LIMIT`
-  exec's row), `take_score_reward` and `take_all_score_rewards` (paid under the activity
-  type's reward item limit type, official `getRewardItemLimitType`).
+  exec's row), `add_score_by_gm` and `set_score_limit_by_gm` (the console's `activity score`
+  and official GM `SETSCORELIMIT`, on an opening record), `take_score_reward` and
+  `take_all_score_rewards` (paid under the activity type's reward item limit type, official
+  `getRewardItemLimitType`).
 - `src/slab_buff.rs`: The slab's buff schemes (official `ChannellerSlabActivity`): the energy
   bands, wearing and taking off buffs (the base schema's `ChannellerSlab*` wear and takeoff
   requests), the assist save over the friends' briefs (four friends at most, a cap official

@@ -255,6 +255,7 @@ pub enum CommandError {
 | `fungustrain` | | `fungustrain select <fungus_id,...> [<backup_id,...>] \| fungustrain backup <fungus_id> \| fungustrain clear <dungeon_id>` | `command.fungustrain` | Online | custom | 062, 051 (with `world-play`) |
 | `expedition` | | `expedition start <path_id> <avatar_id...> \| recall <path_id> \| reward <path_id>` | `command.expedition` | Online | custom | 062 |
 | `hideandseek` | | `hideandseek start <map_id> \| hideandseek endstage \| hideandseek end` | `command.hideandseek` | Online | custom | 062, 051, 032 |
+| `activity` | | `activity score <activity_id> <amount> \| activity setscorelimit <activity_id> <limit>` | `command.activity` | Online | custom | 062 |
 | `irodori` | | `irodori flowerfinish <theme_id>` | `command.irodori` | Online | custom | 062 |
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
 | `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
@@ -1614,3 +1615,12 @@ None.
   snowman <id>`, else `snowman <id> refused: <retcode>`. The node words are `vintage booth`'s.
   `the_console_line_reads_the_snowman_entity_and_its_nodes` covers the parser. In-game check
   under FEA-343, not run.
+- [12-01-2026] `activity score|setscorelimit` (node `command.activity`, Online, custom, with
+  `feature-activity`, ACC-300): `score <activity_id> <amount>` runs 062's `add_score_by_gm`
+  (`add_score`, official `addScoreWithLimit`, on an opening record), replying `activity <id>:
+  added <n>, score <s> of limit <l>`; `setscorelimit <activity_id> <limit>` runs
+  `set_score_limit_by_gm` (official GM `ACTIVITY SETSCORELIMIT`), replying `activity <id>: score
+  limit set to <l>`; a refusal answers `activity <id> refused: <retcode>`. Official's `SETSCORE`
+  (the score set outright, no watcher moved) is not built.
+  `activity_parses_score_and_setscorelimit_and_refuses_a_bad_line` covers the parser. In-game
+  checks under FEA-228, FEA-234 and FEA-363, not run.

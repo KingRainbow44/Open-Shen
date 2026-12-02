@@ -2114,6 +2114,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   base-schema only). Quest 7051502's key 101 needs that client recovery, not server data.
 - [11-30-2026] PLT-271: `Server/NewActivityCondExcelConfigData.json` carries the server columns of
   1,147 of the 3,063 conds, 5350009 and 5350020 among them.
+- [12-01-2026] 062 (FEA-228, ACC-300): no cond of Film Festival 2027 has a server row, so no
+  `SET_SCORE_LIMIT` exec sets its limit (its limit rows 2027001 to 2027004 are client data) and
+  no score is added before the GM `activity setscorelimit`; which of its plays raise its score is
+  newer than 3.4 and unknown too. `ActivityInfoNotify` (down, 3191) of a 2027 schedule on each
+  day gives the limit (`score_limit`) and the cond that set it, and its `score` after each play
+  settle gives the play that raised it.
 
 ### Sign-in, bonus and op activity schedules
 
