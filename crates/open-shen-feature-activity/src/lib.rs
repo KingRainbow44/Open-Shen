@@ -106,8 +106,8 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_core::item::{
-    AsterCurrencyCheck, AsterCurrencySpend, SlabTokenCheck, SlabTokenSpend, VintageCoinCheck,
-    WeaponSaleRatio,
+    AsterCurrencyCheck, AsterCurrencySpend, RoguelikeCoinSpend, SlabTokenCheck, SlabTokenSpend,
+    VintageCoinCheck, WeaponSaleRatio,
 };
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
@@ -298,6 +298,13 @@ fn init(world: &mut World, init: &WorldInit) {
             checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
         },
         pay: aster::spend,
+    });
+    world.insert_resource(RoguelikeCoinSpend {
+        check: |world, player, count| {
+            let checked = roguelike::check_coin_c(world, player, count);
+            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        },
+        pay: roguelike::spend_coin_c,
     });
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {

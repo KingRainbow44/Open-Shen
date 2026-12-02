@@ -24,7 +24,7 @@ use crate::calendar::schedule_day_index;
 use crate::cond_exec::{CondAction, met_actions};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
-use crate::info::send_info;
+use crate::info::{send_coin_info, send_info};
 use crate::kind::ActivityKind;
 use crate::proto::{RoguelikeDetailBin, RoguelikeStageBin};
 use crate::record::{Activities, read_detail, write_detail};
@@ -354,6 +354,31 @@ pub fn take_first_pass_reward(
     send_info(world, player, activity);
 
     Ok(())
+}
+
+/// Official `checkSubActivityCoin` for coin C, as player-core's cost check runs it.
+pub(crate) fn check_coin_c(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
+    let (activity, _) = opening.ok_or(Retcode::FAIL)?;
+    let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
+    if saved.map_or(0, |saved| saved.coin_c) < count {
+        return Err(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH);
+    }
+
+    Ok(())
+}
+
+/// Official `subActivityCoin` for coin C, run by player-core's `pay` once `check_coin_c` passed.
+pub(crate) fn spend_coin_c(world: &mut World, player: Entity, count: u32) {
+    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
+    let Some((activity, _)) = opening else {
+        return warn!("{count} roguelike coin C paid with no roguelike open");
+    };
+    let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    saved.coin_c = saved.coin_c.saturating_sub(count);
+    write_detail(world, player, activity, &saved);
+
+    send_coin_info(world, player, activity);
 }
 
 /// Official `fillActivityCoinInfo`: coins A, B and C, A emptied when a run starts or ends.
