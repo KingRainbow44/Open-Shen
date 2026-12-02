@@ -304,7 +304,8 @@ monster weapons and the monster death pipeline.
   monsters are not saved.
 - `src/phlogiston_ball.rs`: 7.2's `HumanDragonCollabPickPhlogistonBallMixin` invoke (argument
   136, registered in `lib.rs`): the sender's own trifle of the mixin's ball gadget is taken and the
-  saurian it drives, else operates, refilled by the ball item's `ITEM_USE_ADD_PHLOGISTON` param (045, ACC-306).
+  saurian it drives, else operates, refilled by the ball item's `ITEM_USE_ADD_PHLOGISTON` param
+  (045, ACC-306).
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start` (`StartPlatform`'s, emitting
   `PlatformStarted` for a stopped platform), `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. An `Ability`

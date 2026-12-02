@@ -178,8 +178,9 @@ authorities read.
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
   special energy delta (argument 25, the 7.2 client's own `ReviveSpecialEnergy` change, into
   world-combat's `add_special_energy`).
-- `src/modifier.rs`: `AppliedModifier` (with `added_by`, the player whose invoke added it), `Modifiers` keyed by scope and id, `AbilityConfig` (the
-  modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
+- `src/modifier.rs`: `AppliedModifier` (with `added_by`, the player whose invoke added it),
+  `Modifiers` keyed by scope and id, `AbilityConfig` (the modifier id bound, official 2000 by
+  default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
   `apply_modifier` and `remove_modifier` (with their mixin hooks), `tick_modifiers`, which under
   `expire_modifiers` removes a modifier one second past its `duration`.
