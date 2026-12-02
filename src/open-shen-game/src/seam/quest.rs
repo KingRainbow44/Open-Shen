@@ -597,12 +597,10 @@ fn level_tags(world: &World, player: Entity) -> Vec<u32> {
         .collect()
 }
 
+/// Official reads the active group in the scene the group's script belongs to.
 fn group_gadget_state(world: &World, group_id: GroupId, config_id: ConfigId) -> Option<u32> {
-    let mut groups = world.try_query::<(Entity, &Group)>()?;
-    let group = groups
-        .iter(world)
-        .find(|(_, group)| group.key.group == group_id)
-        .map(|(entity, _)| entity)?;
+    let scene = scene_entity(world, group_scene(world, group_id)?)?;
+    let group = find_active_group(world, scene, group_id)?;
     let gadget = member(world, group, MemberKind::Gadget, config_id)?;
     gadget_state(world, gadget)
 }
