@@ -384,7 +384,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.44** Feature commands (2 tests): ACC-244, ACC-276
 - [ ] **WLD 2.1** Scene entry and login placement (5 tests): WLD-3, WLD-4, WLD-5, WLD-12
 - [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-20, WLD-21
-- [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28
+- [ ] **WLD 2.3** World and scene membership (3 tests): WLD-23, WLD-28, WLD-414
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
 - [ ] **WLD 2.5** Entity ids and the scene entity (3 tests): WLD-39, WLD-401, WLD-356
 - [ ] **WLD 2.6** Movement, position and the speed check (4 tests): WLD-47, WLD-51, WLD-54
@@ -434,7 +434,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (3 tests): CMB-13, CMB-14
 - [ ] **CMB 7.4** Server damage recompute (3 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-35, CMB-36, CMB-39, CMB-40
-- [ ] **CMB 7.6** Team death, revive and drowning (4 tests): CMB-41, CMB-42
+- [ ] **CMB 7.6** Team death, revive and drowning (7 tests): CMB-41, CMB-42, CMB-170, CMB-172
 - [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
 - [ ] **CMB 7.8** Elemental energy and special gauges (2 tests): CMB-51, CMB-53
 - [ ] **CMB 7.9** Stamina (4 tests): CMB-57, CMB-59, CMB-60, CMB-61
@@ -609,6 +609,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
+- [ ] client recovery (the 7.2 `SpringUseReq` cmd id and fields): CMB-171 (test)
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
 - [ ] client recovery (a 7.2 sender and cmd id of `GetActivityScheduleReq` or `GetOpActivityInfoReq`): FEA-228 (test)
 - [ ] client recovery (a recorded 7.2 session of hits with their client numbers): CMB-31
@@ -846,6 +847,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Quest accept data"), human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption): QST-276 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Scene climate areas"): WLD-86
+- [ ] server data (079 "Scene open areas"): WLD-415 (test)
 - [ ] server data (079 "Scene environment zones"): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
@@ -853,6 +855,7 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), FEA-285 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
+- [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
 - [ ] server data (079 "Spice stage opens"): FEA-285 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Subfield drops"): ACC-101

@@ -5745,3 +5745,43 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   confirms the wait. One recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 051, `feat/world-play-foundation-rotate` (WLD-387).
+
+### Spring const slots
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` "Statues, the safe point and the main scene" (world-scene
+  `spring.rs`).
+- **Missing:** which slots of `CONST_VALUE_SPRING_RECOVER_PARAM` (`1`, `10`, `0.3`, `0.1`)
+  official's `getHpSpringRatio` and `getRecoverHpPercent` read, and of
+  `CONST_VALUE_SPRING_RECOVER_TIME` (`1500`, `15`) its `getSpringFullRecoverTime` and
+  `getSpringRecoverInterval`. Built on the guess slot 0 and slot 1 in that order: one HP per
+  volume, a manual use heals a tenth of max HP, the pool refills in 1500 s in 15 s ticks.
+- **Why server-side:** the client holds the rows, but the getters that pick their slots are server
+  code the 3.4 sources inline away.
+- **Packets:** `PlayerPropNotify` (down) with `CUR_SPRING_VOLUME` (10003) while the pool refills
+  after a heal, timestamped; `EntityFightPropChangeReasonNotify` (down) with change HP reason
+  `ADD_STATUE` and its `prop_delta`, next to the `CUR_SPRING_VOLUME` drop it costs, on walking a
+  hurt avatar onto a Statue of The Seven; `SpringUseRsp` (down, 4882) after the statue's manual
+  heal.
+- **Derivation:** the HP delta over the volume drop is the HP per volume; a manual heal's delta
+  over max HP is the percent; the interval between refill notifies is the tick and the step over
+  the max volume times the tick gives the full refill time. One recording of each settles it.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (CMB-170, CMB-171).
+
+### Scene open areas
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` "Statues, the safe point and the main scene" (world-scene
+  `unexpected_pos.rs`, resources `SceneOpenArea`).
+- **Missing:** `Scripts/Scene/<s>/scene<s>_open_area.json`, the xz polygon official
+  `checkUnexpectedPos` keeps players inside, for every big world scene. Without a file a scene
+  holds everything, so the off-by-default `[game.world] check_unexpected_pos` moves nobody.
+  AstaPS-Resource carries the 3.x files of scene 3 and the homes, which predate the regions added
+  since, so they would send players in those regions to the safe point.
+- **Why server-side:** a server scene script file; the client never loads it.
+- **Packets:** none carries the polygon. A recording only shows where official stops a player:
+  `PlayerEnterSceneNotify` (down) with enter reason `GM` and the scene row's safe point position,
+  right after the avatar's last `EntityMoveInfo` outside the explored map.
+- **Derivation:** each recorded drag gives one point outside the area; a polygon needs many, so
+  only a rough outline follows.
+- **Recoverable:** guess only.
+- **Recorded:** `[12-01-2026]` plan 039, `feat/world-scene-spring-safe-point` (WLD-415).

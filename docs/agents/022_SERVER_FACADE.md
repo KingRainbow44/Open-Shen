@@ -197,6 +197,7 @@ memory_bytes = 67108864
 instructions_per_call = 5000000
 [game.world]                  # 039, 049
 area_polygon_check = false
+check_unexpected_pos = false
 strict_point_scene = false
 strict_force_sync = false
 strict_projector_owner = false
@@ -566,7 +567,7 @@ Rules:
    wherever the server can run on defaults.
 7. Every `[game.*]` section is a field of 030's `GameConfig`, listed with its keys, defaults and
    owner in 030's section table: `[game.lua]` (019's `VmLimits`), `[game.world]`
-   (`area_polygon_check`, `strict_point_scene`, `strict_force_sync`, `strict_projector_owner`, `world_spawns`, `climate_meter`), `[game.world.speed_check]` (`enforce`, `kick`),
+   (`area_polygon_check`, `check_unexpected_pos`, `strict_point_scene`, `strict_force_sync`, `strict_projector_owner`, `world_spawns`, `climate_meter`), `[game.world.speed_check]` (`enforce`, `kick`),
    `[game.world.drop]` (`max_split_count`), `[game.combat]`, `[game.ability]`, `[game.groups]`,
    `[game.audit]`, `[game.daily]`, `[game.player.bag]`, `[game.shop]`, `[game.gacha]`, `[game.gcg]`,
    `[game.home]` and `[game.mail]`. The game's world preset (030) turns them into world resources

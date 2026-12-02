@@ -1562,6 +1562,62 @@ pub fn play_cut_scene(world: &mut World, scene: Entity, cutscene: CutScene)
   group, cutscene and wait and no extra params, so the scene gets a new `CutSceneBeginNotify` and
   a fresh timer.
 
+### Statues, the safe point and the main scene (`spring.rs`, `unexpected_pos.rs`, `plugin.rs`)
+
+- **Main scene.** `default_main_scene(data)` is official `getDefaultWorldMainSceneId`:
+  `CONST_VALUE_DEFAULT_WORLD_ID` (1 in 7.2), then that `WorldExcelConfigData` row's
+  `mainSceneId`; `BIG_WORLD_MAIN_SCENE` (3) stands in when either is missing. A big world's
+  `WorldState::main_scene` takes it at world init; `set_room_locked` compares against it, and the
+  game seam's dungeon entrance explore states and daily domain list read it. Other crates still
+  hold their own scene 3 constant (feature-activity, player-core `scene_progress`, player-quest,
+  player-watcher, world-dungeon); see Progress. `subSceneIdVec` has no 3.4 reader past the row.
+- **Spring pool** (official `PlayerWorldScene`'s spring, `SceneBin.cur_spring_volume`): each
+  big world scene of the owner's world keeps a `SpringPool { cur, last_recover_ms }` on its
+  `OwnedScene`, saved in `OwnedSceneBin` fields 9 and 10. Its max is the sum of
+  `maxSpringVolume` over the owner's unlocked `TOWER` points of the scene (official
+  `updateMaxSpringVolume`), computed when needed. `SpringRules` reads
+  `CONST_VALUE_SPRING_RECOVER_TIME` (slot 0 the full refill, 1500 s; slot 1 the tick, 15 s),
+  `CONST_VALUE_SPRING_RECOVER_PARAM` (slot 0 HP per volume, 1; slot 1 a manual use's percent of
+  max HP, 10) and `CONST_VALUE_SPRING_AUTO_RECOVER_DELAY` (2 s). Agent pick: the slots, as the
+  3.4 getters are inlined away (079#spring-const-slots). `change_pool` (official
+  `changeCurSpringVolume`) keeps the pool within 0 and the max; `recover` (official `onTimer`)
+  adds whole ticks of `max * tick / full`; `spring_heal` (official `Avatar::useSpring`) gives the
+  HP to add (an auto use up to the owner's `SPRING_AUTO_USE_PERCENT` and nothing at or above it;
+  a manual use the percent of max HP; capped at the missing HP and at the pool) and the volume it
+  costs.
+- **Spring wiring** (game seam `spring.rs`): a 1 s world timer refills every big world scene's
+  pool, then runs official `checkAvatarState`'s statue half for each player inside a statue's
+  region; `PlayerPropNotify` carries `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` in hundredths
+  (official `buildHundredIntProp`), to the entering player on a big world entry (official
+  `playerEnter`) and to the owner on each change. An owner unlocking a `TOWER` point adds its
+  volume to the pool and hears both props.
+- **`SpringUseReq`** (official `onSpringUseReq`, in order): the guid's avatar of the requester
+  (`CAN_NOT_FIND_AVATAR`), a big world scene (`FAIL`), a current avatar (`FAIL`), the player's
+  level 1 area row (`FAIL`), its `towerPointId` (`NO_SPRING_IN_AREA` when 0), that trans point
+  of the scene (`FAIL`), a `TOWER` without `isForbidAvatarAutoUseSpring` (`FAIL`), the current
+  avatar within `CONST_VALUE_DISTANCE_CHECK` slot 0 (50 m) of the point (`DISTANCE_LONG`), then a
+  manual `useSpring` on the guid's avatar. `SpringUseRsp` echoes the guid. The 7.2 client's
+  `SpringUseReq` id is not recovered (009), so the handler waits on it.
+- **Region revive and auto heal** (official `onEnterTransPointRegionNotify`,
+  `onExitTransPointRegionNotify`, `checkAvatarState`): entering a `TOWER` point's region revives
+  the dead field avatars but the current one at `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (unless
+  `isForbidAvatarRevive`), each with `ShowMessageNotify` `AVATAR_REVIVE_BY_STATUE` in the main
+  scene only, and records the point and time; leaving forgets them. Each second a player whose
+  current avatar stands within 30 m on the plane of that point, unlocked by the player, is
+  revived again, and once `CONST_VALUE_SPRING_AUTO_RECOVER_DELAY` has passed and the owner's
+  `IS_SPRING_AUTO_USE` is on, each field avatar auto uses the spring while the pool lasts (unless
+  `isForbidAvatarAutoUseSpring`).
+- **Unexpected positions** (official `checkUnexpectedPos`, every 15 s, behind
+  `[game.world] check_unexpected_pos`, off as official's `is_check_unexpected_pos`): a player in a
+  big world scene, not mid-transfer, whose current avatar stands outside the scene's open area
+  (`Scripts/Scene/<s>/scene<s>_open_area.json`, an xz polygon; no file holds everything) jumps
+  with reason `Gm` to the scene row's `safePoint` trans point, at its `tranPos` and `tranRot`, or
+  its own pose when `tranPos` is zero. The 7.2 pack carries no open area file
+  (079#scene-open-areas), so with the switch on nothing moves yet.
+- **Terrain type.** 017's `SceneTables::terrain_type(level2_area)` is official
+  `SceneAreaComp::getTerrainType`; its only 3.4 reader is `PlayerBoredComp::isEnabled` (the bored
+  play runs only on `AREA_TERRAIN_OUTDOOR`), which is not built.
+
 ### Fixed-rate work
 
 Tick schedule, `Phase::World`, chained: `aoi::update_sight` (040), then
@@ -1699,7 +1755,13 @@ notify the invocation packet caused (they are pushed last).
   one of the 237 named `LEAVE_SCENE_RANGE` centres of the 7.2 quests is found in it.
 - `BinOutput/Scene/Point` (present; hashed file names in 7.2, normalised by 018): `$type`, `pos`,
   `rot`, `tranPos`, `tranRot`, `tranSceneId`, used by 041.
-- `WorldAreaConfigData` (present): `id`, `sceneID`, `areaType`, `areaID1`, `areaID2`.
+- `WorldAreaConfigData` (present): `id`, `sceneID`, `areaType`, `areaID1`, `areaID2`,
+  `towerPointId` (117 7.2 rows), `terrainType`.
+- `WorldExcelConfigData` (present, 4 rows): `id`, `mainSceneId`, `subSceneIdVec`, `type`.
+- `SceneExcelConfigData.safePoint` (present on 12 7.2 rows); scene point `maxSpringVolume`,
+  `isForbidAvatarRevive`, `isForbidAvatarAutoUseSpring` (present on the `TOWER` points).
+- `Scripts/Scene/<s>/scene<s>_open_area.json` (absent from the 7.2 pack): official's scene open
+  area polygon, read by `in_open_area` (079#scene-open-areas).
 - `SceneTagConfigData` (present): `id`, `sceneId`, `isDefaultValid`, `cond`, `isSkipLoading`
   (absent on 331 of the 1,236 7.2 rows, which reload the terrain).
 - `LevelTagExcelConfigData` (present): `id`, `sceneId`, `addSceneTagIdList`,
@@ -2890,3 +2952,15 @@ the feature each proves:
   `distance_xz_is_the_nearest_edge_on_the_plane_inside_or_out` and
   `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`, seen failing first
   (`feat/world-gather-drops-misc`).
+- [12-01-2026] (21:01:09) On `feat/world-scene-spring-safe-point`, the 3.4 world-scene columns main
+  dropped, as designed under "Statues, the safe point and the main scene": `WorldExcelConfigData`
+  sets a big world's main scene (WLD-414), `safePoint` and the open area files drive the
+  off-by-default unexpected position jump (WLD-415), and `towerPointId`, the scene points' spring
+  fields and the spring consts build the statue pool, `SpringUseReq` and the region revive and
+  auto heal (CMB-170 to CMB-172, game seam `spring.rs`). No statue heal existed under another
+  trigger. Agent picks: the spring const slots (079#spring-const-slots), and the region and
+  timer checks run on the requesting player's own unlocks as official `isPointUnlocked` reads
+  them. `terrainType` is loaded with official `getTerrainType`; the bored play reading it is not
+  built. Not done here: the scene 3 constants of feature-activity, player-core scene progress,
+  player-quest, player-watcher and world-dungeon (their own crates); the 7.2 `SpringUseReq` id
+  (client recovery, 009). Tests seen failing first, then passing.
