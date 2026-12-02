@@ -2538,3 +2538,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `the_change_phlogiston_action_reads_its_value_cost_type_and_target`. World-ability
   `a_tick_reads_the_global_value_the_client_set_on_the_caster` passed from the start, as the
   lookup existed. In-game checks under ACC-305, not run.
+- [12-02-2026] `feat/proto-v72-batch-r94` (ACC-305): static read of the 7.2 client. Every run of
+  a `ChangePhlogiston` action reaches the server as one `ONLY_SERVER` ability invoke with no
+  argument or payload (009 12-02 r94), which 045's executor takes; the Mualani check's waiting
+  line is dropped. No code changed beyond the executor's doc comment.

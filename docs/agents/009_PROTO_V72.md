@@ -7806,3 +7806,23 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `route_line_list` (7, each a `route_id_list` at 1, looked up by the line setter 0x14C8067E0)
     and the dump's `start_index` (11, not read by the apply). The bool at 8 and the uint32s at 9
     and 10 stay unmapped. Base gains commands 2017 and 2018.
+- [12-02-2026] `feat/proto-v72-batch-r94`, static analysis of the 7.2 client (ACC-305, FEA-373).
+  No protocol change: neither finding adds a message, field or argument.
+  - The `ChangePhlogiston` action is config class NKAKAPAIJDG (`value` 0x60, `targetType` 0x68,
+    the `Cost`/`Add`/`Set` type 0x6C, an unnamed bool 0x70). Its run (0x149627640) calls the
+    action base's run (0x14C57FE60) and under `Cost` only adds a bar effect by target
+    (0x14A9E4C10, which takes no amount). The base run sends an entry when the action's type is in
+    the static type set GCGIOAJOGJM.MILAHDIEPJP, which the class's `.cctor` (0x149A98990) fills
+    with NKAKAPAIJDG among about 80 action types; NKAKAPAIJDG's `PAAJFONCCPP` returns true, so the
+    client runs none of the action itself. Its `EFGHMIKBKIH` returns true, so the entry's
+    sender (0x14EF670D0) sets forward type 7 (`ONLY_SERVER`) and fills no argument or payload. So
+    every run the authority client makes reaches the server as one `ONLY_SERVER` entry naming the
+    action's local id, which main's action executor already takes (045 `ChangePhlogiston`).
+  - `SetH5ActivityRedDotTimestampReq` (4759, class NLCDPGLCNHK) is not sent at all. Only the
+    message registry (0x151A91170) and its own clone (0x15336F700) reference the type, and the
+    class has a reader (`MOMMACBEMEK`) but no writer override (`CAIINKNGKDM`), so even a built
+    request could not carry `client_red_dot_timestamp` (the base writer is an empty `ret`).
+    Client-sent requests carry the writer: 388 of the 393 mapped 7.2 requests with a writer or a
+    reader have it; the five without are 4759, `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, a
+    12-01 prerequisite), `IrodoriMasterStartGalleryReq` (2142), `SingleStartBrickBreakerReq` and
+    `PlayerLogoutReq`, sent with its reason left at 0. The reply keeps no sender to place it by.
