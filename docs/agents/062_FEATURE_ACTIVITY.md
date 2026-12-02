@@ -455,6 +455,12 @@ activity names the reward limit type; `replaces` under "Region search plays") or
 `CloseRegionSearch { uid, play_id }`, which the game seam runs as 069's `change` on the asking
 player (FEA-173).
 
+`OPEN_MP_PLAY` and `CLOSE_MP_PLAY` (the mp play id at 0) run on every activity too, official
+`execAction`'s `openMpPlay` and `closeMpPlay`: `cond_exec.rs` asks `ToggleMpPlay { uid, play_id,
+change }` (`mp_play.rs`, `MpPlayChange::{Open, Close}`), which the game seam runs on 071's mp
+play records and their groups and only logs when refused (FEA-380). In 7.2 only Crucible 5001's
+cond 500102 carries them, on mp play 1.
+
 #### Sales and the notify mail (`sale.rs`, `cond_exec.rs`)
 
 ```rust
@@ -9252,3 +9258,6 @@ most need an operator calendar entry, set through admin:
   `SetH5ActivityRedDotTimestampReq` (4759); `GetAllH5ActivityInfoReq` and
   `SetH5ActivityRedDotTimestampRsp` get base commands 2004 and 2005 (the assumed answer, as the
   world watcher messages got), so the red dot handler stays as built.
+- [12-02-2026] FEA-380 on `feat/feature-match-mp-play-open`: `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`
+  are read (resources) and run on every activity as official `execAction`, asking the seam with
+  `ToggleMpPlay` (`mp_play.rs`), as the cond exec section now says. Tests seen failing first.

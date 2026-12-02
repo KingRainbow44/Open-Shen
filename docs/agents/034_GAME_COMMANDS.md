@@ -270,6 +270,7 @@ pub enum CommandError {
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
+| `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
 | `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |

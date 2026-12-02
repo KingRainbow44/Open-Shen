@@ -3990,9 +3990,9 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     mp play, the countdown and stop timers, progress and stages with `OnPlayStageChange`, a win at
     the last stage, a stop as a loss when the time runs out or the gadget leaves, uid values,
     `GadgetPlayUidOp`, the start, data, stop and uid op notifies and the three play events); the
-    nine calls answer official's failure for a gadget without a play / the crucible's mp play
-    battle (no crate opens an mp play, so every start is refused; the battle score, watchers,
-    rewards and the stop's nicknames and pictures)
+    nine calls answer official's failure for a gadget without a play; the start reads the world
+    owner's open mp play (FEA-380) / the crucible's mp play battle (the battle score, watchers,
+    rewards and the stop's nicknames and pictures) and its prepare (`prepare_end_time` reads 0)
   - unit-tested: lua `a_crucible_config_is_read_only_with_a_progress_stage`,
     `a_malformed_crucible_config_is_ignored_and_the_group_still_loads`; world-gadget
     `a_play_needs_a_duration_and_two_stages_from_zero`,
@@ -4018,13 +4018,12 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
     `ScriptLib.GadgetPlayUidOp` refused with "has no gadget play", and no "is not bound" line for
     `GetGadgetPlayUidValue` or `GadgetPlayUidOp`.
-  - [ ] **In-game:** once a 7.2 gadget's `crucible_config` is in its group script and an mp play
-    battle opens its `mp_play_id`, view the gadget; its appear carries `play_info` (play type 1,
+  - [ ] **In-game:** once a 7.2 gadget's `crucible_config` is in its group script, open its
+    `mp_play_id` (`mpplay open 1` for the Crucible) and view the gadget; its appear carries `play_info` (play type 1,
     the config's duration, stages and countdown), and the script's `StartGadgetPlay` sends
     `GadgetPlayStartNotify` (1850), then `GadgetPlayDataNotify` (21288) as progress is added and
     `GadgetPlayStopNotify` (25600) at the end, with the client showing the play's timer and bar.
     - waiting: server data (079 "Gadget play configs")
-    - waiting: build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`)
 - [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).
   - unit-tested: script-world-gadget
@@ -11397,8 +11396,8 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [x] **In-game:** on an account below Domain 5008's required level (Adventure Rank 17 against 25), stand at its entrance (`tp 1699 257 -666 3`) and press F; the 7.2 page lists the domain's levels locked with 'Domain unlocks at Adventure Rank 25' and has no co-op matching control, and the gate trace shows only `DungeonEntryInfoReq`, no `PlayerStartMatchReq`. The client lock hides the server's refusal.
 - [x] **FEA-328** A banned player's start is refused with the ban's end.
   - unit-tested: feature-match `a_banned_player_is_told_the_ban_end`
-  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook, since no 7.2 matched play opens): with a ban running, choose co-op matching; the start is refused with the ban's end time.
-    - waiting: build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`)
+  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook: an mp play opens, FEA-380, but its battle is not built): with a ban running, choose co-op matching; the start is refused with the ban's end time.
+    - waiting: build (an mp play battle calling FEA-216's force quit hook)
 - [x] **FEA-329** Matching is refused for a guest in another world, a player in a dungeon, a closed multiplayer open state and a second start.
   - unit-tested: feature-match `a_guest_in_another_world_cannot_start_a_match`, `a_player_in_a_dungeon_cannot_start_a_match`, `a_closed_multiplayer_open_state_refuses_the_start`, `starting_twice_is_refused_as_already_in_match`
   - [x] **In-game:** as a guest in another player's world, stand at Domain 5008's entrance (`tp 1699 257 -666 3`); no F prompt shows, so the domain page and its co-op matching never open, and the gate trace shows no `PlayerStartMatchReq` from the guest. The 7.2 client offers a domain entrance in co-op only to the scene owner, so it never reaches this refusal.
@@ -11445,14 +11444,22 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - partial: the start intent is raised / no crate executes `StartMatchedPlay` yet
 - [x] **FEA-215** Mp play owner checks, invites and guest replies: `MpPlayOwnerCheckReq` (29037) and `MpPlayOwnerStartInviteReq` (8549) need every world player to hold the play open, then the match checks (or, for a skip, a lone owner and a play that may skip matching), the check naming the player at fault; a lone owner's start matches into the play or, for a skip, jumps into it; `MpPlayGuestReplyInviteReq` (21206) answers the host's invite until its deadline, tells the other players (`MpPlayGuestReplyNotify`), starts the play once everyone agreed and sends the world `MpPlayInviteResultNotify` (`all_agree`, 7.2 field 2) once everyone answered.
   - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `the_owner_check_names_the_owner_for_a_failed_match_check`, `the_owner_check_refuses_a_closed_multiplayer_open_state`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_skip_match_check_needs_a_lone_owner_and_a_play_that_may_skip_matching`, `a_skip_match_check_refuses_an_owner_already_matching`, `a_lone_owner_start_starts_an_mp_play_match_without_a_start_answer`, `a_lone_owner_skip_start_jumps_into_the_play`, `a_start_the_checks_refuse_answers_their_retcode_and_starts_nothing`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `replies_start_the_play_once_everyone_agreed_and_settle_once_everyone_answered`, `a_refusal_settles_the_invite_unagreed_without_starting`, `a_repeated_answer_is_counted_once`, `a_guest_reply_tells_the_others_then_starts_the_match_and_settles_the_invite`, `an_agreed_skip_invite_jumps_into_the_play_with_the_world`, `a_guest_refusal_settles_the_invite_unagreed`, `a_reply_past_the_deadline_is_refused`, `a_reply_to_no_invite_another_play_or_from_the_owner_is_refused`, `a_reply_once_the_owner_closed_the_play_is_refused`; resources `an_mp_play_match_row_reads_its_scrambled_match_necessary_flag`; open-shen-proto-v72 `v72_mp_play_guest_reply_invite_req_is_21206_with_the_answer_at_11_and_the_play_at_12`, `v72_mp_play_invite_result_notify_carries_all_agree_at_2_and_the_play_at_14`
-  - partial: the checks, a lone owner's start and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `MpPlayOwnerInviteNotify`), the invite countdown being server-only; no 7.2 mp play record opens (every row is a past activity), so the check answers `MP_PLAY_NOT_ACTIVE` in practice; not built for want of a fact: mp availability, an apply in flight, the owner entering another world, another player pre-entering, the play's own state
+  - partial: the checks, a lone owner's start and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `MpPlayOwnerInviteNotify`), the invite countdown being server-only; an mp play record opens only from Crucible 5001's cond exec or the GM `mpplay open` (FEA-380); not built for want of a fact: mp availability, an apply in flight, the owner entering another world, another player pre-entering, the play's own state
   - waiting: server data (079 "Mp play and scene play invite countdown")
-  - [ ] **In-game:** in co-op with a guest, the host starts an mp play from its entry and chooses to invite the world; the guest gets the invite prompt with its countdown, agrees, and both are matched into the play.
-    - waiting: build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`)
+  - [ ] **In-game:** alone in the own world, `mpplay open 1`, `tp 2342 284 -1731 3` and start the Crucible from its entry without skipping matching; the gate trace shows `MpPlayOwnerCheckReq` (29037) answered retcode 0, then `MpPlayOwnerStartInviteReq` (8549) answered retcode 0, and the matching banner shows for mp play 1.
+  - [ ] **In-game:** in co-op with a guest, both with `mpplay open 1`, the host starts the Crucible from its entry and chooses to invite the world; the guest gets the invite prompt with its countdown, agrees, and both are matched into the play.
     - waiting: server data (079 "Mp play and scene play invite countdown")
   - [ ] **In-game:** same start, the guest refuses; host and guest both see the invite end unagreed and no match starts.
-    - waiting: build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`)
     - waiting: server data (079 "Mp play and scene play invite countdown")
+- [x] **FEA-380** Mp plays open and close (official `PlayerMpPlayComp::openMpPlay` and `closeMpPlay`): an activity cond's `OPEN_MP_PLAY` and `CLOSE_MP_PLAY` execs (in 7.2 only Crucible 5001's cond 500102, on mp play 1) and the GM `mpplay open|close <play_id>` (official `MPPLAY`). An open is refused while a play of the same type is still open, a closed one gives way, and the entry's groups load on the main world; a close unloads them and cancels a match for the play, a play closed already changes nothing; an open play's groups load again at a login that is not a relogin, and a crucible gadget reads the world owner's open play.
+  - plan: 071, 062
+  - crates: feature-match, feature-activity, resources, game
+  - unit-tested: feature-match `an_mp_play_opens_unless_one_of_its_type_is_still_open`, `a_closed_mp_play_of_the_type_gives_way_to_the_new_one`, `closing_an_mp_play_keeps_it_marked_and_cancels_only_its_own_match`, `closing_an_unknown_mp_play_is_refused_and_a_closed_one_changes_nothing`; feature-activity `each_run_exec_reads_its_params`, `an_exec_the_base_cannot_run_or_read_is_refused`, `an_mp_play_exec_asks_the_seam_for_the_play`; resources `the_cond_exec_names_read_as_their_actions`; game `mpplay_parses_open_and_close_and_refuses_a_bad_line`
+  - partial: the records, their groups, the activity execs, the GM's `OPEN` and `CLOSE`, the login reload and the crucible read are built / the play itself (`prepareMpPlay`, `jumpMpPlay`, its battle, reward gadget and `takeReward`) and the GM's `CLEAR` and `MATCH` are not; Aster 2001 and Dragonspine 3001 open scene plays 2 and 3 (`OPEN_SCENE_MP_PLAY`), which no exec runs yet
+  - see also: FEA-215, WLD-202, PRO-81
+  - [ ] **In-game:** alone in the own world, `mpplay open 1` and `tp 2342 284 -1731 3`; the console answers `opened mp play 1` and the Crucible arena's groups load (group 133003549's gadgets stand around the arena). `mpplay open 1` again answers "mp play 1 of its type is still open"; `mpplay close 1` answers `closed mp play 1` and the groups go.
+  - [ ] **In-game:** after `mpplay open 1`, log out and back in at the arena (`tp 2342 284 -1731 3`); group 133003549's gadgets stand there again.
+  - [ ] **In-game:** finish quest 4091105 (`quest finish 4091105`), run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` and relog; the server log shows no `ToggleMpPlay` refusal and the arena's groups load at `tp 2342 284 -1731 3`.
 - [x] **FEA-330** Scene play owner checks, invites and guest replies: `ScenePlayOwnerCheckReq` (21411) and `ScenePlayOwnerStartInviteReq` (22320) need the owner's then every world player's play open, then the match checks (a skip's refusal naming nobody), the check also refusing a reward still owed to the owner; a lone owner's start matches into the play, or with the match skipped enables 051's direct battle (WLD-352); `ScenePlayGuestReplyInviteReq` (25808) answers the host's invite until its deadline, tells the other players (`ScenePlayGuestReplyNotify`), sends the world `ScenePlayInviteResultNotify` once everyone answered and then starts the play once everyone agreed.
   - unit-tested: feature-match `the_owner_check_names_the_first_player_without_the_play_open`, `a_match_check_refusal_names_the_owner_and_a_skip_refusal_nobody`, `a_home_still_runs_the_owner_checks_and_only_no_world_fails`, `the_owner_check_refuses_a_reward_still_owed_to_the_owner`, `the_owner_check_passes_an_open_play_and_echoes_the_request`, `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`, `a_start_with_guests_is_refused_until_the_invite_countdown_is_recovered`, `a_guest_reply_tells_the_others_settles_the_invite_then_starts_the_match`, `a_guest_refusal_settles_the_invite_unagreed_and_starts_nothing`, `a_late_reply_or_one_to_no_open_invite_is_refused`, `a_reply_once_the_owners_play_is_no_longer_open_is_refused`
   - partial: the checks, a lone owner's match start, a skip's direct scene play battle (WLD-352) and the guest replies are built / a start with guests answers `FAIL` and opens no invite (no `ScenePlayOwnerInviteNotify`), the invite countdown being server-only; no activity action opens a 7.2 scene play, only the GM `sceneplay open` (WLD-352)
@@ -16340,8 +16347,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
   - partial: `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` on base commands 1991 and 1992 (`PlayerSetOnlyMPWithPSPlayerRsp` 1993), answered `RET_MP_NOT_PS_PLAYER` (1218) with the id or flag echoed, as official answers a player off the PlayStation platform (033, built on the assumed answer of q368) / no 7.2 command: the 7.2 client builds neither request, so 25607 and 26588 stay apart (009, 11-30)
   - unit-tested: game `a_playstation_apply_is_refused_with_its_id_echoed`, `the_playstation_only_switch_is_refused_with_its_flag_echoed`
   - see also: FEA-215
-  - [ ] **In-game:** in co-op, the host starts an mp play from its entry; the gate trace shows `MpPlayOwnerCheckReq` (29037) decoded and answered on 7359 with retcode 1219 and the host's uid as `wrong_uid`, never undecodable, and the client shows the refusal.
-    - waiting: build (mp plays opening from their activity's schedule, Aster 2001, Crucible 5001 and 5005 and Dragonspine 3001, and a GM `mpplay open <id>`)
+  - [ ] **In-game:** in co-op, the host runs `mpplay open 1` (the guest does not) and starts the Crucible from its entry (`tp 2342 284 -1731 3`); the gate trace shows `MpPlayOwnerCheckReq` (29037) decoded and answered on 7359 with retcode 1219 and the guest's uid as `wrong_uid`, never undecodable, and the client shows the refusal.
   - [ ] **In-game:** once a client that sends them is known, send `PSPlayerApplyEnterMpReq` from a
     non-PlayStation client; the answer carries 1218 and the target id, and no join starts.
     - waiting: client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`)

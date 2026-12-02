@@ -2303,8 +2303,9 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
   here, with a warning). The appear carries `play_info` (`GadgetPlayInfo` with the crucible
   info, `prepare_end_time` from the open mp play).
 - `start`: refused while started, and without the scene owner's open mp play of the config's
-  id (official `checkBattleStart`, through `MpPlayRead`, which nothing installs: Open Shen runs
-  no mp play battle, so every start answers -1 as official does with none open). Then the
+  id (official `checkBattleStart`, through `MpPlayRead`, which the game seam installs over 071's
+  mp play records, FEA-380: the world owner's open play, `prepare_end_time` 0 while no mp play
+  prepares). Then the
   countdown timer (`start_cd`), the stop timer (`start_cd + duration`), `start_time`, progress
   0, `GadgetPlayStartNotify` to the viewers and `EVENT_GADGET_PLAY_START`.
 - The countdown's end raises `EVENT_GADGET_PLAY_START_CD`; the stop timer stops as a loss.
