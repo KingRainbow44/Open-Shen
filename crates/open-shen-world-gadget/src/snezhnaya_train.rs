@@ -6,7 +6,7 @@ use open_shen_proto::game::{
     SnezhnayaTrainStateNotify,
 };
 use open_shen_resources::{SceneRoute, SnezhnayaTrainTrackRow};
-use open_shen_types::{GadgetId, Uid, Vec3};
+use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
@@ -29,8 +29,11 @@ pub struct SnezhnayaTrain {
 /// Why a call's state places no train.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CallRefused {
+    OutOfScene,
+    NoTrack,
     RouteOnNoLine,
     NotFinite,
+    Negative,
 }
 
 /// `insert_kind`'s `CurveMoveGadget`: a track's station train stands at its first route.
@@ -83,16 +86,52 @@ fn station_state(
     }
 }
 
+/// A call `player` may make where they stand, and the state it gives the train.
+fn checked_call(
+    world: &World,
+    player: Entity,
+    requested: &SnezhnayaTrainState,
+) -> Result<(ScenePresence, SnezhnayaTrainState), CallRefused> {
+    let presence = world.get::<ScenePresence>(player).copied();
+    let presence = presence.ok_or(CallRefused::OutOfScene)?;
+    let line_cap = line_cap(world, presence.scene_id);
+    if line_cap == 0 {
+        return Err(CallRefused::NoTrack);
+    }
+
+    let state = called_state(requested, line_cap, now_ms(world))?;
+
+    Ok((presence, state))
+}
+
+/// One route line per curve of the scene's tracks; 0 where no train runs, as in a domain.
+fn line_cap(world: &World, scene_id: SceneId) -> usize {
+    let data = &world.resource::<GameData>().0;
+    data.gadget()
+        .snezhnaya_trains
+        .tracks
+        .iter()
+        .filter(|track| track.scene_id == scene_id)
+        .map(|track| track.curve_ids.len())
+        .sum()
+}
+
 /// The call's state from `now_ms`, stopped, as assumed (079 "Snezhnaya train calls").
 fn called_state(
     requested: &SnezhnayaTrainState,
+    line_cap: usize,
     now_ms: u64,
 ) -> Result<SnezhnayaTrainState, CallRefused> {
     if !requested.speed.is_finite() || !requested.route_progress.is_finite() {
         return Err(CallRefused::NotFinite);
     }
-    let on_a_line = requested
-        .route_line_list
+    if requested.speed < 0.0 || requested.route_progress < 0.0 {
+        return Err(CallRefused::Negative);
+    }
+
+    let mut route_line_list = requested.route_line_list.clone();
+    route_line_list.truncate(line_cap);
+    let on_a_line = route_line_list
         .iter()
         .any(|line| line.route_id_list.contains(&requested.route_id));
     if !on_a_line {
@@ -101,8 +140,9 @@ fn called_state(
 
     Ok(SnezhnayaTrainState {
         start_time: now_ms,
-        route_progress: requested.route_progress.clamp(0.0, 1.0),
+        route_progress: requested.route_progress.min(1.0),
         is_started: false,
+        route_line_list,
         ..requested.clone()
     })
 }
@@ -118,12 +158,16 @@ fn route_pos(route: &SceneRoute, point_index: u32, progress: f32) -> Option<Vec3
     Some(from + (to.pos - from) * progress)
 }
 
-/// 24039: the call menu's request, heard as world-ability's train call with its state.
+/// 24039: the call menu's request, heard as world-ability's train call when it brings one.
 pub(crate) fn on_call(world: &mut World, ctx: &HandlerCtx, req: SnezhnayaTrainCallReq) {
     let Some(state) = req.train_state else {
         debug!("{}: a train call with no state", ctx.uid);
         return;
     };
+    if let Err(refused) = checked_call(world, ctx.player, &state) {
+        debug!("{}: train call refused: {refused:?}", ctx.uid);
+        return;
+    }
 
     let called = PlayerTrainCalled {
         uid: ctx.uid,
@@ -137,19 +181,15 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     let Some(requested) = &event.state else {
         return;
     };
-    let state = match called_state(requested, now_ms(world)) {
-        Ok(state) => state,
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let (presence, state) = match checked_call(world, player, requested) {
+        Ok(checked) => checked,
         Err(refused) => {
             debug!("{}: train call refused: {refused:?}", event.uid);
             return;
         }
-    };
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return;
-    };
-    let Some(presence) = world.get::<ScenePresence>(player).copied() else {
-        debug!("{}: train called out of any scene", event.uid);
-        return;
     };
 
     match callers_train(world, presence.scene, event.uid) {
@@ -245,18 +285,18 @@ fn now_ms(world: &World) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityInfo, scene_entity_info};
-    use open_shen_resources::RouteWaypoint;
-    use open_shen_types::SceneId;
-
     use super::*;
     use crate::gadget::scene_gadget_info;
     use crate::testing::{
         ALONG_X, GUEST, Harness, OWNER, PLAYER_TRAIN, STATION_TRAIN, STATION_TRAIN_CURVE_ROUTES,
     };
+    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityInfo, scene_entity_info};
+    use open_shen_resources::RouteWaypoint;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const NOW_MS: u64 = 1_700_000_000_000;
+    /// The test track's two curves.
+    const LINE_CAP: usize = 2;
 
     fn line(route_ids: &[u32]) -> SnezhnayaTrainRouteLine {
         SnezhnayaTrainRouteLine {
@@ -327,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_called_train_stands_stopped_at_the_requested_point_from_now() {
-        let called = called_state(&requested(ALONG_X, 0, 0.25), NOW_MS).unwrap();
+        let called = called_state(&requested(ALONG_X, 0, 0.25), LINE_CAP, NOW_MS).unwrap();
 
         let expected = SnezhnayaTrainState {
             start_time: NOW_MS,
@@ -338,11 +378,44 @@ mod tests {
     }
 
     #[test]
-    fn a_call_clamps_its_progress_to_the_leg() {
-        let past = called_state(&requested(ALONG_X, 0, 1.5), NOW_MS).unwrap();
-        let before = called_state(&requested(ALONG_X, 0, -0.5), NOW_MS).unwrap();
+    fn a_call_past_the_end_of_its_leg_stands_at_the_end() {
+        let past = called_state(&requested(ALONG_X, 0, 1.5), LINE_CAP, NOW_MS).unwrap();
 
-        assert_eq!((past.route_progress, before.route_progress), (1.0, 0.0));
+        assert_eq!(past.route_progress, 1.0);
+    }
+
+    #[test]
+    fn a_call_with_a_negative_speed_or_progress_is_refused() {
+        let mut reversing = requested(ALONG_X, 0, 0.0);
+        reversing.speed = -12.0;
+        let before = requested(ALONG_X, 0, -0.5);
+
+        let refused = [
+            called_state(&reversing, LINE_CAP, NOW_MS),
+            called_state(&before, LINE_CAP, NOW_MS),
+        ];
+
+        let negative = Err(CallRefused::Negative);
+        assert_eq!(refused, [negative.clone(), negative]);
+    }
+
+    #[test]
+    fn a_call_keeps_no_more_route_lines_than_the_cap() {
+        let mut long = requested(ALONG_X, 0, 0.0);
+        long.route_line_list.extend([line(&[1]), line(&[2])]);
+        let mut beyond = requested(ALONG_X, 0, 0.0);
+        beyond.route_line_list = vec![line(&[1]), line(&[2]), line(&[ALONG_X])];
+
+        let kept = called_state(&long, LINE_CAP, NOW_MS).unwrap();
+
+        assert_eq!(
+            kept.route_line_list.as_slice(),
+            &long.route_line_list[..LINE_CAP]
+        );
+        assert_eq!(
+            called_state(&beyond, LINE_CAP, NOW_MS),
+            Err(CallRefused::RouteOnNoLine)
+        );
     }
 
     #[test]
@@ -353,11 +426,11 @@ mod tests {
         lineless.route_line_list.clear();
 
         assert_eq!(
-            called_state(&stray, NOW_MS),
+            called_state(&stray, LINE_CAP, NOW_MS),
             Err(CallRefused::RouteOnNoLine)
         );
         assert_eq!(
-            called_state(&lineless, NOW_MS),
+            called_state(&lineless, LINE_CAP, NOW_MS),
             Err(CallRefused::RouteOnNoLine)
         );
     }
@@ -368,8 +441,14 @@ mod tests {
         fast.speed = f32::INFINITY;
         let lost = requested(ALONG_X, 0, f32::NAN);
 
-        assert_eq!(called_state(&fast, NOW_MS), Err(CallRefused::NotFinite));
-        assert_eq!(called_state(&lost, NOW_MS), Err(CallRefused::NotFinite));
+        assert_eq!(
+            called_state(&fast, LINE_CAP, NOW_MS),
+            Err(CallRefused::NotFinite)
+        );
+        assert_eq!(
+            called_state(&lost, LINE_CAP, NOW_MS),
+            Err(CallRefused::NotFinite)
+        );
     }
 
     #[test]
@@ -495,6 +574,37 @@ mod tests {
         call(&mut harness, OWNER, Some(stray));
 
         assert!(trains(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_call_in_a_scene_no_train_runs_in_brings_no_train() {
+        let mut harness = Harness::new(&[]);
+        let room = harness.room();
+        harness.enter(OWNER, room, AT);
+
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.5)));
+
+        assert!(trains(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn only_a_call_request_that_brings_a_train_counts_as_a_train_call() {
+        let mut harness = entered();
+        let request = |state| SnezhnayaTrainCallReq {
+            train_state: Some(state),
+            ..SnezhnayaTrainCallReq::default()
+        };
+        let mut stray = requested(ALONG_X, 0, 0.0);
+        stray.route_id = 5;
+
+        harness.notify(OWNER, request(stray));
+        harness.notify(OWNER, request(requested(ALONG_X, 0, 0.5)));
+
+        let called = harness.events::<PlayerTrainCalled>();
+        let [only] = called.as_slice() else {
+            panic!("only the call that brings a train counts: {called:?}");
+        };
+        assert_eq!(only.state, Some(requested(ALONG_X, 0, 0.5)));
     }
 
     #[test]

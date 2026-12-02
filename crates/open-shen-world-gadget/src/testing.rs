@@ -279,6 +279,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::vehicle::VehicleKilled>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
         r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
+        r.on_event(record::<open_shen_world_ability::PlayerTrainCalled>);
 
         r.init_world(|world, _| {
             let mut hooks = world.resource_mut::<crate::vehicle::VehicleExitHooks>();
