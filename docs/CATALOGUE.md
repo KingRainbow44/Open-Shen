@@ -4607,15 +4607,19 @@ Crates: world-gadget (`gather.rs`, `death.rs`, `subfield.rs`), game seam (`inter
   crystal (point types 4012, 4013) raises the light stone energy through item 101713.
   - unit-tested: resources `a_gather_row_reads_its_extra_items_and_none_when_absent`;
     world-gadget `a_gather_plans_its_rows_extra_items_before_its_item`,
-    `a_drop_hint_names_the_extra_items_then_the_item_in_one_notify`
+    `a_drop_hint_names_the_extra_items_then_the_item_in_one_notify`; game
+    `a_gather_leaves_out_an_extra_nothing_takes_and_still_grants_its_item`
   - partial: a multi-state row's extras by gadget state are not read (7.2's one multi-state row
-    has none)
+    has none); an extra no store and no on-gain op takes (point type 2073's phlogiston 120961)
+    is left out of the grant and the drop hint, so the point gives only its item
   - see also: FEA-204
   - [ ] **In-game:** in the Chasm's underground (scene 6) with the Lumenstone Adjuvant (220048) on
     the quick-use slot and its light stone energy below its level's limit, pick a sky crystal
     (gather point type 4012); one sky crystal item (107016) lands in the bag, the next
     `LightStone` `RegionalPlayInfoNotify` raises var 2600 by 1, no item 101713 lands in the bag,
     and the `DropHintNotify` lists 101713 then 107016.
+  - [ ] **In-game:** pick a gather point of type 2073 (gadget 70540083); one item 101244 lands in
+    the bag, the point disappears, and the `DropHintNotify` lists only 101244.
 - [x] **WLD-245** A gather row's interact flags (init disabled) and a forbid-guest point refuse as
   official.
   - unit-tested: world-gadget `a_gather_row_with_init_disable_interact_starts_disabled`,
@@ -11541,7 +11545,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
     the colour stays.
   - [x] **In-game:** save a launch scheme with two fireworks and launch it, then relog; the launch
     page opens on that scheme with its fireworks and params.
-- [x] **FEA-204** The sky crystal detector (`FindSkyCrystal`, official `WidgetLightStone::onQuickUse`): the light stone's level from gadget chain 100003, its energy (var 2600) writable only on the action panel and capped by `levelEnergyLimitArray`, the quick use's open level, own world, energy and cost (1 by default), the level's cooldown group, and from `skyCrystalDetectorOpenLevel` the sky crystal search (a standing hint kept, `gatherPointType` 4012 all got, the nearest point not got within `nearbyRadius` at any height, its centre moved within half the `hintRadius`) in the Rsp; the reported hint clear (official `onClientReport`); what raises the energy: the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` on the target's player (official `addRegionalPlayVarValueHandler` and `setRegionalPlayVarValueHandler`) and the item use `ITEM_USE_ADD_REGIONAL_PLAY_VAR` (official `internalUseItem`), run on gain for the light stone energy item 101713, granted, picked up or gathered as a sky crystal's extra item (WLD-416).
+- [x] **FEA-204** The sky crystal detector (`FindSkyCrystal`, official `WidgetLightStone::onQuickUse`): the light stone's level from gadget chain 100003, its energy (var 2600) writable only on the action panel and capped by `levelEnergyLimitArray`, the quick use's open level, own world, energy and cost (1 by default), the level's cooldown group, and from `skyCrystalDetectorOpenLevel` the sky crystal search (a standing hint kept, `gatherPointType` 4012 all got, the nearest point not got within `nearbyRadius` at any height, its centre moved within half the `hintRadius`) in the Rsp; the reported hint clear (official `onClientReport`); what raises the energy: the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` on the target's player (official `addRegionalPlayVarValueHandler` and `setRegionalPlayVarValueHandler`) and the item use `ITEM_USE_ADD_REGIONAL_PLAY_VAR` (official `internalUseItem`), run on gain for the light stone energy item 101713, granted, picked up or gathered as a gather point's extra item (WLD-416).
   - unit-tested: feature-widget `a_light_stone_clears_its_sky_crystal_hint`, `light_stone_level_groups_fall_back_to_the_last`, `a_light_stone_quick_use_takes_its_level_group`, `the_energy_limit_reads_only_while_the_light_stone_is_slotted`, `a_light_stone_charge_is_refused_in_official_order`, `a_charge_leaves_the_truncated_energy_less_the_cost`, `a_find_stores_the_hint_and_answers_its_data`, `a_standing_hint_answers_hint_already_exist_and_keeps_it`, `a_miss_drops_a_got_hint_and_answers_not_found`; feature-exploration `the_light_stone_energy_is_locked_until_the_widget_is_slotted`, `the_light_stone_energy_is_clamped_to_the_slotted_limit`; resources `a_widget_row_reads_its_light_stone_fields`; game `a_sky_crystal_is_found_at_any_height_within_the_nearby_radius`, `the_sky_crystal_hint_moves_on_x_and_height`, `below_the_search_level_a_quick_use_only_spends_and_starts_its_group`, `a_search_that_finds_nothing_still_answers_the_quick_use`; world-ability `add_regional_play_var_value_adds_to_the_target_players_var`, `set_regional_play_var_value_sets_the_target_players_var`, `a_var_type_newer_than_3_4_changes_nothing`, `without_the_hooks_a_var_action_is_only_relayed`; feature-exploration `a_gained_light_stone_energy_item_adds_its_amount_times_the_count`, `a_negative_item_amount_takes_off_the_var`, `an_item_naming_a_newer_var_or_no_amount_changes_nothing`, `a_non_finite_item_amount_names_no_change`; player-core `a_regional_play_var_material_is_used_on_gain_and_never_stored`; game `a_picked_regional_play_var_item_is_used_once_by_the_grant_and_never_stored`; resources `the_regional_play_var_actions_read_their_var_and_value`, `a_var_is_found_by_its_official_name_and_a_newer_name_is_none`, `a_light_stone_energy_material_reads_its_regional_play_var_op`
   - partial: the energy's range, the quick use, its charge and cooldown, the sky crystal search, the hint clear, the ability actions and the item use that raise the energy / the widget's ability group (`Light_Stone_Play_TeamBuff_Widget`) and the team's energy SGV
   - see also: FEA-176, WLD-416

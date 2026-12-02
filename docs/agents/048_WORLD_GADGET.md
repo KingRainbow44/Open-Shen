@@ -343,6 +343,8 @@ impl InteractReward {
     /// The seam's `ActionReason::limited` code: `GATHER`, `ENV_ANIMAL`, a blossom's own;
     /// `Chest` and `None` give `NONE` until a chest's own code is built (055 output caps).
     pub const fn item_limit(&self) -> ItemLimitType;
+    /// The fixed lines of `Items`; empty for `None` and a `Drop`, whose roll is the seam's.
+    pub fn items(&self) -> &[ItemCount];
 }
 
 #[derive(Debug)]
@@ -739,9 +741,13 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   `GatherComp::interact` builds its batch (no chance roll, count 1 each); the seam grants the
   batch through `check_grant` and `grant` (official `GatherComp` checks strictly), so a
   `useOnGain` extra such as the light stone energy 101713 on sky crystals (point types 4012, 4013)
-  is used, not stored. A multi-state row's extras by gadget state are not built (7.2 has one
-  multi-state row, without extras).
-- Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list: extra then item, position }`
+  is used, not stored. An extra `classify` refuses (no store and no on-gain op takes it, such as
+  point type 2073's phlogiston 120961, `ITEM_USE_ADD_PHLOGISTON`) would fail that strict check
+  and the whole gather; the seam leaves it out of the batch and the drop hint with a debug log
+  until its use is built, so the item still grants. A multi-state row's extras by gadget state
+  are not built (7.2 has one multi-state row, without extras).
+- Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list, position }` with the
+  plan's reward lines (extra then item, less any extra the seam left out)
   at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, after the
   grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
   055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing
@@ -4150,3 +4156,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_gather_plans_its_rows_extra_items_before_its_item`,
   `a_drop_hint_names_the_extra_items_then_the_item_in_one_notify`. In-game check under WLD-416,
   not run.
+- [12-02-2026] `feat/feature-exploration-gather-extra-items` (WLD-416): an extra `classify`
+  refuses (point type 2073's 120961) is left out of the gather's grant and drop hint, which now
+  takes the plan's lines, so the point still gives its item. Test seen failing first: game
+  `a_gather_leaves_out_an_extra_nothing_takes_and_still_grants_its_item`. In-game check under
+  WLD-416, not run.
