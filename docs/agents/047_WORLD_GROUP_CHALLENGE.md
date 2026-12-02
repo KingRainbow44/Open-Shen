@@ -1208,3 +1208,60 @@ each proves:
   the readiness check again, as before DUN-8; `difficulty_listener` refuses it and the check
   carries the listener to the entry. Test `a_gallery_without_a_row_refuses_the_level`, seen
   failing on the old body first.
+- [12-02-2026] (06:34:00) Design, `feat/feature-challenge-count-table` (DUN-12): what raises a
+  7.2 challenge's count when its group's Lua (or the controller Lua behind it) is missing,
+  079#challenge-settle-and-counting.
+  - Resources: the optional `Server/ChallengeCount.json` as `DungeonTables::challenge_counts`,
+    one `ChallengeCountRow` per challenge id: `{"challengeId": 202, "counts": [{"event":
+    "GADGET_STATE", "param": 70211111, "state": 102}]}`. `event` is `MONSTER_DIE`, `GADGET_DIE`
+    or `GADGET_STATE`; `param` the monster id of `MONSTER_DIE`, else the gadget id; `state` the
+    new state, required on `GADGET_STATE` and refused elsewhere; `otherGroup` (default false)
+    counts a member of a group other than the challenge's own, never its own. An empty `counts`,
+    a misplaced or missing `state`, a repeated id or an unknown field fails the load.
+  - World-group (`challenge/count.rs`): every die or state event a group handles (`dispatch`,
+    after its triggers) is resolved to the member's monster or gadget id through the group
+    script (`config_id` in `param1`, a state change's in `param2`). Each running challenge of
+    that group with a matching own-group count, and of every other group of the scene with a
+    matching `otherGroup` count, gets one count on its first `Trigger` or `Lua` condition: a
+    counted trigger (its notify, `Marked`, its verdict) or one Lua progress.
+  - Guard: a `Trigger` condition is fed only while its group holds no trigger it counts (event
+    and tag as `on_trigger`), so a group whose Lua counts it is never counted twice. A `Lua`
+    condition is always fed; no shipped Lua starts a challenge the table names with one.
+  - Tests (world-group): the matching rule as a pure function (event, id, state, own or other
+    group); `Cond::on_table_count` on trigger and Lua conditions; a stub group's challenge
+    counted by its gadget's death and state; another group's member counted only by an
+    `otherGroup` count; a group with the counting trigger counted once. Resources: the loader's
+    accepts and refusals. In-game: DUN-12's checks, waiting on a pack that carries the table.
+- [12-02-2026] (06:44:22) Built as designed above (DUN-12): `Server/ChallengeCount.json` read as
+  `DungeonTables::challenge_counts`; `challenge/count.rs` runs from `dispatch` after each group
+  event, and `Cond::on_table_count` and `Cond::counts_trigger` share `on_trigger`'s count and
+  match. Every test above was seen failing on `todo!()` stubs first, then passing. The table's
+  rows come with the pack, not this branch. DUN-12's barrel check and a new check on challenge
+  282 wait on that pack, the second also on its group's Lua (079 "Server group, block and scene
+  Lua"); neither was run.
+- [12-02-2026] (07:05:29) Review fixes (DUN-12), replacing the design above where they differ:
+  - Each count names its condition: `paramIndex`, the `param_index` of a `Trigger` or `Lua`
+    condition of the challenge (unique per type). On `TRIGGER2_AVOID_TRIGGER1` 1 is the avoid
+    counter (cond 0, official `is_succ` 0) and 0 the success counter; a count naming no such
+    condition is skipped. Required, so a row cannot fall back to the first condition.
+  - `otherGroup` is the member's group id, not a flag: a count matches a member of that group
+    only, so a shared gadget id in any other loaded group never counts.
+  - Order: `raised_by` runs before the group's triggers and takes the counts of challenges
+    already running, with each condition's value; `feed` runs after and counts only those whose
+    challenge is the same run (`trans_no`) and whose condition did not move meanwhile. So the
+    event that starts a challenge never counts toward it, and a trigger that fired or a Lua
+    `AddChallengeProgress` on that event stands in for the row. A trigger whose condition
+    refuses the member does not fire, so the row counts it.
+  - Guard kept for a group trigger counting the condition on another event than the member's
+    (a variable change its Lua raises later): the row stands down for it. Lua progress added on
+    such a later event is not seen and would count twice; no pack Lua calls
+    `ScriptLib.AddChallengeProgress`.
+  - `raised_by` checks for an empty table and for a row naming the member's (event, id, state)
+    before it walks the scene's groups.
+  - Tests (world-group): the matching rule for a named other group; a trigger condition refusing
+    a member; a trigger counting on another event; Lua progress on the same event; the starting
+    event; a finished challenge; the avoid and success conditions of `TRIGGER2_AVOID_TRIGGER1`.
+    Resources: a count without `paramIndex`, an unknown event, the absent file.
+  - DUN-12's barrel check runs today through its group's own trigger (group 133001565, tag
+    874) and moved to the group challenge test batch; the challenge 282 check waits on the pack
+    and its group Lua.

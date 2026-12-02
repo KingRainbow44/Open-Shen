@@ -739,22 +739,10 @@ impl Cond {
     }
 
     pub fn on_trigger(&mut self, events: &[u32], tag: &str) -> Vec<Effect> {
-        let Body::Trigger(counter) = &mut self.body else {
-            return Vec::new();
-        };
-        let event_matches = counter.event == 0 || events.contains(&counter.event);
-        let wanted = counter.tag.to_string();
-        let tag_matches = tag == wanted || (counter.tag == 0 && tag.is_empty());
-        if !event_matches || !tag_matches {
+        if !self.counts_trigger(events, tag) {
             return Vec::new();
         }
-        counter.count += 1;
-        let notify = Effect::Notify(counter.count);
-        let verdict = (counter.count >= counter.limit).then_some(counter.is_succ);
-
-        let mut effects = self.count_verdict(notify, verdict);
-        effects.insert(1, Effect::Marked);
-        effects
+        self.count_trigger()
     }
 
     /// Official `getTriggerFireCountAndLimit` of a trigger condition counting `event`.
@@ -764,6 +752,25 @@ impl Cond {
                 Some((counter.count, counter.limit))
             }
             _ => None,
+        }
+    }
+
+    /// Whether a fired trigger of `events` and `tag` would count here, as `on_trigger` matches.
+    pub fn counts_trigger(&self, events: &[u32], tag: &str) -> bool {
+        let Body::Trigger(counter) = &self.body else {
+            return false;
+        };
+        let event_matches = counter.event == 0 || events.contains(&counter.event);
+        let tag_matches = tag == counter.tag.to_string() || (counter.tag == 0 && tag.is_empty());
+        event_matches && tag_matches
+    }
+
+    /// One count a pack `ChallengeCount` row stands in for: a counted trigger or one Lua progress.
+    pub fn on_table_count(&mut self) -> Vec<Effect> {
+        match self.body {
+            Body::Trigger(_) => self.count_trigger(),
+            Body::Lua(_) => self.on_add_progress(1),
+            _ => Vec::new(),
         }
     }
 
@@ -878,6 +885,19 @@ impl Cond {
             }
             _ => Vec::new(),
         }
+    }
+
+    fn count_trigger(&mut self) -> Vec<Effect> {
+        let Body::Trigger(counter) = &mut self.body else {
+            return Vec::new();
+        };
+        counter.count += 1;
+        let notify = Effect::Notify(counter.count);
+        let verdict = (counter.count >= counter.limit).then_some(counter.is_succ);
+
+        let mut effects = self.count_verdict(notify, verdict);
+        effects.insert(1, Effect::Marked);
+        effects
     }
 
     fn meet(&mut self) -> Vec<Effect> {
@@ -1575,6 +1595,53 @@ mod tests {
         assert_eq!(lua.notify_value(), Some(2));
         assert_eq!(lua.on_add_progress(2), [Effect::Notify(4)]);
         assert_eq!(lua.on_add_progress(1), [Effect::Notify(5), Effect::Met]);
+    }
+
+    #[test]
+    fn a_table_count_counts_a_trigger_condition_as_a_fired_trigger() {
+        let mut trigger = cond(CondKind::Trigger, &[2, 7, 2, 1, 0]);
+        assert_eq!(
+            trigger.on_table_count(),
+            [Effect::Notify(1), Effect::Marked]
+        );
+        assert_eq!(
+            trigger.on_table_count(),
+            [Effect::Notify(2), Effect::Marked, Effect::Met]
+        );
+
+        let mut avoid = cond(CondKind::Trigger, &[0, 4, 1, 0, 0]);
+        let broken = Effect::Broken { timeout: false };
+        assert_eq!(
+            avoid.on_table_count(),
+            [Effect::Notify(1), Effect::Marked, broken]
+        );
+    }
+
+    #[test]
+    fn a_table_count_adds_one_lua_progress_and_moves_no_other_condition() {
+        let mut lua = cond(CondKind::Lua, &[2, 1]);
+        assert_eq!(lua.on_table_count(), [Effect::Notify(1)]);
+        assert_eq!(lua.on_table_count(), [Effect::Notify(2), Effect::Met]);
+
+        let mut kills = cond(CondKind::KillCount, &[0, 2]);
+        assert!(kills.on_table_count().is_empty());
+        assert_eq!(kills.notify_value(), Some(0));
+    }
+
+    #[test]
+    fn counts_trigger_matches_what_on_trigger_counts() {
+        let tagged = cond(CondKind::Trigger, &[2, 7, 3, 1, 0]);
+        assert!(tagged.counts_trigger(&[2], "7"));
+        assert!(!tagged.counts_trigger(&[2], "8"));
+        assert!(!tagged.counts_trigger(&[7], "7"));
+
+        let any_event = cond(CondKind::Trigger, &[0, 0, 3, 1, 0]);
+        assert!(any_event.counts_trigger(&[1], ""));
+        assert!(any_event.counts_trigger(&[9], "0"));
+        assert!(!any_event.counts_trigger(&[9], "5"));
+
+        let lua = cond(CondKind::Lua, &[3, 1]);
+        assert!(!lua.counts_trigger(&[0], ""));
     }
 
     #[test]

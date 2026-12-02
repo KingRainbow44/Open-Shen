@@ -119,6 +119,7 @@ use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, Wea
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::{Depth, PackDir};
+use crate::server::challenge_count::{ChallengeCountRow, challenge_counts};
 use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::death_zone::{DeathZoneConfig, check_death_zones};
@@ -459,6 +460,7 @@ const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
 const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
+const CHALLENGE_COUNT_OVERLAY: &str = "Server/ChallengeCount.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
 const MIRACLE_RING_EXCEL: &str = "ExcelBinOutput/MiracleRingExcelConfigData.json";
 const MIRACLE_RING_DROP_EXCEL: &str = "ExcelBinOutput/MiracleRingDropExcelConfigData.json";
@@ -646,6 +648,8 @@ pub struct NpcTables {
 #[derive(Debug, Default)]
 pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
+    /// The optional `Server/ChallengeCount.json`: what raises a count no group trigger feeds.
+    pub challenge_counts: Table<ChallengeCountRow>,
     pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
@@ -1967,8 +1971,15 @@ impl DungeonTables {
         });
         let mut scores: Vec<MpPlayScoreRow> = load.optional_rows(MP_PLAY_SCORE_EXCEL);
         scores.retain(MpPlayScoreRow::has_known_type);
+        let count_rows = load.optional_rows(CHALLENGE_COUNT_OVERLAY);
+        let challenge_counts = challenge_counts(CHALLENGE_COUNT_OVERLAY, count_rows)
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
+            challenge_counts,
             dailies: load.read_table(DAILY_DUNGEON_EXCEL),
             dungeons,
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
@@ -2070,6 +2081,7 @@ impl DungeonTables {
             self.galleries.len(),
             self.strengthen_bases.len(),
             self.strengthen_points.len(),
+            self.challenge_counts.len(),
         ]
     }
 }

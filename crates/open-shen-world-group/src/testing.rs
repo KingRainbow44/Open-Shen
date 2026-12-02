@@ -9,9 +9,10 @@ use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimi
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables, DungeonChallengeRow,
-    DungeonTables, ItemTables, NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack,
-    SceneRow, SceneTables, Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables, ChallengeCount,
+    ChallengeCountEvent, ChallengeCountRow, DungeonChallengeRow, DungeonTables, ItemTables,
+    NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
@@ -393,6 +394,8 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
             .unwrap(),
+        challenge_counts: ResourceTable::from_rows("ChallengeCount.json", challenge_counts())
+            .unwrap(),
         ..DungeonTables::default()
     });
     pack
@@ -455,6 +458,43 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(19, "CHALLENGE_CRYSTAL_ELEMENT_REACTION_COUNT"),
         row(20, "CHALLENGE_SWIRL_ELEMENT_REACTION_COUNT"),
         row(21, "CHALLENGE_SHEILD_ABSORB_DAMAGE_COUNT"),
+        row(22, "CHALLENGE_TRIGGER_COUNT"),
+        row(23, "CHALLENGE_LUA_COUNT"),
+        row(24, "CHALLENGE_TRIGGER_COUNT"),
+        row(25, "CHALLENGE_TRIGGER2_AVOID_TRIGGER1"),
+    ]
+}
+
+/// What raises 22 to 25: the members of `challenge/count.rs`'s stub group 8, 41 to 43.
+fn challenge_counts() -> Vec<ChallengeCountRow> {
+    let count = |event, param, state| ChallengeCount {
+        event,
+        param,
+        state,
+        param_index: 1,
+        other_group: None,
+    };
+    let gadget_died = count(ChallengeCountEvent::GadgetDie, 41, None);
+    let entered_201 = count(ChallengeCountEvent::GadgetState, 42, Some(201));
+    let monster_died = count(ChallengeCountEvent::MonsterDie, 43, None);
+    let neighbour_gadget_died = ChallengeCount {
+        other_group: Some(GroupId(9)),
+        ..gadget_died
+    };
+    let gadget_died_succeeds = ChallengeCount {
+        param_index: 0,
+        ..gadget_died
+    };
+    let row = |challenge_id, counts: &[ChallengeCount]| ChallengeCountRow {
+        challenge_id,
+        counts: counts.to_vec(),
+    };
+
+    vec![
+        row(22, &[gadget_died, entered_201]),
+        row(23, &[monster_died]),
+        row(24, &[neighbour_gadget_died]),
+        row(25, &[gadget_died_succeeds, monster_died]),
     ]
 }
 

@@ -450,6 +450,7 @@ pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::activity_item_limit::ActivityItemLimits;
 pub use server::activity_schedule::ActivityScheduleRow;
 pub use server::bonus_activity_schedule::BonusActivityScheduleRow;
+pub use server::challenge_count::{ChallengeCount, ChallengeCountEvent, ChallengeCountRow};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::daily_attendance::DailyAttendanceConfig;

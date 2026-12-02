@@ -33,6 +33,10 @@ impl TriggerTable {
         self.slots.get(name)
     }
 
+    pub(crate) fn scripts(&self) -> impl Iterator<Item = &TriggerScript> {
+        self.slots.values().map(|slot| slot.script.as_ref())
+    }
+
     pub fn listens_to(&self, kind: EventType) -> bool {
         self.by_event
             .get(&kind)

@@ -1,6 +1,7 @@
 //! Group challenges: official `ChallengeComp`, its conditions, inputs and notifies.
 
 pub mod cond;
+pub(crate) mod count;
 pub mod father;
 pub(crate) mod interrupt;
 pub mod kind;
