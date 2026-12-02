@@ -81,6 +81,11 @@ pub struct RandomQuestRow {
     pub is_rewind: bool,
     /// Official: of the steps waiting on a freed exclusive NPC, the lower takes it first.
     pub exclusive_npc_priority: u32,
+    /// Comma-separated NPC ids or `{Name}` text, filled like the params; absent from 7.2 rows.
+    #[serde(deserialize_with = "npc_list_text")]
+    pub exclusive_npc_list: Box<str>,
+    #[serde(deserialize_with = "npc_list_text")]
+    pub shared_npc_list: Box<str>,
 }
 
 impl Row for RandomQuestRow {
@@ -88,6 +93,28 @@ impl Row for RandomQuestRow {
     fn key(&self) -> QuestId {
         self.id
     }
+}
+
+/// Official text, or the ids as a list, so a seed written either way reads the same.
+fn npc_list_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<str>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Text {
+        Text(Box<str>),
+        Ids(Vec<u32>),
+    }
+
+    let text = match Text::deserialize(deserializer)? {
+        Text::Text(text) => text,
+        Text::Ids(ids) => ids
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+            .into(),
+    };
+
+    Ok(text)
 }
 
 /// Official `RandomQuestCond`: `{"type": "QUEST_COND_STATE_EQUAL", "param": ["3000001", "3", ""]}`.
@@ -285,6 +312,24 @@ mod tests {
             1100
         );
         assert_eq!(priority(r#"{"mainId": 30000, "subId": 3000001}"#), 0);
+    }
+
+    #[test]
+    fn a_random_steps_npc_lists_read_as_text_or_ids_and_absent_reads_empty() {
+        let lists = |json| {
+            let row: RandomQuestRow = serde_json::from_str(json).unwrap();
+            (row.exclusive_npc_list, row.shared_npc_list)
+        };
+
+        assert_eq!(
+            lists(r#"{"exclusiveNpcList": "{QuestNpcID}", "sharedNpcList": "1001,1002"}"#),
+            ("{QuestNpcID}".into(), "1001,1002".into())
+        );
+        assert_eq!(
+            lists(r#"{"exclusiveNpcList": [1001, 1002], "sharedNpcList": []}"#),
+            ("1001,1002".into(), "".into())
+        );
+        assert_eq!(lists(r#"{"subId": 3000001}"#), ("".into(), "".into()));
     }
 
     #[test]
