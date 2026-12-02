@@ -38,7 +38,8 @@ and fireworks.
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
   `can_capture` (official `checkMonsterCanCapture`), `loot` (official `checkAndGetDropResult`:
   each tag with a `CaptureTagsRow` gives its drop and its trifle item, as a `CaptureDrop` and a
-  `CaptureTrifle` with the row's limit type).
+  `CaptureTrifle` with the row's limit type); `can_capture_with` and `loot_with` take a tag list
+  in place of the widget's.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
   `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
