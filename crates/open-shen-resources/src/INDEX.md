@@ -45,7 +45,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   damage mixin params of `attack.rs`, `ServerBuffParams`, `ShareCdSkillStartParams`, `ClearShareCdParams`,
   `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`, the Snezhnaya frigid
   `ChangeFrigidParams` with `FrigidCostType` and `FrigidPriority`, `ResistFrigidParams`,
-  `ChangePhlogistonParams` with `PhlogistonTarget`,
+  `ChangePhlogistonParams` with `PhlogistonTarget`, `PickPhlogistonBallParams` (the ball gadget),
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `RegionalPlayVarParams`,

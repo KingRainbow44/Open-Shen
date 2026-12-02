@@ -1285,6 +1285,7 @@ pub enum MixinParams {
     ChangePhlogiston(ChangePhlogistonParams),
     ResistFrigid(ResistFrigidParams),
     AreaLevelOverride(AreaLevelOverrideParams),
+    PickPhlogistonBall(PickPhlogistonBallParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1465,6 +1466,13 @@ impl Default for ChangePhlogistonParams {
     }
 }
 
+/// `HumanDragonCollabPickPhlogistonBallMixin`; no default, so a renamed key fails the parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct PickPhlogistonBallParams {
+    #[serde(rename = "PHPBJNLNFGJ")]
+    pub ball_gadget: GadgetId,
+}
+
 /// The 7.2 `ChangePhlogiston` action: one `value` off the bar under `Cost`, onto it under `Add`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1554,6 +1562,9 @@ impl MixinParams {
             MixinKind::ChangePhlogiston => typed(object).map(Self::ChangePhlogiston),
             MixinKind::ResistSnezhnayaFrigid => typed(object).map(Self::ResistFrigid),
             MixinKind::AreaLevelOverride => typed(object).map(Self::AreaLevelOverride),
+            MixinKind::HumanDragonCollabPickPhlogistonBall => {
+                typed(object).map(Self::PickPhlogistonBall)
+            }
             MixinKind::ModifySkillCdByModifierCount => {
                 typed(object).map(Self::ModifySkillCdByModifierCount)
             }
@@ -1561,7 +1572,6 @@ impl MixinParams {
             | MixinKind::Debug
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
-            | MixinKind::HumanDragonCollabPickPhlogistonBall
             | MixinKind::ModifyDamageCount
             | MixinKind::MonsterDefend
             | MixinKind::MoveState
@@ -2677,14 +2687,22 @@ mod tests {
             ("ScenePropSyncMixin", MixinKind::ScenePropSync),
             ("MoveStateMixin", MixinKind::MoveState),
             ("WindSeedSpawnerMixin", MixinKind::WindSeedSpawner),
-            (
-                "HumanDragonCollabPickPhlogistonBallMixin",
-                MixinKind::HumanDragonCollabPickPhlogistonBall,
-            ),
         ] {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
             assert_eq!(parsed, (kind, MixinParams::None));
         }
+        let ball = parse(
+            r#"{ "$type": "HumanDragonCollabPickPhlogistonBallMixin", "PHPBJNLNFGJ": 70331081,
+                 "attachPoint": "ElementAbsorb" }"#,
+        );
+        let unnamed = parse(r#"{ "$type": "HumanDragonCollabPickPhlogistonBallMixin" }"#);
+
+        let expected = PickPhlogistonBallParams {
+            ball_gadget: GadgetId(70331081),
+        };
+        let kind = MixinKind::HumanDragonCollabPickPhlogistonBall;
+        assert_eq!(ball, (kind, MixinParams::PickPhlogistonBall(expected)));
+        assert_eq!(unnamed, (kind, MixinParams::Invalid));
     }
 
     #[test]
