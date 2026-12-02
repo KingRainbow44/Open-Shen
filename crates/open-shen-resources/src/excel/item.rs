@@ -624,7 +624,7 @@ pub struct ReliquarySetRow {
     pub set_id: u32,
     pub set_need_num: Vec<u32>,
     pub equip_affix_id: u32,
-    /// The pack's 3.4-seeded column, official 1 or 2; 0 on a newer set, which has no guarantee.
+    /// Official 1 or 2, for the next pack to seed from 3.4; 0 until then and on newer sets.
     pub guarantee_depot_id: u32,
 }
 
