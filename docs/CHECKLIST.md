@@ -561,6 +561,7 @@ queued: builds, client recovery by method, then server data.
 
 ### Blocked
 
+- [ ] client recovery (the `skip_floor_state` the Abyss skip notice needs): DUN-115 (test)
 - [ ] human decision (007 open question 2's undecided parts: an `optional` selector, the oneof shapes, a non-bytes payload, a second payload's origin number, a command's undeliverable raw payload): PLT-185
 - [ ] human decision (008 open question 4, re-asked: contested same-label claims): PLT-194
 - [ ] human decision (010 open question: renumber `AuditKind` behind an `AUDIT_KIND_NONE = 0` or record an exception): PLT-136
@@ -635,9 +636,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Server group, block and scene Lua": the Electrohercules battle and Aster camp groups, a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 - [ ] server data (079 "Summer time float signal order": a limited event that never reruns): FEA-268
-
 ### Waiting
-
 - [ ] build (the ability actions `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and the item use that raises the light stone energy): FEA-204 (test)
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
 - [ ] build (the Abyss war play writing state 3 when a level or limit region is cleared, an avatar's own animal capture, and the ability action `CallPlayerSnezhnayaTrain` with its gadget): QST-59 (test), QST-286 (test)
@@ -738,6 +737,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the unused `TribalReputation` fields; the total reward claim is built): FEA-315 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: `TribalReputation`'s `CADGKKNAGKF` and `OAOIJDKDCHM` read as the bounty and donation rewards): FEA-352 (test), FEA-353 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
+- [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
@@ -812,6 +812,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, QST-276 (test), PLT-164 (test), CMB-83 (test)
 - [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test)
+- [ ] server data (079 "Spiral Abyss floor skip"): DUN-115 (test)
 - [ ] server data (079 "Strongbox output pools"): ACC-264
 - [ ] server data (079 "Subfield drops"): ACC-101
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12

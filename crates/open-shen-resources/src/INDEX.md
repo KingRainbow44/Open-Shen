@@ -595,9 +595,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `TalkExec`, `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `in_zone`), `TowerScheduleRow` with its
   `TowerScheduleDetail`s (padding dropped, a bad time fails the load) and
-  `monthlyLevelConfigId`, `TowerFloorRow` with `floorLevelConfigId`,
+  `monthlyLevelConfigId`, `commemorativeReward` and `floor_skip` (7.2 `CACGKJMEHFE`),
+  `TowerFloorRow` with `floorLevelConfigId`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
-  `TowerBuffRow`.
+  `TowerBuffRow`, `TowerSkipFloorRow` (last period's full star floor index to the last one skipped,
+  the 7.2 keys aliased).
 - `excel/treasure_map.rs`: 062's `TreasureMapTables`: `TreasureMapRow` (by activity, days, worktop
   and challenge index), `TreasureMapRegionRow` (spot and token tiers, misc drop, unlock day,
   goal, centre, radius, revise level, fragment bonus), `TreasureMapBonusRegionRow` (the
