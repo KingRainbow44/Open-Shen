@@ -500,13 +500,17 @@ fn begin(world: &mut World, gallery: Entity, row: &GalleryRow) -> Result<(), Pla
     }
 
     let alone = world.resource::<WorldState>().mode == WorldMode::Single;
-    if !(alone && row.is_enable_single_prepare) {
-        do_start(world, gallery);
-    } else if row.single_prepare_secs == 0 {
+    let prepare = match alone {
+        true => row
+            .is_enable_single_prepare
+            .then_some(row.single_prepare_secs),
+        false => row.is_enable_mp_prepare.then_some(row.mp_prepare_secs),
+    };
+    match prepare {
+        None => do_start(world, gallery),
         // Official `preStart` refuses a zero prepare time, so the start fails.
-        return Err(refused);
-    } else {
-        pre_start(world, gallery, row.single_prepare_secs);
+        Some(0) => return Err(refused),
+        Some(secs) => pre_start(world, gallery, secs),
     }
 
     Ok(())
@@ -1515,6 +1519,47 @@ mod tests {
 
         let stage = harness.world.get::<Gallery>(gallery).unwrap().stage;
         assert!(matches!(stage, GalleryStage::Started { .. }));
+    }
+
+    #[test]
+    fn a_co_op_start_prepares_for_the_rows_co_op_time() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+
+        let gallery = started(&mut harness, MP_PREPARED);
+        let stage = |harness: &Harness| harness.world.get::<Gallery>(gallery).unwrap().stage;
+        let prepared = stage(&harness);
+
+        harness.advance(Duration::from_secs(4));
+        let still = stage(&harness);
+        harness.advance(Duration::from_secs(1));
+
+        assert!(matches!(prepared, GalleryStage::PreStart { .. }));
+        assert_eq!(harness.sent::<GalleryPreStartNotify>().len(), 1);
+        assert_eq!(still, prepared);
+        assert!(matches!(stage(&harness), GalleryStage::Started { .. }));
+    }
+
+    #[test]
+    fn a_lone_start_skips_the_co_op_prepare() {
+        let mut harness = Harness::new();
+
+        let gallery = started(&mut harness, MP_PREPARED);
+
+        let stage = harness.world.get::<Gallery>(gallery).unwrap().stage;
+        assert!(matches!(stage, GalleryStage::Started { .. }));
+    }
+
+    #[test]
+    fn a_co_op_prepare_without_a_time_refuses_the_start() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.load_control_group();
+        let scene = harness.scene();
+
+        let refused = start(&mut harness.world, scene, MP_PREPARED_ZERO);
+
+        assert!(refused.is_err());
     }
 
     #[test]
