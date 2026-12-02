@@ -394,7 +394,7 @@ Actions:
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
-| `CallPlayerSnezhnayaTrain` | 1 | S3 | ability, then seam | post-3.4, no official handler; the 7.2 call trigger gadget's `CallingTrain` modifier runs it on `CurLocalAvatar` (argument `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` 78, body the 7.2 train state); emit `PlayerTrainCalled { uid }` for the target avatar's player, nothing for a target that is no avatar, which the seam raises as the quest's `PlayerTrainCalled`; the train gadget is not moved (`actions/train.rs`) |
+| `CallPlayerSnezhnayaTrain` | 1 | S3 | ability, then seam | post-3.4, no official handler; the 7.2 call trigger gadget's `CallingTrain` modifier runs it on `CurLocalAvatar` (argument `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` 78, body the 7.2 train state); emit `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke, nothing for any other target, which the seam raises as the quest's `PlayerTrainCalled`; the train gadget is not moved (`actions/train.rs`) |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
@@ -3402,14 +3402,15 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `AbilityActionCallPlayerSnezhnayaTrain` holds one train state message (the one 7.2's
     `SceneGadgetInfo` carries at 27), which the base schema lacks, so the body is not read.
   - New `ActionKind::CallPlayerSnezhnayaTrain`, no params. The executor emits
-    `PlayerTrainCalled { uid }` for the target avatar's player and nothing for a target that is
-    no avatar; the game seam raises the quest's `PlayerTrainCalled` for that player, so
-    `CALL_PLAYER_TRAIN_IN_RANGE` (059) moves and its mains 7013 and 7016 are no longer refused at
-    accept. The GM twin `train call` (034) emits the same event.
+    `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke,
+    and nothing for a target that is no avatar or a co-op peer's avatar; the game seam raises the
+    quest's `PlayerTrainCalled` for that player, so `CALL_PLAYER_TRAIN_IN_RANGE` (059) moves. Its
+    mains 7013 and 7016 stay refused at accept until the trigger gadget has a source (059). The
+    GM twin `train call` (034) emits the same event.
   - Not built: moving or spawning the player train gadget (73094085 and its variants) and its
     state sync. The state rides on fields and commands the base schema lacks (7.2
-    `SceneGadgetInfo` 27, cmd ids 24039 and 27003), and neither the call trigger gadget nor the
-    train is placed by any group the pack carries: 079 "Server group, block and scene Lua".
+    `SceneGadgetInfo` 27, cmd ids 24039 and 27003). Where the call trigger gadget comes from is
+    unknown and no group the pack carries places a train: 079 "Server group, block and scene Lua".
   - Tests: resources `the_train_call_action_is_a_server_kind_with_no_fields`; world-ability
-    `a_train_call_on_an_avatar_names_its_player`, `a_train_call_on_no_avatar_names_nobody`, each
-    seen failing first.
+    `a_train_call_on_an_avatar_names_its_player`, `a_train_call_on_a_peers_avatar_names_nobody`,
+    `a_train_call_on_no_avatar_names_nobody`, each seen failing first.

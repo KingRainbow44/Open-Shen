@@ -3532,11 +3532,12 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `exhibition_accumulable` read. 13502001 to 13505001 are in no exhibition row the pack carries,
     so their writes are refused and 74025 stalls there: server data (079 "Post-3.4 quest, talk and
     watcher server types").
-  - `CALL_PLAYER_TRAIN_IN_RANGE` (`content/scene.rs`, `Recovered`), a documented guess:
-    `LEAVE_SCENE_RANGE`'s shape (`[3, 9]` and `"[3_16407:x,y,z,rx,ry,rz]"`), adding 1 on
-    `QuestTrigger::PlayerTrainCalled` when the player calls the train inside the range. The game
-    seam raises it on world-ability's `PlayerTrainCalled` (045, the ability action
-    `CallPlayerSnezhnayaTrain`) and on the GM `train call`; see the 12-01 22:58:45 entry.
+  - `CALL_PLAYER_TRAIN_IN_RANGE` (`content/scene.rs`, `Recovered`, refused by
+    `UNBUILT_TRAIN_CALL_GADGET`), a documented guess: `LEAVE_SCENE_RANGE`'s shape (`[3, 9]` and
+    `"[3_16407:x,y,z,rx,ry,rz]"`), adding 1 on `QuestTrigger::PlayerTrainCalled` when the player
+    calls the train inside the range. The game seam raises it on world-ability's
+    `PlayerTrainCalled` (045, the ability action `CallPlayerSnezhnayaTrain`) and on the GM
+    `train call`; see the 12-01 22:58:45 entry.
   - Client pass on the refused producers (static, the maintainer-supplied 7.2 version dump):
     - `FINISH_ANY_FOOD_COOK`: the 7.2 `PlayerCookReq` (7106) has six fields, four of them the
       base schema's (`cook_count` 12, `assist_avatar` 6, `qte_quality` 4, `recipe_id` 8) and two
@@ -3611,10 +3612,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   has its producer. World-ability runs the 7.2 ability action `CallPlayerSnezhnayaTrain` and emits
   `PlayerTrainCalled { uid }` for the calling avatar's player (045, CMB-173); the game seam raises
   `QuestTrigger::PlayerTrainCalled` for that player, and the GM `train call` (034) emits the same
-  event. The content is `recovered` (core) instead of `UNBUILT_PLAYER_TRAIN` (removed), so 7013
-  and 7016 are no longer refused at accept. The call trigger gadget (73154028) that runs the
-  action and the player train it calls are placed by no group the pack carries, so outside the GM
-  twin a step waits on them: 079 "Server group, block and scene Lua". Tests first: the gate's
-  `a_train_call_content_opens_with_no_plugin_loaded` failed before the change. In-game checks
-  under QST-59 and QST-286, not run.
+  event. 7013 and 7016 stay refused at accept, now by `UNBUILT_TRAIN_CALL_GADGET` (replacing
+  `UNBUILT_PLAYER_TRAIN`): where the call trigger gadget 73154028 comes from is unknown (no group
+  the pack carries places it; 701608's guide hint opens the glasses 220133, the 7011 blocker), so
+  7016 would stall at 701608. 701326 of 7013 also waits on `LUA_NOTIFY` `Q70132601`, which no pack
+  Lua sends: 079 "Server group, block and scene Lua". The checks use `quest accept --force`, which
+  skips the gate. In-game checks under QST-59 and QST-286, not run.
 
