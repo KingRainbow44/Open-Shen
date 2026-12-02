@@ -95,18 +95,21 @@ impl Row for RandomQuestRow {
     }
 }
 
-/// Official text, or the ids as a list, so a seed written either way reads the same.
+/// Official text, one id or an id list, all read the same; null reads empty.
 fn npc_list_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<str>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Text {
         Text(Box<str>),
+        Id(u32),
         Ids(Vec<u32>),
     }
 
-    let text = match Text::deserialize(deserializer)? {
-        Text::Text(text) => text,
-        Text::Ids(ids) => ids
+    let text = match Option::<Text>::deserialize(deserializer)? {
+        None => "".into(),
+        Some(Text::Text(text)) => text,
+        Some(Text::Id(id)) => id.to_string().into(),
+        Some(Text::Ids(ids)) => ids
             .iter()
             .map(u32::to_string)
             .collect::<Vec<_>>()
@@ -315,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn a_random_steps_npc_lists_read_as_text_or_ids_and_absent_reads_empty() {
+    fn a_random_steps_npc_lists_read_as_text_an_id_or_ids_and_absent_or_null_reads_empty() {
         let lists = |json| {
             let row: RandomQuestRow = serde_json::from_str(json).unwrap();
             (row.exclusive_npc_list, row.shared_npc_list)
@@ -328,6 +331,10 @@ mod tests {
         assert_eq!(
             lists(r#"{"exclusiveNpcList": [1001, 1002], "sharedNpcList": []}"#),
             ("1001,1002".into(), "".into())
+        );
+        assert_eq!(
+            lists(r#"{"exclusiveNpcList": 12087, "sharedNpcList": null}"#),
+            ("12087".into(), "".into())
         );
         assert_eq!(lists(r#"{"subId": 3000001}"#), ("".into(), "".into()));
     }
