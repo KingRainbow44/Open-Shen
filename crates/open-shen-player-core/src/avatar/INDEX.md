@@ -124,10 +124,9 @@ the avatar save part and the avatar login notifies.
   `TrialAvatarBin` (activity ones left out), an unknown grant reason dropped; skill cooldowns with
   at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` left (`SkillCdBin`), all loaded back unless
   `CooldownRestore` (`[game.player] official_cooldown_restore`) keeps only `needStore` skills';
-  equip affix cooldowns
-  still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`); costumes, friendship,
-  taken promote rewards, expeditions, renames and the focus flag; mirrors with their kind, source and gear by value
-  (`MirrorBin`), a mirror being removed left out.
+  equip affix cooldowns still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`);
+  costumes, friendship, taken promote rewards, expeditions, renames and the focus flag; mirrors
+  with their kind, source and gear by value (`MirrorBin`), a mirror being removed left out.
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
   and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
