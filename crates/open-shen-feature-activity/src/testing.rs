@@ -88,7 +88,7 @@ use crate::group_bundle::{
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
 use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
-use crate::mp_play::ToggleMpPlay;
+use crate::mp_play::{ToggleMpPlay, ToggleScenePlay};
 use crate::record::{Activities, ActivityRecord};
 use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
 use crate::vintage_market::SendVintageDividend;
@@ -3841,6 +3841,7 @@ pub(crate) struct Caught {
     pub region_opens: Vec<OpenRegionSearch>,
     pub region_closes: Vec<CloseRegionSearch>,
     pub mp_plays: Vec<ToggleMpPlay>,
+    pub scene_plays: Vec<ToggleScenePlay>,
     pub ability_groups: Vec<ChangeActivityAbilityGroups>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
@@ -3959,6 +3960,9 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: ToggleMpPlay| {
             world.resource_mut::<Caught>().mp_plays.push(intent)
+        });
+        r.on_intent(|world, intent: ToggleScenePlay| {
+            world.resource_mut::<Caught>().scene_plays.push(intent)
         });
         r.on_intent(|world, intent: CloseRegionSearch| {
             world.resource_mut::<Caught>().region_closes.push(intent)

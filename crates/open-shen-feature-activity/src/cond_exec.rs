@@ -29,7 +29,7 @@ use crate::ids::{ActivityCondId, ActivityId};
 use crate::info::send_info;
 use crate::irodori;
 use crate::kind::kind_of;
-use crate::mp_play::{MpPlayChange, ToggleMpPlay};
+use crate::mp_play::{self, MpPlayChange, ScenePlayChange, ToggleMpPlay};
 use crate::record::{Activities, CondState};
 use crate::region_search;
 use crate::rogue_diary;
@@ -104,6 +104,8 @@ pub(crate) enum CondAction {
     CloseRegionSearch(u32),
     /// An `MpPlayMatchExcelConfigData` id.
     MpPlay(u32, MpPlayChange),
+    /// A scene play id, an `MpPlayMatchExcelConfigData` id as well.
+    ScenePlay(u32, ScenePlayChange),
     /// `FORBID_GROUP` and `ACTIVE_GROUP`: official only logs them.
     Nothing,
 }
@@ -244,6 +246,11 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::CloseRegionSearch => CondAction::CloseRegionSearch(nth(params, 0)?),
         Action::OpenMpPlay => CondAction::MpPlay(nth(params, 0)?, MpPlayChange::Open),
         Action::CloseMpPlay => CondAction::MpPlay(nth(params, 0)?, MpPlayChange::Close),
+        Action::ActivateSceneMpPlay => {
+            CondAction::ScenePlay(nth(params, 0)?, ScenePlayChange::Activate)
+        }
+        Action::OpenSceneMpPlay => CondAction::ScenePlay(nth(params, 0)?, ScenePlayChange::Open),
+        Action::CloseSceneMpPlay => CondAction::ScenePlay(nth(params, 0)?, ScenePlayChange::Close),
     };
 
     Ok(parsed)
@@ -494,6 +501,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
                 },
             );
         }
+        CondAction::ScenePlay(play_id, change) => {
+            mp_play::toggle_scene_play(world, player, activity, play_id, change)
+        }
         CondAction::OpenFungusCultivate(cultivate_id) => {
             fungus_fighter::unlock_cultivate(world, player, activity, cultivate_id)
         }
@@ -635,6 +645,7 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::mp_play::ToggleScenePlay;
     use crate::testing::*;
 
     fn exec(action: Action, params: &[&str]) -> ActivityCondExec {
@@ -865,6 +876,18 @@ mod tests {
                 exec(Action::CloseMpPlay, &["1"]),
                 CondAction::MpPlay(1, MpPlayChange::Close),
             ),
+            (
+                exec(Action::ActivateSceneMpPlay, &["4"]),
+                CondAction::ScenePlay(4, ScenePlayChange::Activate),
+            ),
+            (
+                exec(Action::OpenSceneMpPlay, &["2"]),
+                CondAction::ScenePlay(2, ScenePlayChange::Open),
+            ),
+            (
+                exec(Action::CloseSceneMpPlay, &["3"]),
+                CondAction::ScenePlay(3, ScenePlayChange::Close),
+            ),
             (exec(Action::ForbidGroup, &[]), CondAction::Nothing),
             (
                 exec(Action::UnlockFleurFairDungeon, &[]),
@@ -961,6 +984,12 @@ mod tests {
             (exec(Action::OpenRegionSearch, &[]), ExecError::BadParams),
             (exec(Action::OpenMpPlay, &[]), ExecError::BadParams),
             (exec(Action::CloseMpPlay, &["play"]), ExecError::BadParams),
+            (exec(Action::ActivateSceneMpPlay, &[]), ExecError::BadParams),
+            (
+                exec(Action::OpenSceneMpPlay, &["play"]),
+                ExecError::BadParams,
+            ),
+            (exec(Action::CloseSceneMpPlay, &[]), ExecError::BadParams),
             (
                 exec(Action::OpenIrodoriMasterStage, &["1", "two"]),
                 ExecError::BadParams,
@@ -1021,6 +1050,35 @@ mod tests {
             harness.caught().mp_plays,
             [toggle(MpPlayChange::Open), toggle(MpPlayChange::Close)]
         );
+    }
+
+    #[test]
+    fn a_scene_play_exec_asks_the_seam_for_the_play() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+
+        for change in [
+            ScenePlayChange::Activate,
+            ScenePlayChange::Open,
+            ScenePlayChange::Close,
+        ] {
+            let action = CondAction::ScenePlay(2, change);
+            run(&mut harness.world, player, ActivityId(OTHER), action);
+        }
+        harness.settle();
+
+        let toggle = |change| ToggleScenePlay {
+            uid: UID,
+            play_id: 2,
+            change,
+            replaces: None,
+        };
+        let expected = [
+            toggle(ScenePlayChange::Activate),
+            toggle(ScenePlayChange::Open),
+            toggle(ScenePlayChange::Close),
+        ];
+        assert_eq!(harness.caught().scene_plays, expected);
     }
 
     fn met_var_cond() -> Harness {
