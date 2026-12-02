@@ -766,9 +766,9 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
     `BARGAIN_FAIL` set to 1 and emits `BargainFinished`. `GetBargainDataReq` (404, 405, snapshot)
     and `GetAllActivatedBargainDataReq` (started ones). Official holds no item check before an
     offer; `ITEM_LESS_THAN_BARGAIN` is not built.
-  - The maintainer-supplied 7.2 version dump maps none of `MeetNpcReq`, `ItemGivingReq`,
+  - The maintainer-supplied 7.2 version dump maps none of `ItemGivingReq`,
     `BargainOfferPriceReq`, `GetAllActivatedBargainDataReq`; the handlers are registered and wait on
-    their recovery.
+    their recovery. `MeetNpcReq` is recovered: 7.2 cmd 25332, `npc_id` at field 8.
   - Post-3.4 talk execs: none recovered. Talk finish execs run on the server, so the 7.2 client holds
     only their names; `NOTIFY_GROUP_LUA_TALK_FINISH` (55 uses, a group list) needs a group event
     3.4 lacks and none of the 18 of its 41 groups the pack ships handles one; `UNLOCK_EVENTS_ITEM`
@@ -1604,3 +1604,6 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   `NpcFirstMetRow`, `check_first_mets`; player-quest: `talk::on_meet_npc`. Unit tests for the
   rows, the load check and the handler; the 7.2 client's `MeetNpcReq` id is not in the protocol
   map, so the in-game check waits on client recovery. Tests seen failing first; not run in game.
+- [12-01-2026] (19:58:00) `MeetNpcReq` is recovered on the protocol repository (7.2 cmd 25332,
+  `npc_id` at field 8), so QST-294's in-game check drops its client recovery blocker; it runs once
+  the protocol pointer carrying the mapping reaches this branch. Not run in game.
