@@ -2474,6 +2474,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ModifySkillCDByModifierCountMixin", (3, 0)),
         ("MonsterDefendMixin", (68, 0)),
         ("MoveStateMixin", (1, 0)),
+        ("OperateEntityMixin", (8, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("RemoveServerBuff", (40, 0)),
         ("RequestEscoffierFood", (1, 0)),
