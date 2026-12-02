@@ -4,9 +4,9 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{LimitStrategy, ShopGoodsRow, ShopPrecondition};
 use open_shen_types::{QuestId, UnixMillis};
 
-use super::GoodsRecord;
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
+use super::{GoodsRecord, ShopRecords};
 
 /// Official `SHOP_TYPE_HOME`, the realm depot: the one shop whose limit strategies apply.
 const SHOP_TYPE_HOME: u32 = 1048;
@@ -16,6 +16,8 @@ pub struct GoodsCtx<'a> {
     pub player_level: u32,
     /// The trust rank; 0 without a home.
     pub home_level: u32,
+    /// Official `isNChooseOneBought` of a pick-one goods; false for any other.
+    pub choose_one_bought: bool,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
     /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
@@ -47,9 +49,13 @@ pub struct GoodsView {
 }
 
 pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCtx) -> GoodsView {
-    let bought = bought_now(row, record, cx.now, cx.rules);
+    let bought = match row.choose_one_group_id {
+        0 => bought_now(row, record, cx.now, cx.rules),
+        _ => u32::from(cx.choose_one_bought),
+    };
     let buy_limit = buy_limit(row, cx.home_level);
     let remaining = match buy_limit {
+        _ if cx.choose_one_bought => Remaining::Left(0),
         0 => Remaining::Unlimited,
         limit => Remaining::Left(limit.saturating_sub(bought)),
     };
@@ -96,6 +102,21 @@ fn buy_limit(row: &ShopGoodsRow, home_level: u32) -> u32 {
     raised
         .map(|strategy| strategy.limit_num)
         .fold(row.buy_limit, u32::max)
+}
+
+/// Official `isNChooseOneBought`: a goods of `group` bought this cycle, or `row` ever.
+pub(crate) fn choose_one_bought<'a>(
+    row: &ShopGoodsRow,
+    group: impl IntoIterator<Item = &'a ShopGoodsRow>,
+    records: Option<&ShopRecords>,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> bool {
+    let record = |goods_id| records.and_then(|records| records.goods.get(&goods_id));
+    let this_cycle =
+        |goods: &ShopGoodsRow| bought_now(goods, record(goods.goods_id), now, rules) > 0;
+    let ever = record(row.goods_id).is_some_and(|record| record.bought > 0);
+    ever || group.into_iter().any(this_cycle)
 }
 
 /// The row's begin time, or the epoch for a row without one.
@@ -191,6 +212,7 @@ mod tests {
             now: at(now),
             player_level: level,
             home_level,
+            choose_one_bought: false,
             rules: DailyRules::default(),
             quest_finished: &finished,
             sheet_shown: true,
@@ -449,5 +471,84 @@ mod tests {
 
         assert_eq!(below.visible, Visibility::Shown);
         assert_eq!(reached.visible, Visibility::Buyable);
+    }
+
+    fn pick_one(goods_id: u32) -> ShopGoodsRow {
+        ShopGoodsRow {
+            goods_id,
+            buy_limit: 1,
+            choose_one_group_id: 7,
+            ..row()
+        }
+    }
+
+    fn records(bought: &[(u32, &str)]) -> ShopRecords {
+        let record = |&(goods_id, when): &(u32, &str)| (goods_id, bought_at(1, when));
+        ShopRecords {
+            goods: bought.iter().map(record).collect(),
+        }
+    }
+
+    fn bought_at(count: u32, when: &str) -> GoodsRecord {
+        GoodsRecord {
+            bought: count,
+            last_buy: at(when),
+        }
+    }
+
+    #[test]
+    fn a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle() {
+        let group = [pick_one(1), pick_one(2)];
+        let records = records(&[(2, "2026-11-21 10:00:00")]);
+        let closed = |now| {
+            choose_one_bought(
+                &group[0],
+                &group,
+                Some(&records),
+                at(now),
+                DailyRules::default(),
+            )
+        };
+
+        assert!(closed("2026-11-21 12:00:00"));
+        assert!(!closed("2026-11-22 12:00:00"));
+    }
+
+    #[test]
+    fn a_pick_one_goods_once_bought_stays_closed_past_its_cycle() {
+        let group = [pick_one(1), pick_one(2)];
+        let records = records(&[(1, "2026-11-21 10:00:00")]);
+
+        let closed = |goods: &ShopGoodsRow| {
+            let now = at("2026-12-01 12:00:00");
+            choose_one_bought(goods, &group, Some(&records), now, DailyRules::default())
+        };
+
+        assert!(closed(&group[0]));
+        assert!(!closed(&group[1]));
+    }
+
+    #[test]
+    fn a_closed_pick_one_goods_shows_one_bought_and_none_left() {
+        let finished = |_: QuestId| false;
+        let cx = |choose_one_bought| GoodsCtx {
+            now: at("2026-11-21 12:00:00"),
+            player_level: 30,
+            home_level: 0,
+            choose_one_bought,
+            rules: DailyRules::default(),
+            quest_finished: &finished,
+            sheet_shown: true,
+        };
+        let unlimited = ShopGoodsRow {
+            buy_limit: 0,
+            ..pick_one(1)
+        };
+
+        let open = goods_view(&unlimited, None, &cx(false));
+        let closed = goods_view(&unlimited, None, &cx(true));
+
+        assert_eq!((open.bought, open.remaining), (0, Remaining::Unlimited));
+        assert_eq!((closed.bought, closed.remaining), (1, Remaining::Left(0)));
     }
 }

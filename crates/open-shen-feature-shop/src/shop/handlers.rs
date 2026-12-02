@@ -13,7 +13,7 @@ use open_shen_types::{ItemCount, Retcode, UnixMillis};
 
 use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
 
-use super::buy::{apply_buy, check_buy, check_shop_open, selling, view_of};
+use super::buy::{apply_buy, check_buy, check_shop_open, choose_one_group, selling, view_of};
 use super::goods::Visibility;
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
@@ -156,7 +156,7 @@ pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq
 
     BuyGoodsRsp {
         retcode: goods_list.as_ref().err().map_or(0, |retcode| retcode.0),
-        goods_list: goods_list.into_iter().collect(),
+        goods_list: goods_list.unwrap_or_default(),
         buy_count: req.buy_count,
         shop_type: req.shop_type,
         ..BuyGoodsRsp::default()
@@ -174,20 +174,23 @@ fn buying_shop(world: &World, shop_type: u32, goods_id: u32) -> Result<u32, Retc
     row.map(|row| row.shop_type).ok_or(Retcode::GOODS_NOT_EXIST)
 }
 
-/// Checks and buys; the goods as they read after the purchase.
+/// Checks and buys; the goods as they read after it, each of a pick-one group's, as official.
 fn buy_one(
     world: &mut World,
     player: Entity,
     shop_type: u32,
     goods: &ShopGoods,
     count: u32,
-) -> Result<ShopGoods, Retcode> {
+) -> Result<Vec<ShopGoods>, Retcode> {
     let plan = check_buy(world, player, shop_type, goods, count)?;
     let goods_id = apply_buy(world, player, plan);
 
     let data = world.resource::<GameData>().0.clone();
     let row = data.shop().goods.get(goods_id).ok_or(Retcode::FAIL)?;
-    Ok(goods_proto(world, player, row).unwrap_or_default())
+    let group = choose_one_group(data.shop(), row).into_iter();
+    Ok(group
+        .map(|row| goods_proto(world, player, row).unwrap_or_default())
+        .collect())
 }
 
 /// Official `onBatchBuyGoodsReq`: one entry after another; the first refusal stops the rest.
@@ -213,7 +216,7 @@ pub(crate) fn on_batch_buy_goods(
         let goods = entry.goods.clone().unwrap_or_default();
         match buy_one(world, ctx.player, req.shop_type, &goods, entry.buy_count) {
             Ok(bought) => {
-                rsp.goods_list.push(bought);
+                rsp.goods_list.extend(bought);
                 rsp.buy_goods_list.push(entry);
             }
             Err(retcode) => {
@@ -565,5 +568,34 @@ mod tests {
         let rsp = on_batch_buy_goods(&mut harness.world, &ctx, req);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn a_pick_one_buy_answers_every_goods_of_its_group_and_closes_the_rest() {
+        let mut harness = Harness::new();
+        harness.give(GEM, 10);
+        let ctx = harness.ctx();
+        let buy = |harness: &mut Harness, goods_id| {
+            let req = BuyGoodsReq {
+                goods: Some(harness.client_goods(goods_id)),
+                shop_type: PICK_ONE_SHOP,
+                buy_count: 1,
+                ..BuyGoodsReq::default()
+            };
+            on_buy_goods(&mut harness.world, &ctx, req)
+        };
+
+        let bought = buy(&mut harness, PICK_ONE_B);
+        let other = buy(&mut harness, PICK_ONE_A);
+
+        let answered: Vec<_> = bought
+            .goods_list
+            .iter()
+            .map(|goods| (goods.goods_id, goods.bought_num, goods.buy_limit))
+            .collect();
+        assert_eq!(answered, [(PICK_ONE_A, 1, 1), (PICK_ONE_B, 1, 1)]);
+        assert_eq!(other.retcode, Retcode::GOODS_BUY_NUM_NOT_ENOUGH.0);
+        assert_eq!(harness.count(CARD_B_ITEM), 1);
+        assert_eq!(harness.count(CARD_A_ITEM), 0);
     }
 }

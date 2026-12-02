@@ -86,6 +86,10 @@ pub(crate) const SELL_OUT_B: u32 = 400_002;
 /// One gem each, from trust rank 1; one a day, three from `DEPOT_RAISED_AT`.
 pub(crate) const DEPOT_GOODS: u32 = 500_001;
 pub(crate) const DEPOT_RAISED_AT: u32 = 10;
+/// One gem each, one of the two to buy.
+pub(crate) const PICK_ONE_SHOP: u32 = 3001;
+pub(crate) const PICK_ONE_A: u32 = 600_001;
+pub(crate) const PICK_ONE_B: u32 = 600_002;
 const ROTATE_ID: u32 = 77;
 
 pub(crate) const SCHEDULE: u32 = 7200;
@@ -178,6 +182,14 @@ fn goods(goods_id: u32, shop_type: u32, item_id: ItemId) -> ShopGoodsRow {
     }
 }
 
+fn pick_one(goods_id: u32, item_id: ItemId) -> ShopGoodsRow {
+    ShopGoodsRow {
+        buy_limit: 1,
+        choose_one_group_id: 1,
+        ..goods(goods_id, PICK_ONE_SHOP, item_id)
+    }
+}
+
 fn sheet_goods(goods_id: u32, secondary_sheet_id: u32) -> ShopGoodsRow {
     ShopGoodsRow {
         secondary_sheet_id,
@@ -200,6 +212,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(RECOMMEND, 0),
         shop(ACTIVITY_SHOP, 0),
         shop(DEPOT, 0),
+        shop(PICK_ONE_SHOP, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -260,6 +273,8 @@ pub(crate) fn shop_tables() -> ShopTables {
         sheet_goods(LATER_GOODS, LATER_SHEET),
         sheet_goods(PREVIEW_GOODS, PREVIEW_SHEET),
         depot,
+        pick_one(PICK_ONE_A, CARD_A_ITEM),
+        pick_one(PICK_ONE_B, CARD_B_ITEM),
     ];
     let rotates = ROTATE_LIST
         .iter()

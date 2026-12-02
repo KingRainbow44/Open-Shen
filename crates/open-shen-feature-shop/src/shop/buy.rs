@@ -8,10 +8,10 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::ShopGoodsRow;
+use open_shen_resources::{ShopGoodsRow, ShopTables};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
-use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility};
+use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility, choose_one_bought};
 use super::rotate::selling_item;
 use super::sheets::{activity_shop_closed, sheet_gate};
 use super::watchers::{ShopBuy, report_buy};
@@ -40,20 +40,49 @@ pub struct BuyPlan {
 
 /// The view of `row` for `player` now, with its quest preconditions read from player-quest.
 pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> GoodsView {
-    let record = world
-        .get::<ShopRecords>(player)
-        .and_then(|records| records.goods.get(&row.goods_id));
+    let records = world.get::<ShopRecords>(player);
+    let record = records.and_then(|records| records.goods.get(&row.goods_id));
     let finished = |quest| is_quest_finished(world, player, quest);
     let home = world.get_resource::<HomeReads>();
     let cx = GoodsCtx {
         now: world.resource::<WallClock>().now(),
         player_level: props::level(world, player),
         home_level: home.map_or(0, |reads| (reads.level)(world, player)),
+        choose_one_bought: choose_one_closed(world, records, row),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
         sheet_shown: sheet_gate(world, row).shows(),
     };
     goods::goods_view(row, record, &cx)
+}
+
+/// Official `isNChooseOneBought` over `row`'s pick-one group; false outside one.
+fn choose_one_closed(world: &World, records: Option<&ShopRecords>, row: &ShopGoodsRow) -> bool {
+    if row.choose_one_group_id == 0 {
+        return false;
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let group = choose_one_group(data.shop(), row);
+    let now = world.resource::<WallClock>().now();
+    choose_one_bought(row, group, records, now, *world.resource::<DailyRules>())
+}
+
+/// `row`'s pick-one group by goods id, or `row` alone outside one.
+pub(crate) fn choose_one_group<'a>(
+    tables: &'a ShopTables,
+    row: &'a ShopGoodsRow,
+) -> Vec<&'a ShopGoodsRow> {
+    if row.choose_one_group_id == 0 {
+        return vec![row];
+    }
+
+    let goods = tables.goods.iter();
+    let mut group: Vec<_> = goods
+        .filter(|goods| goods.choose_one_group_id == row.choose_one_group_id)
+        .collect();
+    group.sort_by_key(|goods| goods.goods_id);
+    group
 }
 
 /// The item `row` sells now; `None` for a rotating row official refuses to sell.
