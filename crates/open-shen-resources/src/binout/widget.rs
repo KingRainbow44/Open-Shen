@@ -31,6 +31,8 @@ pub enum WidgetBusinessType {
     #[default]
     Resident,
     Activity,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The lunch box's heal lists; official merges both into its heal set.
@@ -695,5 +697,17 @@ mod tests {
 
         assert_eq!(business(220049), WidgetBusinessType::Activity);
         assert_eq!(business(220006), WidgetBusinessType::Resident);
+    }
+
+    #[test]
+    fn an_unknown_business_type_loads_as_unknown() {
+        let tables = tables(
+            r#"{ "widgetConfigMap": { "220049": { "businessType": "Festival", "cdGroup": 24 } } }"#,
+            r#"{ "widgets": {} }"#,
+        );
+
+        let business = tables.widget(ItemId(220049)).unwrap().business_type;
+
+        assert_eq!(business, WidgetBusinessType::Unknown);
     }
 }
