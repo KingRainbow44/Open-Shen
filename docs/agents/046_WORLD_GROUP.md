@@ -1948,7 +1948,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   stays loaded (`idle_unload_ms`) and co-op's `left` only turns it single, so the play stops only
   if its group unloads (world-gadget `play::on_leaving`); official destroys the world, so the
   owner's relog must not re-join that battle (FEA-386's halfway join).
-- [ ] Leaving hook order: `group::on_member_leaving` runs before world-gadget's leaving hooks,
+- [x] Leaving hook order: `group::on_member_leaving` runs before world-gadget's leaving hooks,
   where official runs `Group::delEntity` after the disappear and `checkRegion`; move it last if
   another leaving hook comes to read `GroupMembers`.
 
@@ -2753,3 +2753,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   leaves without dying (a living gadget whose kill does not take) stays dead until a refresh.
   Test `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead` (script-world-gadget).
   The leaving hook order stays open.
+- [12-02-2026] (22:22:09) Leaving hook order checked (`fix/world-group-leaving-hook-order`,
+  WLD-317): no other `InfoHooks::leaving` hook (`vehicle::exit_all`, `fish_pool::on_leaving`,
+  `play::on_leaving`, `seal::on_leaving`, the Theater stage's wave hook) reads `GroupMembers` or
+  the deleted record, and the group events they raise are queued, so they see the same state in
+  either order. No code change; the item is closed.
