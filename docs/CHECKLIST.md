@@ -669,7 +669,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: `SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
 - [ ] client recovery (IDA: the 7.2 command id of the effigy V2 entry request, built on the base schema, q369 assumed): FEA-246
 - [ ] client recovery (IDA: the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
-- [ ] client recovery (IDA: what shows the pari search Reveal button, `OfferingPariDetailData`'s uint32 at 13 among the candidates): FEA-173 (test)
+- [ ] client recovery (IDA: what shows the pari search Reveal button): FEA-173 (test)
 - [ ] client recovery (IDA: the fungus training runtime's three requests have no 7.2 command id): FEA-267 (test)
 - [ ] client recovery (IDA: the gacha activity's create robot, reset, next stage and element requests have no 7.2 message): FEA-346 (test)
 - [ ] client recovery (IDA: `GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
@@ -684,7 +684,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the 7.2 `SpringUseReq` cmd id and fields): CMB-171 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
-- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
+- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; the Abyss war notify's lists at 4 and 12): QST-77 (test), QST-102 (test)
 - [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
 - [ ] client recovery (IDA: Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
 - [ ] client recovery (IDA: which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
@@ -711,7 +711,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes): CMB-168 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: whether it sends `CaptureAnimalByAvatar` as an ability invoke aimed at the animal): QST-286 (test), FEA-385 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: 7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
 - [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, the select-avatar and card requests that move a run from `READY_SELECT_AVATAR` and `READY_SELECT_CARD` on (unpaired, so 29804 is taken from every ready state and 312 sends both as `READY_ENTER_FIGHT`), what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the rewards claim, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)

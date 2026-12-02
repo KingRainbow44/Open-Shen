@@ -3645,3 +3645,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `the_avatar_catch_mains_need_feature_widget_and_no_other_plugin` (real pack), seen failing
   first. In-game checks under QST-59 (the GM twin) and QST-286 (the aimed shot, waiting on client
   recovery), not run.
+- [12-02-2026] On `fix/proto-v72-capture-abyss-pari` (QST-59, QST-286): the 7.2 Abyss war map
+  asks to start a level with `QuestAbyssWarStartLevelReq` (1864) and reads the states from
+  `QuestAbyssWarDataNotify` (29802), both now mapped (009 12-02); the server handles and sends
+  neither yet. The aimed shot reaches the server as a `CaptureAnimalByAvatar` invoke (static,
+  likely), so QST-286's capture check no longer waits on client recovery.

@@ -7681,3 +7681,38 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     failing first.
   - Left unmapped: 12 (uint32, 0x34), the one 7.2 field left, which leaves base
     `last_deliver_time` by elimination; nothing read reaches it, and official 3.4 never fills it.
+- [12-02-2026] (04:05:54) `fix/proto-v72-capture-abyss-pari`, static analysis of the 7.2 client
+  (protocol 7d8b4ef to a168a6f), goldens seen failing first.
+  - Pari search (FEA-173): the candidates hold. The cmd id getters of the classes on 22277, 21119
+    and 6529 return those ids; the pari search module's dispatcher takes 22277 and 21119, the
+    offering module's 6529, and the module's one sender (0x14B2F8A20) builds the class on 4168
+    with the offering at 3, the only code that allocates it. `OfferingPariDetailData`'s uint32 at
+    13 is read by no compiled code: its one accessor (0x14CA45FA0) has no direct caller, so it
+    stays unset. The hint notify's 4 is `map_layer_id` (the obfuscated name
+    `EnterMapLayerReq.map_layer_id` and `OneoffGatherPointDetectorData.map_layer_id` carry),
+    handed to the hint mark with the position; 11 goes to the mark beside it under a name only the
+    detector data and one map mark class share, its meaning unread, so it stays unmapped.
+  - `AvatarLinneaSkillCaptureNotify` is 5923 (getter `mov ax,1723h`). Its handler (0x14BDB2BD0)
+    reads only the retcode at 12 and shows a hint when it is 14780 (`RET_SKILL_CAPTURE_OVER_LIMIT`),
+    so the client expects it when a catch is refused for the week's spent nets; the uint32s at 10,
+    6 and 15 are read by nothing and stay unmapped. Base gives it command 2011.
+  - `CaptureAnimalByAvatar` reaches the server as an ability invoke (static, likely): its config
+    class (JPJDAHADFPD) returns true from the action flag (vtable slot 14) that `ServerLuaCall`
+    and `GenerateElemBall` also set and `FireEffect`, `TriggerAbility`, `KillSelf` and `HealHP`
+    do not; the base action's local runner (0x14C57FB90) returns without running an action that
+    sets it, so the client leaves it to the server.
+  - Abyss war (QST-59, QST-286): the level and region states come on 29802 (getter `mov
+    ax,746Ah`, 7.0's 28011), stored whole by the quest module (0x153481C50): levels at 9 (level
+    15, state 5), regions at 6 (region 1, state 4); base `QuestAbyssWarDataNotify`, command 2012,
+    with the client's two status enums. Its repeated messages at 4 (a uint32 and a bool) and 12
+    (a list, two int32s and a uint32, likely the account values) and the uint32 at 11 are left
+    unmapped. The Abyss war map page asks to start a level whose state is not 3 with 1864 (getter
+    `mov ax,748h`; sender 0x1534A39C0, the level id at 8), base `QuestAbyssWarStartLevelReq`,
+    command 2013; once the notify shows the level running, the page sends the level row's region
+    on 1708 (one uint32 at 11; the quest module also sends it with 0). What 1708 asks of the server
+    is not read, so it stays unmapped and no start request for a region alone was found.
+  - `IrodoriEditFlowerCombinationRsp` 27629: its handler (0x1505D6CA0) copies the bool at 13 and
+    the bool at 10 into two activity module flags that 1353's two bools and module resets also
+    write; the flags' getters have no direct caller, so which is `is_already_finished` and which
+    `is_can_take_reward` is not settled. The client never sends the request (12-01 entry), so the
+    reply stays retcode-only.
