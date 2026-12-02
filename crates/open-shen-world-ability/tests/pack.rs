@@ -89,6 +89,8 @@ fn test_pack() -> Option<Arc<ResourcePack>> {
         Area::Item,
         Area::Monster,
         Area::Gadget,
+        // The world-scene plugin reads the default world's main scene at init.
+        Area::Scene,
     ];
     Some(Arc::new(ResourcePack::load_from(&pack, &areas).unwrap()))
 }
