@@ -1806,3 +1806,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   also sends the notify on a catch is not known (079 "Avatar net reset and refusal"). Test
   `only_the_spent_week_tells_the_client_its_over_limit_retcode`, seen failing on `todo!()` first.
   In-game check under FEA-385, not run.
+- [12-02-2026] On `fix/game-small-followups` (FEA-385): no login sync of the week's count is
+  built. The 7.2 client's `AvatarLinneaSkillCaptureNotify` handler reads only the retcode (009
+  12-02), and no other message carries the count (Starlight's 7.0 protocol names it only on that
+  notify, as `cur_week_capture_num`), so the client keeps no count a login send could fill.
+  Whether official sends anything at login stays in 079 "Avatar net reset and refusal".
