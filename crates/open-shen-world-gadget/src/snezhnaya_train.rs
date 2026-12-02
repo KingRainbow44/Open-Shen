@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     GadgetBornType, SnezhnayaTrainCallReq, SnezhnayaTrainRouteLine, SnezhnayaTrainState,
     SnezhnayaTrainStateNotify,
 };
-use open_shen_resources::{SceneRoute, SnezhnayaTrainTrackRow};
+use open_shen_resources::SnezhnayaTrainTrackRow;
 use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_scene::aoi::viewers_of;
@@ -157,15 +157,15 @@ fn called_state(
     })
 }
 
-/// Where `progress` of the leg from `point_index` to the next lies; the last point is its own.
-fn route_pos(route: &SceneRoute, point_index: u32, progress: f32) -> Option<Vec3> {
+/// Where `progress`, clamped to 0..1, of the leg from `point_index` to the next lies.
+fn place_on(points: &[Vec3], point_index: u32, progress: f32) -> Option<Vec3> {
     let index = usize::try_from(point_index).ok()?;
-    let from = route.points.get(index)?.pos;
-    let Some(to) = route.points.get(index + 1) else {
+    let from = *points.get(index)?;
+    let Some(&to) = points.get(index + 1) else {
         return Some(from);
     };
 
-    Some(from + (to.pos - from) * progress)
+    Some(from + (to - from) * progress.clamp(0.0, 1.0))
 }
 
 /// 24039: the call menu's request, heard as world-ability's train call when it brings one.
@@ -212,7 +212,7 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     }
 }
 
-/// The call's route place in the pack, else the caller's current avatar.
+/// The call's place on its curve, else on the pack's scene route, else the caller's avatar.
 fn call_place(
     world: &World,
     player: Entity,
@@ -220,13 +220,22 @@ fn call_place(
     state: &SnezhnayaTrainState,
 ) -> Option<Vec3> {
     let data = &world.resource::<GameData>().0;
-    let route_place = data
-        .scene()
-        .routes
-        .get(scene_id, state.route_id)
-        .and_then(|route| route_pos(route, state.point_index, state.route_progress));
-    if route_place.is_some() {
-        return route_place;
+    let curve = data
+        .gadget()
+        .snezhnaya_trains
+        .path_in(scene_id, state.route_id);
+    let points = match curve {
+        Some(curve) => Some(curve.to_vec()),
+        None => data
+            .scene()
+            .routes
+            .get(scene_id, state.route_id)
+            .map(|route| route.points.iter().map(|point| point.pos).collect()),
+    };
+    let place =
+        points.and_then(|points| place_on(&points, state.point_index, state.route_progress));
+    if place.is_some() {
+        return place;
     }
 
     let avatar = current_avatar(world, player)?;
@@ -332,13 +341,12 @@ fn scene_time_ms(world: &World, scene: Entity) -> u64 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityInfo, scene_entity_info};
-    use open_shen_resources::RouteWaypoint;
 
     use super::*;
     use crate::gadget::scene_gadget_info;
     use crate::testing::{
         ALONG_X, BIG_WORLD, GUEST, Harness, OWNER, PLAYER_TRAIN, STATION_TRAIN,
-        STATION_TRAIN_CURVE_ROUTES,
+        STATION_TRAIN_CURVE_ROUTES, TRAIN_PATH,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -364,20 +372,6 @@ mod tests {
             speed: 12.0,
             route_line_list: vec![line(&[route_id, 99])],
             ..SnezhnayaTrainState::default()
-        }
-    }
-
-    fn route(xs: &[f32]) -> SceneRoute {
-        let points = xs
-            .iter()
-            .map(|&x| RouteWaypoint {
-                pos: Vec3::new(x, 0.0, 150.0),
-                ..RouteWaypoint::default()
-            })
-            .collect();
-        SceneRoute {
-            points,
-            ..SceneRoute::default()
         }
     }
 
@@ -524,22 +518,44 @@ mod tests {
     }
 
     #[test]
-    fn a_route_place_lies_between_its_point_and_the_next_by_the_progress() {
-        let route = route(&[150.0, 170.0, 200.0]);
+    fn a_place_lies_between_its_point_and_the_next_by_the_clamped_progress() {
+        let points = [150.0, 170.0, 200.0].map(|x| Vec3::new(x, 0.0, 150.0));
 
         assert_eq!(
-            route_pos(&route, 0, 0.25),
+            place_on(&points, 0, 0.25),
             Some(Vec3::new(155.0, 0.0, 150.0))
         );
         assert_eq!(
-            route_pos(&route, 1, 0.5),
+            place_on(&points, 1, 0.5),
             Some(Vec3::new(185.0, 0.0, 150.0))
         );
         assert_eq!(
-            route_pos(&route, 2, 0.5),
+            place_on(&points, 0, 1.5),
+            Some(Vec3::new(170.0, 0.0, 150.0))
+        );
+        assert_eq!(
+            place_on(&points, 1, -0.5),
+            Some(Vec3::new(170.0, 0.0, 150.0))
+        );
+        assert_eq!(
+            place_on(&points, 2, 0.5),
             Some(Vec3::new(200.0, 0.0, 150.0))
         );
-        assert_eq!(route_pos(&route, 3, 0.0), None);
+        assert_eq!(place_on(&points, 3, 0.0), None);
+    }
+
+    #[test]
+    fn a_call_on_a_curve_of_the_pack_brings_the_train_onto_the_curve() {
+        let mut harness = entered();
+
+        call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 1, 0.5)));
+
+        let trains = trains(&mut harness);
+        let [(train, _)] = trains.as_slice() else {
+            panic!("one train for the one call");
+        };
+        let at = harness.world.get::<Transform>(*train).unwrap().pos;
+        assert_eq!(at, Vec3::new(160.0, 0.0, 170.0));
     }
 
     #[test]
