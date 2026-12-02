@@ -11,8 +11,8 @@ use open_shen_resources::{
     GatherBundlePoint, GatherBundleRow, GatherRow, HomeAnimalRow, HomeAreaComfortRow, HomeBgmRow,
     HomeEventRow, HomeEventType, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeGroupConfig,
     HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow,
-    HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables, RaiseFishRow,
-    ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
+    HomeServerGadgetRow, HomeTables, ItemTables, LimitShopCond, MonsterTables, MultiTable,
+    NpcTables, RaiseFishRow, ResourcePack, SceneRow, SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, GadgetId, GroupId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid,
@@ -105,6 +105,11 @@ pub(crate) const GROW_SECS: u32 = 252_000;
 /// Special type `ChangeBgmFurniture`: a scene holding one may change its music.
 pub(crate) const MUSIC_BOX: ItemId = ItemId(373336);
 /// Unlocked for everyone by its row.
+/// Special type `ServerGadget`, its row naming `SERVER_GADGET`, as 7.2's only row.
+pub(crate) const SERVER_PIECE: ItemId = ItemId(371118);
+pub(crate) const SERVER_GADGET: GadgetId = GadgetId(77309001);
+/// Special type `ServerGadget` with no server gadget row.
+pub(crate) const BARE_SERVER_PIECE: ItemId = ItemId(371119);
 pub(crate) const DEFAULT_BGM: u32 = 105;
 pub(crate) const LOCKED_BGM: u32 = 101;
 /// Default unlocked, but its row allows it only in the exterior or only in a room.
@@ -355,6 +360,8 @@ pub(crate) fn tables() -> HomeTables {
                     ..furniture_row(POT, 30, 0, 0, "")
                 },
                 special_row(MUSIC_BOX, "ChangeBgmFurniture"),
+                special_row(SERVER_PIECE, "ServerGadget"),
+                special_row(BARE_SERVER_PIECE, "ServerGadget"),
             ],
         )
         .unwrap(),
@@ -458,6 +465,14 @@ pub(crate) fn tables() -> HomeTables {
         )]),
         bgms: Table::from_rows("bgms", bgms()).unwrap(),
         events: Table::from_rows("events", events()).unwrap(),
+        server_gadgets: Table::from_rows(
+            "server gadgets",
+            vec![HomeServerGadgetRow {
+                furniture_id: SERVER_PIECE,
+                server_gadget_id: SERVER_GADGET,
+            }],
+        )
+        .unwrap(),
         ..HomeTables::default()
     }
 }
