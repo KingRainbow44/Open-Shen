@@ -3593,12 +3593,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `RegionalPlayInfoNotify` above on entering the play's scene or region: name, type, var ids and
   starting values (`initValue` on a fresh account); the ability groups, `isTeam`, the value
   bounds and the play SGV names stay a guess (`feat/feature-exploration-regional-play-config`).
-- [12-01-2026] The two newer plays have a home: `Server/ConfigRegionalPlay.json` rows
-  `DirtyWater` (type 4100, var `DirtyWaterErosion` 4100) and `MoonFatigue` (type 6700, var
-  `MoonFatigueValue` 6700) load, the ids from the 7.2 client's enums. Still missing: what starts
-  each (`bindScene` or `bindPolygonType`), the vars' `initValue`, `abilityGroupNameList`, `isTeam`
-  and the official maximums; 069 caps dirty water at `CONST_VALUE_DIRTY_WATER_PARAM` slot 0 and
-  moon fatigue at 100 until a recording of `RegionalPlayInfoNotify` at the cap settles them
+- [12-01-2026] The two newer plays have a home: `Server/ConfigRegionalPlay.json` rows `DirtyWater`
+  (type 4100, var `DirtyWaterErosion` 4100) and `MoonFatigue` (type 6700, var `MoonFatigueValue`
+  6700) load, the ids from the 7.0 and 7.1 client enums (7.2's not read). Still missing: what
+  starts each (`bindScene` or `bindPolygonType`), the vars' `initValue`, `abilityGroupNameList`,
+  `isTeam` and the official maximums; 069 caps dirty water at `CONST_VALUE_DIRTY_WATER_PARAM` slot
+  0 and moon fatigue at 100 until a recording of `RegionalPlayInfoNotify` at the cap settles them
   (`feat/feature-exploration-newer-regional-plays`).
 
 ### Activity group loading execs
