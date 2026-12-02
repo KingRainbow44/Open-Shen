@@ -2746,7 +2746,10 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - unit-tested: world-scene `closing_an_area_rechecks_the_players_of_its_scene`,
     `an_area_reads_its_config_type_until_changed_or_closed`, `an_area_with_no_config_is_refused`,
     `a_dungeons_climate_lives_on_its_scene`
-  - waiting: server data (079 "Scene climate areas")
+  - partial: the climate areas of the pack's 29 scenes / official shapes and ids for the fitted
+    ones
+  - waiting: server data (079 "Scene climate areas": official shapes and ids for the fitted
+    areas, and the areas of every scene the pack lacks)
   - [ ] **In-game:** with `climate_meter = true`, run a group that closes the climate area the
     player stands in (`CloseClimateArea`); the area buff and the meter's type change at once.
 - [x] **WLD-87** A quest whose accept condition is the current climate (`QUEST_COND_CUR_CLIMATE`) is

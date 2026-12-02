@@ -3098,6 +3098,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   meter's rates and buff tables (`ConfigClimate`) are client data, not here (039). The same
   `PlayerPropNotify` props, with `ServerBuffChangeNotify` (down, 714) for the climate team
   buffs, check the meter against official while walking into a cold area and out again.
+- `[12-02-2026]` 039: the pack holds climate areas for 29 scenes; the new ones are scenes 6,
+  1010, 20127, 20374, 20389 and 48131. Their polygons, heights and area ids are fitted, not
+  official, so official shapes and ids are still missing, as are the areas of every scene with
+  no file.
 
 ### Exhibition keys, series and displays
 
