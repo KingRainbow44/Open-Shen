@@ -60,10 +60,15 @@ fn points(world: &mut World, offering_id: u32) -> Vec<PariPoint> {
     let Some(row) = pari::row(world, offering_id) else {
         return Vec::new();
     };
+    // A hint group in no block takes the scene of a listed one; its script still loads.
+    let row_scene = row
+        .hint_group_id_list
+        .iter()
+        .find_map(|&group| group_scene(world, group));
 
     let mut points = Vec::new();
     for &group in &row.hint_group_id_list {
-        let Some(scene) = group_scene(world, group) else {
+        let Some(scene) = group_scene(world, group).or(row_scene) else {
             debug!("pari {offering_id}: hint group {group} is in no scene");
             continue;
         };
