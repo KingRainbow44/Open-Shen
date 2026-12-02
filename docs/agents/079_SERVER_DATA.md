@@ -6101,3 +6101,32 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (hint gadgets, positions and block entries full; the pick and scatter
   rules from enough Reveals; the got rule from the disappear notifies).
 - **Recorded:** `[12-02-2026]` plan 069, `feat/feature-exploration-pari-search` (FEA-173).
+
+### Ranked match level scores
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` ("Activity play levels": `play_level.rs`, the game seam's
+  `ranked_match.rs`).
+- **Missing:** what a ranked match level's gallery (types `GALLERY_TYPE_RANKED_MATCH_SHOOTING`,
+  `_PUZZLE`, `_SNOW_BALL` and `_TRAIN`, galleries 90401 to 90904) scores, and the group Lua of the
+  levels' dungeon scenes that starts, scores and stops it. Without them the galleries never start,
+  and a settle reports score 0, so the `ACTIVITY_PLAY_LEVEL_SUCC_SCORE_REACH` rows on the shooting,
+  snowball and train plays never move; only `rankedmatch finish` (GM, ours) reaches them.
+- **Why server-side:** the score comes from server Lua (`UpdatePlayerGalleryScore` or the gallery
+  progress calls) in groups no client file carries; the 7.2 client's gallery info has no ranked
+  match oneof.
+- **Packets:**
+  - `GalleryStartNotify` (down, 21594) and `SceneGalleryInfoNotify` (down, 8663): entering each
+    level's dungeon (10931 to 10946, 9172 to 9175) and playing it; the gallery's progress entries
+    and their values as targets are hit.
+  - `DungeonSettleNotify` (down, 26907): the level's end; its ranked match settle info (7.0 names
+    `ranked_match_shooting_settle_info`, `_puzzle_`, `_snow_ball_` and `_train_`, unmapped in the
+    maintainer-supplied 7.2 version dump) with `level_id`, `score`, `item_num` and `reason`.
+  - `BattlePassMissionUpdateNotify` (down, 9580) and `ActivityUpdateWatcherNotify` (down, 24207)
+    after a finish: whether missions 40104, 40106, 40107 and watchers 12050201 to 12050412 move
+    on the settle's score.
+  - The levels' groups as "Server group, block and scene Lua" derives them.
+- **Derivation:** the settle info's `score` against the progress values gives which key or
+  progress Lua writes the score to; its `reason` gives the stop that counts as a success; the
+  watcher updates confirm the score the threshold reads. One recording per level of each play.
+- **Recoverable:** partial (the score key and success stop full; the group Lua as that entry says).
+- **Recorded:** `[12-02-2026]` plan 062, `feat/world-play-ranked-match-level-watchers` (QST-145).
