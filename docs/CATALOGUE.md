@@ -7053,10 +7053,11 @@ Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. 
     of group 133001106, `tp 1564 254 -1641 3`), stay in the ring without killing and type
     `time reset` after ten seconds; the timer keeps counting down from where it was, not from a
     day more, and the battle is lost when it reaches zero.
-  - [ ] **In-game:** start the "Into the Fray" seal (worktop 1817 of group 133001106,
-    `tp 1564 254 -1641 3`) and take the seal out of the scene mid-battle outside a Lua call; the
-    end notify arrives before the seal disappears, and its `SEAL_BATTLE_END_103` trigger still
-    runs: the wave group 133001275 refreshes and the worktop option returns two seconds later.
+  - [ ] **In-game:** with quest 39004 finished, walk into the ring of group 133007230's seal 973
+    (`tp 2566 210 311 3`) and take the seal out of the scene mid-battle through a direct despawn
+    (not a suite or config id removal); the end notify arrives before the seal disappears, and
+    the loss action's `SetGadgetStateByConfigId(973, GearStart)` still finds it: a
+    `GadgetStateNotify` for 973 to `GearStart` arrives before its disappear.
     - blocked: prerequisite (no 7.2 group or console command removes a seal mid-battle outside
       Lua)
 - [x] **WLD-392** A team wipe of a starter alone in the scene loses the seal battle (official
