@@ -378,6 +378,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.36** Map pins and map areas (8 tests): ACC-197, ACC-290, ACC-293, ACC-295
 - [ ] **ACC 1.38** Domain records and the weekly boss discount (4 tests): ACC-203, ACC-204, ACC-205, ACC-207
 - [ ] **ACC 1.39** Consoles, targets and permissions (1 test): ACC-208
+- [ ] **ACC 1.40** Item, prop and character commands (1 test): ACC-220
 
 - [ ] **ACC 1.41** World and combat commands (3 tests): ACC-223, ACC-230, ACC-301
 - [ ] **ACC 1.42** Quest commands (1 test): ACC-274
@@ -488,7 +489,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.1** Wishes (3 tests): FEA-14, FEA-17, FEA-19
 - [ ] **FEA 10.3** Battle pass (1 test): FEA-45
 - [ ] **FEA 10.4** Top-up and recharge (3 tests): FEA-64, FEA-294, FEA-295
-- [ ] **FEA 10.5** Mail (5 tests): FEA-69, FEA-72, FEA-74, FEA-76, FEA-77
+- [ ] **FEA 10.5** Mail (5 tests): FEA-72, FEA-76, FEA-77
 - [ ] **FEA 10.6** Friends, profiles and private chat (12 tests): FEA-80, FEA-361, FEA-82, FEA-83, FEA-90, FEA-91, FEA-96
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (15 tests): FEA-100, FEA-101, FEA-102, FEA-103, FEA-296, FEA-298, FEA-104, FEA-111, FEA-300, FEA-302, FEA-117, FEA-303, FEA-119
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
@@ -534,7 +535,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.16** The resource pack (4 tests): PLT-165, PLT-167, PLT-176
 - [ ] **PLT 14.17** The protocol toolchain and client versions (4 tests): PLT-188, PLT-190, PLT-191
 - [ ] **PLT 14.18** Shared types (1 test): PLT-196
-- [ ] **PLT 14.19** Operator tools: admin API and CLI (14 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216
+- [ ] **PLT 14.19** Operator tools: admin API and CLI (15 tests): PLT-201, PLT-203, PLT-291, PLT-298, PLT-299, PLT-208, PLT-210, PLT-212, PLT-214, PLT-216
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (11 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236

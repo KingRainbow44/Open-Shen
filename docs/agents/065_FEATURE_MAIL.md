@@ -675,8 +675,8 @@ In-game checks live in `docs/CATALOGUE.md` (10.5) under the feature each proves:
   `SendMailOp` take `item_limit_type` (6), which `text_mail` stores as `MailBody.item_limit_type`
   (admin's global mails too); the CLI's `player mail` takes `--item-limit-type <type>`, and the
   game console's `mail` `--item-limit-type <type>` anywhere on the line. Left out it is 0, none,
-  as official's MUIP mails; official GM `MAIL` (`gmMail`) stamps `ITEM_LIMIT_GM` instead, which
-  ours does not copy. The claim under the type is FEA-72's; its in-game check, recorded there,
+  as official's MUIP mails; official GM `MAIL` (`gmMail`) stamps type 1, `ITEM_LIMIT_UNLIMITED`,
+  instead, which ours does not copy. The claim under the type is FEA-72's; its in-game check, recorded there,
   is not run. Tests seen failing first: transport `a_text_mail_keeps_the_ops_item_limit_type`, admin
   `every_run_op_variant_converts_to_the_internal_op` and
   `a_global_mail_carries_its_window_and_text_body`, game
