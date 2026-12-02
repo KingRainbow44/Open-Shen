@@ -329,8 +329,10 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   with no change reason): the game seam answers `AvatarLevelUp` and `AvatarPromoted` with
   world-combat's `set_hp_ratio(1.0)`, which skips the dead and an avatar not yet summed; equip
   changes alone keep the HP ratio (`wearEquipKeepHpRate`, `takeOffEquipKeepHpRate`), as
-  world-combat's recalc does for every source change. Not built: `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade and promotion both
-  check, is never closed here.
+  world-combat's recalc does for every source change. Order differs: official fills the HP
+  before `AvatarPropNotify` and the proud skill notifies; here the queued event sends the HP after
+  them, since player-core has no link to world-combat. Not built: `isAvatarSwitchClosed`
+  (`FeatureSwitchMgr`, 142), which official upgrade and promotion both check, is never closed here.
 - Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
   row; every reward level not in `taken_promote_rewards`, reached or not, is listed in
   `AvatarInfo.pending_promote_reward_list` (official `FormalAvatar::toClient`);
