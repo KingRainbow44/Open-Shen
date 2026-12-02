@@ -766,9 +766,9 @@ Rules (official 3.4, agent reading):
   record of a schedule no longer open and adds an empty one for each open schedule, conds
   unchecked, then auto signs in every record. It runs at login (no notify; the burst sends the
   tags), at the daily refresh, before a claim and on the 60 s timer; the last three send
-  `OpActivityStateNotify` when anything changed. A level up runs only the auto sign-in
-  (`checkIsAnyOpActivityCanOpenAndNotify`) and notifies on a change; official's quest, parent
-  quest, avatar level and obtain avatar events do the same, but no cond they move is built.
+  `OpActivityStateNotify` when anything changed. A level up, a quest or parent quest finish, an
+  avatar level up and a new avatar run the auto sign-in and the bonus activity check (official
+  `checkIsAnyOpActivityCanOpenAndNotify`) and notify on a change.
 - Auto sign-in (official `tryAutoSignIn`): nothing when no reset lies between the last sign-in
   and now (official `isSameDay` with the time offset; here player-core's `DailyRules`, one way as
   everywhere else in the repository, `boundaries_crossed(last, now) == 0`, q270); else the next
@@ -782,15 +782,23 @@ Rules (official 3.4, agent reading):
   `finished_bonus_activity_id_list` stays empty.
 - Bonus activities (official `checkAndAddNewBonusActivity`, `checkAndOpenBonusActivity` and
   `checkRevertBonusActivity`): a `BonusActivityExcelConfigData` row whose conds hold (the sign-in
-  cond rules above) is open, official `BONUS_ACTIVITY_STATE_UNFINISHED`, and closes again when
-  they stop holding. Official keeps a saved record per row; with no progress built the open set
-  is runtime only, recomputed at login (no notify; the burst sends the tags), a level up and on
-  the 60 s timer, which resend the tags on a change. Official 3.4 gives bonus activities no
-  window; `[game.activity] bonus_activity_windows`, off by default as stricter than official,
-  also requires an open `Server/BonusActivitySchedule.json` row (018), checked at load as the op
-  activity schedules less the overlap check (an unknown id fails only while its row has not
-  ended). Not built: the watchers that finish one (`triggerConfig`, `watcherId`), so no tag has
-  a reward, its claim (`GetBonusActivityRewardReq` has no 7.2 type) and the finished list.
+  cond rules above) is open, official `BONUS_ACTIVITY_STATE_UNFINISHED`, and adds the row itself
+  as its watcher (player-watcher kind `BonusActivity`, keyed by the row id with its
+  `triggerConfig` and `progress`, as official `rewriteBonusActivityConfig` registers it); it
+  closes again when they stop holding and deletes the watcher (official `delWatcher`). Official
+  opens a row only when `addWatcher` succeeds, which fails only for a config its watcher factory
+  cannot build; player-watcher takes every config, so each row whose conds hold opens. Official
+  keeps a saved record per row; with no finish built the open set is runtime only (player-watcher
+  saves the progress), recomputed at login (no notify; the burst sends the tags) and on the
+  events above, which resend the tags on a change. Official 3.4 gives bonus activities no window
+  and its 60 s timer checks none; `[game.activity] bonus_activity_windows`, off by default as
+  stricter than official, also requires an open `Server/BonusActivitySchedule.json` row (018) and
+  re-checks on the timer. The rows load as the op activity schedules less the overlap check,
+  except that a window ending at its begin loads as empty and a row whose id has no excel row
+  (the stripped 7.2 table) is dropped with a warning. Not built: a finished watcher (official
+  `onWatcherProgressUpdate`: `BONUS_ACTIVITY_STATE_UNREWARDED`, `BonusActivityUpdateNotify`, the
+  tag's reward, the watcher deleted), so no tag has a reward; its claim
+  (`GetBonusActivityRewardReq` has no 7.2 type) and the finished list.
 - `SignInInfoReq` (official `getCurOrNextSignInInfo`, records as they stand): with any record,
   each whose conds hold (official `scheduleRecordToClient`: the record's count, last sign-in in
   seconds and claimed days, the window, the days, `is_cond_satisfied`); with none, every schedule
@@ -7512,9 +7520,11 @@ most need an operator calendar entry, set through admin:
     of 050's statues and 069's blossom chests; the 60 s refresh timer (Operation activities).
   - [x] Bonus activity open state and tags, and the optional `Server/BonusActivitySchedule`
     windows behind `[game.activity] bonus_activity_windows` (Operation activities, FEA-243).
-  - [ ] Bonus activity progress and claims (Operation activities, Not built). Blocked:
+  - [x] Bonus activity watchers, added on open and deleted on close (Operation activities,
+    FEA-243).
+  - [ ] A finished bonus activity and its claim (Operation activities, Not built). Blocked:
     `BonusActivityInfoReq` and `GetBonusActivityRewardReq` have no 7.2 command id (client
-    recovery, FEA-242); the watchers that finish one have no owner yet.
+    recovery, FEA-242), so a finished one's reward could not be claimed.
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 - [x] `ActivityCalendar::schedule`, `schedule_day_index` and `push_tips.rs` with the record's
@@ -9324,3 +9334,11 @@ most need an operator calendar entry, set through admin:
   bonus_activity_windows`, off by default (stricter than official). Progress, claims and the
   finished list are not built. Tests seen failing on `todo!()` first; in-game check under
   FEA-243, not run.
+- [12-02-2026] On `feat/resources-fish-drop-bonus-schedule` (FEA-243, FEA-364), review fixes: an
+  open bonus activity adds its row as a player-watcher `BonusActivity` watcher and a closed one
+  deletes it, as official `checkAndOpenBonusActivity` and `checkRevertBonusActivity`; quest and
+  parent quest finishes, avatar level ups and new avatars run official
+  `checkIsAnyOpActivityCanOpenAndNotify` beside the level up; the 60 s timer re-checks bonus
+  activities only with `bonus_activity_windows`. `Server/BonusActivitySchedule.json` no longer
+  fails the load on a window ending at its begin or an id with no excel row (dropped with a
+  warning). Tests seen failing first; in-game check under FEA-243, not run.

@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::game::OpActivityTagBriefInfo;
 use open_shen_resources::OpActivityTables;
 use open_shen_types::UnixMillis;
@@ -25,15 +26,35 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> bool {
     let rules = world.get_resource::<ActivityRules>().copied();
     let windows = rules.unwrap_or_default().bonus_activity_windows;
     let data = world.resource::<GameData>().0.clone();
+    let tables = &data.activity().op;
 
-    let open = open_bonuses(&data.activity().op, level, now, windows);
-    let kept = world.get::<OpenBonuses>(player);
-    if kept.map_or(open.is_empty(), |kept| kept.0 == open) {
+    let open = open_bonuses(tables, level, now, windows);
+    let kept = world
+        .get::<OpenBonuses>(player)
+        .cloned()
+        .unwrap_or_default()
+        .0;
+    if kept == open {
         return false;
+    }
+
+    for row in tables.bonus_activities.iter() {
+        if open.contains(&row.id) && !kept.contains(&row.id) {
+            let config = WatcherConfig::new(&row.trigger_config, row.progress);
+            watcher::add(world, player, watcher_id(row.id), &config);
+        }
+    }
+    for &id in kept.difference(&open) {
+        watcher::delete(world, player, watcher_id(id));
     }
 
     world.entity_mut(player).insert(OpenBonuses(open));
     true
+}
+
+/// Official keys the watcher by the bonus row's id, the row being its own watcher config.
+fn watcher_id(bonus_activity_id: u32) -> WatcherId {
+    WatcherId::new(WatcherKind::BonusActivity, bonus_activity_id)
 }
 
 /// Each bonus row whose conds hold; with `windows`, only inside its schedule row's window.
@@ -75,10 +96,18 @@ pub(crate) fn bonus_tags(world: &World, player: Entity) -> Vec<OpActivityTagBrie
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::OpActivityStateNotify;
+    use open_shen_player_core::basic::props::PlayerProp;
+    use open_shen_player_core::basic::set_prop;
+    use open_shen_player_core::event::{PlayerEventKind, emit_player};
+    use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
+    use open_shen_player_quest::state::{ParentQuestState, QuestState};
+    use open_shen_player_watcher::{WatcherProgress, WatcherStatus};
+    use open_shen_proto::game::{ActionReasonType, OpActivityStateNotify};
     use open_shen_resources::{
-        BonusActivityRow, BonusActivityScheduleRow, SignInCond, SignInCondType, Table, TypeName,
+        BonusActivityRow, BonusActivityScheduleRow, SignInCond, SignInCondType, Table,
+        TriggerConfig, TypeName, WatcherTriggerType,
     };
+    use open_shen_types::{AvatarId, Guid, MainQuestId, QuestId};
 
     use super::*;
     use crate::testing::*;
@@ -96,6 +125,11 @@ mod tests {
                 kind: TypeName::Known(SignInCondType::PlayerLevel),
                 param_list: vec![level, 0],
             }],
+            trigger_config: TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::FinishTowerLevel),
+                params: ["3", "3", "", "", ""].map(Box::from),
+            },
+            progress: level / 10,
         };
         let window = BonusActivityScheduleRow {
             bonus_activity_id: ABYSS,
@@ -205,5 +239,134 @@ mod tests {
         assert!(before.is_empty());
         assert_eq!(after.len(), 1);
         assert_eq!(after[0].opened_op_activity_info_list, [tag(ABYSS)]);
+    }
+
+    /// The watcher of an open bonus activity: its row's progress as the total, none made.
+    fn bonus_watcher(harness: &Harness, id: u32) -> Option<WatcherProgress> {
+        watcher::progress(&harness.world, harness.player, watcher_id(id))
+    }
+
+    fn unfinished(total: u32) -> Option<WatcherProgress> {
+        Some(WatcherProgress {
+            cur: 0,
+            total,
+            status: WatcherStatus::InProgress,
+        })
+    }
+
+    /// The level a bonus cond reads, with no level up event.
+    fn set_level_quietly(harness: &mut Harness, level: u32) {
+        let player = harness.player;
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::PlayerLevel,
+            i64::from(level),
+        );
+    }
+
+    #[test]
+    fn each_open_bonus_activity_adds_its_row_as_a_watcher() {
+        let mut harness = Harness::with_op(bonus_tables(BEGIN.0, NOW.0 + DAY_MS));
+
+        let at_login = (
+            bonus_watcher(&harness, ABYSS),
+            bonus_watcher(&harness, QUEST),
+        );
+        harness.set_level(40);
+
+        assert_eq!(at_login, (unfinished(1), None));
+        assert_eq!(bonus_watcher(&harness, QUEST), unfinished(4));
+    }
+
+    #[test]
+    fn a_bonus_activity_closing_with_its_window_deletes_its_watcher() {
+        let mut harness = Harness::with_op(bonus_tables(BEGIN.0, NOW.0 + HOUR_MS));
+        with_windows(&mut harness);
+
+        let open = bonus_watcher(&harness, ABYSS);
+        harness.advance_to(UnixMillis(NOW.0 + HOUR_MS));
+
+        assert_eq!(open, unfinished(1));
+        assert_eq!(bonus_watcher(&harness, ABYSS), None);
+    }
+
+    #[test]
+    fn a_quest_or_parent_quest_finish_meeting_a_bonus_cond_resends_the_tags() {
+        let mut harness = Harness::with_op(bonus_tables(BEGIN.0, NOW.0 + DAY_MS));
+        harness.sent();
+
+        set_level_quietly(&mut harness, 40);
+        let unfinished = QuestStateChanged {
+            uid: UID,
+            quest_id: QuestId(1001),
+            state: QuestState::Unfinished,
+        };
+        emit(&mut harness.world, unfinished);
+        harness.settle();
+        let started: Vec<OpActivityStateNotify> = harness.sent_of();
+        let finished = QuestStateChanged {
+            state: QuestState::Finished,
+            ..unfinished
+        };
+        emit(&mut harness.world, finished);
+        harness.settle();
+        let tags: Vec<OpActivityStateNotify> = harness.sent_of();
+
+        assert!(started.is_empty());
+        assert_eq!(tags.len(), 1);
+        assert_eq!(
+            tags[0].opened_op_activity_info_list,
+            [tag(ABYSS), tag(QUEST)]
+        );
+
+        let mut harness = Harness::with_op(bonus_tables(BEGIN.0, NOW.0 + DAY_MS));
+        harness.sent();
+        set_level_quietly(&mut harness, 40);
+        let parent = ParentQuestStateChanged {
+            uid: UID,
+            main_id: MainQuestId(1001),
+            state: ParentQuestState::Finished,
+        };
+        emit(&mut harness.world, parent);
+        harness.settle();
+        let tags: Vec<OpActivityStateNotify> = harness.sent_of();
+
+        assert_eq!(tags.len(), 1);
+    }
+
+    #[test]
+    fn an_avatar_obtained_meeting_a_bonus_cond_resends_the_tags() {
+        let mut harness = Harness::with_op(bonus_tables(BEGIN.0, NOW.0 + DAY_MS));
+        harness.sent();
+
+        set_level_quietly(&mut harness, 40);
+        let obtained = PlayerEventKind::AvatarObtained {
+            guid: Guid(1),
+            avatar_id: AvatarId(10_000_002),
+            reason: ActionReasonType::GM,
+        };
+        emit_player(&mut harness.world, harness.player, obtained);
+        harness.settle();
+
+        let tags: Vec<OpActivityStateNotify> = harness.sent_of();
+        assert_eq!(tags.len(), 1);
+        assert_eq!(
+            tags[0].opened_op_activity_info_list,
+            [tag(ABYSS), tag(QUEST)]
+        );
+    }
+
+    #[test]
+    fn with_windows_off_the_minute_timer_leaves_the_bonus_activities_alone() {
+        let mut harness = Harness::with_op(bonus_tables(BEGIN.0, NOW.0 + DAY_MS));
+        harness.sent();
+
+        set_level_quietly(&mut harness, 40);
+        harness.advance_to(UnixMillis(NOW.0 + MINUTE_MS));
+
+        let tags: Vec<OpActivityStateNotify> = harness.sent_of();
+        assert!(tags.is_empty());
+        assert_eq!(bonus_watcher(&harness, QUEST), None);
     }
 }

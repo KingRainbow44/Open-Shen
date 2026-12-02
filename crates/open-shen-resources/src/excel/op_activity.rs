@@ -7,6 +7,7 @@ use tracing::warn;
 use crate::error::PackError;
 use crate::excel::quest::{Typed, drop_padding};
 use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::excel::watcher::TriggerConfig;
 use crate::excel::{UnknownField, item_counts, warn_unknown};
 use crate::json::{Presence, read_rows};
 use crate::pack::PackDir;
@@ -123,6 +124,9 @@ pub struct BonusActivityRow {
     pub id: u32,
     #[serde(deserialize_with = "drop_padding")]
     pub cond_list: Vec<SignInCond>,
+    /// Official adds the row itself as the watcher, keyed by `id`.
+    pub trigger_config: TriggerConfig,
+    pub progress: u32,
 }
 
 impl Row for BonusActivityRow {
@@ -357,6 +361,7 @@ fn overlap(first: &ActivityScheduleRow, second: &ActivityScheduleRow) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::excel::watcher_type::WatcherTriggerType;
 
     const SIGN_IN: &str = "Server/SignInSchedule.json";
     const OP: &str = "Server/OpActivitySchedule.json";
@@ -642,10 +647,11 @@ mod tests {
     }
 
     #[test]
-    fn a_bonus_activity_row_reads_its_conds_without_padding() {
+    fn a_bonus_activity_row_reads_its_conds_without_padding_and_its_watcher() {
         let json = r#"{"bonusActivityId": 1, "condList": [{"paramList": [10, 0],
             "type": "SIGN_IN_COND_PLAYER_LEVEL"}, {"paramList": [0, 0]}], "id": 50001,
-            "progress": 1, "watcherId": 50001}"#;
+            "progress": 1, "triggerConfig": {"paramList": ["3", "3"],
+            "triggerType": "TRIGGER_FINISH_TOWER_LEVEL"}, "watcherId": 50001}"#;
 
         let row: BonusActivityRow = serde_json::from_str(json).unwrap();
 
@@ -653,7 +659,12 @@ mod tests {
             kind: TypeName::Known(SignInCondType::PlayerLevel),
             param_list: vec![10, 0],
         };
+        let trigger = TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::FinishTowerLevel),
+            params: ["3", "3", "", "", ""].map(Box::from),
+        };
         assert_eq!((row.id, row.cond_list), (50_001, vec![level]));
+        assert_eq!((row.trigger_config, row.progress), (trigger, 1));
     }
 
     #[test]
