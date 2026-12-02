@@ -886,6 +886,32 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     send_to(world, player, notify);
 }
 
+/// Official `checkAndTryNotifyBanner`: again for a met cond, or an expired one, whose list sends it.
+pub(crate) fn resend_banner(world: &mut World, player: Entity, activity: ActivityId) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|all| all.get(activity))
+    else {
+        return;
+    };
+    let conds = &world.resource::<GameData>().0.activity().conds;
+    let banner = TypeName::Known(NewActivityActionType::ActivityBannerNotify);
+    let sends_banner =
+        |execs: &[ActivityCondExec]| execs.iter().any(|exec| exec.exec_type == banner);
+    let due = record.conds.iter().any(|(cond, state)| {
+        let row = conds.get(cond.0);
+        row.is_some_and(|row| match state {
+            CondState::Met => sends_banner(&row.meet_exec),
+            CondState::Expired => sends_banner(&row.expire_exec),
+            CondState::Unmet => false,
+        })
+    });
+
+    if due {
+        notify_banner(world, player, activity);
+    }
+}
+
 /// Official `commonCloseContent`: once per schedule, the kind's hook, then the info.
 pub(crate) fn close_content(world: &mut World, player: Entity, activity: ActivityId) {
     if !mark_content_closed(world, player, activity) {
@@ -1978,5 +2004,95 @@ mod tests {
         };
         assert_eq!(first, [expected]);
         assert!(harness.sent_of::<ActivityBannerNotify>().is_empty());
+    }
+
+    /// Meets on day one and sends the banner.
+    const BANNER_MEET: u32 = 5_073_021;
+    /// Meets on day one; its expire list sends the banner.
+    const BANNER_EXPIRE: u32 = 5_073_022;
+
+    fn banner_harness() -> Harness {
+        let day_one = |cond_id, meet_exec, expire_exec| ActivityCondRow {
+            cond_id,
+            items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
+            meet_exec,
+            expire_exec,
+            ..ActivityCondRow::default()
+        };
+        let banner = || vec![exec(Action::ActivityBannerNotify, &[])];
+        let mut tables = activity_tables();
+        add_cond(
+            &mut tables,
+            OTHER,
+            day_one(BANNER_MEET, banner(), Vec::new()),
+        );
+        add_cond(
+            &mut tables,
+            OTHER,
+            day_one(BANNER_EXPIRE, Vec::new(), banner()),
+        );
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+
+        Harness::open_in(OTHER, pack)
+    }
+
+    fn set_cond(harness: &mut Harness, cond: u32, state: CondState) {
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities.records.get_mut(&ActivityId(OTHER)).unwrap();
+        record.conds.insert(ActivityCondId(cond), state);
+    }
+
+    fn burst_banners(harness: &mut Harness) -> Vec<ActivityBannerNotify> {
+        let sent = harness.burst().into_iter();
+        sent.filter_map(|packet| ActivityBannerNotify::try_from(packet).ok())
+            .collect()
+    }
+
+    #[test]
+    fn the_login_burst_resends_the_banner_of_a_met_cond_carrying_it() {
+        let mut harness = banner_harness();
+
+        let banners = burst_banners(&mut harness);
+
+        let expected = ActivityBannerNotify {
+            activity_id: OTHER,
+            schedule_id: 1,
+            ..ActivityBannerNotify::default()
+        };
+        assert_eq!(
+            harness.record(OTHER).conds_in(CondState::Met),
+            [BANNER_MEET, BANNER_EXPIRE]
+        );
+        assert_eq!(banners, [expected]);
+    }
+
+    #[test]
+    fn an_expired_cond_resends_the_banner_only_through_its_expire_list() {
+        let mut harness = banner_harness();
+        set_cond(&mut harness, BANNER_MEET, CondState::Expired);
+        set_cond(&mut harness, BANNER_EXPIRE, CondState::Unmet);
+        let none = burst_banners(&mut harness);
+
+        set_cond(&mut harness, BANNER_EXPIRE, CondState::Expired);
+        let one = burst_banners(&mut harness);
+
+        assert!(none.is_empty());
+        assert_eq!(one.len(), 1);
+    }
+
+    #[test]
+    fn a_cleared_banner_is_not_resent_at_login() {
+        let mut harness = banner_harness();
+        let player = harness.player;
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        activities
+            .records
+            .get_mut(&ActivityId(OTHER))
+            .unwrap()
+            .banner = BannerState::Cleared;
+
+        assert!(burst_banners(&mut harness).is_empty());
     }
 }

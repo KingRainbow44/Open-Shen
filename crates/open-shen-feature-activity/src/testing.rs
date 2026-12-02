@@ -4209,6 +4209,7 @@ impl Harness {
         self.sent();
         crate::handlers::notify_schedule(&mut self.world, self.player);
         crate::ley_line::notify_page_lists(&mut self.world, self.player);
+        crate::lifecycle::notify_login_banners(&mut self.world, self.player);
         self.settle();
 
         self.sent()

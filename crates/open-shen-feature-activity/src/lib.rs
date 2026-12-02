@@ -260,6 +260,7 @@ fn build(r: &mut Registrar) {
     stubs::register_stubs(r);
     r.login_notify(RANK_ACTIVITY, handlers::notify_schedule);
     r.login_notify(RANK_ACTIVITY, ley_line::notify_page_lists);
+    r.login_notify(RANK_ACTIVITY, lifecycle::notify_login_banners);
 }
 
 /// No entry opens until the game applies the calendar.

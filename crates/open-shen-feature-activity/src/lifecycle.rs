@@ -452,6 +452,18 @@ fn run_login_hooks(world: &mut World, player: Entity, except: &[ActivityId]) {
             ability_group::attach(world, player, activity);
         }
         (kind.on_login)(world, player, activity);
+        cond_exec::resend_banner(world, player, activity);
+    }
+}
+
+/// From the burst: the login hook's banners are dropped, and a calendar not landed yet sends them.
+pub(crate) fn notify_login_banners(world: &mut World, player: Entity) {
+    if world.resource::<ActivityCalendar>().revision().is_none() {
+        return;
+    }
+
+    for (activity, _) in opening_kinds(world, player, &[]) {
+        cond_exec::resend_banner(world, player, activity);
     }
 }
 
