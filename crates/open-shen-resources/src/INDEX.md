@@ -170,6 +170,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
+- `excel/abyss_war.rs`: `AbyssWarLevelRow` (`QuestAbyssWarLevelExcelConfigData`): the level id
+  alone; the other 7.2 columns are not read.
 - `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.
@@ -703,8 +705,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
-  `group_var_writers`, and the sub scenery, holy soil region and quest place tables (the last
-  optional, absent reads empty).
+  `group_var_writers`, and the sub scenery, holy soil region, quest place and Abyss war level
+  tables (the last two optional, absent reads empty).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.
 - `server/activity_cond_server.rs`: `ActivityCondDefaultState`, `ActivityCondExec` and

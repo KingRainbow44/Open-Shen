@@ -103,6 +103,7 @@ pub use environment_zone::{
 pub use error::{LoadError, PackError};
 pub use excel::ability::{AbilityOverrideRow, SpecialOverrides, StateResistanceRow};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
+pub use excel::abyss_war::AbyssWarLevelRow;
 pub use excel::achievement::{
     AchievementGoalRow, AchievementRow, AnimalCodexCountType, AnimalCodexRow, BooksCodexRow,
     MaterialCodexRow, PushTipsCodexRow, QuestCodexRow, ReliquaryCodexRow, ViewCodexRow,
