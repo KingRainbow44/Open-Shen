@@ -154,9 +154,9 @@ pub fn team_players(
     if players.len() > 1 {
         let def = DungeonDef::resolve(world.resource::<GameData>(), team_dungeon)
             .map_err(|_| Retcode::FAIL)?;
-        let below = players[1..].iter().any(|player| {
-            world.get::<PlayerLevel>(*player).map_or(0, |level| level.0) < def.limit_level
-        });
+        let below = players[1..]
+            .iter()
+            .any(|player| below_level_limit(world, *player, &def));
         if below {
             return Err(Retcode::DUNGEON_CANDIDATE_TEAM_SOMEONE_LEVEL_LIMIT);
         }
@@ -174,6 +174,10 @@ pub fn team_players(
         return Err(Retcode::DUNGEON_CANDIDATE_TEAM_HAS_REPEAT_AVATAR);
     }
     Ok(Some(players))
+}
+
+fn below_level_limit(world: &World, player: Entity, def: &DungeonDef) -> bool {
+    world.get::<PlayerLevel>(player).map_or(0, |level| level.0) < def.limit_level
 }
 
 /// Official `isHasRepeatAvatar`: by avatar id across every member's slots.
@@ -364,7 +368,10 @@ fn create(
     ctx: &HandlerCtx,
     req: &DungeonCandidateTeamCreateReq,
 ) -> Result<(), Retcode> {
-    let def = team_dungeon(world, ctx.uid, DungeonId(req.dungeon_id))?;
+    if !is_host_in_mp(world, ctx.uid) {
+        return Err(Retcode::FAIL);
+    }
+    let def = team_dungeon(world, DungeonId(req.dungeon_id))?;
     let scene_id = world
         .get::<ScenePresence>(ctx.player)
         .ok_or(Retcode::FAIL)?
@@ -395,17 +402,25 @@ pub fn form_by_gm(
     dungeon_id: DungeonId,
 ) -> Result<usize, Retcode> {
     let uid = world.get::<PlayerUid>(host).ok_or(Retcode::FAIL)?.0;
-    let def = team_dungeon(world, uid, dungeon_id)?;
-    let mut team = led_team(world, host, uid, &def, None)?;
-
+    // A held guest has no client to enter with, so it neither counts for MP nor joins.
     let mut others: Vec<(Uid, Entity)> = world
         .resource::<PlayerIndex>()
         .iter()
-        .filter(|(other, _)| *other != uid)
+        .filter(|(other, player)| *other != uid && world.get::<Disconnected>(*player).is_none())
         .collect();
+    if world.resource::<WorldOwner>().uid != uid || others.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+
+    let def = team_dungeon(world, dungeon_id)?;
+    let mut team = led_team(world, host, uid, &def, None)?;
+
     others.sort_unstable_by_key(|(other, _)| *other);
     for (other, player) in others {
-        if !invite_reaches(world, player, &def) || add_member(world, &mut team, other).is_err() {
+        if !invite_reaches(world, player, &def)
+            || below_level_limit(world, player, &def)
+            || add_member(world, &mut team, other).is_err()
+        {
             continue;
         }
         if let Some(member) = team.members.last_mut() {
@@ -425,11 +440,8 @@ fn invite_reaches(world: &World, player: Entity, def: &DungeonDef) -> bool {
         && check_activity(world, player, def.id, &def.kind).is_ok()
 }
 
-/// Official create's host and dungeon checks, before its entrance check.
-fn team_dungeon(world: &World, uid: Uid, dungeon_id: DungeonId) -> Result<DungeonDef, Retcode> {
-    if !is_host_in_mp(world, uid) {
-        return Err(Retcode::FAIL);
-    }
+/// Official create's dungeon checks, after the host check and before the entrance.
+fn team_dungeon(world: &World, dungeon_id: DungeonId) -> Result<DungeonDef, Retcode> {
     let def =
         DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
     if def.involve != Involve::SingleMultiple {
@@ -1663,5 +1675,48 @@ mod tests {
         assert_eq!(formed, Ok(1));
         let uids: Vec<Uid> = team(&harness).members.iter().map(|m| m.uid).collect();
         assert_eq!(uids, [OWNER]);
+    }
+
+    #[test]
+    fn a_gm_team_leaves_out_a_held_guest() {
+        let mut harness = co_op();
+        harness.add_guest_as(THIRD);
+        for uid in [OWNER, GUEST, THIRD] {
+            let player = harness.player(uid);
+            harness.world.entity_mut(player).insert(PlayerLevel(20));
+        }
+        let held = harness.player(GUEST);
+        harness.world.entity_mut(held).insert(Disconnected);
+
+        let formed = form(&mut harness, OWNER, COOP);
+
+        assert_eq!(formed, Ok(2));
+        let uids: Vec<Uid> = team(&harness).members.iter().map(|m| m.uid).collect();
+        assert_eq!(uids, [OWNER, THIRD]);
+    }
+
+    #[test]
+    fn a_host_whose_only_guest_is_held_forms_no_gm_team() {
+        let mut harness = co_op();
+        let held = harness.player(GUEST);
+        harness.world.entity_mut(held).insert(Disconnected);
+
+        let formed = form(&mut harness, OWNER, CHESS);
+
+        assert_eq!(formed, Err(Retcode::FAIL));
+        assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn a_gm_team_leaves_out_a_guest_below_the_level_limit() {
+        let mut harness = co_op();
+        let (owner, guest) = (harness.player(OWNER), harness.player(GUEST));
+        harness.world.entity_mut(owner).insert(PlayerLevel(20));
+        harness.world.entity_mut(guest).insert(PlayerLevel(5));
+
+        let formed = form(&mut harness, OWNER, COOP);
+
+        assert_eq!(formed, Ok(1));
+        assert_eq!(enter_check(&harness, COOP), Ok(Some(vec![owner])));
     }
 }
