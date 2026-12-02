@@ -84,7 +84,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   hit's attack tag for the kill).
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
   `change_hp` with the official limbo rules, `Avatar::onDie` die types and the death's move seq
-  (last move seq plus 50), `heal`, `set_hp_ratio`, the HP reason notify.
+  (last move seq plus 50), `heal`, `set_hp_ratio`, the HP reason notify (`PropChangeParam`,
+  official `FightPropNtfParam`, overrides its reason and params).
 - `src/invoke.rs`: The `SET_ATTACK_TARGET` route (`AttackTarget` cached on a monster by
   `cache_attack_target`, shared with `forward.rs`, the forward left to world-scene) and the
   `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
