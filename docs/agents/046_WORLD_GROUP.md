@@ -297,10 +297,13 @@ view; when a count drops to zero the uid leaves `GroupViewers` and
 `Group::onExitPlayerView`). It is a persistence root of scope `Group` (021). Members are not
 `ChildOf` the group: scene membership is world-scene's, and members are despawned explicitly by
 `remove_member` (agent: `ChildOf` would also pull members into 021's object walk). Its 039
-`InfoHooks::leaving` hook takes any member leaving its scene off `GroupMembers` (official
-`Scene::delEntity` calls `Group::delEntity` for every leaving entity), so a member that leaves
-with something else, such as a summon without HP going with its summoner (049), is not left
-listed.
+`InfoHooks::leaving` hook takes any member leaving its scene off `GroupMembers` and records it
+dead through `record_deleted` (official `Scene::delEntity` calls `Group::delEntity` for every
+leaving entity, which runs `addDeletedEntityRecord`), so a member that leaves with something else,
+such as a summon without HP going with its summoner (049), is not left listed and stays dead until
+a refresh. An unload, a suite change and the other `remove_member` paths take the entry off first,
+so the hook records nothing for them; official's unload saves the group before its members leave,
+so their records die with it.
 
 ### Block and scene scripts
 
@@ -1941,6 +1944,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   so an ability Lua call keeps its source's group and config id after the source despawns.
 - [x] The one-off check (`records.rs`) also takes a gadget 017's `ViewpointOneoffs` lists (048
   "Viewpoints"), tested by 048's viewpoint tests.
+- [ ] Leaving hook order: `group::on_member_leaving` runs before world-gadget's leaving hooks,
+  where official runs `Group::delEntity` after the disappear and `checkRegion`; move it last if
+  another leaving hook comes to read `GroupMembers`.
 
 ## Open questions
 
@@ -2723,3 +2729,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   entry. Test `a_group_member_leaving_with_its_summoner_leaves_the_member_list` (world-gadget),
   seen failing first. No in-game check: the list is server-side, and 045's summon action spawns
   no group member, so only a test can make a summoned member.
+- [12-02-2026] (13:28:40) Review of `fix/game-small-followups` (WLD-317): the leaving hook also
+  runs `record_deleted`, as official `Group::delEntity` calls `addDeletedEntityRecord` for every
+  leave. It records only a member still listed at its leave; unloads, suite changes and
+  `remove_member` unlist first, and official `forceUnloadGroup` saves before its members leave.
+  Tests `a_group_member_leaving_with_its_summoner_leaves_the_list_and_stays_dead` (world-gadget,
+  seen failing first) and `an_unload_keeps_its_suite_monsters_alive_for_the_next_load`.
