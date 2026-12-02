@@ -5,7 +5,7 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AbilityAttachedModifier, ModifierSource};
 use open_shen_resources::{AbilityKey, AbilityState};
-use open_shen_types::{AbilityHash, UnixMillis};
+use open_shen_types::{AbilityHash, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::error::AbilityError;
@@ -111,6 +111,8 @@ pub struct AppliedModifier {
     /// The config `elementType` hash with its `elementDurability`, evaluated when applied.
     pub element: Option<(AbilityHash, f32)>,
     pub applied_at: UnixMillis,
+    /// The player whose invoke added it; `None` for a server-made one.
+    pub added_by: Option<Uid>,
 }
 
 impl AppliedModifier {
