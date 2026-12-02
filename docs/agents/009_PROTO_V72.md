@@ -7649,3 +7649,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     20151, 27449, 23401) is sent from one of them; 22928 and 25480 have no sender. 8338, the one
     unmapped reply holding only a schedule and a retcode, raises client event 1709 and touches no
     detail; the event's taker (0x151E91AF0) is a list component that clears its waiting flag.
+  - Read but not settled, leads for the next pass: 26325's class is built by nothing but its own
+    methods and the message registry, so the client never sends it; 21520's one builder
+    (0x14FEC5E10) is a converter shared by four callers, and the class it fills holds the
+    `avatar_id` and `skill_id_list` tokens, so it is not the Vintage store op info. 29054's sender
+    (0x14ED690C0) is called from 0x14F30EAB0 with an id read off the activity module's entry 250;
+    6388's (0x14ED395F0) from 0x14BD1D910, 0x14D043D70 and 0x152B3D990; 33 and 8851 have no
+    sender. 24782 and 29399 share the token pair `level_id` and `difficulty` with dozens of 7.2
+    level entries (2142, `IrodoriMasterStartGalleryReq`, among them); 29399's handler
+    (0x14ED0BDA0) special-cases 13554 (`RETCODE_ACTIVITY_DUNGEON_TYPE_MISMATCH`), 24782's is
+    0x14ED1A910. The coin collect level data's five unnamed uint32s sit at 0x28 (8) and 0x30 to
+    0x40 (3, 4, 7, 5) in the export's order; its choose skill messages have no 7.2 command.
