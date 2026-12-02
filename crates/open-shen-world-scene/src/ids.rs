@@ -130,6 +130,16 @@ pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity
     world.resource::<EntityIndex>().get(scene, id)
 }
 
+/// Entities out of a query, put in one order whatever the archetype layout; unplaced ones last.
+pub fn sort_by_entity_id(world: &World, entities: &mut [Entity]) {
+    entities.sort_unstable_by_key(|&entity| {
+        let id = world
+            .get::<InScene>(entity)
+            .map(|in_scene| in_scene.id.raw());
+        (id.is_none(), id, entity)
+    });
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AreaId(pub u32);
 
@@ -198,6 +208,29 @@ mod tests {
 
     fn id(category: EntityCategory, index: u32) -> EntityId {
         EntityId::new(category, index).unwrap()
+    }
+
+    #[test]
+    fn entities_sort_by_entity_id_with_the_unplaced_last() {
+        let mut world = world();
+        let scene = world.spawn_empty().id();
+        let unplaced = world.spawn_empty().id();
+        let high = world
+            .spawn(InScene {
+                scene,
+                id: id(EntityCategory::Monster, 9),
+            })
+            .id();
+        let low = world
+            .spawn(InScene {
+                scene,
+                id: id(EntityCategory::Monster, 2),
+            })
+            .id();
+
+        let mut entities = vec![unplaced, high, low];
+        sort_by_entity_id(&world, &mut entities);
+        assert_eq!(entities, [low, high, unplaced]);
     }
 
     #[test]
