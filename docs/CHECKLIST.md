@@ -606,7 +606,6 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
 - [ ] client recovery (a recorded 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
-- [ ] client recovery (the 7.2 field numbers of `GadgetPlayInfo` and `GadgetCrucibleInfo`, 051 "Gadget plays"): WLD-202 (test)
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
 

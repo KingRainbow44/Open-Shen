@@ -4000,7 +4000,8 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
     `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
     `a_crucible_gadgets_play_starts_with_its_mp_play_runs_and_stops`,
-    `adding_zero_progress_answers_minus_one_even_on_a_started_play`
+    `adding_zero_progress_answers_minus_one_even_on_a_started_play`; proto-v72
+    `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100`
   - [ ] **In-game:** blocked until something loads group 133001413 (scene 3, `dynamic_load`, Aster
     2001; no bundle or console command loads it). Once loaded, `tp 1883 197 -1553 3` and submit
     Aster energy at BigAster 413001 (gadget 70900361); the server log shows
@@ -4013,7 +4014,6 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `GadgetPlayStopNotify` (25600) at the end, with the client showing the play's timer and bar.
     - blocked: server data (079 "Gadget play configs")
     - blocked: prerequisite (an mp play battle that opens the scene owner's mp play)
-    - blocked: client recovery (the 7.2 field numbers of `GadgetPlayInfo` and `GadgetCrucibleInfo`)
 - [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).
   - unit-tested: script-world-gadget

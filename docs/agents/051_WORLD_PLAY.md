@@ -2307,9 +2307,8 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
 Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
 score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
 carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
-server data (079 "Gadget play configs"); the 7.2 field numbers of `GadgetPlayInfo` and
-`GadgetCrucibleInfo` are not in the v72 mapping, so `play_info` goes out on the base schema
-(client recovery).
+server data (079 "Gadget play configs"). `GadgetPlayInfo` and `GadgetCrucibleInfo` keep their
+shared numbers in 7.2 (009 12-01), so `play_info` goes out on the base schema unchanged.
 
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
@@ -2997,3 +2996,9 @@ None.
   with the play, the chess `KILL_GEARS` card kills towers, Irodori's `ADD_TARGET_GEAR_NUM` and
   `MOD_REFUND_BY_COST` cards apply, and `MultistagePlayFinishStageReq` handles its event before
   answering. Tests seen failing first. In-game checks under WLD-387, not run.
+- [12-01-2026] WLD-202 on `docs/settle-static-client-recovery`: the 7.2 version dump gives
+  `GadgetPlayInfo`, `GadgetCrucibleInfo` and `SceneGadgetInfo.play_info` their shared numbers, so
+  the field number blocker is gone; the v72 golden
+  `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100` pins them. Four of the seven
+  Stage A score notifies are absent from 7.2 (009 12-01). In-game checks under WLD-202 and
+  WLD-344 reworded, not run.
