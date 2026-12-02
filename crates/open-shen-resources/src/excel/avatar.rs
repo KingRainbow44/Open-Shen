@@ -269,6 +269,14 @@ pub struct AvatarCostumeRow {
     pub is_default_unlock: bool,
 }
 
+/// The outfit a trial of `avatar_id` wears when its row names none, official `initTrialConfig`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarReplaceCostumeRow {
+    pub avatar_id: AvatarId,
+    pub replace_costume_id: u32,
+}
+
 /// A wind glider the player can own and every avatar can wear.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -576,6 +584,13 @@ impl Row for AvatarPromoteRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.avatar_promote_id
+    }
+}
+
+impl Row for AvatarReplaceCostumeRow {
+    type Key = AvatarId;
+    fn key(&self) -> AvatarId {
+        self.avatar_id
     }
 }
 

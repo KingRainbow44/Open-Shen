@@ -129,12 +129,12 @@ pub use excel::aster::{
 };
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarFlycloakRow,
-    AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo,
-    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow,
-    FetterCond, FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
-    ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow,
+    AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarReplaceCostumeRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
+    AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
+    ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow, FetterRow,
+    InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType, SpecialEnergyType,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
 pub use excel::bartender::{

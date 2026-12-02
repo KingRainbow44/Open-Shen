@@ -30,10 +30,10 @@ use crate::excel::achievement::{
 use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarFlycloakRow,
-    AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
-    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow,
-    FetterLevelRow, FetterRow, ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow,
+    AvatarLevelRow, AvatarPromoteRow, AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow,
+    AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, ExpeditionRow,
+    FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow, QualityType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
@@ -218,6 +218,8 @@ const PROFILE_PICTURE_EXCEL: &str = "ExcelBinOutput/ProfilePictureExcelConfigDat
 const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelConfigData.json";
 const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
+const AVATAR_REPLACE_COSTUME_EXCEL: &str =
+    "ExcelBinOutput/AvatarReplaceCostumeExcelConfigData.json";
 const AVATAR_FLYCLOAK_EXCEL: &str = "ExcelBinOutput/AvatarFlycloakExcelConfigData.json";
 const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
 const AVATAR_TRACE_EFFECT_EXCEL: &str = "ExcelBinOutput/AvatarTraceEffectExcelConfigData.json";
@@ -471,6 +473,8 @@ pub struct AvatarTables {
     pub player_levels: Table<PlayerLevelRow>,
     pub open_states: Table<OpenStateRow>,
     pub costumes: Table<AvatarCostumeRow>,
+    /// Optional; without it a trial with no costume of its own wears the default outfit.
+    pub replace_costumes: Table<AvatarReplaceCostumeRow>,
     pub flycloaks: Table<AvatarFlycloakRow>,
     /// Keyed by world level, 0 included.
     pub level_locks: Table<LevelLockRow>,
@@ -1038,6 +1042,7 @@ impl AvatarTables {
             player_levels: load.read_table(PLAYER_LEVEL_EXCEL),
             open_states: load.table(OPEN_STATE_EXCEL, open_states),
             costumes: load.read_table(AVATAR_COSTUME_EXCEL),
+            replace_costumes: load.optional_table(AVATAR_REPLACE_COSTUME_EXCEL),
             flycloaks: load.read_table(AVATAR_FLYCLOAK_EXCEL),
             level_locks: load.read_table(PLAYER_LEVEL_LOCK_EXCEL),
             profile_pictures: load.read_table(PROFILE_PICTURE_EXCEL),

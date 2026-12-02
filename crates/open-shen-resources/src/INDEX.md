@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
-  merged into `fetters` as official, the optional rename and inappropriate name rows with
+  merged into `fetters` as official, the optional replace costume, rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   `WatcherTables` (with the world watcher rows), `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
@@ -212,7 +212,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the stage and phase watchers, and `activity_watchers` (the missions of an activity's phases).
 - `excel/avatar.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots), skill
   (with its cooldown columns and 7.2's scrambled `shareCDID`), curve, level exp, promote (with its cost and
-  level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
+  level caps), costume, replace costume (`AvatarReplaceCostumeRow` by avatar), glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) and 7.2 extra level (`AvatarExtraLevelRow` by `fromLevel`) rows; the trial avatar (client columns, then the seeded server loadout columns with `weapon`), trial template and trial reliquary rows;
   the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
   its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);
