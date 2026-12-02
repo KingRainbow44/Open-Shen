@@ -83,7 +83,7 @@ fn station_state(
     }
 }
 
-/// The call's state from `now_ms`, stopped: the 7.2 client sends no start time or started flag.
+/// The call's state from `now_ms`, stopped, as assumed (079 "Snezhnaya train calls").
 fn called_state(
     requested: &SnezhnayaTrainState,
     now_ms: u64,
@@ -265,7 +265,7 @@ mod tests {
         }
     }
 
-    /// What the 7.2 call menu sends: a route, its point and progress, a speed and one line.
+    /// A call's state as assumed: a route, its point and progress, a speed and one line.
     fn requested(route_id: u32, point_index: u32, route_progress: f32) -> SnezhnayaTrainState {
         SnezhnayaTrainState {
             route_id,
