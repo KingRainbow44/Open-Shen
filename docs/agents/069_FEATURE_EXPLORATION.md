@@ -466,6 +466,10 @@ pub fn point_got(world: &mut World, player: Entity, group: GroupId, config: Conf
                  gadget: GadgetId);
 pub fn take_finish_reward(world: &mut World, player: Entity, offering_id: u32,
                           points: &[PariPoint]) -> Result<Vec<ItemParam>, Retcode>;
+/// The seam's read of a pari row's points; until it installs one an offering has none.
+#[derive(Resource)] pub struct PariPointsRead(pub fn(&mut World, u32) -> Vec<PariPoint>);
+/// The points got, dead or kept: what the search opens on and the offering page shows.
+pub fn got_count(world: &World, player: Entity, offering_id: u32, points: &[PariPoint]) -> usize;
 ```
 
 Official 3.4 has no pari search: it came with 3.6's Gift of Amrita (offering 6, the 7.2 rows add
@@ -501,8 +505,12 @@ pick: once got, a point counts for good). All agent picks on that analogy:
   rewards, and `OfferingRecord::pari_finish_taken` is set and saved (`OfferingBin` 7). The 7.2
   client sends it only for offering 6.
 - `PlayerOfferingData` carries `OfferingPariDetailData { is_taken_finish_reward }` for an
-  offering with a pari row. Its uint32 at 13 has no known reader and stays unset (client
-  recovery). The pack's hint group scripts lack most of offering 6's hint gadgets (079 "Pari
+  offering with a pari row, and at 13 (`JDCCOJLEIBP`) the points got as `got_count` counts them
+  for the search, so the 7.2 page's Reveal shows when the search opens. The seam installs
+  `PariPointsRead`, its script read, for `OfferingInteractRsp`, `PlayerOfferingRsp` and the login
+  notify; without it the count is 0. Official sends `PlayerOfferingDataNotify` only from
+  `notifyAllData` at login and has no pari, so a point got mid-session pushes nothing and a page
+  opened without a fresh talk shows the last count (an agent pick). The pack's hint group scripts lack most of offering 6's hint gadgets (079 "Pari
   search hint gadgets"), so its search stays closed and its reward unpaid until they are there;
   every hint group of both offerings loads, so offering 8's search can open.
 
@@ -3378,3 +3386,11 @@ None.
   11 is the hint mark's `GeneralMarkData.subAreaID`; mapped as `sub_area_id` and left 0, as no
   reader of it was found. Test `a_pari_offering_counts_its_kept_hint_gadgets`, seen failing first.
   In-game checks under FEA-173, not run.
+- [12-02-2026] `feat/proto-v72-batch-r93` (FEA-173), review fixes: 13 now counts the points got
+  as the search does (`got_count`: a script point dead or kept), over the seam's script read
+  installed as `PariPointsRead`, so a kept point no longer in the script stops counting and a
+  point dead before it was kept starts. Official sends `PlayerOfferingDataNotify` only from
+  `notifyAllData` at login, so a point got mid-session still pushes nothing (an agent pick, under
+  `pari`). The Si Long check's client recovery line is back. Test
+  `a_pari_offering_counts_its_hint_gadgets_as_the_search_does`, seen failing first. In-game checks
+  under FEA-173, not run.
