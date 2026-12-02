@@ -1,11 +1,12 @@
-//! The custom `killall`, `energy` and `serverbuff` commands.
+//! The custom `killall`, `energy`, `hp` and `serverbuff` commands.
 
 use open_shen_ecs::prelude::{Entity, ObjectGuid, SignalQueue, World};
 use open_shen_player_core::intent::AddServerBuff;
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::GroupId;
+use open_shen_types::{GroupId, LifeState};
 use open_shen_world_combat::{
-    Blocked, EnergyGain, HpOutcome, HpReason, add_energy, add_special_energy, kill, original_player,
+    Blocked, EnergyGain, HpOutcome, HpReason, Life, add_energy, add_special_energy, kill,
+    original_player, set_hp_ratio,
 };
 use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
 use open_shen_world_group::group::FromGroup;
@@ -17,6 +18,7 @@ use open_shen_world_scene::team::{current_avatar, on_field};
 
 const KILL_ALL_USAGE: &str = "usage: killall [all|group_id] [force]";
 const SERVER_BUFF_USAGE: &str = "usage: serverbuff add <buff_id>";
+const HP_USAGE: &str = "usage: hp <percent from 1 to 100>";
 
 /// Which monsters `killall` kills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +128,38 @@ pub(super) fn energy(
     }
 
     Ok(vec![format!("filled the energy of {} avatars", team.len())])
+}
+
+/// Sets each living field avatar to `percent` of its max HP, at least 1; the dead stay down.
+pub(super) fn hp(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let percent = match args {
+        [percent] => percent.parse::<u32>().ok(),
+        _ => None,
+    };
+    let percent = percent
+        .filter(|percent| (1..=100).contains(percent))
+        .ok_or(HP_USAGE)?;
+
+    let living: Vec<Entity> = on_field(world, player)
+        .into_iter()
+        .filter(|avatar| {
+            world
+                .get::<Life>(*avatar)
+                .is_some_and(|life| life.state == LifeState::Alive)
+        })
+        .collect();
+    for &avatar in &living {
+        set_hp_ratio(world, avatar, percent as f32 / 100.0);
+    }
+
+    Ok(vec![format!(
+        "set {} avatars to {percent}% of their max HP",
+        living.len()
+    )])
 }
 
 /// Pushes player-core's `AddServerBuff` for the current avatar, as official `addServerBuff` buffs.
@@ -296,6 +330,48 @@ mod tests {
         let refused = energy(&mut world, player, &args(&["all"]));
 
         assert_eq!(refused, Err("usage: energy".to_owned()));
+    }
+
+    fn hp_of(world: &World, avatar: Entity) -> f32 {
+        world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    #[test]
+    fn hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned() {
+        let (mut world, player, scene) = world();
+        let current = avatar(&mut world, player, scene, 1, Some(0));
+        world.entity_mut(current).insert(CurrentAvatar);
+        let off_field = avatar(&mut world, player, scene, 2, Some(1));
+        let fallen = avatar(&mut world, player, scene, 3, Some(2));
+        let benched = avatar(&mut world, player, scene, 4, None);
+        world.entity_mut(fallen).insert(Life {
+            state: LifeState::Dead,
+            ..Life::ALIVE
+        });
+
+        let set = hp(&mut world, player, &args(&["5"]));
+
+        assert_eq!(
+            set,
+            Ok(vec!["set 2 avatars to 5% of their max HP".to_owned()])
+        );
+        assert_eq!(hp_of(&world, current), 50.0);
+        assert_eq!(hp_of(&world, off_field), 50.0);
+        assert_eq!(hp_of(&world, fallen), 1000.0);
+        assert!(!alive(&world, fallen));
+        assert_eq!(hp_of(&world, benched), 1000.0);
+    }
+
+    #[test]
+    fn hp_takes_one_percent_from_1_to_100() {
+        let (mut world, player, scene) = world();
+        let current = avatar(&mut world, player, scene, 1, Some(0));
+        let usage = Err("usage: hp <percent from 1 to 100>".to_owned());
+
+        for line in [&[][..], &["0"], &["101"], &["-5"], &["half"], &["5", "6"]] {
+            assert_eq!(hp(&mut world, player, &args(line)), usage);
+        }
+        assert_eq!(hp_of(&world, current), 1000.0);
     }
 
     /// A monster of `scene` with 500 HP, in group `group` when given.

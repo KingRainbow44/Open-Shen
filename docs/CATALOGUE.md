@@ -1262,6 +1262,10 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_fills_a_special_gauge_to_its_size`, `energy_takes_no_arguments`
   - [x] **In-game:** use every team member's burst so all four burst icons are empty, then type `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full, the current avatar's burst castable at once.
   - [x] **In-game:** with Skirk and Mavuika on the field team and both gauges empty, type `energy @<uid>`; Skirk's Serpent's Subtlety shows 100 and Mavuika's Fighting Spirit 200, and the current one's burst is castable at once.
+- [x] **ACC-302** `hp <percent>` sets each living field avatar to that percent of its max HP (at least 1); the dead and the bench are untouched, and a percent outside 1 to 100 is refused.
+  - unit-tested: game `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`, `hp_takes_one_percent_from_1_to_100`
+  - see also: CMB-134
+  - [ ] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.

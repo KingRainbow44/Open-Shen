@@ -182,6 +182,15 @@ pub fn stock() -> Vec<CommandSpec> {
             kind: SpecKind::Custom(combat::energy),
         },
         CommandSpec {
+            name: "hp",
+            aliases: &[],
+            usage: "hp <percent>",
+            summary: "set the living field team's HP to a percent of its max",
+            node: Some("command.hp"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(combat::hp),
+        },
+        CommandSpec {
             name: "serverbuff",
             aliases: &[],
             usage: "serverbuff add <buff_id>",
