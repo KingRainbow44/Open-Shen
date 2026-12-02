@@ -3043,6 +3043,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-30-2026] WLD-202 built: a group gadget's `crucible_config` now gives it the play, so a
   recovered config goes into its group script as the key above. Still missing: every 7.2
   gadget's values.
+- [12-02-2026] FEA-386 and FEA-387: the crucible play's start and stop now run the mp play's
+  battle and its reward gadget, so a 7.2 Crucible battle and its reward take wait on the config
+  of the mp play 1 gadget (activity 5001's group 305001001 in 3.4).
 
 ### Gadget chain event groups
 

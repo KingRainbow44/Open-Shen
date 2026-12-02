@@ -2329,8 +2329,11 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
 - Uid values (`Get`/`SetGadgetPlayUidValue`) work on a stopped play too, refused past the int32
   range; `GadgetPlayUidOp` tells the viewers `GadgetPlayUidOpNotify` (an empty uid list is -1).
 
-Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
-score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
+The start and stop reach the scene owner's mp play through `MpPlayBattleHooks` (official
+`GadgetCruciblePlay::onBattleStart` and `onBattleStop`, 071's "Mp play battle", FEA-386): the
+start marks its battle started, the stop settles it with the outcome and cost time.
+Not built: player joins and exits, the battle score and watchers (`calculateBattleInfo`), so a
+stop passes no score, its score is 0 and its uid infos
 carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
 server data (079 "Gadget play configs"). `GadgetPlayInfo` and `GadgetCrucibleInfo` keep their
 shared numbers in 7.2 (009 12-01), so `play_info` goes out on the base schema unchanged.

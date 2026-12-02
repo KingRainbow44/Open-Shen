@@ -592,9 +592,8 @@ pub fn close_mp_play(world: &mut World, player: Entity, play_id: u32)
 - Outside the own world (a guest, or a guest's transfer login) the record still changes but no
   group loads or unloads: official loads on the player's own main world scene, and the next
   own-world login loads an open play's groups again.
-- Not built: the play itself (`prepareMpPlay`, `jumpMpPlay`, the battle, the reward gadget and
-  `takeReward`), so `prepare_end_time` stays 0 and `JumpMpPlay` is only logged; the GM's `CLEAR`
-  and `MATCH`.
+- The play itself (`jumpMpPlay`, `prepareMpPlay`, the battle, the reward gadget and
+  `takeReward`) and the GM's `CLEAR` and `MATCH` are below, "Mp play battle".
 
 Scene play records also follow official 3.4 `PlayerScenePlayComp` and `BaseScenePlay` (FEA-384),
 opened by an activity cond's scene mp play execs:
@@ -773,6 +772,89 @@ owner handlers' answers and starts, the reply counting and its notifies, the lat
 start with guests, the prompt and the result on the client are in-game checks waiting on an mp
 play that opens.
 
+### Mp play battle (`mp_play_battle.rs`)
+
+Official 3.4 `BaseMpPlay` (`jumpMpPlay`, `onPlayerCountTimer`, `prepareMpPlay`, `onStartTimer`,
+`battleMpPlay`, `onBattleStart`, `onBattleStop`, `interruptPrepareState`, `clear`,
+`tryRevertMiddleState`, `forcePlayerBackBornPos`, `createRewardGadget`, `checkTakeReward`,
+`takeReward`, `findPlayerDropId`) and `PlayerMpPlayComp` (`onMatchSucc`, `jumpMpPlay`,
+`transferPlayersToBornPos`, `onMatchCancel`, `clearByGm`, `forceMatchByGm`). The record is the
+play: `PlayRecord` gains the runtime `battle` (not saved, as official `MpPlayBin` has no state)
+and the saved `reward_world_levels` (official `uid_world_level_map_`).
+
+```rust
+pub enum MpPlayState { None, Jump, Prepare, Battle }        // official BaseMpPlay::State
+pub struct MpPlayBattle { pub state: MpPlayState, pub prepare_end_time: u32,
+    pub battle_started: bool, pub count_timer: Option<TimerId>,
+    pub start_timer: Option<TimerId>, pub reward_gadget: Option<Entity> }
+pub struct Cleared { pub timers: Vec<TimerId>, pub reward_gadget: Option<Entity> }
+pub enum CountStep { Wait, Prepare, Interrupt, PullBack }
+pub enum PrepareStep { Countdown, Battle }
+
+impl PlayRecord {
+    pub fn clear(&mut self) -> Cleared;                     // official clear
+    pub fn jump(&mut self) -> Cleared;                      // clear, then Jump
+    pub fn count_step(&self, inside: u32, min_players: u32, in_mp_mode: bool) -> CountStep;
+    pub fn prepare(&mut self, now_s: u32, prepare_secs: u32) -> PrepareStep;
+    pub fn battle(&mut self);                               // official battleMpPlay
+    pub fn settle(&mut self, won: bool, world_levels: &[(Uid, u32)]) -> Cleared;
+    pub fn revert_middle_state(&mut self, now_s: u32) -> Option<TimerId>;
+    pub fn check_take_reward(&self, uid: Uid, drop: Option<DropId>, resin_short: bool)
+        -> Result<(), Retcode>;
+    pub fn take_reward(&mut self, uid: Uid) -> bool;
+}
+pub fn revert_middle_state(world: &mut World, player: Entity, play_id: u32);
+pub fn clear_by_gm(world: &mut World, player: Entity);
+pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Retcode;
+```
+
+- `clear`: state `None`, prepare end 0, battle not started, owed rewards and world levels
+  dropped; the count and start timers and the reward gadget come back for the seam to cancel and
+  destroy.
+- `jump`, official `BaseMpPlay::jumpMpPlay`: `clear` then `Jump`; the seam starts the 5 s
+  repeating count timer. `count_step`, official `onPlayerCountTimer` after counting the world's
+  players inside the entry's `centerRadius` of `centerPosList`: in `Jump`, `Prepare` once the
+  inside count reaches the match row's `minPlayers`; in `Prepare` with the world no longer
+  multiplayer, `Interrupt`; in `Prepare` or `Battle` otherwise, `PullBack` (the outside players
+  that are connected, not in a transfer and have an avatar jump to the born point); else `Wait`.
+- `prepare`, official `prepareMpPlay`: `Prepare`, `prepare_end_time = now + prepareTime`; a
+  nonzero time is a `Countdown` (the seam starts the one-shot start timer, whose end runs
+  `battle` only while still in `Prepare`, official `onStartTimer`), 0 goes straight to `Battle`.
+  The seam sends `MpPlayPrepareNotify { mp_play_id, prepare_end_time }` to the world and raises
+  `EVENT_MP_PLAY_PREPARE` (`param1` the play id) on the entry's notify groups, then
+  `EVENT_MP_PLAY_BATTLE` the same way at `battle`.
+- An interrupt (official `interruptPrepareState`) is `clear`, `MpPlayPrepareInterruptNotify` to
+  the world and `EVENT_MP_PLAY_PREPARE_INTERRUPT`; a close in `Prepare` interrupts first, as
+  official `close`.
+- The battle itself is the crucible gadget's play (051's `GadgetPlay`, official
+  `GadgetCruciblePlay`): its start marks `battle_started` (official `onBattleStart`), its stop
+  calls `settle` (official `onBattleStop`): `clear`, then on a win every world player owes a
+  reward at its own world's level (official reads the player's own world, 0 when that fails); a
+  reward still owed makes the seam spawn the reward gadget; a match still targeting the play is
+  cancelled. Not built: official's `MpPlayBattleSettleEvent` to each world player (the Crucible
+  activity's watchers read it) and the battle scores (`calculateBattleInfo`), so the settle
+  passes no score.
+- `revert_middle_state`, official `tryRevertMiddleState` from `onMatchCancel` (a match stop
+  that is not `FINISH` for a match with an mp play id, in the own world): `Jump` goes back to
+  `None`; a `Battle` whose gadget never started, 30 s past its prepare end, goes back to `None`
+  with its count timer cancelled.
+- `check_take_reward`, official `checkTakeReward`: no world level kept for the uid is
+  `MP_PLAY_REWARD_NO_QUALIFICATION`, none owed `MP_PLAY_REWARD_HAS_TAKEN`, no drop for the world
+  level (`rewardVec[world_level]`, official `findPlayerDropId`) `MP_PLAY_NO_REWARD`, a nonzero
+  `resinCost` the player cannot pay `RESIN_NOT_ENOUGH`. `take_reward` drops the uid from the owed
+  list; the seam rolls the drop, spends the resin and grants the items as official `takeReward`.
+- `clear_by_gm`, official `clearByGm`: every mp play record and the invite go; as official,
+  nothing is unloaded or cancelled (a stray timer finds no record). `force_match_by_gm`, official
+  `forceMatchByGm`: an open play, then official `startInviteFlow` without the invite checks.
+- No force quit hook: official `BaseMpPlay` never calls `matchPunish`; the plays that do are the
+  hide and seek play, the island party galleries, bounce conjuring, char amusement and the scene
+  transfer guard (see Punishment).
+
+Tests (unit, `mp_play_battle.rs` and `persist.rs`): every transition above, `clear`'s leftovers,
+the settle's owed rewards, the four take refusals and the take, the revert's 30 s rule, the GM
+clear and match, the saved world levels round trip. In-game: the jump, prepare countdown, battle,
+interrupt, reward gadget and take (catalogue FEA-386 and FEA-387).
+
 ### Game glue (`open-shen-game`)
 
 `open_shen_feature_match::PLUGIN` joins `stock_plugins` behind the game's `feature-match` Cargo
@@ -838,8 +920,9 @@ game team goes to 074's table, never through `StartMatchedPlay`.
 - `StartMatchedPlay`: `seam/matched_play.rs` runs official `PlayerScenePlayComp::onMatchSucc` for
   an mp play target (051's "Scene play battles": an open scene play of a host in its own world
   with no battle gets a Match battle) and only logs anything else, as official does for a play
-  that is not open; every general match's play is a stub-only activity. `JumpMpPlay` is only
-  logged: mp play records open and close (FEA-380), but their play (`BaseMpPlay`) is not built.
+  that is not open; every general match's play is a stub-only activity. For an mp play target
+  it first runs official `PlayerMpPlayComp::onMatchSucc` (the jump below), as official
+  `onHostUnitMatchSucc` calls both. `JumpMpPlay` runs `seam/mp_play_battle.rs`'s jump.
   with no battle gets a Match battle) and official `onGeneralMatchSucc`'s hide and seek case for
   a general match of `MATCH_SUB_TYPE_HIDE`: `startHideAndSeekByMatch` on the host with the drawn
   param as the map and the team's profiles (`StartMatchedPlay::players`, kept from the confirm)
@@ -849,8 +932,14 @@ game team goes to 074's table, never through `StartMatchedPlay`.
   `HideAndSeekStart::match_id` kept on the play. Official's
   `checkMpModeAvailability` first is not built. Anything else only logs, as official does for a
   play that is not open. The game's executor fills each `MatchPlayer`'s
-  `hide_and_seek_hider_count` (official `fillMatchPlayer`) on a start and a sync. `JumpMpPlay` is only
-  logged: mp plays (`PlayerMpPlayComp`) are not built.
+  `hide_and_seek_hider_count` (official `fillMatchPlayer`) on a start and a sync.
+- `JumpMpPlay` and the mp play battle (`seam/mp_play_battle.rs`, "Mp play battle" above): the
+  jump, the 5 s count timer and the prepare countdown on the owner, the notifies and group
+  events, the born point jumps (`TransferReason::MpPlay`, `ENTER_REASON_MP_PLAY`), world-gadget's
+  `MpPlayBattleHooks` from the crucible play's start and stop, the reward gadget
+  (`MpPlayRewardPoint`, its appear content) and its take in `seam/interact.rs`; `MpPlayRead`
+  answers the record's prepare end. Under the `world-play` feature only; without it
+  `JumpMpPlay` has no executor and is dropped with a log.
 - `RunDraftExec`'s `AutostartGallery`: not built (`draft.rs` step 1 above). A `Gallery` draft
   starts its gallery (`seam/draft.rs`).
 
@@ -1392,3 +1481,10 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   `ScenePlayOpened`, so a refused open keeps the held one, as official (the earlier agent pick is
   dropped for scene plays; its region search keeps it). Tests seen failing on `todo!()` stubs
   first.
+- [12-02-2026] (08:53:41) On `feat/feature-match-mp-play-battle`: the mp play battle as
+  official 3.4 `BaseMpPlay` and `PlayerMpPlayComp` ("Mp play battle" above, FEA-386 and
+  FEA-387): the jump, count, prepare, battle, interrupt, pull back and revert on `PlayRecord`,
+  the settle and reward take with the owed world levels saved, the GM `mpplay clear` and
+  `match`, executed by the game's `seam/mp_play_battle.rs` with world-gadget's crucible hooks.
+  No force quit hook: official `BaseMpPlay` never calls `matchPunish` (FEA-216 and FEA-328 now
+  wait on hide and seek's). Tests seen failing on `todo!()` stubs first.
