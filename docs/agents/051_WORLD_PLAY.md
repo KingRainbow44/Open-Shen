@@ -410,10 +410,11 @@ world's scene 3) and reading a play's entry from its record's `entry_id`: the sk
 skip is official `jumpMpPlay`, 071's `JumpMpPlay`, and never reaches it), the login reload of an
 activated or open play's groups (`loadDynamicGroups` with the entry's `reviseId`; a relogin and a
 disabled entry skip it, as official `onLogin`), the logout interrupt, and the GM opener
-`sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` (record, both group
-lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the activate groups) and resends
-`ScenePlayInfoListNotify` for the GM (official sends it only at login), `close` interrupts and
-unloads, `battle <play> <1|2|3|4>` mirrors official's operations (1 needs the play open, as
+`sceneplay` (034): `open` runs official GM `CREATE`, `ACTIVATE` and `OPEN` through the seam's
+`activate` and `open` (record, both group lists registered, `EVENT_SCENE_MP_PLAY_OPEN` to the
+activate groups, `ScenePlayInfoListNotify` after each as official `notifyAllData`), `close` runs
+`close` (interrupt and unload); the activity cond execs run the same three (071, FEA-384);
+`battle <play> <1|2|3|4>` mirrors official's operations (1 needs the play open, as
 `enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
 settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
@@ -425,7 +426,8 @@ and ability groups and the immediate interrupt of a direct battle are under "Sce
 joins", which also says why the combat statistics are not built. The logout interrupt's settle
 reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue drains
 after the extract (official feeds it before the save); no owned watcher counts an interrupt
-today. No activity action opens a scene play yet; only `sceneplay open` does.
+today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene play",
+FEA-384).
 
 ### As built against official 3.4 (agent)
 
