@@ -236,10 +236,10 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   official `canRegisterGroups`, asked of each loaded scene holding them).
 - The section day starts at `DailyRules.reset_hour`: official `getTimeOffsetSec`, the offset the
   player's daily refresh (`checkAndSetLastRefreshTime`) reads too, so a city's first section turns
-  with the daily reset. 7.2 moves the camps of a `"04:00:00"` refresh at the first 60 s check after
-  that reset and sends the new list without a relog; a refresh of a later `refreshTime` (the
-  `"06:00:00"` crystal rows) keeps its camps past it (`past_refresh_time`, 079 "Blossom day
-  offset", settled).
+  with the daily reset. The first 60 s check after that reset (official `Player::onTimer`) moves
+  the camps of a `"04:00:00"` refresh and sends the new list without a relog; a refresh of a later
+  `refreshTime` (the `"06:00:00"` crystal rows) keeps its camps past it (`past_refresh_time`, 079
+  "Blossom day offset", settled).
 - Not built (Tasks): activity conds and refreshing on them (the 60 s check covers quest finish).
   Activity and 7.2's `UNLOCK_ANY_AREA_IN_CITY` conds read unmet, so cities 3 to 8's daily
   blossoms stay away until the last is recovered; 7.2's `BlossomOpen` has no row for cities 5 to
@@ -3363,8 +3363,8 @@ None.
   uint32 at 13 has no direct caller found, so it stays unset.
 - [12-02-2026] `feat/feature-blossom-refresh-rule` (FEA-128): the blossom day offset is settled
   (079 "Blossom day offset"). Official 3.4 reads one `getTimeOffsetSec` for the blossom section day
-  and the player's daily refresh, and 7.2 moves the camps of a `"04:00:00"` refresh at the first
-  60 s check after the 04:00 reset, pushing `BlossomBriefInfoNotify` without a relog, while a
-  `"06:00:00"` refresh keeps its camps past it: the build already did both, so only the lapse test
-  is new (`past_refresh_time`, pulled out of `repair`, seen failing first). In-game check under
-  FEA-128, not run.
+  and the player's daily refresh, and the first 60 s check after the 04:00 reset (official
+  `Player::onTimer`) moves the camps of a `"04:00:00"` refresh, pushing `BlossomBriefInfoNotify`
+  without a relog, while a `"06:00:00"` refresh keeps its camps past it: the build already did
+  both, so only the lapse test is new (`past_refresh_time`, pulled out of `repair`, seen failing
+  first). In-game check under FEA-128, not run.

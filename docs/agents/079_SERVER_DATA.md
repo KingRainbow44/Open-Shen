@@ -2849,10 +2849,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   one recording.
 - **Recorded:** `[11-21-2026]` plan 069, `feat/feature-exploration-city`.
 - [12-02-2026] Settled: the offset is the daily reset hour. Official 3.4 reads the same
-  `getTimeOffsetSec` for the player's daily refresh (`checkAndSetLastRefreshTime`), and 7.2 moves
-  the camps of a `"04:00:00"` refresh at the first 60 s check after the 04:00 reset, without a
-  relog, while a later `refreshTime` keeps its camps past it. Open Shen already reads
-  `DailyRules.reset_hour` there; nothing is left to record (069, `feat/feature-blossom-refresh-rule`).
+  `getTimeOffsetSec` for the player's daily refresh (`checkAndSetLastRefreshTime`), and the first
+  60 s check after the 04:00 reset (official `Player::onTimer`) moves the camps of a `"04:00:00"`
+  refresh without a relog, while a later `refreshTime` keeps its camps past it. Open Shen already
+  reads `DailyRules.reset_hour` there; nothing is left to record (069,
+  `feat/feature-blossom-refresh-rule`).
 
 ### Home furniture group configs
 
