@@ -434,11 +434,17 @@ game calls it for each official caller built here:
   score (`is_record_score_`, here a play with a match id: only `startHideAndSeekByMatch` passes
   it true, no GM start here asks for it): the leaver for `LOGOUT` and `BACK_MY_WORLD`, the scene
   owner for `KICK_BY_OWNER`, each uid once a play (`punish_uid_set_`), and nobody once the owner
-  is banned. The game's `leave_world` calls the seam's `punish_leaver` before the save and before
-  a host's dissolve sends its guests home, mapping a logout, an expired grace, a disconnect
-  without a grace and a server kick to `LOGOUT`, the host's kick (`Target::Own` with `TeamKick`)
-  to `KICK_BY_OWNER` and any other transfer out to `BACK_MY_WORLD`; a shutdown and a lost save
-  are no player's quit (agent pick: official has no reason for them). The play's info now shows
+  is banned, the owner marked only once `findOnlinePlayer` finds it. The game's `leave_world`
+  calls the seam's `punish_leaver` before the save and before a host's dissolve sends its guests
+  home, mapping as official `getLeaveWorldReason`: a logout, an expired grace, a disconnect
+  without a grace and a server kick (no destination) to `LOGOUT`, the host's kick (`Target::Own`
+  with `TeamKick`) to `KICK_BY_OWNER`, a return to the own world (`backMyWorld`'s `TEAM_BACK`:
+  `Target::Player` naming the leaver, or `Target::Own` with `TeamBack`) to `BACK_MY_WORLD`, and
+  any other transfer out (a home, another world) to none. A guest sent home by its host's dissolve
+  leaves as `LOGOUT`, as official `kickAllPlayerOnOwnerLeave` takes it out of its scene with no
+  destination; a host banned first bans no guest after it. A shutdown and a lost save are no
+  player's quit, and neither is a guest's leave in a dissolve such a host leave started (agent
+  pick, laxer than official, whose stop logs every player out and so bans as a logout). The play's info now shows
   `is_record_score` from the same flag;
 - bounce conjuring, `BounceConjuringGallery::onPlayerLeaveScene`: a running gallery started for
   more than one player bans its leaver while another player stays in the scene (agent pick:
@@ -449,32 +455,43 @@ game calls it for each official caller built here:
   context, which only `onGeneralMatchSucc`'s char amusement case fills; that start is not built,
   so every play here has 0 and bans nobody.
 
-The two scene leaves are world-scene `player_leaving` hooks in the game seam, as the chess
-punish, so a logout's ban lands before the save snapshot. Not built: the island party galleries
-(down hill, raft, sail) and `IslandPartyMatchGallerySceneTransferAwaiter`, as no island party
-gallery starts here; `SceneTransferGuardComp::tryPunishQuitPlayer`, as no play here starts a
-transfer guard (033, MP-7); and hide and seek's settle ban `doPlayerDisappearPunish` (a player
-still disconnected at the settle, or one whose running away time passes the activity's first
-and repeat thresholds, banned once per threshold up to four times), whose running away time is
-kept in the hide and seek activity save (`HideAndSeekScheduleBin.disappear_time`), which has no
-field here. `punish`, below `force_quit`: `refresh` first, `times += 1`, `end = max(end, now) +
-punishTime` of the row with `times`, or of the last row when `times` is past the table. `refresh`,
-official `refreshMatchPunish`: each daily reset crossed since `last_refresh` (054's boundary)
-forgives `DAILY_RECOVER` force quits, and an entry at 0 whose ban has run out is dropped.
-Official reads the count from `CONST_VALUE_MATCH_PUNISH_DAILY_RECOVER`, which the 7.2 client lacks
+The two scene leaves are world-scene `player_leaving` hooks in the game seam, as the chess punish,
+so a logout's ban lands before the save snapshot. A host's dissolve keeps official `onLogout`'s
+order (the host leaves its scene, its galleries stop on the owner's leave, then its guests go): the
+dissolve runs the host's bounce conjuring ban while its guests still stand in the scene, marks the
+world `Dissolving` with the host's reason, and a guest leaving a scene the host stands in is not
+banned by bounce conjuring, as official's gallery has stopped by then. A shutdown or lost-save host
+leave skips the host's ban too. Char amusement and chess run in dungeon worlds, which no dissolve
+ends. The scene hooks cannot see the leave reason: a player's own shutdown or lost-save leave
+outside a dissolve still bans there (only a dungeon world stops its players one by one; a lost save
+keeps no ban). Known gap, as the chess punish: a ban lands before the snapshot, so a leave whose
+snapshot fails and that re-enters the player (`LeaveAborted`) keeps the ban, and a stopping world's
+retried extract runs the scene hooks twice, so bounce conjuring can ban twice; both need a failed
+save. Not built: the island party galleries (down hill, raft, sail) and
+`IslandPartyMatchGallerySceneTransferAwaiter`, as no island party gallery starts here;
+`SceneTransferGuardComp::tryPunishQuitPlayer`, as no play here starts a transfer guard (033, MP-7);
+and hide and seek's settle ban `doPlayerDisappearPunish` (a player still disconnected at the
+settle, or one whose running away time passes the activity's first and repeat thresholds, banned
+once per threshold up to four times), whose running away time is kept in the hide and seek activity
+save (`HideAndSeekScheduleBin.disappear_time`), which has no field here. `punish`, below
+`force_quit`: `refresh` first, `times += 1`, `end = max(end, now) + punishTime` of the row with
+`times`, or of the last row when `times` is past the table. `refresh`, official
+`refreshMatchPunish`: each daily reset crossed since `last_refresh` (054's boundary) forgives
+`DAILY_RECOVER` force quits, and an entry at 0 whose ban has run out is dropped. Official reads the
+count from `CONST_VALUE_MATCH_PUNISH_DAILY_RECOVER`, which the 7.2 client lacks
 ([079](079_SERVER_DATA.md#match-punish-daily-recover)), so `DAILY_RECOVER` is `u32::MAX` (every
 force quit forgiven at the reset, the earlier agent pick) until it is recovered. A running ban
 still refuses a general start (`MP_MATCH_IN_PUNISH`, with `punish_end_time`).
 `PlayerGetForceQuitBanInfoReq`, official `onPlayerGetForceQuitBanInfoReq`, reads the match id of
 the scene owner's running hide and seek play and answers `expire_time` as the ban the next force
-quit would earn (`punishTime` of `times + 1`, the last row past the table, the count read
-without a refresh), empty with no such play or a play without a match (match id 0). The match id
-comes through the `HideAndSeekMatch` resource the game sets: the world owner's running play
-(062's `findCurrentHideAndSeekPlay`, the seam's `running_play`), its `HideAndSeekPlay::match_id`.
-Only official `startHideAndSeekByMatch` gives a play a match id, built as the game's matched
-start (FEA-382) and its GM twin `hideandseek match <map_id> <match_id>` (ours: the world's players
-as the team); the GM and draft starts give 0. The 7.2 command id of the request is unknown
-(FEA-331), so no 7.2 client reaches it yet.
+quit would earn (`punishTime` of `times + 1`, the last row past the table, the count read without a
+refresh), empty with no such play or a play without a match (match id 0). The match id comes
+through the `HideAndSeekMatch` resource the game sets: the world owner's running play (062's
+`findCurrentHideAndSeekPlay`, the seam's `running_play`), its `HideAndSeekPlay::match_id`. Only
+official `startHideAndSeekByMatch` gives a play a match id, built as the game's matched start
+(FEA-382) and its GM twin `hideandseek match <map_id> <match_id>` (ours: the world's players as the
+team); the GM and draft starts give 0. The 7.2 command id of the request is unknown (FEA-331), so
+no 7.2 client reaches it yet.
 
 ### Invite flows (`invite.rs`)
 
@@ -1441,3 +1458,9 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   FEA-216's and FEA-328's checks now run on hide and seek's force quit. Tests seen failing on
   `todo!()` stubs first. In-game checks recorded under FEA-216, FEA-328, FEA-388 to FEA-390, not
   run.
+- [12-02-2026] Force quit review fixes on the same branch, against official 3.4
+  `PlayerSceneComp::onLogout`, `PlayerWorld::kickAllPlayerOnOwnerLeave` and
+  `PlayerSceneComp::getLeaveWorldReason`: a host's dissolve bans the host's bounce conjuring run
+  first and no guest it sends home, a shutdown or lost-save host leave bans no guest, a dissolve's
+  guest counts as a logout for hide and seek, and only `TEAM_BACK` maps to `BACK_MY_WORLD`.
+  Tests seen failing first. In-game checks added under FEA-388 and FEA-389, not run.
