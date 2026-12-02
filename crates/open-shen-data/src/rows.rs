@@ -78,6 +78,8 @@ pub struct PlayerRecord {
     pub summary: PlayerSummary,
     pub blob: SealedBlob,
     pub updated_at: UnixMillis,
+    /// Official's finished quest resource collections, read back at the uid lookup.
+    pub finished_res_collections: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +88,7 @@ pub struct PlayerWrite {
     pub data_version: DataVersion,
     pub summary: PlayerSummary,
     pub blob: SealedBlob,
+    pub finished_res_collections: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -39,6 +39,7 @@ fn player(uid: Uid, version: u32, nickname: &str) -> PlayerWrite {
             level: 3,
         },
         blob: SealedBlob::seal(BlobKind::Player, nickname.as_bytes()).unwrap(),
+        finished_res_collections: Vec::new(),
     }
 }
 
@@ -100,6 +101,29 @@ async fn append(store: &Store, op: NewOfflineOp) -> AppendOutcome {
 }
 
 #[tokio::test]
+async fn the_uid_lookup_carries_the_finished_res_collections_of_the_last_save() {
+    let store = store().await;
+    let uid = uid_for(&store, 1).await;
+    let saved = PlayerWrite {
+        finished_res_collections: vec![1001, 1002],
+        ..player(uid, 1, "Aether")
+    };
+    ops::save_player(&store, saved, NOW).await.unwrap();
+
+    let outcome = ops::player_uid(&store, AccountId(1), FIRST, NOW)
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome,
+        UidOutcome::Ready {
+            uid,
+            created: false,
+            finished_res_collections: vec![1001, 1002],
+        }
+    );
+}
+
+#[tokio::test]
 async fn the_first_uid_request_creates_and_the_second_returns_the_same_uid() {
     let store = store().await;
     let first = ops::player_uid(&store, AccountId(1), FIRST, NOW)
@@ -112,14 +136,16 @@ async fn the_first_uid_request_creates_and_the_second_returns_the_same_uid() {
         first,
         UidOutcome::Ready {
             uid: FIRST,
-            created: true
+            created: true,
+            finished_res_collections: Vec::new(),
         }
     );
     assert_eq!(
         second,
         UidOutcome::Ready {
             uid: FIRST,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
     assert_eq!(first.retcode(), Retcode::SUCC);
@@ -439,7 +465,8 @@ async fn a_banned_uid_is_answered_black_uid() {
         lifted,
         UidOutcome::Ready {
             uid,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
 }
@@ -456,7 +483,8 @@ async fn an_expired_ban_no_longer_refuses() {
         outcome,
         UidOutcome::Ready {
             uid,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
 }
@@ -496,7 +524,8 @@ async fn a_deleted_player_is_answered_account_not_exist_until_reactivated() {
         outcome,
         UidOutcome::Ready {
             uid,
-            created: false
+            created: false,
+            finished_res_collections: Vec::new(),
         }
     );
 }

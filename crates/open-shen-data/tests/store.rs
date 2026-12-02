@@ -500,6 +500,7 @@ suite!(
         the_first_allocated_uid_is_the_configured_first_uid,
         allocating_past_the_last_u32_uid_returns_uid_range_exhausted,
         a_first_save_inserts_the_player_row,
+        the_player_row_keeps_the_finished_res_collections_of_its_last_save,
         a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version,
         a_save_with_an_equal_data_version_overwrites,
         block_saves_report_an_outcome_per_block_and_keep_newer_blocks,
@@ -618,6 +619,7 @@ fn player(uid: Uid, version: u32, nickname: &str, text: &str) -> PlayerWrite {
             level: 1,
         },
         blob: sealed(BlobKind::Player, text),
+        finished_res_collections: Vec::new(),
     }
 }
 
@@ -1024,6 +1026,30 @@ async fn a_first_save_inserts_the_player_row(db: &TestDb) {
             .unwrap()
             .is_none()
     );
+}
+
+async fn the_player_row_keeps_the_finished_res_collections_of_its_last_save(db: &TestDb) {
+    let store = db.store().await;
+    let finished = PlayerWrite {
+        finished_res_collections: vec![1001, 1002],
+        ..player(FIRST_UID, 1, "Aether", "first")
+    };
+    store.save_player(&finished, UnixMillis(1)).await.unwrap();
+
+    let record = store.load_player(FIRST_UID).await.unwrap().unwrap();
+    assert_eq!(record.finished_res_collections, [1001, 1002]);
+    let column = store.player_finished_res_collections(FIRST_UID).await;
+    assert_eq!(column.unwrap(), [1001, 1002]);
+
+    let cleared = player(FIRST_UID, 2, "Aether", "second");
+    store.save_player(&cleared, UnixMillis(2)).await.unwrap();
+
+    let column = store.player_finished_res_collections(FIRST_UID).await;
+    assert_eq!(column.unwrap(), Vec::<u32>::new());
+    let unknown = store
+        .player_finished_res_collections(Uid(FIRST_UID.0 + 1))
+        .await;
+    assert_eq!(unknown.unwrap(), Vec::<u32>::new());
 }
 
 async fn a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version(db: &TestDb) {

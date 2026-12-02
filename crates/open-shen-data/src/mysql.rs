@@ -15,7 +15,7 @@ use crate::sql::{
 };
 use crate::store::{
     INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
-    stored_bits, stored_millis, stored_u64, token_kind,
+    stored_bits, stored_ids, stored_millis, stored_u64, token_kind,
 };
 use crate::{
     AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -131,13 +131,15 @@ const DELETE_PLAYER_DATA: [&str; 6] = [
 const FINISH_PLAYER_PURGE: &str =
     "UPDATE player_uid SET purge_after = NULL WHERE uid = ? AND purge_after <= ?";
 
-const LOAD_PLAYER: &str =
-    "SELECT uid, data_version, nickname, level, `blob`, updated_at FROM player WHERE uid = ?";
+const LOAD_PLAYER: &str = "SELECT uid, data_version, nickname, level, `blob`, updated_at, \
+    finished_res_collections FROM player WHERE uid = ?";
 const UPDATE_PLAYER: &str = "UPDATE player SET data_version = ?, nickname = ?, level = ?, \
-    `blob` = ?, updated_at = ? WHERE uid = ? AND data_version <= ?";
-const INSERT_PLAYER: &str = "INSERT INTO player \
-    (data_version, nickname, level, `blob`, updated_at, uid) VALUES (?, ?, ?, ?, ?, ?)";
+    `blob` = ?, updated_at = ?, finished_res_collections = ? WHERE uid = ? AND data_version <= ?";
+const INSERT_PLAYER: &str = "INSERT INTO player (data_version, nickname, level, `blob`, \
+    updated_at, finished_res_collections, uid) VALUES (?, ?, ?, ?, ?, ?, ?)";
 const PLAYER_VERSION: &str = "SELECT data_version FROM player WHERE uid = ?";
+const PLAYER_FINISHED_RES_COLLECTIONS: &str =
+    "SELECT finished_res_collections FROM player WHERE uid = ?";
 const FIND_BY_NICKNAME: &str =
     "SELECT uid, nickname, level FROM player WHERE nickname = ? ORDER BY uid LIMIT ?";
 
@@ -901,7 +903,20 @@ impl MySqlStore {
             },
             blob: SealedBlob::from_stored(columns.bytes("blob")?),
             updated_at: columns.millis("updated_at")?,
+            finished_res_collections: columns.ids("finished_res_collections")?,
         }))
+    }
+
+    pub async fn player_finished_res_collections(&self, uid: Uid) -> Result<Vec<u32>, DataError> {
+        let row = sqlx::query(PLAYER_FINISHED_RES_COLLECTIONS)
+            .bind(i64::from(uid.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(Vec::new());
+        };
+
+        Columns::new(&row, "player", uid).ids("finished_res_collections")
     }
 
     pub async fn save_player(
@@ -916,6 +931,7 @@ impl MySqlStore {
                 .bind(i64::from(write.summary.level))
                 .bind(write.blob.as_bytes())
                 .bind(stored_millis(now))
+                .bind(stored_ids(&write.finished_res_collections))
         });
         let key = binder(|query| query.bind(i64::from(write.uid.0)));
         self.save_versioned(&PLAYER, write.data_version, fields, key, write.uid)

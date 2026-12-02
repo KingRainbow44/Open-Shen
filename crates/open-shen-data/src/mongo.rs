@@ -27,7 +27,7 @@ const DUPLICATE_KEY: i32 = 11000;
 /// MongoDB's 16 MiB document cap, less room for the key and summary fields beside the blob.
 const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here; a database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 11;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
 const SCHEMA: &str = "schema";
 
@@ -823,7 +823,21 @@ impl MongoStore {
             },
             blob: SealedBlob::from_stored(fields.bytes("blob")?),
             updated_at: fields.millis("updated_at")?,
+            finished_res_collections: fields.ids("finished_res_collections")?,
         }))
+    }
+
+    pub async fn player_finished_res_collections(&self, uid: Uid) -> Result<Vec<u32>, DataError> {
+        let found = self
+            .table(PLAYER)
+            .find_one(doc! { "_id": i64::from(uid.0) })
+            .projection(doc! { "finished_res_collections": 1 })
+            .await?;
+        let Some(found) = found else {
+            return Ok(Vec::new());
+        };
+
+        Fields::new(&found, PLAYER, uid).ids("finished_res_collections")
     }
 
     pub async fn save_player(
@@ -837,6 +851,11 @@ impl MongoStore {
             "level": i64::from(write.summary.level),
             "blob": blob,
             "updated_at": stored_millis(now),
+            "finished_res_collections": write
+                .finished_res_collections
+                .iter()
+                .map(|&id| i64::from(id))
+                .collect::<Vec<_>>(),
         };
         let key = doc! { "_id": i64::from(write.uid.0) };
         self.save_versioned(PLAYER, key, write.data_version, fields, write.uid)
@@ -1560,6 +1579,26 @@ impl<'d> Fields<'d> {
     fn text(&self, field: &'static str) -> Result<String, DataError> {
         self.opt_text(field)?
             .ok_or_else(|| self.corrupt(field, "no value"))
+    }
+
+    /// A missing field (a row saved before it existed) reads as no ids.
+    fn ids(&self, field: &'static str) -> Result<Vec<u32>, DataError> {
+        let ids = match self.found.get(field) {
+            None | Some(Bson::Null) => return Ok(Vec::new()),
+            Some(Bson::Array(ids)) => ids,
+            Some(other) => return Err(self.corrupt(field, other)),
+        };
+
+        ids.iter()
+            .map(|id| {
+                let value = match id {
+                    Bson::Int64(value) => *value,
+                    Bson::Int32(value) => i64::from(*value),
+                    other => return Err(self.corrupt(field, other)),
+                };
+                u32::try_from(value).map_err(|_| self.corrupt(field, value))
+            })
+            .collect()
     }
 
     fn bytes(&self, field: &'static str) -> Result<Vec<u8>, DataError> {

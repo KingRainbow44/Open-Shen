@@ -33,6 +33,7 @@ pub enum UidOutcome {
     Ready {
         uid: Uid,
         created: bool,
+        finished_res_collections: Vec<u32>,
     },
     Banned {
         uid: Uid,
@@ -121,7 +122,11 @@ pub async fn player_uid(
 ) -> Result<UidOutcome, DataError> {
     let Some(row) = store.uid_for_account(account).await? else {
         let uid = store.allocate_uid(account, first, now).await?;
-        return Ok(UidOutcome::Ready { uid, created: true });
+        return Ok(UidOutcome::Ready {
+            uid,
+            created: true,
+            finished_res_collections: Vec::new(),
+        });
     };
     if let Some(until) = row.banned_until.filter(|until| *until > now) {
         let reason = row.ban_reason.unwrap_or_default();
@@ -137,6 +142,7 @@ pub async fn player_uid(
     Ok(UidOutcome::Ready {
         uid: row.uid,
         created: false,
+        finished_res_collections: store.player_finished_res_collections(row.uid).await?,
     })
 }
 
@@ -326,6 +332,7 @@ pub async fn import_player(
         data_version: DataVersion(request.expected.0.saturating_add(1)),
         summary: request.summary,
         blob: request.blob,
+        finished_res_collections: Vec::new(),
     };
     save_player(store, write, now).await
 }
