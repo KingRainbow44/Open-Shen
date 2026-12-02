@@ -9,6 +9,8 @@ mod light_stone;
 mod miracle_ring;
 mod place;
 
+pub(crate) use avatar_capture::settle as settle_avatar_catch;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 

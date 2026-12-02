@@ -857,7 +857,7 @@ fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
     }
 }
 
-/// What Linnea's arrow asks for, cast by the current avatar at the nearest such monster in view.
+/// Linnea's arrow settled at once from the current avatar, at the nearest such monster in view.
 #[cfg(feature = "feature-widget")]
 fn avatar_catch(
     world: &mut World,
@@ -882,9 +882,9 @@ fn avatar_catch(
         target,
         capture_tags: AVATAR_NET_TAGS.to_vec(),
     };
-    emit(world, requested);
+    crate::seam::settle_avatar_catch(world, &requested)?;
 
-    Ok(vec![format!("{uid} cast a net at monster {monster}")])
+    Ok(vec![format!("{uid} caught monster {monster}")])
 }
 
 /// The player's visible monster of that id closest to `avatar`.
