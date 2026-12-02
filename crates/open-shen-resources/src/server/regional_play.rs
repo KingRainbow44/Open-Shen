@@ -223,16 +223,20 @@ mod tests {
     }
 
     #[test]
-    fn a_var_is_found_by_its_official_name_and_a_newer_name_is_none() {
+    fn a_var_is_found_by_its_official_name_and_an_unknown_name_is_none() {
         let energy = RegionalPlayVarType::from_name("LightStoneEnergy");
         let crystal = RegionalPlayVarType::from_name("MichiaeMatsuriCrystalEnergy");
+        let moon_fatigue = RegionalPlayVarType::from_name("MoonFatigueValue");
+        let dirty_water = RegionalPlayVarType::from_name("DirtyWaterErosion");
 
         assert_eq!(energy, Some(RegionalPlayVarType::LightStoneEnergy));
         assert_eq!(
             crystal,
             Some(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy)
         );
-        assert_eq!(RegionalPlayVarType::from_name("MoonFatigueValue"), None);
+        assert_eq!(moon_fatigue, Some(RegionalPlayVarType::MoonFatigueValue));
+        assert_eq!(dirty_water, Some(RegionalPlayVarType::DirtyWaterErosion));
+        assert_eq!(RegionalPlayVarType::from_name("Unknown"), None);
         assert_eq!(RegionalPlayVarType::from_name(""), None);
     }
 
