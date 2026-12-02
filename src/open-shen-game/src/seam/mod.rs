@@ -13,7 +13,7 @@ mod aster;
 pub mod audit;
 mod avatar;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
-mod bounce_conjuring;
+pub(crate) mod bounce_conjuring;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod buoyant_combat;
 #[cfg(feature = "world-play")]

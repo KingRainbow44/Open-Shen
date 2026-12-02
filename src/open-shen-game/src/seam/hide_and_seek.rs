@@ -29,7 +29,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
-use crate::coop::Target;
+use crate::coop::{Dissolving, Target};
 use crate::save::LeaveReason;
 
 pub(super) fn register(r: &mut Registrar) {
@@ -236,29 +236,45 @@ fn running_match(world: &World, _: Entity) -> u32 {
 
 /// Official `onPlayerLeaveWorld`'s ban; the game calls it before the save and a host's dissolve.
 pub(crate) fn punish_leaver(world: &mut World, uid: Uid, reason: LeaveReason) {
-    let Some(reason) = leave_world_reason(reason) else {
+    let host = world.get_resource::<Dissolving>().map(|held| held.0);
+    let Some(reason) = leave_world_reason(uid, reason, host) else {
         return;
     };
     let Some((target, match_id)) = hide_and_seek::quit_punish(world, uid, reason) else {
         return;
     };
     let Some(player) = world.resource::<PlayerIndex>().get(target) else {
-        return warn!(
-            "hide and seek ban of {} for {match_id}: not in this world",
-            target.0
-        );
+        return;
     };
 
     force_quit(world, player, match_id);
 }
 
-/// Official `LeaveWorldReason`; a shutdown or a lost save is no player's quit.
-fn leave_world_reason(reason: LeaveReason) -> Option<LeaveWorldReason> {
+/// Official `getLeaveWorldReason`; `host` is the host's reason while its dissolve sends `uid` home.
+fn leave_world_reason(
+    uid: Uid,
+    reason: LeaveReason,
+    host: Option<LeaveReason>,
+) -> Option<LeaveWorldReason> {
+    if reason.forgives_quit() || host.is_some_and(LeaveReason::forgives_quit) {
+        return None;
+    }
+    // Official `kickAllPlayerOnOwnerLeave` takes each guest out with no destination.
+    if host.is_some() {
+        return Some(LeaveWorldReason::Logout);
+    }
+
     match reason {
-        LeaveReason::Transfer(Target::Own(back)) if back.reason == TransferReason::TeamKick => {
-            Some(LeaveWorldReason::KickByOwner)
+        LeaveReason::Transfer(Target::Own(back)) => match back.reason {
+            TransferReason::TeamKick => Some(LeaveWorldReason::KickByOwner),
+            TransferReason::TeamBack => Some(LeaveWorldReason::BackMyWorld),
+            _ => None,
+        },
+        // Official `backMyWorld` enters the own world as `TEAM_BACK`.
+        LeaveReason::Transfer(Target::Player(target)) if target == uid => {
+            Some(LeaveWorldReason::BackMyWorld)
         }
-        LeaveReason::Transfer(_) => Some(LeaveWorldReason::BackMyWorld),
+        LeaveReason::Transfer(_) => None,
         LeaveReason::Logout
         | LeaveReason::GraceExpired
         | LeaveReason::Disconnect(_)
@@ -529,20 +545,62 @@ mod tests {
         ];
 
         assert_eq!(
-            leave_world_reason(kick),
+            leave_world_reason(GUEST, kick, None),
             Some(LeaveWorldReason::KickByOwner)
         );
         for back in [leave_home, go_home] {
             assert_eq!(
-                leave_world_reason(back),
+                leave_world_reason(GUEST, back, None),
                 Some(LeaveWorldReason::BackMyWorld)
             );
         }
         for logout in logouts {
-            assert_eq!(leave_world_reason(logout), Some(LeaveWorldReason::Logout));
+            assert_eq!(
+                leave_world_reason(GUEST, logout, None),
+                Some(LeaveWorldReason::Logout)
+            );
         }
-        assert_eq!(leave_world_reason(LeaveReason::Shutdown), None);
-        assert_eq!(leave_world_reason(LeaveReason::ForeignWrite), None);
+        for forgiven in [LeaveReason::Shutdown, LeaveReason::ForeignWrite] {
+            assert_eq!(leave_world_reason(GUEST, forgiven, None), None);
+        }
+    }
+
+    #[test]
+    fn any_other_transfer_out_bans_nobody() {
+        use open_shen_world_scene::enter::ArrivalFrom;
+
+        use crate::coop::Return;
+
+        let jump = Return {
+            uid: OWNER,
+            reason: TransferReason::TransPoint,
+            from: ArrivalFrom::Elsewhere,
+        };
+        let away = [
+            LeaveReason::Transfer(Target::Home(OWNER)),
+            LeaveReason::Transfer(Target::Player(GUEST)),
+            LeaveReason::Transfer(Target::Own(jump)),
+        ];
+
+        for reason in away {
+            assert_eq!(leave_world_reason(OWNER, reason, None), None);
+        }
+    }
+
+    #[test]
+    fn a_dissolve_s_guest_leaves_as_a_logout_unless_its_host_s_leave_is_forgiven() {
+        let home = LeaveReason::Transfer(Target::Player(GUEST));
+        let host_home = LeaveReason::Transfer(Target::Home(OWNER));
+
+        for host in [LeaveReason::Logout, host_home] {
+            assert_eq!(
+                leave_world_reason(GUEST, home, Some(host)),
+                Some(LeaveWorldReason::Logout)
+            );
+        }
+        for host in [LeaveReason::Shutdown, LeaveReason::ForeignWrite] {
+            assert_eq!(leave_world_reason(GUEST, home, Some(host)), None);
+        }
     }
 
     fn pack() -> ResourcePack {

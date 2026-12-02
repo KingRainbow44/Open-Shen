@@ -127,6 +127,10 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
 #[derive(Resource, Debug)]
 struct QuitMpPending;
 
+/// Runtime only: the host's leave reason while its dissolve sends each guest home.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct Dissolving(pub LeaveReason);
+
 /// Called by `leave_world` before the host is extracted; sends each guest home first.
 pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
     let host = cx.key().owner;
@@ -141,9 +145,18 @@ pub(crate) fn dissolve(cx: &mut WorldCx<'_>, reason: LeaveReason) {
         .map(|(uid, _)| uid)
         .filter(|uid| *uid != host)
         .collect();
+
+    // Official's host leaves its scene before its guests go, so its bans land while they stay.
+    #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+    if !reason.forgives_quit() {
+        crate::seam::bounce_conjuring::punish_host(cx.world, host);
+    }
+
+    cx.world.insert_resource(Dissolving(reason));
     for guest in guests {
         go_home(cx, guest, quit);
     }
+    cx.world.remove_resource::<Dissolving>();
 }
 
 /// The quit notify straight onto the session, then the transfer to the player's own world.

@@ -52,6 +52,13 @@ pub enum LeaveReason {
     Transfer(Target),
 }
 
+impl LeaveReason {
+    /// A shutdown or a lost save is no player's quit, so no play bans for it (agent pick).
+    pub fn forgives_quit(self) -> bool {
+        matches!(self, Self::Shutdown | Self::ForeignWrite)
+    }
+}
+
 /// Runtime only: the versions loaded, each raised by one with every save of its row.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SaveVersions {
