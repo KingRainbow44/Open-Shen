@@ -7587,3 +7587,11 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     effigy V2 requests, `CoinCollectLevelData.last_choose_skill_no`, the gacha activity
     messages, the brick breaker lists and the expedition notify and detail order were not reached
     this pass.
+- [12-01-2026] (22:50:00) `fix/proto-v72-client-runtime-reads`, runtime reads of the 7.2 client
+  for the client recovery lines static analysis could not settle.
+  - Settled as unread: `AddNoGachaAvatarCardNotify` (8119, class `LAMKMLDFFAI`). Wire 12 lands in
+    `KMKCCIDOEAM` (0x24), wire 2 in `LAIHNKJBOCL` (0x30), `avatar_id` 6 in `NLNJDCDLHHE`, `reason`
+    14 in `BBAODGPBJLN`, `item_id` 13 in `PJAGIOHBKLD`. The handler (`HBIJFOJIFAH.BDNDKECIOKL`)
+    and the new character card were run with both fields forced to 90 and 6 before the handler:
+    the card drew the same, name and stars only, no level or ascension. Nothing in 7.2 tells the
+    two apart, so the guess stays and ACC-129's level check is blocked (PRO-60).
