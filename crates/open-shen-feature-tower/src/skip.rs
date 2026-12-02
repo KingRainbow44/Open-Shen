@@ -21,7 +21,7 @@ const ALL_STARS: StarMask = StarMask(0b111);
 /// What a period's first visit adds to `TowerAllDataRsp`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FirstVisit {
-    /// The floor index the period starts on; 0 when nothing was skipped.
+    /// The last floor index skipped; 0 when nothing was skipped.
     pub skip_to_floor_index: u32,
     /// Item id to count, summed over the skipped levels' first pass rewards.
     pub skip_rewards: BTreeMap<u32, u32>,
