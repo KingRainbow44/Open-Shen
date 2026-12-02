@@ -68,6 +68,7 @@ pub(super) fn add_abyss_war_account_data(
 
 pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     exec_state(cx.world, cx.player).abyss_war = AbyssWar::default();
+    crate::abyss_war::notify_changed(cx.world, cx.player);
     update(cx.world, cx.player, ContentEvent::ExecState);
     Ok(())
 }

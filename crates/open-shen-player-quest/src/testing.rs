@@ -12,24 +12,24 @@ use open_shen_player_core::intent::TransferPlayer;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTables, ChapterRow, CityRow, CityTaskOpenRow, ConstValueRow, ConstValues,
-    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
-    DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
-    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropCountLimits, DropTables,
-    DungeonRow, DungeonTables, GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction,
-    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
-    InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig, MainCoopRow,
-    MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow,
-    MapLayerRow, MaterialRow, MaterialType, MultiTable, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
-    QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, RandomElemRow, RandomEntranceRow, RandomQuestCond,
-    RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow, ResourcePack,
-    RewardControlRow, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
-    SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow,
-    WorldAreaType,
+    AbyssWarLevelRow, AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow, CityRow, CityTaskOpenRow,
+    ConstValueRow, ConstValues, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow,
+    CoopPointType, CoopRewardRow, CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType,
+    DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
+    DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables,
+    DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables, GadgetTables,
+    GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
+    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
+    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
+    QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
+    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
+    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow,
+    TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -229,6 +229,8 @@ const EVENTS_MAIN: MainQuestId = MainQuestId(979);
 pub(crate) const ABYSS_LEVEL_QUEST: QuestId = QuestId(98601);
 /// Accepted only by a GM: 501302's shape, finished once limit region 20238015 starts (state 3).
 pub(crate) const ABYSS_REGION_QUEST: QuestId = QuestId(98602);
+/// The level `ABYSS_LEVEL_QUEST` waits on, with a `QuestAbyssWarLevelExcelConfigData` row.
+pub(crate) const ABYSS_LEVEL: u32 = 10;
 const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
@@ -961,6 +963,9 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.sub_sceneries = Table::from_rows("sub sceneries", test_sub_sceneries()).unwrap();
     tables.holy_soil_regions = Table::from_rows("holy soil", test_holy_soil()).unwrap();
     tables.places = Table::from_rows("places", test_places()).unwrap();
+    let level = |level_id| AbyssWarLevelRow { level_id };
+    let levels = vec![level(1), level(ABYSS_LEVEL)];
+    tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
     add_random(&mut tables);
     tables
 }

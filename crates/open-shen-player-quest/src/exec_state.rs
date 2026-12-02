@@ -93,7 +93,7 @@ pub enum AbyssWarMap {
 /// The 7.2 client's `QuestAbyssWarLevelStatusRunning` and `QuestAbyssWarLimitRegionStatusStart`.
 pub const ABYSS_WAR_STARTED: u32 = 3;
 
-/// Writes `state` to each id of `map`, then moves the steps reading it.
+/// Writes `state` to each id of `map`, tells the client, then moves the steps reading it.
 pub fn set_abyss_war_state(
     world: &mut World,
     player: Entity,
@@ -110,6 +110,7 @@ pub fn set_abyss_war_state(
         states.insert(id, state);
     }
 
+    crate::abyss_war::notify_changed(world, player);
     update(world, player, ContentEvent::ExecState);
 }
 

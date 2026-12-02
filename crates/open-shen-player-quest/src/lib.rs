@@ -1,5 +1,6 @@
 //! Per-player quest state: sub and parent quests, chapters, quest and global vars.
 
+mod abyss_war;
 pub mod accept_text;
 pub mod api;
 pub mod bargain;
@@ -123,6 +124,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(handlers::on_add_content_progress);
     registrar.on_request(handlers::on_get_video_key);
     registrar.on_request(handlers::on_get_game_time_locked_quest_list);
+    registrar.on_notify(abyss_war::on_start_level);
     registrar.on_request(rename::on_rename_avatar);
     registrar.on_request(daily::on_filter_city);
     registrar.on_request(daily::on_take_attendance_reward);
