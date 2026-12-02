@@ -1,6 +1,7 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod ability_group;
+mod activity_coin;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
@@ -188,6 +189,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<PlayerEvent>(fleur_fair::on_player_event);
     r.on_event::<PlayerEvent>(aster::on_player_event);
+    r.on_event::<PlayerEvent>(activity_coin::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));

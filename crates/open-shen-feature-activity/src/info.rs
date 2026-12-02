@@ -2,12 +2,14 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, last_boundary};
+use open_shen_player_core::item;
 use open_shen_proto::game::{
     ActivityCoinInfoNotify, ActivityInfo, ActivityInfoNotify, ActivityPushTipsData,
     ActivityPushTipsState, ActivityScheduleInfo,
 };
 use open_shen_types::UnixMillis;
 
+use crate::activity_coin::owned_coins;
 use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
 use crate::kind::{CLIENT_VERSION, client_code, kind_of};
@@ -47,6 +49,9 @@ pub(crate) fn activity_info(
             .collect()
     };
 
+    let mut activity_coin_map = owned_coins(row, |coin| item::count(world, player, coin));
+    activity_coin_map.extend((kind.coins)(world, player, activity));
+
     Some(ActivityInfo {
         activity_id: activity.0,
         schedule_id: record.schedule_id.0,
@@ -66,7 +71,7 @@ pub(crate) fn activity_info(
         is_banner_cleared: record.banner == BannerState::Cleared,
         selected_avatar_reward_id: record.selected_avatar_reward.unwrap_or(0),
         detail: (kind.detail)(world, player, activity),
-        activity_coin_map: (kind.coins)(world, player, activity),
+        activity_coin_map,
         activity_push_tips_data_list: record.push_tips.iter().map(started_tip).collect(),
         ..ActivityInfo::default()
     })
