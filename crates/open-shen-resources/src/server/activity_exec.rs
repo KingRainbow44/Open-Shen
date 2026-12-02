@@ -98,6 +98,7 @@ pub enum NewActivityActionType {
     ActivityBannerNotify,
     DisableTransferPointInteraction,
     EnableTransferPointInteraction,
+    OpenMistTrialDungeonChallenge,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -227,6 +228,9 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_ENABLE_TRANSFER_POINT_INTERACTION" => {
                 Self::EnableTransferPointInteraction
+            }
+            "NEW_ACTIVITY_ACTION_OPEN_MIST_TRIAL_DUNGEON_CHALLENGE" => {
+                Self::OpenMistTrialDungeonChallenge
             }
             _ => return None,
         };

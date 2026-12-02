@@ -321,6 +321,7 @@ message MistTrialBestAvatarBin
   field 3 costume_id uint32 implicit
 message MistTrialDetailBin
   field 1 levels map<uint32,MistTrialLevelBin> repeated
+  field 2 opened_levels uint32 repeated
 message MistTrialLevelBin
   field 1 first_pass_time uint32 implicit
   field 2 shortest_success_s uint32 implicit

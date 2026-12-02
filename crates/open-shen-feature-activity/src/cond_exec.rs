@@ -38,6 +38,7 @@ use crate::index::ActivityIndex;
 use crate::info::send_info;
 use crate::irodori;
 use crate::kind::kind_of;
+use crate::mist_trial;
 use crate::mp_play::{self, MpPlayChange, ScenePlayChange, ToggleMpPlay};
 use crate::record::{Activities, BannerState, CondActive, CondState};
 use crate::region_search;
@@ -103,6 +104,8 @@ pub(crate) enum CondAction {
     OpenRoguelikeStage(u32),
     /// A `RogueDiaryStageExcelConfigData` id.
     OpenRogueDiaryStage(u32),
+    /// `ActivityMistTrialLevelDataExcelConfigData` ids.
+    OpenMistTrialLevels(Vec<u32>),
     /// Official `commonCloseContent`, and `closeFleurFairContent` without its terrain reload.
     CloseContent,
     Aster(AsterExec),
@@ -274,6 +277,7 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         }
         Action::OpenRoguelikeDungeonStage => CondAction::OpenRoguelikeStage(nth(params, 0)?),
         Action::OpenRogueDiaryStage => CondAction::OpenRogueDiaryStage(nth(params, 0)?),
+        Action::OpenMistTrialDungeonChallenge => CondAction::OpenMistTrialLevels(readable(params)?),
         Action::CommonCloseContent
         | Action::CloseFleurFairContent
         | Action::CloseGravenInnocenceContent => CondAction::CloseContent,
@@ -668,6 +672,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         }
         CondAction::OpenRogueDiaryStage(stage) => {
             rogue_diary::open_stage(world, player, activity, stage)
+        }
+        CondAction::OpenMistTrialLevels(levels) => {
+            mist_trial::open_levels(world, player, activity, &levels)
         }
         CondAction::CloseContent => close_content(world, player, activity),
         CondAction::Aster(exec) => aster::run_exec(world, player, activity, exec),
@@ -1182,6 +1189,10 @@ mod tests {
                 CondAction::OpenRogueDiaryStage(3),
             ),
             (
+                exec(Action::OpenMistTrialDungeonChallenge, &["1", "x", "2"]),
+                CondAction::OpenMistTrialLevels(vec![1, 2]),
+            ),
+            (
                 exec(Action::CloseRogueDiaryContent, &[]),
                 CondAction::Kind(Action::CloseRogueDiaryContent),
             ),
@@ -1491,6 +1502,10 @@ mod tests {
             (exec(Action::UnloadGroupBundle, &[]), ExecError::BadParams),
             (
                 exec(Action::UnregisterAllGroupBundle, &[]),
+                ExecError::BadParams,
+            ),
+            (
+                exec(Action::OpenMistTrialDungeonChallenge, &[]),
                 ExecError::BadParams,
             ),
             (exec(Action::ActiveItemGiving, &["x"]), ExecError::BadParams),

@@ -16,15 +16,17 @@ use open_shen_proto::game::{
     MistTrialSelectAvatarAndEnterDungeonReq, MistTrialSettleNotify,
 };
 use open_shen_resources::{
-    ActivityMistTrialLevelRow, ExhibitionServerTrigger, NewActivityType, ResourcePack,
-    WatcherTriggerType,
+    ActivityCondRow, ActivityMistTrialLevelRow, ExhibitionServerTrigger, NewActivityActionType,
+    NewActivityType, ResourcePack, TypeName, WatcherTriggerType,
 };
 use open_shen_types::{AvatarId, DungeonId, Guid, Retcode, Uid};
+use tracing::warn;
 
 use crate::calendar::schedule_day_index;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::exhibition;
 use crate::ids::{ActivityId, ActivityScheduleId};
+use crate::index::ActivityIndex;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
 use crate::proto::{MistTrialBestAvatarBin, MistTrialDetailBin, MistTrialLevelBin};
@@ -184,7 +186,7 @@ pub fn start_mist_trial(
     req: &MistTrialSelectAvatarAndEnterDungeonReq,
 ) -> Result<DungeonStart, Retcode> {
     let opening = opening_of_type(world, player, NewActivityType::Misttrial);
-    let (_, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let (activity, schedule) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
@@ -192,8 +194,9 @@ pub fn start_mist_trial(
     let level = data.activity().mist_trial_levels.get(req.trial_id);
     let level = level.filter(|level| level.schedule_id == schedule.0);
     let day = schedule_day_index(world, schedule).unwrap_or(0);
+    let opened = opened_levels(world, player, activity);
     let level = level
-        .filter(|level| is_open(level, day))
+        .filter(|level| is_open(level, day, opened.as_deref()))
         .ok_or(Retcode::FAIL)?;
 
     let picks = picks_of(req)?;
@@ -208,9 +211,68 @@ pub fn start_mist_trial(
     })
 }
 
-/// Official `isTrialLevelOpen`, from the row's `openDay` as server execs open it (079).
-fn is_open(level: &ActivityMistTrialLevelRow, day: u32) -> bool {
-    day >= level.open_day
+/// Official `isTrialLevelOpen`; `None` (no level execs) lets the row's `openDay` stand in.
+fn is_open(level: &ActivityMistTrialLevelRow, day: u32, opened: Option<&[u32]>) -> bool {
+    match opened {
+        Some(opened) => opened.contains(&level.id),
+        None => day >= level.open_day,
+    }
+}
+
+/// The levels the exec opened, `None` when no cond of the activity carries the exec.
+fn opened_levels(world: &World, player: Entity, activity: ActivityId) -> Option<Vec<u32>> {
+    let data = world.resource::<GameData>().0.clone();
+    let conds = world.resource::<ActivityIndex>().activity_conds(activity);
+    let rows = conds
+        .iter()
+        .filter_map(|cond| data.activity().conds.get(cond.0));
+    if !carries_level_exec(rows) {
+        return None;
+    }
+
+    let detail = read_detail::<MistTrialDetailBin>(world, player, activity);
+    Some(
+        detail
+            .map(|detail| detail.opened_levels)
+            .unwrap_or_default(),
+    )
+}
+
+fn carries_level_exec<'a>(rows: impl IntoIterator<Item = &'a ActivityCondRow>) -> bool {
+    let mut execs = rows
+        .into_iter()
+        .flat_map(|row| row.meet_exec.iter().chain(&row.expire_exec));
+    let level_exec = TypeName::Known(NewActivityActionType::OpenMistTrialDungeonChallenge);
+
+    execs.any(|exec| exec.exec_type == level_exec)
+}
+
+/// Official `OPEN_MIST_TRIAL_DUNGEON_CHALLENGE`: `openLevel` each, then the info; a foreign stops.
+pub(crate) fn open_levels(world: &mut World, player: Entity, activity: ActivityId, levels: &[u32]) {
+    let Some(schedule) = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(activity))
+        .map(|record| record.schedule_id)
+    else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let mut detail = read_detail::<MistTrialDetailBin>(world, player, activity).unwrap_or_default();
+
+    for &level_id in levels {
+        let row = data.activity().mist_trial_levels.get(level_id);
+        if !row.is_some_and(|row| row.schedule_id == schedule.0) {
+            warn!("activity {activity:?}: mist trial level {level_id} is not of its schedule");
+            write_detail(world, player, activity, &detail);
+            return;
+        }
+        if let Err(at) = detail.opened_levels.binary_search(&level_id) {
+            detail.opened_levels.insert(at, level_id);
+        }
+    }
+
+    write_detail(world, player, activity, &detail);
+    send_info(world, player, activity);
 }
 
 /// The trial list when it has any, else the index list; an index without a detail is `FAIL`.
@@ -433,7 +495,8 @@ pub fn dungeon_settled(
         return;
     };
     let day = schedule_day_index(world, schedule).unwrap_or(0);
-    if level.schedule_id != schedule.0 || !is_open(level, day) {
+    let opened = opened_levels(world, player, activity);
+    if level.schedule_id != schedule.0 || !is_open(level, day, opened.as_deref()) {
         return;
     }
 
@@ -506,6 +569,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let (schedule, begin) = (record.schedule_id, record.begin);
     let records = read_detail::<MistTrialDetailBin>(world, player, activity)?;
     let day = schedule_day_index(world, schedule).unwrap_or(0);
+    let opened = opened_levels(world, player, activity);
     let rules = *world.resource::<DailyRules>();
     let data = world.resource::<GameData>().0.clone();
 
@@ -513,7 +577,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         let record = records.levels.get(&level.id);
         MistTrialLevelData {
             level_id: level.id,
-            is_open: is_open(level, day),
+            is_open: is_open(level, day, opened.as_deref()),
             open_time: begin_secs_by_open_day(level.open_day, begin, rules),
             first_pass_time: record.map_or(0, |record| record.first_pass_time),
             best_avatar_list: record
@@ -539,6 +603,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActivityInfoNotify;
+    use open_shen_resources::ActivityCondExec;
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -549,7 +615,7 @@ mod tests {
         MIST_TRIAL_BURSTS, MIST_TRIAL_DAMAGE, MIST_TRIAL_DUNGEON, MIST_TRIAL_LATE_DUNGEON,
         MIST_TRIAL_LATE_LEVEL, MIST_TRIAL_LEVEL, MIST_TRIAL_NO_TRIAL, MIST_TRIAL_OTHER_SCHEDULE,
         MIST_TRIAL_PICKS, MIST_TRIAL_REACTIONS, MIST_TRIAL_SHORTEST, MIST_TRIAL_SUCCESS,
-        MIST_TRIAL_TRIALS, NOW, UID, entry,
+        MIST_TRIAL_TRIALS, NOW, UID, entry, test_pack,
     };
 
     const FIRST: u32 = MIST_TRIAL_PICKS[0];
@@ -683,6 +749,61 @@ mod tests {
             .into_iter()
             .find(|level| level.level_id == MIST_TRIAL_LATE_LEVEL);
         assert!(late.is_some_and(|level| level.is_open));
+    }
+
+    #[test]
+    fn a_level_opens_by_its_exec_where_the_activity_has_one_else_from_its_day() {
+        let data = test_pack();
+        let late = data
+            .activity()
+            .mist_trial_levels
+            .get(MIST_TRIAL_LATE_LEVEL)
+            .unwrap();
+
+        let by_day = [2, 3].map(|day| is_open(late, day, None));
+        let by_exec =
+            [&[][..], &[MIST_TRIAL_LATE_LEVEL][..]].map(|opened| is_open(late, 0, Some(opened)));
+
+        assert_eq!(by_day, [false, true]);
+        assert_eq!(by_exec, [false, true]);
+    }
+
+    #[test]
+    fn only_a_cond_carrying_the_level_exec_makes_the_levels_wait_for_it() {
+        let exec = |name: NewActivityActionType| ActivityCondExec {
+            exec_type: TypeName::Known(name),
+            param: vec!["1".to_owned()],
+        };
+        let with = ActivityCondRow {
+            meet_exec: vec![exec(NewActivityActionType::OpenMistTrialDungeonChallenge)],
+            ..ActivityCondRow::default()
+        };
+        let without = ActivityCondRow {
+            meet_exec: vec![exec(NewActivityActionType::AcceptQuest)],
+            ..ActivityCondRow::default()
+        };
+
+        assert!(carries_level_exec([&without, &with]));
+        assert!(!carries_level_exec([&without]));
+    }
+
+    #[test]
+    fn the_level_exec_opens_the_schedules_levels_and_stops_at_a_foreign_one() {
+        let mut harness = Harness::open(MIST_TRIAL);
+        let (player, activity) = (harness.player, ActivityId(MIST_TRIAL));
+
+        let foreign = [MIST_TRIAL_LATE_LEVEL, 999, MIST_TRIAL_LEVEL];
+        open_levels(&mut harness.world, player, activity, &foreign);
+        harness.settle();
+        let stopped = harness.sent_of::<ActivityInfoNotify>().len();
+        open_levels(&mut harness.world, player, activity, &[MIST_TRIAL_LEVEL]);
+        harness.settle();
+
+        let detail = read_detail::<MistTrialDetailBin>(&harness.world, player, activity);
+        let opened = detail.unwrap().opened_levels;
+        assert_eq!(stopped, 0);
+        assert_eq!(opened, [MIST_TRIAL_LEVEL, MIST_TRIAL_LATE_LEVEL]);
+        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
     }
 
     #[test]
