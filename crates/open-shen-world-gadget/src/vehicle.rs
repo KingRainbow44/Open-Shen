@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     CombatInvokeEntry, CurVehicleInfo, GadgetBornType, MotionState, Retcode, SceneEntityInfo,
     ScenePlayerLocationNotify, VehicleInfo, VehicleInteractReason, VehicleInteractReq,
     VehicleInteractRsp, VehicleInteractType, VehicleLocationInfo, VehicleMember,
-    VehicleStaminaNotify, scene_entity_info,
+    VehiclePhlogistonNotify, VehicleStaminaNotify, scene_entity_info,
 };
 use open_shen_resources::{ConstValues, VehicleConfig, VehicleStamina, VehicleType};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
@@ -171,15 +171,19 @@ impl Vehicle {
         (self.cur_stamina - old).abs() > f32::EPSILON
     }
 
-    /// Clamped to 0..`limit`; a change that is not finite moves nothing.
-    pub fn change_phlogiston(&mut self, change: PhlogistonChange, limit: f32) {
+    /// Clamped to 0..`limit`; a change that is not finite moves nothing. True if it moved.
+    pub fn change_phlogiston(&mut self, change: PhlogistonChange, limit: f32) -> bool {
         let next = match change {
             PhlogistonChange::By(delta) => self.cur_phlogiston + delta,
             PhlogistonChange::To(value) => value,
         };
-        if next.is_finite() {
-            self.cur_phlogiston = next.clamp(0.0, limit);
+        if !next.is_finite() {
+            return false;
         }
+
+        let old = self.cur_phlogiston;
+        self.cur_phlogiston = next.clamp(0.0, limit);
+        self.cur_phlogiston != old
     }
 
     /// Official `procVehicleStamina` over `interval`: a dash costs, else recovery after the wait.
@@ -619,7 +623,7 @@ fn notify_stamina(world: &mut World, vehicle: Entity) {
     send(world, Recipient::Player(driver), notify);
 }
 
-/// World-ability's `Vehicle` target spend; no notify, as the protocol has no 7.2 mapping yet.
+/// World-ability's `Vehicle` target spend, told to the driver as stamina is.
 pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogistonChanged) {
     let Some(limit) = world
         .get_resource::<VehicleLimits>()
@@ -635,7 +639,28 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
         return;
     };
 
-    held.change_phlogiston(event.change, limit);
+    if held.change_phlogiston(event.change, limit) {
+        notify_phlogiston(world, event.vehicle);
+    }
+}
+
+/// As official `notifyStamina`: to the driver only, nothing while the seat is free.
+fn notify_phlogiston(world: &mut World, vehicle: Entity) {
+    let (Some(held), Some(in_scene)) =
+        (world.get::<Vehicle>(vehicle), world.get::<InScene>(vehicle))
+    else {
+        return;
+    };
+    let Some(driver) = held.seats.get(&DRIVER_SEAT).map(|rider| rider.uid) else {
+        return;
+    };
+    let notify = VehiclePhlogistonNotify {
+        entity_id: in_scene.id.raw(),
+        cur_phlogiston: held.cur_phlogiston,
+        ..VehiclePhlogistonNotify::default()
+    };
+
+    send(world, Recipient::Player(driver), notify);
 }
 
 /// 042's `VehicleStaminaHooks::tick`: the timer step of the vehicle the player drives.
@@ -1116,6 +1141,7 @@ pub(crate) fn info(world: &World, vehicle: &Vehicle) -> VehicleInfo {
         member_list,
         owner_uid: vehicle.owner.map_or(0, |uid| uid.0),
         cur_stamina: vehicle.cur_stamina,
+        cur_phlogiston: vehicle.cur_phlogiston,
         ..VehicleInfo::default()
     }
 }
@@ -1268,6 +1294,14 @@ mod tests {
             .collect()
     }
 
+    fn phlogiston_told(harness: &mut Harness) -> Vec<(Recipient, u32, f32)> {
+        harness
+            .sent::<VehiclePhlogistonNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, notify.entity_id, notify.cur_phlogiston))
+            .collect()
+    }
+
     fn vehicle_move(harness: &Harness, vehicle: Entity, state: MotionState) -> CombatInvokeEntry {
         let info = EntityMoveInfo {
             entity_id: harness.entity_id(vehicle).raw(),
@@ -1400,6 +1434,36 @@ mod tests {
     }
 
     #[test]
+    fn a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(OWNER, scene, AT);
+        harness.enter(GUEST, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let change = |change| VehiclePhlogistonChanged {
+            vehicle: skiff,
+            change,
+        };
+
+        emit(&mut harness.world, change(PhlogistonChange::By(-10.0)));
+        harness.settle();
+        assert!(phlogiston_told(&mut harness).is_empty());
+
+        board(&mut harness, OWNER, skiff);
+        harness.sent_kinds();
+        emit(&mut harness.world, change(PhlogistonChange::By(-2.5)));
+        emit(&mut harness.world, change(PhlogistonChange::By(0.0)));
+        harness.settle();
+
+        let id = harness.entity_id(skiff).raw();
+        assert_eq!(
+            phlogiston_told(&mut harness),
+            [(Recipient::Player(OWNER), id, 37.5)]
+        );
+    }
+
+    #[test]
     fn a_player_vehicle_appears_owned_with_its_config_stamina() {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
@@ -1421,6 +1485,7 @@ mod tests {
         let expected = VehicleInfo {
             owner_uid: OWNER.0,
             cur_stamina: SKIFF_STAMINA,
+            cur_phlogiston: VEHICLE_PHLOGISTON,
             ..VehicleInfo::default()
         };
         assert_eq!(
@@ -1451,6 +1516,7 @@ mod tests {
             member_list: vec![member],
             owner_uid: OWNER.0,
             cur_stamina: SKIFF_STAMINA,
+            cur_phlogiston: VEHICLE_PHLOGISTON,
             ..VehicleInfo::default()
         };
         assert_eq!(info(&harness.world, held), expected);
