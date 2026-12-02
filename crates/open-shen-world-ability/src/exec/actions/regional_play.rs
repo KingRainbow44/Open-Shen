@@ -51,7 +51,7 @@ fn change_var(
         return Ok(());
     };
     let Some(var) = RegionalPlayVarType::from_name(&params.var_type) else {
-        debug!("regional play var {} has no 3.4 type", params.var_type);
+        debug!("regional play var {} has no known type", params.var_type);
         return Ok(());
     };
 
@@ -72,6 +72,7 @@ mod tests {
 
     const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
     const ENERGY_NAME: &str = "LightStoneEnergy";
+    const MOON_FATIGUE: RegionalPlayVarType = RegionalPlayVarType::MoonFatigueValue;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Call {
@@ -80,14 +81,16 @@ mod tests {
     }
 
     #[derive(Resource, Default)]
-    struct Calls(Vec<(Call, Entity, RegionalPlayVarType, f32)>);
+    struct Calls(Vec<CallRecord>);
+
+    type CallRecord = (Call, Entity, RegionalPlayVarType, f32);
 
     const RECORDING: RegionalPlayVarHooks = RegionalPlayVarHooks {
         set: |world, player, var, value| record(world, (Call::Set, player, var, value)),
         add: |world, player, var, value| record(world, (Call::Add, player, var, value)),
     };
 
-    fn record(world: &mut World, call: (Call, Entity, RegionalPlayVarType, f32)) {
+    fn record(world: &mut World, call: CallRecord) {
         world.resource_mut::<Calls>().0.push(call);
     }
 
@@ -100,7 +103,7 @@ mod tests {
     }
 
     /// `OWNER`'s avatar invokes `site` on itself, under `hooks`.
-    fn run(site: Site, hooks: Option<RegionalPlayVarHooks>) -> (Stage, Vec<(Call, Entity, f32)>) {
+    fn run(site: Site, hooks: Option<RegionalPlayVarHooks>) -> (Stage, Vec<CallRecord>) {
         let mut stage = Stage::new(&[]);
         let world = &mut stage.harness.world;
         world.init_resource::<Calls>();
@@ -112,12 +115,7 @@ mod tests {
         let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
-        let calls = stage.harness.world.resource::<Calls>().0.iter();
-        let calls = calls.map(|&(call, player, var, value)| {
-            assert_eq!(var, ENERGY);
-            (call, player, value)
-        });
-        let calls = calls.collect();
+        let calls = stage.harness.world.resource::<Calls>().0.clone();
 
         (stage, calls)
     }
@@ -127,7 +125,7 @@ mod tests {
         let site = site(ActionKind::AddRegionalPlayVarValue, ENERGY_NAME, -1.0);
         let (mut stage, calls) = run(site, Some(RECORDING));
         let player = stage.harness.player(OWNER);
-        assert_eq!(calls, [(Call::Add, player, -1.0)]);
+        assert_eq!(calls, [(Call::Add, player, ENERGY, -1.0)]);
     }
 
     #[test]
@@ -135,13 +133,21 @@ mod tests {
         let site = site(ActionKind::SetRegionalPlayVarValue, ENERGY_NAME, 2.0);
         let (mut stage, calls) = run(site, Some(RECORDING));
         let player = stage.harness.player(OWNER);
-        assert_eq!(calls, [(Call::Set, player, 2.0)]);
+        assert_eq!(calls, [(Call::Set, player, ENERGY, 2.0)]);
     }
 
     #[test]
-    fn a_var_type_newer_than_3_4_changes_nothing() {
+    fn a_var_type_newer_than_3_4_reaches_the_hooks() {
         let kind = ActionKind::AddRegionalPlayVarValue;
-        let (_, calls) = run(site(kind, "MoonFatigueValue", 60.0), Some(RECORDING));
+        let (mut stage, calls) = run(site(kind, "MoonFatigueValue", 60.0), Some(RECORDING));
+        let player = stage.harness.player(OWNER);
+        assert_eq!(calls, [(Call::Add, player, MOON_FATIGUE, 60.0)]);
+    }
+
+    #[test]
+    fn an_unknown_var_type_changes_nothing() {
+        let kind = ActionKind::AddRegionalPlayVarValue;
+        let (_, calls) = run(site(kind, "Unknown", 60.0), Some(RECORDING));
         assert!(calls.is_empty());
     }
 
