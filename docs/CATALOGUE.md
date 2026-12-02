@@ -10815,11 +10815,13 @@ Crates: feature-exploration (`city.rs`), script-feature-exploration (`owner.rs`)
 Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom.rs`), world-gadget (blossom chest), game (`seam/exploration.rs`). Plans: 069, 048, 053, 062. Milestone: M8.
 
 - [x] **FEA-128** Each city's due blossom refreshes are placed on a camp at login (`BlossomBriefInfoNotify`, rank 2900; `GetBlossomBriefInfoListReq` for the asked cities), each lasting until its refresh time; the day's first section is never yesterday's, and a level-up places a refresh the player now meets.
-  - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `sections_used_on_a_later_day_hold_until_that_day_has_passed`, `the_brief_info_request_lists_only_the_asked_cities`
-  - partial: the blossom day starts at the 04:00 reset hour / official `getTimeOffsetSec`
-  - waiting: server data (079 "Blossom day offset")
+  - unit-tested: feature-exploration `login_places_each_due_refresh_on_an_initial_camp`, `the_brief_info_shows_the_camp_where_its_group_stands`, `a_refresh_lasts_until_its_refresh_time`, `a_level_up_places_a_refresh_it_now_meets`, `the_days_first_section_is_never_one_used_yesterday`, `sections_used_on_a_later_day_hold_until_that_day_has_passed`, `the_brief_info_request_lists_only_the_asked_cities`, `a_refresh_crosses_its_own_time_of_day_and_a_later_one_holds_past_the_reset`
   - [x] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom shows
     at its camp, and after the next 04:00 it may show at another.
+  - [ ] **In-game:** at adventure rank 12 or more, `time shift` the region clock to a minute before
+    04:00 and stay logged in; within a minute after 04:00 the gate trace shows a new
+    `BlossomBriefInfoNotify` (4404) and the map's Mondstadt blossoms stand at other camps, with no
+    relog.
 - [x] **FEA-129** Blossom refresh conds: 7.2's `UNLOCK_ANY_AREA_IN_CITY` holds once any level 1 area of the city is unlocked, a scene tag cond only while its tag is on, an activity cond only when every pair is met (and its change reruns the refresh).
   - unit-tested: feature-exploration `a_city_area_cond_holds_once_any_level_1_area_of_the_city_is_unlocked`, `a_scene_tag_cond_holds_only_while_its_tag_is_on`, `an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds`, `a_refresh_activity_cond_change_refreshes_and_another_cond_does_not`
   - [ ] **In-game:** at adventure rank 30, unlock a Statue of The Seven in Inazuma, then relog after

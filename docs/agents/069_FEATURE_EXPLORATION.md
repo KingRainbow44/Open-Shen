@@ -234,8 +234,12 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   `OpenBlossomCircleCampGuideNotify`. The world answers through `BlossomReads` (a group's place,
   the shown monster level, and whether groups can register: world-group's `can_register_groups`,
   official `canRegisterGroups`, asked of each loaded scene holding them).
-- The section day starts at `DailyRules.reset_hour`, standing in for official `TimeOffsetSec`
-  (`079#blossom-day-offset`).
+- The section day starts at `DailyRules.reset_hour`: official `getTimeOffsetSec`, the offset the
+  player's daily refresh (`checkAndSetLastRefreshTime`) reads too, so a city's first section turns
+  with the daily reset. 7.2 moves the camps of a `"04:00:00"` refresh at the first 60 s check after
+  that reset and sends the new list without a relog; a refresh of a later `refreshTime` (the
+  `"06:00:00"` crystal rows) keeps its camps past it (`past_refresh_time`, 079 "Blossom day
+  offset", settled).
 - Not built (Tasks): activity conds and refreshing on them (the 60 s check covers quest finish).
   Activity and 7.2's `UNLOCK_ANY_AREA_IN_CITY` conds read unmet, so cities 3 to 8's daily
   blossoms stay away until the last is recovered; 7.2's `BlossomOpen` has no row for cities 5 to
@@ -2067,6 +2071,7 @@ Unit tests per module:
   `an_action_naming_more_than_one_id_or_another_kind_is_skipped`.
 - `blossom.rs`: `login_places_each_due_refresh_on_an_initial_camp`,
   `the_days_first_section_is_never_one_used_yesterday`, `a_refresh_lasts_until_its_refresh_time`,
+  `a_refresh_crosses_its_own_time_of_day_and_a_later_one_holds_past_the_reset`,
   `a_camp_moves_once_its_claims_reach_the_count`,
   `progress_counts_while_in_progress_and_finishes_at_the_camp_total`,
   `the_reward_state_tells_every_player_the_progress_finished`,
@@ -3356,3 +3361,10 @@ None.
 - [12-02-2026] On `fix/proto-v72-capture-abyss-pari` (FEA-173): the pari search command ids
   hold (009 12-02); the hint notify's 4 is `map_layer_id` (left 0) and `OfferingPariDetailData`'s
   uint32 at 13 has no direct caller found, so it stays unset.
+- [12-02-2026] `feat/feature-blossom-refresh-rule` (FEA-128): the blossom day offset is settled
+  (079 "Blossom day offset"). Official 3.4 reads one `getTimeOffsetSec` for the blossom section day
+  and the player's daily refresh, and 7.2 moves the camps of a `"04:00:00"` refresh at the first
+  60 s check after the 04:00 reset, pushing `BlossomBriefInfoNotify` without a relog, while a
+  `"06:00:00"` refresh keeps its camps past it: the build already did both, so only the lapse test
+  is new (`past_refresh_time`, pulled out of `repair`, seen failing first). In-game check under
+  FEA-128, not run.
