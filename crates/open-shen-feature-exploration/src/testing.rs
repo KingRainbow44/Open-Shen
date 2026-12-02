@@ -63,7 +63,8 @@ use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
     HuntingSettled, NatlanBountyMonster, NotifyHuntingFinal, NotifyOfferingGroup,
-    OfferingLevelChanged, RegionSearchFinished, ReputationRequestFinished, RoutineFinished,
+    NotifyTransPointGroup, OfferingLevelChanged, RegionSearchFinished, ReputationRequestFinished,
+    RoutineFinished,
 };
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
@@ -171,6 +172,8 @@ pub(crate) const SHRINE_POINT: u32 = 1708;
 pub(crate) const REWARD_POINT: u32 = 1709;
 pub(crate) const WAYPOINT_GEMS: u32 = 5;
 const WAYPOINT_REWARD: RewardId = RewardId(8124);
+/// What `REWARD_POINT`'s row tells of its unlock; the row also unlocks `AREA_2`.
+pub(crate) const WAYPOINT_GROUP: GroupId = GroupId(133003010);
 /// A waypoint of `ROOM_SCENE`, unlocked as `"<point>,<scene>"`.
 pub(crate) const ROOM_POINT: u32 = 2;
 pub(crate) const ROOM_SCENE: u32 = 1159;
@@ -643,6 +646,8 @@ fn scene_tables() -> SceneTables {
         scene_id: SceneId(CITY_SCENE),
         point_id: PointId(REWARD_POINT),
         reward_id: WAYPOINT_REWARD,
+        group_id_vec: vec![WAYPOINT_GROUP],
+        unlock_area_id_vec: vec![AREA_2],
     };
     SceneTables {
         cities: Table::from_rows("cities", vec![city]).unwrap(),
@@ -1738,6 +1743,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<CityLevelChanged>);
         registrar.on_intent(record_intent::<CityActionRequested>);
         registrar.on_intent(record_intent::<NotifyOfferingGroup>);
+        registrar.on_intent(record_intent::<NotifyTransPointGroup>);
         registrar.on_event(record_event::<OfferingLevelChanged>);
         registrar.on_intent(record_intent::<GroupRequest>);
         registrar.on_intent(record_intent::<SetSceneTag>);
