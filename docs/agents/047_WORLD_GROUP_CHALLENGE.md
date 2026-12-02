@@ -111,10 +111,12 @@ Where this list and the sketches below disagree, this list is what the code does
 - The reaction, freeze, crystal and swirl types count `ElementReactionTriggered` on a monster of
   the challenge's own group (official `metaHandleUpdateElementReaction`); see the 11-27-2026
   (14:04:12) Progress entry for their rules.
-- `Trigger2AvoidTrigger1` never succeeds by its conditions: official `initChallengeCond` of
-  `ChallengeCondTrigger` sets no state, so the avoid trigger stays `NONE` and `onConditionMeet`'s
-  every-`isMeet` check fails after the goal's `setMeet`. The group Lua wins it with
-  `StopChallenge(..., 1)` on its goal trigger; the avoid trigger at its limit fails it.
+- `Trigger2AvoidTrigger1` never succeeds by its conditions while param 6 stays 0 (the padded
+  default every 7.2 caller leaves; a 1 there makes both triggers goals): official
+  `initChallengeCond` of `ChallengeCondTrigger` sets no state, so the avoid trigger stays `NONE`
+  and `onConditionMeet`'s every-`isMeet` check fails after the goal's `setMeet`. The group Lua
+  wins it with `StopChallenge(..., 1)` on its goal trigger; the avoid trigger at its limit fails
+  it.
 - Not built, as they need inputs or plans not on main: the shield type (043) and `ElementTrial`
   (refused by official too).
 
