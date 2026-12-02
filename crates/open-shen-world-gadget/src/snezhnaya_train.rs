@@ -65,7 +65,7 @@ pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id
         return;
     };
 
-    let state = station_state(track, lines, now_ms(world));
+    let state = station_state(track, lines, scene_time_ms(world, scene));
     world.entity_mut(entity).insert(SnezhnayaTrain {
         state,
         caller: None,
@@ -109,7 +109,7 @@ fn checked_call(
         return Err(CallRefused::NoTrack);
     }
 
-    let state = called_state(requested, line_cap, now_ms(world))?;
+    let state = called_state(requested, line_cap, scene_time_ms(world, presence.scene))?;
 
     Ok((presence, state))
 }
@@ -322,8 +322,11 @@ fn scene_id_of(world: &World, scene: Entity) -> Option<SceneId> {
     world.get::<SceneRoot>(scene).map(|root| root.id)
 }
 
-fn now_ms(world: &World) -> u64 {
-    world.resource::<WallClock>().now().0
+/// The 7.2 train apply counts `start_time` on the scene time `SceneTimeNotify` syncs.
+fn scene_time_ms(world: &World, scene: Entity) -> u64 {
+    world
+        .get::<PausableClock>(scene)
+        .map_or(0, PausableClock::now_ms)
 }
 
 #[cfg(test)]
@@ -570,6 +573,23 @@ mod tests {
             panic!("one train for the one call");
         };
         assert_eq!(harness.world.get::<Transform>(*train).unwrap().pos, AT);
+    }
+
+    #[test]
+    fn a_called_trains_start_time_is_the_scene_time() {
+        let mut harness = entered();
+        let scene = harness.big_world();
+        let now = harness.world.resource::<WallClock>().now();
+        let clock = PausableClock::new(42_000, now);
+        harness.world.entity_mut(scene).insert(clock);
+
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.5)));
+
+        let trains = trains(&mut harness);
+        let [(_, held)] = trains.as_slice() else {
+            panic!("one train for the one call");
+        };
+        assert_eq!(held.state.start_time, 42_000);
     }
 
     #[test]
