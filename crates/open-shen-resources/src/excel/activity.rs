@@ -39,6 +39,7 @@ use crate::excel::quest_type::{TypeName, TypeNamed};
 use crate::excel::reunion::ReunionTables;
 use crate::excel::rogue_diary::RogueDiaryTables;
 use crate::excel::roguelike::RoguelikeTables;
+use crate::excel::salesman::SalesmanTables;
 use crate::excel::salvage::SalvageTables;
 use crate::excel::spice::SpiceTables;
 use crate::excel::treasure_map::TreasureMapTables;
@@ -1435,6 +1436,7 @@ pub struct ActivityTables {
     pub exhibition: ExhibitionTables,
     pub ley_line: LeyLineTables,
     pub reunion: ReunionTables,
+    pub salesman: SalesmanTables,
     pub salvage: SalvageTables,
     pub delivery: DeliveryTables,
     pub echo_shell: EchoShellTables,
@@ -1559,6 +1561,7 @@ impl ActivityTables {
             exhibition: ExhibitionTables::load(pack, &mut errors),
             ley_line: LeyLineTables::load(pack, &mut errors),
             reunion: ReunionTables::load(pack, &mut errors),
+            salesman: SalesmanTables::load(pack, &mut errors),
             salvage: SalvageTables::load(pack, &mut errors),
             delivery: DeliveryTables::load(pack, &mut errors),
             echo_shell: EchoShellTables::load(pack, &mut errors),
@@ -1660,6 +1663,7 @@ impl ActivityTables {
         counts.extend(self.exhibition.row_counts());
         counts.extend(self.ley_line.row_counts());
         counts.extend(self.reunion.row_counts());
+        counts.extend(self.salesman.row_counts());
         counts.extend(self.salvage.row_counts());
         counts.extend(self.delivery.row_counts());
         counts.extend(self.echo_shell.row_counts());

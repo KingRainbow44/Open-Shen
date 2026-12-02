@@ -559,6 +559,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RoleCombatExtraLevelTargetRow` (a target's type, text params and own coin).
 - `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
   `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
+- `excel/salesman.rs`: 062's `SalesmanTables` (`ActivitySalesmanExcelConfigData` by schedule
+  with its daily ids, normal rewards and special reward with `day_count`, the daily costs) and
+  `daily`.
 - `excel/salvage.rs`: 062's `SalvageTables`: Lantern Rite salvage stage rows (the scrambled
   challenge list read as an alias) and challenge rows, `SalvagePlayType` with its 3.4 code.
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
