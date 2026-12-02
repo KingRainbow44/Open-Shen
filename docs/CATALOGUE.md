@@ -11866,8 +11866,8 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     `EffigyChallengeV2ChooseSkillReq` for level 3 and a skill of its `challengeSkillIdList`. The
     reply echoes both with 0 and the next `effigy_challenge_info` shows that skill as level 3's
     last choice.
-    - waiting: client recovery (IDA: the 7.2 command id of `EffigyChallengeV2ChooseSkillReq`, built on
-      the base schema, q369 assumed)
+    - blocked: prerequisite (the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`: no 7.2
+      command holds `level_id` beside one other uint32, 009 12-01 second pass)
 - [x] **FEA-247** Channeller slab loop dungeons (`ChannellerSlabEnterLoopDungeonReq` from a `DungeonEntry` point listing the dungeon, or `actdungeon slab`): the stage and difficulty map to the dungeon, the time limit and condition branches drive the tides.
   - unit-tested: feature-activity `start_slab_loop_maps_the_stage_and_difficulty_to_its_dungeon`; script-feature-activity `slab_loop_reads_need_the_context_and_no_activity`
   - blocked: prerequisite (the 7.2 client lacks `ChannellerSlabEnterLoopDungeonReq`; only the console enters)
@@ -13106,7 +13106,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `ActivityInfoNotify` shows the best time and difficulty 2 unlocked once difficulty 1 is won.
     - blocked: prerequisite (the 7.2 client lacks `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` as commands; its settle info rides `DungeonSettleNotify` (26907) at 1352, 009 12-01)
 - [ ] **FEA-374** Brick breaker (3.x limited event, 7.2 activities 2018 and 5261): `SingleStartBrickBreakerReq` (5980) checks the chosen avatars and skills and starts the world or dungeon level, as official `BrickBreakerActivity`.
-  - waiting: client recovery (IDA: `SingleStartBrickBreakerRsp` has no 7.2 command id; the 7.2 request maps only `is_dungeon`, not `chosen_skill_list`, `chosen_avatar_list` or `level_id`)
+  - blocked: prerequisite (the 7.2 client never sends 5980: only the quest module's receive dispatchers take it, keeping its uint32 at 10, and no 7.2 command has `SingleStartBrickBreakerRsp`'s shape, 009 12-01 second pass)
 
 ### 10.23 Exhibitions
 Crates: feature-activity (`exhibition.rs`, `watcher.rs`), script-feature-activity (`exhibition.rs`). Plans: 062, 053. Milestone: M8 (last).
@@ -16822,8 +16822,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [x] **PRO-160** The Effigy Challenge requests `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq`: the server answers them on the base schema; the 7.2 client has no command for them.
   - partial: every request has its handler (feature-activity `effigy.rs`, `effigy_v2.rs`, FEA-367 and FEA-246) / none reaches the server from the 7.2 client
   - [ ] **In-game:** with an Effigy Challenge event scheduled, pick a challenge skill and a condition on its page; the gate trace shows `EffigyChallengeV2ChooseSkillReq` and `SelectEffigyChallengeConditionReq` decoded, never undecodable.
-    - waiting: client recovery (IDA: the 7.2 command id of `EffigyChallengeV2ChooseSkillReq`)
-    - blocked: prerequisite (the 7.2 client lacks `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq` as commands, 009 12-01)
+    - blocked: prerequisite (the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`, `SelectEffigyChallengeConditionReq` and `TakeEffigyFirstPassRewardReq` as commands, 009 12-01)
 - [x] **PRO-161** The Channeller Slab loop dungeon requests `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq`: the server answers them on the base schema; the 7.2 client has no command for them (their `ChannelerSlab` spellings stay stubbed).
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client lacks the four requests as commands, 009 12-01)
@@ -16884,7 +16883,7 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
   - partial: `cur_challenge_id` and `expedition_count` map to `ExpeditionActivityDetailInfo` 2 and 6 by an agent guess (no reader orders the two, 009 11-30)
   - unit-tested: proto-v72 `v72_expedition_detail_takes_the_guessed_challenge_id_at_2_and_count_at_6`
   - [ ] **In-game:** with the expedition challenge event scheduled, start a challenge and walk into its region; the gate trace shows `ExpeditionStartReq` decoded and the region entry notified, never undecodable.
-    - waiting: client recovery (IDA: the 7.2 command id of `ExpeditionChallengeEnterRegionNotify`; the 7.2 client has no `ExpeditionStartReq`, 009 12-02)
+    - blocked: prerequisite (the 7.2 client lacks `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`: no unmapped 7.2 command holds an id beside a bool, 009 12-01 second pass)
   - [ ] **In-game:** with the expedition challenge event scheduled, open its page on the second day; the page shows the day's challenge as current, read from 7.2 field 2 of the activity detail.
     - waiting: client recovery (IDA: `cur_challenge_id` and `expedition_count` are `ExpeditionActivityDetailInfo` 2 and 6, order guessed)
 - [ ] **PRO-183** The mist trial floor notify `MistTrialFloorLevelNotify` has a 7.2 command; the dig mark notify `DigActivityMarkPointChangeNotify` is sent on the base schema, as the 7.2 client has no command for it.
