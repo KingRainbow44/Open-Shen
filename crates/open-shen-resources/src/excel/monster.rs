@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, ItemId, ItemLimitType, MonsterId};
 use serde::{Deserialize, Deserializer};
@@ -247,6 +247,41 @@ impl MonsterPolyDrops {
         }
 
         Ok(Self(drops))
+    }
+
+    /// Official `checkMonsterRelOverloadExcelConfig`: a row needs its type, `GV` and unique params.
+    pub fn check_overloads(
+        path: &str,
+        relationships: &[MonsterRelationshipRow],
+        overloads: &[MonsterRelOverloadRow],
+    ) -> Result<(), PackError> {
+        for (row, overload) in overloads.iter().enumerate() {
+            let type_id = overload.id;
+            let known = relationships
+                .iter()
+                .any(|relationship| relationship.id == type_id);
+            let mut params = HashSet::new();
+            let mut listed = overload.drops.iter().flat_map(|drop| &drop.params);
+            let unique = listed.all(|param| params.insert(param));
+
+            let fault = if !known {
+                "has no relationship row"
+            } else if overload.listen_type != LISTEN_GLOBAL_VALUE {
+                "has another listen type"
+            } else if !unique {
+                "lists a value twice"
+            } else {
+                continue;
+            };
+
+            return Err(PackError::Invalid {
+                path: path.to_owned(),
+                row,
+                message: format!("overload type {type_id} {fault}"),
+            });
+        }
+
+        Ok(())
     }
 
     /// Official `getOverloadMonsterDropTag`; `None` for a type without a poly drop.
@@ -857,6 +892,37 @@ mod tests {
             matches!(error, PackError::Invalid { row: 0, .. }),
             "{error}"
         );
+    }
+
+    #[test]
+    fn the_fungus_overload_rows_pass_the_check() {
+        let overloads: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+
+        MonsterPolyDrops::check_overloads("overload", &fungus_relationship(), &overloads).unwrap();
+    }
+
+    #[test]
+    fn an_overload_row_without_its_type_another_listen_type_or_a_repeated_param_fails() {
+        let fungus: Vec<MonsterRelOverloadRow> = serde_json::from_str(FUNGUS).unwrap();
+        let mut stray = fungus[0].clone();
+        stray.id = 60999;
+        let mut listen = fungus[0].clone();
+        listen.listen_type = "MONSTER_POLY_DROP_NONE".to_owned();
+        let mut repeated = fungus[0].clone();
+        repeated.drops[2].params = vec![2, 0];
+
+        for broken in [stray, listen, repeated] {
+            let overloads = [fungus[0].clone(), broken];
+
+            let checked =
+                MonsterPolyDrops::check_overloads("overload", &fungus_relationship(), &overloads);
+
+            let error = checked.unwrap_err();
+            assert!(
+                matches!(error, PackError::Invalid { row: 1, .. }),
+                "{error}"
+            );
+        }
     }
 
     #[test]

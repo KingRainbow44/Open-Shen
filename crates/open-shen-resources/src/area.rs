@@ -1396,6 +1396,14 @@ impl MonsterTables {
         warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
         let relationships: Vec<MonsterRelationshipRow> = load.rows(MONSTER_RELATIONSHIP_EXCEL);
         let overloads: Vec<MonsterRelOverloadRow> = load.optional_rows(MONSTER_REL_OVERLOAD_EXCEL);
+        let checked = MonsterPolyDrops::check_overloads(
+            MONSTER_REL_OVERLOAD_EXCEL,
+            &relationships,
+            &overloads,
+        );
+        if let Err(error) = checked {
+            load.errors.push(error);
+        }
         let poly_drops =
             MonsterPolyDrops::from_rows(MONSTER_RELATIONSHIP_EXCEL, &relationships, &overloads)
                 .unwrap_or_else(|error| {
