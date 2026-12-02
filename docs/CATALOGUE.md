@@ -641,9 +641,13 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   nothing is shown.
   - crates: game (seam `phlogiston.rs`)
   - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
-    `a_new_team_entity_starts_with_the_held_phlogiston`
-  - partial: the bar's value / the ability side that spends it (`ChangePhlogiston` and
-    `ChangePhlogistonMixin` on target `Team`) is not built, so Natlan skills never drain it
+    `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`
+  - partial: the bar's value from prop 10054 / the client's spend (`AbilityMixinChangePhlogiston`,
+    ability invoke argument 135) is not applied to prop 10054, so a scene entry shows the unspent
+    prop again
+    - waiting: client recovery (static read of the 7.2 client: the payload of ability invoke
+      argument 135 and how the server applies it, with
+      `CONST_VALUE_PHLOGISTON_MAX_CLIENT_PRE_COST_RATIO`)
   - see also: ACC-304, WLD-416
   - [ ] **In-game:** in Natlan with prop 10054 at 40 (`give 120961 2`), relog, then teleport to
     another waypoint; after each entry the `PlayerEnterSceneInfoNotify`'s team ability info holds

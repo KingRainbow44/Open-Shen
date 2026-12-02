@@ -398,7 +398,9 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    the `CurPhlogiston` prop, never past the 7.2 const `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT` (100;
    0 without the row, so nothing is added), as 3.4 has no phlogiston: the 7.2 const is the
    source, the multiply by the count follows the energy ops; the game seam's `phlogiston.rs`
-   shows the prop on the owner's team entity, where the 7.2 bar reads it), and
+   shows the prop on the owner's team entity, where the 7.2 bar reads it; the client's spend,
+   ability invoke argument 135 `AbilityMixinChangePhlogiston`, is client recovery: its payload
+   has no message in the protocol and nothing in the data says how the server applies it), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
@@ -2461,7 +2463,21 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `setServerGlobalValue` on the avatar team entity, the server owns it on the team entity: the
   game seam sets it on each change of `CurPhlogiston` (`ServerGlobalValueChangeNotify`) and seeds
   a new team entity from the prop (its `team_ability_info` at scene entry); no const row, no
-  value. The ability side that spends it (`ChangePhlogiston`, `ChangePhlogistonMixin`) is not
-  built. Tests seen failing first: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
+  value. The client's spend of it (`AbilityMixinChangePhlogiston`) waits on client recovery
+  (review fixes below). Tests seen failing first: game
+  `a_phlogiston_change_shows_on_the_owners_team_entity`,
   `a_new_team_entity_starts_with_the_held_phlogiston`. In-game checks under ACC-304, ACC-305 and
   WLD-416, not run.
+- [12-02-2026] `feat/player-core-phlogiston-team-sgv` review fixes (ACC-305): the drain side is
+  not built. The 7.2 client reports its spend (`ChangePhlogistonMixin`'s `speed`, the
+  `ChangePhlogiston` actions on target `Team`) as ability invoke argument 135,
+  `AbilityMixinChangePhlogiston`; 3.4 has no phlogiston, the protocol has no message for its
+  payload and the data does not say how often it is sent or what the server takes from it, nor
+  how `CONST_VALUE_PHLOGISTON_MAX_CLIENT_PRE_COST_RATIO` (0.5) bounds the client's own spend.
+  Until a static read of the 7.2 client settles the payload, prop 10054 keeps what was gained,
+  and a scene entry shows that again (ACC-305 partial, `docs/CHECKLIST.md` waiting). The seam now
+  reads world-ability's `teams_of` (made `pub`) instead of a copy, and the seeded value is tested
+  through a real login entry (`begin_login_enter`, then `EnterSceneReadyReq` and
+  `SceneInitFinishReq`): game `a_scene_entry_spawns_the_team_entity_with_the_held_phlogiston`,
+  seen failing with the spawned hook left out, replaces
+  `a_new_team_entity_starts_with_the_held_phlogiston`.
