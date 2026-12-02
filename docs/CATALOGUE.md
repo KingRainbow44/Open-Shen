@@ -693,6 +693,21 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
       mode's `interval * speed` per tick; the client applies none of it, so it is built on that
       guess)
+- [ ] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
+  `HumanDragonCollabPickPhlogistonBallMixin` draws in a ball of gadget 70331081 and the client
+  sends ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`, whose
+  `ball_entity_id` (12) names the ball; the client changes no value, so the server despawns the
+  ball and refills one.
+  - plan: 045 ("Human-dragon phlogiston ball pick")
+  - unit-tested: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`
+  - partial: the invoke decodes / the answer: the ball's despawn and the refill, assumed as the
+    ball item's 20 onto the saurian's own value up to 50; main holds no saurian value and does
+    not parse the mixin
+  - see also: ACC-305
+  - [ ] **In-game:** with a saurian of the human-dragon collaboration operated in Natlan, let it
+    draw in a red phlogiston ball; the ball disappears and the saurian's phlogiston bar rises by
+    20, up to 50.
+    - waiting: server data (079 "Human-dragon phlogiston ball pick": which value the pick refills)
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.

@@ -772,6 +772,29 @@ calls").
   train in a domain, a station train's appear); game (the switch in the preset). In-game:
   CMB-173's checks.
 
+### Human-dragon phlogiston ball pick
+
+Post-3.4: 7.2's `HumanDragonCollabPickPhlogistonBallMixin`, held by the saurian's
+`Vehicle_Natsaurus_Common_HumanDragonCollaboration` modifier `_Human_Dragon_Collaboration_1` with
+the ball gadget 70331081 (items 2030 and 2031) and attach point `ElementAbsorb` (ACC-306).
+
+- Client recovery (static read of the 7.2 client, 12-02): the mixin's tick (0x14C2EE0E0) draws a
+  ball of its gadget toward the attach point and, once drawn in, sends ability invoke argument
+  136 (0x14C2EDCB0) with `AbilityMixinHumanDragonCollabPickPhlogistonBall` (HJBFNLFEGOL), whose
+  one field, the uint32 at 12, is the ball's entity id (the entity's runtime id at 0x3D4). Other
+  balls in reach go to the player's current avatar instead. The client changes no phlogiston
+  value on the pick.
+- The 7.2 bar shows one of three values (0x14D380410's owner kinds: the team, a ridden saurian,
+  an operated saurian); an operated saurian's is its own (0x14A9E41A0 reads the saurian entity's
+  phlogiston), and the saurian's ability starts it with an `Add` of 50, the 7.2 const
+  `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`.
+- Not built: the server's answer, which refills a value the client does not choose (079 "Human-
+  dragon phlogiston ball pick"). The assumed answer is the ball item's `ITEM_USE_ADD_PHLOGISTON`
+  param (20) onto the saurian's own value, capped at 50, and the ball despawned. Main holds no
+  saurian value (ACC-305's `Vehicle` target drops its change) and does not parse the mixin, so
+  it waits for the saurian's held phlogiston (`VehicleInfo.cur_phlogiston`,
+  `VehiclePhlogistonNotify`).
+
 ### Skill cooldowns
 
 Official 3.4 `Skill` and `SkillComp` (hk4e-sources `gameserver/src/skill/`), with the 7.2 pack's
@@ -3628,3 +3651,10 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   client's LevelDesign curve files, which the pack's source lacks for blocks 3712, 3713 and 3721;
   `start_time` counts on the scene time, so calls and station trains now send the scene clock.
   - Tests: world-gadget `a_called_trains_start_time_is_the_scene_time`, seen failing first.
+- [12-02-2026] Human-dragon phlogiston ball pick (`feat/proto-v72-batch-r95`, ACC-306): base gains
+  `ABILITY_MIXIN_HUMAN_DRAGON_COLLAB_PICK_PHLOGISTON_BALL` (136) with its body's
+  `ball_entity_id`, which the 7.2 mapping reads at 12 (static read of the 7.2 client). The answer
+  stays unbuilt: main holds no saurian phlogiston and the refilled value is the server's
+  (079 "Human-dragon phlogiston ball pick").
+  - Tests: protocol `v72_pick_phlogiston_ball_reads_the_ball_entity_at_12_on_136`, seen failing
+    first.

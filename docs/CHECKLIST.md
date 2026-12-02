@@ -323,6 +323,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 
 - [ ] **ACC 1.4** World tasks, sessions and the region clock (M1, M6): ACC-42
+- [ ] **ACC 1.16** Item use and cooldowns (M4, M5): ACC-306 (a saurian's phlogiston ball pick: the server's answer to argument 136 waits on held saurian phlogiston and 079 "Human-dragon phlogiston ball pick")
 
 
 ## 3. Test batches
@@ -360,7 +361,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
-- [ ] **ACC 1.16** Item use and cooldowns (9 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305
+- [ ] **ACC 1.16** Item use and cooldowns (10 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305, ACC-306
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
@@ -779,6 +780,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Home furniture group configs"): PLT-268
 - [ ] server data (079 "Home group follow members"): HOM-100 (test)
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
+- [ ] server data (079 "Human-dragon phlogiston ball pick"): ACC-306 (test)
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
