@@ -7163,9 +7163,9 @@ All `on_request`, so notifies precede the response (020).
   needs equal, non-empty cost lists with no zero count (`FAIL`) and the items held
   (`ITEM_COUNT_NOT_ENOUGH` 609), which it takes; the pick is kept on the record and the reward
   granted through the reward output check. Every priced 7.2 row costs an activity's own
-  `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); only 122 has a spend
-  path (the slab kind's), so the rest refuse with 609 until the activity token spend task below
-  is built. The 7.2 rows lack `isNotConsumeItem`; official 3.4
+  `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); 122 goes through the
+  slab kind, the rest through player-core's `ActivityCoins` counter (activity token spend task
+  below). The 7.2 rows lack `isNotConsumeItem`; official 3.4
   sets it on exactly the rows without a cost, so a row with neither cost list is free (client
   recovery would settle whether the 7.2 client still holds the column). The 7.2 rows'
   `trialAvatarIdList` and a scrambled list on schedules 6010001 to 6016001 have no 3.4 reader.
@@ -8249,10 +8249,11 @@ most need an operator calendar entry, set through admin:
   exhibition cards are not built.
 - [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
   plays and the water spirit kind" (FEA-173).
-- [ ] Activity token spend: count and take the activities' own `ITEM_VIRTUAL` tokens (115, 127,
-  128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, each through its
-  activity as 122 goes through the slab kind, so priced avatar picks succeed (FEA-339); tests
-  first.
+- [x] Activity token spend: count and take the activities' own `ITEM_VIRTUAL` tokens (115, 127,
+  128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, so priced avatar picks
+  succeed (FEA-339). Built as one per-player counter, player-core's `ActivityCoins`, saved with
+  the items; official keeps each in its activity (`addActivityCoin` and its kin), so the counts
+  are not cleared when the activity ends and no activity info shows them yet.
 
 ## Open questions
 
@@ -10004,3 +10005,12 @@ most need an operator calendar entry, set through admin:
   activity's (5024). The tests were written against `todo!()` stubs, but the run deadline cut the
   failing run, so they were first run against the implementation. In-game checks under FEA-243
   and FEA-339, not run.
+- [12-02-2026] (21:42:30) On `feat/player-core-activity-token-spend`: the activity token spend
+  task is built. Items 115, 127, 128, 134, 137, 139, 151, 152 and 190 classify as
+  `AppliedVirtual::ActivityCoin`; a grant adds to `ActivityCoins` (a sum past `u32` refuses
+  with `ITEM_EXCEED_LIMIT`), `count` reads it, a cost short of it answers
+  `ITEM_COUNT_NOT_ENOUGH` and pay takes it. Agent pick: one counter in player-core rather than one
+  per activity kind, since none of these activities has a kind yet; clearing on activity end and
+  showing the counts in each activity's info wait on those kinds. The failing run before the
+  implementation was cut by the run deadline; main's
+  `a_pick_priced_in_an_activity_token_no_spend_covers_is_refused` pinned the refusal it replaces.
