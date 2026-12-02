@@ -3017,6 +3017,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   AnimeGamesLua, a group script gadget entry's `crucible_config = { duration = 300, start_cd = 3,
   progress_stage = { 0, 300, 3300 }, mp_play_id = 33 }` (example numbers), but no 7.2 group
   script, AstaPS-Resource, CustomGCResources, animegamedata2 or Grasscutter carries any values.
+  The one exception is mp play 1's gadget, whose values official 3.4's group 305001001 holds.
   So no gadget gets a play, and the nine gadget play `ScriptLib` calls answer official's failure
   (-1, 0 for `GetGadgetPlayUidValue`).
 - **Why server-side:** the server's group scripts hold it; the client gets only the play's state
@@ -3044,8 +3045,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recovered config goes into its group script as the key above. Still missing: every 7.2
   gadget's values.
 - [12-02-2026] FEA-386 and FEA-387: the crucible play's start and stop now run the mp play's
-  battle and its reward gadget, so a 7.2 Crucible battle and its reward take wait on the config
-  of the mp play 1 gadget (activity 5001's group 305001001 in 3.4).
+  battle and its reward gadget. Mp play 1's born and reward points and its crucible gadget all
+  live in activity 5001's group 305001001, which official 3.4 holds and the 7.2 pack lacks, so
+  the 7.2 Crucible waits on a build: a pack carrying that group and the server loading it as a
+  head group.
 
 ### Gadget chain event groups
 
