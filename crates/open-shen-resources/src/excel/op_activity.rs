@@ -127,6 +127,8 @@ pub struct BonusActivityRow {
     /// Official adds the row itself as the watcher, keyed by `id`.
     pub trigger_config: TriggerConfig,
     pub progress: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub reward_item_list: Vec<ItemCount>,
 }
 
 impl Row for BonusActivityRow {
@@ -360,6 +362,8 @@ fn overlap(first: &ActivityScheduleRow, second: &ActivityScheduleRow) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::ItemId;
+
     use super::*;
     use crate::excel::watcher_type::WatcherTriggerType;
 
@@ -647,10 +651,11 @@ mod tests {
     }
 
     #[test]
-    fn a_bonus_activity_row_reads_its_conds_without_padding_and_its_watcher() {
+    fn a_bonus_activity_row_reads_its_conds_and_rewards_without_padding_and_its_watcher() {
         let json = r#"{"bonusActivityId": 1, "condList": [{"paramList": [10, 0],
             "type": "SIGN_IN_COND_PLAYER_LEVEL"}, {"paramList": [0, 0]}], "id": 50001,
-            "progress": 1, "triggerConfig": {"paramList": ["3", "3"],
+            "progress": 1, "rewardItemList": [{"count": 1, "id": 1023}, {}],
+            "triggerConfig": {"paramList": ["3", "3"],
             "triggerType": "TRIGGER_FINISH_TOWER_LEVEL"}, "watcherId": 50001}"#;
 
         let row: BonusActivityRow = serde_json::from_str(json).unwrap();
@@ -665,6 +670,11 @@ mod tests {
         };
         assert_eq!((row.id, row.cond_list), (50_001, vec![level]));
         assert_eq!((row.trigger_config, row.progress), (trigger, 1));
+        let ticket = ItemCount {
+            item: ItemId(1023),
+            count: 1,
+        };
+        assert_eq!(row.reward_item_list, [ticket]);
     }
 
     #[test]

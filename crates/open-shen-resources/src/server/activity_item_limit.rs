@@ -28,6 +28,12 @@ impl ActivityItemLimits {
         limit.unwrap_or(ItemLimitType::NONE)
     }
 
+    /// Official `getAvatarSelectionLimitType`: `NONE` for a type without a row.
+    pub fn avatar(&self, activity_type: &TypeName<NewActivityType>) -> ItemLimitType {
+        let limit = self.avatars.get(activity_type).copied();
+        limit.unwrap_or(ItemLimitType::NONE)
+    }
+
     /// Official `checkAndFindActivityTypeByItemLimitType`: whose reward, drop or avatar type it is.
     pub fn activity_type(&self, limit: ItemLimitType) -> Option<&TypeName<NewActivityType>> {
         if limit == ItemLimitType::NONE {
@@ -141,6 +147,25 @@ mod tests {
         assert_eq!(crucible, ItemLimitType(59));
         assert_eq!(
             (sea_lamp, unlisted),
+            (ItemLimitType::NONE, ItemLimitType::NONE)
+        );
+    }
+
+    #[test]
+    fn each_activity_type_takes_its_avatar_limit_type_and_an_unlisted_one_none() {
+        let limits = load(
+            r#"[{"activityType": "NEW_ACTIVITY_SEA_LAMP_2_4", "rewardItemLimitType": 2402,
+                 "avatarLimitType": 2403},
+                {"activityType": "NEW_ACTIVITY_CRUCIBLE", "rewardItemLimitType": 60}]"#,
+        )
+        .unwrap();
+
+        let sea_lamp = limits.avatar(&known(NewActivityType::SeaLamp24));
+        let crucible = limits.avatar(&known(NewActivityType::Crucible));
+        let unlisted = limits.avatar(&known(NewActivityType::Salesman));
+        assert_eq!(sea_lamp, ItemLimitType(2403));
+        assert_eq!(
+            (crucible, unlisted),
             (ItemLimitType::NONE, ItemLimitType::NONE)
         );
     }
