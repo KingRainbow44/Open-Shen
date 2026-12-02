@@ -417,21 +417,23 @@ rows name a level ability's modifier, whose `ServerFinishWatcherMixin` steps the
      order: its current and total progress and the taken flag. `gallery_state_map` stays empty
      (the client stores it, no reader was located).
    - Each `WatcherProgressed` of a `World` watcher after the burst sends `UpdateWorldWatcherNotify`.
-   - `TakeWorldWatcherRewardReq` and its batch form take the same path, all or nothing as
-     official `takePushTipsReward` (agent pick: the batch's official rule is post-3.4): a row
-     missing or disused is `NOT_FOUND_CONFIG`, one not finished
-     `WORLD_WATCHER_REWARD_NOT_FINISHED` (14451), one taken or listed twice
-     `WORLD_WATCHER_REWARD_TAKEN` (14452). Then every listed row is marked taken (saved, the
-     `WatcherCompBin` field `taken_world_watcher`) and its `rewardID` granted under
-     `ACTION_REASON_TYPE_WORLD_WATCHER` (1206, the 7.2 client's code). The single take answers
-     after an `UpdateWorldWatcherNotify`, the batch after one `WorldWatcherInfoUpdateNotify`
-     naming each taken row; both replies echo the request's ids.
+   - `TakeWorldWatcherRewardReq` and its batch form take each row as official
+     `BaseActivity::takeWatcherReward`: a row missing or disused is `FAIL` (-1), one not finished
+     `WORLD_WATCHER_REWARD_NOT_FINISHED` (14451), one taken `WORLD_WATCHER_REWARD_TAKEN` (14452).
+     Then the row is marked taken (saved, the `WatcherCompBin` field `taken_world_watcher`) and
+     its `rewardID` granted under `ACTION_REASON_TYPE_WORLD_WATCHER` (1206, the 7.2 client's
+     code; 7.2 has no batch reason, unlike 3.4's `ACTIVITY_WATCHER_BATCH`).
+   - The batch follows official `onActivityTakeWatcherRewardBatchReq`: each listed row is taken
+     on its own, one that fails (a row listed twice included) is logged and skipped, the reply
+     lists only the taken rows and is `SUCC`; only an empty list is `FAIL`.
+   - The single take answers after an `UpdateWorldWatcherNotify` and echoes the id, the batch
+     after one `WorldWatcherInfoUpdateNotify` naming each taken row (none when nothing was taken).
    - Item limit: `WorldWatcherRewardedGoalConfigData` names a limit per group, but none of its
      seven names (`ITEM_LIMIT_LOCAL_LEGEND`, `_NORDKALAI_OFFERING_QUEST_REWARD`,
      `_HOLIDAY_MEMORY_BOOK_REWARD` and the rest) has a 3.4 code, so the grant passes under
      `ItemLimitType::NONE`, the neutral fallback, and the table is not loaded
      (079 "Item output limits").
-   - Tests: the take's refusals, the grant and the saved flag, the batch's all-or-nothing, the
+   - Tests: the take's refusals, the grant and the saved flag, the batch's skip and empty list, the
      burst's list and the progress notify, the save round trip. In-game: QST-292's checks.
 
 ```rust
@@ -441,8 +443,8 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity);
 pub(crate) fn all_data(world: &World, player: Entity) -> WorldWatcherAllDataNotify;
 /// `UpdateWorldWatcherNotify` for a `World` watcher's change once the burst ran.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed);
-/// All or nothing; the reward of each listed row, then the rows marked taken.
-pub fn take(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), Retcode>;
+/// The row is marked taken before its reward is granted, as official `takeWatcherReward`.
+fn take(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode>;
 pub(crate) fn on_take(world: &mut World, ctx: &HandlerCtx, req: TakeWorldWatcherRewardReq)
     -> TakeWorldWatcherRewardRsp;
 pub(crate) fn on_take_batch(world: &mut World, ctx: &HandlerCtx, req: TakeWorldWatcherRewardBatchReq)
@@ -3028,3 +3030,7 @@ achievements) under the feature each proves:
   `MIRACLE_RING_TAKE_REWARD` are `Leaf` entries, and 072's ring (FEA-372) reports each with one,
   as official 3.4's watchers add 1 on every place, delivery and taken reward. Test
   `the_miracle_ring_kinds_are_leaves_the_ring_reports`. In-game checks under FEA-372, not run.
+- [12-01-2026] The world watcher take (QST-292) on `fix/proto-v72-world-watcher-ugc-fields`
+  follows official `onActivityTakeWatcherRewardBatchReq` and `takeWatcherReward` ("World
+  watchers" item 3): the batch takes each row on its own and skips one that fails instead of all
+  or nothing, a missing row is `FAIL`. Tests seen failing on `todo!()` stubs first. Not run.

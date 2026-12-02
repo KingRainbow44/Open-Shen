@@ -265,6 +265,6 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 - `world_watcher.rs`: `on_spawned`, the owner of 7.2's `WorldWatcherConfigData`: every row not
   disused is a `World` watcher from spawn, and a finished one stays live.
   `WorldWatcherAllDataNotify` in the login burst, `UpdateWorldWatcherNotify` on a change once the
-  burst ran, `take` and its `TakeWorldWatcherRewardReq` and batch request (all or nothing: every
-  row known, not disused, finished, not taken and listed once, the rewards paid under
-  `WORLD_WATCHER`, then one update notify; the response echoes the id or list).
+  burst ran, `take` and its `TakeWorldWatcherRewardReq` and batch request (a row known, not
+  disused, finished and not taken is marked taken, then its reward granted under `WORLD_WATCHER`;
+  the batch takes each row on its own and its reply lists only the taken ones).
