@@ -367,8 +367,8 @@ current avatar with `secs` 0, so the seam's executor (032) runs 043's `add_serve
 row on the team, the row's own time applies. It replies `pushed server buff <id> for avatar
 <guid>`; the executor's refusal of a row of no type or an unknown id only logs, as an intent
 carries no reply. No current avatar is refused. Official GM `BUFF ADD` and `BUFF ADDTEAM` call
-`BuffComp::addBuff` and `addTeamBuff` straight, not `addServerBuff`; this command exists to
-reach the intent path, so it has no official twin.
+`BuffComp::addBuff` and `PlayerAvatarComp::addTeamBuff` straight, not `addServerBuff`; this
+command exists to reach the intent path, so it has no official twin.
 
 ```rust
 /// Which monsters `killall` kills.
