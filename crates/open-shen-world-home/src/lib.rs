@@ -71,7 +71,6 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_summon_event);
     r.on_request(handlers::on_summon_finish);
     r.on_request(handlers::on_transfer);
-    r.on_request(handlers::on_update_picture_frame);
     r.on_notify(handlers::on_get_basic_info);
     r.on_event(crops::on_clock_rewound);
     r.on_event(crops::on_gathered);

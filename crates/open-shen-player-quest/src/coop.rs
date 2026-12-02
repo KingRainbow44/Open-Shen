@@ -10,14 +10,14 @@ use open_shen_player_core::item::{
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{
-    CoopCgRow, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType,
+    CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType,
     CoopRewardRow, CoopTables, MainCoopConfig, QuestCond, QuestCondType, QuestContent, QuestExec,
 };
 use open_shen_types::{ItemCount, ItemLimitType, QuestId, Retcode};
 use tracing::{debug, warn};
 
 use crate::api::{is_quest_finished, parent_state};
-use crate::cond::CondCx;
+use crate::cond::{CondCx, born_male};
 use crate::config_time::has_passed;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::{MainCoopSaved, MainCoopVarSet};
@@ -332,6 +332,30 @@ fn show_cgs(world: &mut World, player: Entity, point: u32) {
     };
 
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `checkPictureValid`: a known picture, the traveller's gender, then unlocked.
+pub fn check_picture(world: &World, player: Entity, cg: u32) -> Result<(), Retcode> {
+    let data = tables(world);
+    let row = data.quest().coop.cgs.get(cg).ok_or(Retcode::FAIL)?;
+    let chapter = book(world, player).and_then(|book| book.chapters.get(&row.chapter_id));
+    let unlocked = chapter.is_some_and(|chapter| chapter.cgs.contains(&cg));
+
+    picture_fits(row.cg_type, born_male(world, player), unlocked)
+}
+
+/// `checkPictureValid` past its row; a player without a born avatar fits neither gender.
+fn picture_fits(cg_type: CoopCgType, male: Option<bool>, unlocked: bool) -> Result<(), Retcode> {
+    let fits = match cg_type {
+        CoopCgType::Male => male == Some(true),
+        CoopCgType::Female => male == Some(false),
+        CoopCgType::None | CoopCgType::Unknown => true,
+    };
+    if !fits {
+        return Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR);
+    }
+    let locked = Retcode::HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK;
+    unlocked.then_some(()).ok_or(locked)
 }
 
 fn reward_state(
@@ -1559,6 +1583,31 @@ mod tests {
         );
         assert!(at(update) < at(show), "{sent_kinds:?}");
         assert!(holds_cg(&harness));
+    }
+
+    #[test]
+    fn a_frame_picture_needs_a_known_row_and_a_born_traveller_of_its_gender() {
+        let harness = unlocked();
+        let (world, player) = (&harness.world, harness.player);
+
+        assert_eq!(check_picture(world, player, 404), Err(Retcode::FAIL));
+        assert_eq!(
+            check_picture(world, player, COOP_CG),
+            Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR)
+        );
+    }
+
+    #[test]
+    fn a_frame_picture_fits_its_gender_before_it_must_be_unlocked() {
+        let gender = Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR);
+        let locked = Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK);
+
+        assert_eq!(picture_fits(CoopCgType::Male, Some(false), false), gender);
+        assert_eq!(picture_fits(CoopCgType::Female, None, true), gender);
+        assert_eq!(picture_fits(CoopCgType::Female, Some(false), false), locked);
+        assert_eq!(picture_fits(CoopCgType::None, None, false), locked);
+        assert_eq!(picture_fits(CoopCgType::Male, Some(true), true), Ok(()));
+        assert_eq!(picture_fits(CoopCgType::None, Some(false), true), Ok(()));
     }
 
     #[test]
