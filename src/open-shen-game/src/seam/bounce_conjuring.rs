@@ -2,14 +2,28 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::bounce_conjuring::{ChapterSettle, gallery_settled, report_score};
+use open_shen_feature_match::punish::force_quit;
 use open_shen_proto::game::BounceConjuringGallerySettleInfo;
+use open_shen_world_play::gallery::bounce_conjuring::force_quit_match;
 use open_shen_world_play::{
     BounceConjuringPlayer, BounceConjuringSettle, GallerySettled, SettleDetail,
 };
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::info::InfoHooks;
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let mut hooks = world.resource_mut::<InfoHooks>();
+        hooks.player_leaving.push(punish_leaver);
+    });
     r.on_event(on_gallery_settled);
+}
+
+/// A leave hook, so a logout's ban lands before the save snapshot.
+fn punish_leaver(world: &mut World, player: Entity) {
+    if let Some(match_id) = force_quit_match(world, player) {
+        force_quit(world, player, match_id);
+    }
 }
 
 /// Official raises the settle event on each gallery player standing in its scene.
