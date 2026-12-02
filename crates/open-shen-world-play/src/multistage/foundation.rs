@@ -17,6 +17,7 @@ use open_shen_world_combat::{HpOutcome, HpReason, Life, kill};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_gadget::gadget::Gadget;
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
+use open_shen_world_gadget::platform::{Platform, rotate_by_speed_and_angle};
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::remove_by_config;
 use open_shen_world_group::spawn::{RemoveMode, SpawnSource, spawn_member_with_values};
@@ -42,6 +43,8 @@ pub struct Foundation {
     pub only_op_uid: Option<Uid>,
     pub tower_id: u32,
     pub gear: Option<Entity>,
+    /// Official `last_rotate_scene_time_ms_`, kept through demolishes like official's.
+    pub last_rotate_ms: u64,
 }
 
 /// The row a tower op reads, from either play's gear table.
@@ -52,6 +55,9 @@ struct Gear {
     cost: u32,
     refund: u32,
 }
+
+/// Speed in degrees a second, then the angle added to the tower's yaw.
+const MECHANICUS_ROTATION_PARAM: &str = "CONST_VALUE_MECHANICUS_ROTATION_PARAM";
 
 /// Official `MOD_REFUND_BY_COST`'s factor is in ten-thousandths.
 const REFUND_FACTOR_SCALE: i32 = 10_000;
@@ -75,6 +81,7 @@ pub fn attach(world: &mut World, gadget: Entity, point_config_id: u32, play: Opt
         only_op_uid: None,
         tower_id: 0,
         gear: None,
+        last_rotate_ms: 0,
     };
     world.entity_mut(gadget).insert(foundation);
 
@@ -182,7 +189,7 @@ fn interact(world: &mut World, op: &mut Op, kind: FoundationOpType) -> Result<()
         FoundationOpType::BUILD => build(world, op, &held),
         FoundationOpType::DEMOLITION => demolish(world, op, &held),
         FoundationOpType::REBUILD => rebuild(world, op, &held),
-        FoundationOpType::ROTATE => rotate(world, &held),
+        FoundationOpType::ROTATE => rotate(world, op, &held),
         FoundationOpType::LOCK | FoundationOpType::UNLOCK => {
             if !op.check_only {
                 let locker = (kind == FoundationOpType::LOCK).then_some(op.uid);
@@ -269,8 +276,8 @@ fn rebuild(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode>
     create_gear(world, op, play, &new)
 }
 
-/// Official `procRotate`; the turn, `PlatformComp::rotateBySpeedAndAngle`, is not built.
-fn rotate(world: &World, held: &Foundation) -> Result<(), Retcode> {
+/// Official `procRotate` and `rotateBuildingGagdet`: one turn at a time, even on the check pass.
+fn rotate(world: &mut World, op: &Op, held: &Foundation) -> Result<(), Retcode> {
     if held.status != FoundationStatus::BUILT {
         return Err(Retcode::GADGET_FOUNDATION_NOT_IN_BUILT_STATE);
     }
@@ -279,9 +286,52 @@ fn rotate(world: &World, held: &Foundation) -> Result<(), Retcode> {
     if !gear.enable_rotate {
         return Err(Retcode::GADGET_FOUNDATION_ROTAION_DISABLED);
     }
+    let tower = live_gear(world, held)
+        .filter(|tower| world.get::<Platform>(*tower).is_some())
+        .ok_or(Retcode::FAIL)?;
 
-    warn!("foundation rotation is not built");
-    Err(Retcode::FAIL)
+    let (degrees_per_s, angle) = mechanicus_rotation(world);
+    let turn_ms = if degrees_per_s == 0.0 {
+        0.0
+    } else {
+        f64::from((angle / degrees_per_s).abs()) * 1000.0
+    };
+    let now = scene_time_ms(world, op.gadget);
+    if held.last_rotate_ms as f64 + turn_ms > now as f64 {
+        return Err(Retcode::GADGET_FOUNDATION_ROTATION_ON_GOING);
+    }
+    if op.check_only {
+        return Ok(());
+    }
+
+    if let Err(error) = rotate_by_speed_and_angle(world, tower, degrees_per_s, angle) {
+        warn!("foundation gear {tower} not turned: {error}");
+        return Err(Retcode::FAIL);
+    }
+    update(world, op.gadget, |foundation| {
+        foundation.last_rotate_ms = now
+    });
+    Ok(())
+}
+
+/// Official `getMechanicusRotation1Speed` and `getMechanicusRotation1Angle`; the slots are a guess.
+fn mechanicus_rotation(world: &World) -> (f32, f32) {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let slot = |index: usize| {
+        consts
+            .get(MECHANICUS_ROTATION_PARAM)
+            .and_then(|slots| slots.get(index)?.parse().ok())
+            .unwrap_or(0.0)
+    };
+
+    (slot(0), slot(1))
+}
+
+fn scene_time_ms(world: &World, gadget: Entity) -> u64 {
+    world
+        .get::<InScene>(gadget)
+        .and_then(|in_scene| world.get::<PausableClock>(in_scene.scene))
+        .map_or(0, PausableClock::now_ms)
 }
 
 /// Official `createBuildingGadget`, but the points go only once the gear stands on the point.
@@ -710,7 +760,7 @@ fn gear_script(config_id: ConfigId, gear: &Gear, pos: Vec3, rot: Vec3) -> Gadget
         persistent: false,
         showcutscene: false,
         autopick: false,
-        is_use_point_array: false,
+        is_use_point_array: gear.enable_rotate,
         mark_flag: None,
         vision_level: None,
         is_enable_interact: true,
@@ -728,8 +778,10 @@ fn gear_script(config_id: ConfigId, gear: &Gear, pos: Vec3, rot: Vec3) -> Gadget
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_gadget::platform::PlatformKind;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::{member, spawn_by_config};
     use open_shen_world_scene::info::build_entity_info;
@@ -1052,18 +1104,49 @@ mod tests {
     }
 
     #[test]
-    fn rotate_needs_a_rotating_gear_and_its_turn_is_not_built() {
+    fn a_rotating_gear_turns_by_the_mechanicus_angle_one_turn_at_a_time() {
         let mut harness = Harness::new();
         let play = chess_play(&mut harness);
         let [fixed, rotating] = [0, 1].map(|index| foundation(&mut harness, index, Some(play)));
         locked_build(&mut harness, fixed, CHESS_GEARS[0]);
         locked_build(&mut harness, rotating, CHESS_GEARS[1]);
+        let fixed_gear = gear_on(&harness, MECHANICUS_POINTS[0]).unwrap();
+        let gear = gear_on(&harness, MECHANICUS_POINTS[1]).unwrap();
+        let yaw = |harness: &Harness| harness.world.get::<Transform>(gear).unwrap().rot.y;
+        let before = yaw(&harness);
+        harness.advance(Duration::from_secs(1));
 
         let refused = op(&mut harness, OWNER, fixed, FoundationOpType::ROTATE, 0);
-        let unbuilt = op(&mut harness, OWNER, rotating, FoundationOpType::ROTATE, 0);
+        let turned = op(&mut harness, OWNER, rotating, FoundationOpType::ROTATE, 0);
+        let early = op(&mut harness, OWNER, rotating, FoundationOpType::ROTATE, 0);
+        harness.advance(Duration::from_secs(1));
+        let after = yaw(&harness);
+        let again = op(&mut harness, OWNER, rotating, FoundationOpType::ROTATE, 0);
 
         assert_eq!(refused, Retcode::GADGET_FOUNDATION_ROTAION_DISABLED);
-        assert_eq!(unbuilt, Retcode::FAIL);
+        assert_eq!(turned, Retcode::SUCC);
+        assert_eq!(early, Retcode::GADGET_FOUNDATION_ROTATION_ON_GOING);
+        let quarter = (after - before).rem_euclid(360.0) - 90.0;
+        assert!(quarter.abs() < 1e-3, "{before} to {after}");
+        assert_eq!(again, Retcode::SUCC);
+        let platform = harness.world.get::<Platform>(gear).unwrap();
+        assert_eq!(platform.kind, PlatformKind::PointArray);
+        assert!(harness.world.get::<Platform>(fixed_gear).is_none());
+    }
+
+    #[test]
+    fn a_rotating_gear_without_its_platform_does_not_turn() {
+        let mut harness = Harness::new();
+        let play = chess_play(&mut harness);
+        let gadget = foundation(&mut harness, 1, Some(play));
+        locked_build(&mut harness, gadget, CHESS_GEARS[1]);
+        let gear = gear_on(&harness, MECHANICUS_POINTS[1]).unwrap();
+        harness.world.entity_mut(gear).remove::<Platform>();
+
+        let unturned = op(&mut harness, OWNER, gadget, FoundationOpType::ROTATE, 0);
+
+        assert_eq!(unturned, Retcode::FAIL);
+        assert_eq!(held(&harness, gadget).status, FoundationStatus::BUILT);
     }
 
     #[test]
