@@ -537,7 +537,13 @@ and info hooks, and the moderation callout.
   over feature-match's records: `open` and `close` (the entry's groups loaded or unloaded on the
   player's own main world only) for the GM `mpplay` and feature-activity's `ToggleMpPlay`, the
   own-world login reload of an open play's groups, and world-gadget's `MpPlayRead` (the world
-  owner's open play).
+  owner's open play and its prepare end).
+- `mp_play_battle.rs`: With world-play, feature-match and world-group, official `BaseMpPlay`'s
+  battle over feature-match's records: `JumpMpPlay` and the match success's jump (born point
+  jumps, a single world turned multiplayer), the 5 s player count, the prepare countdown and
+  battle with their notifies and group events, the interrupt and pull back, a close's leftovers,
+  world-gadget's `MpPlayBattleHooks` (the crucible play's start and settle), the reward gadget and
+  its take (called from `interact.rs`).
 - `pari.rs`: With feature-exploration, `OfferingPariSearchReq` and
   `OfferingPariTakeFinishRewardReq` over the hint gadgets of the pari row's group scripts (a
   group in no block in the scene of the row's listed ones; got when world-group's `dead_gadgets`

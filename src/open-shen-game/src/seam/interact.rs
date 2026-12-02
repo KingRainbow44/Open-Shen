@@ -144,6 +144,31 @@ fn gadget_interact(
         };
     }
 
+    #[cfg(feature = "world-play")]
+    if let Some(gadget) = super::mp_play_battle::reward_gadget_at(world, ctx.player, id) {
+        interact::record_distance(world, ctx.player, id);
+        let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
+            Ok(_) => {
+                let start_only = op == InteractOp::Start;
+                let taken =
+                    super::mp_play_battle::take_reward(world, ctx.player, gadget, start_only);
+                (
+                    taken.err().unwrap_or(Retcode::SUCC),
+                    InteractType::MP_PLAY_REWARD,
+                )
+            }
+            Err(retcode) => (retcode, InteractType::NONE),
+        };
+        return GadgetInteractRsp {
+            gadget_entity_id: req.gadget_entity_id,
+            interact_type,
+            gadget_id: req.gadget_id,
+            retcode: retcode.0,
+            op_type: req.op_type,
+            ..GadgetInteractRsp::default()
+        };
+    }
+
     if let Some(gadget) = general_reward_at(world, ctx.player, id) {
         interact::record_distance(world, ctx.player, id);
         let (retcode, interact_type) = match interact::reachable(world, ctx.player, id) {
@@ -523,11 +548,21 @@ fn roll_reward_drop(
     reward_items(world, player, &roll)
 }
 
-/// Official `Scene::dropItems` at the gadget: bag lines in up to their stack room, the rest drop.
 fn drop_at(
     world: &mut World,
     player: Entity,
     plan: &GeneralRewardPlan,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> Result<(), Retcode> {
+    drop_at_gadget(world, player, (plan.gadget, plan.uid), items, reason)
+}
+
+/// Official `Scene::dropItems` at the gadget: bag lines in up to their stack room, the rest drop.
+pub(super) fn drop_at_gadget(
+    world: &mut World,
+    player: Entity,
+    (gadget, uid): (Entity, Uid),
     items: &[ItemCount],
     reason: ActionReason,
 ) -> Result<(), Retcode> {
@@ -539,7 +574,7 @@ fn drop_at(
     for line in bag_items(&drops) {
         grant_with_stack_limit(world, player, slice::from_ref(&line), reason);
     }
-    let origin = drop_origin(world, plan.gadget, plan.uid, GENERAL_REWARD_REASON);
+    let origin = drop_origin(world, gadget, uid, reason.reason_type);
     if let Some(origin) = origin {
         let origin = DropOrigin {
             item_limit: reason.item_limit,

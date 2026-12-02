@@ -1,0 +1,603 @@
+//! Official `BaseMpPlay`'s battle over 071's records: the jump, prepare, battle and its reward.
+
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_match::match_state::{MatchState, MatchTarget, RemoveReason};
+use open_shen_feature_match::mp_play::JumpMpPlay;
+use open_shen_feature_match::mp_play_battle::{
+    Cleared, CountStep, MpPlayState, PrepareStep, drop_limit_type,
+};
+use open_shen_feature_match::play::{ClosedMpPlay, PlayRecord, PlayRecords};
+use open_shen_feature_match::request::CancelMatch;
+use open_shen_lua::ScriptEvent;
+use open_shen_player_core::item::{
+    ActionReason, Cost, check_cost, check_grant, flush_item_notifies, grant, pay,
+};
+use open_shen_proto::game::{
+    ActionReasonType, GadgetBornType, MpPlayPrepareInterruptNotify, MpPlayPrepareNotify,
+    MpPlayRewardInfo, Retcode, VisionType,
+};
+use open_shen_resources::MpPlayGroupRow;
+use open_shen_types::{
+    ConfigId, EntityId, GadgetId, GroupId, ItemCount, ItemId, SceneId, Uid, Vec3,
+};
+use open_shen_world_gadget::Interactable;
+use open_shen_world_gadget::gadget::{GadgetSpawn, leave_dead_as, spawn_gadget};
+use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
+use open_shen_world_gadget::play::{MpPlayBattleEnd, MpPlayBattleHooks, MpPlayRewardPoint};
+use open_shen_world_group::api::find_group;
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
+use open_shen_world_group::load::block_group_script;
+use open_shen_world_scene::enter::{
+    Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
+};
+use open_shen_world_scene::entity::{Transform, VisionContext};
+use open_shen_world_scene::ids::entity_by_id;
+use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
+use tracing::warn;
+
+use super::quest_exec::own_world;
+use super::scene_play::entry;
+
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
+
+/// Official `jumpMpPlay`'s `player_count_timer_`.
+const COUNT_PERIOD: Duration = Duration::from_secs(5);
+
+/// Official `transferPlayersToBornPos` leaves a player this close to the battle centre in place.
+const STAY_RADIUS: f32 = 80.0;
+
+/// Slot 0 is official `getMpPlayRewardGadgetId`; the 7.2 value is a `MpPlayRewardPoint` gadget.
+const MP_PLAY_CONFIG: &str = "CONST_VALUE_MP_PLAY_CONFIG";
+
+const ORIGINAL_RESIN: ItemId = ItemId(106);
+
+const TAKE_REASON: ActionReasonType = ActionReasonType::MP_PLAY_TAKE_REWARD;
+
+const DIE: VisionContext = VisionContext {
+    kind: VisionType::DIE,
+    param: 0,
+};
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_intent(jump_by_intent);
+    r.init_world(|world, _| {
+        let hooks = MpPlayBattleHooks {
+            start: battle_started,
+            stop: battle_stopped,
+        };
+        world.insert_resource(hooks);
+    });
+}
+
+/// Official `jumpMpPlay` for a skipped match.
+fn jump_by_intent(world: &mut World, intent: JumpMpPlay) {
+    if let Err(error) = jump(world, intent.host, intent.play_id) {
+        warn!("{intent:?}: {error}");
+    }
+}
+
+/// Official `onHostUnitMatchSucc`'s `PlayerMpPlayComp::onMatchSucc`; no record, nothing to run.
+pub(super) fn on_match_succ(world: &mut World, host: Uid, play_id: u32) {
+    let held = world
+        .resource::<PlayerIndex>()
+        .get(host)
+        .and_then(|player| world.get::<PlayRecords>(player))
+        .is_some_and(|records| records.mp_plays.contains_key(&play_id));
+    if !held {
+        return;
+    }
+
+    if let Err(error) = jump(world, host, play_id) {
+        warn!("mp play {play_id} of {host} not jumped after its match: {error}");
+    }
+}
+
+/// Official `PlayerMpPlayComp::jumpMpPlay`; a play already under way changes nothing.
+pub(crate) fn jump(world: &mut World, uid: Uid, play_id: u32) -> Result<(), String> {
+    let player = world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or("no player here")?;
+    if !own_world(world, uid) {
+        return Err(format!("{uid} is not in its own world"));
+    }
+    let record = live_record(world, player, play_id).ok_or("the play is not open")?;
+    if record.battle.state != MpPlayState::None {
+        return Ok(());
+    }
+    let row = entry(world, record.entry_id).ok_or("no entry for the play")?;
+
+    let forced = world.resource::<WorldState>().mode != WorldMode::Multi;
+    if forced {
+        set_mode(world, WorldMode::Multi);
+        notify_mp_mode(world, Recipient::World { except: None });
+        super::refresh_facts(world);
+    }
+    transfer_to_born(world, &row, forced)?;
+
+    let cleared = with_record(world, player, play_id, PlayRecord::jump);
+    release(world, cleared);
+    let timer = TimerSpec {
+        clock: Clock::Wall,
+        delay: COUNT_PERIOD,
+        repeat: Repeat::Every(COUNT_PERIOD),
+        owner: player,
+        callback: on_count_timer,
+        payload: play_id.into(),
+    };
+    match schedule(world, timer) {
+        Ok(timer) => {
+            with_record(world, player, play_id, |record| {
+                record.battle.count_timer = Some(timer);
+            });
+        }
+        Err(error) => warn!("mp play {play_id}: player count timer not started: {error}"),
+    }
+
+    Ok(())
+}
+
+/// Official `transferPlayersToBornPos`: everyone when forced, else those away from the battle.
+fn transfer_to_born(world: &mut World, row: &MpPlayGroupRow, forced: bool) -> Result<(), String> {
+    let (pos, rot) = born_point(world, row).ok_or("no born point")?;
+    let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
+
+    for (uid, player) in players {
+        if !forced && in_battle_area(world, player, row, STAY_RADIUS) {
+            continue;
+        }
+        jump_to(world, uid, player, pos, rot);
+    }
+
+    Ok(())
+}
+
+/// Official `onPlayerCountTimer`; a record gone with the GM clear stops its timer.
+fn on_count_timer(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    let Ok(play_id) = u32::try_from(fired.payload) else {
+        return;
+    };
+    let Some(record) = live_record(world, player, play_id) else {
+        cancel(world, fired.id);
+        return;
+    };
+    let (state, entry_id) = (record.battle.state, record.entry_id);
+    let Some(row) = entry(world, entry_id) else {
+        warn!("mp play {play_id}: no entry {entry_id}");
+        return;
+    };
+
+    let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
+    let radius = row.center_radius as f32;
+    let (inside, outside): (Vec<_>, Vec<_>) = players
+        .into_iter()
+        .partition(|&(_, other)| in_battle_area(world, other, &row, radius));
+
+    let in_mp_mode = world.resource::<WorldState>().mode == WorldMode::Multi;
+    let min_players = match state {
+        MpPlayState::Jump => {
+            let data = world.resource::<GameData>().0.clone();
+            let Some(matched) = data.dungeon().mp_play_matches.get(play_id) else {
+                warn!("mp play {play_id}: no match row, the jump waits");
+                return;
+            };
+            matched.min_players
+        }
+        _ => 0,
+    };
+    let inside = u32::try_from(inside.len()).unwrap_or(u32::MAX);
+    let step = live_record(world, player, play_id).map_or(CountStep::Wait, |record| {
+        record.count_step(inside, min_players, in_mp_mode)
+    });
+
+    match step {
+        CountStep::Wait => {}
+        CountStep::Prepare => prepare(world, player, play_id, &row),
+        CountStep::Interrupt => interrupt(world, player, play_id, &row),
+        CountStep::PullBack => pull_back(world, &row, &outside),
+    }
+}
+
+/// Official `onPlayerCountTimer`'s pull back: connected players with an avatar, not moving.
+fn pull_back(world: &mut World, row: &MpPlayGroupRow, outside: &[(Uid, Entity)]) {
+    let Some((pos, rot)) = born_point(world, row) else {
+        warn!(
+            "mp play entry {}: no born point to pull players back to",
+            row.entry_id
+        );
+        return;
+    };
+
+    for &(uid, player) in outside {
+        let moving = world.get::<Entering>(player).is_some();
+        let away = world.get::<Disconnected>(player).is_some();
+        if moving || away || current_avatar(world, player).is_none() {
+            continue;
+        }
+        jump_to(world, uid, player, pos, rot);
+    }
+}
+
+/// Official `prepareMpPlay`: the countdown, its notify and event, or the battle at once.
+fn prepare(world: &mut World, player: Entity, play_id: u32, row: &MpPlayGroupRow) {
+    let now_s = now_s(world);
+    let prepare_secs = row.prepare_secs;
+    let step = with_record(world, player, play_id, |record| {
+        record.prepare(now_s, prepare_secs)
+    });
+    let Some(step) = step else {
+        return;
+    };
+
+    if step == PrepareStep::Countdown {
+        let timer = TimerSpec {
+            clock: Clock::Wall,
+            delay: Duration::from_secs(prepare_secs.into()),
+            repeat: Repeat::Once,
+            owner: player,
+            callback: on_start_timer,
+            payload: play_id.into(),
+        };
+        match schedule(world, timer) {
+            Ok(timer) => {
+                with_record(world, player, play_id, |record| {
+                    record.battle.start_timer = Some(timer);
+                });
+            }
+            Err(error) => warn!("mp play {play_id}: prepare countdown not started: {error}"),
+        }
+    }
+
+    let notify = MpPlayPrepareNotify {
+        mp_play_id: play_id,
+        prepare_end_time: now_s.saturating_add(prepare_secs),
+        ..MpPlayPrepareNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    raise_on_notify_groups(world, row, EventType::MpPlayPrepare, play_id);
+    if step == PrepareStep::Battle {
+        raise_on_notify_groups(world, row, EventType::MpPlayBattle, play_id);
+    }
+}
+
+/// Official `onStartTimer`: the battle, only while still preparing.
+fn on_start_timer(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    let Ok(play_id) = u32::try_from(fired.payload) else {
+        return;
+    };
+    let Some(record) = live_record(world, player, play_id) else {
+        return;
+    };
+    if record.battle.state != MpPlayState::Prepare {
+        warn!(
+            "mp play {play_id}: countdown over in {:?}",
+            record.battle.state
+        );
+        return;
+    }
+    let entry_id = record.entry_id;
+
+    with_record(world, player, play_id, |record| {
+        record.battle.start_timer = None;
+        record.battle();
+    });
+    if let Some(row) = entry(world, entry_id) {
+        raise_on_notify_groups(world, &row, EventType::MpPlayBattle, play_id);
+    }
+}
+
+/// Official `interruptPrepareState`.
+fn interrupt(world: &mut World, player: Entity, play_id: u32, row: &MpPlayGroupRow) {
+    let cleared = with_record(world, player, play_id, PlayRecord::clear);
+    release(world, cleared);
+    tell_interrupted(world, play_id, row);
+}
+
+fn tell_interrupted(world: &mut World, play_id: u32, row: &MpPlayGroupRow) {
+    let notify = MpPlayPrepareInterruptNotify {
+        mp_play_id: play_id,
+        ..MpPlayPrepareInterruptNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    raise_on_notify_groups(world, row, EventType::MpPlayPrepareInterrupt, play_id);
+}
+
+/// What official `BaseMpPlay::close` does past the record: an interrupt, then the leftovers go.
+pub(super) fn on_closed(world: &mut World, play_id: u32, closed: ClosedMpPlay) {
+    release(world, Some(closed.cleared));
+    if !closed.interrupted {
+        return;
+    }
+
+    if let Some(row) = entry(world, closed.entry_id) {
+        tell_interrupted(world, play_id, &row);
+    }
+}
+
+/// Official `GadgetCruciblePlay::onBattleStart` into the world owner's play, closed or not.
+fn battle_started(world: &mut World, _scene: Entity, play_id: u32) {
+    let Some(player) = owner(world) else {
+        return;
+    };
+
+    with_record(world, player, play_id, |record| {
+        record.battle.battle_started = true;
+    });
+}
+
+/// Official `BaseMpPlay::onBattleStop`: the settle, the reward gadget, a match for it cancelled.
+fn battle_stopped(world: &mut World, _scene: Entity, end: MpPlayBattleEnd) {
+    let Some(player) = owner(world) else {
+        return;
+    };
+    let play_id = end.mp_play_id;
+    let levels = world_levels(world);
+    let Some(cleared) = with_record(world, player, play_id, |record| {
+        record.settle(end.is_win, &levels)
+    }) else {
+        return;
+    };
+    release(world, Some(cleared));
+
+    let owed = live_or_closed(world, player, play_id)
+        .is_some_and(|record| !record.reward_remaining.is_empty());
+    if owed && let Err(error) = create_reward_gadget(world, player, play_id) {
+        warn!("mp play {play_id}: reward gadget not created: {error}");
+    }
+
+    let target = world.get::<MatchState>(player).and_then(MatchState::target);
+    if target == Some(MatchTarget::MpPlay(play_id))
+        && let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player)
+    {
+        let reason = RemoveReason::Cancelled;
+        request(world, CancelMatch { uid, reason });
+    }
+}
+
+/// Official reads each player's own world level, 0 when that fails.
+fn world_levels(world: &World) -> Vec<(Uid, u32)> {
+    let players = world.resource::<PlayerIndex>().iter();
+    let mut levels: Vec<(Uid, u32)> = players
+        .map(|(uid, player)| {
+            let level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);
+            (uid, level)
+        })
+        .collect();
+    levels.sort_unstable();
+    levels
+}
+
+/// Official `createRewardGadget`: one reward gadget at the entry's reward point.
+fn create_reward_gadget(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
+    let scene = scene_entity(world, MAIN_WORLD_SCENE).ok_or("no main world scene")?;
+    let record = live_or_closed(world, player, play_id).ok_or("no record")?;
+    let row = entry(world, record.entry_id).ok_or("no entry for the play")?;
+    let info = reward_info(record, row.resin_cost);
+    let data = world.resource::<GameData>().0.clone();
+    let gadget_id = data
+        .item()
+        .const_values
+        .u32_at(MP_PLAY_CONFIG, 0)
+        .ok_or("no mp play reward gadget id")?;
+    let (pos, rot) =
+        point(world, row.reward_group_id, row.reward_config_id).ok_or("no reward point")?;
+
+    let stale = with_record(world, player, play_id, |record| {
+        record.battle.reward_gadget.take()
+    });
+    if let Some(stale) = stale.flatten() {
+        leave_dead_as(world, stale, DIE);
+    }
+    let spawn = GadgetSpawn {
+        entity: None,
+        scene,
+        gadget_id: GadgetId(gadget_id),
+        pos,
+        rot,
+        born: GadgetBornType::NONE,
+        state: 0,
+        interact: Interactable::Enabled,
+        owner: None,
+        script: None,
+        level: 1,
+    };
+    let gadget = spawn_gadget(world, spawn).map_err(|error| error.to_string())?;
+    let reward = MpPlayRewardPoint {
+        mp_play_id: play_id,
+        info,
+    };
+    world.entity_mut(gadget).insert(reward);
+    with_record(world, player, play_id, |record| {
+        record.battle.reward_gadget = Some(gadget);
+    });
+
+    Ok(())
+}
+
+/// An mp play's reward gadget in the player's scene.
+pub(super) fn reward_gadget_at(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    entity_by_id(world, scene, id)
+        .filter(|gadget| world.get::<MpPlayRewardPoint>(*gadget).is_some())
+}
+
+/// Official `MpPlayRewardComp::interact` on the world owner's play: the check, then the take.
+pub(super) fn take_reward(
+    world: &mut World,
+    player: Entity,
+    gadget: Entity,
+    start_only: bool,
+) -> Result<(), Retcode> {
+    let play_id = world
+        .get::<MpPlayRewardPoint>(gadget)
+        .ok_or(Retcode::FAIL)?
+        .mp_play_id;
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let owner = owner(world).ok_or(Retcode::FAIL)?;
+    let record = live_or_closed(world, owner, play_id).ok_or(Retcode::FAIL)?;
+    let row = entry(world, record.entry_id).unwrap_or_default();
+    let level = record.reward_world_levels.get(&uid).copied();
+    let drop = level
+        .and_then(|level| row.reward_for(level))
+        .map(|reward| reward.drop_id);
+    let reason = ActionReason::limited(TAKE_REASON, drop_limit_type(record.play_type));
+    let resin = (row.resin_cost != 0).then_some(ItemCount {
+        item: ORIGINAL_RESIN,
+        count: row.resin_cost,
+    });
+    let token = resin.map(|cost| check_cost(world, player, &Cost(vec![cost]), TAKE_REASON));
+    let resin_short = token.as_ref().is_some_and(Result::is_err);
+    record
+        .check_take_reward(uid, drop, resin_short)
+        .map_err(|code| Retcode(code.0))?;
+    if start_only {
+        return Ok(());
+    }
+
+    let drop = drop.ok_or(Retcode::MP_PLAY_NO_REWARD)?;
+    let roll = InteractReward::Drop {
+        drop,
+        count: 1,
+        owner_items: ItemLimit::MpPlay(reason.item_limit),
+    };
+    let items = super::interact::reward_items(world, player, &roll)?;
+    if let Some(Ok(token)) = token {
+        pay(world, token);
+    }
+    let taken = with_record(world, owner, play_id, |record| record.take_reward(uid));
+    if taken != Some(true) {
+        warn!("mp play {play_id}: {uid} took a reward it was not owed");
+        return Err(Retcode::FAIL);
+    }
+    // Official adds the whole roll to the bag when it fits and drops all of it otherwise.
+    if check_grant(world, player, &items, reason).is_ok() {
+        grant(world, player, &items, reason);
+    } else {
+        super::interact::drop_at_gadget(world, player, (gadget, uid), &items, reason)?;
+    }
+    flush_item_notifies(world, player);
+
+    let remain =
+        live_or_closed(world, owner, play_id).map(|record| reward_info(record, row.resin_cost));
+    if let (Some(info), Some(mut point)) = (remain, world.get_mut::<MpPlayRewardPoint>(gadget)) {
+        point.info = info;
+    }
+    Ok(())
+}
+
+/// Official `MpPlayRewardComp::toClient`.
+pub(super) fn reward_info(record: &PlayRecord, resin: u32) -> MpPlayRewardInfo {
+    MpPlayRewardInfo {
+        resin,
+        qualify_uid_list: record.reward_world_levels.keys().map(|uid| uid.0).collect(),
+        remain_uid_list: record.reward_remaining.iter().map(|uid| uid.0).collect(),
+        ..MpPlayRewardInfo::default()
+    }
+}
+
+/// Cancels a clear's timers and takes its reward gadget away, official `destroyRewardGadget`.
+fn release(world: &mut World, cleared: Option<Cleared>) {
+    let Some(cleared) = cleared else {
+        return;
+    };
+    for timer in cleared.timers {
+        cancel(world, timer);
+    }
+    if let Some(gadget) = cleared.reward_gadget {
+        leave_dead_as(world, gadget, DIE);
+    }
+}
+
+/// Official `notifyGroupEvent`: the entry's notify groups loaded on the main world scene.
+fn raise_on_notify_groups(world: &mut World, row: &MpPlayGroupRow, kind: EventType, play_id: u32) {
+    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
+        warn!("mp play {play_id}: no main world scene for {kind:?}");
+        return;
+    };
+    let evt = ScriptEvent {
+        param1: play_id.into(),
+        ..ScriptEvent::default()
+    };
+
+    for group_id in row.notify_groups() {
+        if let Some(group) = find_group(world, scene, group_id) {
+            let event = GroupEvent::new(kind, GroupTarget::Group(group), evt.clone());
+            raise_now(world, event);
+        }
+    }
+}
+
+/// Official `isPlayerInBattleArea`: the current avatar on the main world scene, inside `radius`.
+fn in_battle_area(world: &World, player: Entity, row: &MpPlayGroupRow, radius: f32) -> bool {
+    let Some(center) = row.center() else {
+        return false;
+    };
+    let main = scene_entity(world, MAIN_WORLD_SCENE);
+    let here = world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| Some(presence.scene) == main);
+    let avatar = current_avatar(world, player).filter(|_| here);
+    let pos = avatar.and_then(|avatar| world.get::<Transform>(avatar));
+
+    pos.is_some_and(|pos| radius > pos.pos.distance(center))
+}
+
+fn born_point(world: &mut World, row: &MpPlayGroupRow) -> Option<(Vec3, Vec3)> {
+    point(world, row.born_group_id, row.born_config_id)
+}
+
+/// A point of the group's script, found by group id alone, as official `findPointConfig`.
+fn point(world: &mut World, group: GroupId, config: ConfigId) -> Option<(Vec3, Vec3)> {
+    let script = block_group_script(world, group)?;
+    let point = script
+        .points
+        .iter()
+        .find(|point| point.config_id == config)?;
+    Some((point.pos, point.rot))
+}
+
+fn jump_to(world: &mut World, uid: Uid, player: Entity, pos: Vec3, rot: Vec3) {
+    let dest = TransferDest::Pos {
+        scene_id: MAIN_WORLD_SCENE,
+        pos,
+        rot: Some(rot),
+    };
+    if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::MpPlay) {
+        warn!("{uid} not jumped to the mp play's born point: {retcode:?}");
+    }
+}
+
+fn owner(world: &World) -> Option<Entity> {
+    let uid = world.resource::<WorldOwner>().uid;
+    world.resource::<PlayerIndex>().get(uid)
+}
+
+fn live_record(world: &World, player: Entity, play_id: u32) -> Option<&PlayRecord> {
+    live_or_closed(world, player, play_id).filter(|record| !record.closed)
+}
+
+fn live_or_closed(world: &World, player: Entity, play_id: u32) -> Option<&PlayRecord> {
+    world.get::<PlayRecords>(player)?.mp_plays.get(&play_id)
+}
+
+fn with_record<T>(
+    world: &mut World,
+    player: Entity,
+    play_id: u32,
+    change: impl FnOnce(&mut PlayRecord) -> T,
+) -> Option<T> {
+    let mut records = world.get_mut::<PlayRecords>(player)?;
+    records.mp_plays.get_mut(&play_id).map(change)
+}
+
+fn now_s(world: &World) -> u32 {
+    let now = world.resource::<WallClock>().now().as_secs();
+    u32::try_from(now).unwrap_or(u32::MAX)
+}

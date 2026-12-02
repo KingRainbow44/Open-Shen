@@ -4,27 +4,21 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_match::join::StartMatchedPlay;
 #[cfg(feature = "world-play")]
 use open_shen_feature_match::match_state::MatchTarget;
-use open_shen_feature_match::mp_play::JumpMpPlay;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 use open_shen_types::Uid;
 use tracing::warn;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(start_matched_play);
-    r.on_intent(jump_mp_play);
 }
 
-/// Official `BaseMpPlay::jumpMpPlay`; no mp play runs here.
-fn jump_mp_play(_: &mut World, intent: JumpMpPlay) {
-    warn!("{intent:?}: mp plays are not built");
-}
-
-/// An mp play ends in the host's scene play battle, a hide and seek match in its play.
+/// An mp play runs its own battle, then the host's scene play of the id gets its match battle.
 #[cfg(feature = "world-play")]
 fn start_matched_play(world: &mut World, intent: StartMatchedPlay) {
     match intent.target {
         MatchTarget::MpPlay(play_id) => {
-            super::scene_play::on_match_succ(world, intent.host, play_id)
+            super::mp_play_battle::on_match_succ(world, intent.host, play_id);
+            super::scene_play::on_match_succ(world, intent.host, play_id);
         }
         MatchTarget::General { match_id, param } => start_general(world, &intent, match_id, param),
         _ => warn!("{intent:?}: no open play to start"),

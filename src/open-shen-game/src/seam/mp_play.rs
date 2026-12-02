@@ -69,9 +69,11 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
 /// Official `closeMpPlay`; closed already or outside the own world, no group unloads.
 pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(), String> {
     let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
-    let Some(entry_id) = close_mp_play(world, player, play_id).map_err(refusal_text)? else {
+    let Some(closed) = close_mp_play(world, player, play_id).map_err(refusal_text)? else {
         return Ok(());
     };
+    let entry_id = closed.entry_id;
+    super::mp_play_battle::on_closed(world, play_id, closed);
     if !own_world(world, uid) {
         return Ok(());
     }
@@ -115,13 +117,13 @@ fn reload_groups(world: &mut World, player: Entity) {
     }
 }
 
-/// The world owner's open play with a `prepare_end_time` of 0: no play here prepares yet.
+/// The world owner's open play with its prepare end, 0 before any prepare.
 fn owner_open_play(world: &World, _scene: Entity, play_id: u32) -> Option<u32> {
     let owner = world.resource::<WorldOwner>().uid;
     let player = world.resource::<PlayerIndex>().get(owner)?;
     let record = world.get::<PlayRecords>(player)?.mp_plays.get(&play_id)?;
 
-    (!record.closed).then_some(0)
+    (!record.closed).then_some(record.battle.prepare_end_time)
 }
 
 #[cfg(test)]
