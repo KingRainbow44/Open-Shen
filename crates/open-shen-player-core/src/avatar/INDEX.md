@@ -105,8 +105,8 @@ the avatar save part and the avatar login notifies.
   `AvatarPromoted` events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a
   promotion opens an inherent proud skill.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
-  `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
-  gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
+  `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only, the
+  extra props, and its gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
   the source and kind only once the copy exists), `mirror_of`, `mirrors`, `by_guid`, `remove_kind`
   (off the team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress
   of loaded mirrors. The mist trial and the crystal link (062) lend them.
