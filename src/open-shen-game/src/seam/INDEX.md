@@ -260,7 +260,8 @@ and info hooks, and the moderation callout.
   hook, as a logout or going home despawns the player first), and world-ability's
   `RegionalPlayVarHooks` filled with `set_var` and `add_var`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
-  sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
+  sends `PlayerDeathZoneNotify` when the zone stood in changes, and runs the death zone play
+  each check (`death_zone_play::on_check`, its erosion level SGV set on the team); `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official

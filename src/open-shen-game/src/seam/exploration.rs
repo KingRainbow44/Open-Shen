@@ -19,7 +19,7 @@ use open_shen_feature_exploration::investigation::{self, MonsterListing, Tracked
 use open_shen_feature_exploration::region_search::{self, RegionSearchReads};
 use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
 use open_shen_feature_exploration::{
-    CityId, aranara, city, death_zone, explore, regional_play, request, routine,
+    CityId, aranara, city, death_zone, death_zone_play, explore, regional_play, request, routine,
 };
 use open_shen_lua::{BossChestConfig, GroupScript, ScriptEvent};
 use open_shen_player_core::dungeon_records::{
@@ -43,6 +43,7 @@ use open_shen_resources::{
     ExplorationTables, HuntingPointType, InvestigationMonsterRow, RegionalPlayVarType,
 };
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_ability::{
     GroupTarget as AbilityTarget, RegionalPlayVarHooks, attach_ability_groups,
     detach_ability_groups,
@@ -87,6 +88,7 @@ use open_shen_world_scene::weather::{PlayerWeather, next_check};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
+use super::mist_trial::team_entity;
 use crate::coop::PlayerJoinedWorld;
 use crate::login::{LoginInfo, LoginKind};
 
@@ -449,19 +451,12 @@ fn check_polygon(world: &mut World, fired: Fired) {
         .get::<PolygonCheck>(player)
         .copied()
         .unwrap_or_default();
-    let Some(moved) = next_check(last.pos, pos) else {
-        return;
+    let zone = match next_check(last.pos, pos) {
+        Some(moved) => recheck_polygon(world, player, scene, moved, pos),
+        None => last.zone,
     };
 
-    let data = world.resource::<GameData>().0.clone();
-    let polygons = data.scene().common_polygons.get(&scene);
-    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
-    let zone = death_zone::zone_of_polygon(world, polygon);
-    let check = PolygonCheck {
-        pos: Some(moved),
-        zone,
-    };
-    world.entity_mut(player).insert(check);
+    run_death_zone_play(world, player, scene, zone, zone != last.zone);
     if zone == last.zone {
         return;
     }
@@ -474,6 +469,58 @@ fn check_polygon(world: &mut World, fired: Fired) {
         ..PlayerDeathZoneNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+fn recheck_polygon(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    moved: Vec3,
+    pos: Vec3,
+) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let polygons = data.scene().common_polygons.get(&scene);
+    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
+    let zone = death_zone::zone_of_polygon(world, polygon);
+
+    let check = PolygonCheck {
+        pos: Some(moved),
+        zone,
+    };
+    world.entity_mut(player).insert(check);
+    zone
+}
+
+/// Official `DeathZoneRegionalPlay`'s one second timer rides the polygon check's.
+fn run_death_zone_play(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    zone: u32,
+    changed: bool,
+) {
+    let attach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        attach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    let detach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        detach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    let Some(level) = death_zone_play::on_check(world, player, zone, changed, attach, detach)
+    else {
+        return;
+    };
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let team = scene_entity(world, scene).and_then(|scene| team_entity(world, uid, scene));
+    let Some(team) = team else {
+        debug!("{uid} has no team entity for the death zone erosion level");
+        return;
+    };
+    set_server_global_value(world, team, death_zone_play::EROSION_LEVEL_SGV, level);
 }
 
 /// On the owner once told their own world's commissions, routines and blossoms.
