@@ -2153,11 +2153,7 @@ Crates: world-scene (`aoi/sight.rs`, `aoi/eye.rs`, `aoi/group_vision.rs`). Plans
     camera moves to the point and the entities around it appear, and walking the avatar out of the
     puzzle area returns the view to the avatar.
 - [x] **WLD-360** The eye point notify carries its region fields to the 7.2 client.
-  - partial: `PlayerEyePointStateNotify` sent with all 12 fields mapped for 7.2, the region entity
-    id at 15, the key the client stores its eye point region by, and the config id and group id at
-    13 and 14 / the two the wrong way round: 7.2 sends the group id at 13 and the config id at 14
-    (PRO-34)
-  - waiting: build (the v72 map swapping 13 and 14, 079 "Eye point region ids")
+  - see also: PRO-34
 - [x] **WLD-67** Players hold group vision type sets: their own set (type 1 by default) united with
   each region's `vision_type_list` they stand in, a held mutex source type hiding its targets from
   the region sets, reset on a scene change.
@@ -16271,9 +16267,8 @@ Crates: proto. Plans: 009, 008. Milestone: M1.
 - [x] **PRO-11** Open-Shen-Protocol's `README.md` credits AstaPS for the numbers taken from it.
 - [x] **PRO-12** The base additions for M1 are made by hand under the "Base gaps" rule with the lock blessed: 63 dump commands base held as plain messages become commands 1661-1723, and `PlayerEnterSceneNotify` gains `create_player_uid`, `template_loading_id`, `dungeon_difficulty_type` and `extra_pos_scene_id` (17-20).
 - [ ] **PRO-13** Every gap an M1 command still has after the generator runs is recovered from the 7.2 client, tried live where the gate allows and committed to `overrides.json`.
-  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / the last gaps: `GetPlayerTokenRsp`'s white list and watchdog flags (PLT-92) are mapped by agent guesses (009, 11-30), neither recovered nor tried live, and `PlayerEyePointStateNotify`'s region config and group ids (PRO-34) the wrong way round (7.2 sends the group id at 13)
+  - partial: the login, scene entry, movement and team commands are recovered and seen working in-game, `PlayerLoginReq` and `PlayerLoginRsp` with every field the server reads or writes (PRO-17) / the last gaps: `GetPlayerTokenRsp`'s white list and watchdog flags (PLT-92) are mapped by agent guesses (009, 11-30), neither recovered nor tried live; `PlayerEyePointStateNotify`'s region group and config ids (PRO-34) are mapped at 13 and 14 as 7.2 sends them
   - waiting: client recovery (a runtime read of the 7.2 client: `GetPlayerTokenRsp` white list flags)
-  - waiting: build (the v72 map swapping 13 and 14, 079 "Eye point region ids")
 - [x] **PRO-14** Each 7.2-only message an M1 plan handles enters base by hand ("Base gaps").
 - [x] **PRO-153** At M4 the messages and fields listed under "Base gaps" for 056, 057 and 068 (the forge messages with their `names.toml` entries) enter base.
 - [ ] **PRO-15** The protocol in-game checks are all run against the patched 7.2 client, with the unknown field report and every blocked gap recorded in the 009 progress notes.
@@ -16367,13 +16362,8 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
 - [x] **PRO-34** `PlayerEyePointStateNotify` (28986) carries the eye point's region and flags.
   - unit-tested: proto-v72 `v72_eye_point_state_notify_carries_the_use_flag_and_shape`,
     `v72_eye_point_state_notify_keys_the_region_by_its_entity_at_15`,
-    `v72_eye_point_state_notify_takes_the_guessed_region_ids_at_13_and_14`
-  - partial: all 12 base fields are mapped (the use flag at 7, the stream filter at 10, the
-    shape at 12 and the region entity id at 15 by the client's handler) / the config id and group
-    id at 13 and 14 are mapped the wrong way round: 7.2 sends the group id at 13 and the config id
-    at 14
-  - waiting: build (the v72 map swapping 13 and 14, 079 "Eye point region ids")
-  - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, and distant entities stream in around the eye point.
+    `v72_eye_point_state_notify_takes_the_group_id_at_13_and_the_config_id_at_14`
+  - [ ] **In-game:** walk into a region whose script sets an eye point (a large outdoor camp loading its far view); the gate trace shows `PlayerEyePointStateNotify` on 28986 with the region id and shape, the region's group id at 13 and its config id at 14, and distant entities stream in around the eye point.
 - [x] **PRO-162** `ForceDragAvatarNotify` (27804) carries its timing fields: `delta_time_ms` at 8, `is_first_valid` at 11, `last_move_time_ms` at 13.
   - unit-tested: proto-v72 `v72_force_drag_avatar_notify_carries_the_drag_timing_at_8_11_and_13`
   - [x] **In-game:** with `[game.world.speed_check] enforce = true` and a pack whose `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` limits are 1, walk for a few seconds; the gate trace shows `ForceDragAvatarNotify` on 27804 with `delta_time_ms` near 500 at 8, and once a move is accepted again one with only `is_first_valid` set at 11.
