@@ -1888,3 +1888,10 @@ character's stats at level 1 and after a level and ascension).
   `ActivityTables::beyond_handbook_watchers` reads `BeyondHandbookWatcherExcelConfigData`
   (`BeyondHandbookWatcherRow`: `id`, `isDisuse`, `triggerConfig`, `progress`). Test
   `a_7_2_handbook_watcher_row_reads_its_trigger_progress_and_disuse`.
+- [12-02-2026] On `feat/feature-activity-table-readers` for 062: `ActivityTables::time_groups`
+  reads `NewActivityTimeGroupExcelConfigData` (`excel/activity_time_group.rs`, 7 rows in 7.2; a
+  window not of two hours in the day or a group in two rows fails the load, as official
+  `checkNewActivityTimeGroupConfig`), `ActivityTables::avatar_selections` reads
+  `NewActivityAvatarSelectionExcelConfigData` by schedule (`excel/avatar_selection.rs`, 32 rows),
+  `ActivityItemLimits::avatar` the avatar limit type, and `BonusActivityRow` its
+  `rewardItemList`.

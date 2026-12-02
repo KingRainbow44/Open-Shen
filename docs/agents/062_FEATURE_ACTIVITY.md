@@ -928,10 +928,12 @@ pub struct OpActivityTables {
     pub bonus_activity_schedules: Table<BonusActivityScheduleRow>, // read behind the switch
     pub bonus_activities: Table<BonusActivityRow>, // BonusActivityExcelConfigData, condList
 }
-// feature-activity bonus.rs: official BONUS_ACTIVITY_STATE_UNFINISHED, runtime only
-#[derive(Component)] pub(crate) struct OpenBonuses(BTreeSet<u32>);
+// feature-activity bonus.rs: official BonusActivityRecord, saved
+pub(crate) enum BonusState { Unstarted = 1, Unfinished = 2, Unrewarded = 3, Rewarded = 4 }
+#[derive(Component)] pub(crate) struct BonusActivities(BTreeMap<u32, BonusState>);
 pub(crate) fn refresh(world: &mut World, player: Entity) -> bool;
-pub(crate) fn bonus_tags(world: &World, player: Entity) -> Vec<OpActivityTagBriefInfo>;
+// the tags, then the rewarded ids
+pub(crate) fn bonus_tags(world: &World, player: Entity) -> (Vec<OpActivityTagBriefInfo>, Vec<u32>);
 // feature-activity sign_in.rs: official SignInRecord, by schedule id
 pub(crate) struct SignInRecord { sign_in_count: u32, last_sign_in: UnixMillis, reward_days: Vec<u32> }
 #[derive(Component)] pub(crate) struct SignIns(BTreeMap<u32, SignInRecord>);
@@ -972,27 +974,36 @@ Rules (official 3.4, agent reading):
 - `OpActivityStateNotify` (20380) in the login burst at rank 2700, sent even when empty: one tag
   `{config_id, op_activity_type: 1, has_reward}` per record whose schedule row exists and whose
   conds hold, `has_reward` while fewer days are claimed than signed, then one bonus activity tag
-  `{config_id: id, op_activity_type: 2, has_reward: false}` per open bonus activity.
-  `finished_bonus_activity_id_list` stays empty.
-- Bonus activities (official `checkAndAddNewBonusActivity`, `checkAndOpenBonusActivity` and
-  `checkRevertBonusActivity`): a `BonusActivityExcelConfigData` row whose conds hold (the sign-in
-  cond rules above) is open, official `BONUS_ACTIVITY_STATE_UNFINISHED`, and adds the row itself
-  as its watcher (player-watcher kind `BonusActivity`, keyed by the row id with its
-  `triggerConfig` and `progress`, as official `rewriteBonusActivityConfig` registers it); it
-  closes again when they stop holding and deletes the watcher (official `delWatcher`). Official
-  opens a row only when `addWatcher` succeeds, which fails only for a config its watcher factory
-  cannot build; player-watcher takes every config, so each row whose conds hold opens. Official
-  keeps a saved record per row; with no finish built the open set is runtime only (player-watcher
-  saves the progress), recomputed at login (no notify; the burst sends the tags) and on the
-  events above, which resend the tags on a change. Official 3.4 gives bonus activities no window
+  `{config_id: id, op_activity_type: 2, has_reward}` per unfinished or unrewarded bonus
+  activity, and the rewarded ones in `finished_bonus_activity_id_list`.
+- Bonus activities (`bonus.rs`, official `BonusActivityRecord` and `checkAndAddNewBonusActivity`,
+  `checkAndOpenBonusActivity`, `checkRevertBonusActivity`): each `BonusActivityExcelConfigData`
+  row gets a saved record (`feature-activity/bonus-activities`, official `BonusActivityState`:
+  unstarted, unfinished, unrewarded, rewarded). An unstarted record whose conds hold (the sign-in
+  cond rules above) becomes unfinished and adds the row itself as its watcher (player-watcher kind
+  `BonusActivity`, keyed by the row id with its `triggerConfig` and `progress`, as official
+  `rewriteBonusActivityConfig` registers it); an unfinished one whose conds stop holding goes back
+  to unstarted and deletes the watcher. Each check re-adds every unfinished record's watcher, so
+  a relog brings back its saved progress. Official opens a row only when `addWatcher` succeeds,
+  which fails only for a config its watcher factory cannot build; player-watcher takes every
+  config. The checks run at login (no notify; the burst sends the tags) and on the events above,
+  which resend the tags on a change. A finished watcher (official `onWatcherProgressUpdate`)
+  makes its record unrewarded, sends `BonusActivityUpdateNotify` (21856) with it, resends the
+  tags and deletes the watcher; a finish for a record not unfinished only deletes the watcher.
+  The tags list unfinished and unrewarded records (`has_reward` on unrewarded), and
+  `finished_bonus_activity_id_list` the rewarded ones. `BonusActivityInfoReq` and
+  `GetBonusActivityRewardReq` (official `PlayerHandler`) first run the revert check alone and
+  resend the tags on a change; the info lists every record with its state; the claim answers
+  `FAIL` without a record, `BONUS_ACTIVITY_NOT_UNREWARDED` (1509) unless unrewarded,
+  `NOT_FOUND_CONFIG` without the row, the bag check's code, else marks it rewarded, adds the
+  row's `rewardItemList` under `BONUS_ACTIVITY_REWARD` and limit type 43, resends the tags and
+  answers the record. Neither request has a 7.2 command id, so a 7.2 client can see the reward
+  tag but not claim it. Official 3.4 gives bonus activities no window
   and its 60 s timer checks none; `[game.activity] bonus_activity_windows`, off by default as
   stricter than official, also requires an open `Server/BonusActivitySchedule.json` row (018) and
   re-checks on the timer. The rows load as the op activity schedules less the overlap check,
   except that a window ending at its begin loads as empty and a row whose id has no excel row
-  (the stripped 7.2 table) is dropped with a warning. Not built: a finished watcher (official
-  `onWatcherProgressUpdate`: `BONUS_ACTIVITY_STATE_UNREWARDED`, `BonusActivityUpdateNotify`, the
-  tag's reward, the watcher deleted), so no tag has a reward; its claim
-  (`GetBonusActivityRewardReq` has no 7.2 type) and the finished list.
+  (the stripped 7.2 table) is dropped with a warning.
 - `SignInInfoReq` (official `getCurOrNextSignInInfo`, records as they stand): with any record,
   each whose conds hold (official `scheduleRecordToClient`: the record's count, last sign-in in
   seconds and claimed days, the window, the days, `is_cond_satisfied`); with none, every schedule
@@ -7141,8 +7152,22 @@ All `on_request`, so notifies precede the response (020).
   ("Salesman MP kind").
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
-- `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
-  record; the reward itself is kind logic.
+- `ActivitySelectAvatarCardReq { activity_id, reward_id }` (`avatar_selection.rs`, official
+  `onActivitySelectAvatarCardReq` and `BaseActivity::selectAvatarCard`): a record not opening
+  answers `ACTIVITY_CLOSE` with neither id echoed; else the ids are echoed and, in official
+  order: `FAIL` without a `NewActivityAvatarSelectionExcelConfigData` row for the record's
+  schedule, `ACTIVITY_AVATAR_REWARD_NOT_OPEN` (898) while the row's cond is not met or any of its
+  watchers is neither finished nor taken, `ACTIVITY_AVATAR_REWARD_HAS_TAKEN` (899) once picked,
+  `FAIL` for a reward off the row's list, the reward grant check's code (reason
+  `ACTIVITY_AVATAR_SELECTION_REWARD`, the activity type's `avatarLimitType`); a priced row then
+  needs equal, non-empty cost lists with no zero count (`FAIL`) and the items held
+  (`ITEM_COUNT_NOT_ENOUGH` 609), which it takes; the pick is kept on the record and the reward
+  granted through the reward output check. The 7.2 rows lack `isNotConsumeItem`; official 3.4
+  sets it on exactly the rows without a cost, so a row with neither cost list is free (client
+  recovery would settle whether the 7.2 client still holds the column). The 7.2 rows'
+  `trialAvatarIdList` and a scrambled list on schedules 6010001 to 6016001 have no 3.4 reader.
+  Official's load checks against other tables (the cond belongs to the activity, the watchers
+  are its own, each reward holds one avatar card) are not run.
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
@@ -9961,3 +9986,14 @@ most need an operator calendar entry, set through admin:
   activities whose conds open no position run as the base, records opened before the kinds are
   laid out at login, the music flag needs a cond watcher, and a calendar landing between a login
   hook and its burst sends one banner. Tests seen failing on `todo!()` stubs first.
+- [12-02-2026] On `feat/feature-activity-table-readers` (FEA-242, FEA-243, FEA-339, FEA-344),
+  against official 3.4 `BaseActivity::selectAvatarCard`, `PlayerSignInComp` and
+  `NewActivityExcelConfigMgr`: the avatar card pick runs official's checks, cost and reward
+  ("Handlers"); bonus activities keep saved records with their finish, update notify, reward tag,
+  finished list, info and claim ("Operation activities"). `NewActivityTimeGroupExcelConfigData`
+  loads, checked as official, but its behaviour (official `REGISTER_GAME_TIME_DYNAMIC_GROUP`
+  execs and the game hour refresh of the main world's groups) is not built: no 3.1 to 4.0 or 7.2
+  cond or day exec names the action, and its seven rows are the one-off find hilichurl
+  activity's (5024). The tests were written against `todo!()` stubs, but the run deadline cut the
+  failing run, so they were first run against the implementation. In-game checks under FEA-243
+  and FEA-339, not run.
