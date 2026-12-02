@@ -839,6 +839,7 @@ fn monster_tables() -> MonsterTables {
     let hilichurl_relationship = MonsterRelationshipRow {
         tag_str: "丘丘人".to_owned(),
         monster_rarity: "MONSTER_RARITY_SMALL_MONSTER".to_owned(),
+        ..MonsterRelationshipRow::default()
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),

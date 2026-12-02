@@ -198,7 +198,8 @@ monster weapons and the monster death pipeline.
   `InteractReward::item_limit` gives the seam the reward's official output limit code.
 - `src/item_limit.rs`: The item limit type a drop counts under: `SpawnedBy`, `gadget_limit`
   (official `getGadgetItemLimitType`), `monster_limit` (official `getMonsterItemLimitType`) and
-  their scene one-off and daily fallbacks.
+  their scene one-off and daily fallbacks, `death_drop` (a poly drop monster's tag and limit type
+  when it dies).
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP

@@ -311,8 +311,9 @@ pub use excel::matching::{
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, CaptureRow, CaptureTag, CaptureTagsRow, EntityMultiPlayerRow,
     EnvAnimalGatherRow, EnvAnimalWeight, EnvAnimalWeightRow, HpDrop, MonsterAffixRow,
-    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
-    MonsterSpecialNameRow, MultiPlayerProp,
+    MonsterCurveRow, MonsterDescribeRow, MonsterDropTagLimits, MonsterPolyDrops,
+    MonsterRelOverloadRow, MonsterRelationshipRow, MonsterRow, MonsterSpecialNameRow,
+    MultiPlayerProp, PolyMonsterDrop,
 };
 pub use excel::npc::NpcRow;
 pub use excel::op_activity::{

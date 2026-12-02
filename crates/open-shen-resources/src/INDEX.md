@@ -475,7 +475,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `itemID`); `CaptureTagsRow` (`MonsterTables::capture_tag_configs`, keyed by the obfuscated tag
   id: the limit type a tag's drop and trifle land under, by its 3.4 name);
   `MonsterRelationshipRow` and `MonsterDropTagLimits` (official
-  `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity).
+  `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity, the overload
+  tags' too); `MonsterRelOverloadRow`, `PolyMonsterDrop` and `MonsterPolyDrops` (the poly drop
+  types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, and both schedule overlays checked as official `rewriteDb*Config` and
