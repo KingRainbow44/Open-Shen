@@ -138,17 +138,16 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
 }
 
 /// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
-pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
-    let (Some((item, items, area_id, point_type)), Some(gadget_id)) = (
-        world.get::<Gather>(gadget).map(|gather| {
-            let items = gather.items();
-            (gather.item, items, gather.area_id, gather.point_type)
-        }),
+pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
+    let (Some((item, area_id, point_type)), Some(gadget_id)) = (
+        world
+            .get::<Gather>(gadget)
+            .map(|gather| (gather.item, gather.area_id, gather.point_type)),
         world.get::<Gadget>(gadget).map(|held| held.gadget_id),
     ) else {
         return;
     };
-    hint_drop(world, gadget, uid, &items);
+    hint_drop(world, gadget, uid, items);
     let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
