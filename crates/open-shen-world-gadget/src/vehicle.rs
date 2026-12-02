@@ -690,7 +690,7 @@ pub(crate) fn start_phlogiston(world: &World, gadget_id: GadgetId) -> Option<f32
         .and_then(|limits| limits.phlogiston_limit)
 }
 
-/// World-ability's `Vehicle` target spend or a ball's refill, told to the driver as stamina is.
+/// World-ability's `Vehicle` target spend or a ball's refill, told to the driver and operator.
 pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogistonChanged) {
     let Some(limit) = world
         .get_resource::<VehicleLimits>()
@@ -711,7 +711,7 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
     }
 }
 
-/// As official `notifyStamina` for the driver, and for its operator too (ACC-306).
+/// As official `notifyStamina` for the driver, and for its operator too.
 fn notify_phlogiston(world: &mut World, vehicle: Entity) {
     let driver = world
         .get::<Vehicle>(vehicle)

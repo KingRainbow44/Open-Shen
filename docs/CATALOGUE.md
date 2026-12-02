@@ -739,8 +739,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   trifle, and the vehicle the sender drives, else the one it operates, if it holds its own
   phlogiston (ACC-305), gains the
   item's param 0 (20) times the count, clamped to `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, told to
-  the driver in `VehiclePhlogistonNotify`. Any other pick, a second one of the same ball included,
-  is refused with a debug line.
+  the driver and operator in `VehiclePhlogistonNotify`. Any other pick, a second one of the same
+  ball included, is refused with a debug line.
   - Operated: the 7.2 client starts operating when a modifier carrying `OperateEntityMixin` is
     added to the entity and stops when it is removed, with no request and no seat. The player
     whose `AbilityMetaModifierChange` added it becomes the entity's operator, one entity per
