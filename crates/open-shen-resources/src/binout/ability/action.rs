@@ -42,6 +42,7 @@ pub enum ActionKind {
     CaptureAnimalByAvatar,
     ChangeEnviroWeather,
     ChangeGadgetState,
+    ChangePhlogiston,
     ChangeTag,
     ClearShareCd,
     CopyGlobalValue,
@@ -97,7 +98,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 61] = [
+    pub const SERVER: [Self; 62] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -110,6 +111,7 @@ impl ActionKind {
         Self::CaptureAnimalByAvatar,
         Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
+        Self::ChangePhlogiston,
         Self::ChangeTag,
         Self::ClearShareCd,
         Self::CopyGlobalValue,
@@ -182,6 +184,7 @@ impl ActionKind {
             Self::CaptureAnimalByAvatar => "CaptureAnimalByAvatar",
             Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
+            Self::ChangePhlogiston => "ChangePhlogiston",
             Self::ChangeTag => "ChangeTag",
             Self::ClearShareCd => "ClearShareCD",
             Self::CopyGlobalValue => "CopyGlobalValue",
@@ -302,6 +305,7 @@ pub enum ActionParams {
     EquipPart(EquipPartParams),
     UseItem(UseItemParams),
     ClimateMeter(ClimateMeterParams),
+    ChangePhlogiston(ChangePhlogistonActionParams),
     EnviroWeather(EnviroWeatherParams),
     StateResistance(StateResistanceParams),
     /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
@@ -1100,6 +1104,7 @@ impl ActionParams {
             }
             ActionKind::UseItem => typed(object).map(Self::UseItem),
             ActionKind::AddClimateMeter => typed(object).map(Self::ClimateMeter),
+            ActionKind::ChangePhlogiston => typed(object).map(Self::ChangePhlogiston),
             ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
             ActionKind::AttachAbilityStateResistance => typed(object).map(Self::StateResistance),
             ActionKind::AddRegionalPlayVarValue | ActionKind::SetRegionalPlayVarValue => {
@@ -1455,6 +1460,16 @@ impl Default for ChangePhlogistonParams {
             target_type: PhlogistonTarget::Auto,
         }
     }
+}
+
+/// The 7.2 `ChangePhlogiston` action: one `value` off the bar under `Cost`, onto it under `Add`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChangePhlogistonActionParams {
+    pub value: DynamicFloat,
+    #[serde(alias = "MEMACNMBBDG")]
+    pub cost_type: FrigidCostType,
+    pub target_type: PhlogistonTarget,
 }
 
 /// The 7.2 client's `Auto`, `Self`, `Team` and `Vehicle`.
@@ -2759,6 +2774,40 @@ mod tests {
             panic!("{added:?}");
         };
         assert_eq!(added.cost_type, FrigidCostType::Add);
+    }
+
+    #[test]
+    fn the_change_phlogiston_action_reads_its_value_cost_type_and_target() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = ActionKind::from_type(object["$type"].as_str().unwrap());
+            (kind, ActionParams::parse(kind, &object))
+        };
+
+        let spent = parse(
+            r#"{ "$type": "ChangePhlogiston", "doOffStage": true, "targetType": "Team",
+                 "value": ["CostPhlogistonSpeed_SprintBS", 0.2, "MUL"] }"#,
+        );
+        let added =
+            parse(r#"{ "$type": "ChangePhlogiston", "MEMACNMBBDG": "Add", "value": 16.0 }"#);
+
+        let ActionParams::ChangePhlogiston(spent) = spent.1 else {
+            panic!("{spent:?}");
+        };
+        assert_eq!(spent.cost_type, FrigidCostType::Cost);
+        assert_eq!(spent.target_type, PhlogistonTarget::Team);
+        let expected = ChangePhlogistonActionParams {
+            value: DynamicFloat::Const(16.0),
+            cost_type: FrigidCostType::Add,
+            target_type: PhlogistonTarget::Auto,
+        };
+        assert_eq!(
+            added,
+            (
+                ActionKind::ChangePhlogiston,
+                ActionParams::ChangePhlogiston(expected)
+            )
+        );
     }
 
     #[test]
