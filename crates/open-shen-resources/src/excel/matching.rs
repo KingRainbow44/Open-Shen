@@ -1,6 +1,7 @@
-use open_shen_types::{ConfigId, DropId, GroupId, ItemId, SceneId, Vec3};
+use open_shen_types::{AvatarId, ConfigId, DropId, GroupId, ItemId, SceneId, Vec3};
 use serde::{Deserialize, Deserializer};
 
+use crate::excel::watcher::TriggerConfig;
 use crate::table::Row;
 
 /// `MatchExcelConfigData`: a general match team's player counts and confirm time.
@@ -76,6 +77,8 @@ pub struct MpPlayGroupRow {
     pub is_disabled: bool,
     /// One per world level from 0, as 3.4's nine numbered reward columns.
     pub reward_vec: Vec<MpPlayReward>,
+    /// `MpPlayAbilityGroupExcelConfigData` indices the play's joiners take.
+    pub ability_group_list: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -124,6 +127,29 @@ impl MpPlayGroupRow {
         let index = usize::try_from(world_level).ok()?;
         self.reward_vec.get(index).copied()
     }
+}
+
+/// `MpPlayAbilityGroupExcelConfigData`: a group a battle's joiner holds until it leaves.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MpPlayAbilityGroupRow {
+    pub index: u32,
+    /// Server-only, so empty until the pack seeds 3.4's; an empty name grants nothing.
+    pub ability_group_name: String,
+    /// 0 for every avatar of the player.
+    pub avatar_id: AvatarId,
+}
+
+/// `MpPlayWatcherConfigData`: a watcher a battle's joiner holds until it leaves.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MpPlayWatcherRow {
+    pub id: u32,
+    pub mp_play_id: u32,
+    pub trigger_config: TriggerConfig,
+    pub progress: u32,
+    pub priority: u32,
+    pub is_disuse: bool,
 }
 
 /// `MpPlayScoreExcelConfigData`: whether a play type scores its wins, `param[0]` the time budget.
@@ -246,6 +272,20 @@ impl Row for MpPlayGroupRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.entry_id
+    }
+}
+
+impl Row for MpPlayAbilityGroupRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.index
+    }
+}
+
+impl Row for MpPlayWatcherRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -410,6 +450,47 @@ mod tests {
             Some(9112)
         );
         assert_eq!(row.reward_for(3), None);
+    }
+
+    #[test]
+    fn an_mp_play_group_row_reads_its_ability_group_indices() {
+        let json = r#"{"abilityGroupList": [1, 2, 9], "entryId": 4, "playId": 4}"#;
+
+        let row: MpPlayGroupRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.ability_group_list, [1, 2, 9]);
+    }
+
+    #[test]
+    fn an_mp_play_ability_group_row_reads_its_name_and_any_avatar_as_zero() {
+        let one = r#"{"abilityGroupName": "AbilityGroup_Activity_Endora_AvatarUpBuff",
+            "avatarId": 10000037, "index": 1}"#;
+        let every = r#"{"abilityGroupName": "AbilityGroup_Activity_WinterCampMimik", "index": 10}"#;
+
+        let one: MpPlayAbilityGroupRow = serde_json::from_str(one).unwrap();
+        let every: MpPlayAbilityGroupRow = serde_json::from_str(every).unwrap();
+
+        assert_eq!(one.index, 1);
+        assert_eq!(
+            one.ability_group_name,
+            "AbilityGroup_Activity_Endora_AvatarUpBuff"
+        );
+        assert_eq!(one.avatar_id, AvatarId(10_000_037));
+        assert_eq!(every.avatar_id, AvatarId(0));
+    }
+
+    #[test]
+    fn an_mp_play_watcher_row_reads_its_play_trigger_and_priority() {
+        let json = r#"{"challengeDescTextMapHash": 1, "id": 2010104, "isDisuse": true,
+            "mpPlayId": 1, "priority": 9, "progress": 5, "triggerConfig": {"paramList":
+            ["305001001,133003549", "", ""], "triggerType": "TRIGGER_KILL_GROUP_MONSTER"}}"#;
+
+        let row: MpPlayWatcherRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.mp_play_id), (2_010_104, 1));
+        assert_eq!((row.progress, row.priority), (5, 9));
+        assert!(row.is_disuse);
+        assert_eq!(&*row.trigger_config.params[0], "305001001,133003549");
     }
 
     #[test]

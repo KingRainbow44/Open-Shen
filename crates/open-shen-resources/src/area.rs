@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use open_shen_types::{
@@ -74,8 +75,8 @@ use crate::excel::item::{
 };
 use crate::excel::mail::{BirthdayMailRow, MailRow};
 use crate::excel::matching::{
-    DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayGroupRow, MpPlayMatchRow,
-    MpPlayScoreRow,
+    DraftRow, MatchNewRuleRow, MatchPunishRow, MatchRow, MpPlayAbilityGroupRow, MpPlayGroupRow,
+    MpPlayMatchRow, MpPlayScoreRow, MpPlayWatcherRow,
 };
 use crate::excel::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::monster::{
@@ -369,6 +370,8 @@ const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const MP_PLAY_GROUP_EXCEL: &str = "ExcelBinOutput/MpPlayGroupExcelConfigData.json";
 const MP_PLAY_SCORE_EXCEL: &str = "ExcelBinOutput/MpPlayScoreExcelConfigData.json";
+const MP_PLAY_ABILITY_GROUP_EXCEL: &str = "ExcelBinOutput/MpPlayAbilityGroupExcelConfigData.json";
+const MP_PLAY_WATCHER_EXCEL: &str = "ExcelBinOutput/MpPlayWatcherConfigData.json";
 const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json";
 const MATCH_NEW_RULE_EXCEL: &str = "ExcelBinOutput/MatchNewRuleExcelConfigData.json";
 const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
@@ -638,6 +641,10 @@ pub struct DungeonTables {
     pub mp_play_groups: Table<MpPlayGroupRow>,
     /// Keyed by play type code; optional, as the entries; an unknown type's row is skipped.
     pub mp_play_scores: Table<MpPlayScoreRow>,
+    /// Keyed by index; optional, as the entries.
+    pub mp_play_ability_groups: Table<MpPlayAbilityGroupRow>,
+    /// Keyed by watcher id; optional, as the entries.
+    pub mp_play_watchers: Table<MpPlayWatcherRow>,
     /// Keyed by refusal count.
     pub match_punishes: Table<MatchPunishRow>,
     /// One per dungeon sub type; `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
@@ -1923,6 +1930,8 @@ impl DungeonTables {
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
             mp_play_groups: load.optional_table(MP_PLAY_GROUP_EXCEL),
             mp_play_scores: load.table(MP_PLAY_SCORE_EXCEL, scores),
+            mp_play_ability_groups: load.optional_table(MP_PLAY_ABILITY_GROUP_EXCEL),
+            mp_play_watchers: load.optional_table(MP_PLAY_WATCHER_EXCEL),
             match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
             match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
@@ -1953,6 +1962,31 @@ impl DungeonTables {
             .find(|row| row.play_id == play_id)
     }
 
+    /// Official `findAbilityGroupVecByPlayId`: every entry of the play lists its own indices.
+    pub fn mp_play_ability_groups_of(&self, play_id: u32) -> Vec<&MpPlayAbilityGroupRow> {
+        let entries = self
+            .mp_play_groups
+            .iter()
+            .filter(|row| row.play_id == play_id);
+        let indices = entries.flat_map(|row| &row.ability_group_list);
+
+        indices
+            .filter_map(|&index| self.mp_play_ability_groups.get(index))
+            .collect()
+    }
+
+    /// Official `getBattleWatcherIdByMpPlayId` past `findWatcherConfig`: none disused, by priority.
+    pub fn mp_play_watchers_of(&self, play_id: u32) -> Vec<&MpPlayWatcherRow> {
+        let mut rows: Vec<&MpPlayWatcherRow> = self
+            .mp_play_watchers
+            .iter()
+            .filter(|row| row.mp_play_id == play_id && !row.is_disuse)
+            .collect();
+        rows.sort_by_key(|row| (Reverse(row.priority), row.id));
+
+        rows
+    }
+
     /// Official `findDungeonEntryConfig`: the entry row standing on the scene's point.
     pub fn entry_at(&self, scene_id: SceneId, point_id: PointId) -> Option<&DungeonEntryRow> {
         self.entries
@@ -1974,6 +2008,8 @@ impl DungeonTables {
             self.mp_play_matches.len(),
             self.mp_play_groups.len(),
             self.mp_play_scores.len(),
+            self.mp_play_ability_groups.len(),
+            self.mp_play_watchers.len(),
             self.match_punishes.len(),
             self.match_new_rules.len(),
             self.drafts.len(),
@@ -2346,6 +2382,61 @@ mod tests {
 
     fn parse<R: DeserializeOwned>(json: &str) -> Vec<R> {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn an_mp_play_takes_the_ability_groups_every_entry_of_it_lists() {
+        let tables = DungeonTables {
+            mp_play_groups: Table::from_rows(
+                "groups",
+                parse(
+                    r#"[{"abilityGroupList": [1, 2], "entryId": 4, "playId": 4},
+                        {"abilityGroupList": [3, 9], "entryId": 6, "playId": 4},
+                        {"abilityGroupList": [2], "entryId": 5, "playId": 5}]"#,
+                ),
+            )
+            .unwrap(),
+            mp_play_ability_groups: Table::from_rows(
+                "abilities",
+                parse(r#"[{"index": 1}, {"index": 2}, {"index": 3}]"#),
+            )
+            .unwrap(),
+            ..DungeonTables::default()
+        };
+        let indices = |play_id| {
+            let rows = tables.mp_play_ability_groups_of(play_id);
+            rows.iter().map(|row| row.index).collect::<Vec<_>>()
+        };
+
+        assert_eq!(indices(4), [1, 2, 3]);
+        assert_eq!(indices(5), [2]);
+        assert!(indices(7).is_empty());
+    }
+
+    #[test]
+    fn an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first() {
+        let tables = DungeonTables {
+            mp_play_watchers: Table::from_rows(
+                "watchers",
+                parse(
+                    r#"[{"id": 2010101, "isDisuse": true, "mpPlayId": 1, "priority": 99},
+                        {"id": 2010102, "mpPlayId": 1, "priority": 9},
+                        {"id": 2010103, "mpPlayId": 1, "priority": 99},
+                        {"id": 2010104, "mpPlayId": 1, "priority": 9},
+                        {"id": 3010101, "mpPlayId": 3, "priority": 80}]"#,
+                ),
+            )
+            .unwrap(),
+            ..DungeonTables::default()
+        };
+        let ids = |play_id| {
+            let rows = tables.mp_play_watchers_of(play_id);
+            rows.iter().map(|row| row.id).collect::<Vec<_>>()
+        };
+
+        assert_eq!(ids(1), [2_010_103, 2_010_102, 2_010_104]);
+        assert_eq!(ids(3), [3_010_101]);
+        assert!(ids(2).is_empty());
     }
 
     #[test]

@@ -16,7 +16,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   `WatcherTables` (with the world watcher rows), `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
-  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
+  `GadgetTables` (with the optional `gather_bundles` and `tree_drops`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional mp play ability group and watcher rows with `mp_play_ability_groups_of` and `mp_play_watchers_of`, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, optional reward control, mail and birthday mail rows), `CraftTables`,
   `GadgetTables` (with the optional `gather_bundles`, `tree_drops` and `vehicles`), `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial, roster, optional element trial and the general and mp play match, match punish, draft and gallery rows, the optional strengthen base and point rows and `strengthen_point`), `DropTables` (with the reward, mail and birthday mail rows), `CraftTables`,
   overlays and the optional `GachaRestrictConfigData`; its public `load` reads the area alone), `ExplorationTables` for `Area::Exploration`, `RoleCombatTables` for `Area::RoleCombat`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -464,7 +464,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `playType` as official's `MpPlayType` code), `MpPlayGroupRow` (a scene play entry: activate and
   open groups, the born, reborn, safe and reward points under their 7.2 keys in 3.4's column
   order, the area, prepare times, costs and one `MpPlayReward` per world level; `holds_group`,
-  `notify_groups`, `reward_for`), `MpPlayScoreRow` keyed by play type code,
+  `notify_groups`, `reward_for`; `abilityGroupList`), `MpPlayAbilityGroupRow` (an ability group
+  row's index, its server-only `abilityGroupName` and avatar, 0 for all), `MpPlayWatcherRow`
+  (`MpPlayWatcherConfigData`: the play, trigger, target, `priority` and `isDisuse`),
+  `MpPlayScoreRow` keyed by play type code,
   `MatchPunishRow` keyed by force quit count,
   `MatchNewRuleRow` (a dungeon sub type's new player rule, the 3.4 names with the 7.2 keys as
   aliases), and `DraftRow`
