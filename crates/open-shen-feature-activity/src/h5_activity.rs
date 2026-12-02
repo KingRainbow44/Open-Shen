@@ -15,7 +15,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_set_red_dot_timestamp);
 }
 
-/// Never answered: no version maps `SetH5ActivityRedDotTimestampRsp`, which official sends as 0.
+/// Unanswered: no version maps `SetH5ActivityRedDotTimestampRsp`, sent by official with retcode 0.
 fn on_set_red_dot_timestamp(
     world: &mut World,
     ctx: &HandlerCtx,
