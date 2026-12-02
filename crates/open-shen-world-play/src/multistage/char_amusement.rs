@@ -12,6 +12,7 @@ use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::find_group;
+use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
 use tracing::warn;
@@ -41,6 +42,8 @@ pub struct CharAmusementContext {
     pub level_index: usize,
     /// One per team uid.
     pub slots: BTreeMap<Uid, TrialSlot>,
+    /// Official `match_id`, set by `onGeneralMatchSucc` alone; 0 for a draft or GM entry.
+    pub match_id: u32,
     assigned: bool,
 }
 
@@ -59,6 +62,7 @@ impl CharAmusementContext {
                 .iter()
                 .map(|uid| (*uid, TrialSlot::default()))
                 .collect(),
+            match_id: 0,
             assigned: false,
         })
     }
@@ -149,6 +153,8 @@ pub struct CharAmusementPlay {
     pub avatars: BTreeMap<Uid, Vec<u32>>,
     /// The last gallery stop's; official reads it only for its logs.
     pub stop_reason: StopReason,
+    /// Official `match_id_`, the context's.
+    pub match_id: u32,
     preview_entered: BTreeSet<Uid>,
 }
 
@@ -186,6 +192,7 @@ pub(super) fn init(world: &mut World, play: Entity) {
         held.team = context.slots.keys().copied().collect();
         held.level_ids = context.level_ids;
         held.stage_id = context.stage_id;
+        held.match_id = context.match_id;
     }
     world.entity_mut(play).insert(held);
 }
@@ -442,6 +449,18 @@ pub(crate) fn on_transfer_finished(world: &mut World, event: &TransferFinished) 
         }
         super::notify_player(world, play, event.uid);
     }
+}
+
+/// Official `onLeaveScene`'s `doMatchPunish`: a matched play's leaver is banned while one stays.
+pub fn force_quit_match(world: &World, player: Entity) -> Option<u32> {
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let scene_id = world.get::<ScenePresence>(player)?.scene_id;
+
+    char_amusement_plays(world, scene_id)
+        .into_iter()
+        .filter_map(|play| world.get::<CharAmusementPlay>(play))
+        .find(|held| held.match_id != 0 && held.team.iter().any(|other| *other != uid))
+        .map(|held| held.match_id)
 }
 
 /// Official `onLeaveScene`.
@@ -712,6 +731,41 @@ mod tests {
         assert!(lines.contains(&"9 stage 3201 1 12 0 WaitStage_1".to_owned()));
         let sent = harness.sent::<MultistagePlayInfoNotify>();
         assert!(sent.iter().any(|(to, _)| *to == Recipient::Player(OWNER)));
+    }
+
+    fn matched_play(harness: &mut Harness, match_id: u32) -> Entity {
+        harness.add_guest();
+        harness.load_control_group();
+        let scene = harness.scene();
+        let team = BTreeSet::from([OWNER, GUEST]);
+        let mut context = CharAmusementContext::new(&tables(), 1, &team).unwrap();
+        context.match_id = match_id;
+        harness.world.entity_mut(scene).insert(context);
+        let world = &mut harness.world;
+
+        multistage::init(world, scene, CONTROL_GROUP, 1, 7, team, &BTreeMap::new()).unwrap()
+    }
+
+    #[test]
+    fn a_matched_play_bans_a_leaver_while_a_teammate_stays() {
+        let mut harness = Harness::new();
+        let play = matched_play(&mut harness, 1004);
+        let owner = harness.player(OWNER);
+        assert_eq!(force_quit_match(&harness.world, owner), Some(1004));
+
+        let mut held = harness.world.get_mut::<CharAmusementPlay>(play).unwrap();
+        held.team.remove(&GUEST);
+
+        assert_eq!(force_quit_match(&harness.world, owner), None);
+    }
+
+    #[test]
+    fn an_unmatched_play_bans_nobody() {
+        let mut harness = Harness::new();
+        matched_play(&mut harness, 0);
+
+        let owner = harness.player(OWNER);
+        assert_eq!(force_quit_match(&harness.world, owner), None);
     }
 
     #[test]
