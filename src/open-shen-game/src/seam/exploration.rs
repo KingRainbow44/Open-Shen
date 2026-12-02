@@ -143,6 +143,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_event(blossom_activity_cond_changed);
         r.on_intent(register_group_bundle);
         r.on_intent(unregister_group_bundle);
+        r.on_intent(unregister_activity_bundles);
         r.on_intent(show_group_bundle_mark);
         r.on_intent(activate_group_bundle);
         r.on_intent(open_region_search);
@@ -822,6 +823,18 @@ fn unregister_group_bundle(
     if !group_link::unregister(world, player, intent.bundle_id, intent.force) {
         debug!("{intent:?} refused");
     }
+}
+
+#[cfg(feature = "feature-activity")]
+fn unregister_activity_bundles(
+    world: &mut World,
+    intent: open_shen_feature_activity::group_bundle::UnregisterActivityBundles,
+) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let (activity_id, schedule_id) = (intent.activity_id, intent.schedule_id);
+    group_link::unregister_by_activity(world, player, activity_id, schedule_id, intent.force);
 }
 
 /// Official opens the play on the activity's player; a guest's waits for its own world.

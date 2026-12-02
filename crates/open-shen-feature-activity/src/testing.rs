@@ -85,7 +85,7 @@ use crate::expedition_path::SendExpeditionAssist;
 use crate::graven_innocence::RefreshPhotoGroups;
 use crate::group_bundle::{
     ActivateGroupBundle, GroupBundleReads, RegisterGroupBundle, ShowGroupBundleMark,
-    UnregisterGroupBundle,
+    UnregisterActivityBundles, UnregisterGroupBundle,
 };
 use crate::ids::ActivityId;
 use crate::index::ActivityIndex;
@@ -3862,6 +3862,7 @@ pub(crate) struct Caught {
     pub bundles: Vec<RegisterGroupBundle>,
     pub unregistered_bundles: Vec<UnregisterGroupBundle>,
     pub suite_refreshes: Vec<RefreshGroupSuite>,
+    pub activity_bundle_drops: Vec<UnregisterActivityBundles>,
     pub bundle_marks: Vec<ShowGroupBundleMark>,
     pub bundle_activations: Vec<ActivateGroupBundle>,
     pub photo_refreshes: Vec<RefreshPhotoGroups>,
@@ -4041,6 +4042,12 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: RefreshGroupSuite| {
             world.resource_mut::<Caught>().suite_refreshes.push(intent)
+        });
+        r.on_intent(|world, intent: UnregisterActivityBundles| {
+            world
+                .resource_mut::<Caught>()
+                .activity_bundle_drops
+                .push(intent)
         });
     },
 };

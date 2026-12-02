@@ -321,6 +321,24 @@ pub fn set_mark_shown(world: &mut World, owner: Entity, bundle_id: u32, shown: b
     broadcast(world, mark);
 }
 
+/// Official `unregisterGroupBundleByActivity`: the bundles registered under that schedule.
+pub fn unregister_by_activity(
+    world: &mut World,
+    owner: Entity,
+    activity_id: u32,
+    schedule_id: u32,
+    force: bool,
+) {
+    let links = records(world, owner);
+    let held = links.bundles.iter().filter(|(_, bundle)| {
+        bundle.activity_id == activity_id && bundle.schedule_id == schedule_id
+    });
+    let ids: Vec<u32> = held.map(|(&bundle_id, _)| bundle_id).collect();
+    for bundle_id in ids {
+        unregister(world, owner, bundle_id, force);
+    }
+}
+
 /// Official `onActivitySettle`.
 pub fn on_activity_settled(world: &mut World, owner: Entity, activity_id: u32, schedule_id: u32) {
     let links = records(world, owner);
@@ -779,6 +797,37 @@ mod tests {
         assert_eq!(held(&harness), GroupLinks::default());
         let deleted = harness.sent_of::<GroupLinkDeleteNotify>();
         assert_eq!(deleted.len(), 1);
+    }
+
+    #[test]
+    fn unregister_by_activity_drops_only_that_schedules_bundles() {
+        let mut harness = Harness::new();
+        register_open(&mut harness, LINK_BUNDLE);
+        let player = harness.player;
+        harness.sent();
+
+        unregister_by_activity(&mut harness.world, player, GROUP_LINK_ACTIVITY, 1, true);
+        let kept = is_registered(&harness.world, player, LINK_BUNDLE);
+        unregister_by_activity(
+            &mut harness.world,
+            player,
+            GROUP_LINK_ACTIVITY,
+            GROUP_LINK_SCHEDULE,
+            true,
+        );
+        harness.settle();
+
+        assert!(kept);
+        assert!(!is_registered(&harness.world, player, LINK_BUNDLE));
+        let unregister = GroupRequest::Unregister {
+            uid: UID,
+            groups: vec![LINK_GROUP, LINK_OTHER_GROUP],
+            force: true,
+        };
+        assert_eq!(
+            harness.intents_of::<GroupRequest>().last(),
+            Some(&unregister)
+        );
     }
 
     #[test]

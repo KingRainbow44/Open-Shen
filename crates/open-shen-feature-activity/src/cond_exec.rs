@@ -32,7 +32,7 @@ use crate::fungus_fighter;
 use crate::gacha_activity;
 use crate::gear;
 use crate::graven_innocence::{self, GravenExec};
-use crate::group_bundle::{self, UnregisterGroupBundle};
+use crate::group_bundle::{self, UnregisterActivityBundles, UnregisterGroupBundle};
 use crate::ids::{ActivityCondId, ActivityId};
 use crate::index::ActivityIndex;
 use crate::info::send_info;
@@ -134,6 +134,8 @@ pub(crate) enum CondAction {
     },
     /// `WhenOutOfRange` is `UNREGISTER_GROUP_BUNDLE`, `Now` is `UNLOAD_GROUP_BUNDLE`.
     UnregisterBundles(Vec<u32>, GroupUnload),
+    /// The record's activity and schedule; `Now` for a non-zero param.
+    UnregisterActivityBundles(GroupUnload),
     /// `GivingExcelConfigData` ids.
     ActivateGivings(Vec<u32>),
     DeactivateGivings(Vec<u32>),
@@ -314,7 +316,13 @@ pub(crate) fn parse(exec: &ActivityCondExec) -> Result<CondAction, ExecError> {
         Action::ActivityBannerNotify => CondAction::NotifyBanner,
         Action::DisableTransferPointInteraction => transfer_point(params, Interaction::Disabled)?,
         Action::EnableTransferPointInteraction => transfer_point(params, Interaction::Enabled)?,
-        Action::UnregisterAllGroupBundle => return Err(ExecError::Unsupported),
+        Action::UnregisterAllGroupBundle => {
+            let unload = match nth(params, 0)? {
+                0 => GroupUnload::WhenOutOfRange,
+                _ => GroupUnload::Now,
+            };
+            CondAction::UnregisterActivityBundles(unload)
+        }
     };
 
     Ok(parsed)
@@ -707,6 +715,9 @@ fn run(world: &mut World, player: Entity, activity: ActivityId, action: CondActi
         CondAction::UnregisterBundles(bundles, unload) => {
             unregister_bundles(world, uid, player, &bundles, unload)
         }
+        CondAction::UnregisterActivityBundles(unload) => {
+            unregister_activity_bundles(world, uid, player, activity, unload)
+        }
         CondAction::ActivateGivings(givings) => {
             for giving_id in givings {
                 if let Err(retcode) = giving::activate(world, player, giving_id) {
@@ -763,6 +774,29 @@ fn unregister_bundles(
         };
         request(world, unregister);
     }
+}
+
+fn unregister_activity_bundles(
+    world: &mut World,
+    uid: Uid,
+    player: Entity,
+    activity: ActivityId,
+    unload: GroupUnload,
+) {
+    let Some(record) = world
+        .get::<Activities>(player)
+        .and_then(|activities| activities.get(activity))
+    else {
+        return;
+    };
+
+    let unregister = UnregisterActivityBundles {
+        uid,
+        activity_id: activity.0,
+        schedule_id: record.schedule_id.0,
+        force: unload == GroupUnload::Now,
+    };
+    request(world, unregister);
 }
 
 /// Official `setCondDefaultState`: a cond of this activity, re-read only when the state changes.
@@ -1318,6 +1352,14 @@ mod tests {
                 CondAction::UnregisterBundles(vec![50_800_101], GroupUnload::Now),
             ),
             (
+                exec(Action::UnregisterAllGroupBundle, &["1"]),
+                CondAction::UnregisterActivityBundles(GroupUnload::Now),
+            ),
+            (
+                exec(Action::UnregisterAllGroupBundle, &["0"]),
+                CondAction::UnregisterActivityBundles(GroupUnload::WhenOutOfRange),
+            ),
+            (
                 exec(Action::ActiveItemGiving, &["6900812", "6900912"]),
                 CondAction::ActivateGivings(vec![6_900_812, 6_900_912]),
             ),
@@ -1447,6 +1489,10 @@ mod tests {
                 ExecError::BadParams,
             ),
             (exec(Action::UnloadGroupBundle, &[]), ExecError::BadParams),
+            (
+                exec(Action::UnregisterAllGroupBundle, &[]),
+                ExecError::BadParams,
+            ),
             (exec(Action::ActiveItemGiving, &["x"]), ExecError::BadParams),
             (
                 exec(Action::ModifyActivityCondDefault, &["2005051"]),
@@ -1765,6 +1811,24 @@ mod tests {
             .map(|intent| (intent.bundle_id, intent.force))
             .collect();
         assert_eq!(dropped, [(1, false), (3, true)]);
+    }
+
+    #[test]
+    fn the_unregister_all_exec_asks_for_the_records_schedule() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+
+        let all = CondAction::UnregisterActivityBundles(GroupUnload::Now);
+        run(&mut harness.world, player, ActivityId(OTHER), all);
+        harness.settle();
+
+        let expected = UnregisterActivityBundles {
+            uid: UID,
+            activity_id: OTHER,
+            schedule_id: 1,
+            force: true,
+        };
+        assert_eq!(harness.caught().activity_bundle_drops, [expected]);
     }
 
     #[test]
