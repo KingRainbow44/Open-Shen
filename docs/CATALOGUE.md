@@ -12893,7 +12893,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     `GetActivityInfoRsp` lists `buoyant_combat_info` with one day per level, each starting on
     its level's day. Send `StartBuoyantCombatGalleryReq` for the first day's gallery and level
     0; the reply echoes both with retcode 0 and the gallery starts for the player.
-    - waiting: client recovery (IDA: `StartBuoyantCombatGalleryReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `StartBuoyantCombatGalleryReq` and its reply,
+      009 12-01 batch A)
   - [ ] **In-game:** with arena challenge 5019 scheduled as 5019001, stand at its selector and
     send `StartArenaChallengeLevelReq` with the selector's entity id and level 1; the reply
     echoes the ids with retcode 0 and the level's gallery starts. A wrong entity id answers
@@ -12907,7 +12908,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     materials for an order's quest answers 0, echoes the order and the next
     `ActivityInfoNotify` lists the formula unlocked.
     - blocked: prerequisite (the 7.2 client lacks `BartenderGetFormulaReq` as a command, 009 12-01)
-    - waiting: client recovery (IDA: `BartenderCompleteOrderReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 `BartenderCompleteOrderReq`, 1054, carries the order's quest
+      and parent quest but no materials; its 7.2 handling is unknown, 009 12-01 batch A)
   - [ ] **In-game:** on a pack carrying the formula unlock columns, with the bartender activity
     5062 scheduled, log in; `bartender_info` lists formulas 1005, 1016 and 1022 unlocked. Accept
     quest 7050301; the next `ActivityInfoNotify` adds formula 1006.
@@ -12915,13 +12917,15 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     1 and kill its monsters until it ends; `BuoyantCombatSettleNotify` carries the final score
     with `is_new_record`, and the next `buoyant_combat_info` shows that day's best. A lower
     second run keeps the best. A first run reaching 500 moves battle pass mission 75603.
-    - waiting: client recovery (IDA: `StartBuoyantCombatGalleryReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `StartBuoyantCombatGalleryReq` and its reply,
+      009 12-01 batch A)
     - blocked: prerequisite (the 7.2 client lacks `BuoyantCombatSettleNotify` as a command,
       009 12-01)
   - [ ] **In-game:** with buoyant combat 5030 scheduled, start the first day's gallery at level
     2 and look at a monster its control group creates after the start; its level is raised by
     level 2's revise level (the gallery row's third param, its third entry).
-    - waiting: client recovery (IDA: `StartBuoyantCombatGalleryReq` has no 7.2 command id)
+    - blocked: prerequisite (the 7.2 client lacks `StartBuoyantCombatGalleryReq` and its reply,
+      009 12-01 batch A)
   - [ ] **In-game:** with electrohercules battle 5118 scheduled and stage 1 open, pick
     difficulty 1 and win the level; `ElectroherculesBattleSettleNotify` carries the finish time
     in whole seconds with `is_new_record`, and the next `electrohercules_battle_info` shows the
@@ -16810,9 +16814,8 @@ Crates: proto, feature-activity, script-feature-activity, world-play, feature-ug
 - [x] **PRO-161** The Channeller Slab loop dungeon requests `ChannellerSlabEnterLoopDungeonReq`, `ChannellerSlabLoopDungeonSelectConditionReq`, `ChannellerSlabLoopDungeonTakeFirstPassRewardReq` and `ChannellerSlabSaveAssistInfoReq`: the server answers them on the base schema; the 7.2 client has no command for them (their `ChannelerSlab` spellings stay stubbed).
   - [ ] **In-game:** with a Channeller Slab event scheduled, pick a loop dungeon condition and an assist avatar on its page; the gate trace shows both requests decoded, never undecodable.
     - blocked: prerequisite (the 7.2 client lacks the four requests as commands, 009 12-01)
-- [x] **PRO-173** The Bartender requests `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` and `BartenderGetFormulaReq`: the server answers them on the base schema; the 7.2 client has no command for them. `BartenderCompleteOrderRsp` is 22650; `BartenderGetFormulaReq` is a 7.2 type with no cmd id, and its `BartenderGetFormulaRsp` has no 7.2 type, as 3364 is the tower defense enter reply (009 11-27 third pass).
+- [x] **PRO-173** The Bartender requests `BartenderCancelOrderReq`, `BartenderCompleteOrderReq` and `BartenderGetFormulaReq`: the server answers them on the base schema; the 7.2 client has no command for the cancel and the formula request. `BartenderCompleteOrderReq` is 1054 (`quest_id` 11) and its `Rsp` 22650 (`quest_id` 2, 009 12-01 batch A); `BartenderGetFormulaReq` is a 7.2 type with no cmd id, and its `BartenderGetFormulaRsp` has no 7.2 type, as 3364 is the tower defense enter reply (009 11-27 third pass).
   - [ ] **In-game:** with the Bartender event scheduled, complete an order at the bar; the gate trace shows `BartenderCompleteOrderReq` decoded, never undecodable.
-    - waiting: client recovery (IDA: the 7.2 command id of `BartenderCompleteOrderReq`, whose reply is 22650; the 7.2 client lacks the other two as commands, 009 12-01)
 - [ ] **PRO-174** The Sea Lamp requests `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq` and `SeaLampTakePhaseRewardReq`: the server answers them on the base schema; the 7.2 client has no command for them (of the two unmapped requests holding `activity_id` and one other uint32, 34102 sits above 30000 with the post-3.4 commands and 25678 is an activity module request eight activity pages send, 009 11-27 second pass).
   - blocked: prerequisite (official 3.4 handles none of the three requests and keeps no contribution, so there is no logic to build: the closed-activity stub answers each with `ACTIVITY_CLOSE`)
   - [ ] **In-game:** with the Sea Lamp event scheduled, contribute an item on its page; the gate trace shows `SeaLampContributeItemReq` decoded, never undecodable.

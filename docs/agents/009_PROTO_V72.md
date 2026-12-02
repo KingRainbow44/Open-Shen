@@ -7555,3 +7555,35 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     Automatic Artistry battle's phase changes, skill pick and action cap, what
     `CALL_PLAYER_TRAIN_IN_RANGE` and `SPECIFIC_WIDGET_ATTACHED` count and the Theater's Moon and Star
     reaction tally are server behaviour (079); the Wonderland play messages wait on those plays.
+- [12-01-2026] (21:44:03) `fix/proto-v72-client-recovery-batch-a`, static analysis of the 7.2
+  client for the activity command ids still on client recovery (protocol 22f99e7 to 9bf2502; the
+  bump also carries 8198423, 1ebbc5f and a7007b1, another branch's pari search and web event
+  commits already on the protocol's main).
+  - Mapped: `BartenderCompleteOrderReq` is 1054 (FEA-285, PRO-173). The class `AMMEKGHBFND`
+    (cmd id getter 0x1523745D0, `mov ax,41Eh`) holds `parent_quest_id` at 4 (instance offset
+    0x18) and one more uint32 at 11 (0x1C). Its one sender (0x1534A5A40, in the quest module)
+    files the caller's callbacks under 11 before sending; the module's dispatcher (0x1534B2750)
+    hands 22650 to 0x1534AA2E0, which takes those callbacks back by the reply's uint32 at 2, the
+    same obfuscated name (`MLNKCMGINBF`), and looks the order row up by it. The three callers
+    (0x153E7A470, 0x150F02E00, 0x14BAE7110) send that row's key at 11 and its parent quest at 4,
+    so 11 is the order's quest, base's `quest_id`, and the reply's 2 is the same quest. The
+    export's 7-field class shaped like 3.4's request (`LBNKECBAODJ`) has no `CmdId`, so it never
+    goes out as a command.
+    The 7.2 request carries no materials, cup or order list, so the server's 3.4 flow answers it
+    with a failure; what the 7.2 server does with the quest alone is not known, and the base
+    request gains no `parent_quest_id` until it is. Golden
+    `v72_bartender_complete_order_takes_the_quest_at_11_on_1054_and_2_on_22650`, seen failing
+    first.
+  - Absent from 7.2: `StartBuoyantCombatGalleryReq` and its reply (FEA-285). No command class
+    holds `gallery_id` beside a second uint32 except 3525 and 21511 (their uint32 is `end_time`)
+    and `GalleryPreStartNotify`, and none holds `gallery_id`, a uint32 and a retcode, the 3.4
+    reply's shape. The gallery-id-only requests are not the start: 4320's sender (0x150B84B10)
+    sends the gallery manager's current gallery, 1722's (0x150B84D50) is reached from one page,
+    and 24524's (0x14ED4C2F0) from two activity module closures; none carries a level.
+  - Read but not settled: 7781 (a schedule id and a retcode, activity dispatcher handler
+    0x14ED0B1B0) sets the bool at 0x2C of the salesman detail (`ActivityInfo` 14) on success, so
+    it is the salesman special reward reply, not Aster's; 8338 (the same shape, handler
+    0x14ED7E780) only raises client event 1709, so `TakeAsterSpecialRewardReq` stays open. The
+    effigy V2 requests, `CoinCollectLevelData.last_choose_skill_no`, the gacha activity
+    messages, the brick breaker lists and the expedition notify and detail order were not reached
+    this pass.
