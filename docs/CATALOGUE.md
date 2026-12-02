@@ -11680,8 +11680,6 @@ Crates: feature-match, game (`seam/draft.rs`, match glue), multi (matching, see 
   - [x] **In-game:** on an account below Domain 5008's required level (Adventure Rank 17 against 25), stand at its entrance (`tp 1699 257 -666 3`) and press F; the 7.2 page lists the domain's levels locked with 'Domain unlocks at Adventure Rank 25' and has no co-op matching control, and the gate trace shows only `DungeonEntryInfoReq`, no `PlayerStartMatchReq`. The client lock hides the server's refusal.
 - [x] **FEA-328** A banned player's start is refused with the ban's end.
   - unit-tested: feature-match `a_banned_player_is_told_the_ban_end`
-  - [ ] **In-game:** waits on FEA-216's bans being set (no play calls the force quit hook: official mp play battles, FEA-386, never do): with a ban running, choose co-op matching; the start is refused with the ban's end time.
-    - waiting: build (hide and seek's force quit calling FEA-216's hook, official `HideAndSeekMultistagePlay`)
   - [ ] **In-game:** after FEA-216's check banned the guest from match 1001 through hide and seek's force quit, the guest starts hide and seek matching again within the minute; the start is refused with the ban's end time.
 - [x] **FEA-329** Matching is refused for a guest in another world, a player in a dungeon, a closed multiplayer open state and a second start.
   - unit-tested: feature-match `a_guest_in_another_world_cannot_start_a_match`, `a_player_in_a_dungeon_cannot_start_a_match`, `a_closed_multiplayer_open_state_refuses_the_start`, `starting_twice_is_refused_as_already_in_match`
