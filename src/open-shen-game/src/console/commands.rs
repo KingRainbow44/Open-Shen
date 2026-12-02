@@ -473,6 +473,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(scene_play),
     });
+    #[cfg(feature = "world-play")]
+    specs.push(CommandSpec {
+        name: "mpplay",
+        aliases: &[],
+        usage: MPPLAY_USAGE,
+        summary: "open or close one of the player's mp plays",
+        node: Some("command.mpplay"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(mp_play),
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "hideandseek",
@@ -1295,6 +1305,51 @@ fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
         _ => return Err(usage()),
     };
     Ok(action)
+}
+
+#[cfg(feature = "world-play")]
+const MPPLAY_USAGE: &str = "mpplay open <play_id> | mpplay close <play_id>";
+
+#[cfg(feature = "world-play")]
+#[derive(Debug, PartialEq, Eq)]
+enum MpPlayAction {
+    Open(u32),
+    Close(u32),
+}
+
+/// Official GM `MPPLAY` `OPEN` and `CLOSE`.
+#[cfg(feature = "world-play")]
+fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use crate::seam::mp_play::{close, open};
+
+    let line = match mp_play_arg(args)? {
+        MpPlayAction::Open(play_id) => {
+            open(world, player, play_id)?;
+            format!("opened mp play {play_id}")
+        }
+        MpPlayAction::Close(play_id) => {
+            close(world, player, play_id)?;
+            format!("closed mp play {play_id}")
+        }
+    };
+    Ok(vec![line])
+}
+
+#[cfg(feature = "world-play")]
+fn mp_play_arg(args: &[String]) -> Result<MpPlayAction, String> {
+    let usage = || format!("usage: {MPPLAY_USAGE}");
+    let [action, play_id] = args else {
+        return Err(usage());
+    };
+
+    let play_id = ArgReader::new(std::slice::from_ref(play_id))
+        .u32("play_id")
+        .map_err(|error| error.to_string())?;
+    match action.to_ascii_lowercase().as_str() {
+        "open" => Ok(MpPlayAction::Open(play_id)),
+        "close" => Ok(MpPlayAction::Close(play_id)),
+        _ => Err(usage()),
+    }
 }
 
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
@@ -2557,6 +2612,20 @@ mod tests {
         for refused in ["", "lose", "win 1", "reset 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn mpplay_parses_open_and_close_and_refuses_a_bad_line() {
+        let parse = |line: &str| mp_play_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("open 1"), Ok(MpPlayAction::Open(1)));
+        assert_eq!(parse("CLOSE 1"), Ok(MpPlayAction::Close(1)));
+        let usage = Err(format!("usage: {MPPLAY_USAGE}"));
+        for refused in ["", "open", "open 1 2", "clear", "match 1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("open x").is_err());
     }
 
     #[cfg(feature = "world-play")]

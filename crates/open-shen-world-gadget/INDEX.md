@@ -323,7 +323,7 @@ monster weapons and the monster death pipeline.
 - `src/play.rs`: `GadgetPlay` (official `GadgetPlayComp` with `GadgetCruciblePlay`, 051
   "Gadget plays"): `attach` from a script `crucible_config` (`from_config`, official
   `initCrucible`), `play_info` on the appear, `start` (refused without the scene owner's open
-  mp play through `MpPlayRead`, which nothing installs), the countdown and stop timers,
+  mp play through `MpPlayRead`, which the game seam installs), the countdown and stop timers,
   `add_progress` (`GadgetPlayStageChanged`, `GadgetPlayDataNotify`, a win at the last stage),
   `stop` and the leaving hook (`GadgetPlayStopNotify`), uid values, `notify_uid_op`, and the
   `EVENT_GADGET_PLAY_START`, `_START_CD` and `_STOP` group events.

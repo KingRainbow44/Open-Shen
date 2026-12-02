@@ -26,7 +26,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `announce`, `mail`, `recharge`, `time`, `suite`, `dynamicgroup`, `group`, `leveltag`, `dungeon`,
   `dailytask`, `daily`, `permission`,
   `openstate`, `relog`, `avatar`, `weather`, `grouplink`, `widget`, `gcg`,
-  `home`, `actdungeon`, `fungus`, `fungustrain`, `expedition`, `sceneplay`, `hideandseek`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `home`, `actdungeon`, `fungus`, `fungustrain`, `expedition`, `mpplay`, `sceneplay`, `hideandseek`, `irodori`, `chess`, `gacha`, `rolecombat`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `lockpoint <scene_id>
   <point_id...>` is custom, player-core's `relock_points`, undoing `unlockmap` on those points
   and answering how many of the distinct points it found unlocked;
