@@ -115,6 +115,23 @@ pub enum WatcherEvent {
         battle_world_level: u32,
         finished_watchers: BTreeSet<u32>,
     },
+    /// Official `MpPlayBattleSettleEvent`, to each world player; `score` the player's own.
+    MpPlayBattleSettled {
+        play_type: u32,
+        is_win: bool,
+        score: u32,
+        team_score: u32,
+        battle_world_level: u32,
+    },
+    /// Official `CrucibleMaxElementScore`, to the battle's top element scorer.
+    CrucibleMaxScore,
+    /// Official `CrucibleSubmitMaxBall`, to the player who submitted the most balls.
+    CrucibleMaxBall,
+    /// Official `CrucibleSubmitBall`: `num` balls of one element type, `ElementType`'s code.
+    CrucibleBallSubmitted {
+        element_type: u32,
+        num: u32,
+    },
     /// Official `UnlockAreaEvent` plus the scene, which only the 7.2 kinds read.
     AreaUnlocked {
         scene_id: SceneId,
@@ -375,6 +392,10 @@ pub enum EventKind {
     GalleryTimeUp,
     ScenePlayBattleSettled,
     ScenePlayBattleSettleResult,
+    MpPlayBattleSettled,
+    CrucibleMaxScore,
+    CrucibleMaxBall,
+    CrucibleBallSubmitted,
     AreaUnlocked,
     WeaponUpgraded,
     WeaponPromoted,
@@ -449,6 +470,10 @@ impl WatcherEvent {
             Self::GalleryTimeUp { .. } => EventKind::GalleryTimeUp,
             Self::ScenePlayBattleSettled { .. } => EventKind::ScenePlayBattleSettled,
             Self::ScenePlayBattleSettleResult { .. } => EventKind::ScenePlayBattleSettleResult,
+            Self::MpPlayBattleSettled { .. } => EventKind::MpPlayBattleSettled,
+            Self::CrucibleMaxScore => EventKind::CrucibleMaxScore,
+            Self::CrucibleMaxBall => EventKind::CrucibleMaxBall,
+            Self::CrucibleBallSubmitted { .. } => EventKind::CrucibleBallSubmitted,
             Self::AreaUnlocked { .. } => EventKind::AreaUnlocked,
             Self::WeaponUpgraded { .. } => EventKind::WeaponUpgraded,
             Self::WeaponPromoted { .. } => EventKind::WeaponPromoted,

@@ -566,6 +566,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     server(
+        T::CrucibleElementScore,
+        On::MpPlayBattleSettled,
+        scene::crucible_element_score,
+        None,
+    ),
+    server(
         T::MpDungeonTimes,
         On::DungeonFinished,
         dungeon::mp_dungeon_times,
@@ -575,6 +581,30 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         T::MpKillMonsterNum,
         On::MpMonsterKilled,
         world::mp_kill_monster_num,
+        None,
+    ),
+    server(
+        T::CrucibleMaxBall,
+        On::CrucibleMaxBall,
+        scene::crucible_max_ball,
+        None,
+    ),
+    server(
+        T::CrucibleMaxScore,
+        On::CrucibleMaxScore,
+        scene::crucible_max_score,
+        None,
+    ),
+    server(
+        T::CrucibleSubmitBall,
+        On::CrucibleBallSubmitted,
+        scene::crucible_submit_ball,
+        None,
+    ),
+    server(
+        T::CrucibleWorldLevelScore,
+        On::MpPlayBattleSettled,
+        scene::crucible_world_level_score,
         None,
     ),
     server(
