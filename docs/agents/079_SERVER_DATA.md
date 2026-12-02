@@ -1929,6 +1929,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   steps waiting on a freed NPC by `exclusiveNpcPriority`, which the 7.2 rows carry. Official 3.4
   data holds both lists, so they are seeded into the pack from 3.4 and need no recording.
   Recoverable: yes (3.4).
+- [12-02-2026] (`feat/player-quest-exclusive-npc-occupancy`, QST-297) The random steps' rows read
+  `exclusiveNpcList` and `sharedNpcList` as text or an id list; absent, both read empty and no
+  step occupies an NPC. The occupancy code waits on no recording.
 
 ### Daily commission pools
 

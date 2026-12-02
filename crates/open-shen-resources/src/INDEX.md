@@ -550,7 +550,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
-  `RandomQuestCond` and `RandomQuestContent`, and `exclusive_npc_priority`), `RandomTemplateRow` with `RandomQuestElem`, and
+  `RandomQuestCond` and `RandomQuestContent`, `exclusive_npc_priority`, and the
+  `exclusive_npc_list` and `shared_npc_list` text, read from text or an id list), `RandomTemplateRow` with `RandomQuestElem`, and
   `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
 - `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
   from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play

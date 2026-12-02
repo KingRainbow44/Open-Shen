@@ -303,7 +303,7 @@ fn next_id(last: &mut u32, last_fixed: u32) -> u32 {
     *last
 }
 
-fn plane_distance(from: Vec3, to: Vec3) -> f32 {
+pub(crate) fn plane_distance(from: Vec3, to: Vec3) -> f32 {
     let (dx, dz) = (from.x - to.x, from.z - to.z);
     (dx * dx + dz * dz).sqrt()
 }
