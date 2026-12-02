@@ -51,7 +51,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   crystal link's `CrystalLinkDetailBin` (levels with their teams and best, the difficulty), the
   bounce conjuring's `BounceConjuringDetailBin` (best total by chapter), the
   sign-ins' `SignInsCompBin` and `SignInRecordBin`, the op activities' `OpActivitiesCompBin` and
-  `OpActivityRecordBin`; pinned by `proto/schema.lock`.
+  `OpActivityRecordBin`, the web events' `H5ActivitiesCompBin`; pinned by `proto/schema.lock`.
 - `src/ability_group.rs`: Official `AsterActivity::initAbilityGroup` and `clearAbilityGroup` for
   every kind: an activity's `ActivityAbilityGroupExcelConfigData` rows naming both an avatar and a
   group go out as `ChangeActivityAbilityGroups` (`AbilityGroupChange::Attach` on start and on
@@ -321,6 +321,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   player positions, the hint group's variable), the kinds' `register` and `register_telling`,
   which skip a bundle held or finished under the activity, `unregister`, `show_mark` and
   `activate`.
+- `src/h5_activity.rs`: `H5RedDot` (official `PlayerH5ActivityComp`'s client red dot timestamp,
+  the `feature-activity/h5-activities` save part), stored by `SetH5ActivityRedDotTimestampReq`
+  with no reply, as no schema gives its reply a command id.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
   `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq` (with
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
