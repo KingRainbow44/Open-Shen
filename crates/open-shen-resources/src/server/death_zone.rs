@@ -12,7 +12,7 @@ use crate::table::{Row, Table};
 pub struct DeathZoneConfig {
     pub id: u32,
     pub is_default_open: bool,
-    /// 1 to 3, a `DeathRegionLevelExcelConfigData` row; read by the erosion plays, not built.
+    /// 1 to 3, a `DeathRegionLevelExcelConfigData` row, read by `death_zone::erosion_config`.
     #[serde(default)]
     pub level: u32,
     #[serde(default)]
