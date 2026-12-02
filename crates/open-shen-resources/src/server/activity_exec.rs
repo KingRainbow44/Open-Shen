@@ -80,6 +80,9 @@ pub enum NewActivityActionType {
     UnlockBartenderDevelopModule,
     OpenMpPlay,
     CloseMpPlay,
+    ActivateSceneMpPlay,
+    OpenSceneMpPlay,
+    CloseSceneMpPlay,
 }
 
 impl TypeNamed for NewActivityActionType {
@@ -187,6 +190,9 @@ impl TypeNamed for NewActivityActionType {
             }
             "NEW_ACTIVITY_ACTION_OPEN_MP_PLAY" => Self::OpenMpPlay,
             "NEW_ACTIVITY_ACTION_CLOSE_MP_PLAY" => Self::CloseMpPlay,
+            "NEW_ACTIVITY_ACTION_ACTIVATE_SCENE_MP_PLAY" => Self::ActivateSceneMpPlay,
+            "NEW_ACTIVITY_ACTION_OPEN_SCENE_MP_PLAY" => Self::OpenSceneMpPlay,
+            "NEW_ACTIVITY_ACTION_CLOSE_SCENE_MP_PLAY" => Self::CloseSceneMpPlay,
             _ => return None,
         };
 
@@ -441,6 +447,18 @@ mod tests {
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_CLOSE_MP_PLAY"),
             Some(NewActivityActionType::CloseMpPlay)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_ACTIVATE_SCENE_MP_PLAY"),
+            Some(NewActivityActionType::ActivateSceneMpPlay)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_OPEN_SCENE_MP_PLAY"),
+            Some(NewActivityActionType::OpenSceneMpPlay)
+        );
+        assert_eq!(
+            read("NEW_ACTIVITY_ACTION_CLOSE_SCENE_MP_PLAY"),
+            Some(NewActivityActionType::CloseSceneMpPlay)
         );
         assert_eq!(
             read("NEW_ACTIVITY_ACTION_MODIFY_ACTIVITY_COND_DEFAULT"),
