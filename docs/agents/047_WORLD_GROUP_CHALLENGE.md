@@ -1208,3 +1208,27 @@ each proves:
   the readiness check again, as before DUN-8; `difficulty_listener` refuses it and the check
   carries the listener to the entry. Test `a_gallery_without_a_row_refuses_the_level`, seen
   failing on the old body first.
+- [12-02-2026] (06:34:00) Design, `feat/feature-challenge-count-table` (DUN-12): what raises a
+  7.2 challenge's count when its group's Lua (or the controller Lua behind it) is missing,
+  079#challenge-settle-and-counting.
+  - Resources: the optional `Server/ChallengeCount.json` as `DungeonTables::challenge_counts`,
+    one `ChallengeCountRow` per challenge id: `{"challengeId": 202, "counts": [{"event":
+    "GADGET_STATE", "param": 70211111, "state": 102}]}`. `event` is `MONSTER_DIE`, `GADGET_DIE`
+    or `GADGET_STATE`; `param` the monster id of `MONSTER_DIE`, else the gadget id; `state` the
+    new state, required on `GADGET_STATE` and refused elsewhere; `otherGroup` (default false)
+    counts a member of a group other than the challenge's own, never its own. An empty `counts`,
+    a misplaced or missing `state`, a repeated id or an unknown field fails the load.
+  - World-group (`challenge/count.rs`): every die or state event a group handles (`dispatch`,
+    after its triggers) is resolved to the member's monster or gadget id through the group
+    script (`config_id` in `param1`, a state change's in `param2`). Each running challenge of
+    that group with a matching own-group count, and of every other group of the scene with a
+    matching `otherGroup` count, gets one count on its first `Trigger` or `Lua` condition: a
+    counted trigger (its notify, `Marked`, its verdict) or one Lua progress.
+  - Guard: a `Trigger` condition is fed only while its group holds no trigger it counts (event
+    and tag as `on_trigger`), so a group whose Lua counts it is never counted twice. A `Lua`
+    condition is always fed; no shipped Lua starts a challenge the table names with one.
+  - Tests (world-group): the matching rule as a pure function (event, id, state, own or other
+    group); `Cond::on_table_count` on trigger and Lua conditions; a stub group's challenge
+    counted by its gadget's death and state; another group's member counted only by an
+    `otherGroup` count; a group with the counting trigger counted once. Resources: the loader's
+    accepts and refusals. In-game: DUN-12's checks, waiting on a pack that carries the table.
