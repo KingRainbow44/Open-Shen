@@ -139,7 +139,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     }
 }
 
-/// After any level or region write; the login burst carries a write made during its refresh.
+/// After any Abyss war write or exec; the login burst carries a write made during its refresh.
 pub(crate) fn notify_changed(world: &mut World, player: Entity) {
     if let Some(to) = audience(world, player) {
         send_states(world, player, to);
