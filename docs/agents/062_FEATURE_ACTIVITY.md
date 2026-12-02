@@ -7123,8 +7123,11 @@ pub struct ScenePlayReads {
   closes it. An activity ending expires a met cond at settle like any other, so 3001203's close
   runs then too.
 - Order: official `internalUpdateAllConds` runs each cond's execs before reading the next, so
-  3001204's activate can meet 3001203 in the same pass; here a pass reads every cond before any
-  exec runs, so 3001203 meets on the pass after the one that activated play 3.
+  3001204's activate can meet 3001203 in the same pass. Here two things hold it back a pass: a
+  pass reads every cond before its execs run, and a scene play exec goes out as a queued
+  `ToggleScenePlay` that the seam applies only at settle. So 3001203 meets on the pass after the
+  one that activated play 3; applying each cond's execs before the next read would not change
+  that while the activate still waits for settle.
 - Tests: the item reads only a play still activated; an activated play meets the cond, which opens
   it, and the pass after the play moved on expires it and runs its close; the activity ending
   expires a met cond and closes its play; the seam's read holds only between activate and open.
