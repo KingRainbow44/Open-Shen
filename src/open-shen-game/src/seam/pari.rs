@@ -1,7 +1,7 @@
 //! The world side of the pari search: each hint gadget of an offering's groups, got or not.
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_exploration::pari::{self, PariPoint};
+use open_shen_feature_exploration::pari::{self, PariPoint, PariPointsRead};
 use open_shen_proto::game::{
     OfferingPariSearchReq, OfferingPariSearchRsp, OfferingPariTakeFinishRewardReq,
     OfferingPariTakeFinishRewardRsp,
@@ -21,6 +21,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_take_finish_reward);
     r.on_event(gathered);
     r.on_event(gadget_died);
+    r.init_world(|world, _| world.insert_resource(PariPointsRead(points)));
 }
 
 fn on_search(

@@ -557,7 +557,8 @@ and info hooks, and the moderation callout.
 - `pari.rs`: With feature-exploration, `OfferingPariSearchReq` and
   `OfferingPariTakeFinishRewardReq` over the hint gadgets of the pari row's group scripts (a
   group in no block in the scene of the row's listed ones; got when world-group's `dead_gadgets`
-  holds them) and the avatar's main scene position, and `Gathered` and `GadgetDied` passed to the
+  holds them) and the avatar's main scene position, the same read installed as
+  `PariPointsRead` for the offering data's count, and `Gathered` and `GadgetDied` passed to the
   world owner's `point_got` with their gadget id.
 - `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,

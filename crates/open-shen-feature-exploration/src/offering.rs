@@ -29,7 +29,7 @@ use tracing::{debug, warn};
 use crate::city::STAMINA_SCALE;
 use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
 use crate::groups::GroupRequest;
-use crate::{open_state as names, reward, routine, send_to};
+use crate::{open_state as names, pari, reward, routine, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Offerings(pub BTreeMap<u32, OfferingRecord>);
@@ -186,7 +186,9 @@ pub(crate) fn on_offering(
             rsp.item_list = item_list(&outcome.items);
             let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
             let data = tables(world);
-            rsp.offering_data = Some(client_data(data.exploration(), req.offering_id, &record));
+            let got = pari::hint_gadgets_got(world, ctx.player, req.offering_id);
+            let offering_data = client_data(data.exploration(), req.offering_id, &record, got);
+            rsp.offering_data = Some(offering_data);
         }
         Err(retcode) => rsp.retcode = retcode.0,
     }
@@ -628,8 +630,11 @@ pub(crate) fn on_interact(
     });
     let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
     let data = tables(world);
+    let got = pari::hint_gadgets_got(world, ctx.player, req.offering_id);
+    let offering_data = client_data(data.exploration(), req.offering_id, &record, got);
+
     OfferingInteractRsp {
-        offering_data: Some(client_data(data.exploration(), req.offering_id, &record)),
+        offering_data: Some(offering_data),
         ..OfferingInteractRsp::default()
     }
 }
@@ -645,14 +650,17 @@ pub(crate) fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
         .collect()
 }
 
-/// Official `fillClientInfo`; an offering with a pari row carries its finish reward flag.
+/// Official `fillClientInfo`; a pari offering also carries its finish reward flag and got count.
 fn client_data(
     tables: &ExplorationTables,
     offering_id: u32,
     record: &OfferingRecord,
+    hint_gadgets_got: u32,
 ) -> PlayerOfferingData {
+    // The 7.2 Amrita Pool page shows Reveal once this reaches the pari row's threshold.
     let pari = OfferingPariDetailData {
         is_taken_finish_reward: record.pari_finish_taken,
+        jdccojleibp: hint_gadgets_got,
         ..OfferingPariDetailData::default()
     };
     let detail = tables
@@ -678,7 +686,11 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let offering_data_list = offerings
         .0
         .iter()
-        .map(|(&id, record)| client_data(data.exploration(), id, record))
+        .map(|(&id, record)| {
+            let got = pari::hint_gadgets_got(world, player, id);
+
+            client_data(data.exploration(), id, record, got)
+        })
         .collect();
     let notify = PlayerOfferingDataNotify {
         offering_data_list,
@@ -700,10 +712,11 @@ mod tests {
     use open_shen_proto::game::{
         CutSceneBeginNotify, GadgetChainLevelChangeNotify, PlayerOfferingDataNotify,
     };
-    use open_shen_types::{GroupId, ItemLimitType, Retcode};
+    use open_shen_types::{GroupId, ItemLimitType, Retcode, Vec3};
 
     use super::*;
     use crate::events::NotifyOfferingGroup;
+    use crate::pari::{PariPoint, PariPointsRead};
     use crate::testing::*;
 
     fn record(harness: &Harness, id: u32) -> OfferingRecord {
@@ -1157,6 +1170,44 @@ mod tests {
         assert_eq!(detail(OFFERING_STEP), pari(true));
         assert_eq!(detail(OFFERING_AUTO), pari(false));
         assert_eq!(detail(OFFERING_CONTINUOUS), None);
+    }
+
+    /// Point 1 kept, 2 dead and 3 neither; 9 is kept but not in the script.
+    fn three_script_points(_: &mut World, _: u32) -> Vec<PariPoint> {
+        let point = |config, got| PariPoint {
+            group: PARI_GROUP,
+            config: ConfigId(config),
+            pos: Vec3::default(),
+            got,
+        };
+
+        vec![point(1, false), point(2, true), point(3, false)]
+    }
+
+    #[test]
+    fn a_pari_offering_counts_its_hint_gadgets_as_the_search_does() {
+        let mut harness = Harness::new();
+        harness
+            .world
+            .insert_resource(PariPointsRead(three_script_points));
+        let mut offerings = harness.world.get_mut::<Offerings>(harness.player).unwrap();
+        let kept = [(PARI_GROUP, ConfigId(1)), (PARI_GROUP, ConfigId(9))];
+        offerings.0.get_mut(&OFFERING_STEP).unwrap().pari_got = BTreeSet::from(kept);
+
+        notify_all(&mut harness.world, harness.player);
+
+        let [notify] = harness
+            .sent_of::<PlayerOfferingDataNotify>()
+            .try_into()
+            .unwrap();
+        let step = notify
+            .offering_data_list
+            .iter()
+            .find(|data| data.offering_id == OFFERING_STEP);
+        let Some(Detail::OfferingPariDetailData(pari)) = step.unwrap().detail.clone() else {
+            panic!("the pari offering carries no pari detail");
+        };
+        assert_eq!(pari.jdccojleibp, 2);
     }
 
     #[test]

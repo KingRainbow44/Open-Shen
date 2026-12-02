@@ -1843,6 +1843,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording of 501307 to 501313 finishing with the battle report page opened in 501308's talk
   (`QuestAbyssWarDataNotify`, down, 29802; `QuestAbyssWarAccountReq`, up, 7295;
   `QuestAbyssWarAccountRsp`, down, 7658) settles them.
+- [12-02-2026] The Abyss war map's mist areas (009 12-02 r93): the 7.2 client reads them from
+  `QuestAbyssWarDataNotify` (29802)'s list at 4, each a mist index and whether it is open. No 7.2
+  quest row uses `SET_ABYSS_WAR_MIST_AREA`, so nothing on the server opens one and the list goes
+  out empty. Still missing: which mist areas official opens, and when. A recording of
+  `QuestAbyssWarDataNotify` (down, 29802) through mains 5011 to 5013 settles it.
 
 ### Random tasks and encounter quests
 
