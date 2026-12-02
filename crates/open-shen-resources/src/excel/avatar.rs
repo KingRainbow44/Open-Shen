@@ -186,6 +186,8 @@ pub struct AvatarSkillRow {
     /// What the burst needs to start: 100 for Mavuika, 50 for Skirk.
     #[serde(alias = "KMGPLDMAFNC")]
     pub special_energy_cost_start: f32,
+    /// Official `SkillComp::init` restores a saved cooldown only on these skills.
+    pub need_store: bool,
 }
 
 /// A burst that fills its own gauge instead of the element's energy.
@@ -929,6 +931,16 @@ mod tests {
         let team: Vec<bool> = rows.iter().map(ProudSkillRow::is_team_talent).collect();
         assert_eq!(team, [true, false, true]);
         assert_eq!(rows[0].proud_skill_type, 2);
+    }
+
+    #[test]
+    fn a_skill_row_reads_whether_its_cooldown_is_restored() {
+        let stored: AvatarSkillRow =
+            serde_json::from_str(r#"{"id": 10355, "needStore": true}"#).unwrap();
+        let plain: AvatarSkillRow = serde_json::from_str(r#"{"id": 10352}"#).unwrap();
+
+        assert!(stored.need_store);
+        assert!(!plain.need_store);
     }
 
     #[test]

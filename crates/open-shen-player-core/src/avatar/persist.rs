@@ -206,8 +206,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .entity_mut(entity)
                 .insert((mirror, gear_from_bin(bin)));
         }
-        if !avatar.skill_cds.is_empty() {
-            let cooldowns = skill_cds_from_bin(avatar.skill_cds);
+        let cooldowns = skill_cds_from_bin(cx.world(), avatar.skill_cds);
+        if !cooldowns.0.is_empty() {
             cx.world().entity_mut(entity).insert(cooldowns);
         }
         if !avatar.equip_affix_cds.is_empty() {
@@ -533,16 +533,29 @@ fn skill_cds_to_bin(cx: &SaveCx, cooldowns: &SkillCooldowns) -> BTreeMap<u32, Sk
     bins
 }
 
-fn skill_cds_from_bin(bins: BTreeMap<u32, SkillCdBin>) -> SkillCooldowns {
-    let cooldowns = bins.into_iter().map(|(skill, bin)| {
+/// Official `SkillComp::init`: only a `needStore` skill takes its saved cooldown back.
+fn skill_cds_from_bin(world: &World, bins: BTreeMap<u32, SkillCdBin>) -> SkillCooldowns {
+    let data = world.get_resource::<GameData>().map(|data| data.0.clone());
+    let need_store = |skill: SkillId| {
+        data.as_ref()
+            .and_then(|data| data.avatar().skills.get(skill))
+            .is_some_and(|row| row.need_store)
+    };
+
+    let mut cooldowns = SkillCooldowns::default();
+    for (skill, bin) in bins {
+        let skill = SkillId(skill);
+        if !need_store(skill) {
+            continue;
+        }
         let cooling = SkillCooldown {
             start_ms: bin.cd_start_ms,
             full_cd_ms: bin.full_cd_time_list.into_iter().collect(),
         };
-        (SkillId(skill), cooling)
-    });
+        cooldowns.0.insert(skill, cooling);
+    }
 
-    SkillCooldowns(cooldowns.collect())
+    cooldowns
 }
 
 /// The gear is saved by value, so a load dresses the mirror under fresh guids.
@@ -847,6 +860,44 @@ mod tests {
 
         let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
         let expected = SkillCooldowns([(SkillId(90032), cooling(&[5_200, 6_000]))].into());
+        assert_eq!(
+            restored.world.get::<SkillCooldowns>(avatar),
+            Some(&expected)
+        );
+    }
+
+    #[test]
+    fn a_saved_cooldown_comes_back_only_on_a_need_store_skill() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let now = harness.world.get::<PausableClock>(player).unwrap().now_ms();
+        let cooling = SkillCooldown {
+            start_ms: now,
+            full_cd_ms: [60_000].into(),
+        };
+        let cooldowns = SkillCooldowns(
+            [
+                (SkillId(90031), cooling.clone()),
+                (SkillId(90032), cooling.clone()),
+            ]
+            .into(),
+        );
+        harness.world.entity_mut(avatar).insert(cooldowns);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        let expected = SkillCooldowns([(SkillId(90032), cooling)].into());
         assert_eq!(
             restored.world.get::<SkillCooldowns>(avatar),
             Some(&expected)

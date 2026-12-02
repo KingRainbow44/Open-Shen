@@ -782,13 +782,17 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `av
   - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`, `the_world_view_fills_the_world_owned_fields_last`
   - see also: CMB-3, CMB-4
   - [x] **In-game:** finish the born screen with a fresh account and open the party screen; the chosen traveler is listed at level 1 with the default wind glider.
-- [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left.
-  - unit-tested: player-core `a_cooling_skill_is_listed_with_its_passed_time_and_charges`, `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`
+- [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left; a login gives a saved cooldown back only to a skill whose row sets `needStore` (revives and once-a-minute constellation triggers), as official `SkillComp::init`.
+  - unit-tested: player-core `a_cooling_skill_is_listed_with_its_passed_time_and_charges`, `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`, `a_saved_cooldown_comes_back_only_on_a_need_store_skill`; resources `a_skill_row_reads_whether_its_cooldown_is_restored`
   - see also: CMB-81
   - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with more than 5 s left; after the load her skill button still shows the cooldown running.
-  - [x] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the load
-    her skill button still shows the cooldown running, and the skill cannot be used again until it
-    ends.
+  - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the load
+    her skill button shows it ready, and it can be used at once (her elemental skill has no
+    `needStore`).
+    - blocked: human decision (official drops the cooldown of a skill without `needStore` at a relog; the check was ticked when every saved cooldown came back)
+  - [ ] **In-game:** with Hu Tao at constellation 6, drop below 25% HP so the constellation
+    triggers, then relog at once; dropping below 25% HP again within 60 s of the trigger does not
+    trigger it, as its trigger skill sets `needStore`.
 - [x] **ACC-147** Combat force (official `calcAvatarCombatForce` and the comparison factor) weighs a trial character against a fielded formal one.
   - unit-tested: player-core `the_7_2_force_row_parses_in_official_order`, `combat_force_weighs_every_layer_and_the_highest_element_bonuses`, `the_comparison_factor_follows_skill_levels_and_constellations`
   - partial: the 3.4 formula runs on the 7.2 nine-value row / 7.2's V2 row and convert ratio are not used
@@ -7239,8 +7243,8 @@ Crates: world-ability (`exec/actions/cooldown.rs`, `exec/actions/affix.rs`), wor
   - [x] **In-game:** use a two-charge skill (Sucrose at constellation 1) twice; both charges show as cooling, the first returns after one cooldown and the second after another.
 - [x] **CMB-82** Talents and abilities change cooldowns: `ModifySkillCD` talents scale and shorten their skill's cooldown, `ModifyAvatarSkillCD` changes every skill sharing the slot (the oldest charge by slot, cut to zero drops it), and `ModifySkillCDByModifierCountMixin` moves the oldest charge by its delta.
   - unit-tested: world-ability `a_granted_modify_skill_cd_talent_scales_and_shortens_the_skills_cooldown`, `a_modify_skill_cd_talent_for_another_skill_changes_nothing`, `modify_avatar_skill_cd_changes_every_skill_sharing_the_cd_slot`, `modify_avatar_skill_cd_by_slot_scales_the_oldest_charge_and_drops_one_cut_to_zero`, `a_modifier_count_invoke_changes_the_skills_oldest_charge_by_its_delta`, `a_modifier_count_invoke_for_a_skill_outside_the_depot_changes_nothing`
-  - [ ] **In-game:** with Noelle (her passive that cuts Breastplate's cooldown per four hits unlocked), use her elemental skill, land a dozen normal attack hits, note when the client's countdown would end, then relog at once; after the relog the cooldown ends at that same moment, and the server log shows no failed invoke for the mixin.
-  - [ ] **In-game:** with Yun Jin at constellation 1 (an 18% shorter skill cooldown, her `ModifySkillCD`), use her elemental skill, note when the client's countdown would end, then relog at once; after the relog the cooldown ends at that same moment, not later.
+  - [ ] **In-game:** with Noelle (her passive that cuts Breastplate's cooldown per four hits unlocked), use her elemental skill, land a dozen normal attack hits, note when the client's countdown would end, then enter a domain (5008) at once; after the load the cooldown ends at that same moment, and the server log shows no failed invoke for the mixin.
+  - [ ] **In-game:** with Yun Jin at constellation 1 (an 18% shorter skill cooldown, her `ModifySkillCD`), use her elemental skill, note when the client's countdown would end, then enter a domain (5008) at once; after the load the cooldown ends at that same moment, not later.
   - [ ] **In-game:** with Razor, use his elemental skill, then his burst while the skill cools; the skill cooldown resets (his passive's `ModifyAvatarSkillCD`), and after a relog the skill is still ready.
 - [x] **CMB-83** Share cooldowns (official `PlayerShareCDComp` with 7.2's `maxChargeNum`): a use is refused while every charge cools (plus the server buffer), a row reads the player or wall clock, `AvatarShareCDSkillStart` takes the skill row's share cooldown once per charge, and `ClearShareCD` frees one; they are saved.
   - unit-tested: world-combat `a_share_cd_never_used_passes`, `a_share_cd_rejects_when_every_charge_is_cooling`, `an_elapsed_charge_is_reusable_after_the_server_buffer`, `a_one_charge_update_overwrites_the_last`, `a_real_time_row_reads_the_wall_clock`, `an_unknown_row_or_index_is_refused`, `a_cleared_share_cd_passes_at_once_and_keeps_the_others`, `a_check_inside_the_server_buffer_is_too_early`, `share_cooldowns_round_trip`; world-ability `a_share_cd_skill_start_takes_the_skill_rows_share_cd_once_per_charge`, `clear_share_cd_frees_the_share_cd_of_the_entitys_player`

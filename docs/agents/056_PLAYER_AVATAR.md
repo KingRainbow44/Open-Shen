@@ -1622,6 +1622,11 @@ feature each proves:
 - The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
   shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
   which v72 does not map) is the in-game check's job.
+- Skill cooldowns across a relog (12-01-2026): official `SkillComp::init` gives a saved cooldown
+  back only to a `needStore` skill, so a relog readies every other skill; ACC-146's Barbara check
+  had been ticked when every saved cooldown came back, and CMB-154's `PostEnterScene` repeat was
+  kept so they would. Built as official; keeping every cooldown across a relog would be stricter
+  than official, so it could come back as an off-by-default `[game.player]` switch if wanted.
 
 ## Progress
 
@@ -2589,3 +2594,15 @@ feature each proves:
   `a_recommendation_row_reads_its_weapons_plain_and_per_element` was written with the serde row it
   reads. Which screen sends the 1901/989 weapon variants is unread (client recovery), so the
   weapons check names the page by its request. In-game checks under ACC-177, not run.
+- [12-01-2026] `feat/player-core-team-passive-talents` (ACC-146): `AvatarSkillRow.need_store`
+  (017) is read, and `skill_cds_from_bin` keeps a saved cooldown only on a skill whose row sets it,
+  as official `SkillComp::init` applies its cached `AvatarSkillBin`s (the save still keeps every
+  skill past the preserve time, as official `toBin`). 7.2 sets it on ten skills: the revives
+  (Barbara, Qiqi) and the 60 s constellation and passive triggers (Hu Tao, Kuki Shinobu,
+  Arlecchino). So a relog now readies every other skill, which the Barbara check ticked under
+  ACC-146 contradicts; that check is reworded to official, unticked, with a human decision
+  blocker (Open questions). Tests: player-core
+  `a_saved_cooldown_comes_back_only_on_a_need_store_skill`, seen failing before the filter;
+  resources `a_skill_row_reads_whether_its_cooldown_is_restored`. In-game checks under ACC-146,
+  not run. Also on this branch: `talent_rows` marks official team talents and `team_talents`
+  lists them for 057's team passives (ACC-298).

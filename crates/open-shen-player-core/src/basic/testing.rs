@@ -1460,6 +1460,7 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
     let energy = AvatarSkillRow {
         cost_elem_type: ElementType::Wind,
         cost_elem_val: 60.0,
+        need_store: true,
         ..skill(90033, 9039)
     };
     vec![
@@ -1468,6 +1469,7 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         skill(90031, 9301),
         AvatarSkillRow {
             max_charge_num: 1,
+            need_store: true,
             ..skill(90032, 9302)
         },
         energy,
