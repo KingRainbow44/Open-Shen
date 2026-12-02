@@ -191,6 +191,23 @@ impl<'a> ArgReader<'a> {
         self.args.len() < before
     }
 
+    /// Removes `--<name> <value>` wherever it stands among the unread arguments.
+    pub fn option_u32(&mut self, name: &'static str) -> Result<Option<u32>, ArgError> {
+        let unread = &self.args[self.at..];
+        let Some(offset) = unread
+            .iter()
+            .position(|word| word.strip_prefix("--") == Some(name))
+        else {
+            return Ok(None);
+        };
+
+        let at = self.at + offset;
+        let word = *self.args.get(at + 1).ok_or(ArgError::Missing(name))?;
+        self.args.drain(at..=at + 1);
+
+        number(name, word).map(Some)
+    }
+
     pub fn has_more(&self) -> bool {
         self.at < self.args.len()
     }
@@ -469,6 +486,28 @@ mod tests {
         assert_eq!(reader.word("flag"), Ok("--main"));
         assert_eq!(reader.u32("main_id"), Ok(3));
         assert_eq!(reader.finish(), Ok(()));
+    }
+
+    #[test]
+    fn a_valued_flag_is_read_wherever_it_stands_and_needs_its_value() {
+        let args = words("title --limit 7 body");
+        let mut reader = ArgReader::new(&args);
+
+        assert_eq!(reader.option_u32("limit"), Ok(Some(7)));
+        assert_eq!(reader.option_u32("limit"), Ok(None));
+        assert_eq!(reader.rest(), ["title", "body"]);
+
+        let missing = words("title --limit");
+        let bad = words("--limit x");
+
+        assert_eq!(
+            ArgReader::new(&missing).option_u32("limit"),
+            Err(ArgError::Missing("limit"))
+        );
+        assert_eq!(
+            ArgReader::new(&bad).option_u32("limit"),
+            Err(not_a_number("limit", "x"))
+        );
     }
 
     #[test]
