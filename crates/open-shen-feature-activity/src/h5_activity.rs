@@ -15,7 +15,9 @@ use open_shen_proto::game::{
     SetH5ActivityRedDotTimestampReq,
 };
 use open_shen_protobuf::Message;
-use open_shen_resources::{H5ActivityCond, H5ActivityScheduleRow, H5ActivityTables, LogicType};
+use open_shen_resources::{
+    H5ActivityCond, H5ActivityScheduleRow, H5ActivityTables, LogicType, Table,
+};
 use open_shen_types::UnixMillis;
 use tracing::{info, warn};
 
@@ -459,8 +461,11 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
-    let (red_dot, records) = from_bin(H5ActivitiesCompBin::decode(bytes)?);
-    cx.world().entity_mut(root).insert((red_dot, records));
+    let world = cx.world();
+    let data = world.resource::<GameData>().0.clone();
+    let bin = H5ActivitiesCompBin::decode(bytes)?;
+    let (red_dot, records) = from_bin(bin, &data.activity().h5.schedules);
+    world.entity_mut(root).insert((red_dot, records));
     Ok(())
 }
 
@@ -487,10 +492,17 @@ fn to_bin(red_dot: H5RedDot, records: &H5Activities) -> H5ActivitiesCompBin {
     }
 }
 
-fn from_bin(bin: H5ActivitiesCompBin) -> (H5RedDot, H5Activities) {
+fn from_bin(
+    bin: H5ActivitiesCompBin,
+    schedules: &Table<H5ActivityScheduleRow>,
+) -> (H5RedDot, H5Activities) {
     let records = bin.activities.into_iter().map(|activity| {
+        // Official re-reads the event; a gone row's record stays for the login refresh to clear.
+        let activity_id = schedules
+            .get(activity.schedule_id)
+            .map_or(activity.activity_id, |row| row.activity_id);
         let record = H5Activity {
-            activity_id: activity.activity_id,
+            activity_id,
             last_refresh: UnixMillis(activity.last_refresh_ms),
             finished: activity.finished_watchers.into_iter().collect(),
             progress: activity.watcher_progress.into_iter().collect(),
@@ -510,7 +522,7 @@ mod tests {
     use open_shen_player_core::event::emit_player;
     use open_shen_player_watcher::report;
     use open_shen_resources::{
-        H5ActivityRow, H5ActivityWatcherRow, Table, TriggerConfig, TypeName, WatcherTriggerType,
+        H5ActivityRow, H5ActivityWatcherRow, TriggerConfig, TypeName, WatcherTriggerType,
     };
 
     use super::*;
@@ -799,12 +811,30 @@ mod tests {
             progress: BTreeMap::from([(6, 1)]),
         };
         let records = H5Activities(BTreeMap::from([(SCHEDULE, record)]));
+        let schedules = tables(10, vec![week()]).schedules;
         let mut bytes = Vec::new();
         to_bin(H5RedDot(1234), &records).encode(&mut bytes);
 
         assert_eq!(bytes, GOLDEN);
-        let decoded = from_bin(H5ActivitiesCompBin::decode(GOLDEN).unwrap());
+        let decoded = from_bin(H5ActivitiesCompBin::decode(GOLDEN).unwrap(), &schedules);
         assert_eq!(decoded, (H5RedDot(1234), records));
+    }
+
+    #[test]
+    fn a_loaded_record_takes_its_event_from_the_schedule_row() {
+        let bin = H5ActivitiesCompBin {
+            activities: vec![H5ActivityBin {
+                schedule_id: SCHEDULE,
+                activity_id: EVENT + 1,
+                ..H5ActivityBin::default()
+            }],
+            ..H5ActivitiesCompBin::default()
+        };
+        let schedules = tables(10, vec![week()]).schedules;
+
+        let (_, records) = from_bin(bin, &schedules);
+
+        assert_eq!(records.0[&SCHEDULE].activity_id, EVENT);
     }
 
     #[test]
