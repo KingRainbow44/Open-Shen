@@ -4140,7 +4140,8 @@ impl Harness {
         Self::restored_in(envelope, test_pack())
     }
 
-    fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
+    /// `restored`, on `pack`.
+    pub(crate) fn restored_in(envelope: &SaveEnvelope, pack: ResourcePack) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(CATCHER);
@@ -4171,6 +4172,7 @@ impl Harness {
             30,
         );
         harness.login();
+        harness.burst();
         harness.sent();
         harness
     }

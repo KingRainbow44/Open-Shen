@@ -38,6 +38,7 @@ use crate::index::ActivityIndex;
 use crate::info::send_info;
 use crate::irodori;
 use crate::kind::kind_of;
+use crate::lifecycle::BannersAtBurst;
 use crate::mist_trial;
 use crate::mp_play::{self, MpPlayChange, ScenePlayChange, ToggleMpPlay};
 use crate::music_game;
@@ -895,6 +896,10 @@ fn notify_banner(world: &mut World, player: Entity, activity: ActivityId) {
     let Some(record) = record.filter(|record| record.banner != BannerState::Cleared) else {
         return;
     };
+    // The burst resends it, after the player data.
+    if world.get::<BannersAtBurst>(player).is_some() {
+        return;
+    }
 
     let notify = ActivityBannerNotify {
         activity_id: activity.0,
@@ -1058,7 +1063,9 @@ mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
     use open_shen_proto::game::{ActivityCondStateChangeNotify, ActivityInfoNotify};
-    use open_shen_resources::{NewActivityActionType as Action, NewActivityCondType, TypeName};
+    use open_shen_resources::{
+        NewActivityActionType as Action, NewActivityCondType, ResourcePack, TypeName,
+    };
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -2051,7 +2058,7 @@ mod tests {
     /// Meets on day one; its expire list sends the banner.
     const BANNER_EXPIRE: u32 = 5_073_022;
 
-    fn banner_harness() -> Harness {
+    fn banner_pack() -> ResourcePack {
         let day_one = |cond_id, meet_exec, expire_exec| ActivityCondRow {
             cond_id,
             items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
@@ -2074,7 +2081,11 @@ mod tests {
         let mut pack = test_pack();
         pack.set_activity(tables);
 
-        Harness::open_in(OTHER, pack)
+        pack
+    }
+
+    fn banner_harness() -> Harness {
+        Harness::open_in(OTHER, banner_pack())
     }
 
     fn set_cond(harness: &mut Harness, cond: u32, state: CondState) {
@@ -2126,6 +2137,7 @@ mod tests {
     fn a_cleared_banner_is_not_resent_at_login() {
         let mut harness = banner_harness();
         let player = harness.player;
+        let uncleared = burst_banners(&mut harness);
         let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
         activities
             .records
@@ -2133,6 +2145,21 @@ mod tests {
             .unwrap()
             .banner = BannerState::Cleared;
 
+        assert_eq!(uncleared.len(), 1);
         assert!(burst_banners(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_calendar_landing_between_the_login_hook_and_the_burst_sends_one_banner() {
+        let mut harness = Harness::restored_in(&SaveEnvelope::default(), banner_pack());
+        // A login hook whose burst waits, as on the born screen.
+        harness.login();
+
+        harness.apply_next(vec![month(1, OTHER)]);
+        let at_calendar = harness.sent_of::<ActivityBannerNotify>();
+        let at_burst = burst_banners(&mut harness);
+
+        assert!(at_calendar.is_empty());
+        assert_eq!(at_burst.len(), 1);
     }
 }
