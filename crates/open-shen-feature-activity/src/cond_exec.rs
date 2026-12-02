@@ -845,7 +845,8 @@ pub(crate) fn set_cond_default(
         return;
     }
     record.cond_overrides.insert(cond, state);
-    update_record_conds(world, player, activity, Notify::Send);
+    // Official `updateCond` sends nothing; the pass running this exec notifies once.
+    update_record_conds(world, player, activity, Notify::Silent);
 }
 
 fn set_scene_tags(world: &mut World, uid: Uid, activity: ActivityId, ops: &[(TagOp, u32)]) {
@@ -1012,8 +1013,8 @@ fn unsupported(exec: &ActivityCondExec) {
 mod tests {
     use open_shen_player_quest::state::QuestBook;
     use open_shen_player_quest::vars::set_global_var;
-    use open_shen_proto::game::ActivityInfoNotify;
-    use open_shen_resources::{NewActivityActionType as Action, TypeName};
+    use open_shen_proto::game::{ActivityCondStateChangeNotify, ActivityInfoNotify};
+    use open_shen_resources::{NewActivityActionType as Action, NewActivityCondType, TypeName};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -1862,6 +1863,45 @@ mod tests {
         assert_eq!(record.conds_in(CondState::Expired), [COND_VAR]);
         let state = record.cond_overrides.get(&ActivityCondId(COND_VAR));
         assert_eq!(state, Some(&CondActive::Inactive));
+    }
+
+    #[test]
+    fn a_cond_default_exec_in_a_pass_leaves_one_notify_with_the_final_lists() {
+        const KEY: u32 = 41;
+        const TARGET: u32 = 5_073_011;
+        const SOURCE: u32 = 5_073_012;
+        let var_cond = |cond_id, meet_exec| ActivityCondRow {
+            cond_id,
+            items: vec![cond_item(
+                NewActivityCondType::QuestGlobalVarEqual,
+                &[&KEY.to_string(), "1"],
+            )],
+            meet_exec,
+            ..ActivityCondRow::default()
+        };
+        let mut tables = activity_tables();
+        add_cond(&mut tables, OTHER, var_cond(TARGET, Vec::new()));
+        let off = exec(
+            Action::ModifyActivityCondDefault,
+            &[&TARGET.to_string(), "否"],
+        );
+        add_cond(&mut tables, OTHER, var_cond(SOURCE, vec![off]));
+        let mut pack = test_pack();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(OTHER, pack);
+        let player = harness.player;
+        harness
+            .world
+            .entity_mut(player)
+            .insert(QuestBook::default());
+
+        set_global_var(&mut harness.world, player, KEY, 1);
+        harness.settle();
+
+        let notifies = harness.sent_of::<ActivityCondStateChangeNotify>();
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].meet_cond_list, [SOURCE]);
+        assert_eq!(notifies[0].expire_cond_list, [TARGET]);
     }
 
     #[test]

@@ -812,7 +812,7 @@ pub(crate) const FIVE_GEMS: RewardId = RewardId(50_002);
 const MIXED_REWARD: RewardId = RewardId(50_003);
 const QUEST_ITEM_AND_GEMS: RewardId = RewardId(50_004);
 
-fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
+pub(crate) fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
     ActivityCondItem {
         cond_type: TypeName::Known(cond_type),
         params: params.iter().map(|param| (*param).into()).collect(),
@@ -845,22 +845,29 @@ pub(crate) fn add_day_one_cond(
     cond_id: u32,
     execs: Vec<ActivityCondExec>,
 ) {
-    let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
-    let row = activities
-        .iter_mut()
-        .find(|row| row.activity_id == activity);
-    row.expect("the activity has a row")
-        .cond_group
-        .push(cond_id);
-    tables.activities = Table::from_rows("activities", activities).unwrap();
-
-    let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
-    conds.push(ActivityCondRow {
+    let row = ActivityCondRow {
         cond_id,
         items: vec![cond_item(NewActivityCondType::DaysGreatEqual, &["1"])],
         meet_exec: execs,
         ..ActivityCondRow::default()
-    });
+    };
+    add_cond(tables, activity, row);
+}
+
+/// Appends `row` to the conds and its id to `activity`'s cond group.
+pub(crate) fn add_cond(tables: &mut ActivityTables, activity: u32, row: ActivityCondRow) {
+    let mut activities: Vec<NewActivityRow> = tables.activities.iter().cloned().collect();
+    let listed = activities
+        .iter_mut()
+        .find(|listed| listed.activity_id == activity);
+    listed
+        .expect("the activity has a row")
+        .cond_group
+        .push(row.cond_id);
+    tables.activities = Table::from_rows("activities", activities).unwrap();
+
+    let mut conds: Vec<ActivityCondRow> = tables.conds.iter().cloned().collect();
+    conds.push(row);
     tables.conds = Table::from_rows("conds", conds).unwrap();
 }
 
