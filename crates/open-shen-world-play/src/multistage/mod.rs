@@ -21,6 +21,7 @@ use open_shen_proto::game::{
     MultistagePlayEndNotify, MultistagePlayFinishStageReq, MultistagePlayFinishStageRsp,
     MultistagePlayInfo, MultistagePlayInfoNotify, MultistagePlayStageEndNotify,
 };
+use open_shen_resources::MultistageRow;
 use open_shen_types::{GroupId, Retcode, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise, raise_now};
@@ -53,6 +54,18 @@ impl MultistageKind {
             6 => Some(Self::IrodoriChess),
             7 => Some(Self::CharAmusement),
             _ => None,
+        }
+    }
+
+    /// Official `MultistagePlayType_Name`, the key of `MultistageExcelConfigData`.
+    pub const fn type_name(self) -> &'static str {
+        match self {
+            Self::Mechanicus => "MULTISTAGE_PLAY_TYPE_MECHANICUS",
+            Self::FleurFair => "MULTISTAGE_PLAY_TYPE_FLEUR_FAIR",
+            Self::HideAndSeek => "MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK",
+            Self::Chess => "MULTISTAGE_PLAY_TYPE_CHESS",
+            Self::IrodoriChess => "MULTISTAGE_PLAY_TYPE_IRODORI_CHESS",
+            Self::CharAmusement => "MULTISTAGE_PLAY_TYPE_CHAR_AMUSEMENT",
         }
     }
 
@@ -232,6 +245,27 @@ fn spawn(
 pub fn find(world: &World, scene: Entity, group: GroupId, play_index: u32) -> Option<Entity> {
     let plays = world.get::<SceneMultistagePlays>(scene)?;
     plays.0.get(&(group, play_index)).copied()
+}
+
+/// Official `Group::isCanUnloadByMultistage`, negated: a live play keyed under the group holds it.
+pub(crate) fn holds_group(world: &World, group: Entity) -> bool {
+    let Some(&PlayGroup { scene, group: id }) = world.get::<PlayGroup>(group) else {
+        return false;
+    };
+    let Some(plays) = world.get::<SceneMultistagePlays>(scene) else {
+        return false;
+    };
+    let keyed = plays.0.range((id, 0)..=(id, u32::MAX));
+    let mut kinds = keyed.filter_map(|(_, &play)| held_kind(world, play));
+    let data = world.resource::<GameData>().0.clone();
+
+    kinds.any(|kind| kind_holds(&data.dungeon().multistages, kind))
+}
+
+/// Official `isPlayCanUnloadMainGroup`, negated; a type without a row holds.
+fn kind_holds(rows: &[MultistageRow], kind: MultistageKind) -> bool {
+    let row = rows.iter().find(|row| row.play_type == kind.type_name());
+    !row.is_some_and(|row| row.is_main_group_can_unload)
 }
 
 fn queue_group_removed(mut world: DeferredWorld, context: HookContext) {
@@ -739,6 +773,37 @@ mod tests {
             &BTreeMap::new(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_live_play_holds_its_group_until_it_is_dropped() {
+        let mut harness = Harness::new();
+        let held = play(&mut harness);
+        let group = harness.load_control_group();
+        let other = harness.world.spawn_empty().id();
+
+        let while_live = holds_group(&harness.world, group);
+        drop_play(&mut harness.world, held);
+
+        assert!(while_live);
+        assert!(!holds_group(&harness.world, group));
+        assert!(!holds_group(&harness.world, other));
+    }
+
+    #[test]
+    fn only_a_row_that_lets_the_main_group_unload_releases_its_type() {
+        let row = |play_type: &str, is_main_group_can_unload| MultistageRow {
+            play_type: play_type.to_owned(),
+            is_main_group_can_unload,
+        };
+        let rows = [
+            row("MULTISTAGE_PLAY_TYPE_HIDE_AND_SEEK", false),
+            row("MULTISTAGE_PLAY_TYPE_CHESS", true),
+        ];
+
+        assert!(kind_holds(&rows, MultistageKind::HideAndSeek));
+        assert!(!kind_holds(&rows, MultistageKind::Chess));
+        assert!(kind_holds(&rows, MultistageKind::Mechanicus));
     }
 
     #[test]

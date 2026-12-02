@@ -95,6 +95,8 @@ pub struct GroupLoadHooks {
     pub created: Vec<fn(&mut World, Entity)>,
     /// Official `cleanBin`'s last step: a load whose pick changes the saved suite, any flow load.
     pub cleaned: Vec<fn(&mut World, Entity)>,
+    /// Official `canUnload`'s legs other crates own: true keeps a group out of range loaded.
+    pub unload_holds: Vec<fn(&World, Entity) -> bool>,
 }
 
 /// Official `TimeUtils::gmtoff`: the zone daily and weekly refresh policies count days in.
@@ -1378,6 +1380,8 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
             due.push((at, key.group, entity));
         }
     }
+    let holds = world.resource::<GroupLoadHooks>().unload_holds.clone();
+    due.retain(|(_, _, group)| !holds.iter().any(|hold| hold(world, *group)));
     due.sort_unstable();
     let cap = usize::try_from(config.max_unloads_per_pass).unwrap_or(usize::MAX);
     for (_, _, group) in due.into_iter().take(cap) {
@@ -2046,6 +2050,38 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let sent = harness.sent::<GroupUnloadNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.group_list, [2]);
+    }
+
+    fn holds_group_1(world: &World, group: Entity) -> bool {
+        world
+            .get::<Group>(group)
+            .is_some_and(|held| held.key.group == GroupId(1))
+    }
+
+    #[test]
+    fn a_held_group_stays_loaded_out_of_range_until_the_hold_goes() {
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, PLAIN)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness
+            .world
+            .resource_mut::<GroupLoadHooks>()
+            .unload_holds
+            .push(holds_group_1);
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        harness.move_anchor(OWNER, FAR);
+
+        harness.advance(secs(12));
+        let held = loaded(&harness, scene);
+        harness
+            .world
+            .resource_mut::<GroupLoadHooks>()
+            .unload_holds
+            .clear();
+        harness.advance(secs(1));
+
+        assert_eq!(held, [1]);
+        assert!(loaded(&harness, scene).is_empty());
     }
 
     #[test]
