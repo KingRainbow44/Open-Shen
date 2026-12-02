@@ -430,6 +430,7 @@ pub fn form_by_gm(
 
     let members = team.members.len();
     *world.resource_mut::<CandidateTeam>() = team;
+    emit(world, CandidateTeamChanged);
     Ok(members)
 }
 
@@ -1675,6 +1676,17 @@ mod tests {
         assert_eq!(formed, Ok(1));
         let uids: Vec<Uid> = team(&harness).members.iter().map(|m| m.uid).collect();
         assert_eq!(uids, [OWNER]);
+    }
+
+    #[test]
+    fn a_gm_team_sends_the_team_info_once_as_create_does() {
+        let mut harness = co_op();
+
+        let formed = form(&mut harness, OWNER, CHESS);
+        harness.settle();
+
+        assert_eq!(formed, Ok(2));
+        assert_eq!(harness.sent::<DungeonCandidateTeamInfoNotify>().len(), 1);
     }
 
     #[test]
