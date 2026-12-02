@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{
     AbilityKey, ConfigEntity, EntityAbility, LevelEntity, ResourcePack, TalentMixin, key_hash,
 };
-use open_shen_types::{AbilityHash, GadgetId, MonsterId};
+use open_shen_types::{AbilityHash, GadgetId, Guid, MonsterId};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::level_config::LevelConfigs;
 use tracing::{debug, warn};
@@ -187,16 +187,21 @@ pub(crate) fn sync_granted_abilities(
     world: &mut World,
     avatars: &mut QueryState<GrantQuery, GrantFilter>,
 ) {
-    let mut changed: Vec<(Entity, bool, bool)> = avatars
+    let mut changed: Vec<(Option<Guid>, Entity, bool, bool)> = avatars
         .iter(world)
-        .map(|(avatar, abilities, talents)| {
+        .map(|(avatar, guid, abilities, talents)| {
             let talents_changed = talents.is_some_and(|talents| talents.is_changed());
-            (avatar, abilities.is_some(), talents_changed)
+            (
+                guid.map(|guid| guid.0),
+                avatar,
+                abilities.is_some(),
+                talents_changed,
+            )
         })
         .collect();
     // On-field and benched avatars sit in different archetypes, whose order shifts.
-    changed.sort_unstable_by_key(|(avatar, ..)| *avatar);
-    for (avatar, existed, talents_changed) in changed {
+    changed.sort_unstable_by_key(|&(guid, avatar, ..)| (guid, avatar));
+    for (_, avatar, existed, talents_changed) in changed {
         let refreshed = refresh_grants(world, avatar, talents_changed);
         if existed && refreshed {
             tell_if_loaded(world, avatar);
@@ -540,6 +545,7 @@ fn server_overrides(world: &World, avatar: Entity) -> Vec<OverrideMap> {
 
 pub(crate) type GrantQuery = (
     Entity,
+    Option<&'static ObjectGuid>,
     Option<&'static Abilities>,
     Option<Ref<'static, GrantedTalents>>,
 );
@@ -1340,6 +1346,35 @@ mod tests {
             .unwrap()
             .ability_embryo_list;
         assert_eq!(embryos.last().unwrap().ability_name_hash, GRANTED.0);
+    }
+
+    #[test]
+    fn grant_changes_in_one_pass_are_told_in_guid_order() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let host = harness.enter(OWNER, scene, Vec3::ZERO);
+        let guest = harness.enter(testing::GUEST, scene, Vec3::ZERO);
+        let guid = |avatar| harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        assert!(
+            guid(host) < guid(guest) && guest < host,
+            "the entity order must disagree"
+        );
+        for avatar in [host, guest] {
+            harness.world.get_mut::<Abilities>(avatar).unwrap().init = InitState::Finished;
+            let mut entity = harness.world.entity_mut(avatar);
+            let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+            GrantedAbilities::set(&mut granted, AbilitySource::Talent, vec![GRANTED]);
+        }
+        harness.clear_sent();
+
+        harness.settle();
+
+        let told: Vec<u32> = harness
+            .sent::<AbilityChangeNotify>()
+            .into_iter()
+            .map(|(_, notify)| notify.entity_id)
+            .collect();
+        assert_eq!(told, [harness.entity_id(host), harness.entity_id(guest)]);
     }
 
     #[test]
