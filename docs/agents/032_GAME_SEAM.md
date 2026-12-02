@@ -2180,4 +2180,4 @@ None.
   every dynamic node of it; with no flyer nav data loaded (WLD-105) there is nothing to add to, so
   the list is empty. `ToTheMoonRemoveObstacleReq` has no 7.2 id and stays unhandled. Test
   `an_added_obstacle_echoes_its_query_with_no_dynamic_nodes` failed on `todo!()` first. In-game
-  check under WLD-411, not run.
+  check under WLD-412, not run.
