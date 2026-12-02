@@ -263,7 +263,7 @@ pub enum CommandError {
 | `chess` | | `chess finishmap <map_id> \| chess clearmap \| chess level <level>` | `command.chess` | Online | custom | 062 |
 | `vintage` | | `vintage booth <entity_id> [<parent_index>:<config_id>:<slot>...] \| vintage hunt <stage_id>` | `command.vintage` | Online | custom | 062, 051 (with `world-play`) |
 | `wintercamp` | | `wintercamp snowman <entity_id> [<parent_index>:<config_id>:<slot>...]` | `command.wintercamp` | Online | custom | 062 (with `world-play`) |
-| `widget` | | `widget clearcd` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
+| `widget` | | `widget clearcd \| widget catch <monster_id>` | `command.widget` | Online | custom | 072 (with `feature-widget`) |
 | `train` | | `train call` | `command.train` | Online | custom | 045, 059 |
 | `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
@@ -427,6 +427,11 @@ clears its save. Official's `UNREG`, `DELAY`, `RELOAD` and the batch forms are n
 every widget cooldown group and the anchor and bonfire uses of the target, sends each group as
 ready, and answers `cleared <n> widget cooldown groups`. Testers use it for a cooldown they cannot
 wait out, such as one stamped before a `time reset` and saved by a world that ended first.
+`widget catch <monster_id>` is ours too: it builds world-ability's `AvatarCaptureRequested` from
+the target's current avatar, with Linnea's net tags (1001 to 1003), at the nearest monster of that
+id the target sees, and 072's seam settles it at once as her aimed shot would (FEA-385); no
+current avatar, no such monster in view or the seam's refusal (another avatar, a spent week, no
+bag room) is answered as an error, a catch as `<uid> caught monster <id>`.
 
 `gcg week <guest_id...>` (with `feature-gcg`) has no official GM twin (official `GCG
 REFRESH_WEEK_CHALLENGE` only rolls again): 074's `week::pin_guests` makes the ids, in order, the
@@ -1016,7 +1021,7 @@ Unit tests:
   `time_shift_sums_day_hour_minute_and_second_groups`,
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
   `time_reset_takes_no_arguments`.
-- `commands.rs` (with `feature-widget`): `widget_takes_only_clearcd`.
+- `commands.rs` (with `feature-widget`): `widget_takes_clearcd_or_catch_and_one_monster_id`.
 - `commands.rs` (with `feature-gcg`): `gcg_takes_week_and_one_or_more_guest_ids`.
 - `scene.rs`: `suite_takes_a_group_and_a_suite_id`, `leveltag_and_dungeon_take_one_id`,
   `dynamicgroup_takes_reg_and_a_group_id`,
@@ -1692,3 +1697,9 @@ None.
   `--item-limit-type <type>` anywhere on the line (`ArgReader::option_u32`), stored on the mail
   so its claim counts under that type, none when left out (065's entry of this date). Test:
   `mail_takes_an_item_limit_type_wherever_it_stands`. In-game check under FEA-72, not run.
+- [12-02-2026] On `feat/feature-exploration-avatar-animal-capture`: `widget catch <monster_id>`
+  (with `feature-widget`), the GM twin of Linnea's own net (072, FEA-385). Test:
+  `widget_takes_clearcd_or_catch_and_one_monster_id`, seen failing on `todo!()` first. In-game
+  checks under FEA-385 and QST-59, not run.
+- [12-02-2026] Review fix on the same branch: `widget catch` settles through the seam at once and
+  answers its refusal (another avatar, a spent week, no bag room) instead of queuing the request.

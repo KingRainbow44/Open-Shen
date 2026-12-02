@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ItemId, SceneId, UnixMillis, Vec3};
 
+use crate::avatar_net::AvatarNets;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnchorPoint {
     pub id: u32,
@@ -45,6 +47,7 @@ pub struct WidgetState {
     pub capture_skill: BTreeSet<ItemId>,
     /// Official `last_use_toy_hit_tree_flag_`: a quick use allows one tree request; unsaved.
     pub hit_tree_armed: bool,
+    pub avatar_nets: AvatarNets,
 }
 
 impl WidgetState {

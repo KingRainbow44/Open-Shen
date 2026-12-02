@@ -341,7 +341,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): ACC-149, QST-158, QST-167, QST-172, QST-175, FEA-123, FEA-124, FEA-125, FEA-131, FEA-141, FEA-142, FEA-143, FEA-144, FEA-148, FEA-151, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (50 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-252, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, QST-166, FEA-195, QST-292
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-170, WLD-173, WLD-181, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (24 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
+- [ ] **Batch 13** Gadgets and widgets (27 tests): WLD-154, WLD-163, WLD-169, WLD-172, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-183, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, PRO-103, QST-244, FEA-197, WLD-410, FEA-372
 - [ ] **Batch 14** Shop, gacha, battle pass (14 tests): FEA-10, FEA-36, FEA-38, FEA-40, FEA-355, PRO-120, PRO-140, QST-255, FEA-375, FEA-376, FEA-378, FEA-379, QST-145
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (34 tests): WLD-162, WLD-169, WLD-170, WLD-172, WLD-173, WLD-176, WLD-178, WLD-179, WLD-182, WLD-183, WLD-184, WLD-188, WLD-167, WLD-204, WLD-321, FEA-287, FEA-176, WLD-203, WLD-364, WLD-340
 - [ ] **Batch 16** Other (53 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, GCG-37, PRO-83, PRO-90, PRO-132, PRO-140, ACC-290, ACC-14, QST-129, PRO-60, CMB-132
@@ -643,7 +643,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Summer time float signal order": a limited event that never reruns): FEA-268
 ### Waiting
 - [ ] build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names, which hides 7.2's one pick-one group): FEA-377 (test)
-- [ ] build (an avatar's own animal capture): QST-59 (test), QST-286 (test)
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (a pack carrying `Server/FishDrop.json` for the fish newer than 3.4, 079 "Fish catch drops"): FEA-318
@@ -712,6 +711,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes): CMB-168 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: whether it sends `CaptureAnimalByAvatar` as an ability invoke aimed at the animal): QST-286 (test), FEA-385 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: 7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
 - [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, the select-avatar and card requests that move a run from `READY_SELECT_AVATAR` and `READY_SELECT_CARD` on (unpaired, so 29804 is taken from every ready state and 312 sends both as `READY_ENTER_FIGHT`), what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the rewards claim, 082 open questions 4, 6, 9, 10 and 35): FUT-11
 - [ ] client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)

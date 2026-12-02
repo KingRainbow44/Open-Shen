@@ -231,7 +231,7 @@ fn check_stock(
 }
 
 /// Official `DropUtils::dropItems` per drop, under its tag's type; a broken drop yields nothing.
-fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCount> {
+pub(super) fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCount> {
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut items = Vec::new();
     for &CaptureDrop { drop, item_limit } in drops {
@@ -245,7 +245,7 @@ fn roll(world: &mut World, player: Entity, drops: &[CaptureDrop]) -> Vec<ItemCou
 }
 
 /// Official `tryCreateTrifleGadget`, per tag's type; an unknown or fake absorbate item ends it.
-fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot) {
+pub(super) fn lay_trifles(world: &mut World, uid: Uid, monster: Entity, loot: &CaptureLoot) {
     let data = world.resource::<GameData>().0.clone();
     let reason = ActionReasonType::CAPTURE_ANIMAL_SUCC;
     let Some(origin) = trifle::drop_origin(world, monster, uid, reason) else {
@@ -281,7 +281,12 @@ fn record_capture(world: &mut World, player: Entity, monster_id: MonsterId, ente
     }
 }
 
-fn raise(world: &mut World, from: Option<FromGroup>, kind: EventType, event: ScriptEvent) {
+pub(super) fn raise(
+    world: &mut World,
+    from: Option<FromGroup>,
+    kind: EventType,
+    event: ScriptEvent,
+) {
     let Some(from) = from else {
         return;
     };

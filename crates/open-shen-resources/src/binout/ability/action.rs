@@ -39,6 +39,7 @@ pub enum ActionKind {
     AvatarShareCdSkillStart,
     AvatarSkillStart,
     CallPlayerSnezhnayaTrain,
+    CaptureAnimalByAvatar,
     ChangeEnviroWeather,
     ChangeGadgetState,
     ChangeTag,
@@ -96,7 +97,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 60] = [
+    pub const SERVER: [Self; 61] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -106,6 +107,7 @@ impl ActionKind {
         Self::AvatarShareCdSkillStart,
         Self::AvatarSkillStart,
         Self::CallPlayerSnezhnayaTrain,
+        Self::CaptureAnimalByAvatar,
         Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
         Self::ChangeTag,
@@ -177,6 +179,7 @@ impl ActionKind {
             Self::AvatarShareCdSkillStart => "AvatarShareCDSkillStart",
             Self::AvatarSkillStart => "AvatarSkillStart",
             Self::CallPlayerSnezhnayaTrain => "CallPlayerSnezhnayaTrain",
+            Self::CaptureAnimalByAvatar => "CaptureAnimalByAvatar",
             Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::ChangeTag => "ChangeTag",
@@ -303,6 +306,7 @@ pub enum ActionParams {
     StateResistance(StateResistanceParams),
     /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
     RegionalPlayVar(RegionalPlayVarParams),
+    CaptureTags(CaptureTagsParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -936,6 +940,14 @@ pub struct UseItemParams {
     pub item_num: u32,
 }
 
+/// 7.2's `CaptureAnimalByAvatar`: the capture tags, the key its target predicate also lists.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CaptureTagsParams {
+    #[serde(rename = "IICNFAPHEGO")]
+    pub capture_tags: Vec<u32>,
+}
+
 /// `varType` names a `RegionalPlayVarType`; the set's `varValue` or the add's `addValue`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1093,6 +1105,7 @@ impl ActionParams {
             ActionKind::AddRegionalPlayVarValue | ActionKind::SetRegionalPlayVarValue => {
                 typed(object).map(Self::RegionalPlayVar)
             }
+            ActionKind::CaptureAnimalByAvatar => typed(object).map(Self::CaptureTags),
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
@@ -2237,6 +2250,25 @@ mod tests {
 
         assert_eq!(kind, ActionKind::CallPlayerSnezhnayaTrain);
         assert_eq!(ActionParams::parse(kind, &object), ActionParams::None);
+    }
+
+    #[test]
+    fn the_avatar_capture_action_reads_its_capture_tags() {
+        let linnea = object(
+            r#"{ "$type": "CaptureAnimalByAvatar", "FMNOKOFIMDL": true,
+                 "IICNFAPHEGO": [1001, 1002, 1003], "LMHFDLFCFKG": true,
+                 "doOffStage": true, "target": "Other" }"#,
+        );
+        let bare = object(r#"{ "$type": "CaptureAnimalByAvatar" }"#);
+        let kind = ActionKind::from_type("CaptureAnimalByAvatar");
+
+        let tags = |capture_tags| ActionParams::CaptureTags(CaptureTagsParams { capture_tags });
+        assert_eq!(kind, ActionKind::CaptureAnimalByAvatar);
+        assert_eq!(
+            ActionParams::parse(kind, &linnea),
+            tags(vec![1001, 1002, 1003])
+        );
+        assert_eq!(ActionParams::parse(kind, &bare), tags(Vec::new()));
     }
 
     #[test]

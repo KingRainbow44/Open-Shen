@@ -395,6 +395,7 @@ Actions:
 | `UseItem` | 2 | S3 | ability, then seam | official `useItemHandler`: only when the invoke's entity is its target and an avatar with a player, intent `UseItemFromAbility { uid, item, count }` with `itemId` and `itemNum`; the seam takes the smaller of `count` and the player's material count, nothing at 0, with `ACTION_REASON_ABILITY` (official `subItem`) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }` for the target, or its top owner when the target is no avatar (7.2 runs the action on Escoffier's `SkillObj_Escoffier_CookFood` gadget), which 032 does not route (068 Open question 4: only `AvatarEscoffierSkillCookReq` cooks); if the client sends it as its own command instead, the executor never runs |
 | `CallPlayerSnezhnayaTrain` | 1 | S3 | ability, then seam | post-3.4, no official handler; the 7.2 call trigger gadget's `CallingTrain` modifier runs it on `CurLocalAvatar` (argument `ABILITY_ACTION_CALL_PLAYER_SNEZHNAYA_TRAIN` 78, body the 7.2 train state); emit `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke, nothing for any other target, which the seam raises as the quest's `PlayerTrainCalled`; the train gadget is not moved (`actions/train.rs`) |
+| `CaptureAnimalByAvatar` | 1 | S3 | ability, then seam | post-3.4, no official handler; Linnea's aimed shot arrow (`Bullet_Linnea_ShootArrow_Special`) runs it at the animal its shape picked (`target` `Other`), its tags in the unnamed `IICNFAPHEGO` (1001 to 1003); emit `AvatarCaptureRequested { uid, avatar: AvatarId, target, capture_tags }` when the invoke's entity is the sender's avatar or owned by it and names a target other than itself, which 072's seam settles as a net's catch (`actions/capture.rs`); the arrow's second site aims at the gadgets 73045051 and 73045146, which the seam ignores as no monster; if the 7.2 client does not send it as an ability invoke, only the GM `widget catch` reaches it |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
 | `ChangeEnviroWeather` | 14 | S3 | ability | official `changeEnviroWeatherHander` on the invoke's entity: the scene's open height area `areaId`, else for an avatar with a player that player's current area (none: nothing), else the area at the entity's position; sets that area's ability climate (`climateType`, 0 back to the area's own) and `transDuration` through 039's `set_ability_climate`, which sends `SceneAreaWeatherNotify` to the players in it (`actions/climate.rs`) |
 | `AddClimateMeter`, `ResetClimateMeter` | 28, 0 | S3 | ability | official `changeCurClimateMeter(climateType, delta)` and `resetCurClimateMeter` on the target's player through 039's `change_climate_meter` and `reset_climate_meter`, with `climate_meter` on; a `climateType` with no known code moves nothing (`ColdHideAndSeek` is 14, from the 7.0 client) (`actions/climate.rs`) |
@@ -854,7 +855,9 @@ cooldowns", 056's `AvatarBin.equip_affix_cds`).
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
   (defined here, `exec/actions/item.rs`; seam to 055), `AbilityLuaCall` (defined here, 053).
 - Events defined here: `AbilityCookRequested { uid, avatar: AvatarId }` (`exec/actions/cook.rs`),
-  `PlayerTrainCalled { uid }` (`exec/actions/train.rs`; the game seam raises the quest trigger).
+  `PlayerTrainCalled { uid }` (`exec/actions/train.rs`; the game seam raises the quest trigger),
+  `AvatarCaptureRequested { uid, avatar: AvatarId, target, capture_tags }`
+  (`exec/actions/capture.rs`; 072's seam settles the catch).
 - Events emitted: world-gadget's `WatcherProgressAdded { uid, watcher_id }` (this plan's
   `ServerFinishWatcherMixin`, registered there), 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; not routed by 032,
@@ -879,7 +882,7 @@ under action lists, or in the smaller config families):
 
 | Family | Distinct | Named | Obfuscated | Server-executed |
 |---|---|---|---|---|
-| Actions | 679 | 610 | 69 | 55: 49 of the official 54, 4 from Starlight (kitkat-multiverse), `RequestEscoffierFood` (068) and `CallPlayerSnezhnayaTrain` |
+| Actions | 679 | 610 | 69 | 56: 49 of the official 54, 4 from Starlight (kitkat-multiverse), `RequestEscoffierFood` (068), `CallPlayerSnezhnayaTrain` and `CaptureAnimalByAvatar` (072) |
 | Mixins | 855 | 830 | 25 | 33: 31 of the official 32, plus the 2 debt mixins |
 | Predicates | 230 | 111 | 119 | all 21 |
 | Born, direction, target selection, attack shape, misc | 233 | 135 | 98 | none |
@@ -1029,14 +1032,14 @@ TriggerMoonCrystallizeWaterResonanceBullet TriggerNyxInstant TryBuildIceCreature
 TryFindMotionChangePosByBorn
 ```
 
-Used by 1 ability (115):
+Used by 1 ability (114):
 
 ```text
 ActivityBreakoutChangeMirrorGroupPhaseIndex ActivityBreakoutLaunchBall
 ActivityDigV2GridReplaceEntity ActivityFilmfestBallGameSpawnWave
 ActivityFilmfestBallGameTriggerTeamBuff AddCurDamageLoan AddGlobalPos AttachEffectFirework
 AttachIceCreatureEffectByGV AvatarEnterViewBias BYDSummon BrickMatrixSendHitEvent
-CaptureAnimal CaptureAnimalByAvatar ChangeResourceGlobalValue
+CaptureAnimal ChangeResourceGlobalValue
 CinePlayMixologyGadgetCustom ClearElementReactionInfo ClearMovingPlatformRef
 ClearParamMoveVelocity CostAvatarSkillChargeCount DoActionBySelectTargetsInShapeV2
 DoMonsterFixedJump DrawPlayTriggerLoad ElementAttachForActivityGacha ElementCubeEmitterFire
@@ -1706,6 +1709,8 @@ side) under the feature each proves:
   `craft.rs`); `ability_cook` refuses until 068 recovers the 7.2 rule.
 - [x] S3 `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` (`actions/train.rs`), raised by
   the game seam as the quest's train call (059's `CALL_PLAYER_TRAIN_IN_RANGE`).
+- [x] S3 `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested` (`actions/capture.rs`), which
+  072's seam settles as Linnea's own catch (FEA-385, 059's `AVATAR_CAPTURE_ANIMAL`).
 - [x] S3 climate on 039's `ClimateMeter`: `AddClimateMeter`, `ResetClimateMeter` and
   `ResistClimateMixin` (the resist list and official `calcTotalClimateMeterResistRatio`, which
   039 reads as 1 until then); with them, 022's `climate_meter` can default on.
@@ -3475,3 +3480,9 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_misspelt_field_or_a_missing_band_is_refused`, which serde's derive passes from the start;
     world-ability's nine `zone.rs` tests, each seen failing first (the two one-pass hand-offs
     under a single system order).
+- [12-02-2026] On `feat/feature-exploration-avatar-animal-capture`: `CaptureAnimalByAvatar` is a
+  server kind (resources' `ActionKind` and `CaptureTagsParams` off the unnamed `IICNFAPHEGO`),
+  run by `actions/capture.rs` into `AvatarCaptureRequested` for 072's seam (FEA-385). Whether the
+  7.2 client sends it as an ability invoke is not recovered; the as-Linnea in-game checks wait on
+  a runtime read. Tests: resources `the_avatar_capture_action_reads_its_capture_tags`,
+  world-ability's four `capture.rs` tests, each seen failing first.

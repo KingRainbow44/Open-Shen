@@ -2,6 +2,7 @@
 
 mod affix;
 mod buff;
+mod capture;
 mod climate;
 mod cook;
 mod cooldown;
@@ -19,6 +20,7 @@ mod train;
 mod values;
 
 pub use affix::{equip_affix_list, notify_affix_cooldowns};
+pub use capture::AvatarCaptureRequested;
 pub use cook::AbilityCookRequested;
 pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
 pub use debt::HpDebtHooks;
@@ -40,7 +42,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 40] = [
+    let own: [(ActionKind, ActionFn); 41] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (
@@ -61,6 +63,10 @@ pub(super) fn register(executors: &mut Executors) {
         (
             ActionKind::CallPlayerSnezhnayaTrain,
             train::call_player_snezhnaya_train,
+        ),
+        (
+            ActionKind::CaptureAnimalByAvatar,
+            capture::capture_animal_by_avatar,
         ),
         (
             ActionKind::ChangeEnviroWeather,

@@ -385,7 +385,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "widget",
             aliases: &[],
             usage: WIDGET_USAGE,
-            summary: "clear every gadget cooldown of the player",
+            summary: "clear every gadget cooldown of the player, or cast Linnea's net at an animal",
             node: Some("command.widget"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(widget),
@@ -851,21 +851,102 @@ fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
 }
 
 #[cfg(feature = "feature-widget")]
-const WIDGET_USAGE: &str = "widget clearcd";
+const WIDGET_USAGE: &str = "widget clearcd | widget catch <monster_id>";
 
-/// For a cooldown left by a rewound clock, or a tester who cannot wait one out.
+/// Linnea's `CaptureAnimalByAvatar` tags in the 7.2 data.
+#[cfg(feature = "feature-widget")]
+const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
+
+#[cfg(feature = "feature-widget")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WidgetOp {
+    ClearCooldowns,
+    Catch(open_shen_types::MonsterId),
+}
+
+/// For a cooldown left by a rewound clock, or a catch tested without Linnea's arrow.
 #[cfg(feature = "feature-widget")]
 fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
-    widget_arg(args)?;
-    let cleared = open_shen_feature_widget::cooldown::clear(world, player);
-    Ok(vec![format!("cleared {cleared} widget cooldown groups")])
+    match widget_arg(args)? {
+        WidgetOp::ClearCooldowns => {
+            let cleared = open_shen_feature_widget::cooldown::clear(world, player);
+            Ok(vec![format!("cleared {cleared} widget cooldown groups")])
+        }
+        WidgetOp::Catch(id) => avatar_catch(world, player, id),
+    }
+}
+
+/// Linnea's arrow settled at once from the current avatar, at the nearest such monster in view.
+#[cfg(feature = "feature-widget")]
+fn avatar_catch(
+    world: &mut World,
+    player: Entity,
+    monster: open_shen_types::MonsterId,
+) -> Result<Vec<String>, String> {
+    use open_shen_world_ability::AvatarCaptureRequested;
+    use open_shen_world_scene::team::current_avatar;
+
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+    let avatar = current_avatar(world, player).ok_or("no avatar on the field")?;
+    let avatar_id = world
+        .get::<open_shen_ecs::seam::Avatar>(avatar)
+        .ok_or("no avatar on the field")?
+        .avatar_id;
+    let target = nearest_in_view(world, player, avatar, monster)
+        .ok_or_else(|| format!("no monster {monster} in view"))?;
+
+    let requested = AvatarCaptureRequested {
+        uid,
+        avatar: avatar_id,
+        target,
+        capture_tags: AVATAR_NET_TAGS.to_vec(),
+    };
+    crate::seam::settle_avatar_catch(world, &requested)?;
+
+    Ok(vec![format!("{uid} caught monster {monster}")])
+}
+
+/// The player's visible monster of that id closest to `avatar`.
+#[cfg(feature = "feature-widget")]
+fn nearest_in_view(
+    world: &World,
+    player: Entity,
+    avatar: Entity,
+    monster: open_shen_types::MonsterId,
+) -> Option<Entity> {
+    use open_shen_world_gadget::monster::Monster;
+    use open_shen_world_scene::aoi::PlayerView;
+    use open_shen_world_scene::entity::Transform;
+
+    let from = world.get::<Transform>(avatar)?.pos;
+    let view = world.get::<PlayerView>(player)?;
+    let mut candidates = Vec::new();
+    for &entity in view.visible.keys() {
+        let is_it = world
+            .get::<Monster>(entity)
+            .is_some_and(|it| it.monster_id == monster);
+        if let (true, Some(at)) = (is_it, world.get::<Transform>(entity)) {
+            candidates.push((from.distance(at.pos), entity));
+        }
+    }
+
+    let nearest = candidates.into_iter().min_by(|a, b| a.0.total_cmp(&b.0));
+    nearest.map(|(_, entity)| entity)
 }
 
 #[cfg(feature = "feature-widget")]
-fn widget_arg(args: &[String]) -> Result<(), String> {
+fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
+    let usage = || format!("usage: {WIDGET_USAGE}");
     match args {
-        [action] if action.eq_ignore_ascii_case("clearcd") => Ok(()),
-        _ => Err(format!("usage: {WIDGET_USAGE}")),
+        [action] if action.eq_ignore_ascii_case("clearcd") => Ok(WidgetOp::ClearCooldowns),
+        [action, monster] if action.eq_ignore_ascii_case("catch") => {
+            let monster: u32 = monster.parse().map_err(|_| usage())?;
+            if monster == 0 {
+                return Err(usage());
+            }
+            Ok(WidgetOp::Catch(open_shen_types::MonsterId(monster)))
+        }
+        _ => Err(usage()),
     }
 }
 
@@ -3099,13 +3180,24 @@ mod tests {
 
     #[cfg(feature = "feature-widget")]
     #[test]
-    fn widget_takes_only_clearcd() {
+    fn widget_takes_clearcd_or_catch_and_one_monster_id() {
         let parse = |line: &str| widget_arg(&super::super::args::tokenize(line).unwrap());
 
-        assert_eq!(parse("clearcd"), Ok(()));
-        assert_eq!(parse("CLEARCD"), Ok(()));
+        assert_eq!(parse("clearcd"), Ok(WidgetOp::ClearCooldowns));
+        assert_eq!(parse("CLEARCD"), Ok(WidgetOp::ClearCooldowns));
+        let caught = Ok(WidgetOp::Catch(open_shen_types::MonsterId(28021403)));
+        assert_eq!(parse("catch 28021403"), caught);
+        assert_eq!(parse("Catch 28021403"), caught);
         let usage = Err(format!("usage: {WIDGET_USAGE}"));
-        for refused in ["", "clear", "clearcd 1"] {
+        for refused in [
+            "",
+            "clear",
+            "clearcd 1",
+            "catch",
+            "catch x",
+            "catch 0",
+            "catch 1 2",
+        ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }

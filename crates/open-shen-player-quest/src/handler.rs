@@ -26,11 +26,12 @@ pub(crate) const GCG: &str = "feature-gcg";
 pub(crate) const SHOP: &str = "feature-shop";
 /// The plugin that raises `FinishTowerLevel`.
 pub(crate) const TOWER: &str = "feature-tower";
+/// The plugin whose seam settles an avatar's own catch.
+pub(crate) const WIDGET: &str = "feature-widget";
 
 // No plugin has these names: each is a producer not built yet, so its mains stay refused.
 /// Nothing in play starts the levels or regions the 5011 to 5013 steps wait on; only the GM does.
 pub(crate) const UNBUILT_ABYSS_WAR_START: &str = "unbuilt-abyss-war-start";
-pub(crate) const UNBUILT_AVATAR_CATCH: &str = "unbuilt-avatar-animal-catch";
 pub(crate) const UNBUILT_MISC_RENAME: &str = "unbuilt-misc-rename";
 pub(crate) const UNBUILT_QUEST_CHECK: &str = "unbuilt-quest-check";
 pub(crate) const UNBUILT_SCENERY_END: &str = "unbuilt-scenery-end";

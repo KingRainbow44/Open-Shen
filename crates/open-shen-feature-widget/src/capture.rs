@@ -61,19 +61,20 @@ pub fn disarm(world: &mut World, player: Entity, material: ItemId) {
     }
 }
 
+/// Official `checkMonsterCanCapture` over `tags`, as 7.2 Linnea's net carries its own.
+pub fn can_capture_with(data: &ResourcePack, tags: &[u32], monster: MonsterId) -> bool {
+    let monster_tags = data.monster().capture_tags(monster);
+    let mut tags = tags.iter().filter(|tag| **tag != 0).peekable();
+
+    tags.peek().is_some() && tags.all(|tag| monster_tags.contains(tag))
+}
+
 /// Official `checkMonsterCanCapture`: every non-zero widget tag is the monster's, and one at least.
 pub fn can_capture(data: &ResourcePack, material: ItemId, monster: MonsterId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;
     };
-    let monster_tags = data.monster().capture_tags(monster);
-    let mut tags = row
-        .capture_tag_array
-        .iter()
-        .filter(|tag| **tag != 0)
-        .peekable();
-
-    tags.peek().is_some() && tags.all(|tag| monster_tags.contains(tag))
+    can_capture_with(data, &row.capture_tag_array, monster)
 }
 
 /// What a capture yields: drops into the bag, trifle items on the ground at the monster.
@@ -97,21 +98,17 @@ pub struct CaptureTrifle {
     pub item_limit: ItemLimitType,
 }
 
-/// Official `checkAndGetDropResult`: per widget tag with a tags row, the drop and trifle item.
-pub fn loot(
+/// Official `checkAndGetDropResult` over `tags` rather than a widget's.
+pub fn loot_with(
     data: &ResourcePack,
-    material: ItemId,
+    tags: &[u32],
     monster: MonsterId,
 ) -> Result<CaptureLoot, Retcode> {
-    let row = data
-        .widget()
-        .widget(material)
-        .ok_or(Retcode::NOT_FOUND_CONFIG)?;
     let capture = data.monster().captures.get(monster);
     let capture = capture.ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
     let mut loot = CaptureLoot::default();
-    for &tag in row.capture_tag_array.iter().filter(|tag| **tag != 0) {
+    for &tag in tags.iter().filter(|tag| **tag != 0) {
         let Some(config) = data.monster().capture_tag_configs.get(tag) else {
             continue;
         };
@@ -133,6 +130,19 @@ pub fn loot(
     }
 
     Ok(loot)
+}
+
+/// Official `checkAndGetDropResult`: per widget tag with a tags row, the drop and trifle item.
+pub fn loot(
+    data: &ResourcePack,
+    material: ItemId,
+    monster: MonsterId,
+) -> Result<CaptureLoot, Retcode> {
+    let row = data
+        .widget()
+        .widget(material)
+        .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    loot_with(data, &row.capture_tag_array, monster)
 }
 
 #[cfg(test)]
@@ -186,6 +196,31 @@ mod tests {
         assert_eq!(finch.trifles, [trifle]);
         let unknown = loot(&data, CAPTURE_NET, MonsterId(21010101));
         assert_eq!(unknown, Err(Retcode::NOT_FOUND_CONFIG));
+    }
+
+    #[test]
+    fn a_tag_list_captures_a_monster_holding_every_listed_tag() {
+        let data = test_pack();
+
+        assert!(can_capture_with(&data, &[1001, 1002, 1003], FINCH));
+        assert!(can_capture_with(&data, &[1001, 0, 1003], FINCH));
+        assert!(!can_capture_with(&data, &[1001, 1002, 1003], CRAB));
+        assert!(!can_capture_with(&data, &[0], FINCH));
+        assert!(!can_capture_with(&data, &[], FINCH));
+    }
+
+    #[test]
+    fn a_tag_list_loots_as_a_widget_with_those_tags() {
+        let data = test_pack();
+
+        let by_tags = loot_with(&data, &[1001, 0, 1003], FINCH);
+        let by_net = loot(&data, CAPTURE_NET, FINCH);
+
+        assert_eq!(by_tags, by_net);
+        assert_eq!(
+            loot_with(&data, &[1001], MonsterId(21010101)),
+            Err(Retcode::NOT_FOUND_CONFIG)
+        );
     }
 
     #[test]

@@ -56,3 +56,5 @@ message WidgetCompBin
   field 14 shield uint32 implicit
   field 15 next_widget_id uint32 implicit
   field 16 capture_skill uint32 repeated
+  field 17 avatar_nets_used uint32 implicit
+  field 18 avatar_net_last_use_ms uint64 implicit

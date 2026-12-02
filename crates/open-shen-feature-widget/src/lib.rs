@@ -3,6 +3,7 @@
 pub mod active;
 pub mod anchor;
 pub mod attach_group;
+pub mod avatar_net;
 pub mod capture;
 pub mod config;
 pub mod cooldown;

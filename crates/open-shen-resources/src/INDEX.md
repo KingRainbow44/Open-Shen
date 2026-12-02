@@ -48,7 +48,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `RegionalPlayVarParams`,
-  `CreateGadgetOnKillParams` and `FinishWatcherParams`).
+  `CaptureTagsParams` (7.2's `CaptureAnimalByAvatar`), `CreateGadgetOnKillParams` and
+  `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `BulletWane` and
   `DamageWane` (official `getDamagePercentageWaneRatio`), the `TriggerAttackTargetMapEvent` map
