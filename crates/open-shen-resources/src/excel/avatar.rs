@@ -394,7 +394,7 @@ pub struct ProudSkillRow {
     pub life_effect_params: Vec<String>,
     /// Official `ProudSkillType`: 1 core, 2 inherent, 3 active; 7.2 adds 4 and 5.
     pub proud_skill_type: u32,
-    /// 7.2 writes it as 1.
+    /// 7.2 writes it as 1; a bool reads too.
     #[serde(deserialize_with = "int_flag")]
     pub effective_for_team: bool,
 }
@@ -410,7 +410,17 @@ impl ProudSkillRow {
 }
 
 fn int_flag<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    Ok(u32::deserialize(deserializer)? != 0)
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Flag {
+        Int(u32),
+        Bool(bool),
+    }
+
+    Ok(match Flag::deserialize(deserializer)? {
+        Flag::Int(value) => value != 0,
+        Flag::Bool(value) => value,
+    })
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -931,6 +941,18 @@ mod tests {
         let team: Vec<bool> = rows.iter().map(ProudSkillRow::is_team_talent).collect();
         assert_eq!(team, [true, false, true]);
         assert_eq!(rows[0].proud_skill_type, 2);
+    }
+
+    #[test]
+    fn a_team_flag_reads_as_a_bool_too() {
+        let rows: Vec<ProudSkillRow> = serde_json::from_str(
+            r#"[{"proudSkillId": 262301, "effectiveForTeam": true},
+                {"proudSkillId": 262101, "effectiveForTeam": false}]"#,
+        )
+        .unwrap();
+
+        let team: Vec<bool> = rows.iter().map(|row| row.effective_for_team).collect();
+        assert_eq!(team, [true, false]);
     }
 
     #[test]
