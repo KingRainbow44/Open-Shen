@@ -547,8 +547,10 @@ mod tests {
     fn the_gm_match_needs_an_open_play_then_starts_its_match_unchecked() {
         let mut harness = Harness::alone();
         let unopened = force_match_by_gm(&mut harness.world, harness.host, MP_PLAY);
-        let mut closed = PlayRecord::default();
-        closed.closed = true;
+        let closed = PlayRecord {
+            closed: true,
+            ..PlayRecord::default()
+        };
         harness.set_mp_play(harness.host, MP_PLAY, closed);
         let closed_answer = force_match_by_gm(&mut harness.world, harness.host, MP_PLAY);
         harness.set_mp_play(harness.host, MP_PLAY, PlayRecord::default());
