@@ -31,7 +31,7 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks, ResonanceResend};
 
 pub use error::AbilityError;
 pub use exec::actions::{
-    AbilityCookRequested, AvatarSkillStarted, HpDebtHooks, RegionalPlayVarHooks,
+    AbilityCookRequested, AvatarSkillStarted, HpDebtHooks, PlayerTrainCalled, RegionalPlayVarHooks,
     UseItemFromAbility, equip_affix_list, modifier_applier, notify_affix_cooldowns,
     set_server_override,
 };

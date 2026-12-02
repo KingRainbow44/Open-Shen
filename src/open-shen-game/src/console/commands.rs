@@ -2,7 +2,7 @@
 
 use std::ops::RangeInclusive;
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, send};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, Recipient, World, emit, send};
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
 use open_shen_player_core::basic::daily::force_refresh;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
@@ -19,6 +19,7 @@ use open_shen_transport::admin::{
 };
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, PointId, SceneId};
+use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_gadget::on_weather_change;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::forecast::force_forecast;
@@ -378,6 +379,15 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(widget),
         },
+        CommandSpec {
+            name: "train",
+            aliases: &[],
+            usage: TRAIN_USAGE,
+            summary: "call the player's Snezhnaya train where they stand",
+            node: Some("command.train"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(train),
+        },
         #[cfg(feature = "feature-gcg")]
         CommandSpec {
             name: "gcg",
@@ -591,6 +601,24 @@ fn relog(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Strin
         ClientReconnectNotify::default(),
     );
     Ok(vec![format!("sent {uid} back to log in")])
+}
+
+const TRAIN_USAGE: &str = "train call";
+
+/// The 7.2 call trigger gadget's `CallPlayerSnezhnayaTrain`, for a player with no gadget near.
+fn train(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let [call] = args else {
+        return Err(format!("usage: {TRAIN_USAGE}"));
+    };
+    if !call.eq_ignore_ascii_case("call") {
+        return Err(format!("usage: {TRAIN_USAGE}"));
+    }
+
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    emit(world, PlayerTrainCalled { uid });
+
+    Ok(vec![format!("called the train of {uid}")])
 }
 
 const DAILYTASK_USAGE: &str = "dailytask set <daily_task_id...>";

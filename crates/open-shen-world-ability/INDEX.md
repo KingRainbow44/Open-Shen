@@ -39,7 +39,8 @@ authorities read.
   `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` on the target's player through the
   seam's `RegionalPlayVarHooks`, relayed only without them (`regional_play.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
-  top owner avatar (`cook.rs`), skill cooldowns (`cooldown.rs`): the cooldown
+  top owner avatar (`cook.rs`), `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` for the
+  target avatar's player (`train.rs`), skill cooldowns (`cooldown.rs`): the cooldown
   `AvatarSkillStart` queues into the avatar's `SkillCooldowns`, changed by the granted talents'
   `ModifySkillCD`, `ModifyAvatarSkillCD`, and `AvatarShareCDSkillStart` and `ClearShareCD` over
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
