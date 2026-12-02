@@ -1239,3 +1239,29 @@ each proves:
   rows come with the pack, not this branch. DUN-12's barrel check and a new check on challenge
   282 wait on that pack, the second also on its group's Lua (079 "Server group, block and scene
   Lua"); neither was run.
+- [12-02-2026] (07:05:29) Review fixes (DUN-12), replacing the design above where they differ:
+  - Each count names its condition: `paramIndex`, the `param_index` of a `Trigger` or `Lua`
+    condition of the challenge (unique per type). On `TRIGGER2_AVOID_TRIGGER1` 1 is the avoid
+    counter (cond 0, official `is_succ` 0) and 0 the success counter; a count naming no such
+    condition is skipped. Required, so a row cannot fall back to the first condition.
+  - `otherGroup` is the member's group id, not a flag: a count matches a member of that group
+    only, so a shared gadget id in any other loaded group never counts.
+  - Order: `raised_by` runs before the group's triggers and takes the counts of challenges
+    already running, with each condition's value; `feed` runs after and counts only those whose
+    challenge is the same run (`trans_no`) and whose condition did not move meanwhile. So the
+    event that starts a challenge never counts toward it, and a trigger that fired or a Lua
+    `AddChallengeProgress` on that event stands in for the row. A trigger whose condition
+    refuses the member does not fire, so the row counts it.
+  - Guard kept for a group trigger counting the condition on another event than the member's
+    (a variable change its Lua raises later): the row stands down for it. Lua progress added on
+    such a later event is not seen and would count twice; no pack Lua calls
+    `ScriptLib.AddChallengeProgress`.
+  - `raised_by` checks for an empty table and for a row naming the member's (event, id, state)
+    before it walks the scene's groups.
+  - Tests (world-group): the matching rule for a named other group; a trigger condition refusing
+    a member; a trigger counting on another event; Lua progress on the same event; the starting
+    event; a finished challenge; the avoid and success conditions of `TRIGGER2_AVOID_TRIGGER1`.
+    Resources: a count without `paramIndex`, an unknown event, the absent file.
+  - DUN-12's barrel check runs today through its group's own trigger (group 133001565, tag
+    874) and moved to the group challenge test batch; the challenge 282 check waits on the pack
+    and its group Lua.

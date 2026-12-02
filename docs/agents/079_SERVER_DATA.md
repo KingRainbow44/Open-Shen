@@ -1920,11 +1920,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   flag of challenges newer than 3.4 (`docs/server-data-new-cases`).
 - [12-02-2026] Built (`feat/feature-challenge-count-table`, DUN-12): the optional
   `Server/ChallengeCount.json`, one row per challenge id naming the monster or gadget whose
-  death, or the gadget whose state change, raises its count, in its own group or another
-  (`challengeId`, `counts` of `event`, `param`, `state`, `otherGroup`). World-group feeds it to
-  the first trigger or Lua condition of a running challenge whose group holds no trigger counting
-  it (047). Still missing: the server's use of `isSuccessWhenNotSettled` and the exit-sight flag
-  of challenges newer than 3.4.
+  death, or the gadget whose state change, raises one condition's count, in its own group or a
+  named other group (`challengeId`, `counts` of `event`, `param`, `state`, `paramIndex`,
+  `otherGroup`). `paramIndex` is the condition's `ChallengeDataNotify` `param_index`; on
+  `CHALLENGE_TRIGGER2_AVOID_TRIGGER1` 1 is the avoid counter and 0 the success counter, which
+  sends no data notify, so a recording can name only the avoid one. `otherGroup` is the member's
+  group id. World-group counts each such event on a running challenge unless its group's own
+  triggers or Lua already counted it (047). Still missing: the server's use of
+  `isSuccessWhenNotSettled` and the exit-sight flag of challenges newer than 3.4.
 
 ### Lua key server messages
 
