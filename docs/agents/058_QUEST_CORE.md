@@ -1941,3 +1941,37 @@ its permission node).
     drain read, so the wiring waits on that read too.
   - Unit tests in `occupancy.rs` and `random_quest.rs`; the in-game check under QST-297 waits on
     the wiring and the pack seed.
+- [12-02-2026] (23:22:00) `feat/player-quest-exclusive-npc-wiring` (QST-297): the exclusive NPC
+  occupancy wired into the random steps after official 3.4's `PlayerQuestComp`.
+  - Design: `random::build` fills each step's `StepNpcs` (exclusive and shared ids, priority) from
+    its row (`replaceElemContent`, then `splitToList` on `,`; a piece that is no id fails the roll,
+    as official fails `initChildQuestConfig`). `random::steps_naming` is official
+    `exclusive_npc_quest_map_` and `shared_npc_quest_map_`, read off the live random parents, so a
+    removed parent leaves both. `HeldNpcs` (runtime, on the player) keeps the `Occupancy` map and
+    the NPCs each started step registered.
+  - `start` (official `internalStartQuest`) leaves a step `Unstarted` while one of its NPCs is
+    occupied (`checkIsQuestNpcAllAvailable` in `canStartQuest`), and registers its exclusive NPCs
+    right after the list update (`Quest::onStart`). `trigger_post` queues `UnregisterResource` for
+    a step with exclusive NPCs (`triggerPostQuest`), so a finish, a fail and a parent's removal all
+    release; a rollback's removal frees them without starting anyone (`unregisterOccupiedResource`
+    with `is_by_remove`).
+  - `UnregisterResource` (official `internalUnregisterResource`): nothing while the step still
+    runs; otherwise its NPCs are freed and every unstarted random step naming one of them is
+    sorted by `waiting_order` (`same_series` is `isSameParentQuestSeries`: two fixed mains of one
+    nonzero series). Each step that may start is queued, and the first startable one without
+    exclusive NPCs queues itself and every later candidate. Official then calls `startQuestImm` on
+    the list back to front; it puts each `Start` op at the queue's front and the operator drains
+    from the front, so the list runs in order ahead of the ops already queued (`ops::push_front`).
+    Official's list can name a step twice; each runs once here, the repeat being a no-op.
+  - NPC facts (official `getNpcConfigPostion`): the NPC's points in the share config `quest_data`
+    of the step (a random step's read under its template row and main, the only per-main NPC data
+    a random main has), `NpcRow.is_daily` (`NpcExcelConfigData.isDaily`) and
+    `CONST_VALUE_NPC_CONFLICT_DISTANCE`. Not built: a daily NPC's scene born positions (official
+    `findNpcBornConfig`); `SceneNpcBorn` is client data the pack holds, but its loader keeps only
+    the groups' suites, so such an NPC reads as free.
+  - Not built: `tryRollbackSharedQuests` and the occupancy of fixed quests. Official reads both
+    from `QuestExcelConfigData`'s own `exclusiveNpcList` and `sharedNpcList` (the static
+    `findSharedNpcQuests` index), which no random step enters and the quest rows do not load.
+    `notifyOccupiedQuest`, official's queued notify after the release, is not built either.
+  - Unit tests in `occupancy.rs`, `random.rs` and resources' `npc.rs`; the in-game check under
+    QST-297 waits on the pack seed of the steps' NPC lists.
