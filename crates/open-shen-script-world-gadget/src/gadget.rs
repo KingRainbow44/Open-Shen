@@ -725,6 +725,7 @@ mod tests {
     use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
     use open_shen_world_ability::dynamic_value;
+    use open_shen_world_combat::Life;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{
@@ -1293,5 +1294,23 @@ mod tests {
         execute_gadget_lua(&mut harness.world, tree, [0, 0, 0]);
 
         assert_eq!(harness.log(), ["2,3", "2"]);
+    }
+
+    #[test]
+    fn a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead() {
+        let mut harness = harness(
+            "ScriptLib.KillGroupEntity(context, { kill_policy = GroupKillPolicy.GROUP_KILL_GADGET })",
+        );
+        let own = harness.load(7);
+        let gadget = harness.gadget(own, 1).unwrap();
+        harness.world.entity_mut(gadget).insert(Life::ALIVE);
+
+        harness.notify(own);
+
+        assert_eq!(harness.gadget(own, 1), None);
+        assert!(harness.gadget(own, 2).is_some());
+        let records = harness.world.get::<GroupRecords>(own).unwrap();
+        let dead: Vec<_> = records.dead.iter().copied().collect();
+        assert_eq!(dead, [(MemberKind::Gadget, ConfigId(1))]);
     }
 }

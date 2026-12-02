@@ -5,7 +5,7 @@ use open_shen_world_group::consts::GroupKillPolicy;
 use open_shen_world_group::group::{FromGroup, GroupMembers, MemberKind};
 use open_shen_world_group::origin::del_sub_entities;
 use open_shen_world_group::remove_by_config;
-use open_shen_world_group::spawn::{RemoveMode, remove_member};
+use open_shen_world_group::spawn::RemoveMode;
 use open_shen_world_scene::entity::Transform;
 
 use super::bad;
@@ -199,15 +199,16 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
         .get("kill_policy")
         .map_err(|error| bad("kill_policy", &error))?;
     if let Some(kinds) = policy_kinds(policy.unwrap_or_default()) {
-        let members: Vec<(MemberKind, Entity)> = match cx.world.get::<GroupMembers>(group) {
+        let members: Vec<(MemberKind, ConfigId)> = match cx.world.get::<GroupMembers>(group) {
             Some(members) => kinds
                 .iter()
-                .flat_map(|kind| members.of_kind(*kind).map(|(_, entity)| (*kind, entity)))
+                .flat_map(|kind| members.of_kind(*kind).map(|(config, _)| (*kind, config)))
                 .collect(),
             None => Vec::new(),
         };
-        for (kind, member) in members {
-            remove_member(cx.world, member, kill_mode(kind, RemoveMode::KillIfAlive));
+        for (kind, config) in members {
+            let mode = kill_mode(kind, RemoveMode::KillIfAlive);
+            remove_by_config(cx.world, group, kind, config, mode);
         }
         return Ok(0);
     }

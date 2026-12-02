@@ -2748,3 +2748,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   Left open: `KillGroupEntity`'s `kill_policy` path removes by entity and still records only a
   kill; official runs the group entry removal after the disappear and region check, while
   `on_member_leaving` runs before world-gadget's leaving hooks, since world-group installs first.
+- [12-02-2026] On `fix/world-group-small-followups` (WLD-317): `KillGroupEntity`'s `kill_policy`
+  path now removes each member through `remove_by_config` too, so a current-suite member that
+  leaves without dying (a living gadget whose kill does not take) stays dead until a refresh.
+  Test `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead` (script-world-gadget).
+  The leaving hook order stays open.

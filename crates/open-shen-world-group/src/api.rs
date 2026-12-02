@@ -189,7 +189,7 @@ pub fn remove_by_config(
     remove_member(world, entity, mode);
     // Kill-if-alive skips a member that is not alive, and it stays listed.
     if let Some(from) = from
-        && member(world, group, kind, config) != Some(entity)
+        && member(world, group, kind, config).is_none()
     {
         record_deleted(world, from);
     }
