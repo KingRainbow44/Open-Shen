@@ -5,6 +5,7 @@ use open_shen_protobuf::Message;
 use open_shen_resources::MiracleTag;
 use open_shen_types::{ItemId, SceneId, UnixMillis, Vec3};
 
+use crate::avatar_net::AvatarNets;
 use crate::config::CdGroupId;
 use crate::cooldown::{CooldownEntry, Cooldowns, UseOutcome};
 use crate::fireworks::{Fireworks, FireworksParam, LaunchScheme};
@@ -216,6 +217,8 @@ fn widget_to_bin(slots: &WidgetSlots, cd: &Cooldowns, state: &WidgetState) -> Wi
             .iter()
             .map(|material| material.0)
             .collect(),
+        avatar_nets_used: state.avatar_nets.used,
+        avatar_net_last_use_ms: millis(state.avatar_nets.last_use),
         ..WidgetCompBin::default()
     }
 }
@@ -272,6 +275,10 @@ fn widget_from_bin(bin: WidgetCompBin) -> (WidgetSlots, Cooldowns, WidgetState) 
         shield: bin.shield,
         next_widget_id: bin.next_widget_id,
         capture_skill: bin.capture_skill.into_iter().map(ItemId).collect(),
+        avatar_nets: AvatarNets {
+            used: bin.avatar_nets_used,
+            last_use: at(bin.avatar_net_last_use_ms),
+        },
         ..WidgetState::default()
     };
 
@@ -396,6 +403,10 @@ mod tests {
             attached_groups: BTreeSet::new(),
             capture_skill: BTreeSet::from([ItemId(220043)]),
             hit_tree_armed: false,
+            avatar_nets: AvatarNets {
+                used: 2,
+                last_use: Some(UnixMillis(7_000)),
+            },
         };
 
         let mut bytes = Vec::new();

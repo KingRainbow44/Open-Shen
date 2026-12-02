@@ -12,7 +12,8 @@ and fireworks.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_widget`.
-- `proto/save.proto`: Save messages `WidgetCompBin` (with the armed capture skills),
+- `proto/save.proto`: Save messages `WidgetCompBin` (with the armed capture skills and the
+  avatar net's week),
   `MiracleRingCompBin` and `MiracleRingDropBin`,
   `CooldownBin`, `AnchorPointBin`, `DetectorHintBin` (with its scene), `VectorBin`,
   `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
@@ -33,6 +34,8 @@ and fireworks.
   entry) and `on_avatar_changed` take it off with a notify, a loss of its own material runs
   official `onLoseItemEvent` (`ItemsLost`), and `WidgetUpdateExtraCDReq` starts the shared group
   and arms a capture widget's skill.
+- `src/avatar_net.rs`: Linnea's own net: `AvatarNets` (the week's catches, saved), `take` against
+  `NETS_PER_WEEK` with Monday's reset.
 - `src/capture.rs`: `match_tags` (official `getWidgetCaptureMonsterMatchTagsSet`): a capture
   widget's non-zero `captureTagArray` tags the monster's capture row also lists; `check_capture`
   (official `doCapture` before the world), `is_armed` and `disarm` (the skill flag),
