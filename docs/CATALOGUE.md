@@ -726,10 +726,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     - waiting: server data (079 "Vehicle phlogiston start value")
   - [ ] **In-game:** in co-op, the guest switches to a collaboration saurian; the guest alone gets
     a `VehiclePhlogistonNotify` naming it as the switch lands and on each spend, and the host's
-    phlogiston bar stays on the team's value.
-    - waiting: client recovery (static read of the 7.2 client: whether the saurian's
-      `OperateEntityMixin` modifier, which checks no authority or player, runs only on the
-      reporting client or also on the peers that apply it remotely)
+    phlogiston bar stays on the team's value. The 7.2 client runs `OperateEntityMixin` only on
+    the saurian's authority client, so the guest's client must hold its authority.
 - [x] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
   `HumanDragonCollabPickPhlogistonBallMixin` draws in a ball of gadget 70331081 and the client
   sends ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`, whose

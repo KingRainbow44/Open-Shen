@@ -838,9 +838,19 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
   - The mixin checks no authority and no player (12-02 r99): its add (slot 45 of the runtime
     mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated id on
     whichever client applies the modifier, so the operator is the player whose client applies it.
-  - Unrecovered: whether a modifier applied from a remote peer's invoke also runs its mixins on
-    the other clients, and so whether the reporting client (the saurian's authority peer) is
-    always the one operating. Until then `added_by` stands for the operator.
+  - Only the saurian's authority client operates (12-02 r100). `OperateEntityMixin`'s config
+    (0x14EE4DA30, slot 8 of the config mixin base) declares `MixinMPBehavior` `AuthorityOnly`.
+    The MP ability plugin builds every mixin through the config's `MPCreateInstancedMixin`
+    (0x1534CFF80 calls slot 11, 0x14C840820): `Verbatim` builds the real mixin, `Mute` none, and
+    `AuthorityOnly` the real one only when the modifier's owner entity passes the client's
+    authority check (0x14C8408E0, the entity getter at vtable 0x508), else a pooled stand-in.
+    A forwarded `ADDED` (0x1534B9860) creates the modifier through the same create (0x14A5CED20)
+    and runs the same mixin add loop (0x14A5D2C20), so peers get the stand-in and never set
+    their operated id. A non-authority client that adds the modifier itself applies it the same
+    way and sends no invoke (0x14A5D2880); only the authority client's add (0x1534D1AC0) is
+    reported. So the client that reports `AbilityMetaModifierChange` `ADDED` is always the one
+    operating, and `added_by` is the operator. A player operates a saurian only while their
+    client holds its authority.
 - Design: world-ability's `AppliedModifier` gains `added_by: Option<Uid>`, the player whose
   `AbilityMetaModifierChange` added it. Resources gains `MixinKind::OperateEntity` (no params).
   World-gadget `operate.rs` registers its hooks:
@@ -3760,3 +3770,9 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   flag names another operator, so `operate.rs` keeps `added_by`. Whether other peers also run
   a remotely applied modifier's mixins stays a client recovery item on ACC-305's and ACC-306's
   checks.
+- [12-02-2026] Operated entities, remote modifier mixins (r100, ACC-305, ACC-306), static read of
+  the 7.2 client: `OperateEntityMixin` is `AuthorityOnly`, so only the client holding the
+  modifier owner's authority builds the real mixin, and only that client reports the add; a
+  forwarded add gives the other peers a stand-in ("Operated entities"). The reporting client is
+  always the operator, so `operate.rs`'s `added_by` stands with no code change; the co-op check
+  on ACC-305 loses its client recovery line.
