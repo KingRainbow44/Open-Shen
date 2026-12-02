@@ -392,12 +392,7 @@ pub(super) fn game_time_tick_now(cx: &ContentCx, content: &QuestContent) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
-    use open_shen_resources::{
-        AbilityTables, FeatureTagGroupRow, FeatureTagGroups, GadgetTables, QuestContentType,
-        ResourcePack, Table, TypeName, VehicleRow,
-    };
+    use open_shen_resources::{QuestContentType, TypeName};
     use open_shen_types::QuestId;
 
     use super::*;
@@ -784,38 +779,9 @@ mod tests {
         assert!(handler.unwrap().refresh.is_none());
     }
 
-    /// 45003011 a Drillhead (tags 30010, 30011), 45003021 a Hookwalker (30012), 45001001 untagged.
-    fn tagged_vehicles(harness: &mut Harness) {
-        let vehicle = |id, feature_tag_group_id| VehicleRow {
-            id: GadgetId(id),
-            feature_tag_group_id,
-        };
-        let group = |group_id, tag_ids| FeatureTagGroupRow { group_id, tag_ids };
-        let vehicles = vec![
-            vehicle(45003011, 30000011),
-            vehicle(45003021, 30000012),
-            vehicle(45001001, 0),
-        ];
-        let groups = vec![
-            group(30000011, vec![30010, 30011, 0]),
-            group(30000012, vec![30010, 30012]),
-        ];
-        let mut pack = ResourcePack::for_tests("7.2.0");
-        pack.set_gadget(GadgetTables {
-            vehicles: Table::from_rows("vehicles", vehicles).unwrap(),
-            ..GadgetTables::default()
-        });
-        pack.set_ability(AbilityTables {
-            feature_tags: FeatureTagGroups::from_rows("groups", groups).unwrap(),
-            ..AbilityTables::default()
-        });
-        harness.world.insert_resource(GameData(Arc::new(pack)));
-    }
-
     #[test]
     fn the_feature_tag_vehicle_contents_count_a_vehicle_whose_tag_group_holds_the_tag() {
-        let mut harness = Harness::new();
-        tagged_vehicles(&mut harness);
+        let harness = Harness::new();
         let enter_drillhead = content(QuestContentType::EnterFeatureTagVehicle, &[30011, 0]);
         let leave_drillhead = content(QuestContentType::LeaveFeatureTagVehicle, &[30011, 0]);
         let enter_none = content(QuestContentType::EnterFeatureTagVehicle, &[0, 0]);
@@ -853,7 +819,6 @@ mod tests {
     #[test]
     fn entering_a_feature_tag_vehicle_refreshes_while_one_is_ridden_and_leaving_never_does() {
         let mut harness = Harness::new();
-        tagged_vehicles(&mut harness);
         let drillhead = content(QuestContentType::EnterFeatureTagVehicle, &[30011, 0]);
         let hookwalker = content(QuestContentType::EnterFeatureTagVehicle, &[30012, 0]);
         assert_eq!(

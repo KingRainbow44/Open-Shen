@@ -492,9 +492,10 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 41] = [
+    const RECOVERED_EXECS: [QuestExecType; 42] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
+        QuestExecType::ClearFeatureTagVehicle,
         QuestExecType::EnterVehicle,
         QuestExecType::ExitVehicle,
         QuestExecType::CreateVehicle,

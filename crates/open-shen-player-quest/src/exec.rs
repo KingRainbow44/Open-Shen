@@ -440,6 +440,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     recovered(QuestExecType::EnterVehicle, vehicle::enter_vehicle),
     recovered(QuestExecType::ExitVehicle, vehicle::exit_vehicle),
     recovered(
+        QuestExecType::ClearFeatureTagVehicle,
+        vehicle::clear_feature_tag_vehicle,
+    ),
+    recovered(
         QuestExecType::SetAbyssWarLevelState,
         abyss_war::set_abyss_war_level_state,
     ),
