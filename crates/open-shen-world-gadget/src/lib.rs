@@ -153,6 +153,7 @@ fn build(r: &mut Registrar) {
     r.on_event(snezhnaya_train::on_train_called);
     r.on_event(client::on_owner_died);
     r.on_event(client::on_left_scene);
+    r.on_event(snezhnaya_train::on_left_scene);
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);

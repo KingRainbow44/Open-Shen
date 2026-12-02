@@ -10,14 +10,15 @@ use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::entity::{Transform, despawn_entities};
+use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
 use crate::consts::GadgetState;
-use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
+use crate::gadget::{GadgetSpawn, Interactable, MISS, spawn_gadget};
 
 /// A train gadget's state, sent whole in its appear and in each `SnezhnayaTrainStateNotify`.
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -42,7 +43,7 @@ pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id
     if world.get::<SnezhnayaTrain>(entity).is_some() {
         return;
     }
-    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+    let Some(scene_id) = scene_id_of(world, scene) else {
         return;
     };
 
@@ -297,19 +298,37 @@ fn spawn_train(
     }
 }
 
+/// A caller's train leaves its scene with them: a scene change, a logout or a co-op exit.
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    let mut trains = world.query::<(Entity, &SnezhnayaTrain, &InScene)>();
+    let left_behind: Vec<Entity> = trains
+        .iter(world)
+        .filter(|(_, train, _)| train.caller == Some(left.uid))
+        .filter(|(_, _, at)| scene_id_of(world, at.scene) == Some(left.scene_id))
+        .map(|(train, ..)| train)
+        .collect();
+    despawn_entities(world, &left_behind, MISS);
+}
+
+fn scene_id_of(world: &World, scene: Entity) -> Option<SceneId> {
+    world.get::<SceneRoot>(scene).map(|root| root.id)
+}
+
 fn now_ms(world: &World) -> u64 {
     world.resource::<WallClock>().now().0
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityInfo, scene_entity_info};
+    use open_shen_resources::RouteWaypoint;
+
     use super::*;
     use crate::gadget::scene_gadget_info;
     use crate::testing::{
-        ALONG_X, GUEST, Harness, OWNER, PLAYER_TRAIN, STATION_TRAIN, STATION_TRAIN_CURVE_ROUTES,
+        ALONG_X, BIG_WORLD, GUEST, Harness, OWNER, PLAYER_TRAIN, STATION_TRAIN,
+        STATION_TRAIN_CURVE_ROUTES,
     };
-    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityInfo, scene_entity_info};
-    use open_shen_resources::RouteWaypoint;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// Past the train's remote vision range from `AT`.
@@ -611,6 +630,29 @@ mod tests {
             .collect();
         callers.sort();
         assert_eq!(callers, [Some(OWNER), Some(GUEST)]);
+    }
+
+    #[test]
+    fn a_callers_train_leaves_the_scene_with_them_and_no_one_elses_does() {
+        let mut harness = entered();
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(GUEST, scene, AT);
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
+        call(&mut harness, GUEST, Some(requested(ALONG_X, 0, 0.5)));
+
+        let left = LeftScene {
+            uid: GUEST,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, left);
+        harness.settle();
+
+        let callers: Vec<_> = trains(&mut harness)
+            .into_iter()
+            .map(|(_, train)| train.caller)
+            .collect();
+        assert_eq!(callers, [Some(OWNER)]);
     }
 
     #[test]
