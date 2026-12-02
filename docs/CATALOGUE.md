@@ -5832,6 +5832,25 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `suite 133003082 3`; the host stands near its Large Cryo Slime 82001
     (`guest_ban_drop` 63) without ever being noticed while the guest pulls and kills it; the
     guest gets no drop, the host does. 82001 is one-off: one run per host world.
+- [x] **WLD-411** A poly drop monster (its type's relationship row sets `is_poly_drop`: the
+  Sumeru fungi, types 60901 to 60910 and 61201 to 61204) holding a drop tag dies with the tag its
+  `MonsterRelOverloadExcelConfigData` row picks by the listened ability value
+  (`_MONSTER_FUNGUSSTATE_` 0 the plain tag, 1 and 2 the activated one), else its relationship's
+  own tag, and without a `drop_id` its drops count under that tag's rarity type (official
+  `getCurrentMonsterDropTag`); a poly type without an overload row, or an overload tag given two
+  rarities, fails the load.
+  - unit-tested: resources `the_relationship_and_overload_rows_read_their_obfuscated_keys`,
+    `a_poly_type_takes_the_tag_listing_its_value_else_its_own_tag`,
+    `another_listen_type_keeps_the_relationship_s_own_tag`,
+    `a_poly_type_without_an_overload_row_fails_naming_its_row`,
+    `each_overload_tag_takes_its_rarity_s_limit_type_and_a_clash_fails`,
+    `a_poly_drop_tag_is_read_by_digits_two_to_six_of_the_monster_id`; world-gadget
+    `a_tagged_poly_drop_monster_dies_with_the_tag_and_limit_its_value_picks`,
+    `a_poly_drop_monster_with_a_drop_id_keeps_its_spawn_limit`,
+    `an_untagged_or_plain_monster_keeps_its_spawn_tag_and_limit`
+  - [ ] **In-game:** at group 133301003 (scene 3, near x -495, z 3997), kill one fungus as it is
+    and one after it turns activated; the plain one drops its `蕈兽` row's items, the activated
+    one its `异化蕈兽` row's (the elite fungus drop), both at its level.
 
 ### 5.4 Monster routes
 Crates: world-gadget (`monster/route.rs`). Plans: 049. Milestones: M2.

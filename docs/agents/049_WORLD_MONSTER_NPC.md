@@ -1819,3 +1819,17 @@ feature each proves:
   `a_ban_excel_drop_monster_drops_nothing_as_its_hp_falls`, game
   `the_three_monsters_official_bans_roll_only_their_kill_drop`. In-game check under WLD-315, not
   run.
+- [12-01-2026] Poly drop (`MonsterRelOverloadExcelConfigData`, WLD-411), design: official 3.4
+  `getCurrentMonsterDropTag` gives a monster whose type (digits 2 to 6 of its id) has a
+  relationship row with `is_poly_drop` (7.2 `LOLEANKNHEC`) the drop tag its overload row picks
+  when it dies: the listened ability value (`MONSTER_POLY_DROP_GV`, key `PMBGKPBBFKO`) truncated to
+  an integer, first drop entry whose `paramList` holds it (`LHLKAEFEFNK`, tag `OIMJONFKJDG`), else
+  the relationship's own `tagStr`; only a monster holding a drop tag, and its item limit type then
+  follows that tag when it has no `drop_id`. Resources: `MonsterRelOverloadRow`,
+  `PolyMonsterDrop`, `MonsterPolyDrops::from_rows` (official `checkMonsterRelationshipExcelConfig`:
+  a poly type without an overload row fails the load), `drop_tag`,
+  `MonsterDropTagLimits::add_overloads` (official `rewriteMonsterRelOverloadExcelConfig`: each
+  overload tag takes its rarity's limit type, a tag given two fails), `MonsterTables::poly_drop_tag`.
+  World-gadget: `item_limit::death_drop` over the dying `Monster`, read in `kill_monster_as`. Unit
+  tests for the row reads, the pick, the load checks and `death_drop`, seen failing first; the
+  drop itself is an in-game check (WLD-411), not run.
