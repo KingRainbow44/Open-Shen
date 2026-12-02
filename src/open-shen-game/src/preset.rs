@@ -9,6 +9,7 @@ use open_shen_feature_mail::system::MailSettings;
 use open_shen_lua::{
     DummyPointScript, LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits,
 };
+use open_shen_player_core::avatar::CooldownRestore;
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
@@ -72,6 +73,7 @@ pub struct WorldPreset {
     bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
     teams: TeamLimits,
+    cooldown_restore: CooldownRestore,
     ping_checks: PingChecks,
     ability: AbilityConfig,
     combat: CombatConfig,
@@ -172,6 +174,9 @@ impl WorldPreset {
             bag: bag_overrides(&game.player.bag),
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
             teams: team_limits(game.player.teams),
+            cooldown_restore: CooldownRestore {
+                need_store_only: game.player.official_cooldown_restore,
+            },
             ping_checks: PingChecks {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
@@ -312,6 +317,7 @@ impl WorldPreset {
         world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.teams);
+        world.insert_resource(self.cooldown_restore);
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);

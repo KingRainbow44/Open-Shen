@@ -72,3 +72,6 @@ The `player-core/teams` part: team presets and the active team written into the 
   `initEnterSceneAvatar` and `initEnterDungeonAvatar`), `may_enter` (official `beginEnterScene`: a listed scene needs one owned), `enter_scene`
   (world-scene's `joining` hook: the entered scene row's list, before the field is placed),
   `is_specified`.
+- `talents.rs`: `rebuild` (official `TalentComp::onSceneTeamChange`): each field avatar's team
+  proud skills (`isTeamTalent`) granted to the same player's other field avatars under
+  `AbilitySource::TeamTalent`, run with the resonance; a change asks for one more react pass.

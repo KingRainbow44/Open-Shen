@@ -52,7 +52,7 @@ pub use obtain::{
     AddNotify, ObtainOutcome, add_talent_material, constellation_count, constellation_item,
     duplicate_item, obtain,
 };
-pub use persist::AVATARS;
+pub use persist::{AVATARS, CooldownRestore};
 pub use skill::{
     DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
     check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,

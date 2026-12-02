@@ -8,6 +8,7 @@ mod persist;
 mod presets;
 pub mod resonance;
 pub mod specified;
+pub mod talents;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -155,6 +156,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
         schedule.add_systems(active::follow_world_facts.in_set(Phase::Player));
         let changed = resonance::field_changed;
         schedule.add_systems(resonance::rebuild.run_if(changed).in_set(Phase::Player));
+        schedule.add_systems(talents::rebuild.run_if(changed).in_set(Phase::Player));
     });
 }
 

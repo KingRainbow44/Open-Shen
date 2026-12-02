@@ -152,6 +152,10 @@ forbid_restart = false
 # A quest accept cond the server has no handler for reads false, stricter than official.
 strict_unsupported_cond = false
 
+[game.player]
+# Official: only revive, constellation and passive trigger cooldowns survive a relog (`needStore`).
+official_cooldown_restore = false
+
 [game.player.bag]
 legendary_key_limit = 3
 

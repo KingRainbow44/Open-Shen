@@ -785,13 +785,19 @@ Crates: player-core (`avatar/props.rs`, `avatar/info.rs`, `avatar/force.rs`, `av
   - unit-tested: player-core `avatar_info_carries_the_level_props_and_the_starting_glider`, `avatar_info_carries_the_depot_skills_and_the_worn_weapon`, `core_proud_level_counts_the_unlocked_constellations`, `the_burst_sends_the_avatar_data_weapon_skins_expeditions_then_the_empty_avatar_lists`, `the_world_view_fills_the_world_owned_fields_last`
   - see also: CMB-3, CMB-4
   - [x] **In-game:** finish the born screen with a fresh account and open the party screen; the chosen traveler is listed at level 1 with the default wind glider.
-- [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left.
-  - unit-tested: player-core `a_cooling_skill_is_listed_with_its_passed_time_and_charges`, `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`
+- [x] **ACC-146** Skill cooldowns ride with the avatar: those still cooling are sent when it joins a field (`AvatarSkillInfoNotify` to its own player), after a full entry or relogin, and saved when at least `CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME` is left; a login gives every saved cooldown back, or, with the off-by-default `[game.player] official_cooldown_restore`, only those of skills whose row sets `needStore` (revives and the 60 s constellation and passive triggers), as official `SkillComp::init`.
+  - unit-tested: player-core `a_cooling_skill_is_listed_with_its_passed_time_and_charges`, `skill_cooldowns_with_the_preserve_time_left_round_trip_and_shorter_ones_drop`, `official_cooldown_restore_brings_a_saved_cooldown_back_only_on_a_need_store_skill`; game `a_game_table_with_only_the_tunnel_loads_every_section_default`; resources `a_skill_row_reads_whether_its_cooldown_is_restored`
   - see also: CMB-81
   - [x] **In-game:** use Noelle's elemental skill, then enter a domain (5008) while it cools with more than 5 s left; after the load her skill button still shows the cooldown running.
-  - [x] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the load
+  - [ ] **In-game:** use Barbara's elemental skill and relog with more than 5 s left; after the load
     her skill button still shows the cooldown running, and the skill cannot be used again until it
     ends.
+  - [ ] **In-game:** with `[game.player] official_cooldown_restore = true`, use Barbara's elemental
+    skill and relog with more than 5 s left; after the load her skill button shows it ready, and
+    it can be used at once (her elemental skill has no `needStore`).
+  - [ ] **In-game:** with Hu Tao at constellation 6, drop below 25% HP so the constellation
+    triggers, then relog at once; dropping below 25% HP again within 60 s of the trigger does not
+    trigger it, as its trigger skill sets `needStore`.
 - [x] **ACC-147** Combat force (official `calcAvatarCombatForce` and the comparison factor) weighs a trial character against a fielded formal one.
   - unit-tested: player-core `the_7_2_force_row_parses_in_official_order`, `combat_force_weighs_every_layer_and_the_highest_element_bonuses`, `the_comparison_factor_follows_skill_levels_and_constellations`
   - partial: the 3.4 formula runs on the 7.2 nine-value row / 7.2's V2 row and convert ratio are not used
@@ -1045,13 +1051,20 @@ Crates: player-core (`team/lock.rs`, `team/specified.rs`), game (seam `team.rs`)
   - unit-tested: player-core `a_scene_team_fields_exactly_its_guids_until_an_empty_one_drops_it`, `a_led_scene_team_keeps_its_order_and_fields_the_named_lead`
 
 ### 1.34 Elemental resonance and team counters
-Crates: player-core (`team/resonance.rs`, `team/counters.rs`). Plans: 057. Milestones: M4, M8.
+Crates: player-core (`team/resonance.rs`, `team/counters.rs`, `team/talents.rs`). Plans: 057. Milestones: M4, M8.
 
 - [x] **ACC-190** Elemental resonance: the official resonances of a full field team (two of one element, four different elements), one per group, granted to the formal field avatars (trial avatars neither count nor get one) and shown in the party screen; a depot change moves it.
   - unit-tested: player-core `two_pyro_avatars_activate_the_fire_resonance`, `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`, `one_resonance_per_group_is_active`, `a_trial_avatar_is_neither_counted_nor_granted_a_resonance`, `changing_a_field_avatars_depot_moves_the_resonance`; game `a_second_pyro_swapped_in_updates_first_then_tells_each_stayer_its_quarter_attack`
   - see also: WLD-37, CMB-152
   - [x] **In-game:** put two Pyro avatars in a team of four; the resonance shows in the party screen and Pyro attack rises, and swapping one out removes it.
   - [ ] **In-game:** 2001 step 200102 with the traveler and one Anemo avatar in a team of four; the Anemo resonance shows once the traveler turns Anemo.
+- [x] **ACC-298** Team passives: a passive marked for the team (official `isTeamTalent`: `effectiveForTeam`, or a core proud skill) also applies to the same player's other field avatars, trial avatars included, as official `TalentComp::onSceneTeamChange`; a team change, an ascension or a depot change moves it, and another player's avatars in co-op get nothing.
+  - partial: abilities and ability overrides reach the mates / a team passive that raises a talent level (Childe's party normal attack +1, `Talent_EnergyDisk`) raises nothing, on the owner too (`AddTalentExtraLevel` from passives unread)
+  - unit-tested: resources `a_proud_skill_is_a_team_talent_by_its_flag_or_the_core_type`, `a_team_flag_reads_as_a_bool_too`; player-core `a_team_passive_reaches_the_owners_other_field_avatars_only`, `a_team_passive_grants_its_abilities_to_the_mate`, `another_players_field_avatar_gets_no_team_passive`, `leaving_the_field_drops_the_team_passive_from_both_sides`, `a_new_team_passive_on_a_field_avatar_reaches_its_mates_on_settle`, `a_new_team_passive_reaches_the_world_phase_in_the_same_settle`, `a_field_avatar_that_stops_being_a_member_loses_its_team_passive`
+  - crates: resources (`excel/avatar.rs`), player-core (`avatar/props.rs`, `team/talents.rs`), ecs (`seam.rs`), game seam `facts.rs`
+  - [ ] **In-game:** with Xiao (ascension 1 or more, his climbing passive) and another avatar in the team, switch to the other avatar and climb a cliff; the stamina bar drains about a fifth slower than with Xiao out of the team, and the gate trace shows no `AbilityInvocationFailNotify` for the other avatar (the client may also apply team passives itself).
+  - [ ] **In-game:** with Klee (her map passive) in the team and another avatar on the field, open the map near Mondstadt; the Mondstadt local specialties show on the minimap, and with Klee out of the team they do not.
+  - [ ] **In-game:** in co-op, the host holds Xiao and the guest climbs with their own avatar; the guest's stamina drains at the normal rate.
 - [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
   - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `team.rs`
   - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
