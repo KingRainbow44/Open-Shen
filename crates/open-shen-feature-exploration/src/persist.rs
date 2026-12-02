@@ -746,6 +746,7 @@ fn offerings_to_bin(offerings: &Offerings) -> OfferingsCompBin {
             is_need_notify_new_max: record.new_max_level,
             last_version_max_level: record.last_version_max_level,
             is_first_interact: record.first_interact,
+            is_taken_pari_finish_reward: record.pari_finish_taken,
             ..OfferingBin::default()
         });
 
@@ -763,6 +764,7 @@ fn offerings_from_bin(bin: OfferingsCompBin) -> Offerings {
             new_max_level: offering.is_need_notify_new_max,
             last_version_max_level: offering.last_version_max_level,
             first_interact: offering.is_first_interact,
+            pari_finish_taken: offering.is_taken_pari_finish_reward,
         };
         (offering.offering_id, record)
     });
@@ -1185,6 +1187,7 @@ mod tests {
             new_max_level: true,
             last_version_max_level: 30,
             first_interact: true,
+            pari_finish_taken: true,
         };
         let offerings = Offerings(BTreeMap::from([(2, tree), (5, OfferingRecord::default())]));
 

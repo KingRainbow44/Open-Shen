@@ -119,6 +119,7 @@ message OfferingBin
   field 4 is_need_notify_new_max bool implicit
   field 5 last_version_max_level uint32 implicit
   field 6 is_first_interact bool implicit
+  field 7 is_taken_pari_finish_reward bool implicit
 message OfferingsCompBin
   field 1 offerings OfferingBin repeated
 message RegionSearchBin
