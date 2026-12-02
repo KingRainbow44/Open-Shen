@@ -502,6 +502,16 @@ pub fn stock() -> Vec<CommandSpec> {
         target: TargetRule::Online,
         kind: SpecKind::Custom(mp_play),
     });
+    #[cfg(feature = "world-play")]
+    specs.push(CommandSpec {
+        name: "gallery",
+        aliases: &[],
+        usage: GALLERY_USAGE,
+        summary: "start or stop a gallery in the player's scene",
+        node: Some("command.gallery"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(gallery),
+    });
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]
     specs.push(CommandSpec {
         name: "hideandseek",
@@ -1436,6 +1446,60 @@ fn mp_play_arg(args: &[String]) -> Result<MpPlayAction, String> {
     match action.to_ascii_lowercase().as_str() {
         "open" => Ok(MpPlayAction::Open(play_id)),
         "close" => Ok(MpPlayAction::Close(play_id)),
+        _ => Err(usage()),
+    }
+}
+
+#[cfg(feature = "world-play")]
+const GALLERY_USAGE: &str = "gallery start <gallery_id> | gallery stop <gallery_id>";
+
+#[cfg(feature = "world-play")]
+#[derive(Debug, PartialEq, Eq)]
+enum GalleryAction {
+    Start(u32),
+    Stop(u32),
+}
+
+/// Official GM `GALLERY` in the player's scene; `start` runs its `INIT` and `START` together.
+#[cfg(feature = "world-play")]
+fn gallery(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_world_play::{GalleryId, StopReason, gallery};
+
+    let action = gallery_arg(args)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+
+    let line = match action {
+        GalleryAction::Start(id) => {
+            gallery::start(world, scene, GalleryId(id)).map_err(|error| error.to_string())?;
+            format!("started gallery {id}")
+        }
+        GalleryAction::Stop(id) => {
+            let held = gallery::find(world, scene, GalleryId(id))
+                .ok_or_else(|| format!("gallery {id} is not running in the player's scene"))?;
+            gallery::stop(world, held, StopReason::None, false);
+            format!("stopped gallery {id}")
+        }
+    };
+    Ok(vec![line])
+}
+
+#[cfg(feature = "world-play")]
+fn gallery_arg(args: &[String]) -> Result<GalleryAction, String> {
+    let usage = || format!("usage: {GALLERY_USAGE}");
+    let [action, id] = args else {
+        return Err(usage());
+    };
+    let mut reader = ArgReader::new(std::slice::from_ref(id));
+    let id = reader
+        .u32("gallery_id")
+        .map_err(|error| error.to_string())?;
+
+    match action.to_ascii_lowercase().as_str() {
+        "start" => Ok(GalleryAction::Start(id)),
+        "stop" => Ok(GalleryAction::Stop(id)),
         _ => Err(usage()),
     }
 }
@@ -2786,6 +2850,20 @@ mod tests {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("open x").is_err());
+    }
+
+    #[cfg(feature = "world-play")]
+    #[test]
+    fn gallery_parses_start_and_stop_and_refuses_a_bad_line() {
+        let parse = |line: &str| gallery_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("start 89305"), Ok(GalleryAction::Start(89_305)));
+        assert_eq!(parse("STOP 89305"), Ok(GalleryAction::Stop(89_305)));
+        let usage = Err(format!("usage: {GALLERY_USAGE}"));
+        for refused in ["", "start", "stop", "start 1 2", "init 1", "89305"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        assert!(parse("start x").is_err());
     }
 
     #[cfg(all(feature = "world-play", feature = "feature-activity"))]

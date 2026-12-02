@@ -274,6 +274,7 @@ pub enum CommandError {
 | `randtask` | | `randtask <rand_task_id>` | `command.randtask` | Online | custom | 060, 032 |
 | `mpplay` | | `mpplay open <play_id> \| close <play_id>` | `command.mpplay` | Online | custom | 071, 032 (with `world-play`) |
 | `sceneplay` | | `sceneplay open <play_id> \| close <play_id> \| battle <play_id> <1\|2\|3\|4> [progress]` | `command.sceneplay` | Online | custom | 051, 032 (with `world-play`) |
+| `gallery` | | `gallery start <gallery_id> \| gallery stop <gallery_id>` | `command.gallery` | Online | custom | 051 (with `world-play`) |
 | `dailytask` | | `dailytask set <daily_task_id...>` | `command.dailytask` | Online | custom | 060 |
 | `daily` | | `daily refresh` | `command.daily` | Online | custom | 054 |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
@@ -1645,3 +1646,12 @@ None.
   so the seam's executor runs 043's `add_server_buff` (official
   `PlayerAvatarComp::addServerBuff`); see "Stock commands". Tests in "Tests" (`combat.rs`). The
   in-game check under CMB-164, not run.
+- [12-01-2026] (23:11:19) Design, for CMB-33 on `feat/world-play-gallery-team-abilities`: new stock
+  `gallery start <gallery_id> | gallery stop <gallery_id>` (node `command.gallery`, Online,
+  custom, with `world-play`), official GM `GALLERY` in the target's current scene. `start` runs
+  its `INIT` and `START` together through 051's `gallery::start` (the scene's players join, the
+  row's `abilityGroupList` and `teamAbilityGroupList` attach as official
+  `addAbilityGroupToAllPlayer`) and replies `started gallery <id>`; `stop` is its `STOP`, official
+  `forceStopAndClearGallery` with no interrupt and reason `GALLERY_STOP_NONE`, replying `stopped
+  gallery <id>`, else `gallery <id> is not running in the player's scene`. A refused start
+  answers the play error. Test: `gallery_parses_start_and_stop_and_refuses_a_bad_line`.

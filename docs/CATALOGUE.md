@@ -1295,6 +1295,12 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - see also: WLD-98
   - [x] **In-game:** in your own world, type `leveltag 2 @<uid>`; the scene 5 level tag switches from day to night. As a guest in another world it answers `<uid> is not in their own world`.
   - [x] **In-game:** type `dungeon 4200 @<uid>`; the loading screen runs and the player stands in dungeon 4200; leaving it returns the player where they typed it.
+- [x] **ACC-301** `gallery start <gallery_id>` starts a gallery in the target's scene for every player there, as official GM `GALLERY` `INIT` and `START` together (the row's `abilityGroupList` and `teamAbilityGroupList` attach); `gallery stop <gallery_id>` stops a running or only initialised one, as official `STOP` (no interrupt, reason `GALLERY_STOP_NONE`).
+  - plan: 034, 051
+  - crates: game (`console/commands.rs`), world-play
+  - unit-tested: game `gallery_parses_start_and_stop_and_refuses_a_bad_line`; world-play `start_adds_the_rows_groups_and_stop_takes_every_list_away`
+  - see also: CMB-33
+  - [ ] **In-game:** in scene 3, type `gallery start 89305 @<uid>` on stdin; the reply says `started gallery 89305` and the client gets `GalleryStartNotify` for 89305. Then `gallery stop 89305 @<uid>`; the reply says `stopped gallery 89305`, and a second `gallery stop 89305 @<uid>` answers `gallery 89305 is not running in the player's scene`.
 
 ### 1.42 Quest commands
 Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
@@ -7107,8 +7113,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
 - [x] **CMB-33** Model the area level `AreaLevelOverrideMixin` overrides: a held override with its listing flag sets the area level of its holder's scene (the last one held wins), which `SetSystemValueToOverrideMap`'s `ElementLevelCo` at level -1 and a non-avatar overgrow core read after a dungeon's revise level and before a monster's own level. A hit whose team holds it still keeps the client's number (CMB-133).
   - partial: the readers the 7.2 client is known to have / its level getter's other readers not traced, so the hit recompute keeps the client's number
   - unit-tested: resources `the_area_level_override_mixin_reads_its_7_2_level_and_list_flag`; world-ability `a_held_override_sets_its_scene_s_area_level_until_removed`, `the_last_override_added_wins_and_the_one_before_returns_when_it_goes`, `an_unlisted_override_leaves_the_area_level_alone`, `an_override_whose_holder_left_the_scene_no_longer_counts`; world-gadget `an_element_level_co_reads_the_scene_s_area_level_override`, `a_player_level_type_ignores_the_area_level_override`
-  - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, enter The Grey's level 3 gallery (89305), whose team ability holds `AreaLevelOverrideMixin` at level 20, and get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers and the log has no "no element coeff row" line.
-    - waiting: build (the gallery start applying the gallery's `teamAbilityGroupList` to the team)
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, stand in scene 3 and type `gallery start 89305 @<uid>` on stdin to start The Grey's level 3 gallery, whose team ability group `AbilityGroup_TheGrey_AreaLevelOverride_Team` holds `AreaLevelOverrideMixin` at level 20, then get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers and the log has no "no element coeff row" line. `gallery stop 89305 @<uid>` ends it.
+    - waiting: build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`: the live pack's ability groups lack it, AstaPS-Resource's carry it; the gallery start applies it as official `addAbilityGroupToAllPlayer` once the pack has it)
     - waiting: client recovery (IDA: the overridden area level's untraced readers, 045 11-28-2026)
 
 ### 7.5 Kills, deaths and life state

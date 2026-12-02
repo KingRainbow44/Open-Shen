@@ -3386,3 +3386,13 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_boss_monster_s_init_finish_handles_200_invokes`,
     `an_ability_override_row_adds_after_the_talent_change`,
     `an_ability_override_row_seeds_an_entity_without_talents`, each seen failing first.
+- [12-01-2026] (23:20:00) CMB-33's gallery prerequisite on `feat/world-play-gallery-team-abilities`:
+  051's gallery start already attaches the row's `teamAbilityGroupList` to each scene player's
+  team, as official `BaseGallery::addAbilityGroupToAllPlayer` (`gallery/ability.rs`,
+  `add_start_groups`), and the team entity's abilities run their `onAdded`, so a listed
+  `AreaLevelOverrideMixin` joins `AreaLevelOverrides`. What kept the check from running: no group
+  script of the pack starts gallery 89305, so 034's new `gallery start|stop <gallery_id>` (official
+  GM `GALLERY`) starts it by hand, and the live pack's ability groups lack
+  `AbilityGroup_TheGrey_AreaLevelOverride_Team` (AstaPS-Resource's ability groups carry it, with
+  `SceneObj_Area_Zd_Property_TheGrey_AreaLevelOverride_01` among its abilities), so the start
+  skips it with a warning until a pack defines it. The check stays waiting on that pack build.
