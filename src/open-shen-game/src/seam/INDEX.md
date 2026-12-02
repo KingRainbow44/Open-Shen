@@ -721,7 +721,8 @@ and info hooks, and the moderation callout.
   `onSpringUseReq`), the region notifies (official `onEnterTransPointRegionNotify` and its exit:
   the statue revive with `AVATAR_REVIVE_BY_STATUE`), the 1 s timer (each big world scene's pool
   refill, then official `checkAvatarState`'s revive and `autoUseSpringForMyAvatar`), the pool's
-  `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` props on entry, change and statue unlock.
+  `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` props on entry, change and statue unlock (the max
+  cached per scene), and the region forgotten on leaving the scene.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's

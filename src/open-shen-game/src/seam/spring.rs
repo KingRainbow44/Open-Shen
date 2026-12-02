@@ -9,20 +9,21 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_proto::game::{
-    EnterTransPointRegionNotify, ExitTransPointRegionNotify, MsgParam, PlayerPropNotify, PropValue,
-    ShowMessageNotify, SpringUseReq, SpringUseRsp, SvrMsgId, msg_param, prop_value,
+    EnterTransPointRegionNotify, ExitTransPointRegionNotify, MsgParam, PlayerPropNotify,
+    PropChangeReason, PropValue, ShowMessageNotify, SpringUseReq, SpringUseRsp, SvrMsgId,
+    msg_param, prop_value,
 };
 use open_shen_resources::{ResourcePack, ScenePoint, TransPointType};
 use open_shen_types::{Guid, LifeState, PointId, Retcode, SceneId, UnixMillis, Vec3};
 use open_shen_world_combat::{
-    Blocked, FightProps, HpChange, HpOutcome, HpReason, Life, ReviveHp, ReviveRules, change_hp,
-    revive,
+    Blocked, FightProps, HpChange, HpOutcome, HpReason, Life, PropChangeParam, ReviveHp,
+    ReviveRules, change_hp, revive,
 };
 use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::default_main_scene;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
-use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::spring::{
@@ -36,6 +37,7 @@ use tracing::{debug, warn};
 const STATE_PERIOD: Duration = Duration::from_secs(1);
 /// Official `isNearbyUnlockedTower`'s plane distance to the statue.
 const NEARBY_TOWER_M: f32 = 30.0;
+/// Slot 0 in metres, the guess of 079 "Distance check const slot order".
 const CHECK_DISTANCE: &str = "CONST_VALUE_DISTANCE_CHECK";
 /// Official `getDefaultCheckDistance` when the 7.2 row is unreadable; the row says 50 too.
 const CHECK_DISTANCE_FALLBACK_M: f32 = 50.0;
@@ -50,6 +52,10 @@ struct StatueRegion {
 #[derive(Resource, Clone, Copy, Debug)]
 struct SpringCheckDistance(f32);
 
+/// Official keeps the max on its scene; dropped on the owner's statue unlock and on each entry.
+#[derive(Resource, Clone, Debug, Default)]
+struct SpringMaxVolumes(BTreeMap<SceneId, f32>);
+
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(init);
     r.on_request(spring_use);
@@ -57,6 +63,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_notify(exit_trans_point_region);
     r.on_event(point_unlocked);
     r.on_event(entered_scene);
+    r.on_event(left_scene);
 }
 
 fn init(world: &mut World, init: &WorldInit) {
@@ -70,6 +77,7 @@ fn init(world: &mut World, init: &WorldInit) {
         .map_or(CHECK_DISTANCE_FALLBACK_M, |metres| metres as f32);
     world.insert_resource(rules);
     world.insert_resource(SpringCheckDistance(distance));
+    world.init_resource::<SpringMaxVolumes>();
 
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -138,15 +146,16 @@ fn use_at_statue(world: &mut World, player: Entity, guid: Guid) -> Result<(), Re
         return Err(Retcode::DISTANCE_LONG);
     }
 
-    use_spring(world, scene, avatar, SpringUse::Manual)
+    use_spring(world, scene, avatar, SpringUse::Manual, PointId(0))
 }
 
-/// Official `Avatar::useSpring`: the pool pays first, then the avatar heals as `ADD_STATUE`.
+/// Official `Avatar::useSpring`: the pool pays, then the avatar heals; a manual use names point 0.
 fn use_spring(
     world: &mut World,
     scene: SceneId,
     avatar: Entity,
     how: SpringUse,
+    point: PointId,
 ) -> Result<(), Retcode> {
     let pool = spring_pool(world, scene).cur;
     let Some((cur_hp, max_hp)) = world
@@ -162,7 +171,14 @@ fn use_spring(
 
     change_scene_pool(world, scene, -heal.volume);
 
-    let change = HpChange::new(heal.hp, HpReason::AddStatue);
+    let statue = PropChangeParam {
+        reason: PropChangeReason::STATUE_RECOVER,
+        params: vec![point.0],
+    };
+    let change = HpChange {
+        prop_change: Some(statue),
+        ..HpChange::new(heal.hp, HpReason::AddStatue)
+    };
     match change_hp(world, avatar, change) {
         HpOutcome::Unchanged(Blocked::NotACreature | Blocked::Dead | Blocked::NotFinite) => {
             Err(Retcode::FAIL)
@@ -180,24 +196,36 @@ fn change_scene_pool(world: &mut World, scene: SceneId, delta: f32) {
     }
 }
 
-/// Official `updateMaxSpringVolume`: the owner's unlocked `TOWER` points of the scene.
-fn max_volume(world: &World, scene: SceneId) -> f32 {
-    let owner = world.resource::<WorldState>().owner;
-    let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
+fn max_volume(world: &mut World, scene: SceneId) -> f32 {
+    if let Some(&max) = world.resource::<SpringMaxVolumes>().0.get(&scene) {
+        return max;
+    }
+    let Some(max) = owner_max_volume(world, scene) else {
         return 0.0;
     };
+
+    world
+        .resource_mut::<SpringMaxVolumes>()
+        .0
+        .insert(scene, max);
+    max
+}
+
+/// Official `updateMaxSpringVolume`: the owner's unlocked `TOWER` points; `None` while it is away.
+fn owner_max_volume(world: &World, scene: SceneId) -> Option<f32> {
+    let owner = world.resource::<WorldState>().owner;
+    let owner = world.resource::<PlayerIndex>().get(owner)?;
     let data = &world.resource::<GameData>().0;
     let Some(points) = data.scene().points.get(&scene) else {
-        return 0.0;
+        return Some(0.0);
     };
 
     let towers = points.points.iter().filter(|(_, point)| {
         point.kind.is_trans_point() && point.trans_type == TransPointType::Tower
     });
     let unlocked = towers.filter(|(id, _)| is_point_unlocked(world, owner, scene, **id));
-    unlocked
-        .map(|(_, point)| point.max_spring_volume as f32)
-        .sum()
+    let max = unlocked.map(|(_, point)| point.max_spring_volume as f32);
+    Some(max.sum())
 }
 
 fn trans_point(data: &ResourcePack, scene: SceneId, point: PointId) -> Option<&ScenePoint> {
@@ -231,6 +259,14 @@ fn spring_props(props: &[(PlayerProp, f32)]) -> PlayerPropNotify {
     }
 }
 
+/// Official `updateMaxSpringVolume(true, true)`: a moved pool's notify first, then the max's.
+fn unlock_notifies(max: f32, cur: Option<f32>) -> Vec<PlayerPropNotify> {
+    let cur = cur.map(|cur| spring_props(&[(PlayerProp::CurSpringVolume, cur)]));
+    let max = spring_props(&[(PlayerProp::MaxSpringVolume, max)]);
+
+    cur.into_iter().chain([max]).collect()
+}
+
 /// Official `PlayerWorldScene::playerEnter`: the entering player hears the scene's pool.
 fn entered_scene(world: &mut World, event: &EnteredScene) {
     if event.kind != SceneKind::BigWorld {
@@ -238,6 +274,7 @@ fn entered_scene(world: &mut World, event: &EnteredScene) {
     }
 
     let scene = event.scene_id;
+    world.resource_mut::<SpringMaxVolumes>().0.remove(&scene);
     let max = max_volume(world, scene);
     let cur = spring_pool(world, scene).cur;
     let props = [
@@ -263,14 +300,26 @@ fn point_unlocked(world: &mut World, event: &PlayerEvent) {
         return;
     }
 
+    world.resource_mut::<SpringMaxVolumes>().0.remove(&scene_id);
     let max = max_volume(world, scene_id);
     let moved = edit_spring_pool(world, scene_id, |pool| change_pool(pool, added, max));
-    let cur = spring_pool(world, scene_id).cur;
-    let mut props = vec![(PlayerProp::MaxSpringVolume, max)];
-    if moved {
-        props.push((PlayerProp::CurSpringVolume, cur));
+    let cur = moved.then(|| spring_pool(world, scene_id).cur);
+    let owner = event.uid;
+    if world.resource::<PlayerIndex>().get(owner).is_none() {
+        return;
     }
-    notify_owner(world, &props);
+
+    for notify in unlock_notifies(max, cur) {
+        send(world, Recipient::Player(owner), notify);
+    }
+}
+
+/// Leaving the scene forgets the statue, so another scene sharing its point id never matches.
+fn left_scene(world: &mut World, event: &LeftScene) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    world.entity_mut(player).remove::<StatueRegion>();
 }
 
 /// Official `onEnterTransPointRegionNotify`, then `onEnterFirstTransPointRegion`.
@@ -459,8 +508,34 @@ fn auto_use_spring(world: &mut World, player: Entity, scene: SceneId, point: Poi
         if spring_pool(world, scene).cur <= 0.0 {
             break;
         }
-        if let Err(retcode) = use_spring(world, scene, avatar, SpringUse::Auto { percent }) {
+        let how = SpringUse::Auto { percent };
+        if let Err(retcode) = use_spring(world, scene, avatar, how, point) {
             debug!("{player}'s avatar heals nothing at statue {point}: {retcode:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn props_of(notify: &PlayerPropNotify) -> Vec<(u32, i64)> {
+        let props = notify.prop_map.values();
+        props.map(|prop| (prop.r#type, prop.val)).collect()
+    }
+
+    #[test]
+    fn an_unlock_sends_the_moved_pool_then_the_max_apart() {
+        let moved = unlock_notifies(1500.0, Some(300.0));
+        let full = unlock_notifies(1500.0, None);
+
+        let (cur, max) = (
+            PlayerProp::CurSpringVolume.id(),
+            PlayerProp::MaxSpringVolume.id(),
+        );
+        let moved: Vec<_> = moved.iter().map(props_of).collect();
+        assert_eq!(moved, [vec![(cur, 30_000)], vec![(max, 150_000)]]);
+        let full: Vec<_> = full.iter().map(props_of).collect();
+        assert_eq!(full, [vec![(max, 150_000)]]);
     }
 }
