@@ -6440,6 +6440,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `AvatarLinneaSkillCaptureNotify` (5923) with retcode 14780 (`RET_SKILL_CAPTURE_OVER_LIMIT`), the
   one field the 7.2 client reads. Still missing: the reset day, whether the quest animals count,
   and whether official also sends the notify on a catch; the packets above settle them.
+- [12-02-2026] Login: the 7.2 client reads only the notify's retcode, so a login send of the count
+  would change nothing it shows; none is built until a recording shows official sending one.
 
 ### On-gain chest drops
 

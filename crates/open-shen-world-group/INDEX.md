@@ -59,8 +59,10 @@ and the save parts.
 - `src/group.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,
-  `GroupViewers` counted through 040's `ViewHooks`, and `lua_member`, 045's
-  `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`).
+  `GroupViewers` counted through 040's `ViewHooks`, `lua_member`, 045's
+  `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`), and
+  `on_member_leaving`, 039's `InfoHooks::leaving` (a still-listed member leaving its scene is
+  unlisted and recorded dead, as official `Group::delEntity`).
 - `src/home.rs`: Home scene groups (official `SceneHomeBlockGroupComp`): `GroupOverride`,
   `HomeGroups` on the scene (its whole group set), `reload_home_groups` (official
   `reloadGroups`: every loaded group unloads, the set loads), `overridden` (official

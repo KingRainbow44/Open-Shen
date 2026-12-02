@@ -241,7 +241,7 @@ pub enum CommandError {
 | `killall` | `kill_all_monster` | `killall [all\|group_id] [force]` | `command.killall` | Online | custom | 043, 049 |
 | `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `hp` | | `hp <percent>` | `command.hp` | Online | custom | 042, 043 |
-| `serverbuff` | | `serverbuff add <buff_id>` | `command.serverbuff` | Online | custom | 054's intent, 043 |
+| `serverbuff` | | `serverbuff add\|del <buff_id>` | `command.serverbuff` | Online | custom | 054's intent, 043 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
@@ -383,6 +383,12 @@ row on the team, the row's own time applies. It replies `pushed server buff <id>
 carries no reply. No current avatar is refused. Official GM `BUFF ADD` and `BUFF ADDTEAM` call
 `BuffComp::addBuff` and `PlayerAvatarComp::addTeamBuff` straight, not `addServerBuff`; this
 command exists to reach the intent path, so it has no official twin.
+
+`serverbuff del <buff_id>` pushes player-core's `DelServerBuff` intent (054) for the target's
+current avatar, so the seam's executor runs 043's `del_avatar_buff` (official `BuffComp::delBuff`
+on that avatar): the buff leaves the current avatar only, and a team buff stays held by the team.
+It replies `pushed the removal of server buff <id> from avatar <guid>`, whether or not the avatar
+held it, as an intent carries no reply. No current avatar is refused.
 
 ```rust
 /// Which monsters `killall` kills.
@@ -923,7 +929,7 @@ None. `TargetMemory`, `RemoteCommands` and the console's remembered target are r
 ## Events and intents
 
 - Executes 066's `ContactMessage` intent (mechanism 2).
-- Pushes 054's `AddServerBuff` (`serverbuff add`); otherwise the work each op does raises the
+- Pushes 054's `AddServerBuff` (`serverbuff add`) and `DelServerBuff` (`serverbuff del`); otherwise the work each op does raises the
   owning crate's own events.
 
 ## Packets
@@ -1025,7 +1031,8 @@ Unit tests:
   `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`,
   `hp_takes_one_percent_from_1_to_100`,
   `serverbuff_add_pushes_add_server_buff_for_the_current_avatar`,
-  `serverbuff_takes_add_and_one_buff_id`, `serverbuff_without_a_current_avatar_is_refused`.
+  `serverbuff_del_pushes_del_server_buff_for_the_current_avatar`,
+  `serverbuff_takes_add_or_del_and_one_buff_id`, `serverbuff_without_a_current_avatar_is_refused`.
 - `time.rs`: `time_set_takes_an_rfc_3339_instant_after_1970`,
   `time_shift_sums_day_hour_minute_and_second_groups`,
   `time_shift_refuses_a_bare_number_an_unknown_unit_or_an_overflow`,
@@ -1114,6 +1121,7 @@ feature each proves:
 - [x] `combat.rs`: `energy` also fills a special energy gauge (045), with its test.
 - [x] `combat.rs`: the stock `serverbuff add` custom command over 054's `AddServerBuff` intent,
   with its tests.
+- [x] `combat.rs`: `serverbuff del` over 054's `DelServerBuff` intent, with its tests.
 - [x] `combat.rs`: the stock `hp <percent>` custom command over 042's `set_hp_ratio`, with its
   tests.
 - [x] `commands.rs`: the stock `lockpoint` custom command over 057's `relock_points`.
@@ -1712,3 +1720,9 @@ None.
   checks under FEA-385 and QST-59, not run.
 - [12-02-2026] Review fix on the same branch: `widget catch` settles through the seam at once and
   answers its refusal (another avatar, a spent week, no bag room) instead of queuing the request.
+- [12-02-2026] On `fix/game-small-followups` (ACC-283): `serverbuff del <buff_id>` pushes
+  player-core's `DelServerBuff` for the target's current avatar, so the seam's executor runs
+  043's `del_avatar_buff`; see "Stock commands". Tests
+  `serverbuff_del_pushes_del_server_buff_for_the_current_avatar` and
+  `serverbuff_takes_add_or_del_and_one_buff_id`, seen failing on a `todo!()` stub first. In-game
+  check under ACC-283, not run.

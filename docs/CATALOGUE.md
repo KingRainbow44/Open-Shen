@@ -1535,8 +1535,9 @@ Crates: game (`seam/routes.rs`, `seam/facts.rs`, `seam/intents.rs`). Plans: 032.
   - unit-tested: game `scene_unlock_facts_copy_unlocked_scenes_and_non_empty_forces`, `a_lone_owner_gets_single_player_facts`, `a_guest_puts_both_players_in_co_op`, `the_last_guest_leaving_writes_one_player_instead_of_removing_the_facts`, `a_dungeon_scene_sets_in_dungeon`, `match_facts_list_the_host_first_then_by_uid`, `field_avatars_list_every_players_field_in_slot_order`, `unchanged_facts_and_field_are_not_rewritten`
 - [x] **ACC-282** Every seam intent has exactly one executor; an intent for an unknown guid is dropped.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `an_intent_for_an_unknown_guid_is_dropped`
-- [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; nothing pushes it yet, so there is no in-game check.
-  - unit-tested: game `every_seam_intent_has_exactly_one_executor`
+- [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; the console's `serverbuff del <buff_id>` pushes it for the current avatar.
+  - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `serverbuff_del_pushes_del_server_buff_for_the_current_avatar`, `serverbuff_takes_add_or_del_and_one_buff_id`
+  - [ ] **In-game:** with the gate trace on, run `serverbuff add 1` (an avatar buff of 180 s), then `serverbuff del 1`; the trace shows `ServerBuffChangeNotify` taking 1 off the current avatar and the buff leaves the party display before its time runs out.
 
 ## 2. World: scenes, sight and movement
 Crates: world-scene, game seam (scene, pathfinding, climate, facts, routes). Plans: 039, 040, 041. Milestones: M1, M2, M5, M6, M8.
@@ -6015,9 +6016,11 @@ Crates: world-gadget (`monster/death.rs`, `monster/hp_drop.rs`, `monster/watcher
     `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`
   - [x] **In-game:** in co-op, both players engage the Electro Hypostasis (scene 3, group 133001313)
     and the host lands the kill; the Archive's kill count for it rises on both players' accounts.
-- [x] **WLD-317** Summons alive by their owner die with it.
+- [x] **WLD-317** Summons alive by their owner die with it; a group member that leaves the scene with its summoner without dying (no HP to take) leaves its group's member list too and stays dead until a refresh if its suite holds it, as any member leaving its scene does (official `Group::delEntity`). A group unload or suite change leaves its members to come back.
   - unit-tested: world-gadget `summons_living_by_their_owner_die_with_it`,
-    `a_summon_alive_by_its_summoner_dies_with_it`; resources
+    `a_group_member_leaving_with_its_summoner_leaves_the_list_and_stays_dead`,
+    `a_summon_alive_by_its_summoner_dies_with_it`; world-group
+    `an_unload_keeps_its_suite_monsters_alive_for_the_next_load`; resources
     `a_7_2_summon_reads_its_alive_by_owner_key`,
     `the_real_pack_keeps_the_cryo_mages_fail_branch_cicins_apart_from_her`
   - [ ] **In-game:** let a Cryo Cicin Mage summon her cicins, then kill her; the cicins die with
@@ -11727,7 +11730,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - plan: 072, 045, 059
   - crates: resources (`binout/ability/action.rs`), world-ability (`exec/actions/capture.rs`), feature-widget (`capture.rs`, `avatar_net.rs`, `state.rs`, `persist.rs`), game (seam `widget/avatar_capture.rs`, `widget/capture.rs`; console `commands.rs`)
   - unit-tested: resources `the_avatar_capture_action_reads_its_capture_tags`; world-ability `an_arrow_of_the_senders_avatar_nets_its_target_with_the_action_s_tags`, `the_avatar_itself_may_net_its_target`, `an_invoke_aimed_at_nothing_nets_nothing`, `a_peers_avatar_or_an_ownerless_entity_nets_nothing`; feature-widget `a_tag_list_captures_a_monster_holding_every_listed_tag`, `a_tag_list_loots_as_a_widget_with_those_tags`, `the_param_reads_the_avatar_the_week_s_count_and_the_free_animals`, `the_week_s_count_of_nets_and_no_more`, `the_nets_refill_at_the_next_monday_reset`, `a_rewound_clock_keeps_the_later_week_s_count`, `a_listed_quest_animal_costs_no_net_even_with_the_week_spent`, `only_the_param_s_avatar_nets_anything`, `the_view_then_the_monster_are_checked_before_the_avatar_and_the_count`, `only_the_spent_week_tells_the_client_its_over_limit_retcode`, `widget_state_round_trips`; game `widget_takes_clearcd_or_catch_and_one_monster_id`
-  - partial: the catch, its weekly count, the quest trigger, the group events and the spent-nets notify; the reset day and whether the quest animals count are assumed (079 "Avatar net reset and refusal") / not built: any login sync of the count
+  - partial: the catch, its weekly count, the quest trigger, the group events and the spent-nets notify; the reset day and whether the quest animals count are assumed (079 "Avatar net reset and refusal"); no login sync of the count, as the 7.2 client has none to take: its `AvatarLinneaSkillCaptureNotify` handler reads only the retcode, and no other message carries the week's count (Starlight's 7.0 protocol)
   - see also: QST-59, QST-286
   - [ ] **In-game:** with feature-widget loaded and Linnea (10000130) the current avatar, near a crab (28030301), `widget catch 28030301 @<uid>`; the crab vanishes, its loot reaches the bag and a trifle lies where it stood. With another avatar current the command answers `avatar <id> has no net` and the crab stays.
   - [ ] **In-game:** as Linnea, on an account with no avatar net used this week, run `widget catch` on five animals in view, then on a sixth; the sixth answers `the week's nets are spent`, stays standing and the bag is unchanged. Relog and try again; it still stays. Then `widget catch 28021403` at a Chic Badger (group 133606259); it is caught though the week is spent. The sixth `widget catch` also brings up the 7.2 client's spent-nets hint (`AvatarLinneaSkillCaptureNotify`, retcode 14780).

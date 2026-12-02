@@ -288,6 +288,7 @@ mod tests {
     use open_shen_resources::{
         DropSubfieldRow, DropTables, EntitySubfieldRow, ResourcePack, SubfieldDrops,
     };
+    use open_shen_world_combat::{FightProps, Life};
     use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_group::group::MemberKind;
@@ -955,6 +956,33 @@ mod tests {
             };
             assert_eq!(reasons, expected);
         }
+    }
+
+    #[test]
+    fn a_group_member_leaving_with_its_summoner_leaves_the_list_and_stays_dead() {
+        let (mut harness, group, summoner) = loaded(HILI);
+        let summon = harness.monster(group, 2).unwrap();
+        // Without HP the summon is not killed, it only leaves with the summoner.
+        harness
+            .world
+            .entity_mut(summon)
+            .remove::<(FightProps, Life)>();
+        let link = Summoned {
+            summoner,
+            alive_by_owner: true,
+            tag: 0,
+            master: EntityId::from_raw(0),
+            born_slot_index: 0,
+        };
+        harness.world.entity_mut(summon).insert(link);
+
+        kill_monster(&mut harness.world, summoner, None);
+        harness.settle();
+
+        assert!(harness.world.get_entity(summon).is_err());
+        assert_eq!(harness.monster(group, 2), None);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(2))));
     }
 
     #[test]
