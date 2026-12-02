@@ -318,7 +318,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/fish.rs`: 048's and 069's fishing rows, read into `GadgetTables` (`fish_pools`,
   `fish`, `fish_stocks`, `fish_baits`, every file optional): `FishPoolRow` with `FishStockLimit`,
   `FishRow` (`is_furniture`), `FishStockRow`, `FishStockType` (`code`, official 3.4's values) and
-  `FishBaitRow` with `feature_for` (official `findFishBaitFeature`).
+  `FishBaitRow` with `feature_for` (official `findFishBaitFeature`); the optional
+  `Server/FishDrop.json` loads beside them as `fish_drops` (`server/fish_drop.rs`).
 - `excel/fleur_fair.rs`: `FleurFairDungeonRow`, the sections of a fleur fair activity (dungeon,
   open day, watchers, initial energy and its limit), with official's two server columns when a pack carries them
   (`galleryWeights` per room, `abilityGroups` per energy grade); pools that do not match the
@@ -757,6 +758,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `checkLuaWriteExhibition` writer check and the mist trial server keys
   (`ExhibitionServerTrigger`: ids by dungeon and trigger, a reaction count id's reactions; a row
   without its dungeon or reactions fails the load); read as `ActivityTables::exhibition`.
+- `server/fish_drop.rs`: `FishDropRow` and `FishDropItem`, the optional `Server/FishDrop.json`
+  (a fish's drops past its reward row, its `dropIdList` stand-in); an unknown or repeated fish, or a
+  line outside its row's catches or with a bad count range, fails the load.
 - `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.

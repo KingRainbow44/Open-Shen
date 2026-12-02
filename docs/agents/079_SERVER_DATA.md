@@ -3847,6 +3847,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] FEA-318: official 3.4's fish table leaves the drop column empty on all 57 of its
   rows, so a 3.4 fish pays only its reward row and the pool's drop, as built. Only the 64 fish
   newer than 3.4 could still carry drops (`docs/wave76-unblocks`).
+- [12-02-2026] FEA-318: the resource is the optional `Server/FishDrop.json`, `{"fishId",
+  "catches", "dropItems": [{"list", "itemId", "catches", "min", "max"}]}` keyed by `fishId` (018):
+  each line drops on its `catches` of the row's `catches`, `min` to `max` of the item. The game
+  pays it for a fish whose row lists no drop id (069). A row for a 3.4 fish contradicts official's
+  empty column and stays out of the pack; the drop tree ids stay unknown.
 
 ### Dungeon strengthen points
 

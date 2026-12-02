@@ -14,6 +14,7 @@ pub(crate) mod drop;
 pub(crate) mod drop_material;
 pub(crate) mod exclusive_rule;
 pub(crate) mod exhibition;
+pub(crate) mod fish_drop;
 pub(crate) mod gadget_controller;
 pub(crate) mod gcg_ai;
 pub(crate) mod gcg_card_limit;

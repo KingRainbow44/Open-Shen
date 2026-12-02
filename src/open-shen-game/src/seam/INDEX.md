@@ -286,7 +286,8 @@ and info hooks, and the moderation callout.
   `AnglerExited`, or at once by the `Leaving` hook, before the save), `StartFishingReq`, `FishCastRodReq` (the bag's bait, `set_last_rod`,
   `report_shock`), `FishBiteReq` (the bait paid), `FishBattleBeginReq`, `FishBattleEndReq`
   (official `onFishingSucc` and `tryGrantFishReward`: pure `catch_pay` reads the reward row and
-  the fish's then the pool's drops, the bag checks follow, the talent bonus falls back to the
+  the fish's then the pool's drops (a fish row with no drop id takes its `Server/FishDrop.json`
+  row, rolled by `fish_drop_items`), the bag checks follow, the talent bonus falls back to the
   plain reward, `Paid` fills the reply; the compound unlock with feature-craft, the fish's
   Archive entry with feature-achievement, the `FishingSucc` quest trigger and the watcher
   reports) and `ExitFishingReq`.

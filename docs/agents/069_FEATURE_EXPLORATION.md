@@ -1556,7 +1556,9 @@ The seam (`seam/fishing.rs`), every handler on the requester's own pool, officia
   A success runs official `onFishingSucc`: world-gadget's `take_catch` (the cached count, the day
   refresh and the pool's daily limit: `POOL_LIMIT`), then official `tryGrantFishReward` here: the
   fish's reward row and the drops of the fish's and the pool's `dropIdList` with
-  `ACTION_REASON_FISH_SUCC`, a strict bag check of the reward and a loose one per drop
+  `ACTION_REASON_FISH_SUCC` (a fish row listing no drop id takes its optional
+  `Server/FishDrop.json` row instead, 018: each line drops on its share of the row's catches, `min`
+  to `max` of the item, cut by the output limits as a rolled drop), a strict bag check of the reward and a loose one per drop
   (`BAG_LIMIT`), `modify_reward_by_talent` on the reward lines with a fallback to the unmodified
   lines when the bag refuses the bonus, then one grant. The table half is pure (`catch_pay`: the
   merged reward, the fish's then the pool's nonzero drop ids, the pool's city; no row answers no
@@ -1966,7 +1968,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
-| `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)) |
+| `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)); the optional `Server/FishDrop.json` stands in (018) |
 | `CONST_VALUE_FISHING` | 048's fish pool | `[10, 10, 30, 50, 1]`, slot order an agent pick (048's "Fish pools") |
 | `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
 | `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6, the tribes at max level a row needs, read as `finish_num`); optional; the claim is built (FEA-315) |
@@ -3221,3 +3223,12 @@ None.
   `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas, also when its
   reward is 0 (under `explore`). The 7.2 `groupIdVec` column is the area list, as official 3.4
   data shows; the group list is an agent pick. In-game check under FEA-370, not run.
+- [12-02-2026] `feat/resources-fish-drop-bonus-schedule` (FEA-318): a caught fish whose row lists
+  no drop id pays its optional `Server/FishDrop.json` row (018) as its drops, after the reward and
+  before the pool's drop, as official `tryGrantFishReward` grants the fish's `dropIdList`: each line
+  drops on its `catches` of the row's `catches`, `min` to `max` of the item, cut by the output
+  limits and checked loosely like a rolled drop, and listed in `drop_item_list`. The loader fails a
+  row for a fish with no fish row, a repeated fish, or a line outside its row's catches or with a
+  count range starting at 0 or reversed. Official 3.4 gives no 3.4 fish a drop, so the pack keeps
+  rows only for the fish newer than 3.4 (079 "Fish catch drops"). In-game check under FEA-318, not
+  run.

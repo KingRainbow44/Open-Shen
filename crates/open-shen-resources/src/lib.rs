@@ -454,6 +454,7 @@ pub use server::exhibition::{
     ExhibitionDisplayRow, ExhibitionKeyType, ExhibitionLuaStorageRow, ExhibitionSeriesRow,
     ExhibitionSeriesType, ExhibitionServerTrigger, ExhibitionTables, PlayerExhibitionRow,
 };
+pub use server::fish_drop::{FishDropItem, FishDropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::gcg_ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow};
 pub use server::gcg_card_limit::GcgCardLimitRow;

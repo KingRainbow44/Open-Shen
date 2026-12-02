@@ -124,6 +124,7 @@ use crate::server::death_zone::{DeathZoneConfig, check_death_zones};
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
+use crate::server::fish_drop::{FishDropRow, check_fish_drops};
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::group_link_default::set_default_activate;
 use crate::server::item_limit::{ItemLimits, item_limits};
@@ -445,6 +446,7 @@ const DROP_SUBFIELD_OVERLAY: &str = "Server/DropSubfield.json";
 const ENTITY_SUBFIELD_OVERLAY: &str = "Server/EntityDropSubfield.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
+const FISH_DROP_OVERLAY: &str = "Server/FishDrop.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
@@ -600,6 +602,8 @@ pub struct GadgetTables {
     /// The fishing tables are optional: a pack without them has no fish pools.
     pub fish_pools: Table<FishPoolRow>,
     pub fish: Table<FishRow>,
+    /// The optional `Server/FishDrop.json`, by fish id: the drops a fish row has no column for.
+    pub fish_drops: Table<FishDropRow>,
     pub fish_stocks: Table<FishStockRow>,
     pub fish_baits: Table<FishBaitRow>,
     /// Optional; without it no hit tree drops wood.
@@ -1379,6 +1383,13 @@ impl GadgetTables {
             load.errors.append(&mut errors);
             GadgetConfigs::default()
         });
+        let fish = load.optional_table(FISH_EXCEL);
+        let fish_drops = read_rows(pack, FISH_DROP_OVERLAY, Presence::Optional)
+            .and_then(|rows| check_fish_drops(FISH_DROP_OVERLAY, rows, &fish))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
@@ -1395,7 +1406,8 @@ impl GadgetTables {
                 }),
             chains: load.read_table(GADGET_CHAIN_EXCEL),
             fish_pools: load.optional_table(FISH_POOL_EXCEL),
-            fish: load.optional_table(FISH_EXCEL),
+            fish,
+            fish_drops,
             fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
@@ -1417,6 +1429,7 @@ impl GadgetTables {
             self.chains.len(),
             self.fish_pools.len(),
             self.fish.len(),
+            self.fish_drops.len(),
             self.fish_stocks.len(),
             self.fish_baits.len(),
             self.tree_drops.len(),
