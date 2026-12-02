@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_proto::game::{ProjectorOptionReq, ProjectorOptionRsp, Retcode, ScreenInfo};
 use open_shen_types::EntityId;
-use open_shen_world_group::group::FromGroup;
+use open_shen_world_group::group::{FromGroup, Group};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
@@ -113,7 +113,11 @@ fn operate(world: &mut World, ctx: &HandlerCtx, req: &ProjectorOptionReq) -> Res
     if kind != GadgetType::Projector {
         return Err(Retcode::FAIL);
     }
-    let group = world.get::<FromGroup>(gadget).ok_or(Retcode::FAIL)?.group;
+    let group = world
+        .get::<FromGroup>(gadget)
+        .map(|from| from.group)
+        .filter(|&group| world.get::<Group>(group).is_some())
+        .ok_or(Retcode::FAIL)?;
 
     let shown = gadget_state(world, gadget) == Some(GadgetState::GEAR_START);
     let state = match (ProjectorOp::from_code(req.op_type), shown) {
@@ -292,6 +296,16 @@ mod tests {
         let id = harness.entity_id(plain).raw();
         assert_eq!(option(&mut harness, OWNER, id, CREATE), Retcode::FAIL);
         assert_eq!(state(&harness, plain), GadgetState::DEFAULT);
+    }
+
+    #[test]
+    fn a_projector_whose_group_is_gone_is_refused() {
+        let (mut harness, group, projector) = with_screens();
+        let id = harness.entity_id(projector).raw();
+        harness.world.despawn(group);
+
+        assert_eq!(option(&mut harness, OWNER, id, CREATE), Retcode::FAIL);
+        assert_eq!(state(&harness, projector), GadgetState::DEFAULT);
     }
 
     #[test]
