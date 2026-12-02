@@ -26,6 +26,13 @@ use crate::proto::{
 
 const SKILL_CD_MIN_PRESERVE_TIME: &str = "CONST_VALUE_SKILL_CD_MIN_PRESERVE_TIME";
 
+/// `[game.player] official_cooldown_restore`; off, a login brings every saved cooldown back.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CooldownRestore {
+    /// Official `SkillComp::init`: only a `needStore` skill takes its saved cooldown back.
+    pub need_store_only: bool,
+}
+
 pub const AVATARS: PersistEntry = PersistEntry {
     tag: "player-core/avatars",
     scope: PersistScope::Player,
@@ -533,19 +540,23 @@ fn skill_cds_to_bin(cx: &SaveCx, cooldowns: &SkillCooldowns) -> BTreeMap<u32, Sk
     bins
 }
 
-/// Official `SkillComp::init`: only a `needStore` skill takes its saved cooldown back.
 fn skill_cds_from_bin(world: &World, bins: BTreeMap<u32, SkillCdBin>) -> SkillCooldowns {
+    let need_store_only = world
+        .get_resource::<CooldownRestore>()
+        .is_some_and(|restore| restore.need_store_only);
     let data = world.get_resource::<GameData>().map(|data| data.0.clone());
-    let need_store = |skill: SkillId| {
-        data.as_ref()
-            .and_then(|data| data.avatar().skills.get(skill))
-            .is_some_and(|row| row.need_store)
+    let restored = |skill: SkillId| {
+        !need_store_only
+            || data
+                .as_ref()
+                .and_then(|data| data.avatar().skills.get(skill))
+                .is_some_and(|row| row.need_store)
     };
 
     let mut cooldowns = SkillCooldowns::default();
     for (skill, bin) in bins {
         let skill = SkillId(skill);
-        if !need_store(skill) {
+        if !restored(skill) {
             continue;
         }
         let cooling = SkillCooldown {
@@ -867,7 +878,7 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_cooldown_comes_back_only_on_a_need_store_skill() {
+    fn official_cooldown_restore_brings_a_saved_cooldown_back_only_on_a_need_store_skill() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
@@ -884,24 +895,31 @@ mod tests {
             start_ms: now,
             full_cd_ms: [60_000].into(),
         };
-        let cooldowns = SkillCooldowns(
+        let every = SkillCooldowns(
             [
                 (SkillId(90031), cooling.clone()),
                 (SkillId(90032), cooling.clone()),
             ]
             .into(),
         );
-        harness.world.entity_mut(avatar).insert(cooldowns);
-
+        harness.world.entity_mut(avatar).insert(every.clone());
         let envelope = harness.snapshot();
-        let restored = Harness::restored(&envelope, NOW, false);
 
-        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
-        let expected = SkillCooldowns([(SkillId(90032), cooling)].into());
-        assert_eq!(
-            restored.world.get::<SkillCooldowns>(avatar),
-            Some(&expected)
-        );
+        let need_store = SkillCooldowns([(SkillId(90032), cooling)].into());
+        for (need_store_only, expected) in [(false, every), (true, need_store)] {
+            let mut restored = Harness::empty(NOW);
+            restored
+                .world
+                .insert_resource(CooldownRestore { need_store_only });
+            let player = restored
+                .registry
+                .restore_player(&mut restored.world, UID, &envelope, WorldRole::Owner)
+                .unwrap();
+
+            let avatar = by_id(&restored.world, player, OTHER_AVATAR).unwrap();
+            let cooldowns = restored.world.get::<SkillCooldowns>(avatar);
+            assert_eq!(cooldowns, Some(&expected), "{need_store_only}");
+        }
     }
 
     #[test]

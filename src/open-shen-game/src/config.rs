@@ -338,6 +338,8 @@ pub struct DebugSection {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PlayerSection {
+    /// Official: a relog keeps only `needStore` skills' cooldowns; off, every one comes back.
+    pub official_cooldown_restore: bool,
     pub bag: BagSection,
     pub teams: TeamsSection,
 }
@@ -1019,6 +1021,7 @@ mod tests {
         assert_eq!(game.daily.timezone, TimeZone::host());
         assert_eq!(game.player.bag.weapons, None);
         assert_eq!(game.player.bag.legendary_key_limit, 3);
+        assert!(!game.player.official_cooldown_restore);
         assert_eq!(game.region_id, 0);
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
