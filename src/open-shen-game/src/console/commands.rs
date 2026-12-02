@@ -432,6 +432,16 @@ pub fn stock() -> Vec<CommandSpec> {
     });
     #[cfg(feature = "feature-activity")]
     specs.push(CommandSpec {
+        name: "activity",
+        aliases: &[],
+        usage: ACTIVITY_USAGE,
+        summary: "add score to an opening activity, or set its score limit",
+        node: Some("command.activity"),
+        target: TargetRule::Online,
+        kind: SpecKind::Custom(activity),
+    });
+    #[cfg(feature = "feature-activity")]
+    specs.push(CommandSpec {
         name: "chess",
         aliases: &[],
         usage: CHESS_USAGE,
@@ -1139,6 +1149,75 @@ fn irodori_arg(args: &[String]) -> Result<u32, String> {
 
     let mut reader = ArgReader::new(std::slice::from_ref(theme));
     reader.u32("theme_id").map_err(|error| error.to_string())
+}
+
+#[cfg(feature = "feature-activity")]
+const ACTIVITY_USAGE: &str =
+    "activity score <activity_id> <amount> | activity setscorelimit <activity_id> <limit>";
+
+#[cfg(feature = "feature-activity")]
+#[derive(Debug, PartialEq, Eq)]
+enum ActivityAction {
+    Score { activity_id: u32, amount: u32 },
+    SetScoreLimit { activity_id: u32, limit: u32 },
+}
+
+/// `score` is ours, over `add_score`; `setscorelimit` is official GM `ACTIVITY SETSCORELIMIT`.
+#[cfg(feature = "feature-activity")]
+fn activity(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_activity::ids::ActivityId;
+    use open_shen_feature_activity::record::Activities;
+    use open_shen_feature_activity::score::{add_score_by_gm, set_score_limit_by_gm};
+
+    let (id, reply) = match activity_arg(args)? {
+        ActivityAction::Score {
+            activity_id,
+            amount,
+        } => {
+            let activity = ActivityId(activity_id);
+            let reply = add_score_by_gm(world, player, activity, amount).map(|added| {
+                let record = world
+                    .get::<Activities>(player)
+                    .and_then(|all| all.get(activity));
+                let (score, limit) =
+                    record.map_or((0, 0), |record| (record.score, record.score_limit));
+                format!("activity {activity_id}: added {added}, score {score} of limit {limit}")
+            });
+            (activity_id, reply)
+        }
+        ActivityAction::SetScoreLimit { activity_id, limit } => {
+            let set = set_score_limit_by_gm(world, player, ActivityId(activity_id), limit);
+            let reply = set.map(|()| format!("activity {activity_id}: score limit set to {limit}"));
+            (activity_id, reply)
+        }
+    };
+
+    let line = reply.map_err(|retcode| format!("activity {id} refused: {retcode:?}"))?;
+    Ok(vec![line])
+}
+
+#[cfg(feature = "feature-activity")]
+fn activity_arg(args: &[String]) -> Result<ActivityAction, String> {
+    let usage = || format!("usage: {ACTIVITY_USAGE}");
+    let [action, activity_id, value] = args else {
+        return Err(usage());
+    };
+    let number = |arg: &String, what| {
+        let mut reader = ArgReader::new(std::slice::from_ref(arg));
+        reader.u32(what).map_err(|error| error.to_string())
+    };
+
+    match action.to_ascii_lowercase().as_str() {
+        "score" => Ok(ActivityAction::Score {
+            activity_id: number(activity_id, "activity_id")?,
+            amount: number(value, "amount")?,
+        }),
+        "setscorelimit" => Ok(ActivityAction::SetScoreLimit {
+            activity_id: number(activity_id, "activity_id")?,
+            limit: number(value, "limit")?,
+        }),
+        _ => Err(usage()),
+    }
 }
 
 #[cfg(feature = "feature-activity")]
@@ -2504,6 +2583,37 @@ mod tests {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         for refused in ["capture x", "cultivate 1 x"] {
+            assert!(parse(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn activity_parses_score_and_setscorelimit_and_refuses_a_bad_line() {
+        let parse = |line: &str| activity_arg(&super::super::args::tokenize(line).unwrap());
+
+        let score = ActivityAction::Score {
+            activity_id: 2027,
+            amount: 500,
+        };
+        assert_eq!(parse("score 2027 500"), Ok(score));
+        let limit = ActivityAction::SetScoreLimit {
+            activity_id: 5111,
+            limit: 6000,
+        };
+        assert_eq!(parse("SETSCORELIMIT 5111 6000"), Ok(limit));
+        let usage = Err(format!("usage: {ACTIVITY_USAGE}"));
+        for refused in [
+            "",
+            "score",
+            "score 2027",
+            "score 2027 1 2",
+            "setscorelimit 5111",
+            "setscore 2027 500",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+        for refused in ["score x 1", "score 2027 x", "setscorelimit 5111 -1"] {
             assert!(parse(refused).is_err(), "{refused}");
         }
     }
