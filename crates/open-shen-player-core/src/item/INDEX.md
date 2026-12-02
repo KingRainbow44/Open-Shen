@@ -158,7 +158,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `count`, `CurrencyDebt`,
   `set_debt` (the console's debt props), `charge_back` and `ChargeBackError` (official
   `subHcoinNegative`, the `ChargeBack` offline op's), `real_balance`, and `Currency` with its item
-  ids, props, debt props, and not-enough and exceed-limit retcodes.
+  ids, props, debt props, and not-enough and exceed-limit retcodes; `ActivityCoins`, the
+  activities' own `ITEM_VIRTUAL` coin counts (115 to 190), which `count` reads.
 - `strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
   `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
   artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact

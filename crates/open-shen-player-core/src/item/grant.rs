@@ -16,7 +16,7 @@ use super::notify::{
     send_store_change,
 };
 use super::output_limit::{check_output_limit, limit_output, roll_drop};
-use super::stacks::{CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
+use super::stacks::{ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
 use crate::avatar;
 use crate::basic::guid::next_guid;
@@ -248,6 +248,13 @@ pub fn check_grant(
             )) => check_vintage_coins(world, player, item, count)?,
             Some(ItemClass::Applied(AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken)) => {
                 check_aster_currency(world, player, item, count)?;
+            }
+            Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_)))
+                if super::count(world, player, item)
+                    .checked_add(count)
+                    .is_none() =>
+            {
+                return Err(Retcode::ITEM_EXCEED_LIMIT);
             }
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
@@ -738,6 +745,19 @@ fn apply(
         | AppliedVirtual::AsterCredit
         | AppliedVirtual::AsterToken
         | AppliedVirtual::CityReputationExp(_) => {
+            report.obtained.push(ObtainedItem {
+                item_id: item,
+                count,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            });
+        }
+        AppliedVirtual::ActivityCoin(_) => {
+            let mut entity = world.entity_mut(player);
+            let mut coins = entity.entry::<ActivityCoins>().or_default().into_mut();
+            let held = coins.get(item);
+            coins.0.insert(item, held.saturating_add(count));
             report.obtained.push(ObtainedItem {
                 item_id: item,
                 count,

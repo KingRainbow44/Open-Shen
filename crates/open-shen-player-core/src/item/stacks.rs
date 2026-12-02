@@ -53,9 +53,41 @@ impl ItemStacks {
 
 /// `ItemStacks::count` of the player, 0 when it has none.
 pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
+    if ActivityCoins::holds(item) {
+        let coins = world.get::<ActivityCoins>(player);
+        return coins.map_or(0, |coins| coins.get(item));
+    }
+
     world
         .get::<ItemStacks>(player)
         .map_or(0, |stacks| stacks.count(item))
+}
+
+/// Official activities' own coin counters, kept here so costs and grants can reach them.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
+
+impl ActivityCoins {
+    /// Official `addVirtualItem`'s activity coins, plus 190, which avatar picks are priced in.
+    pub const IDS: [ItemId; 9] = [
+        ItemId(115),
+        ItemId(127),
+        ItemId(128),
+        ItemId(134),
+        ItemId(137),
+        ItemId(139),
+        ItemId(151),
+        ItemId(152),
+        ItemId(190),
+    ];
+
+    pub fn holds(item: ItemId) -> bool {
+        Self::IDS.contains(&item)
+    }
+
+    pub fn get(&self, item: ItemId) -> u32 {
+        self.0.get(&item).copied().unwrap_or(0)
+    }
 }
 
 /// The official `wait_sub_*`: what is owed per currency; the stored count never goes below 0.

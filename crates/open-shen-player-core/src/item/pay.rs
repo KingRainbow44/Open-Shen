@@ -5,7 +5,7 @@ use tracing::error;
 
 use super::grant::merge;
 use super::notify::{queue_stack_change, queue_stack_deleted};
-use super::stacks::{CurrencyDebt, ItemStacks, Stack, count};
+use super::stacks::{ActivityCoins, CurrencyDebt, ItemStacks, Stack, count};
 use super::{AppliedVirtual, Currency, EquipLock, ItemClass, Reliquary, Weapon, classify};
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin;
@@ -93,7 +93,7 @@ pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Opti
     (owned && equipment && known).then_some(entity)
 }
 
-/// Equal ids summed first; currencies, materials, slab tokens and Aster credit and token pay.
+/// Equal ids summed first; currencies, materials, activity coins, slab and Aster tokens pay.
 pub fn check_cost(
     world: &World,
     player: Entity,
@@ -124,6 +124,10 @@ pub fn check_cost(
                     .ok_or(Retcode::FAIL)?;
                 (spend.check)(world, player, line.item, line.count)?;
             }
+            Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_))) if held < line.count => {
+                return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
+            }
+            Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_))) => {}
             Some(ItemClass::Currency(currency)) => {
                 // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
                 let debt = world
@@ -183,6 +187,11 @@ pub fn pay(world: &mut World, token: CostToken) {
                     line.count, line.item
                 ),
             }
+            taken.push(*line);
+            continue;
+        }
+        if ActivityCoins::holds(line.item) {
+            take_activity_coins(world, player, *line);
             taken.push(*line);
             continue;
         }
@@ -259,6 +268,16 @@ pub fn pay(world: &mut World, token: CostToken) {
     );
 }
 
+fn take_activity_coins(world: &mut World, player: Entity, line: ItemCount) {
+    let mut entity = world.entity_mut(player);
+    let mut coins = entity.entry::<ActivityCoins>().or_default().into_mut();
+    let held = coins.get(line.item);
+    if held < line.count {
+        error!("paid {} of item {} with {held} held", line.count, line.item);
+    }
+    coins.0.insert(line.item, held.saturating_sub(line.count));
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_types::ItemId;
@@ -326,6 +345,19 @@ mod tests {
         assert_eq!(uninstalled, Err(Retcode::FAIL));
         assert_eq!(short, Err(Retcode::ASTER_CREDIT_NOT_ENOUGH));
         assert_eq!(harness.world.resource::<HeldTokens>().0, 3);
+    }
+
+    #[test]
+    fn activity_coins_are_granted_counted_checked_and_paid() {
+        let coin = ItemId(190);
+        let mut harness = funded(&[(coin, 5)]);
+
+        let short = check(&harness, &[(coin, 6)]).map(|_| ());
+        let paid = check(&harness, &[(coin, 2)]).unwrap();
+        pay(&mut harness.world, paid);
+
+        assert_eq!(short, Err(Retcode::ITEM_COUNT_NOT_ENOUGH));
+        assert_eq!(count(&harness.world, harness.player, coin), 3);
     }
 
     #[test]
