@@ -32,7 +32,7 @@ use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::reward::GeneralRewardTaken;
 use open_shen_world_group::challenge::mark::{ChallengeMarked, EventMark};
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
-use open_shen_world_group::load::block_group_script;
+use open_shen_world_group::load::{ActivityGroupGate, block_group_script, forbidding_conds};
 use open_shen_world_scene::room_lock::set_room_locked;
 use tracing::{debug, warn};
 
@@ -54,6 +54,7 @@ pub(super) fn register(r: &mut Registrar) {
         r.on_intent(no_friend_briefs);
     }
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
+    r.init_world(install_group_gate);
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
@@ -66,6 +67,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| calendar::refresh(world));
     // A sleeping world reused for a returning player missed every push since it slept.
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
+}
+
+/// The forbid half of official `isGroupValid`'s activity cond check.
+fn install_group_gate(world: &mut World, init: &WorldInit) {
+    world.insert_resource(ActivityGroupGate {
+        forbidding: forbidding_conds(init.data.activity().conds.iter()),
+        cond_met: |world, player, cond| any_cond_in(world, player, cond, CondState::Met),
+    });
 }
 
 #[cfg(feature = "feature-social")]

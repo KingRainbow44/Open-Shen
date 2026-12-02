@@ -11,6 +11,7 @@ use open_shen_lua::{
 };
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_protobuf::Message;
+use open_shen_resources::{ActivityCondRow, NewActivityActionType};
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, TimeZone, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::aoi::{
     LoadAnchor, PlayerView, ViewState, VisionLevel, holds_group_vision_type,
@@ -22,7 +23,7 @@ use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::weather::{self, ClimateType};
 use open_shen_world_scene::world::{WorldMode, WorldState};
-use tracing::{debug, error};
+use tracing::{debug, error, warn};
 
 use crate::consts::EventType;
 use crate::dynamic::{DynamicGroups, PatternPlace, PatternScripts};
@@ -434,7 +435,73 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
     {
         return false;
     }
-    entry.activity_id.is_none()
+    !forbidden_by_activity(world, scene_id, id)
+}
+
+/// Official `cond_mmap`'s `FORBID_GROUP` entries; the seam inserts it with 062, absent: none.
+#[derive(Resource, Clone)]
+pub struct ActivityGroupGate {
+    pub forbidding: HashMap<GroupId, Vec<u32>>,
+    /// Official `isActivityCondMeet` over every activity of the player holding the cond.
+    pub cond_met: fn(&World, Entity, u32) -> bool,
+}
+
+/// Official `rewriteGroupAction`: each group a meet exec's `FORBID_GROUP` names, to those conds.
+pub fn forbidding_conds<'a>(
+    rows: impl IntoIterator<Item = &'a ActivityCondRow>,
+) -> HashMap<GroupId, Vec<u32>> {
+    let mut forbidding: HashMap<GroupId, Vec<u32>> = HashMap::new();
+    for row in rows {
+        // Official's per cond check set spans both kinds: a later mention is a config error.
+        let mut named = BTreeSet::new();
+        for exec in &row.meet_exec {
+            let kind = exec.exec_type.known();
+            if !matches!(
+                kind,
+                Some(NewActivityActionType::ForbidGroup | NewActivityActionType::ActiveGroup)
+            ) {
+                continue;
+            }
+
+            for param in &exec.param {
+                let Ok(group) = param.parse() else {
+                    warn!("activity cond {}: unreadable group {param}", row.cond_id);
+                    continue;
+                };
+                if !named.insert(group) {
+                    warn!("activity cond {}: group {group} named twice", row.cond_id);
+                    continue;
+                }
+
+                if kind == Some(NewActivityActionType::ForbidGroup) {
+                    forbidding
+                        .entry(GroupId(group))
+                        .or_default()
+                        .push(row.cond_id);
+                }
+            }
+        }
+    }
+
+    forbidding
+}
+
+/// Official `isGroupValid`'s `cond_mmap` read for the scene owner.
+fn forbidden_by_activity(world: &World, scene_id: SceneId, id: GroupId) -> bool {
+    let Some(gate) = world.get_resource::<ActivityGroupGate>() else {
+        return false;
+    };
+    let Some(conds) = gate.forbidding.get(&id) else {
+        return false;
+    };
+    let owner = scene_entity(world, scene_id)
+        .and_then(|scene| world.get::<SceneRoot>(scene))
+        .and_then(|root| world.resource::<PlayerIndex>().get(root.owner));
+    owner.is_some_and(|owner| {
+        conds
+            .iter()
+            .any(|cond| (gate.cond_met)(world, owner, *cond))
+    })
 }
 
 /// Official `isGroupVisionTypeValidInScene`: some player of the scene holds it; 0 needs a player.
@@ -1419,6 +1486,8 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 mod tests {
     use std::time::Instant;
 
+    use open_shen_ecs::persist::WorldRole;
+    use open_shen_resources::{ActivityCondExec, TypeName};
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::{SceneSight, add_group_vision_types};
     use open_shen_world_scene::events::SceneEnterDone;
@@ -1459,6 +1528,7 @@ suites = { { npcs = { 1 }, rand_weight = 100 } }
         "is_replaceable = { value = true, version = 0, new_bin_only = false }";
     const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const FAR: Vec3 = Vec3::new(1550.0, 0.0, 1550.0);
+    const GUEST: Uid = Uid(2);
 
     fn harness(
         groups: &[(u32, Vec3, &str)],
@@ -2070,13 +2140,113 @@ function action_ping(context, evt) Record(context, "ping") end
     }
 
     #[test]
-    fn a_group_with_activity_conditions_does_not_load() {
+    fn a_group_with_a_world_level_limit_activity_still_loads() {
         let groups = [(1, NEAR, PLAIN), (4, NEAR, EMPTY)];
         let keys = [(4, "rely_start_world_level_limit_activity_id = 5")];
         let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
-        assert_eq!(loaded(&harness, scene), [1]);
+        assert_eq!(loaded(&harness, scene), [1, 4]);
+    }
+
+    #[test]
+    fn a_group_a_met_cond_of_the_owner_forbids_does_not_load() {
+        let groups = [(1, NEAR, PLAIN), (4, NEAR, EMPTY), (5, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.world.insert_resource(ActivityGroupGate {
+            forbidding: [(GroupId(4), vec![6, 7]), (GroupId(5), vec![6])].into(),
+            cond_met: |world, player, cond| {
+                cond == 7
+                    && world
+                        .get::<PlayerUid>(player)
+                        .is_some_and(|uid| uid.0 == OWNER)
+            },
+        });
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1, 5]);
+    }
+
+    #[test]
+    fn a_met_cond_of_a_guest_does_not_forbid() {
+        let groups = [(1, NEAR, PLAIN), (4, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.world.insert_resource(ActivityGroupGate {
+            forbidding: [(GroupId(4), vec![7])].into(),
+            cond_met: |world, player, _| {
+                world
+                    .get::<PlayerUid>(player)
+                    .is_some_and(|uid| uid.0 != OWNER)
+            },
+        });
+
+        let registry = harness.registry().clone();
+        registry
+            .restore_player(
+                &mut harness.world,
+                GUEST,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        harness.enter(OWNER, scene, NEAR);
+        harness.enter(GUEST, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1, 4]);
+    }
+
+    fn exec(action: NewActivityActionType, params: &[&str]) -> ActivityCondExec {
+        ActivityCondExec {
+            exec_type: TypeName::Known(action),
+            param: params.iter().map(|param| (*param).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn only_a_forbid_group_meet_exec_holds_a_group_back() {
+        let first = ActivityCondRow {
+            cond_id: 10018,
+            meet_exec: vec![
+                exec(NewActivityActionType::ForbidGroup, &["133104474"]),
+                exec(NewActivityActionType::ActiveGroup, &["301001003"]),
+            ],
+            expire_exec: vec![exec(NewActivityActionType::ForbidGroup, &["302002901"])],
+            ..ActivityCondRow::default()
+        };
+        let second = ActivityCondRow {
+            cond_id: 500103,
+            meet_exec: vec![exec(
+                NewActivityActionType::ForbidGroup,
+                &["133104474", "133003151"],
+            )],
+            ..ActivityCondRow::default()
+        };
+
+        let forbidding = forbidding_conds(&[first, second]);
+
+        let expected: HashMap<GroupId, Vec<u32>> = [
+            (GroupId(133104474), vec![10018, 500103]),
+            (GroupId(133003151), vec![500103]),
+        ]
+        .into();
+        assert_eq!(forbidding, expected);
+    }
+
+    #[test]
+    fn a_group_named_again_in_one_cond_keeps_its_first_mention() {
+        let row = ActivityCondRow {
+            cond_id: 6,
+            meet_exec: vec![
+                exec(NewActivityActionType::ActiveGroup, &["4"]),
+                exec(NewActivityActionType::ForbidGroup, &["4", "5", "5"]),
+            ],
+            ..ActivityCondRow::default()
+        };
+
+        let forbidding = forbidding_conds(&[row]);
+
+        let expected: HashMap<GroupId, Vec<u32>> = [(GroupId(5), vec![6])].into();
+        assert_eq!(forbidding, expected);
     }
 
     #[test]
