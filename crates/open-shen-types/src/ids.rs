@@ -108,7 +108,9 @@ impl ItemLimitType {
     pub const RANDOM_CHEST: Self = Self(53);
     pub const USE_ITEM: Self = Self(54);
     pub const BLOSSOM_CHEST_DROP: Self = Self(56);
+    pub const MP_PLAY_DROP: Self = Self(57);
     pub const FORGE_DROP: Self = Self(58);
+    pub const MP_PLAY_CRUCIBLE_DROP: Self = Self(59);
     pub const ACTIVITY_TRIAL_AVATAR: Self = Self(62);
     pub const MONTH_CARD: Self = Self(65);
     pub const BIRTHDAY_BENEFIT: Self = Self(67);
@@ -135,6 +137,7 @@ impl ItemLimitType {
     pub const MIRACLE_RING_REWARD: Self = Self(98);
     pub const ACTIVITY_EXPEDITION_REWARD: Self = Self(99);
     pub const COOP_TASK_REWARD: Self = Self(1403);
+    pub const WATER_SPIRIT_DROP: Self = Self(1406);
     pub const HIT_TREE_DROP: Self = Self(1501);
     pub const ACTIVITY_CHANNELLER_SLAB: Self = Self(1503);
     pub const FURNITURE_MAKE_CANCEL: Self = Self(1506);

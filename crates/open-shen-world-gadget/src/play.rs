@@ -8,8 +8,8 @@ use open_shen_lua::{CrucibleConfig, ScriptEvent};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
     GadgetCrucibleInfo, GadgetPlayDataNotify, GadgetPlayInfo, GadgetPlayStartNotify,
-    GadgetPlayStopNotify, GadgetPlayUidInfo, GadgetPlayUidOpNotify, SceneEntityInfo,
-    gadget_play_info, scene_entity_info,
+    GadgetPlayStopNotify, GadgetPlayUidInfo, GadgetPlayUidOpNotify, MpPlayRewardInfo,
+    SceneEntityInfo, gadget_play_info, scene_entity_info,
 };
 use open_shen_types::Uid;
 use open_shen_world_group::consts::EventType;
@@ -62,6 +62,28 @@ impl Event for GadgetPlayStageChanged {}
 /// The scene owner's open mp play of an id with its prepare end, official `findMpPlayPtr`.
 #[derive(Resource, Clone, Copy)]
 pub struct MpPlayRead(pub fn(&World, Entity, u32) -> Option<u32>);
+
+/// Official `onBattleStart` and `onBattleStop` into the scene owner's mp play, by scene.
+#[derive(Resource, Clone, Copy)]
+pub struct MpPlayBattleHooks {
+    pub start: fn(&mut World, Entity, u32),
+    pub stop: fn(&mut World, Entity, MpPlayBattleEnd),
+}
+
+/// Official `MpPlayRewardComp`: the reward gadget of an mp play's win, its appear kept current.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct MpPlayRewardPoint {
+    pub mp_play_id: u32,
+    pub info: MpPlayRewardInfo,
+}
+
+/// Official `MpPlayBattleResult`, without the scores the crucible does not count yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MpPlayBattleEnd {
+    pub mp_play_id: u32,
+    pub is_win: bool,
+    pub cost_time: u32,
+}
 
 impl GadgetPlay {
     /// Official `initCrucible`: a duration, two stages or more, the first 0; else no play.
@@ -178,6 +200,10 @@ pub fn start(world: &mut World, gadget: Entity) -> Result<(), PlayError> {
     };
     notify_viewers(world, gadget, notify);
     raise_play_event(world, gadget, EventType::GadgetPlayStart, 0);
+
+    if let Some((hooks, scene)) = battle_hooks(world, gadget) {
+        (hooks.start)(world, scene, mp_play_id);
+    }
 
     Ok(())
 }
@@ -360,6 +386,7 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
         held.duration_s
     };
     let timers = held.timers;
+    let mp_play_id = held.mp_play_id;
     let is_win = outcome == Outcome::Won;
 
     let uid_info_list = world_uid_infos(world);
@@ -372,6 +399,15 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
         ..GadgetPlayStopNotify::default()
     };
     notify_viewers(world, gadget, notify);
+
+    if let Some((hooks, scene)) = battle_hooks(world, gadget) {
+        let end = MpPlayBattleEnd {
+            mp_play_id,
+            is_win,
+            cost_time,
+        };
+        (hooks.stop)(world, scene, end);
+    }
 
     if let Some(mut held) = world.get_mut::<GadgetPlay>(gadget) {
         held.start_time = 0;
@@ -400,6 +436,12 @@ fn world_uid_infos(world: &World) -> Vec<GadgetPlayUidInfo> {
             ..GadgetPlayUidInfo::default()
         })
         .collect()
+}
+
+fn battle_hooks(world: &World, gadget: Entity) -> Option<(MpPlayBattleHooks, Entity)> {
+    let scene = world.get::<InScene>(gadget)?.scene;
+    let hooks = world.get_resource::<MpPlayBattleHooks>()?;
+    Some((*hooks, scene))
 }
 
 fn open_mp_play(world: &World, gadget: Entity, mp_play_id: u32) -> Option<u32> {
@@ -695,6 +737,38 @@ mod tests {
         assert_eq!((held.progress, held.stage()), (0, 0));
         assert!(held.is_started());
         assert!(stops(&mut harness).is_empty());
+    }
+
+    #[derive(Resource, Default)]
+    struct Battles(Vec<String>);
+
+    fn battle_hooks() -> MpPlayBattleHooks {
+        fn log(world: &mut World, line: String) {
+            world.get_resource_or_init::<Battles>().0.push(line);
+        }
+
+        MpPlayBattleHooks {
+            start: |world, _, play_id| log(world, format!("start {play_id}")),
+            stop: |world, _, end| log(world, format!("{end:?}")),
+        }
+    }
+
+    #[test]
+    fn a_start_and_its_stop_reach_the_mp_play_battle() {
+        let (mut harness, gadget) = crucible_world(Some(MpPlayRead(open_mp_play_33)));
+        harness.world.insert_resource(battle_hooks());
+
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(13));
+        add_progress(&mut harness.world, gadget, 3300).unwrap();
+
+        let end = MpPlayBattleEnd {
+            mp_play_id: 33,
+            is_win: true,
+            cost_time: 10,
+        };
+        let battles = &harness.world.resource::<Battles>().0;
+        assert_eq!(battles, &["start 33".to_owned(), format!("{end:?}")]);
     }
 
     #[test]

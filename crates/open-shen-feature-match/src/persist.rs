@@ -58,6 +58,11 @@ fn play_to_bin((&id, record): (&u32, &PlayRecord)) -> PlayRecordBin {
         closed: record.closed,
         phase: record.phase,
         reward_remaining_uids: record.reward_remaining.iter().map(|uid| uid.0).collect(),
+        reward_world_levels: record
+            .reward_world_levels
+            .iter()
+            .map(|(uid, &level)| (uid.0, level))
+            .collect(),
         ..PlayRecordBin::default()
     }
 }
@@ -89,6 +94,12 @@ fn play_from_bin(bin: PlayRecordBin) -> (u32, PlayRecord) {
         closed: bin.closed,
         phase: bin.phase,
         reward_remaining: bin.reward_remaining_uids.into_iter().map(Uid).collect(),
+        reward_world_levels: bin
+            .reward_world_levels
+            .into_iter()
+            .map(|(uid, level)| (Uid(uid), level))
+            .collect(),
+        ..PlayRecord::default()
     };
     (bin.id, record)
 }
@@ -117,6 +128,8 @@ mod tests {
             closed: true,
             phase: 2,
             reward_remaining: vec![Uid(10001), Uid(20001)],
+            reward_world_levels: BTreeMap::from([(Uid(10001), 8), (Uid(20001), 0)]),
+            ..PlayRecord::default()
         };
         let plays = PlayRecords {
             mp_plays: BTreeMap::from([(1, record.clone())]),

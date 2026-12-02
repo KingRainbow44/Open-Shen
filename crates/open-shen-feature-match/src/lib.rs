@@ -7,6 +7,7 @@ pub mod invite;
 pub mod join;
 pub mod match_state;
 pub mod mp_play;
+pub mod mp_play_battle;
 mod persist;
 pub mod play;
 pub mod proto;

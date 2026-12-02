@@ -7,6 +7,7 @@ use open_shen_proto::game::{ScenePlayInfo, ScenePlayInfoListNotify};
 use open_shen_types::Uid;
 
 use crate::match_state::{MatchState, MatchTarget, RemoveReason};
+use crate::mp_play_battle::{Cleared, MpPlayBattle, MpPlayState};
 use crate::request::CancelMatch;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -24,6 +25,10 @@ pub struct PlayRecord {
     pub closed: bool,
     pub phase: u32,
     pub reward_remaining: Vec<Uid>,
+    /// Official `uid_world_level_map_`: who qualified for the reward, at which world level.
+    pub reward_world_levels: BTreeMap<Uid, u32>,
+    /// An mp play's battle; never saved.
+    pub battle: MpPlayBattle,
 }
 
 /// Official `ScenePlayPhase`, saved in `PlayRecord::phase` in its declared order.
@@ -117,12 +122,21 @@ pub fn open_mp_play(
     Ok(())
 }
 
-/// Official `closeMpPlay`, owed rewards dropped: the closed play's entry, `None` if closed already.
+/// What a close leaves the seam: the entry's groups to unload, a prepare to interrupt, leftovers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClosedMpPlay {
+    pub entry_id: u32,
+    /// Official `close` interrupts a play still in its prepare.
+    pub interrupted: bool,
+    pub cleared: Cleared,
+}
+
+/// Official `closeMpPlay` and `BaseMpPlay::close`; `None` if closed already.
 pub fn close_mp_play(
     world: &mut World,
     player: Entity,
     play_id: u32,
-) -> Result<Option<u32>, MpPlayRefusal> {
+) -> Result<Option<ClosedMpPlay>, MpPlayRefusal> {
     let mut records = world
         .get_mut::<PlayRecords>(player)
         .ok_or(MpPlayRefusal::NoSuchPlay)?;
@@ -134,8 +148,12 @@ pub fn close_mp_play(
         return Ok(None);
     }
     record.closed = true;
-    record.reward_remaining.clear();
-    let entry_id = record.entry_id;
+    let interrupted = record.battle.state == MpPlayState::Prepare;
+    let closed = ClosedMpPlay {
+        entry_id: record.entry_id,
+        interrupted,
+        cleared: record.clear(),
+    };
 
     let target = world.get::<MatchState>(player).and_then(MatchState::target);
     if target == Some(MatchTarget::MpPlay(play_id))
@@ -145,7 +163,7 @@ pub fn close_mp_play(
         request(world, CancelMatch { uid, reason });
     }
 
-    Ok(Some(entry_id))
+    Ok(Some(closed))
 }
 
 /// Official `PlayerScenePlayComp::notifyAllData`, sent even when it lists nothing.
@@ -223,6 +241,32 @@ mod tests {
             .unwrap_or_default()
     }
 
+    fn entry(closed: Option<ClosedMpPlay>) -> Option<u32> {
+        closed.map(|closed| closed.entry_id)
+    }
+
+    #[test]
+    fn closing_a_preparing_mp_play_interrupts_it_and_hands_back_its_gadget() {
+        let mut harness = Harness::alone();
+        let host = harness.host;
+        let gadget = harness.world.spawn_empty().id();
+        let mut preparing = mp_play_of_type(1);
+        preparing.prepare(1_795_003_200, 20);
+        preparing.battle.reward_gadget = Some(gadget);
+        let mut jumped = mp_play_of_type(2);
+        jumped.jump();
+        open_mp_play(&mut harness.world, host, 1, preparing).unwrap();
+        open_mp_play(&mut harness.world, host, 2, jumped).unwrap();
+
+        let first = close_mp_play(&mut harness.world, host, 1).unwrap().unwrap();
+        let second = close_mp_play(&mut harness.world, host, 2).unwrap().unwrap();
+
+        assert!(first.interrupted);
+        assert_eq!(first.cleared.reward_gadget, Some(gadget));
+        assert!(!second.interrupted);
+        assert_eq!(mp_plays(&harness)[&1].battle, MpPlayBattle::default());
+    }
+
     #[test]
     fn an_mp_play_opens_unless_one_of_its_type_is_still_open() {
         let mut harness = Harness::alone();
@@ -273,12 +317,12 @@ mod tests {
         open_mp_play(&mut harness.world, host, 2, mp_play_of_type(2)).unwrap();
         harness.set_state(queued_for(MatchTarget::MpPlay(2)));
 
-        let first = close_mp_play(&mut harness.world, host, 1);
+        let first = close_mp_play(&mut harness.world, host, 1).map(entry);
         harness.settle();
         assert_eq!(first, Ok(Some(4)));
         assert!(harness.captured().cancels.is_empty());
 
-        let second = close_mp_play(&mut harness.world, host, 2);
+        let second = close_mp_play(&mut harness.world, host, 2).map(entry);
         harness.settle();
         assert_eq!(second, Ok(Some(4)));
         let cancels = harness.captured().cancels;

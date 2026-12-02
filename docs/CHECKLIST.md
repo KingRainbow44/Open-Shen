@@ -499,7 +499,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (16 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
-- [ ] **FEA 10.17** Matching and drafts (9 tests): FEA-218, FEA-330, FEA-215, FEA-380
+- [ ] **FEA 10.17** Matching and drafts (11 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (11 tests): FEA-250, FEA-254, FEA-367, FEA-368, PRO-317
 - [ ] **FEA 10.22** Open-world activities (31 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-348, FEA-356, FEA-359, FEA-362, FEA-366, FEA-365, FEA-285
@@ -646,7 +646,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (a pack carrying `Server/FishDrop.json` for the fish newer than 3.4, 079 "Fish catch drops"): FEA-318
-- [ ] build (an mp play battle calling FEA-216's force quit hook): FEA-328 (test)
+- [ ] build (hide and seek's force quit calling FEA-216's hook; official mp play battles never call it, FEA-386): FEA-328 (test), FEA-216 (test)
 - [ ] build (a pack defining `AbilityGroup_TheGrey_AreaLevelOverride_Team`, which AstaPS-Resource's ability groups carry): CMB-33 (test)
 - [ ] build (a pack carrying `Server/TeamAbilityZone.json`): WLD-417 (test), CMB-116 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
@@ -656,6 +656,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (tower defense V4 activity 5313 spawning the `TowerDefenceV4` towers): CMB-128 (test)
 - [ ] build (sending the 7.2 `AvatarLinneaSkillCaptureNotify` (5923) with a net catch's retcode, 009 12-02): FEA-385
 - [ ] build (handling the 7.2 `QuestAbyssWarStartLevelReq` (1864) and sending `QuestAbyssWarDataNotify` (29802), 009 12-02): QST-59, QST-77 (test), QST-286
+- [ ] build (a pack carrying official 3.4's group 305001001, the Crucible's born and reward points and its gadget, and the server loading that head group): FEA-386 (test), FEA-387 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)

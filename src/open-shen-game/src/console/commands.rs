@@ -536,7 +536,7 @@ pub fn stock() -> Vec<CommandSpec> {
         name: "mpplay",
         aliases: &[],
         usage: MPPLAY_USAGE,
-        summary: "open or close one of the player's mp plays",
+        summary: "open, close, clear or match the player's mp plays",
         node: Some("command.mpplay"),
         target: TargetRule::Online,
         kind: SpecKind::Custom(mp_play),
@@ -1588,19 +1588,25 @@ fn scene_play_arg(args: &[String]) -> Result<ScenePlayAction, String> {
 }
 
 #[cfg(feature = "world-play")]
-const MPPLAY_USAGE: &str = "mpplay open <play_id> | mpplay close <play_id>";
+const MPPLAY_USAGE: &str =
+    "mpplay open <play_id> | mpplay close <play_id> | mpplay clear | mpplay match <play_id>";
 
 #[cfg(feature = "world-play")]
 #[derive(Debug, PartialEq, Eq)]
 enum MpPlayAction {
     Open(u32),
     Close(u32),
+    Clear,
+    Match(u32),
 }
 
-/// Official GM `MPPLAY` `OPEN` and `CLOSE`.
+/// Official GM `MPPLAY` `OPEN`, `CLOSE`, `CLEAR` and `MATCH`.
 #[cfg(feature = "world-play")]
 fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    use open_shen_feature_match::mp_play_battle::force_match_by_gm;
+
     use crate::seam::mp_play::{close, open};
+    use crate::seam::mp_play_battle::clear_by_gm;
 
     let line = match mp_play_arg(args)? {
         MpPlayAction::Open(play_id) => {
@@ -1611,6 +1617,20 @@ fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
             close(world, player, play_id)?;
             format!("closed mp play {play_id}")
         }
+        MpPlayAction::Clear => {
+            clear_by_gm(world, player);
+            "cleared every mp play".to_owned()
+        }
+        MpPlayAction::Match(play_id) => {
+            let retcode = force_match_by_gm(world, player, play_id);
+            if !retcode.is_success() {
+                return Err(format!(
+                    "mp play {play_id} did not match: retcode {}",
+                    retcode.0
+                ));
+            }
+            format!("matching mp play {play_id}")
+        }
     };
     Ok(vec![line])
 }
@@ -1618,16 +1638,22 @@ fn mp_play(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
 #[cfg(feature = "world-play")]
 fn mp_play_arg(args: &[String]) -> Result<MpPlayAction, String> {
     let usage = || format!("usage: {MPPLAY_USAGE}");
-    let [action, play_id] = args else {
+    let (action, rest) = args.split_first().ok_or_else(usage)?;
+    let action = action.to_ascii_lowercase();
+    if action == "clear" && rest.is_empty() {
+        return Ok(MpPlayAction::Clear);
+    }
+    let [play_id] = rest else {
         return Err(usage());
     };
 
     let play_id = ArgReader::new(std::slice::from_ref(play_id))
         .u32("play_id")
         .map_err(|error| error.to_string())?;
-    match action.to_ascii_lowercase().as_str() {
+    match action.as_str() {
         "open" => Ok(MpPlayAction::Open(play_id)),
         "close" => Ok(MpPlayAction::Close(play_id)),
+        "match" => Ok(MpPlayAction::Match(play_id)),
         _ => Err(usage()),
     }
 }
@@ -3068,13 +3094,15 @@ mod tests {
 
     #[cfg(feature = "world-play")]
     #[test]
-    fn mpplay_parses_open_and_close_and_refuses_a_bad_line() {
+    fn mpplay_parses_open_close_clear_and_match_and_refuses_a_bad_line() {
         let parse = |line: &str| mp_play_arg(&super::super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("open 1"), Ok(MpPlayAction::Open(1)));
         assert_eq!(parse("CLOSE 1"), Ok(MpPlayAction::Close(1)));
+        assert_eq!(parse("clear"), Ok(MpPlayAction::Clear));
+        assert_eq!(parse("match 1"), Ok(MpPlayAction::Match(1)));
         let usage = Err(format!("usage: {MPPLAY_USAGE}"));
-        for refused in ["", "open", "open 1 2", "clear", "match 1"] {
+        for refused in ["", "open", "open 1 2", "clear 1", "match", "jump 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
         assert!(parse("open x").is_err());

@@ -84,6 +84,8 @@ mod mist_trial;
 mod monster_drop;
 #[cfg(feature = "world-play")]
 pub(crate) mod mp_play;
+#[cfg(feature = "world-play")]
+pub(crate) mod mp_play_battle;
 #[cfg(feature = "feature-exploration")]
 mod pari;
 mod pathfinding;
@@ -286,6 +288,7 @@ fn build(r: &mut Registrar) {
         {
             scene_play::register(r);
             mp_play::register(r);
+            mp_play_battle::register(r);
             #[cfg(feature = "feature-activity")]
             if r.has(open_shen_feature_activity::PLUGIN.name) {
                 mp_play::register_activity(r);

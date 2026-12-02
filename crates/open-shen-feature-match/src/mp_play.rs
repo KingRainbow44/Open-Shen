@@ -178,7 +178,13 @@ pub(crate) fn on_owner_start_invite(
     req: MpPlayOwnerStartInviteReq,
 ) -> MpPlayOwnerStartInviteRsp {
     let retcode = match check_invite(world, ctx.player, req.mp_play_id, req.is_skip_match) {
-        Ok(()) => start_invite(world, ctx, req.mp_play_id, req.is_skip_match),
+        Ok(()) => start_invite(
+            world,
+            ctx.player,
+            ctx.uid,
+            req.mp_play_id,
+            req.is_skip_match,
+        ),
         Err(refusal) => refusal.retcode,
     };
     MpPlayOwnerStartInviteRsp {
@@ -190,18 +196,24 @@ pub(crate) fn on_owner_start_invite(
 }
 
 /// Official `startInviteFlow`; an invite needs the countdown only the official server holds.
-fn start_invite(world: &mut World, ctx: &HandlerCtx, play_id: u32, is_skip_match: bool) -> Retcode {
-    if open_record(world, ctx.player, play_id).is_none() {
+pub(crate) fn start_invite(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    play_id: u32,
+    is_skip_match: bool,
+) -> Retcode {
+    if open_record(world, player, play_id).is_none() {
         return Retcode::FAIL;
     }
 
-    let members = world_members(world, ctx.player);
+    let members = world_members(world, player);
     if members.len() > 1 {
         warn!("mp play {play_id}: inviting the world needs the server-only invite countdown");
         return Retcode::FAIL;
     }
 
-    start_play(world, ctx.player, ctx.uid, play_id, is_skip_match, members)
+    start_play(world, player, uid, play_id, is_skip_match, members)
 }
 
 /// Official `jumpMpPlay` for a skip, else `startMpPlayMatch` without the start answer.

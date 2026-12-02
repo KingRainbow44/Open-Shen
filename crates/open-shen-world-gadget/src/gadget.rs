@@ -54,6 +54,7 @@ use crate::persist::SavedGadgets;
 use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
 };
+use crate::play::MpPlayRewardPoint;
 use crate::projector::Screen;
 use crate::reward::GeneralReward;
 use crate::route::Pose;
@@ -664,6 +665,8 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         Some(scene_gadget_info::Content::GeneralReward(
             crate::reward::info(reward),
         ))
+    } else if let Some(point) = world.get::<MpPlayRewardPoint>(entity) {
+        Some(scene_gadget_info::Content::MpPlayReward(point.info.clone()))
     } else if gadget.kind == GadgetType::RewardStatue {
         let opened = world
             .get::<StatueClaims>(entity)
