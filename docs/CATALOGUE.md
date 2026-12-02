@@ -7792,7 +7792,8 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** with `open_shen_world_ability=debug`, `spawn gadget 73154028 @<uid>` and press its button; the server log has no `failed` line for the press's ability invoke and the client gets no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** at a Snezhnaya train call point, call the train from the call menu; a `SnezhnayaTrainCallReq` reaches the server and the player train appears standing at the call point, with no client error, and can be boarded.
     - waiting: server data (079 "Snezhnaya train calls": the official call answer)
-    - waiting: client recovery (the Snezhnaya train curves the state names, which the pack lacks: an extraction of the 7.2 client's LevelDesign curve files)
+    - waiting: client recovery (the Snezhnaya train curves the state names, which the pack
+      lacks: an extraction of the 7.2 client's LevelDesign curve files)
   - [ ] **In-game:** with the called train standing, call it again from another call point; the same train moves there (`SnezhnayaTrainStateNotify` naming its entity id) and no second train appears.
     - waiting: server data (079 "Snezhnaya train calls": the official call answer)
   - [ ] **In-game:** with `spawn gadget 73154028 @<uid>`, press its button at a call point; the player train comes to the state the invoke carried, as from the call menu.

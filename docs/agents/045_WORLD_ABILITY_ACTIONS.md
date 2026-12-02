@@ -719,8 +719,9 @@ calls").
     track's speed, stopped, `start_time` the spawn. Off, it spawns with no state at its Lua
     position. The pack places 73094006 at six stations and 73144074 at two, and the 7.2 client
     places a train by its state (client recovery below), so with the switch on every copy would
-    stand on its track's first curve point; CMB-173's station check shows it. Which columns give a station train's start is also unrecovered (`MAHAAOCELOE`
-    and `BMAGONPJENE` stay unread).
+    stand on its track's first curve point; CMB-173's station check shows it. Which columns
+    give a station train's start is also unrecovered (`MAHAAOCELOE` and `BMAGONPJENE` stay
+    unread).
   - A call is world-ability's `PlayerTrainCalled` with a state: the ability action's body, or
     world-gadget's handler of `SnezhnayaTrainCallReq` (24039), which emits it for the sender only
     when the call passes the checks below, so the quest's train call (059) moves on either
@@ -729,7 +730,8 @@ calls").
   - A call keeps the client's route, point, progress (capped at 1), speed and lines, with
     `start_time` the scene's clock in ms (the scene time `SceneTimeNotify` carries, which the
     7.2 train apply counts it on) and `is_started` false: the train stands at the call point
-    (assumed). A station train's `start_time` is the same clock. Lines past one per curve of the caller's scene's tracks are cut. Refused with a
+    (assumed). A station train's `start_time` is the same clock. Lines past one per curve of
+    the caller's scene's tracks are cut. Refused with a
     debug line: a caller in no scene, a scene with no track in the pack (a domain), a speed or
     progress that is not finite or is negative, a route on none of the kept lines.
   - The call place is the pack's scene route (the point, toward the next by the progress), or
@@ -788,8 +790,8 @@ the ball gadget 70331081 (items 2030 and 2031) and attach point `ElementAbsorb` 
   an operated saurian); an operated saurian's is its own (0x14A9E41A0 reads the saurian entity's
   phlogiston), and the saurian's ability starts it with an `Add` of 50, the 7.2 const
   `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`.
-- Not built: the server's answer, which refills a value the client does not choose (079 "Human-
-  dragon phlogiston ball pick"). The assumed answer is the ball item's `ITEM_USE_ADD_PHLOGISTON`
+- Not built: the server's answer, which refills a value the client does not choose (079
+  "Human-dragon phlogiston ball pick"). The assumed answer is the ball item's `ITEM_USE_ADD_PHLOGISTON`
   param (20) onto the saurian's own value, capped at 50, and the ball despawned. Main holds no
   saurian value (ACC-305's `Vehicle` target drops its change) and does not parse the mixin, so
   it waits for the saurian's held phlogiston (`VehicleInfo.cur_phlogiston`,
