@@ -99,17 +99,17 @@ impl Row for RandomQuestRow {
 fn npc_list_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<str>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
-    enum Text {
+    enum NpcList {
         Text(Box<str>),
         Id(u32),
         Ids(Vec<u32>),
     }
 
-    let text = match Option::<Text>::deserialize(deserializer)? {
+    let text = match Option::<NpcList>::deserialize(deserializer)? {
         None => "".into(),
-        Some(Text::Text(text)) => text,
-        Some(Text::Id(id)) => id.to_string().into(),
-        Some(Text::Ids(ids)) => ids
+        Some(NpcList::Text(text)) => text,
+        Some(NpcList::Id(id)) => id.to_string().into(),
+        Some(NpcList::Ids(ids)) => ids
             .iter()
             .map(u32::to_string)
             .collect::<Vec<_>>()
