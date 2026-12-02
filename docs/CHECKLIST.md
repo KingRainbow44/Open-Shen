@@ -571,48 +571,43 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] client recovery (`AddNoGachaAvatarCardNotify` `initial_level`, `initial_promote_level`: neither 7.2 field 12 nor 2 is read by the 7.2 handler or its card popup, so only a live grant tells them apart; 12 and 2 guessed): PRO-60, ACC-129 (test)
 
 - [ ] client recovery (`ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
-- [ ] client recovery (the 7.2 command ids of the coin collect skill, electrohercules difficulty, buoyant combat gallery, 3.4 arena level start and roguelike rune equip requests, built on the base schema, q369 assumed): FEA-283 (test), FEA-285 (test)
-- [ ] client recovery (the base and 7.2 command ids of the rogue diary dungeon requests and notifies, no handler until then): FEA-283 (test)
+- [ ] client recovery (the 7.2 command id of `StartBuoyantCombatGalleryReq`, built on the base schema, q369 assumed): FEA-285 (test)
+- [ ] client recovery (the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (the v72 `RoguelikeDungeonActivityDetailInfo` has no rune lists: its uint32 lists at 1 and 4 are unnamed): FEA-283 (test)
 - [ ] client recovery (the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5 and 14 are unnamed): FEA-283 (test)
-- [ ] client recovery (the v72 `RoguelikeSelectAvatarAndEnterDungeonReq` has no fields): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test)
-- [ ] client recovery (the 7.2 command ids of the roguelike rune trigger and shikigami upgrade requests, built on the base schema, q368 assumed): FEA-283 (test)
-- [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: the Channeller Slab loop dungeon and assist requests, the Fungus Fighters requests, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, the seven gallery score notifies, the Bartender, Vintage Market, coin collect skill, Effigy Challenge, Sea Lamp, Lantern Rite fireworks and Fleur Fair requests): PRO-161 (test), PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-174 (test), PRO-175 (test), PRO-177 (test), PRO-179 (test), PRO-180 (test)
-- [ ] client recovery (`RogueDungeonPlayerCellChangeNotify` and `RogueCellUpdateNotify` have no 7.2 command id): FEA-283 (test)
+- [ ] client recovery (which list of the 7.2 `RoguelikeSelectAvatarAndEnterDungeonReq`, the uint64 list at 12 or at 8, is onstage, beside an unnamed uint32 at 7 (likely the stage), 009 12-01): FEA-283 (test), PRO-178 (test), QST-260 (test), QST-286 (test)
+- [ ] client recovery (the 7.2 command id of the roguelike shikigami upgrade request, built on the base schema, q368 assumed): FEA-283 (test)
+- [ ] client recovery (the 7.2 command ids of what the server handles on the base schema, q369 assumed: `FungusCultivateReq`, `ExpeditionStartReq` and `ExpeditionChallengeEnterRegionNotify`, `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and `GalleryBrokenFloorFallNotify`, `EffigyChallengeV2ChooseSkillReq`, `BartenderCompleteOrderReq` and the Vintage Market store requests): PRO-176 (test), PRO-182 (test), PRO-184 (test), WLD-344 (test), PRO-160 (test), PRO-173 (test), PRO-175 (test)
+- [ ] client recovery (`RogueCellUpdateNotify` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`RogueSwitchAvatarRsp` has no 7.2 command id): FEA-283 (test)
 - [ ] client recovery (`SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652): FEA-283 (test)
-- [ ] client recovery (the 7.2 command ids of the effigy, effigy V2 and crystal link entries and of the effigy condition pick, first pass reward, V2 skill choice, fleur fair music and replay, fireworks reform, salvage mark and blessing accept requests, built on the base schema, q369 assumed): FEA-245, FEA-246, FEA-255, FEA-367 (test), FEA-279 (test), FEA-285 (test)
+- [ ] client recovery (the 7.2 command ids of the effigy V2 entry and skill choice requests, built on the base schema, q369 assumed): FEA-246
 - [ ] client recovery (each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (`OfferingPariSearchReq` and its replies have no 7.2 command id): FEA-173
 - [ ] client recovery (the 7.2 item limit type codes of offerings 6, 8, 16 and 19): FEA-141
 - [ ] client recovery (`EchoShellTakeRewardReq` has no 7.2 command id): FEA-285 (test)
-- [ ] client recovery (`BartenderCancelOrderReq` has no 7.2 command id): FEA-285 (test)
-- [ ] client recovery (`BartenderGetFormulaReq`, `BartenderCompleteOrderReq`, `SelectAsterMidDifficultyReq`, `AsterMidCampInfoNotify` and `BuoyantCombatSettleNotify` have no 7.2 command id, built on the base schema; `AsterLittleInfoNotify`, `AsterMidInfoNotify` and `AsterLargeInfoNotify` have no 7.2 message): FEA-285 (test)
-- [ ] client recovery (`TakeAsterSpecialRewardReq`, `AsterMiscInfoNotify`, `BartenderStartLevelReq`, `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema; `BartenderLevelProgressNotify` has none in 7.2, built on the base schema): FEA-285 (test)
+- [ ] client recovery (`BartenderCompleteOrderReq` has no 7.2 command id, built on the base schema): FEA-285 (test)
+- [ ] client recovery (`TakeAsterSpecialRewardReq`, `AsterMiscInfoNotify`, `BartenderStartLevelReq`, `BartenderCancelLevelReq` and `BartenderFinishLevelReq` have no command id in either schema): FEA-285 (test)
 - [ ] client recovery (the fungus training runtime's three requests have no 7.2 command id): FEA-267 (test)
-- [ ] client recovery (the gacha activity's create robot, reset, next stage and element requests have no 7.2 message, nor its take reward pair and percent notify a command id): FEA-346 (test)
+- [ ] client recovery (the gacha activity's create robot, reset, next stage and element requests have no 7.2 message): FEA-346 (test)
 - [ ] client recovery (the gear plays: neither start request has a command id, and 7.2 has neither finish): FEA-286 (test)
 
 - [ ] client recovery (`GetCityReputationMapInfoRsp` bools 2, 3 and 10: no located reader; live trace 11-28: the map does not call their getters): PRO-97
 
-- [ ] client recovery (the Irodori flower edit request and the Irodori master cutscene and settle notifies have no 7.2 command id): FEA-358 (test)
+- [ ] client recovery (the Irodori flower edit request has no 7.2 command id): FEA-358 (test)
 - [ ] client recovery (`WinterCampEditSnowmanCombinationReq` has no 7.2 command id): FEA-343 (test)
 - [ ] client recovery (`IrodoriFillPoetryReq`, `IrodoriScanEntityReq` and the Irodori flower edit request have no 7.2 command id): QST-286 (test)
-
-- [ ] client recovery (`PlayerGetForceQuitBanInfoReq`'s 7.2 command id): FEA-331 (test)
 
 - [ ] client recovery (the vintage camp notifies have no 7.2 command id): FEA-263 (test)
 - [ ] client recovery (`TrialAvatarActivityRewardDetailInfo.passed_dungeon`: no 7.2 reader found): PRO-308 (test)
 - [ ] client recovery (`VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340 (test)
-- [ ] client recovery (the Vintage Market store and delivery requests have no 7.2 command id): FEA-341 (test)
+- [ ] client recovery (the Vintage Market store requests have no 7.2 command id): FEA-341 (test)
 - [ ] client recovery (a 7.2 screen listing finished quests): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that lists finished world quests; the quest log has no completed tab): QST-21 (test)
 - [ ] client recovery (a 7.2 screen that reads `ChapterStateNotify`): QST-25 (test)
 - [ ] client recovery (a 7.2 screen that shows `ChapterStateNotify`; Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`): QST-25 (test)
-- [ ] client recovery (a 7.2 sender and cmd id of `GetActivityScheduleReq` or `GetOpActivityInfoReq`): FEA-228 (test)
 - [ ] client recovery (a recorded 7.2 session of hits with their client numbers): CMB-31
-- [ ] client recovery (the 7.2 cmd ids of the custom dungeon requests and of `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
-- [ ] client recovery (the 7.2 field numbers of `GadgetPlayInfo` and `GadgetCrucibleInfo`, 051 "Gadget plays"): WLD-202 (test)
+- [ ] client recovery (the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (the post-3.4 exec states have no base message: sceneries, the Abyss war, holy soil, events items, weapon modes, anecdotes): QST-77 (test), QST-102 (test)
 
@@ -742,20 +737,30 @@ Bugs are in section 1. By blocker: client recovery, human decisions, prerequisit
 - [ ] prerequisite (the 7.2 client lacks `EnterChessDungeonReq` and the chess play requests and notifies as commands, 009 12-01): FEA-345 (test), WLD-388 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterIrodoriChessDungeonReq` and `IrodoriChessEquipCardReq` as commands, 009 12-01): WLD-389 (test), FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterRoguelikeDungeonNotify`, `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify`, `StartRogueDiaryPlayReq` and every message holding `RogueDiaryAvatar`, 009 12-01): FEA-283 (test), PRO-178 (test)
+- [ ] prerequisite (the 7.2 client lacks `EquipRoguelikeRuneReq`, `TriggerRoguelikeRuneReq` and `RogueDungeonPlayerCellChangeNotify` as commands, 009 11-27 third pass and 12-01): FEA-283 (test)
+- [ ] prerequisite (the 7.2 client lacks `GachaActivityPercentNotify` and the take reward pair as commands, 009 11-27 census and 12-01): FEA-346 (test)
 - [ ] prerequisite (the 7.2 client lacks `InBattleMechanicusBuildingPointsNotify`): WLD-348
 - [ ] prerequisite (the 7.2 client lacks `IrodoriEditFlowerCombinationReq`, `IrodoriScanEntityReq` and `IrodoriFillPoetryReq`): QST-58 (test), FEA-358 (test)
+- [ ] prerequisite (the 7.2 client lacks `IrodoriMasterGalleryCgEndNotify` and `IrodoriMasterGallerySettleNotify` as commands, 009 12-01): FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `VintageDecorateBoothReq`): FEA-263 (test)
+- [ ] prerequisite (the 7.2 client lacks `VintageMarketDeliverItemReq` as a command, 009 12-01): FEA-341 (test)
 - [ ] prerequisite (the 7.2 client lacks seven one-request activity requests): FEA-285 (test)
+- [ ] prerequisite (the 7.2 client lacks as commands `StartEffigyChallengeReq`, `SelectEffigyChallengeConditionReq`, `TakeEffigyFirstPassRewardReq`, `CrystalLinkEnterDungeonReq`, the Fleur Fair music and replay requests, `LanternRiteDoFireworksReformReq`, `ElectroherculesBattleSelectDifficultyReq`, `CoinCollectChooseSkillReq`, `SelectAsterMidDifficultyReq`, `AsterMidCampInfoNotify`, `BuoyantCombatSettleNotify`, `BartenderGetFormulaReq`, `BartenderCancelOrderReq` and `BartenderLevelProgressNotify`, and has no Aster little, mid or large info notify, 009 11-27 census and 12-01): FEA-245, FEA-255, FEA-279 (test), FEA-285 (test), FEA-367 (test)
+- [ ] prerequisite (the 7.2 client lacks as commands the Channeller Slab loop dungeon and assist requests, `FungusRenameReq`, `GalleryBalloonShootNotify`, `GalleryBulletHitNotify`, `GalleryFlowerCatchNotify` and `GalleryFallCatchNotify`, `SelectEffigyChallengeConditionReq`, `TakeEffigyFirstPassRewardReq`, `SeaLampContributeItemReq`, `SeaLampTakeContributionRewardReq`, `LanternRiteDoFireworksReformReq`, the Fleur Fair requests, `CoinCollectChooseSkillReq` and `VintageMarketDeliverItemReq`, 009 11-27 census and 12-01): PRO-160 (test), PRO-161 (test), PRO-174 (test), PRO-175 (test), PRO-176 (test), PRO-177 (test), PRO-179 (test), PRO-180 (test), WLD-344 (test)
+- [ ] prerequisite (the 7.2 client has no counterpart of the custom dungeon list, enter and save requests, 073 Progress 11-28 11:10): FEA-223
 - [ ] prerequisite (no handler answers `AkaFesRhythmFinishPlayReq`, which official 3.4 handles nowhere, or `SumoSwitchTeamReq`): PRO-181
 - [ ] prerequisite (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] prerequisite (the 7.2 client lacks the Fungus Fighters requests): FEA-267 (test), FEA-347 (test)
 - [ ] prerequisite (the 7.2 client lacks the expedition requests): FEA-259
 - [ ] prerequisite (the 7.2 client lacks the gallery score notifies): WLD-335, WLD-336, WLD-337, WLD-338
+- [ ] prerequisite (only a hide and seek play's leave flow sends `PlayerGetForceQuitBanInfoReq`, and no 7.2 play reaches it, 071 11-29): FEA-331 (test)
 - [ ] prerequisite (official 3.4 has no logic for the three Sea Lamp requests): PRO-174
+- [ ] prerequisite (the 7.2 client sends neither `GetActivityScheduleReq` nor `GetOpActivityInfoReq`, 062's live trace 11-29): FEA-228 (test)
 - [ ] prerequisite (the 7.2 client never sent 6391 in any recorded session): PRO-50 (test)
 - [ ] prerequisite (the 7.2 client never sends `EvtBeingHitsCombineNotify` or `EvtFaceToDirNotify` standalone, only as `CombatInvocationsNotify` entries): PRO-202 (test)
 - [ ] prerequisite (the end of the project: nothing is published before then, so the pack repository has no remote to release from): PLT-281
 - [ ] prerequisite (PLT-281: a released 7.2.0 pack for the job to download and validate): PLT-178
+- [ ] prerequisite (PRO-159: the 7.2 client starts an arena level with `CheckArenaChallengeLevelReq` and `EnterArenaChallengeLevelReq`, not `StartArenaChallengeLevelReq`, DUN-113): FEA-285 (test)
 - [ ] prerequisite (the rogue diary's scene side: the dungeon entry and its fight and repair gadgets): FEA-283 (test)
 - [ ] prerequisite (island party galleries, a transfer guard play, an operator co-op block): MP-7
 - [ ] prerequisite (`CheckSegmentCRCNotify`, which Open Shen never sends): PLT-312

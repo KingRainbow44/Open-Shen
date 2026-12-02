@@ -2327,9 +2327,8 @@ world-gadget's `play.rs` (048 lists the component; it lives with the gadgets, no
 Not built: the crucible's mp play battle (`onBattleStart`, player joins and exits, the battle
 score and watchers, `calculateBattleInfo`, the rewards), so a stop's score is 0 and its uid infos
 carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
-server data (079 "Gadget play configs"); the 7.2 field numbers of `GadgetPlayInfo` and
-`GadgetCrucibleInfo` are not in the v72 mapping, so `play_info` goes out on the base schema
-(client recovery).
+server data (079 "Gadget play configs"). `GadgetPlayInfo` and `GadgetCrucibleInfo` keep their
+shared numbers in 7.2 (009 12-01), so `play_info` goes out on the base schema unchanged.
 
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
@@ -2566,7 +2565,8 @@ feature each proves:
 - [x] Stage A kinds `BALLOON`, `FALL`, `CATCH_FLOWER`, `BULLET_GAME` and `BROKEN_FLOOR`, as built
   under "Stage A kinds"; none is reachable from a 7.2 group script; in-game items recorded.
 - [ ] The Stage A score notifies' 7.2 command ids (client recovery, under "Stage A kinds").
-  Blocked: client recovery; v72 still maps none of the seven.
+  Blocked: client recovery for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+  `GalleryBrokenFloorFallNotify`; the 7.2 client lacks the other four as commands (009 12-01).
 - [x] The balloon and fall settle scores and their watcher reports in the game seam, as designed
   under "Stage A settle scores"; tests first.
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
@@ -3030,3 +3030,9 @@ None.
   answers 9266 until the turn's time has passed. The constants' slots are a guess
   (079#mechanicus-rotation-slots). Tests seen failing on `todo!()` first. In-game check under
   WLD-387, not run.
+- [12-01-2026] WLD-202 on `docs/settle-static-client-recovery`: the 7.2 version dump gives
+  `GadgetPlayInfo`, `GadgetCrucibleInfo` and `SceneGadgetInfo.play_info` their shared numbers, so
+  the field number blocker is gone; the v72 golden
+  `v72_gadget_play_info_keeps_the_shared_numbering_at_gadget_100` pins them. Four of the seven
+  Stage A score notifies are absent from 7.2 (009 12-01). In-game checks under WLD-202 and
+  WLD-344 reworded, not run.
