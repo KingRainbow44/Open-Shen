@@ -2,6 +2,7 @@
 
 use open_shen_types::{ItemCount, UnixMillis};
 use serde::Deserialize;
+use tracing::warn;
 
 use crate::error::PackError;
 use crate::excel::quest::{Typed, drop_padding};
@@ -286,7 +287,7 @@ fn check_op_activity_schedules(
     Ok(drop_ended(path, &all, |row| row.end_time, now))
 }
 
-/// Checked as the op activity schedules; one row per bonus activity leaves nothing to overlap.
+/// As the op activity schedules less the overlap; ids the stripped 7.2 table lacks only warn.
 fn check_bonus_activity_schedules(
     path: &str,
     rows: Vec<BonusActivityScheduleRow>,
@@ -294,18 +295,28 @@ fn check_bonus_activity_schedules(
     now: UnixMillis,
 ) -> Result<Table<BonusActivityScheduleRow>, PackError> {
     for (row, schedule) in rows.iter().enumerate() {
-        check_window(path, row, schedule.begin_time, schedule.end_time)?;
-        let id = schedule.bonus_activity_id;
-        if now < schedule.end_time && !bonus_activities.contains(id) {
-            let message = format!("bonus activity {id} has no excel row");
-            let path = path.to_owned();
-            return Err(PackError::Invalid { path, row, message });
+        if schedule.begin_time != schedule.end_time {
+            check_window(path, row, schedule.begin_time, schedule.end_time)?;
         }
     }
 
     let all = Table::from_rows(path, rows)?;
+    let current = drop_ended(path, &all, |row| row.end_time, now);
+    let unknown: Vec<u32> = current
+        .iter()
+        .map(|row| row.bonus_activity_id)
+        .filter(|&id| !bonus_activities.contains(id))
+        .collect();
+    if unknown.is_empty() {
+        return Ok(current);
+    }
 
-    Ok(drop_ended(path, &all, |row| row.end_time, now))
+    warn!("{path}: bonus activities {unknown:?} have no excel row; their windows are dropped");
+    let known = current
+        .iter()
+        .filter(|row| !unknown.contains(&row.bonus_activity_id));
+
+    Ok(Table::from_rows(path, known.cloned().collect()).expect("a subset of a loaded table"))
 }
 
 fn drop_ended<R: Row + Clone>(
@@ -582,45 +593,52 @@ mod tests {
     }
 
     #[test]
-    fn a_bonus_activity_schedule_given_twice_or_with_an_empty_window_fails_the_load() {
+    fn a_bonus_activity_schedule_given_twice_or_ending_before_its_begin_fails_the_load() {
         let twice = vec![bonus(50_001, 100, 200), bonus(50_001, 300, 400)];
-        let empty = vec![bonus(50_001, 100, 200), bonus(50_002, 200, 200)];
+        let reversed = vec![bonus(50_001, 100, 200), bonus(50_002, 300, 200)];
         let bonuses = bonus_activities();
 
         let twice = check_bonus_activity_schedules(BONUS, twice, &bonuses, BEFORE_ALL);
-        let empty = check_bonus_activity_schedules(BONUS, empty, &bonuses, BEFORE_ALL);
+        let reversed = check_bonus_activity_schedules(BONUS, reversed, &bonuses, BEFORE_ALL);
 
-        let (twice, empty) = (twice.unwrap_err(), empty.unwrap_err());
+        let (twice, reversed) = (twice.unwrap_err(), reversed.unwrap_err());
         assert!(matches!(twice, PackError::DuplicateKey { .. }), "{twice}");
         assert!(
-            matches!(empty, PackError::Invalid { row: 1, .. }),
-            "{empty}"
+            matches!(reversed, PackError::Invalid { row: 1, .. }),
+            "{reversed}"
         );
     }
 
     #[test]
-    fn a_bonus_activity_schedule_naming_an_unknown_bonus_activity_fails_the_load_unless_ended() {
+    fn a_bonus_activity_schedule_ending_at_its_begin_loads_as_an_empty_window() {
+        let rows = vec![bonus(50_001, 100, 400), bonus(50_002, 300, 300)];
+
+        let table = check_bonus_activity_schedules(BONUS, rows, &bonus_activities(), LOAD_AT);
+
+        let ids: Vec<u32> = table
+            .unwrap()
+            .iter()
+            .map(|row| row.bonus_activity_id)
+            .collect();
+        assert_eq!(ids, [50_001, 50_002]);
+    }
+
+    #[test]
+    fn a_bonus_activity_schedule_naming_an_unknown_bonus_activity_is_dropped() {
         let rows = vec![
             bonus(50_004, 100, LOAD_AT.0),
             bonus(50_001, 100, 400),
             bonus(50_005, 100, 400),
         ];
-        let bonuses = bonus_activities();
 
-        let ended = check_bonus_activity_schedules(BONUS, rows[..2].to_vec(), &bonuses, LOAD_AT);
-        let error = check_bonus_activity_schedules(BONUS, rows, &bonuses, LOAD_AT).unwrap_err();
+        let table = check_bonus_activity_schedules(BONUS, rows, &bonus_activities(), LOAD_AT);
 
-        let ids: Vec<u32> = ended
+        let ids: Vec<u32> = table
             .unwrap()
             .iter()
             .map(|row| row.bonus_activity_id)
             .collect();
         assert_eq!(ids, [50_001]);
-        assert!(
-            matches!(error, PackError::Invalid { row: 2, .. }),
-            "{error}"
-        );
-        assert!(error.to_string().contains("50005"), "{error}");
     }
 
     #[test]

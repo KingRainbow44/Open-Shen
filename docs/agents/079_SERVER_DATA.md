@@ -2156,6 +2156,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   opens once its conds hold), so the game reads the rows only behind `[game.activity]
   bonus_activity_windows`, off by default. Still missing: every official sign-in and op activity
   window, past schedules and the login reward entries.
+- [12-02-2026] A bonus activity window ending at its begin loads as empty, and a row for an id the
+  7.2 `BonusActivityExcelConfigData` lacks is dropped with a warning, so neither fails the pack.
 
 ### Gacha banners and pools
 
