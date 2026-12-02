@@ -8,6 +8,7 @@ use crate::error::PackError;
 use crate::excel::activity_sale::{ActivitySaleRow, check_sales};
 use crate::excel::aster::AsterTables;
 use crate::excel::bartender::BartenderTables;
+use crate::excel::beyond::{BeyondHandbookWatcherRow, HANDBOOK_WATCHER_EXCEL};
 use crate::excel::bounce_conjuring::BounceConjuringTables;
 use crate::excel::buoyant_combat::BuoyantCombatTables;
 use crate::excel::char_amusement::CharAmusementTables;
@@ -1445,6 +1446,7 @@ pub struct ActivityTables {
     pub trial_avatar: TrialAvatarActivityTables,
     pub op: OpActivityTables,
     pub h5: H5ActivityTables,
+    pub beyond_handbook_watchers: Table<BeyondHandbookWatcherRow>,
 }
 
 impl ActivityTables {
@@ -1571,6 +1573,7 @@ impl ActivityTables {
             trial_avatar: TrialAvatarActivityTables::load(pack, &mut errors),
             op: OpActivityTables::load(pack, &mut errors),
             h5: H5ActivityTables::load(pack, &mut errors),
+            beyond_handbook_watchers: table(pack, HANDBOOK_WATCHER_EXCEL, &mut errors),
         };
         if errors.is_empty() {
             Ok(tables)
@@ -1675,6 +1678,7 @@ impl ActivityTables {
         counts.extend(self.vintage_market.row_counts());
         counts.extend(self.op.row_counts());
         counts.extend(self.h5.row_counts());
+        counts.push(self.beyond_handbook_watchers.len());
         counts
     }
 }

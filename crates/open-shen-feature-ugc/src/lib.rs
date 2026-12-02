@@ -2,6 +2,7 @@
 
 mod custom;
 mod dungeon;
+mod handbook;
 mod music;
 
 use open_shen_ecs::prelude::*;
@@ -17,6 +18,8 @@ pub const PLUGIN: Plugin = Plugin {
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
+    r.on_player(PlayerPhase::Login, handbook::on_login);
     r.on_request(music::get_ugc);
     r.on_request(music::save_ugc);
     r.on_request(music::check_state);

@@ -3210,6 +3210,7 @@ version = "0.1.0"
 dependencies = [
  "open-shen-ecs",
  "open-shen-player-core",
+ "open-shen-player-watcher",
  "open-shen-proto",
  "open-shen-resources",
  "open-shen-types",

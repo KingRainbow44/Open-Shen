@@ -1728,6 +1728,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   501116 finishing, and between 501123 and 501124 finishing (level 10), name the start and what
   sets it off. Until then only the GM `abysswar start` starts one, and the gate keeps 5011 to
   5013 refused at accept.
+- [12-02-2026] When the server adds the Beyond handbook's watchers
+  (`BeyondHandbookWatcherExcelConfigData`, 073 "Beyond handbook watchers", QST-148). Built as every
+  row not disused at every login. Record `WatcherAllDataNotify` (down, 329) at the login of a
+  fresh account and of one past Beyond level 3, and `WatcherChangeNotify` (down, 682) as the
+  Beyond level rises: when 120013 and 120016 are first listed names the add.
 
 ### Random tasks and encounter quests
 

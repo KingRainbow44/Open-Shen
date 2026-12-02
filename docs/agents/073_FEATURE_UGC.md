@@ -25,6 +25,8 @@ point.
 - 031_GAME_LOGIN_SAVE: `Registrar::login_notify` and `LoginRank` for the login notifies.
 - open-shen-player-core only for the dependency rule (a leaf depends on player-core); nothing of
   it is called.
+- 061_WATCHER: `add_all`, `WatcherKind::Beyond` and the client type reports, for the handbook.
+- 017_RESOURCES_TABLES: `ActivityTables::beyond_handbook_watchers`.
 - 003_TYPES: `Retcode`, whose constants are the generated proto names without `RETCODE_`
   (`Retcode::SUCC`, `Retcode::UGC_NOT_OPEN`).
 
@@ -38,9 +40,10 @@ crates/open-shen-feature-ugc/
   src/music.rs      UGC (music game and card) requests
   src/custom.rs     custom dungeon requests
   src/dungeon.rs    UGC dungeon requests
+  src/handbook.rs   the Beyond handbook's watchers
 ```
 
-No components, no tables, no events. Each handler is a plain function from request to response:
+No components and no events; the one table read is the handbook's watchers. Each handler is a plain function from request to response:
 
 ```rust
 fn get_recommend(_: &mut World, _: &HandlerCtx, req: GetRecommendCustomDungeonReq)
@@ -118,6 +121,27 @@ with the same two rules. A request the base schema lacks (7.2 only) enters base 
 milestone is built, by 009's "Base gaps" hand edit under its recovered name or an Open Shen name
 recorded in 008's `names.toml`, and is then answered the same way.
 
+### Beyond handbook watchers
+
+`src/handbook.rs` owns the Beyond handbook's watchers (`BeyondHandbookWatcherExcelConfigData`,
+017's `ActivityTables::beyond_handbook_watchers`, `BeyondHandbookWatcherRow`). On
+`PlayerPhase::Login` it adds every row not `isDisuse` as `WatcherKind::Beyond`
+(`watcher::add_all`), so the client's `CLIENT_SUBSCRIBE_BEYOND_LEVEL` (6111) and
+`CLIENT_OPEN_EDIT_BEYOND_PERSONAL` (6113) reports reach a live watcher through 061's
+`client.rs`. The add is idempotent, so a relogin keeps the progress. No 3.4 class exists for
+the handbook; when the official server adds the rows is server-held
+([079](079_SERVER_DATA.md#post-34-quest-talk-and-watcher-server-types), agent pick: every player
+at every login). The handbook's score, rewards and messages are not built.
+
+```rust
+fn handbook_watchers(rows: &Table<BeyondHandbookWatcherRow>) -> Vec<(WatcherId, WatcherConfig)>;
+pub(crate) fn on_login(world: &mut World, player: Entity);
+```
+
+Tests: `handbook_watchers` (a disused row is left out, the rest keyed `Beyond` with their
+trigger and progress) and `tests/answers.rs` (a login adds them, a 6111 report steps the
+subscribe watcher, a 6113 report finishes the edit one). In-game: QST-148's handbook check.
+
 ### Custom dungeon script reads (053 batch 22)
 
 Official `PlayerCustomDungeonComp` keeps the custom dungeon a player is in (`cur_dungeon_ptr_`:
@@ -147,7 +171,8 @@ only packet its request causes.
 
 ## Data
 
-None. The `Ugc*` and `UGC*` excel tables (31 in 7.2) are not read.
+`BeyondHandbookWatcherExcelConfigData` (18 7.2 rows, one disused) for the handbook's watchers.
+The `Ugc*` and `UGC*` excel tables (31 in 7.2) are not read.
 
 ## Tests
 
@@ -162,6 +187,10 @@ handler:
 - `every_write_request_answers_its_features_not_open_retcode`
 - `answers_echo_the_requests_identifying_fields`
 - `login_sends_ugc_notify_with_publishing_closed`
+- `a_login_adds_every_handbook_watcher_but_the_disused_one`
+- `the_clients_subscribe_and_edit_reports_step_the_handbook_watchers`
+
+`src/handbook.rs` tests `every_handbook_row_but_a_disused_one_is_a_beyond_watcher`.
 
 `src/lib.rs` pins `RANK_UGC` to the game's `burst.rs` with `the_burst_rank_matches_the_game_table`.
 
@@ -202,6 +231,7 @@ dungeon menu).
   it by the two rules. Blocked: waits on the FEA-222 and FEA-223 in-game checks.
 - [x] Record the in-game items in the crate's `INDEX.md`; full gate.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [x] Add the Beyond handbook's watchers at login (`handbook.rs`, QST-148).
 
 ## Open questions
 
@@ -280,3 +310,10 @@ None.
   `GetStoreCustomDungeonReq`, `SearchCustomDungeonReq`) answer `CUSTOM_DUNGEON_NOT_OPEN` (11093)
   as official does without a UGC server group, no longer success or `CUSTOM_DUNGEON_NOT_FOUND`.
   Test seen failing first. The 7.2 cmd ids of these requests are still client recovery.
+- [12-02-2026] (QST-148) Beyond handbook watcher owner on
+  `feat/feature-ugc-beyond-handbook-watchers`: 017 loads `BeyondHandbookWatcherExcelConfigData`
+  as `ActivityTables::beyond_handbook_watchers`, and `handbook.rs` adds every row not disused as a
+  `WatcherKind::Beyond` watcher on `PlayerPhase::Login`, so the client's 6111 and 6113 reports
+  step a live watcher. No 3.4 class exists; when official adds them is an agent pick (every login,
+  079 dated line). Tests seen failing on `todo!()` first. QST-148's handbook check is runnable;
+  not run.

@@ -1884,3 +1884,7 @@ character's stats at level 1 and after a level and ascension).
   `mpPropID` against; `MonsterMultiPlayerExcelConfigData` is no longer read. Tests
   `the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows`,
   `describe_affix_and_multi_player_rows_read_their_renamed_keys`.
+- [12-02-2026] For 073 (QST-148, `feat/feature-ugc-beyond-handbook-watchers`):
+  `ActivityTables::beyond_handbook_watchers` reads `BeyondHandbookWatcherExcelConfigData`
+  (`BeyondHandbookWatcherRow`: `id`, `isDisuse`, `triggerConfig`, `progress`). Test
+  `a_7_2_handbook_watcher_row_reads_its_trigger_progress_and_disuse`.

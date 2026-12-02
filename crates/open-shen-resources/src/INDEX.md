@@ -231,6 +231,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   orders with their scores, story tasks and their quest orders, the material ids, the challenge
   levels) and official's rewritten maps,
   built on first use: `formula_of` a mix, `default_fail_formula`, `meet_order`.
+- `excel/beyond.rs`: `BeyondHandbookWatcherRow`, the Beyond handbook's watcher rows (073's owner),
+  loaded as `ActivityTables::beyond_handbook_watchers`.
 - `excel/bounce_conjuring.rs`: 062's `BounceConjuringTables` (chapter rows with their gallery,
   `openDay` and watchers; preview rows with the content stay), `chapter_of_gallery`, `stay_days`.
 - `excel/buoyant_combat.rs`: 062's `BuoyantCombatTables` (activity rows with their level list,
