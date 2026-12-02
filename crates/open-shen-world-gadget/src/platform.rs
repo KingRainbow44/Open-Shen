@@ -717,7 +717,7 @@ fn setup_route_and_start(
     Ok(())
 }
 
-/// Official `rotateBySpeedAndAngle`: turns in place to `angle` more yaw, a point array of one point.
+/// Official `rotateBySpeedAndAngle`: turns in place to `angle` more yaw on a one point array.
 pub fn rotate_by_speed_and_angle(
     world: &mut World,
     gadget: Entity,
