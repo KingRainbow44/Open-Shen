@@ -93,6 +93,7 @@ pub struct WorldSection {
     pub area_polygon_check: bool,
     pub check_unexpected_pos: bool,
     pub climate_meter: bool,
+    pub station_train_state: bool,
     pub strict_point_scene: bool,
     pub strict_force_sync: bool,
     pub strict_projector_owner: bool,
@@ -110,6 +111,7 @@ impl Default for WorldSection {
             area_polygon_check: false,
             check_unexpected_pos: false,
             climate_meter: true,
+            station_train_state: false,
             strict_point_scene: false,
             strict_force_sync: false,
             strict_projector_owner: false,
@@ -1043,6 +1045,7 @@ mod tests {
         assert!(!game.gacha.general_restrict);
         assert!(!game.quest.strict_unsupported_cond);
         assert!(!game.world.strict_projector_owner);
+        assert!(!game.world.station_train_state);
         assert!(game.activity.retired_page_stand_in);
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert!(game.home.leave_room_at_main_house);
