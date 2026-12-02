@@ -4909,7 +4909,8 @@ Crates: world-gadget (`trifle.rs`, `elem_ball.rs`), game seam (`interact.rs`). P
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
-- [x] **WLD-254** `MAX_SPLIT_COUNT` and the `autoEnterBag` flag come from official data.
+- [x] **WLD-254** The `autoEnterBag` flag comes from official data; `MAX_SPLIT_COUNT` is the
+  7.2 behaviour default of WLD-252.
   - unit-tested: resources `a_material_row_reads_auto_enter_bag_under_its_3_4_name`,
     `a_pack_with_the_auto_enter_bag_column_leaves_auto_pick_unread`,
     `auto_pick_marks_its_material_auto_enter_bag`; world-gadget
