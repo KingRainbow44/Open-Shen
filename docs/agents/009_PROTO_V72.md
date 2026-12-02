@@ -7687,8 +7687,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     and 6529 return those ids; the pari search module's dispatcher takes 22277 and 21119, the
     offering module's 6529, and the module's one sender (0x14B2F8A20) builds the class on 4168
     with the offering at 3, the only code that allocates it. `OfferingPariDetailData`'s uint32 at
-    13 is read by no compiled code: its one accessor (0x14CA45FA0) has no direct caller, so it
-    stays unset. The hint notify's 4 is `map_layer_id` (the obfuscated name
+    13 stays unset: no direct caller of its one accessor (0x14CA45FA0) was found, so it stays a
+    Reveal button candidate. The hint notify's 4 is `map_layer_id` (the obfuscated name
     `EnterMapLayerReq.map_layer_id` and `OneoffGatherPointDetectorData.map_layer_id` carry),
     handed to the hint mark with the position; 11 goes to the mark beside it under a name only the
     detector data and one map mark class share, its meaning unread, so it stays unmapped.
