@@ -361,7 +361,8 @@ Base cond types (by row count in the 7.2 table): `DAYS_GREAT_EQUAL` (2923), `QUE
 `PLAYER_LEVEL_GREAT_EQUAL` (38), `NOT_TAKE_ALL_SCORE_REWARD` (13),
 `DAYS_GREAT_EQUAL_GLOBAL_UNITY` (12, days counted from `calendar_begin`), `PLAYER_LEVEL_GREATER`
 (7), `SCORE_REACH` (5), `TIME_GREATER` (5), `REGISTER_DAYS_LESS_EQUAL` (2),
-`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"), `FINISH_REGION_SEARCH` and
+`GROUP_BUNDLE_FINISHED` (2, under "Group link bundles"), `SCENE_MP_PLAY_ACTIVATED` (2, under
+"Scene mp play activated cond"), `FINISH_REGION_SEARCH` and
 `FINISH_REGION_SEARCH_LOGIC` (1 each, under "Region search plays"). Every other type is
 activity-specific: the kind's hook answers, and the base kind answers `None`, which evaluates
 false with one `debug!` per type per process. `condComb` absent means `LOGIC_AND`.
@@ -7095,6 +7096,42 @@ message WaterSpiritDetailBin { uint32 region_search_play_id = 1; }
   the finish; the replaced play named once, not for the same play; settle closing the held play
   once; a closed play not closed again; another kind replacing and closing nothing.
 
+### Scene mp play activated cond (`cond.rs`, `mp_play.rs`, build-first sprint, FEA-384)
+
+```rust
+// mp_play.rs; until the seam installs it no play reads activated
+#[derive(Resource, Clone, Copy)]
+pub struct ScenePlayReads {
+    pub activated: fn(&World, Entity, u32) -> bool, // official getPhase() == Activated
+}
+// cond.rs: CondCtx gains scene_play_activated: &dyn Fn(u32) -> bool over the read
+```
+
+- `SCENE_MP_PLAY_ACTIVATED` (`param[0]` the scene play id) holds while the player's own scene
+  play of that id is in the activated phase, as official 3.4 `BaseActivity::checkCondIsMeet`
+  (`findScenePlayPtr` of `param[0]`, then `getPhase() == Activated`): no play, an open or a
+  closed one, an unreadable id or no param read false. The game seam answers from 071's scene
+  play records on the player, so the read is the same in any world.
+- 7.2 uses it twice: Dragonspine's 3001203 (play 3, with day 10 and quest 4121314; its meet exec
+  opens play 3, its expire exec closes it) and 5020's 5020010 (play 4, with day 1 and quest
+  4142110; its meet exec opens play 4, no expire exec).
+- Expire path, as official: a play's phase change re-reads no cond (official `openScenePlay` and
+  `closeScenePlay` raise no event); the next cond pass (a quest finish, level up, daily refresh,
+  login or calendar change) does. Once the cond's own open moves the play to `Open`, that pass
+  expires it: Dragonspine's expire exec closes play 3 there, as official's data and code do;
+  5020010 only expires, and the water spirit keeps play 4 until its settle or 5020001's expiry
+  closes it. An activity ending expires a met cond at settle like any other, so 3001203's close
+  runs then too.
+- Order: official `internalUpdateAllConds` runs each cond's execs before reading the next, so
+  3001204's activate can meet 3001203 in the same pass. Here two things hold it back a pass: a
+  pass reads every cond before its execs run, and a scene play exec goes out as a queued
+  `ToggleScenePlay` that the seam applies only at settle. So 3001203 meets on the pass after the
+  one that activated play 3; applying each cond's execs before the next read would not change
+  that while the activate still waits for settle.
+- Tests: the item reads only a play still activated; an activated play meets the cond, which opens
+  it, and the pass after the play moved on expires it and runs its close; the activity ending
+  expires a met cond and closes its play; the seam's read holds only between activate and open.
+
 ### Cond expiry at settle and the owner's own world reads (`cond.rs`, `lifecycle.rs`)
 
 Official `BaseActivity::settle` runs `internalUpdateAllConds` before anything else, and
@@ -9586,3 +9623,10 @@ most need an operator calendar entry, set through admin:
   on `todo!()` first; `a_level_row_reads_its_7_2_shape` tests a serde derive with nothing to stub,
   and `a_lost_or_other_gallery_moves_no_ranked_match_watcher` fails only on the `todo!()` (a no-op
   body passes it). In-game checks under QST-145, not run.
+- [12-02-2026] (09:02:30) On `feat/feature-activity-scene-mp-play-cond` (FEA-384), against
+  official 3.4 `BaseActivity::checkCondIsMeet`, `updateCond` and `internalUpdateAllConds`:
+  `SCENE_MP_PLAY_ACTIVATED` holds while the player's scene play of `param[0]` is activated,
+  through `ScenePlayReads`, which the game seam answers from 071's records ("Scene mp play
+  activated cond"). Dragonspine's 3001203 and 5020's 5020010 now meet and open their plays; the
+  cond pass after the open expires them, 3001203's expire exec closing play 3, as official. Tests
+  seen failing on `todo!()` stubs first. In-game checks under FEA-384, not run.

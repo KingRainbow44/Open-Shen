@@ -645,10 +645,13 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
   one held before (not for the same play, as its region search) and holds the new one, so a
   refused open keeps the old one; it forgets it on a close exec of it and closes it in `onClear`
   (settle and drop here, as its region search play).
-- Not built: `NEW_ACTIVITY_COND_SCENE_MP_PLAY_ACTIVATED` (062's cond reader leaves it false), so
-  3001203 and 5020010 never meet and plays 3 and 4 stay activated; 7.2's day execs
-  (`Server/NewActivityExec.json`: 2001 and 3001 close on day 15, 5020 activates on day 1), which
-  no reader runs.
+- `NEW_ACTIVITY_COND_SCENE_MP_PLAY_ACTIVATED` reads these records through the seam: it holds while
+  the player's play of `param[0]` is in phase `Activated` (official `checkCondIsMeet`), so
+  3001203 and 5020010 meet once plays 3 and 4 are activated and open them; the pass after the
+  open expires them, closing play 3 through 3001203's expire exec (062 "Scene mp play activated
+  cond").
+- Not built: 7.2's day execs (`Server/NewActivityExec.json`: 2001 and 3001 close on day 15, 5020
+  activates on day 1), which no reader runs.
 - Tests: the three execs read their play id and refuse a missing one; each asks the seam; the
   water spirit holds, replaces and closes its scene play; the seam's activate, open and close
   move the phase, load and unload the two group lists, refuse out of order and only record
@@ -1392,3 +1395,8 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   `ScenePlayOpened`, so a refused open keeps the held one, as official (the earlier agent pick is
   dropped for scene plays; its region search keeps it). Tests seen failing on `todo!()` stubs
   first.
+- [12-02-2026] (09:02:30) `SCENE_MP_PLAY_ACTIVATED` on `feat/feature-activity-scene-mp-play-cond`
+  (FEA-384): feature-activity's cond reads the scene play records through the seam's
+  `ScenePlayReads` (phase `Activated` only, official `checkCondIsMeet`), so Dragonspine's and
+  5020's opens run; 062 "Scene mp play activated cond" holds the expire path. Tests seen failing
+  on `todo!()` stubs first. In-game checks under FEA-384, not run.

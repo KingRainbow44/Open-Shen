@@ -43,6 +43,28 @@ pub struct ScenePlayOpened {
 
 impl Event for ScenePlayOpened {}
 
+/// 071's scene play records; until the seam installs them no play is activated.
+#[derive(Resource, Clone, Copy)]
+pub struct ScenePlayReads {
+    /// Official `findScenePlayPtr(play)->getPhase() == Activated`: an open play reads false.
+    pub activated: fn(&World, Entity, u32) -> bool,
+}
+
+impl Default for ScenePlayReads {
+    fn default() -> Self {
+        Self {
+            activated: |_, _, _| false,
+        }
+    }
+}
+
+pub(crate) fn scene_play_reads(world: &World) -> ScenePlayReads {
+    world
+        .get_resource::<ScenePlayReads>()
+        .copied()
+        .unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScenePlayChange {
     Activate,

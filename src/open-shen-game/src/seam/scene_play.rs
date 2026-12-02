@@ -4,7 +4,9 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::mp_play::{ScenePlayChange, ScenePlayOpened, ToggleScenePlay};
+use open_shen_feature_activity::mp_play::{
+    ScenePlayChange, ScenePlayOpened, ScenePlayReads, ToggleScenePlay,
+};
 use open_shen_feature_match::play::{
     PlayKind, PlayPhase, PlayRecord, PlayRecords, notify_scene_plays, on_play_closed,
     on_play_opened,
@@ -62,6 +64,17 @@ pub(super) fn register(r: &mut Registrar) {
 #[cfg(feature = "feature-activity")]
 pub(super) fn register_activity(r: &mut Registrar) {
     r.on_intent(toggle_by_activity);
+    r.init_world(|world, _| {
+        world.insert_resource(ScenePlayReads {
+            activated: is_activated,
+        })
+    });
+}
+
+/// Official `SCENE_MP_PLAY_ACTIVATED`'s read of the player's own records, in any world.
+#[cfg(feature = "feature-activity")]
+fn is_activated(world: &World, player: Entity, play_id: u32) -> bool {
+    activated_play(world, player, play_id).is_some()
 }
 
 /// Official `execAction`'s scene mp play execs, which only log a refusal.
@@ -535,6 +548,26 @@ mod tests {
         let open_code = PlayPhase::Open.code();
         assert_eq!(record(&world, host, PLAY), Some((open_code, false)));
         assert_eq!(loaded(&world), (true, true));
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn only_a_play_still_activated_reads_as_activated() {
+        let (mut world, host, guest) = world();
+
+        let before = is_activated(&world, host, PLAY);
+        activate(&mut world, host, PLAY).unwrap();
+        activate(&mut world, guest, PLAY).unwrap();
+        let activated = (
+            is_activated(&world, host, PLAY),
+            is_activated(&world, guest, PLAY),
+        );
+        open(&mut world, host, PLAY).unwrap();
+        let opened = is_activated(&world, host, PLAY);
+        close(&mut world, guest, PLAY).unwrap();
+
+        assert_eq!((before, activated, opened), (false, (true, true), false));
+        assert!(!is_activated(&world, guest, PLAY));
     }
 
     #[test]
