@@ -406,21 +406,47 @@ rows name a level ability's modifier, whose `ServerFinishWatcherMixin` steps the
    No row has predicates; `condId` is not read (open question 3).
 2. A finished world watcher stays live: unlike a global one it is not retired, since its reward
    is taken later (below) and the client reads its progress.
-3. Not built, client recovery: what consumes a finished world watcher. The 7.x messages are
-   `WorldWatcherAllDataNotify`, `UpdateWorldWatcherNotify` and `WorldWatcherInfoUpdateNotify`
-   (`WorldWatcherInfo`: total progress, reward taken, a gallery state map),
-   `TakeWorldWatcherRewardReq` and `TakeWorldWatcherRewardBatchReq` with their replies, refused
-   with `RETCODE_WORLD_WATCHER_REWARD_NOT_FINISHED` (14451) or `_TAKEN` (14452); the reward is the
-   row's `rewardID` under the item limit type of its `WorldWatcherRewardedGoalConfigData` group.
-   The v65, v66 and v70 `name_translation.toml` in the protocol crate name them (v70 also the
-   batch forms and `WorldWatcherInfoUpdateNotify`), but neither the base schema nor the 7.2 dump
-   does, so their 7.2 command ids are not recovered; the reward's action reason and item limit
-   types have no base code either. The take, its saved taken flag and the notifies wait on that
-   recovery (QST-292).
+3. The client side (QST-292), recovered from the 7.2 client's world watcher module (009,
+   12-01): `WorldWatcherAllDataNotify` (932) clears the client's table and fills it,
+   `UpdateWorldWatcherNotify` (20830) and `WorldWatcherInfoUpdateNotify` (6688) upsert into it,
+   keyed by `WorldWatcherInfo.watcher_id`; a watcher missing from the table reads as 0 of the
+   row's progress, not taken. The take replies (`TakeWorldWatcherRewardRsp` 22676,
+   `TakeWorldWatcherRewardBatchRsp` 22037) only show a non-zero retcode's text, so the taken
+   flag reaches the client through the notifies alone.
+   - The burst (rank 2400) sends `WorldWatcherAllDataNotify` with every row not disused, in id
+     order: its current and total progress and the taken flag. `gallery_state_map` stays empty
+     (the client stores it, no reader was located).
+   - Each `WatcherProgressed` of a `World` watcher after the burst sends `UpdateWorldWatcherNotify`.
+   - `TakeWorldWatcherRewardReq` and its batch form take the same path, all or nothing as
+     official `takePushTipsReward` (agent pick: the batch's official rule is post-3.4): a row
+     missing or disused is `NOT_FOUND_CONFIG`, one not finished
+     `WORLD_WATCHER_REWARD_NOT_FINISHED` (14451), one taken or listed twice
+     `WORLD_WATCHER_REWARD_TAKEN` (14452). Then every listed row is marked taken (saved, the
+     `WatcherCompBin` field `taken_world_watcher`) and its `rewardID` granted under
+     `ACTION_REASON_TYPE_WORLD_WATCHER` (1206, the 7.2 client's code). The single take answers
+     after an `UpdateWorldWatcherNotify`, the batch after one `WorldWatcherInfoUpdateNotify`
+     naming each taken row; both replies echo the request's ids.
+   - Item limit: `WorldWatcherRewardedGoalConfigData` names a limit per group, but none of its
+     seven names (`ITEM_LIMIT_LOCAL_LEGEND`, `_NORDKALAI_OFFERING_QUEST_REWARD`,
+     `_HOLIDAY_MEMORY_BOOK_REWARD` and the rest) has a 3.4 code, so the grant passes under
+     `ItemLimitType::NONE`, the neutral fallback, and the table is not loaded
+     (079 "Item output limits").
+   - Tests: the take's refusals, the grant and the saved flag, the batch's all-or-nothing, the
+     burst's list and the progress notify, the save round trip. In-game: QST-292's checks.
 
 ```rust
 /// Every row not disused, added as `WatcherKind::World`; a world move re-adds them.
 pub(crate) fn on_spawned(world: &mut World, player: Entity);
+/// The burst's list: every row not disused, in id order.
+pub(crate) fn all_data(world: &World, player: Entity) -> WorldWatcherAllDataNotify;
+/// `UpdateWorldWatcherNotify` for a `World` watcher's change once the burst ran.
+pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed);
+/// All or nothing; the reward of each listed row, then the rows marked taken.
+pub fn take(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), Retcode>;
+pub(crate) fn on_take(world: &mut World, ctx: &HandlerCtx, req: TakeWorldWatcherRewardReq)
+    -> TakeWorldWatcherRewardRsp;
+pub(crate) fn on_take_batch(world: &mut World, ctx: &HandlerCtx, req: TakeWorldWatcherRewardBatchReq)
+    -> TakeWorldWatcherRewardBatchRsp;
 ```
 
 ### Stat collectors and records (`stats.rs`)
