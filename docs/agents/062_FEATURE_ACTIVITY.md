@@ -2187,8 +2187,8 @@ id) and `bargains` (field 9, official `bargain_price_map_`, by bargain id:
   param is unmet. `VINTAGE_STORE_ROUND` (`param[0]` below the store round) and
   `VINTAGE_STORE_ROUND_SETTLE` (inside a store settle) stay on the base's unknown reading, false,
   which is official's answer at store round 0.
-- `ActivityInfo.activity_coin_map` (7.2 field 1208) is the kind's `coins` hook; the base hook is
-  empty. `ActivityCoinInfoNotify` (7.2 command 2175) carries the activity, its schedule and the
+- `ActivityInfo.activity_coin_map` (7.2 field 1208) is the owned `ActivityCoins` coins ("Activity
+  coin map") overlaid by the kind's `coins` hook; the base hook is empty. `ActivityCoinInfoNotify` (7.2 command 2175) carries the activity, its schedule and the
   same map.
 - `detail`'s `market_info`, official `marketToClient`: `deal_info.trader_item_info_map` by trader
   id, each trader's `available_item_list` its demands in item order with `count` the row's `num`
@@ -7649,6 +7649,43 @@ pub(crate) fn change_positions(world: &mut World, player: Entity, activity: Acti
   `a_schedule_finds_only_its_own_stages_by_id`, `a_position_reads_its_7_2_shape`, the music row's
   watchers and the exec names. In-game: FEA-391, FEA-395, FEA-396, FEA-397.
 
+### Activity coin map (`activity_coin.rs`, b187, build-first sprint, FEA-339)
+
+Read against official 3.4 `PlayerItemComp::addVirtualItem` and `subVirtualItem`,
+`NewActivityExcelConfigMgr::findActivityIdByCoinType` and `BaseActivity::setInitialGeneralCoin`.
+The 7.2 client checks a priced avatar pick against `ActivityInfo.activity_coin_map` (7.2 field
+1208) of the activity owning the cost's coin and sends no request when short, so each coin on
+player-core's `ActivityCoins` has to show in its owner's info.
+
+```rust
+// resources, NewActivityRow
+#[serde(rename = "activityCoinIdList")]
+pub coins: Vec<ItemId>,
+// activity_coin.rs
+pub(crate) fn owned_coins(row: &NewActivityRow, held: impl Fn(ItemId) -> u32) -> BTreeMap<u32, u32>;
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);
+```
+
+- Owner, as official: 115 belongs to `NEW_ACTIVITY_SEA_LAMP_NEW` (1302), 127 and 128 to
+  `NEW_ACTIVITY_BLITZ_RUSH` (2001), 137 and 139 to `NEW_ACTIVITY_SEA_LAMP_2_4` (2402), each the
+  class `addVirtualItem` routes it to; every other coin to the activity whose
+  `activityCoinIdList` holds it (official general coins: 151 and 152 on 2017, 190 on 2045,
+  `NEW_ACTIVITY_LANTERN_RITE_V6`, code 6303, the activity type the 7.2 client looks 190 up on).
+- `owned_coins`: every `ActivityCoins` coin the row owns, at its held count or 0, as
+  `setInitialGeneralCoin` lists each coin of the row from the start. `activity_info` fills it
+  into `activity_coin_map` before the kind's `coins`, which win on a shared key; every info send
+  (the login list, `ActivityInfoNotify`, the settle and schedule refresh) goes through it.
+- `on_player_event`: an `ItemsObtained` or `ItemsLost` carrying an `ActivityCoins` coin sends
+  `ActivityCoinInfoNotify` for each opening activity that owns it, as official `addActivityCoin`
+  and `subActivityCoin` do with their notify flag.
+- Not changed: the counter stays one per player, so it is not cleared when its activity ends and
+  a grant while the owner is closed still lands (062 Tasks, "Activity token spend").
+- Tests: resources `a_row_reads_the_coins_it_owns`; feature-activity
+  `a_typed_coin_belongs_to_its_class_and_a_listed_coin_to_its_row`,
+  `the_owner_s_info_carries_its_held_coins`,
+  `a_grant_or_a_payment_of_an_owned_coin_notifies_the_owner`,
+  `a_coin_no_open_activity_owns_notifies_nothing`. In-game: FEA-339.
+
 ## Persistence
 
 One part, `feature-activity/activities`, scope `Player`, schema 1, on the player entity; `changed`
@@ -8253,7 +8290,8 @@ most need an operator calendar entry, set through admin:
   player-core's `ActivityCoins`, saved with the items; official keeps each in its activity
   (`addActivityCoin` and its kin), so the counts are not cleared when the activity ends, a grant
   is not refused while its activity is closed (official refuses one when the activity is absent,
-  and 151 to 154 need it open), and no activity info shows them yet.
+  and 151 to 154 need it open). Each owner's info shows them and a change notifies it ("Activity
+  coin map").
 
 ## Open questions
 
@@ -10026,3 +10064,10 @@ most need an operator calendar entry, set through admin:
   official `subVirtualItem`); a priced pick still maps any cost refusal to 609. A grant of 134
   stays refused with `FAIL` until an add path reaches the kind. The roguelike pick test ran
   against `todo!()` stubs first.
+- [12-02-2026] (23:16:46) On `feat/feature-activity-coin-map` (FEA-339): built as designed
+  under "Activity coin map". Each `ActivityCoins` coin shows in the `activity_coin_map` of the
+  activity that owns it, by official 3.4's coin routing (115 to 1302, 127 and 128 to 2001, 137
+  and 139 to 2402) or the row's `activityCoinIdList` (151 and 152 on 2017, 190 on 2045, matching
+  the 7.2 client's lookup of 190 on type 6303), and a grant or payment of one sends
+  `ActivityCoinInfoNotify` for each opening owner. Coin C (134) is left to the roguelike kind.
+  In-game check under FEA-339, not run.
