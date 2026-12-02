@@ -2917,13 +2917,16 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   owner (official `isGroupValid` over `rewriteGroupAction`'s `cond_mmap`; `ACTIVE_GROUP` never
   changes the verdict in 3.4; a group named again in one cond counts once). A group with
   `rely_start_world_level_limit_activity_id` loads, as official only reads that key for its
-  monsters' world level limit.
+  monsters' world level limit. No group loads while the scene owner's player does not exist
+  (official `isGroupValid`'s `getOwnPlayer` check); a held owner still exists.
   - unit-tested: world-group `a_single_load_group_loads_only_out_of_coop`,
     `a_multi_load_group_loads_only_in_coop`, `a_group_with_a_world_level_limit_activity_still_loads`,
     `a_group_a_met_cond_of_the_owner_forbids_does_not_load`,
     `a_met_cond_of_a_guest_does_not_forbid`, `only_a_forbid_group_meet_exec_holds_a_group_back`,
     `a_group_named_again_in_one_cond_keeps_its_first_mention`,
-    `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`
+    `a_group_outside_its_life_cycle_does_not_load`, `find_or_load_refuses_a_group_of_the_other_mode`,
+    `no_group_is_valid_while_the_scene_owner_does_not_exist`,
+    `a_held_scene_owner_still_exists_for_the_group_load`
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5001001 5001 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`
     and relog so Crucible 5001 is open. Cond 500103 (whose meet exec forbids group 133003151)
     defaults to false, so `quest accept 4091101 --force` and `quest finish 4091101` (its finish
@@ -2933,6 +2936,9 @@ Crates: world-group (`load.rs`, `scripts.rs`, `dynamic.rs`, `api.rs`). Plans: 04
   - [x] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away and
     back; the server log shows it never loading while the world is in co-op.
+  - [ ] **In-game:** with two 7.2 clients, B in A's world, drop A's client with `relog @<A's uid>`
+    on stdin so A is held, then B walks to an area it has not loaded yet; its groups' members
+    appear for B as before.
 - [x] **WLD-111** A group with a `weathers` list loads only where the climate at its position is
   listed.
   - unit-tested: world-group `a_weathers_group_loads_only_where_the_climate_is_listed`

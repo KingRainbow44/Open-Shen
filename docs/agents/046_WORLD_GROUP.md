@@ -461,7 +461,8 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 
 `is_valid(group)` (official `SceneBlockGroupComp::isGroupValid`), first failure wins:
 
-1. An entry exists in `SceneGroups.entries`.
+1. An entry exists in `SceneGroups.entries`, and the scene owner's player exists (official
+   `Scene::getOwnPlayer`: its entity is in `PlayerIndex`; a held, disconnected owner still is).
 2. Not in the scene's dead set (`SetGroupDead`, kept by `SCENE_GROUPS`).
 3. `load_strategy` (official `isGroupLoadStrategyValid`, also checked by `findGroup`):
    `GROUP_LOAD_SINGLE` (1) fails while `WorldState.mode` is `Multi`, `GROUP_LOAD_MULTI` (2)
@@ -2706,3 +2707,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   forbids (owner only); the rely change only reaches groups without `dynamic_load`. WLD-110's
   in-game check now meets cond 500103 through quest 4091101's exec, as its default state is
   false.
+- [12-02-2026] (09:00:00) Validity rule 1 gains official `isGroupValid`'s "player not exist"
+  branch (`fix/world-group-owner-and-mp-held`): no group is valid while the scene owner has no
+  player entity, as official's `getOwnPlayer` weak pointer fails; a held owner keeps its entity,
+  as official keeps the held `Player`. World init is untouched (the owner is restored before any
+  load anchor) and a host leaving co-op dissolves the guests first. In-game: WLD-110.
