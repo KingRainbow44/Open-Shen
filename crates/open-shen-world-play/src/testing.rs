@@ -945,8 +945,13 @@ fn pack() -> ResourcePack {
         name: "CONST_VALUE_CHESS_CARD_CONFIG".to_owned(),
         value: ["0.5", "0", "1:0,1:3"].map(str::to_owned).to_vec(),
     };
+    let rotation = ConstValueRow {
+        name: "CONST_VALUE_MECHANICUS_ROTATION_PARAM".to_owned(),
+        value: ["180", "90", "-180", "90"].map(str::to_owned).to_vec(),
+    };
+    let consts = vec![chess_params, chess_cards, rotation];
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("consts", vec![chess_params, chess_cards]).unwrap(),
+        const_values: ConstValues::from_rows("consts", consts).unwrap(),
         ..ItemTables::default()
     });
     pack.set_scene(scene_tables());

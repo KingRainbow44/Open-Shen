@@ -59,6 +59,7 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::chess::on_monster_died);
     r.on_event(multistage::fleur_fair::on_dungeon_settled);
     r.on_event(multistage::fleur_fair::on_transfer_finished);
+    r.on_event(multistage::foundation::on_gear_died);
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(multistage::irodori_chess::on_dungeon_settled);
     r.on_event(multistage::irodori_chess::on_monster_died);

@@ -6486,13 +6486,14 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     a chess or Irodori chess play, with official's checks and codes: lock and unlock (a locker
     gone from the scene holds no lock), build (the gear spawned on the foundation's point with the
     play's tower values, then the points spent), demolish (the gear killed, the refund back
-    without the co-op factor) and rebuild, a gear dying another way freeing its foundation (seen
-    at the foundation's next request or appear), the chess `KILL_GEARS` card, Irodori's cards
-    that add towers of a gear and refund by cost, `FoundationNotify` (27524) to the viewers and
-    `foundation_info` while the play runs; a mechanicus foundation answers 860 / the rotate's turn
-    (its checks answer, then `FAIL`), the `FoundationNotify` at a gear's death, the chess cards
-    that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2 card
-    carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
+    without the co-op factor) and rebuild, a gear dying another way freeing its foundation and
+    telling its viewers at once (one gone without a death at the foundation's next request or
+    appear), the chess `KILL_GEARS` card, Irodori's cards that add towers of a gear and refund by
+    cost, `FoundationNotify` (27524) to the viewers, `foundation_info` while the play runs and
+    rotate (a rotating gear spawns as a point array platform and turns by the mechanicus rotation
+    constants, one turn at a time, 9266 meanwhile); a mechanicus foundation answers 860 / the
+    chess cards that scale costs or change the tower total, Irodori's `ADD_GEAR_NUM` card (no 7.2
+    card carries it), `GlobalBuildingInfoNotify` (no 7.2 command id) and the GM switches
   - unit-tested: world-play `the_card_stage_runs_out_on_its_timer_so_the_next_round_builds`,
     `a_kill_stage_end_grants_the_stage_bonus_to_every_player`,
     `value_setters_keep_monsters_rounds_and_seconds_and_refuse_other_keys`,
@@ -6509,20 +6510,25 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     `a_build_past_the_players_points_is_refused_and_spends_nothing`,
     `demolish_kills_the_gear_refunds_its_points_and_frees_the_foundation`,
     `rebuild_swaps_the_gear_for_its_cost_less_the_refund`,
-    `rotate_needs_a_rotating_gear_and_its_turn_is_not_built`,
+    `a_rotating_gear_turns_by_the_mechanicus_angle_one_turn_at_a_time`,
+    `a_rotating_gear_without_its_platform_does_not_turn`,
     `a_foundation_without_a_tower_play_builds_nothing`,
     `a_far_avatar_or_an_unknown_gadget_is_refused`,
     `the_gadget_info_carries_the_foundation_under_a_play`,
     `an_irodori_build_spends_the_plays_points_within_the_maps_gear_limits`,
     `irodori_cards_raise_a_gears_limit_and_refund_by_its_cost`,
     `a_gear_dying_another_way_frees_its_foundation_without_a_refund`,
+    `a_gear_killed_by_anything_but_a_demolish_frees_its_foundation_and_tells_at_once`,
+    `a_gear_dying_by_sub_gear_is_left_to_the_demolish_and_shows_init_when_asked`,
     `a_lock_held_by_a_player_who_left_the_scene_is_no_lock`,
     `a_gear_that_fails_to_spawn_spends_nothing`, `a_foundation_whose_play_ended_tells_nothing`,
     `killing_random_gears_kills_that_many_towers_and_frees_their_foundations`,
     `a_kill_gears_card_asks_for_its_count_of_towers_on_its_pick`; resources
     `a_chess_gear_and_the_map_limit_read_their_7_2_shapes`,
     `the_irodori_gear_costs_and_limits_read_and_7_2_leaves_them_unset`,
-    `an_irodori_card_reads_its_effect_and_extra_effects`
+    `an_irodori_card_reads_its_effect_and_extra_effects`; world-gadget
+    `a_rotation_turns_a_point_array_platform_in_place_and_raises_its_one_way_end`,
+    `only_a_point_array_platform_rotates`
   - see also: FEA-345
   - [ ] **In-game:** enter a mechanicus dungeon (`dungeon 7001`) and let its main group start the
     play; the build stage's `MultistagePlayInfoNotify` carries `mechanicus_info` with stage 1,
@@ -6541,11 +6547,19 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
       listed for the next pack), so run this on that pack.
   - [ ] **In-game:** in an Irodori chess dungeon, place a tower and let the monsters destroy it;
     placing a tower on that foundation again answers retcode 0.
+  - [ ] **In-game:** in chess dungeon 7401, place a tower and let the monsters destroy it; as it
+    dies, before any further `FoundationReq`, the gate trace shows a `FoundationNotify` (27524)
+    for that foundation with status 1, and the foundation offers a build again.
   - [ ] **In-game:** enter an Irodori chess dungeon with card 46 (two more of gear 1's tower) and
     place gear 1's tower on foundations until refused; two more builds answer retcode 0 than the
     map's own limit allows, then the next answers 9265.
   - [ ] **In-game:** in chess dungeon 7401 with a tower built, take the pick whose curse is card
     95; one tower dies and its foundation takes a tower again.
+  - [ ] **In-game:** in chess dungeon 7401, build gear 4's tower and rotate it; `FoundationRsp`
+    answers retcode 0, a `PlatformStartRouteNotify` for the tower follows and the tower turns a
+    quarter turn in about half a second; a second rotate at once answers 9266.
+    - blocked: server data (079 "Mechanicus rotation slots": which slots are the speed and the
+      angle; built on the guess speed 180 then angle 90)
 - [x] **WLD-388** The chess play kind (type 5) with the `CHESS` activity (`AddChessBuildingPoints`,
   `GetChessBuildingPoints`, `GetChessMonsterPoolIdVecByRound`, `SetChessMystery`).
   - partial: init from the team's chess levels, building points with the co-op factor, the

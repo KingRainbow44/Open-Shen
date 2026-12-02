@@ -27,6 +27,10 @@ use crate::route::{Pose, SimRoute, Simulated, next_check_ms, simulate, temp_dela
 /// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
 const MAX_ROUTE_POINTS: usize = 1000;
 
+/// Official `rotateBySpeedAndAngle`'s lone route point.
+const ROTATION_POINT_ID: u32 = 1;
+const ROTATION_ARRIVE_RANGE: f32 = 2.0;
+
 /// Official `MovingPlatformType` `USE_CONFIG`, `ROUTE` and `ABILITY`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
@@ -646,7 +650,7 @@ fn move_to(world: &mut World, gadget: Entity, simulated: &Simulated) {
     }
 }
 
-/// Official `SetPlatformPointArray` and `setupRouteAndStartMove`: starts even when already running.
+/// Official `SetPlatformPointArray`: a point array platform's listed points of its scene's array.
 pub fn set_point_array(
     world: &mut World,
     gadget: Entity,
@@ -666,6 +670,18 @@ pub fn set_point_array(
         .point_arrays
         .get(scene, setup.point_array_id)
         .is_some_and(|array| array.is_simulate_temp_route_by_time);
+
+    setup_route_and_start(world, gadget, setup, &points, by_time)
+}
+
+/// Official `setupRouteAndStartMove`: starts even when already running.
+fn setup_route_and_start(
+    world: &mut World,
+    gadget: Entity,
+    setup: PointArraySetup,
+    points: &[&PlatformPoint],
+    by_time: bool,
+) -> Result<(), GadgetError> {
     if let Ok(old) = route(world, gadget) {
         update_and_check(world, gadget, &old);
     }
@@ -675,7 +691,7 @@ pub fn set_point_array(
     let kind = setup.route_type.scene_kind();
     let sim = SimRoute::from_point_array(
         setup.point_array_id,
-        &points,
+        points,
         kind,
         by_time,
         setup.turn_mode,
@@ -683,7 +699,7 @@ pub fn set_point_array(
     )
     .ok_or_else(unknown)?;
     let route =
-        build_route(&points, setup.route_type, setup.turn_mode, at.pos).ok_or_else(unknown)?;
+        build_route(points, setup.route_type, setup.turn_mode, at.pos).ok_or_else(unknown)?;
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
         return Err(GadgetError::NotAPlatform(gadget));
     };
@@ -699,6 +715,41 @@ pub fn set_point_array(
 
     begin(world, gadget, &sim, true);
     Ok(())
+}
+
+/// Official `rotateBySpeedAndAngle`: turns in place to `angle` more yaw on a one point array.
+pub fn rotate_by_speed_and_angle(
+    world: &mut World,
+    gadget: Entity,
+    degrees_per_s: f32,
+    angle: f32,
+) -> Result<(), GadgetError> {
+    let is_point_array = world
+        .get::<Platform>(gadget)
+        .is_some_and(|platform| platform.kind == PlatformKind::PointArray);
+    if !is_point_array {
+        return Err(GadgetError::NotAPlatform(gadget));
+    }
+
+    let rot = pose(world, gadget).rot;
+    let point = PlatformPoint {
+        point_id: ROTATION_POINT_ID,
+        rotation: Vec3::new(rot.x, (rot.y + angle) % 360.0, rot.z),
+        rot_speed: degrees_per_s,
+        arrive_range: ROTATION_ARRIVE_RANGE,
+        ..PlatformPoint::default()
+    };
+    let setup = PointArraySetup {
+        point_array_id: 0,
+        point_ids: vec![ROTATION_POINT_ID],
+        route_type: RouteType::OneWay,
+        turn_mode: true,
+        speed_level: 0,
+        arrive_range: 0.0,
+        record_mode: RecordMode::None,
+    };
+
+    setup_route_and_start(world, gadget, setup, &[&point], false)
 }
 
 /// Official `findScenePointArray`: the listed points in order, at most `MAX_ROUTE_POINTS`.
@@ -1807,6 +1858,56 @@ mod tests {
             Some((POINT_ARRAY, 0))
         );
         assert_eq!(pos(&harness, gadget), Vec3::new(155.0, 0.0, 150.0));
+    }
+
+    #[test]
+    fn a_rotation_turns_a_point_array_platform_in_place_and_raises_its_one_way_end() {
+        let (mut harness, gadget) = point_array_seelie();
+        let rot = Vec3::new(0.0, 300.0, 0.0);
+        harness
+            .world
+            .entity_mut(gadget)
+            .insert(Transform { pos: AT, rot });
+
+        rotate_by_speed_and_angle(&mut harness.world, gadget, 180.0, 90.0).unwrap();
+
+        let sent = harness.sent::<PlatformStartRouteNotify>();
+        assert_eq!(sent.len(), 1);
+        let info = sent[0].1.platform.as_ref().unwrap();
+        assert_eq!(info.moving_platform_type, MovingPlatformType::ROUTE);
+        let route = info.route.as_ref().unwrap();
+        assert_eq!(route.route_type, RouteType::OneWay.code());
+        let [point] = route.route_points.as_slice() else {
+            panic!("one point: {route:?}");
+        };
+        assert_eq!(point.position, Some(to_vector(AT)));
+        let turned = MathQuaternion {
+            y: 30.0,
+            w: 180f32.to_radians(),
+            ..MathQuaternion::default()
+        };
+        let rotate = Some(route_point::RotateParams::RotationSpeed(turned));
+        assert_eq!(point.rotate_params, rotate);
+        let held = platform(&harness, gadget);
+        assert_eq!(held.point_array.unwrap().point_array_id, 0);
+        assert!(harness.log().is_empty());
+
+        harness.advance(Duration::from_secs(1));
+        let transform = harness.world.get::<Transform>(gadget).unwrap();
+        assert_eq!(transform.pos, AT);
+        assert!((transform.rot.y - 30.0).abs() < 1e-3, "{:?}", transform.rot);
+        assert_eq!(harness.log(), ["7 reach 1 0 1", "7 arrive 1"]);
+    }
+
+    #[test]
+    fn only_a_point_array_platform_rotates() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        let config = rotate_by_speed_and_angle(&mut harness.world, gadget, 180.0, 90.0);
+        assert!(matches!(config, Err(GadgetError::NotAPlatform(_))));
+        let (mut harness, gadget) = watched(&format!("gadget_id = {PLAIN}"));
+        let plain = rotate_by_speed_and_angle(&mut harness.world, gadget, 180.0, 90.0);
+        assert!(matches!(plain, Err(GadgetError::NotAPlatform(_))));
+        assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
     }
 
     #[test]
