@@ -676,6 +676,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<open_shen_world_combat::ElementReactionTriggered>);
         r.on_event(record::<open_shen_world_combat::WatchedReaction>);
         r.on_event(record::<crate::AbilityCookRequested>);
+        r.on_event(record::<crate::AvatarCaptureRequested>);
         r.on_event(record::<crate::AvatarSkillStarted>);
         r.on_event(record::<crate::PlayerTrainCalled>);
         r.on_event(record::<crate::ShieldSourceNumUpdated>);
