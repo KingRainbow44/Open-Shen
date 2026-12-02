@@ -207,10 +207,9 @@ fn scene_play_battles(_: &World) -> Vec<(Uid, u32)> {
 
 /// Every player's field avatars in slot order, players by uid.
 fn field_avatars(world: &World) -> FieldAvatars {
-    let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
-    players.sort_by_key(|(uid, _)| *uid);
-    let avatars = players
-        .into_iter()
+    let avatars = world
+        .resource::<PlayerIndex>()
+        .iter()
         .flat_map(|(_, player)| on_field(world, player))
         .collect();
     FieldAvatars(avatars)

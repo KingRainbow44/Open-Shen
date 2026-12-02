@@ -371,8 +371,7 @@ pub fn grow_field(world: &mut World, player: Entity, team: &[Entity]) -> Option<
 
 /// Official `resizeAvatarTeam` on an entry into `scene`: fields there past the count are cut.
 pub(crate) fn resize_fields(world: &mut World, scene: Entity) {
-    let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
-    players.sort_unstable();
+    let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     let count = field_players(world);
     for (uid, player) in players {
         resize_field(world, scene, uid, player, count);

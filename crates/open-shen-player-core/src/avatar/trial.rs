@@ -432,10 +432,11 @@ pub(super) fn despawn_removed(
     world: &mut World,
     removing: &mut QueryState<(Entity, &Removing, &ObjectGuid)>,
 ) {
-    let removed: Vec<(Entity, DelNotify, Guid)> = removing
+    let mut removed: Vec<(Entity, DelNotify, Guid)> = removing
         .iter(world)
         .map(|(avatar, removing, guid)| (avatar, removing.0, guid.0))
         .collect();
+    removed.sort_unstable_by_key(|(_, _, guid)| *guid);
     for (avatar, notify, guid) in removed {
         let uid = owner_of(world, avatar).map(|(_, uid)| uid);
         world.despawn(avatar);

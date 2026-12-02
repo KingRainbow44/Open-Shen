@@ -424,12 +424,11 @@ pub(crate) fn game_time_notify(world: &World) -> PlayerGameTimeNotify {
 }
 
 fn notify_game_time(world: &mut World) {
-    let mut uids: Vec<Uid> = world
+    let uids: Vec<Uid> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
         .collect();
-    uids.sort();
     for uid in uids {
         let notify = game_time_notify(world);
         send(world, Recipient::Player(uid), notify);

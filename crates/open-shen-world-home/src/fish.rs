@@ -12,6 +12,7 @@ use open_shen_types::{ItemId, MonsterId, Retcode, SceneId, Uid};
 use open_shen_world_gadget::{MonsterSpawn, child_pose, spawn_monster};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_scene::ids::sort_by_entity_id;
 use tracing::debug;
 
 use crate::arrangement::{Furniture, Pose};
@@ -377,11 +378,12 @@ fn refresh_fish(world: &mut World, scene_id: SceneId, pond: FishPond) {
         return;
     };
     let mut spawned = world.query::<(Entity, &HomeSpawned, &FishPond)>();
-    let old: Vec<Entity> = spawned
+    let mut old: Vec<Entity> = spawned
         .iter(world)
         .filter(|(_, spawned, swims_in)| spawned.scene_id == scene_id && **swims_in == pond)
         .map(|(entity, _, _)| entity)
         .collect();
+    sort_by_entity_id(world, &mut old);
     let vision = VisionContext {
         kind: VisionType::MISS,
         param: 0,

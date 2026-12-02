@@ -23,7 +23,7 @@ use open_shen_world_gadget::trifle::{DropOrigin, spawn_trifle};
 use open_shen_world_scene::aoi::move_room;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
-use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::ids::{InScene, entity_by_id, sort_by_entity_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
@@ -416,11 +416,12 @@ pub(crate) fn destroy_created(world: &mut World, player: Entity) {
     };
 
     let mut created = world.query::<(Entity, &QuestEntity)>();
-    let gone: Vec<Entity> = created
+    let mut gone: Vec<Entity> = created
         .iter(world)
         .filter(|(_, quest)| quest.creator == uid)
         .map(|(entity, _)| entity)
         .collect();
+    sort_by_entity_id(world, &mut gone);
 
     despawn_entities(world, &gone, MISS);
 }

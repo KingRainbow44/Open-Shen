@@ -13,7 +13,7 @@ use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, ItemLimitType, Scene
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::member;
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, entity_id_order};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
@@ -134,6 +134,8 @@ pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
             timed.push((gadget, chest.dead_time));
         }
     }
+    // Equal deadlines fire in timer id order, which these schedules hand out.
+    timed.sort_unstable_by_key(|&(gadget, _)| entity_id_order(world, gadget));
 
     for (gadget, dead_time) in timed {
         start_life_timer(world, gadget, dead_time);

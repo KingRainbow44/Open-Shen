@@ -300,13 +300,12 @@ pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
 /// Official `checkKickAllPlayer`, then `isMpToSingleValid` for a host left alone.
 pub(crate) fn quit_mp(world: &World, now: UnixMillis) -> Result<QuitMp, Retcode> {
     let owner = world.resource::<WorldState>().owner;
-    let mut guests: Vec<Uid> = world
+    let guests: Vec<Uid> = world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
         .filter(|uid| *uid != owner)
         .collect();
-    guests.sort();
     if !guests.is_empty() {
         for guest in &guests {
             can_kick(world, owner, *guest)?;

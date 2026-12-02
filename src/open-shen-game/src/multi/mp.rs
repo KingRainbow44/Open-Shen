@@ -288,12 +288,10 @@ fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
 
 fn guests(world: &World, owner: Uid) -> Vec<u32> {
     let players = world.resource::<PlayerIndex>().iter();
-    let mut guests: Vec<u32> = players
+    players
         .map(|(uid, _)| uid.0)
         .filter(|&uid| uid != owner.0)
-        .collect();
-    guests.sort_unstable();
-    guests
+        .collect()
 }
 
 fn setting(setting: MpSettingType) -> MpSettingKind {

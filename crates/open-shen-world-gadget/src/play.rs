@@ -610,13 +610,11 @@ fn finish(world: &mut World, gadget: Entity, outcome: Outcome) {
 
 /// Official `getPlayerVec`: the world's players, here by uid.
 fn world_players(world: &World) -> Vec<Uid> {
-    let mut uids: Vec<Uid> = world
+    world
         .resource::<PlayerIndex>()
         .iter()
         .map(|(uid, _)| uid)
-        .collect();
-    uids.sort_unstable();
-    uids
+        .collect()
 }
 
 /// Official `GadgetCruciblePlay::fillPlayerInfo`; no nickname or picture.

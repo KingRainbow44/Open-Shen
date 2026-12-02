@@ -36,7 +36,7 @@ use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::entity::{
     BornPos, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
 use tracing::warn;
 
 use crate::client::sight_visibility;
@@ -496,13 +496,16 @@ pub(crate) fn summons_alive_by(world: &World, summoner: Entity) -> Vec<Entity> {
             .get::<Life>(summon)
             .is_none_or(|life| life.state == LifeState::Alive)
     };
-    summons
+    let mut alive: Vec<Entity> = summons
         .iter(world)
         .filter(|(summon, link)| {
             link.summoner == summoner && link.alive_by_owner && living(*summon)
         })
         .map(|(summon, _)| summon)
-        .collect()
+        .collect();
+    sort_by_entity_id(world, &mut alive);
+
+    alive
 }
 
 /// 039's `InfoHooks::entity`: the monster member of appear notifies.

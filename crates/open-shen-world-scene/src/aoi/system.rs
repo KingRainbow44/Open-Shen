@@ -429,10 +429,12 @@ pub fn update_sight(
     vision_types: &mut QueryState<Entity, Changed<GroupVisionTypes>>,
 ) {
     let started = Instant::now();
-    let changed: Vec<(Entity, InScene, Vec3)> = moved
+    let mut changed: Vec<(Entity, InScene, Vec3)> = moved
         .iter(world)
         .map(|(entity, in_scene, transform)| (entity, *in_scene, transform.pos))
         .collect();
+    // Query order follows the archetype layout, which any new component reshuffles.
+    changed.sort_unstable_by_key(|(entity, in_scene, _)| (in_scene.id.raw(), *entity));
     let mut relocated: HashMap<Entity, Vec<Entity>> = HashMap::new();
     for (entity, in_scene, pos) in changed {
         let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) else {
@@ -645,6 +647,31 @@ mod tests {
         let appear = SceneEntityAppearNotify::try_from(kinds[1].1.clone()).unwrap();
         assert_eq!(appear.entity_list[0].entity_id, id_of(&harness, ahead));
         assert_eq!(appear.appear_type, VisionType::MEET);
+    }
+
+    #[derive(Component)]
+    struct Shuffled;
+
+    #[test]
+    fn monsters_walking_into_view_together_appear_in_entity_id_order() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, at(10.0, 10.0));
+        let first = harness.spawn_in(scene, EntityCategory::Monster, at(400.0, 10.0));
+        let second = harness.spawn_in(scene, EntityCategory::Monster, at(400.0, 20.0));
+        // Out and back in moves `first` to the end of its table, behind `second`.
+        harness.world.entity_mut(first).insert(Shuffled);
+        harness.world.entity_mut(first).remove::<Shuffled>();
+        drain(&mut harness);
+
+        move_to(&mut harness, second, at(20.0, 10.0));
+        move_to(&mut harness, first, at(30.0, 10.0));
+        harness.tick();
+
+        assert_eq!(
+            appeared(&mut harness, testing::OWNER),
+            [id_of(&harness, first), id_of(&harness, second)]
+        );
     }
 
     #[test]

@@ -49,7 +49,7 @@ use open_shen_world_gadget::vehicle::VehicleEntered;
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::events::{AvatarSwitched, LeftScene, TransferFinished};
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, entity_id_order};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -1194,12 +1194,16 @@ fn gadget_of(world: &World, entity: Entity) -> Option<GadgetId> {
         .map(|gadget| gadget.gadget_id)
 }
 
+/// In entity id order, so the gadget lists sent never follow the archetype layout.
 fn all_widget_gadgets(world: &mut World) -> Vec<(Entity, WidgetGadget)> {
     let mut placed = world.query::<(Entity, &WidgetGadget)>();
-    placed
+    let mut placed: Vec<(Entity, WidgetGadget)> = placed
         .iter(world)
         .map(|(entity, at)| (entity, *at))
-        .collect()
+        .collect();
+    placed.sort_unstable_by_key(|(entity, _)| entity_id_order(world, *entity));
+
+    placed
 }
 
 fn owned(world: &mut World, uid: Uid) -> Vec<(Entity, WidgetGadget)> {

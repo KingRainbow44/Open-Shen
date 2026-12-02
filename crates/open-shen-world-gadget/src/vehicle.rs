@@ -337,10 +337,16 @@ fn owned_vehicles(world: &World, scene: Entity, owner: Uid) -> Vec<(Entity, Gadg
     let Some(mut vehicles) = world.try_query::<(Entity, &Vehicle, &Gadget, &InScene)>() else {
         return Vec::new();
     };
-    vehicles
+    let mut owned: Vec<(u32, Entity, GadgetId)> = vehicles
         .iter(world)
         .filter(|(_, vehicle, _, in_scene)| vehicle.owner == Some(owner) && in_scene.scene == scene)
-        .map(|(entity, _, gadget, _)| (entity, gadget.gadget_id))
+        .map(|(entity, _, gadget, in_scene)| (in_scene.id.raw(), entity, gadget.gadget_id))
+        .collect();
+    owned.sort_unstable_by_key(|(id, ..)| *id);
+
+    owned
+        .into_iter()
+        .map(|(_, entity, gadget_id)| (entity, gadget_id))
         .collect()
 }
 

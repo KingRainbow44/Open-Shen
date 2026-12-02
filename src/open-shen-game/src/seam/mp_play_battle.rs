@@ -484,14 +484,12 @@ fn world_uids(world: &World) -> Vec<Uid> {
 /// Official reads each player's own world level, 0 when that fails.
 fn world_levels(world: &World) -> Vec<(Uid, u32)> {
     let players = world.resource::<PlayerIndex>().iter();
-    let mut levels: Vec<(Uid, u32)> = players
+    players
         .map(|(uid, player)| {
             let level = world.get::<WorldLevel>(player).map_or(0, |level| level.0);
             (uid, level)
         })
-        .collect();
-    levels.sort_unstable();
-    levels
+        .collect()
 }
 
 /// Official `createRewardGadget`: one reward gadget at the entry's reward point.
