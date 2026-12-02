@@ -740,7 +740,7 @@ impl Pool {
         }
     }
 
-    /// Uid order, leftovers from the minimum; a late lone AI-deck or pick unit gets an AI seat.
+    /// Official `processSingleMatchUnit` in uid order; leftovers confirm from the minimum.
     fn form_teams(&mut self, now: Instant, rng: &mut impl Rng, effects: &mut Vec<MatchEffect>) {
         let size = usize::from(self.rules.max_players);
         let waiting: Vec<MatchUnitId> = self
@@ -751,48 +751,75 @@ impl Pool {
             .take(MAX_WAITING_PER_PASS)
             .collect();
 
-        let mut forming: Vec<MatchUnitId> = Vec::new();
-        let mut players = 0;
-        let mut params: Option<BTreeSet<u32>> = None;
+        let mut forming: Vec<Forming> = Vec::new();
         for id in waiting {
             let unit = &self.units[&id];
             let count = unit.players.len();
-            if players + count > size {
+            if count > size {
                 continue;
             }
-            let Some(shared) = shared_params(params.as_ref(), &unit.params) else {
-                continue;
+            let index = match join_forming(&mut forming, id, count, &unit.params, size) {
+                Some(index) => index,
+                None => {
+                    forming.push(Forming {
+                        members: vec![id],
+                        players: count,
+                        params: unit.params.clone(),
+                    });
+                    forming.len() - 1
+                }
             };
-            forming.push(id);
-            players += count;
-            params = Some(shared);
-            if players == size {
-                let param = draw_param(params.take(), rng);
-                self.open_confirm(std::mem::take(&mut forming), param, None, now, effects);
-                players = 0;
+            if forming[index].players == size {
+                let team = forming.remove(index);
+                self.open_forming(team, now, rng, effects);
             }
-        }
-        if !forming.is_empty() && players >= usize::from(self.rules.min_players) {
-            let param = draw_param(params.take(), rng);
-            self.open_confirm(std::mem::take(&mut forming), param, None, now, effects);
         }
 
-        if let [alone] = forming[..] {
-            let unit = &self.units[&alone];
-            let ai_time = unit
-                .gcg
-                .as_ref()
-                .filter(|gcg| gcg.ai_deck.is_some() || gcg.pick)
-                .and_then(|gcg| gcg.ai_after);
-            if ai_time.is_some_and(|after| now >= unit.begin + after) {
-                let delay = Duration::from_secs(rng.random_range(1..=3));
-                let seat = AiSeat {
-                    agrees_at: now + delay,
-                    agreed: false,
-                };
-                self.open_confirm(vec![alone], 0, Some(seat), now, effects);
+        let min = usize::from(self.rules.min_players);
+        for team in forming {
+            if team.players >= min {
+                self.open_forming(team, now, rng, effects);
+            } else if let [alone] = team.members[..] {
+                self.seat_ai(alone, now, rng, effects);
             }
         }
+    }
+
+    fn open_forming(
+        &mut self,
+        team: Forming,
+        now: Instant,
+        rng: &mut impl Rng,
+        effects: &mut Vec<MatchEffect>,
+    ) {
+        let param = draw_param(team.params, rng);
+        self.open_confirm(team.members, param, None, now, effects);
+    }
+
+    /// A late lone AI-deck or pick unit gets an AI seat.
+    fn seat_ai(
+        &mut self,
+        alone: MatchUnitId,
+        now: Instant,
+        rng: &mut impl Rng,
+        effects: &mut Vec<MatchEffect>,
+    ) {
+        let unit = &self.units[&alone];
+        let ai_time = unit
+            .gcg
+            .as_ref()
+            .filter(|gcg| gcg.ai_deck.is_some() || gcg.pick)
+            .and_then(|gcg| gcg.ai_after);
+        if ai_time.is_none_or(|after| now < unit.begin + after) {
+            return;
+        }
+
+        let delay = Duration::from_secs(rng.random_range(1..=3));
+        let seat = AiSeat {
+            agrees_at: now + delay,
+            agreed: false,
+        };
+        self.open_confirm(vec![alone], 0, Some(seat), now, effects);
     }
 
     fn open_confirm(
@@ -826,11 +853,39 @@ impl Pool {
     }
 }
 
+/// A general team being filled during one pass.
+struct Forming {
+    members: Vec<MatchUnitId>,
+    players: usize,
+    params: BTreeSet<u32>,
+}
+
+/// Official `joinCandidateTeam`: the unit joins the first team with room sharing a param.
+fn join_forming(
+    forming: &mut [Forming],
+    id: MatchUnitId,
+    count: usize,
+    params: &BTreeSet<u32>,
+    size: usize,
+) -> Option<usize> {
+    for (index, team) in forming.iter_mut().enumerate() {
+        if team.players + count > size {
+            continue;
+        }
+        let Some(shared) = shared_params(&team.params, params) else {
+            continue;
+        };
+        team.members.push(id);
+        team.players += count;
+        team.params = shared;
+        return Some(index);
+    }
+
+    None
+}
+
 /// Official `GeneralMatchTeam::addMatchUnit`: a team with params keeps only units sharing one.
-fn shared_params(team: Option<&BTreeSet<u32>>, unit: &BTreeSet<u32>) -> Option<BTreeSet<u32>> {
-    let Some(team) = team else {
-        return Some(unit.clone());
-    };
+fn shared_params(team: &BTreeSet<u32>, unit: &BTreeSet<u32>) -> Option<BTreeSet<u32>> {
     let shared: BTreeSet<u32> = team.intersection(unit).copied().collect();
     if !team.is_empty() && shared.is_empty() {
         return None;
@@ -840,8 +895,8 @@ fn shared_params(team: Option<&BTreeSet<u32>>, unit: &BTreeSet<u32>) -> Option<B
 }
 
 /// Official `GeneralMatchTeam::onMatchSucc`'s random pick; 0 without params.
-fn draw_param(params: Option<BTreeSet<u32>>, rng: &mut impl Rng) -> u32 {
-    let params: Vec<u32> = params.unwrap_or_default().into_iter().collect();
+fn draw_param(params: BTreeSet<u32>, rng: &mut impl Rng) -> u32 {
+    let params: Vec<u32> = params.into_iter().collect();
     params.choose(rng).copied().unwrap_or(0)
 }
 
@@ -1749,5 +1804,23 @@ mod tests {
         limited.add(with_params(1, &[11], now), now).unwrap();
         limited.add(with_params(2, &[], now), now).unwrap();
         assert!(team_of(&limited.tick(now, &mut rng())).is_none());
+    }
+
+    #[test]
+    fn a_unit_sharing_no_param_with_the_first_starts_its_own_team_instead_of_blocking() {
+        let now = Instant::now();
+        let mut pool = Pool::new(GENERAL, rules(4));
+        pool.add(with_params(1, &[1], now), now).unwrap();
+        for uid in 2..=5 {
+            pool.add(with_params(uid, &[2], now), now).unwrap();
+        }
+
+        let effects = pool.tick(now, &mut rng());
+
+        let (_, members, _) = team_of(&effects).unwrap();
+        let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();
+        assert_eq!(uids, [Uid(2), Uid(3), Uid(4), Uid(5)]);
+        assert_eq!(drawn_param(&effects), Some(2));
+        assert_eq!(identity(&pool, 1), Identity::None);
     }
 }
