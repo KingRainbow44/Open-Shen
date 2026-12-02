@@ -7668,3 +7668,16 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     (0x14ED0BDA0) special-cases 13554 (`RETCODE_ACTIVITY_DUNGEON_TYPE_MISMATCH`), 24782's is
     0x14ED1A910. The coin collect level data's five unnamed uint32s sit at 0x28 (8) and 0x30 to
     0x40 (3, 4, 7, 5) in the export's order; its choose skill messages have no 7.2 command.
+- [12-02-2026] (00:27:31) `fix/proto-v72-salesman-detail-fields`, the rest of the 7.2
+  `SalesmanActivityDetailInfo` from the third pass's offsets (protocol 4c4c8ec to 2042fd7).
+  - Mapped: `is_today_has_delivered` 1 (bool, 0x2D, the one 29329's handler sets),
+    `special_reward_preview_id` 3 (uint32, 0x3C, the talk's preview), `deliver_count` 8 (uint32,
+    0x30) and `cond_day_count` 10 (uint32, 0x24), the pair the talk compares before it sends 9914,
+    `is_has_taken_special_reward` 9 (bool, 0x2C, the one 7781's handler sets) and
+    `day_reward_id` 15 (uint32, 0x28, the token 9824's `day_reward_id` shares). Numbers and types
+    are the dump's; the field each pairs with is the third pass's reading of the talk method and
+    handlers. Golden
+    `v72_salesman_detail_takes_the_delivery_and_special_reward_fields_from_the_client`, seen
+    failing first.
+  - Left unmapped: 12 (uint32, 0x34), the one 7.2 field left, which leaves base
+    `last_deliver_time` by elimination; nothing read reaches it, and official 3.4 never fills it.
