@@ -716,6 +716,11 @@ and info hooks, and the moderation callout.
   calendar's entry times, so activity shop sheets list for an opening schedule. With player-quest
   too, `ShopSoldOut` as the `SHOP_SELL_OUT` trigger and the `shop_sold_out` `WorldReads` over
   feature-shop's `is_sold_out`.
+- `spring.rs`: Statues of The Seven (039): the `SpringUseReq` handler (official
+  `onSpringUseReq`), the region notifies (official `onEnterTransPointRegionNotify` and its exit:
+  the statue revive with `AVATAR_REVIVE_BY_STATUE`), the 1 s timer (each big world scene's pool
+  refill, then official `checkAvatarState`'s revive and `autoUseSpringForMyAvatar`), the pool's
+  `MAX_SPRING_VOLUME` and `CUR_SPRING_VOLUME` props on entry, change and statue unlock.
 - `tavern.rs`: With feature-gcg, world-group and world-dungeon, the card game tavern: an
   `EnteredScene` into `CONST_VALUE_GCG_TAVERN_SCENE_ID` sends the owner's tavern info
   (`tavern::on_enter_tavern`), then hands feature-gcg's

@@ -106,6 +106,7 @@ mod scene;
 pub(crate) mod scene_play;
 #[cfg(feature = "feature-shop")]
 mod shop;
+mod spring;
 #[cfg(feature = "feature-gcg")]
 mod tavern;
 mod team;
@@ -159,6 +160,7 @@ fn build(r: &mut Registrar) {
     pathfinding::register(r);
     team::register(r);
     revive::register(r);
+    spring::register(r);
     item::register(r);
     reunion_brief::register(r);
     weather_lock::register(r);
