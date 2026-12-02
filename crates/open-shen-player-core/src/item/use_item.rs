@@ -273,24 +273,25 @@ fn check_op(
             check_loose(world, player, &reachable, reason)
         }
         ItemUseOp::ReliveAvatar => check_relive(targets),
-        ItemUseOp::UnlockCookRecipe | ItemUseOp::UnlockForge | ItemUseOp::UnlockCombine => {
-            check_unlock(data, item_use)
-        }
+        ItemUseOp::UnlockCookRecipe
+        | ItemUseOp::UnlockForge
+        | ItemUseOp::UnlockCombine
+        | ItemUseOp::UnlockFurnitureSuite => check_unlock(data, item_use),
         _ => Ok(()),
     }
 }
 
-/// Official `checkItemUseConfig` for the craft unlocks: param 0 must name a row of its table.
+/// Official `checkItemUseConfig` for the craft and suite unlocks: param 0 names a row of its table.
 fn check_unlock(data: &ResourcePack, item_use: &ItemUse) -> Result<(), Retcode> {
     let param = item_use.use_param.first();
     let id: u32 = param
         .and_then(|param| param.trim().parse().ok())
         .ok_or(Retcode::FAIL)?;
-    let craft = data.craft();
     let known = match item_use.use_op {
-        ItemUseOp::UnlockCookRecipe => craft.recipes.get(id).is_some(),
-        ItemUseOp::UnlockForge => craft.forges.get(id).is_some(),
-        _ => craft.combines.get(id).is_some(),
+        ItemUseOp::UnlockCookRecipe => data.craft().recipes.get(id).is_some(),
+        ItemUseOp::UnlockForge => data.craft().forges.get(id).is_some(),
+        ItemUseOp::UnlockFurnitureSuite => data.home().suites.get(id).is_some(),
+        _ => data.craft().combines.get(id).is_some(),
     };
 
     known.then_some(()).ok_or(Retcode::FAIL)
@@ -514,7 +515,7 @@ mod tests {
         BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, EXTRA_PROP,
         EXTRA_PROP_ITEM, FORGE_FORMULA, FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM, Harness,
         ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE,
-        STRAY_RECIPE, test_pack,
+        STRAY_RECIPE, STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
@@ -971,6 +972,19 @@ mod tests {
             assert_eq!(try_use(&mut harness, item, 1).unwrap_err(), Retcode::FAIL);
             assert_eq!(count(&harness.world, harness.player, item), 1);
         }
+    }
+
+    #[test]
+    fn a_suite_unlock_item_needs_its_suite_row() {
+        let mut harness = holding(&[(SUITE_SCROLL, 1), (STRAY_SUITE_SCROLL, 1)]);
+        claim_use_op(&mut harness.world, ItemUseOp::UnlockFurnitureSuite);
+
+        let stray = try_use(&mut harness, STRAY_SUITE_SCROLL, 1);
+        try_use(&mut harness, SUITE_SCROLL, 1).unwrap();
+
+        assert_eq!(stray.unwrap_err(), Retcode::FAIL);
+        assert_eq!(count(&harness.world, harness.player, STRAY_SUITE_SCROLL), 1);
+        assert_eq!(count(&harness.world, harness.player, SUITE_SCROLL), 0);
     }
 
     #[test]
