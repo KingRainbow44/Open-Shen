@@ -13,7 +13,7 @@ use open_shen_world_scene::aoi::{
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{EntityKind, Transform};
 use open_shen_world_scene::error::SceneError;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::debug;
 
@@ -142,12 +142,18 @@ pub fn update_regions(
     added: &mut QueryState<Entity, Added<ScriptRegion>>,
 ) {
     let fresh_regions = added.iter(world).next().is_some();
-    let candidates: Vec<Candidate> = if fresh_regions {
+    let mut candidates: Vec<Candidate> = if fresh_regions {
         let mut all = world.query::<MovedQuery>();
         all.iter(world).filter_map(candidate).collect()
     } else {
         moved.iter(world).filter_map(candidate).collect()
     };
+    candidates.sort_unstable_by_key(|candidate| {
+        let id = world
+            .get::<InScene>(candidate.entity)
+            .map(|in_scene| in_scene.id.raw());
+        (id, candidate.entity)
+    });
 
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
     drop_departed(world, &released);
@@ -174,11 +180,12 @@ pub(crate) fn leave_on_disappear(world: &mut World, avatar: Entity) {
     };
 
     let mut regions = world.query::<(Entity, &RegionMembers)>();
-    let inside: Vec<Entity> = regions
+    let mut inside: Vec<Entity> = regions
         .iter(world)
         .filter(|(_, members)| members.0.contains(&avatar))
         .map(|(region, _)| region)
         .collect();
+    sort_by_entity_id(world, &mut inside);
     for region in inside {
         apply_move(world, region, &candidate, RegionMove::Leave);
     }
@@ -250,11 +257,12 @@ fn drop_gone_vision_regions(world: &mut World) {
     let Some(mut holders) = world.try_query::<(Entity, &GroupVisionTypes)>() else {
         return;
     };
-    let gone: Vec<(Entity, Entity)> = holders
+    let mut gone: Vec<(Entity, Entity)> = holders
         .iter(world)
         .flat_map(|(player, types)| types.regions().map(move |region| (player, region)))
         .filter(|(_, region)| world.get::<ScriptRegion>(*region).is_none())
         .collect();
+    gone.sort_unstable();
     for (player, region) in gone {
         let scene = world
             .get::<ScenePresence>(player)
@@ -323,31 +331,37 @@ fn crossings(world: &mut World, candidates: &[Candidate]) -> Vec<(Entity, usize,
                 && candidate.scene == region_scene.scene
                 && shape.contains(candidate.pos);
             match (was, inside) {
-                (false, true) => moves.push((region, index, RegionMove::Enter)),
-                (true, false) => moves.push((region, index, RegionMove::Leave)),
+                (false, true) => moves.push((region_scene.id, region, index, RegionMove::Enter)),
+                (true, false) => moves.push((region_scene.id, region, index, RegionMove::Leave)),
                 _ => {}
             }
         }
     }
+    // Triggers run in this order, so it can't be the query's.
+    moves.sort_unstable_by_key(|(id, region, index, _)| (id.raw(), *region, *index));
 
     moves
+        .into_iter()
+        .map(|(_, region, index, movement)| (region, index, movement))
+        .collect()
 }
 
 /// A despawned member goes silently, a switched avatar hands over, a released one raises LEAVE.
 fn drop_departed(world: &mut World, released: &[(Entity, Uid)]) {
     let mut regions = world.query::<(Entity, &InScene, &RegionMembers)>();
-    let stale: Vec<(Entity, Entity)> = regions
+    let mut stale: Vec<(u32, Entity, Entity)> = regions
         .iter(world)
         .flat_map(|(region, region_scene, members)| {
             members
                 .0
                 .iter()
                 .filter(|member| !stays(world, **member, region_scene.scene))
-                .map(move |member| (region, *member))
+                .map(move |member| (region_scene.id.raw(), region, *member))
                 .collect::<Vec<_>>()
         })
         .collect();
-    for (region, member) in stale {
+    stale.sort_unstable();
+    for (_, region, member) in stale {
         if let Some(candidate) = released_in_scene(world, released, member, region) {
             apply_move(world, region, &candidate, RegionMove::Leave);
             continue;
@@ -854,6 +868,62 @@ function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " ..
                 (RegionMove::Leave, ConfigId(1), GroupId(7)),
             ]
         );
+    }
+
+    const OVERLAPPING: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 } },
+    { config_id = 2, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 } },
+}
+triggers = {
+    { config_id = 11, name = "enter", event = EventType.EVENT_ENTER_REGION, source = "", action = "action_enter", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { regions = { 1, 2 }, triggers = { "enter" }, rand_weight = 100 } }
+function action_enter(context, evt) Record(context, "enter " .. evt.param1) end
+"#;
+
+    #[derive(Component)]
+    struct Shuffled;
+
+    #[test]
+    fn overlapping_regions_are_entered_in_entity_id_order() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), OVERLAPPING)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let group = harness.load(scene, 7);
+        harness.tick();
+        harness.log();
+        let mut regions: Vec<(u32, u32)> = [1, 2]
+            .into_iter()
+            .map(|config| {
+                let region = harness.member(group, MemberKind::Region, config).unwrap();
+                (
+                    harness.world.get::<InScene>(region).unwrap().id.raw(),
+                    config,
+                )
+            })
+            .collect();
+        regions.sort_unstable();
+        // Out and back in moves the first region to the end of its table.
+        let first = harness
+            .member(group, MemberKind::Region, regions[0].1)
+            .unwrap();
+        harness.world.entity_mut(first).insert(Shuffled);
+        harness.world.entity_mut(first).remove::<Shuffled>();
+
+        harness.walk(avatar, Vec3::new(500.0, 0.0, 500.0));
+
+        let expected: Vec<String> = regions
+            .iter()
+            .map(|(_, config)| format!("7 enter {config}"))
+            .collect();
+        assert_eq!(group_7_log(&mut harness), expected);
     }
 
     fn group_7_log(harness: &mut Harness) -> Vec<String> {
