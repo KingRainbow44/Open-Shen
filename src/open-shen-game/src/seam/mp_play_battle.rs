@@ -386,8 +386,7 @@ fn create_reward_gadget(world: &mut World, player: Entity, play_id: u32) -> Resu
         .const_values
         .u32_at(MP_PLAY_CONFIG, 0)
         .ok_or("no mp play reward gadget id")?;
-    let (pos, rot) =
-        point(world, row.reward_group_id, row.reward_config_id).ok_or("no reward point")?;
+    let at = point(world, row.reward_group_id, row.reward_config_id).ok_or("no reward point")?;
 
     let stale = with_record(world, player, play_id, |record| {
         record.battle.reward_gadget.take()
@@ -395,10 +394,31 @@ fn create_reward_gadget(world: &mut World, player: Entity, play_id: u32) -> Resu
     if let Some(stale) = stale.flatten() {
         leave_dead_as(world, stale, DIE);
     }
+    let reward = MpPlayRewardPoint {
+        mp_play_id: play_id,
+        info,
+    };
+    let gadget = spawn_reward_gadget(world, scene, GadgetId(gadget_id), at, reward)?;
+    with_record(world, player, play_id, |record| {
+        record.battle.reward_gadget = Some(gadget);
+    });
+
+    Ok(())
+}
+
+/// The reward rides on the entity before the spawn, so the first appear carries it.
+fn spawn_reward_gadget(
+    world: &mut World,
+    scene: Entity,
+    gadget_id: GadgetId,
+    (pos, rot): (Vec3, Vec3),
+    reward: MpPlayRewardPoint,
+) -> Result<Entity, String> {
+    let entity = world.spawn(reward).id();
     let spawn = GadgetSpawn {
-        entity: None,
+        entity: Some(entity),
         scene,
-        gadget_id: GadgetId(gadget_id),
+        gadget_id,
         pos,
         rot,
         born: GadgetBornType::NONE,
@@ -408,17 +428,11 @@ fn create_reward_gadget(world: &mut World, player: Entity, play_id: u32) -> Resu
         script: None,
         level: 1,
     };
-    let gadget = spawn_gadget(world, spawn).map_err(|error| error.to_string())?;
-    let reward = MpPlayRewardPoint {
-        mp_play_id: play_id,
-        info,
-    };
-    world.entity_mut(gadget).insert(reward);
-    with_record(world, player, play_id, |record| {
-        record.battle.reward_gadget = Some(gadget);
-    });
 
-    Ok(())
+    spawn_gadget(world, spawn).map_err(|error| {
+        world.despawn(entity);
+        error.to_string()
+    })
 }
 
 /// An mp play's reward gadget in the player's scene.
@@ -607,4 +621,72 @@ fn with_record<T>(
 fn now_s(world: &World) -> u32 {
     let now = world.resource::<WallClock>().now().as_secs();
     u32::try_from(now).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{scene_entity_info, scene_gadget_info};
+    use open_shen_world_scene::aoi::{PlayerView, SceneSight, ViewState};
+    use open_shen_world_scene::kind::SceneKind;
+
+    use super::*;
+    use crate::coop::testing::{self, HOST};
+    use crate::preset::vision_table;
+
+    /// The fixture's plain gadget.
+    const PLAIN_GADGET: GadgetId = GadgetId(70_220_001);
+
+    fn appeared_gadgets(sent: Vec<(Recipient, Packet)>) -> Vec<Option<scene_gadget_info::Content>> {
+        sent.into_iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::SceneEntityAppearNotify(notify) => Some(notify.entity_list),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|info| match info.entity {
+                Some(scene_entity_info::Entity::Gadget(gadget)) => Some(gadget.content),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_reward_gadgets_first_appear_carries_its_reward() {
+        let registry = Arc::new(crate::GameBuilder::stock().assemble().unwrap().registry);
+        let mut world = testing::world(&registry, HOST);
+        world.insert_resource(vision_table(None).unwrap());
+        let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let scene = world.get::<ScenePresence>(player).unwrap().scene;
+        let eye = world
+            .get::<SceneSight>(scene)
+            .unwrap()
+            .eye(player, Vec3::default());
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            eye: Some(eye),
+            ..PlayerView::default()
+        };
+        world.entity_mut(player).insert(view);
+        let info = MpPlayRewardInfo {
+            resin: 20,
+            qualify_uid_list: vec![HOST.0],
+            remain_uid_list: vec![HOST.0],
+            ..MpPlayRewardInfo::default()
+        };
+        let reward = MpPlayRewardPoint {
+            mp_play_id: 1,
+            info: info.clone(),
+        };
+        testing::sent(&mut world);
+
+        let at = (Vec3::default(), Vec3::default());
+        spawn_reward_gadget(&mut world, scene, PLAIN_GADGET, at, reward).unwrap();
+
+        let expected = Some(scene_gadget_info::Content::MpPlayReward(info));
+        assert_eq!(appeared_gadgets(testing::sent(&mut world)), [expected]);
+    }
 }
