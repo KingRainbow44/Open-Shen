@@ -172,7 +172,7 @@ pub struct HideAndSeekPlay {
     pub ready: BTreeSet<Uid>,
     /// 7.2 v4 skill ids; custom, official keeps them in each player's activity.
     pub skills: BTreeMap<Uid, PickedSkills>,
-    /// Official `match_id_`: 0, as only a matched start sets one and none is built here.
+    /// Official `match_id_`: set by the game's matched start, 0 for any other start.
     pub match_id: u32,
     /// Seconds of the prepare, pick, hide, seek and settle stages.
     durations: [u32; 5],
