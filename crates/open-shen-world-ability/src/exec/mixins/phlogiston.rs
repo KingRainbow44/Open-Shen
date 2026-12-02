@@ -57,9 +57,13 @@ pub(super) fn change_phlogiston(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::{
+        AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString, ability_scalar_value_entry,
+        ability_string,
+    };
     use open_shen_resources::{
-        ChangePhlogistonParams, DynamicFloat, FrigidCostType, LocalId, MixinKind, PhlogistonTarget,
-        Site,
+        ChangePhlogistonParams, DynamicFloat, FrigidCostType, LocalId, MixinKind, Op,
+        PhlogistonTarget, Site, Token, key_hash,
     };
     use open_shen_types::FightProp;
     use open_shen_world_scene::info::ServerEntity;
@@ -133,6 +137,43 @@ mod tests {
             changes,
             [PhlogistonChange::By(2.0), PhlogistonChange::To(4.0)]
         );
+    }
+
+    #[test]
+    fn a_tick_reads_the_global_value_the_client_set_on_the_caster() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let avatar = stage.avatar;
+        let freeze = AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str("NyxFreeze".to_owned())),
+                ..AbilityString::default()
+            }),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(1.0)),
+            ..AbilityScalarValueEntry::default()
+        };
+        let speed = [
+            Token::Num(12.0),
+            Token::Key(key_hash("NyxFreeze")),
+            Token::Op(Op::Mul),
+        ];
+        let params = ChangePhlogistonParams {
+            speed: DynamicFloat::Expr(Box::new(speed)),
+            cost_type: FrigidCostType::Cost,
+            interval: 0.5,
+            target_type: PhlogistonTarget::Team,
+        };
+        let site = mixin(
+            MixinKind::ChangePhlogiston,
+            MixinParams::ChangePhlogiston(params),
+        );
+
+        let head = AbilityInvokeEntryHead::default();
+        let payload = AbilityData::AbilityMetaGlobalFloatValue(freeze);
+        stage.invoke_head(avatar, head, payload);
+        let changed = changed(&mut stage, avatar, site);
+
+        let changes: Vec<PhlogistonChange> = changed.iter().map(|tick| tick.change).collect();
+        assert_eq!(changes, [PhlogistonChange::By(-6.0)]);
     }
 
     #[test]
