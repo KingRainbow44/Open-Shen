@@ -555,7 +555,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
   `is_transient_dungeon`, `WorldAreaRow` (with the 7.2 team and avatar ability group lists) and
   `WorldAreaType`, `CityRow` (`CityConfigData`), `TransPointRewardRow`
-  (`TransPointRewardConfigData`, keyed by scene and point),
+  (`TransPointRewardConfigData`, keyed by scene and point, with its groups and unlock areas),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
   and `MapLayerGroupRow` (its area list),
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
