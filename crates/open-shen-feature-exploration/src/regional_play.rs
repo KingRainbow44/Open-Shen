@@ -12,7 +12,7 @@ use open_shen_resources::{
 use open_shen_types::SceneId;
 use tracing::{debug, warn};
 
-use crate::{offering, send_to};
+use crate::{death_zone, offering, send_to};
 
 /// Official `getDarkPressureAccumulateMaxLimit`; both slots hold 100 in 3.4 and 7.2.
 pub const DARK_PRESSURE_MAX: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS";
@@ -335,9 +335,13 @@ fn max_value(
             row.map_or(0.0, |row| row.crystal_energy_max_limit)
         }
         RegionalPlayVarType::LightStoneEnergy => light_stone_limit(world, player).unwrap_or(0.0),
-        // The death zone's erosion is not built.
         RegionalPlayVarType::DeathZoneBaseErosion | RegionalPlayVarType::DeathZoneExtraErosion => {
-            0.0
+            let limit = data
+                .item()
+                .const_values
+                .u32_at(death_zone::EROSION_LIMIT, 0);
+            let base = var_value(world, player, RegionalPlayVarType::DeathZoneBaseErosion);
+            death_zone::erosion_var_max(var.id(), base, limit.unwrap_or(0) as f32)
         }
         RegionalPlayVarType::DirtyWaterErosion => {
             let limit = data.item().const_values.u32_at(DIRTY_WATER_PARAM, 0);
@@ -415,6 +419,8 @@ mod tests {
     const ENERGY: RegionalPlayVarType = RegionalPlayVarType::LightStoneEnergy;
     const DIRTY_WATER: RegionalPlayVarType = RegionalPlayVarType::DirtyWaterErosion;
     const MOON_FATIGUE: RegionalPlayVarType = RegionalPlayVarType::MoonFatigueValue;
+    const BASE_EROSION: RegionalPlayVarType = RegionalPlayVarType::DeathZoneBaseErosion;
+    const EXTRA_EROSION: RegionalPlayVarType = RegionalPlayVarType::DeathZoneExtraErosion;
 
     fn enter_as(world: &mut World, player: Entity, scene: SceneId) -> Option<PlayGroups> {
         let mut attached = None;
@@ -583,6 +589,25 @@ mod tests {
         assert_eq!((over, under), (100.0, 0.0));
         assert_eq!(var_value(world, player, CRYSTAL), 100.0);
         assert_eq!(add_var(world, player, CRYSTAL, 0.0), Err(VarRefused::Zero));
+    }
+
+    #[test]
+    fn the_death_zone_extra_erosion_tops_out_at_what_the_base_leaves() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        let plays = RegionalPlays {
+            plays: [("DeathZone".to_owned(), 0)].into(),
+            ..RegionalPlays::default()
+        };
+        world.entity_mut(player).insert(plays);
+
+        set_var(world, player, BASE_EROSION, 140.0).unwrap();
+        let over = var_value(world, player, BASE_EROSION);
+        set_var(world, player, BASE_EROSION, 40.0).unwrap();
+        add_var(world, player, EXTRA_EROSION, 90.0).unwrap();
+
+        assert_eq!(over, 100.0);
+        assert_eq!(var_value(world, player, EXTRA_EROSION), 60.0);
     }
 
     #[test]

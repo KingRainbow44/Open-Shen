@@ -127,6 +127,9 @@ pub fn set_switch(world: &mut World, owner: Entity, zone_id: u32, is_open: bool)
     Some(Switch::Changed)
 }
 
+/// Slot 0 is the erosion limit; official's 10 in slot 1 sits below every level's base.
+pub const EROSION_LIMIT: &str = "CONST_VALUE_DEATH_ZONE_PARAM";
+
 /// Official death zone play var: the zone level's base erosion.
 pub const BASE_EROSION_VAR: u32 = 3000;
 /// Official death zone play var: what the timer grows on top of the base.
