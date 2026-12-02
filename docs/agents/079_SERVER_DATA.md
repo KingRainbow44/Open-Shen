@@ -1054,6 +1054,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gains from one domain pair's sets, with its `main_prop_id`. Derivation: a forced main stat shows
   as a main prop coming up right as its miss run reaches the row's count range; which sets share
   one run of misses gives each set's depot. Recoverable: partial: the depots, from long runs.
+- [12-02-2026] ACC-121: the pack's `ReliquarySetExcelConfigData` carries official 3.4's
+  `guaranteeDepotId` on its 24 domain sets: depot 1 on 14001 to 14004, 15007, 15014, 15017,
+  15019, 15021, 15023, 15025 and 15027, depot 2 on 15002, 15005, 15006, 15008, 15015, 15016,
+  15018, 15020, 15022, 15024, 15026 and 15028, so the line above's lower-id pairing is wrong. The
+  depots are filled; the official weights and power up weights are still missing, and the sets
+  newer than 3.4 have no depot (`docs/wave77-unblocks`).
 
 ### Strongbox output pools
 
@@ -5662,6 +5668,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] WLD-409, WLD-417: a pack's `Server/TeamAbilityZone.json` may also place
   `V7_2_DynamicAbility_IceCreature_SkillDisable_Team` by zone; the team entity then holds it
   inside those outlines without the group, and never twice should the group give it too.
+- [12-02-2026] Closed, nothing left to record: the pack's `BinOutput/AbilityGroup` defines
+  `DynamicAbility_IceCreature_V7_2_Team`, a team group of
+  `V7_2_DynamicAbility_IceCreature_SkillDisable_Team`, so areas 60 and 61 hold every group their
+  rows name (WLD-409, `docs/wave77-unblocks`).
 
 ### Gacha activity targets
 
