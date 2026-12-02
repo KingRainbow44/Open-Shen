@@ -3527,6 +3527,16 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         )
     });
     assert_eq!(five_star.count(), 89);
+    let extra_prop = avatar.extra_props.get(1001).unwrap();
+    let extra_props: Vec<_> = extra_prop
+        .extra_props
+        .iter()
+        .map(|prop| (prop.prop_type, prop.prop_value))
+        .collect();
+    assert_eq!(extra_props, [(FightProp::BaseAttack, 3.0)]);
+    assert_eq!(extra_prop.max_count, 1);
+    let replace = avatar.replace_costumes.get(AvatarId(10000021)).unwrap();
+    assert_eq!(replace.replace_costume_id, 202101);
     let ayaka = avatar.avatars.get(AvatarId(10000002)).unwrap();
     assert_eq!(ayaka.quality_type, QualityType::Orange);
     assert_eq!(ayaka.charge_efficiency, 1.0);

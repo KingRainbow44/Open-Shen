@@ -493,6 +493,9 @@ pub enum ItemUseOp {
     /// The `ChannellerSlabBuffExcelConfigData` id.
     #[serde(rename = "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF")]
     AddChannellerSlabBuff,
+    /// The `AvatarExtraPropExcelConfigData` id; one use per count.
+    #[serde(rename = "ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY")]
+    AddAvatarExtraProperty,
     #[serde(other)]
     Other,
 }

@@ -29,11 +29,11 @@ use crate::excel::achievement::{
 };
 use crate::excel::aranara::AranaraCollectionRow;
 use crate::excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarFlycloakRow,
-    AvatarLevelRow, AvatarPromoteRow, AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, ExpeditionRow,
-    FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow, QualityType, TrialAvatarRow,
-    TrialAvatarTemplateRow, TrialReliquaryRow,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarExtraPropRow,
+    AvatarFlycloakRow, AvatarLevelRow, AvatarPromoteRow, AvatarReplaceCostumeRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
+    AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow,
+    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
@@ -219,6 +219,7 @@ const PROFILE_PICTURE_EXCEL: &str = "ExcelBinOutput/ProfilePictureExcelConfigDat
 const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelConfigData.json";
 const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
+const AVATAR_EXTRA_PROP_EXCEL: &str = "ExcelBinOutput/AvatarExtraPropExcelConfigData.json";
 const AVATAR_REPLACE_COSTUME_EXCEL: &str =
     "ExcelBinOutput/AvatarReplaceCostumeExcelConfigData.json";
 const AVATAR_FLYCLOAK_EXCEL: &str = "ExcelBinOutput/AvatarFlycloakExcelConfigData.json";
@@ -477,6 +478,8 @@ pub struct AvatarTables {
     pub costumes: Table<AvatarCostumeRow>,
     /// Optional; without it a trial with no costume of its own wears the default outfit.
     pub replace_costumes: Table<AvatarReplaceCostumeRow>,
+    /// Optional; without it an extra prop item adds nothing.
+    pub extra_props: Table<AvatarExtraPropRow>,
     pub flycloaks: Table<AvatarFlycloakRow>,
     /// Keyed by world level, 0 included.
     pub level_locks: Table<LevelLockRow>,
@@ -1047,6 +1050,7 @@ impl AvatarTables {
             open_states: load.table(OPEN_STATE_EXCEL, open_states),
             costumes: load.read_table(AVATAR_COSTUME_EXCEL),
             replace_costumes: load.optional_table(AVATAR_REPLACE_COSTUME_EXCEL),
+            extra_props: load.optional_table(AVATAR_EXTRA_PROP_EXCEL),
             flycloaks: load.read_table(AVATAR_FLYCLOAK_EXCEL),
             level_locks: load.read_table(PLAYER_LEVEL_LOCK_EXCEL),
             profile_pictures: load.read_table(PROFILE_PICTURE_EXCEL),
