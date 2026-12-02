@@ -266,7 +266,7 @@ pub use excel::graven_innocence::{
 pub use excel::group_link::{GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow};
 pub use excel::hide_and_seek::{
     HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekMapRow, HideAndSeekSkillRow, HideAndSeekSlot,
-    HideAndSeekTables,
+    HideAndSeekTables, MatchCond, MatchLimit,
 };
 pub use excel::holy_soil::HolySoilRegionRow;
 pub use excel::home::{

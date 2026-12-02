@@ -573,6 +573,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         scene_id: BIG_WORLD,
         duration_list: vec![10, 70, 40, 240, 20],
         transport_point_list: vec![902, 903, 904, 905],
+        cond: Vec::new(),
     };
 
     let skill = |id, skill_category, skill_sub_category| HideAndSeekSkillRow {
@@ -593,6 +594,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         id: 1,
         activity_id: 5111,
         skill_list: skills.iter().map(|skill| skill.id).collect(),
+        map_list: Vec::new(),
     };
 
     let v4_skill = |id, skill_category, skill_sub_category, is_default| HideAndSeekSkillRow {

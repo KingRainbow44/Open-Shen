@@ -249,6 +249,7 @@ fn hide_and_seek() -> HideAndSeekTables {
         scene_id: BIG_WORLD,
         duration_list: vec![10, 70, 40, 240, 20],
         transport_point_list: Vec::new(),
+        cond: Vec::new(),
     };
     HideAndSeekTables {
         maps: ResourceTable::from_rows("HideAndSeekMatchExcelConfigData.json", vec![map]).unwrap(),
