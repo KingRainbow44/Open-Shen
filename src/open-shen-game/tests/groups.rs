@@ -16,13 +16,14 @@ use open_shen_types::{
     Vec3,
 };
 use open_shen_world_combat::{FightProps, HpReason, Life, refresh, set_hp_ratio};
-use open_shen_world_gadget::{GadgetState, gadget_state, kill_monster};
+use open_shen_world_gadget::{GadgetState, Summoned, gadget_state, kill_monster};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
 use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, member};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, despawn_scene, get_or_spawn_scene_of_kind,
@@ -362,6 +363,37 @@ fn killall_runs_the_pipeline_for_monsters_spawned_without_hp() {
     assert_eq!(killed, 2);
     assert_eq!(owner.monster_count(camp), 0);
     assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
+}
+
+#[test]
+fn killall_skips_a_summon_that_left_with_its_summoner() {
+    let mut owner = OwnerWorld::new(SceneKind::BigWorld);
+    let camp = owner.load_camp();
+    let mut monsters = [1, 2].map(|config| {
+        let monster = member(&owner.world, camp, MemberKind::Monster, ConfigId(config)).unwrap();
+        (owner.world.get::<InScene>(monster).unwrap().id, monster)
+    });
+    monsters.sort_unstable();
+    let [(master, summoner), (_, summon)] = monsters;
+    owner.world.entity_mut(summon).insert(Summoned {
+        summoner,
+        alive_by_owner: true,
+        tag: 0,
+        master,
+        born_slot_index: 0,
+    });
+
+    let killed = kill_monsters(
+        &mut owner.world,
+        owner.scene,
+        KillScope::Scene,
+        None,
+        HpReason::SubGm,
+    );
+    owner.settle();
+
+    assert_eq!(killed, 1);
+    assert!(owner.world.get_entity(summon).is_err());
 }
 
 #[test]

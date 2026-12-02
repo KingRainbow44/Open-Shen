@@ -96,6 +96,10 @@ pub fn kill_monsters(
     let killer_uid = killer.and_then(|killer| original_player(world, killer));
     let mut killed = 0;
     for (_, monster) in doomed {
+        // A summon leaves with its summoner, so an earlier kill may have despawned it.
+        if world.get_entity(monster).is_err() {
+            continue;
+        }
         match kill(world, monster, reason, killer) {
             HpOutcome::Killed { .. } => killed += 1,
             // No HP to take: world-gadget's script kill runs the pipeline straight away.
