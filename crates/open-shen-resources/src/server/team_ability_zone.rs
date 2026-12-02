@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use open_shen_types::{SceneId, Vec3};
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 
 use crate::binout::world_area::AreaPolygon;
 use crate::error::PackError;
@@ -16,8 +15,6 @@ pub struct TeamAbilityZoneRow {
     pub bottom: f32,
     pub top: f32,
     pub points: Vec<ZonePoint>,
-    #[serde(default)]
-    pub crossings: IgnoredAny,
 }
 
 /// A map point; its `y` is the world's z.
@@ -121,7 +118,7 @@ mod tests {
 
     fn zone(name: &str, scene: u32, points: &str) -> String {
         format!(
-            r#"{{"abilityName": "{name}", "sceneId": {scene}, "crossings": 4, "bottom": 100.0,
+            r#"{{"abilityName": "{name}", "sceneId": {scene}, "bottom": 100.0,
                 "top": 200.0, "points": {points}}}"#
         )
     }

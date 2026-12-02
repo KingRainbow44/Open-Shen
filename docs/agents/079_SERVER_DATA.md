@@ -4035,7 +4035,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   swimming, then burning and wet, then near a warm point and a crystal, then with an energy
   item used, separate each rule. One recording per zone level and mode.
 - **Recoverable:** full for the meter rules once each case is recorded; partial for the zones
-  (bounded by the crossing points).
+  (each an outline approximating the official shape).
 - **Recorded:** `[11-24-2026]` plan 045, `feat/world-ability-snezhnaya-cold`.
 - `[11-30-2026]` plan 045, `feat/combat-damage-shields-zones`: still missing, the meter values
   above all; CMB-116 stays unbuilt, since every frigid piece is reached only through the zone

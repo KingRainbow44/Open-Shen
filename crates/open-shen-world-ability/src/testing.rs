@@ -586,7 +586,6 @@ fn team_ability_zones() -> TeamAbilityZones {
                 y: low + y,
             })
             .to_vec(),
-        ..TeamAbilityZoneRow::default()
     };
     let rows = vec![
         square("Group_Test_Team_B", 40.0),
