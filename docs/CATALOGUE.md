@@ -643,8 +643,9 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   `interval` (0.3 s unless set) times `speed`: off under `Cost`, onto it under `Add`, to `speed`
   under `Set`, clamped to 0..the limit; the prop is the exact value rounded up and the team entity
   shows the exact value, never below 0. A `ChangePhlogiston` action site invoked moves it by its
-  `value` the same way. Target `Vehicle` moves nothing; a tick that moves nothing, or whose amount
-  is not finite, sends nothing. `speed` reads the global values the client sets on the caster.
+  `value` the same way; the 7.2 client sends every run of one as an `ONLY_SERVER` invoke with no
+  payload. Target `Vehicle` moves nothing; a tick that moves nothing, or whose amount is not
+  finite, sends nothing. `speed` reads the global values the client sets on the caster.
   - crates: world-ability (`exec/mixins/phlogiston.rs`, `exec/actions/phlogiston.rs`), game (seam
     `phlogiston.rs`), resources
   - unit-tested: game `a_phlogiston_change_shows_on_the_owners_team_entity`,
@@ -686,9 +687,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     from its `AbilityMetaGlobalFloatValue` invokes; a bar that never drains means none arrived.
   - [ ] **In-game:** with prop 10054 at 100, use Mualani's skill (Surfshark Wavebreaker) and surf;
     her `ChangePhlogiston` actions on target `Team` lower prop 10054 and the bar by each site's
-    `value`.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether it sends
-      `ChangePhlogiston` action sites as ability invokes; nothing moves if it does not)
+    `value`, each from an `ONLY_SERVER` ability invoke with no argument.
   - [ ] **In-game:** stand in a Natlan phlogiston wind (gadget ability
     `PhlogistonwindChangePhlogiston_Team`); the bar fills by 9 per tick up to 100.
     - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
@@ -12219,7 +12218,7 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
   - see also: FEA-381
   - [ ] **In-game:** open the events menu and its web event tab so the client sends `SetH5ActivityRedDotTimestampReq` (4759), relog and open it again; the server log shows each 4759 handled, not unhandled, and the client shows no error. After the relog the login burst's `H5ActivityIdsNotify` (21224) carries the stored timestamp.
     - blocked: prerequisite (the 7.2 client sends no `SetH5ActivityRedDotTimestampReq`: no code
-      builds 4759, 009 12-01)
+      builds 4759 and its class has no writer for the timestamp, 009 12-01 and 12-02 r94)
 - [x] **FEA-381** Web events (official `PlayerH5ActivityComp`): schedules come from the pack's optional `Server/H5ActivitySchedule.json`, checked at load as official; an open schedule whose `H5ActivityExcelConfigData` conds hold gets a record (`feature-activity/h5-activities`) that adds the event's `H5ActivityWatcherExcelConfigData` watchers whose conds hold (day counts from the schedule's begin), remembers each one finished, brings the daily ones back fresh each reset day and drops them all at the content close. `H5ActivityIdsNotify` (21224 on 7.2) goes in the login burst at rank 5500, at the daily refresh and when the window timer or a level up opens an event; `GetAllH5ActivityInfoReq` (base 2004) answers the records with their windows and links.
   - unit-tested: resources `the_7_2_rows_read_their_conds_without_padding`, `a_bad_param_or_an_unknown_cond_type_fails_the_row`, `each_activity_lists_its_watchers_by_id`, `a_large_id_a_day_count_on_an_activity_or_an_orphan_watcher_fails_the_load`, `a_schedule_row_reads_its_window_and_closes_its_content_at_its_end_by_default`, `a_zero_time_a_close_outside_the_window_or_an_unknown_activity_fails_the_load`, `two_open_windows_of_one_activity_fail_the_load_and_back_to_back_ones_load`; feature-activity `an_open_schedule_whose_conds_hold_adds_its_first_day_watchers`, `an_unmet_event_cond_or_a_closed_window_opens_nothing`, `a_day_count_cond_holds_from_that_day_of_the_schedule`, `a_finished_watcher_goes_and_only_a_daily_one_comes_back_the_next_day`, `a_daily_watcher_starts_over_the_next_day`, `the_content_close_takes_the_watchers_and_the_end_the_record`, `a_schedule_opening_mid_session_adds_its_watchers_and_sends_the_ids_at_its_begin`, `a_level_up_meeting_the_event_cond_opens_it`, `the_ids_list_each_record_with_the_red_dot`, `the_info_request_answers_each_record_with_its_window_and_link`, `a_finished_watcher_stays_finished_across_a_relog`, `a_relog_keeps_an_unfinished_watcher_s_progress`, `h5_activities_part_matches_the_golden_bytes`, `the_burst_rank_matches_the_game_table`, `the_7_2_web_event_rows_load_and_list_their_watchers`
   - partial: schedules, records, the watchers, the ids notify and the info request / the schedule rows themselves, the GM's `getPlayerMemH5ActivityData` and the red point refresh
