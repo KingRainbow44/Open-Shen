@@ -19,7 +19,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   the watcher's vars), `set_leaf_refresh` (a leaf's refresh for its kind, run on add
   like a server watcher's), `finish`, `add_raw` (official
   `tryAddWatcherProgress` on a bare row id), `Step` (`Mark` also records a var, `Sub` stops at 0), and
-  `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
+  `apply`, which emits `WatcherProgressed` and retires a finished global watcher, and
+  `pay_rewards` (rewards checked together, the caller's mark, then each reward the output limits
+  allow).
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
   `WatcherEventTypeNotify` (client watchers of the 3.4 type code, or of a post-3.4 type by its
   7.2 code from the protocol's client codes, whose filled params, as numbers, equal the list),
@@ -90,8 +92,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   echoes the tip after the notify), `PushTipsAllDataNotify`, `take_reward` and its
   `GetPushTipsRewardReq` (official `takePushTipsReward`:
   every tip known, started and not finished or the batch is refused, the rewards checked together
-  under `PUSH_TIPS_REWARD`, then every tip `Finish`, the grant, one change notify; the response
-  echoes the list).
+  under `PUSH_TIPS_REWARD` through `pay_rewards`, then every tip `Finish`, the grant, one change
+  notify; the response echoes the list).
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
   moves them; `render_text` and `render_json` for the game's `watcher-report`.
 - `stage.rs`: `COMBAT_MULTICOND_CONFIG_COMMON` (official `CombatMulticondConfigCommonWatcher`):
