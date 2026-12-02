@@ -635,6 +635,31 @@ async fn a_corrupt_finished_res_collections_column_answers_none_and_still_import
 }
 
 #[tokio::test]
+async fn an_import_keeps_the_stored_finished_res_collections() {
+    let store = store().await;
+    let uid = uid_for(&store, 1).await;
+    let saved = PlayerWrite {
+        finished_res_collections: vec![1001, 1002],
+        ..player(uid, 1, "Aether")
+    };
+    ops::save_player(&store, saved, NOW).await.unwrap();
+    let import = ImportRequest {
+        uid,
+        expected: DataVersion(1),
+        summary: PlayerSummary {
+            nickname: "imported".into(),
+            level: 9,
+        },
+        blob: SealedBlob::seal(BlobKind::Player, b"imported").unwrap(),
+    };
+    let imported = ops::import_player(&store, import, NOW).await.unwrap();
+    assert_eq!(imported, SaveResult::Written);
+
+    let finished = store.player_finished_res_collections(uid).await.unwrap();
+    assert_eq!(finished, [1001, 1002]);
+}
+
+#[tokio::test]
 async fn reactivating_a_player_that_is_not_deleted_answers_its_standing() {
     let store = store().await;
     let uid = uid_for(&store, 1).await;

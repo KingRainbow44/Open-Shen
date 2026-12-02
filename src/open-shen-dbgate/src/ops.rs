@@ -343,7 +343,7 @@ pub async fn import_player(
         data_version: DataVersion(request.expected.0.saturating_add(1)),
         summary: request.summary,
         blob: request.blob,
-        finished_res_collections: Vec::new(),
+        finished_res_collections: finished_res_collections(store, request.uid).await?,
     };
     save_player(store, write, now).await
 }
