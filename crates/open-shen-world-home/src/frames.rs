@@ -53,11 +53,12 @@ pub(crate) fn sync_frames(
     }
 }
 
-/// `HomeUpdatePictureFrameInfoReq` world half; the seam checks the picture against the owner.
+/// `HomeUpdatePictureFrameInfoReq` world half; `check` is the seam's picture check on the owner.
 pub fn update_frame(
     world: &mut World,
     uid: Uid,
     info: &HomePictureFrameInfo,
+    check: impl FnOnce(&World) -> Result<(), Retcode>,
 ) -> Result<(), Retcode> {
     if role(world, uid) != HomeRole::Owner {
         return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
@@ -66,16 +67,19 @@ pub fn update_frame(
     let current = world
         .get::<HomeModules>(root)
         .and_then(|modules| modules.current);
+    let frames = world.get::<HomePictureFrames>(root).ok_or(Retcode::FAIL)?;
+    let key = frames
+        .0
+        .keys()
+        .find(|(module, _, guid)| Some(*module) == current && *guid == info.guid)
+        .copied()
+        .ok_or(Retcode::HOME_FURNITURE_GUID_ERROR)?;
+    check(world)?;
+
     let mut frames = world
         .get_mut::<HomePictureFrames>(root)
         .ok_or(Retcode::FAIL)?;
-    let picture = frames
-        .0
-        .iter_mut()
-        .find(|((module, _, guid), _)| Some(*module) == current && *guid == info.guid)
-        .map(|(_, picture)| picture)
-        .ok_or(Retcode::HOME_FURNITURE_GUID_ERROR)?;
-    *picture = info.picture_id;
+    frames.0.insert(key, info.picture_id);
     Ok(())
 }
 
@@ -510,15 +514,30 @@ mod tests {
             .insert((1, EXTERIOR, 10), 0);
 
         assert_eq!(
-            update_frame(&mut world, GUEST, &info(10, 3)),
+            update_frame(&mut world, GUEST, &info(10, 3), |_| Ok(())),
             Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)
         );
         assert_eq!(
-            update_frame(&mut world, OWNER, &info(11, 3)),
+            update_frame(&mut world, OWNER, &info(11, 3), |_| Ok(())),
             Err(Retcode::HOME_FURNITURE_GUID_ERROR)
         );
-        update_frame(&mut world, OWNER, &info(10, 3)).unwrap();
+        update_frame(&mut world, OWNER, &info(10, 3), |_| Ok(())).unwrap();
         assert_eq!(frame_list(&world), [info(10, 3)]);
+    }
+
+    #[test]
+    fn a_refused_picture_leaves_the_frame_as_it_was() {
+        let mut world = world();
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut frames = world.get_mut::<HomePictureFrames>(root).unwrap();
+        frames.0.insert((1, EXTERIOR, 10), 2);
+        let locked = Retcode::HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK;
+
+        let result = update_frame(&mut world, OWNER, &info(10, 3), |_| Err(locked));
+
+        assert_eq!(result, Err(locked));
+        assert_eq!(frame_list(&world), [info(10, 2)]);
     }
 
     fn potted(guids: &[u32]) -> SceneArrangement {

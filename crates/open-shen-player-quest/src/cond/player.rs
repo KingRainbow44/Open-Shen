@@ -51,16 +51,19 @@ pub(super) fn player_choose_male(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&want) = cond.params.first() else {
         return false;
     };
-    let born = avatar::choose_avatar(cx.world, cx.player)
-        .and_then(|guid| avatar::by_guid(cx.world, cx.player, guid))
-        .and_then(|entity| cx.world.get::<Avatar>(entity))
-        .map(|avatar| avatar.avatar_id);
-    match (want, born) {
-        (_, None) => false,
-        (1, Some(born)) => born == MALE_TRAVELER,
-        (0, Some(born)) => born != MALE_TRAVELER,
+    match (want, born_male(cx.world, cx.player)) {
+        (1, Some(male)) => male,
+        (0, Some(male)) => !male,
         _ => false,
     }
+}
+
+/// Official `getPlayerGenderType`; `None` before the born avatar is chosen.
+pub(crate) fn born_male(world: &World, player: Entity) -> Option<bool> {
+    let born = avatar::choose_avatar(world, player)
+        .and_then(|guid| avatar::by_guid(world, player, guid))
+        .and_then(|entity| world.get::<Avatar>(entity))?;
+    Some(born.avatar_id == MALE_TRAVELER)
 }
 
 /// Official `checkCond`: `params[0]` is the current avatar's element; no current avatar is false.

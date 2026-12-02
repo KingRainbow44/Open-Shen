@@ -53,6 +53,7 @@ pub(crate) mod mail;
 pub(crate) mod matching;
 pub(crate) mod miracle_ring;
 pub(crate) mod monster;
+pub(crate) mod multistage;
 pub(crate) mod npc;
 pub(crate) mod op_activity;
 pub(crate) mod personal_line;

@@ -14,16 +14,16 @@ use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     AbyssWarLevelRow, AcceptData, AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow, CityRow, CityTaskOpenRow,
-    ConstValueRow, ConstValues, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow,
-    CoopPointType, CoopRewardRow, CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType,
-    DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
-    DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables,
-    DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables, GadgetTables,
-    GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
-    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
-    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
-    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
-    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ConstValueRow, ConstValues, CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType,
+    CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, CoopTempVar, DailyAttendanceConfig,
+    DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskDrop,
+    DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow,
+    DailyTaskTables, DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables,
+    GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LevelLockRow, LogicType, MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow,
+    MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType,
+    MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent, QuestContentType,
     QuestElemSample, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, RandomElemRow,
     RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
@@ -435,6 +435,8 @@ pub(crate) const COOP_OPENING: QuestId = QuestId(93903);
 pub(crate) const COOP_FOLLOW: QuestId = QuestId(93904);
 /// `COOP_CHAPTER`'s, no conds, grants `COOP_REWARD_ITEMS`.
 pub(crate) const COOP_REWARD: u32 = 94001;
+/// `COOP_CHAPTER`'s picture, unlocked and shown once `COOP_END` finishes.
+pub(crate) const COOP_CG: u32 = 9401001;
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
@@ -1163,8 +1165,16 @@ fn test_coop() -> CoopTables {
         reward_cond: Vec::new(),
         reward_id: COOP_REWARD_ITEMS,
     };
+    let cg = CoopCgRow {
+        id: COOP_CG,
+        chapter_id: COOP_CHAPTER,
+        unlock_point_id: COOP_END,
+        cg_type: CoopCgType::Female,
+        unlock_cond: vec![coop_cond(CoopCondType::CoopPointFinish, COOP_END)],
+    };
     CoopTables {
         mains: Table::from_rows("main coops", vec![main]).unwrap(),
+        cgs: Table::from_rows("coop cgs", vec![cg]).unwrap(),
         chapters: Table::from_rows("coop chapters", chapters).unwrap(),
         points: Table::from_rows("coop points", points).unwrap(),
         rewards: Table::from_rows("coop rewards", vec![reward]).unwrap(),

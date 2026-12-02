@@ -450,6 +450,28 @@ impl Row for MichiaeAntiErosionRow {
     }
 }
 
+/// `DeathRegionLevelExcelConfigData`; 7.2 scrambles its keys, read by 3.4's value shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DeathRegionLevelRow {
+    #[serde(rename = "deathZoneLevel", alias = "EKDJLHIJEKG")]
+    pub death_zone_level: u32,
+    #[serde(rename = "baseErosion", alias = "BHLAHIJIGCB")]
+    pub base_erosion: f32,
+    /// Negative on level 0, where the erosion wears off.
+    #[serde(rename = "erosionRate", alias = "DCBAGHCIKPI")]
+    pub erosion_rate: f32,
+}
+
+impl Row for DeathRegionLevelRow {
+    type Key = u32;
+    const ZERO_KEY_VALID: bool = true;
+
+    fn key(&self) -> u32 {
+        self.death_zone_level
+    }
+}
+
 /// `MichiaeErosionAreaExcelConfigData`: the dark pressure levels, area 0 included.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1416,5 +1438,25 @@ mod tests {
         assert_eq!(anti.get(0).unwrap().crystal_energy_max_limit, 300.0);
         assert_eq!(anti.get(1).unwrap().crystal_energy_max_limit, 320.0);
         assert!(areas.contains(0) && areas.contains(1));
+    }
+
+    #[test]
+    fn death_region_levels_read_the_scrambled_7_2_keys_level_0_included() {
+        let rows: Vec<DeathRegionLevelRow> = serde_json::from_str(
+            r#"[{"DCBAGHCIKPI": -30.0}, {"BHLAHIJIGCB": 20.0, "EKDJLHIJEKG": 1},
+                {"BHLAHIJIGCB": 40.0, "DCBAGHCIKPI": 1.0, "EKDJLHIJEKG": 3}]"#,
+        )
+        .unwrap();
+
+        let levels = Table::from_rows("levels", rows).unwrap();
+
+        let read = |level| {
+            levels
+                .get(level)
+                .map(|row| (row.base_erosion, row.erosion_rate))
+        };
+        assert_eq!(read(0), Some((0.0, -30.0)));
+        assert_eq!(read(1), Some((20.0, 0.0)));
+        assert_eq!(read(3), Some((40.0, 1.0)));
     }
 }

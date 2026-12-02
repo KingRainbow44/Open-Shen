@@ -96,7 +96,7 @@ seek, Irodori chess and mechanicus kinds.
   collect one is `CoinCollectResult`),
   `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
   scene owner's, official refusal order), `start_for` (a given uid set, or a prepared gallery), `prepare_for` (official `initGallery` alone), `start_home` (052's home galleries), `any_running`, `in_running_gallery`,
-  the single prepare, the duration timer on the scene clock, `stop` (the caller's interrupt flag,
+  the single prepare (the co-op prepare in co-op), the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
   `set_progress_score`, `set_revive_point`, `update_player_score` (`scoring_player` for the
   kinds), `StartDetail` in the start notify, `scene_info`, the coalesced
@@ -213,7 +213,8 @@ seek, Irodori chess and mechanicus kinds.
   raising and sending nothing), `take_ended` (the dungeon settle takes the play a kind kept on
   its scene at its end), `MultistagePlayFinishStageReq` (the group's end stage request event,
   9501 and 9502 refusals); custom: a dropped hide and seek one sends `HideAndSeekEnded`, where
-  official only clears it.
+  official only clears it. `holds_group`, the unload pass hook keeping a live play's group
+  loaded unless its type's row lets the main group unload (official `isCanUnloadByMultistage`).
 - `src/scene_play.rs`: Official `BaseScenePlayBattle`, reduced: `ScenePlayBattles` on the owner's
   main world scene by play id (a cleared battle stays at `None`), `BattleKind`, `BattleState`,
   `BattleEnd`, `BattleParam` (stages and their begins), `enable` (the 5 s player count: a direct

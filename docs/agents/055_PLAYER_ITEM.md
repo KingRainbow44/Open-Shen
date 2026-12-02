@@ -1194,7 +1194,8 @@ is set on success.
    the current avatar (`CAN_NOT_USE_REVIVE_ITEM_FOR_CUR_AVATAR`); `OPEN_RANDOM_CHEST` needs its
    drop row (`FAIL`), refuses with `FAIL` when the drop can reach an item `classify` refuses
    (agent: official would grant it, here it would vanish), and runs `check_loose` on every
-   reachable item, as official `checkFrontLooseGrantDropItems`.
+   reachable item, as official `checkFrontLooseGrantDropItems`; `UNLOCK_FURNITURE_SUITE` needs
+   param 0 to name a `FurnitureSuiteExcelConfigData` row (`FAIL`).
 
 Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
@@ -2598,3 +2599,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_player_vehicle_appears_owned_with_its_config_stamina` is back to no phlogiston on the skiff.
   The pack test `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not`
   went in with the lookup and passed against the live pack.
+- [12-02-2026] (18:48:00) `ITEM_USE_UNLOCK_FURNITURE_SUITE` joins the craft unlocks in
+  `checkItemUseConfig`'s step: its param 0 must name a `FurnitureSuiteExcelConfigData` row, else
+  `FAIL` before the item is paid (HOM-110, `feat/world-home-play-table-readers`). Test
+  `a_suite_unlock_item_needs_its_suite_row`, seen failing first. Not run in game.

@@ -8,6 +8,8 @@ mod player;
 mod state;
 mod vars;
 
+pub(crate) use player::born_male;
+
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 

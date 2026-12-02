@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `GalleryExcelConfigData`, by name only: 7.2's `isEnableMpPrepare` is 3.4's input-in-prepare.
+/// `GalleryExcelConfigData`, named fields only; the scrambled ones are skipped.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GalleryRow {
@@ -26,6 +26,10 @@ pub struct GalleryRow {
     pub is_enable_single_prepare: bool,
     #[serde(rename = "singlePrepareTime")]
     pub single_prepare_secs: u32,
+    /// Official 3.4's co-op prepare flag: its rows match this column, not the input-in-prepare one.
+    pub is_enable_mp_prepare: bool,
+    #[serde(rename = "mpPrepareTime")]
+    pub mp_prepare_secs: u32,
     pub revive_point_group_id: GroupId,
     pub revive_point_config_id: ConfigId,
     /// Kind-specific; a luminance stone challenge's is `["7:100,9:100", "8:500", "300", ""]`.
@@ -73,6 +77,17 @@ mod tests {
         assert_eq!(row.revive_point_group_id, GroupId(133003795));
         assert_eq!(row.revive_point_config_id, ConfigId(795002));
         assert_eq!(row.param, ["70350172:0", "3", "", ""]);
+    }
+
+    #[test]
+    fn a_gallery_row_reads_its_co_op_prepare() {
+        let json = r#"{"id": 6002, "isEnableMpPrepare": true, "mpPrepareTime": 5,
+            "type": "GALLERY_TYPE_BULLET_GAME"}"#;
+
+        let row: GalleryRow = serde_json::from_str(json).unwrap();
+
+        assert!(row.is_enable_mp_prepare);
+        assert_eq!(row.mp_prepare_secs, 5);
     }
 
     #[test]

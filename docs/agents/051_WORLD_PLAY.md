@@ -2443,6 +2443,46 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   `a_gm_win_outside_lua_settles_the_statistic_watcher_before_reading_the_finished_ones`.
   In-game: WLD-413.
 
+### Table readers: co-op prepare and multistage unload holds (build-first sprint, WLD-418, WLD-419)
+
+Official 3.4 `BaseGallery::start` and `Group::canUnload`'s `isCanUnloadByMultistage` with
+`SceneMultistagePlayComp::isPlayCanUnloadMainGroup`.
+
+```rust
+// open-shen-resources: GalleryRow::is_enable_mp_prepare, mp_prepare_secs (`mpPrepareTime`);
+// DungeonTables::multistages: Vec<MultistageRow { play_type, is_main_group_can_unload }>
+// gallery/mod.rs: begin() picks the single prepare alone, the co-op prepare in co-op
+// multistage/mod.rs
+impl MultistageKind { pub const fn type_name(self) -> &'static str; }
+pub(crate) fn holds_group(world: &World, group: Entity) -> bool;   // into GroupLoadHooks
+fn kind_holds(rows: &[MultistageRow], kind: MultistageKind) -> bool;
+// open-shen-world-group: GroupLoadHooks::unload_holds: Vec<fn(&World, Entity) -> bool>
+```
+
+- A co-op gallery start (`is_single_` false) prepares for the row's `mpPrepareTime` when
+  `isEnableMpPrepare` is set, as a lone start does with the single prepare; a zero time refuses
+  the start, official `preStart`'s refusal. 7.2's `isEnableMpPrepare` is official 3.4's co-op
+  prepare flag: every 7.2 row with it carries an `mpPrepareTime`, and official 3.4's gallery
+  sheet sets that flag on the same ids. The earlier reading of it as the input-in-prepare flag
+  is dropped.
+- A group a live multistage play is keyed under stays loaded when the unload pass finds it out of
+  range, unless the play type's `MultistageExcelConfigData` row lets the main group unload. A
+  type without a row holds (official answers false for a missing row); a play no longer live lets
+  go (official answers true for a missing play). Every official 3.4 row says no, and 7.2 writes
+  no key for that column, so every built kind holds. The pass skips a held group without counting
+  it against its cap and tries again on the next pass.
+- 7.2 scrambles the multistage keys; the type reads under `ICLHINBKGMK` by value shape against
+  3.4's `stageType`.
+- Not built: official `canUnload`'s other legs (an active group, a registered logic function,
+  script timers), as before.
+- Tests: world-play `a_co_op_start_prepares_for_the_rows_co_op_time`,
+  `a_lone_start_skips_the_co_op_prepare`, `a_co_op_prepare_without_a_time_refuses_the_start`,
+  `a_live_play_holds_its_group_until_it_is_dropped`,
+  `only_a_row_that_lets_the_main_group_unload_releases_its_type`; world-group
+  `a_held_group_stays_loaded_out_of_range_until_the_hold_goes`; resources
+  `a_gallery_row_reads_its_co_op_prepare`, `a_7_2_row_reads_its_play_type_under_the_scrambled_key`.
+  In-game: WLD-418, WLD-419.
+
 ### Errors
 
 ```rust
@@ -2521,8 +2561,8 @@ stop triggers' effects and before the seam's activity notifies; a client interru
 
 - `GalleryExcelConfigData` (rows, type, scene, duration, prepare times, abilities, revive
   point): present, 1,649 rows; 11 fields still obfuscated.
-- `MultistageExcelConfigData` (multistage kinds): 4 rows, its type field obfuscated; blocked on
-  018's name map.
+- `MultistageExcelConfigData` (multistage kinds): 4 rows, its type read under its scrambled key
+  by value shape; feeds the unload hold (WLD-419).
 - `TowerDefense*ExcelConfigData` (tower defense): present, activity-era, not read (stub-only).
 - Kind tables (`SalvageChallengeDataExcelConfigData`, `SorushTrial*GalleryExcelConfigData`, ...):
   checked when the kind is written.
@@ -3136,3 +3176,6 @@ None.
   leave interrupts a direct battle while more than one player stays; a battle keeps watching
   leaves until its queued clear runs. Tests seen failing first. In-game checks under WLD-413,
   not run.
+- [12-02-2026] (18:48:00) Table readers on `feat/world-home-play-table-readers`: the co-op gallery
+  prepare (WLD-418) and the multistage unload hold (WLD-419). Tests seen failing first. Not run in
+  game.

@@ -15,12 +15,15 @@ use crate::module::current_module;
 use crate::root::{HomeLevel, home_root};
 use crate::scenes::live_scene;
 
+const SERVER_GADGET: &str = "ServerGadget";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpawnSource {
     Companion,
     Animal,
     Fish,
     Djinn,
+    ServerGadget,
 }
 
 /// Every entity `respawn` made, so the next respawn of the scene despawns them first.
@@ -49,6 +52,7 @@ pub fn respawn(world: &mut World, scene_id: SceneId) {
     spawn_djinn(world, scene, &arrangement);
     crate::crops::refresh_crops(world, scene_id, crate::crops::Refresh::All);
     crate::crops::reschedule(world);
+    spawn_server_gadgets(world, scene, &arrangement);
 }
 
 fn despawn_home_spawned(world: &mut World, scene_id: SceneId) {
@@ -143,6 +147,31 @@ fn spawn_djinn(world: &mut World, scene: Entity, arrangement: &SceneArrangement)
     );
 }
 
+/// Official `fillServerGadgetInfo` and `refreshAllServerGadget`: a `ServerGadget` piece's gadget.
+fn spawn_server_gadgets(world: &mut World, scene: Entity, arrangement: &SceneArrangement) {
+    let data = world.resource::<GameData>().0.clone();
+    let home = data.home();
+    let pieces = arrangement
+        .blocks
+        .values()
+        .flat_map(|block| &block.deployed);
+    for piece in pieces {
+        let furniture = home.furniture.get(piece.furniture_id);
+        if !furniture.is_some_and(|row| row.special_furniture_type == SERVER_GADGET) {
+            continue;
+        }
+        let gadget = home.server_gadgets.get(piece.furniture_id);
+        let Some(gadget) = gadget
+            .map(|row| row.server_gadget_id)
+            .filter(|id| id.0 != 0)
+        else {
+            continue;
+        };
+        let (scene_id, source) = (arrangement.scene_id, SpawnSource::ServerGadget);
+        spawn_one_gadget(world, scene, scene_id, gadget, piece.pose, source);
+    }
+}
+
 fn spawn_one_gadget(
     world: &mut World,
     scene: Entity,
@@ -173,4 +202,82 @@ fn spawn_one_gadget(
 
 fn marker(world: &mut World, scene_id: SceneId, source: SpawnSource) -> Entity {
     world.spawn(HomeSpawned { scene_id, source }).id()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{GadgetRow, GadgetTables, Table};
+    use open_shen_types::ItemId;
+    use open_shen_world_gadget::Gadget;
+    use open_shen_world_scene::entity::Transform;
+
+    use super::*;
+    use crate::arrangement::Furniture;
+    use crate::module::{HomeModules, choose_first_module};
+    use crate::testing::{
+        BARE_SERVER_PIECE, EXTERIOR, SERVER_GADGET, SERVER_PIECE, live_world_with,
+    };
+
+    const POS: Vec3 = Vec3::new(10.0, 2.0, -4.0);
+    const ROT: Vec3 = Vec3::new(0.0, 90.0, 0.0);
+
+    fn deployed(furniture_id: ItemId, guid: u32) -> Furniture {
+        Furniture {
+            furniture_id,
+            pose: Pose { pos: POS, rot: ROT },
+            guid,
+            ..Furniture::default()
+        }
+    }
+
+    fn server_world(pieces: Vec<Furniture>) -> World {
+        let row = GadgetRow {
+            id: SERVER_GADGET,
+            gadget_type: "Gadget".to_owned(),
+            ..GadgetRow::default()
+        };
+        let gadgets = GadgetTables {
+            gadgets: Table::from_rows("gadgets", vec![row]).unwrap(),
+            ..GadgetTables::default()
+        };
+        let mut world = live_world_with(gadgets);
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        let module = modules.modules.get_mut(&1).unwrap();
+        let exterior = module.scenes.get_mut(&EXTERIOR).unwrap();
+        exterior.blocks.get_mut(&1).unwrap().deployed = pieces;
+        world
+    }
+
+    fn server_gadgets(world: &mut World) -> Vec<(GadgetId, Vec3, Vec3)> {
+        let mut query = world.query::<(&Gadget, &Transform, &HomeSpawned)>();
+        let spawned = query.iter(world);
+        let servers = spawned.filter(|(_, _, spawned)| spawned.source == SpawnSource::ServerGadget);
+        servers
+            .map(|(gadget, transform, _)| (gadget.gadget_id, transform.pos, transform.rot))
+            .collect()
+    }
+
+    #[test]
+    fn a_server_gadget_piece_spawns_its_rows_gadget_at_its_pose() {
+        let mut world = server_world(vec![deployed(SERVER_PIECE, 7)]);
+
+        respawn(&mut world, EXTERIOR);
+
+        assert_eq!(server_gadgets(&mut world), [(SERVER_GADGET, POS, ROT)]);
+    }
+
+    #[test]
+    fn a_respawn_replaces_the_server_gadgets_and_a_piece_without_a_row_spawns_none() {
+        let mut world = server_world(vec![
+            deployed(SERVER_PIECE, 7),
+            deployed(BARE_SERVER_PIECE, 8),
+        ]);
+
+        respawn(&mut world, EXTERIOR);
+        respawn(&mut world, EXTERIOR);
+
+        assert_eq!(server_gadgets(&mut world).len(), 1);
+    }
 }

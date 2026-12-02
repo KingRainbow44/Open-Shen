@@ -1888,3 +1888,14 @@ character's stats at level 1 and after a level and ascension).
   `ActivityTables::beyond_handbook_watchers` reads `BeyondHandbookWatcherExcelConfigData`
   (`BeyondHandbookWatcherRow`: `id`, `isDisuse`, `triggerConfig`, `progress`). Test
   `a_7_2_handbook_watcher_row_reads_its_trigger_progress_and_disuse`.
+- [12-02-2026] (18:48:00) For 051, 052 and 060 (`feat/world-home-play-table-readers`):
+  `GalleryRow` reads `isEnableMpPrepare` and `mpPrepareTime`; `DungeonTables::multistages` reads
+  `MultistageExcelConfigData` (`MultistageRow`: the type under 7.2's `ICLHINBKGMK`,
+  `isMainGroupCanUnload`); `ExplorationTables::death_region_levels` reads
+  `DeathRegionLevelExcelConfigData` (`DeathRegionLevelRow`, level 0 a valid key);
+  `HomeTables::server_gadgets` (`HomeServerGadgetRow`, by furniture id) and `HomeTables::suites`
+  (`FurnitureSuiteRow`); `CoopTables::cgs` (`CoopCgRow`: chapter, unlock point, `CoopCgType`,
+  `unlockCond`). 7.2's scrambled keys read by value shape against official 3.4's columns. Unit
+  tests per row and the pack test
+  `the_real_pack_world_home_and_play_table_readers_match_the_7_2_data`.
+- [12-02-2026] (19:27:32) Corrected: 7.2's `isEnableMpPrepare` is 3.4's mp prepare switch.

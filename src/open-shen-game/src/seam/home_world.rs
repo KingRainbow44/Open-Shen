@@ -14,15 +14,17 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
+use open_shen_player_quest::coop::check_picture;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
     ActionReasonType, FurnitureMakeHelpReq, HomeChangeModuleReq, HomeChangeModuleRsp,
     HomeCreateBlueprintReq, HomeEditCustomFurnitureReq, HomeEditCustomFurnitureRsp,
     HomeFishFarmingInfo, HomeLimitedShop, HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp,
-    HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp,
-    HomePreviewBlueprintReq, HomeSceneInitFinishReq, HomeSceneInitFinishRsp,
-    HomeScenePointFishFarmingInfo, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp,
-    HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp,
+    HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePictureFrameInfoNotify,
+    HomePlantSeedReq, HomePlantSeedRsp, HomePreviewBlueprintReq, HomeSceneInitFinishReq,
+    HomeSceneInitFinishRsp, HomeScenePointFishFarmingInfo, HomeUpdateArrangementInfoReq,
+    HomeUpdateArrangementInfoRsp, HomeUpdateFishFarmingInfoReq, HomeUpdateFishFarmingInfoRsp,
+    HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
     HomeUpdateScenePointFishFarmingInfoReq, HomeUpdateScenePointFishFarmingInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
@@ -30,7 +32,9 @@ use open_shen_types::{AvatarId, ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::defaults::default_grant;
 use open_shen_world_home::edit::{EditMode, EditState, check_update};
-use open_shen_world_home::frames::{apply_custom_edit, check_custom_edit, custom_edit_items};
+use open_shen_world_home::frames::{
+    apply_custom_edit, check_custom_edit, custom_edit_items, frame_list, update_frame,
+};
 use open_shen_world_home::marks::{current_mark_points, send_mark_points};
 use open_shen_world_home::module::{
     HomeModules, change_companion_costume, change_module, choose_first_module, current_module,
@@ -62,6 +66,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_change_module);
     r.on_request(on_plant_seed);
     r.on_request(on_edit_custom_furniture);
+    r.on_request(on_update_picture_frame);
     r.on_request(on_update_fish);
     r.on_request(on_update_scene_point_fish);
     r.on_request(on_scene_init_finish);
@@ -535,6 +540,30 @@ fn on_edit_custom_furniture(
     HomeEditCustomFurnitureRsp {
         retcode: retcode(result.map_err(home_refusal)),
         ..HomeEditCustomFurnitureRsp::default()
+    }
+}
+
+/// Official `onHomeUpdatePictureFrameInfoReq`: the frame, then the picture against the owner.
+fn on_update_picture_frame(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: HomeUpdatePictureFrameInfoReq,
+) -> HomeUpdatePictureFrameInfoRsp {
+    let info = req.picture_frame_info.unwrap_or_default();
+    let check = |world: &World| check_picture(world, ctx.player, info.picture_id);
+    let result = update_frame(world, ctx.uid, &info, check);
+    if result.is_ok() {
+        let notify = HomePictureFrameInfoNotify {
+            picture_frame_info_list: frame_list(world),
+            ..HomePictureFrameInfoNotify::default()
+        };
+        send(world, Recipient::World { except: None }, notify);
+    }
+
+    HomeUpdatePictureFrameInfoRsp {
+        picture_frame_info: Some(info),
+        retcode: retcode(result.map_err(home_refusal)),
+        ..HomeUpdatePictureFrameInfoRsp::default()
     }
 }
 

@@ -447,6 +447,17 @@ pub enum Viewed { No, Yes }
   points' availability. Exec `FAIL_MAINCOOP` and `CancelCoopTaskReq` reset the point to
   `Unstarted`, roll back its quests (058 `CancelParent`), keep save points (official
   `tryFailMainCoop`, `onRollbackResetProgress`).
+- Pictures (official `cg_set`, QST-298): `CoopChapter.cgs` keeps the chapter's unlocked
+  `CoopCGExcelConfigData` ids, saved as `CoopChapterBin.cgs` (field 7). An unlocked chapter's
+  proto lists every picture of the chapter with `is_unlock`, and a picture whose `unlockCond` all
+  hold joins silently first (official `fillInProtoChapter`). `refresh` unlocks the newly held
+  pictures of each opening unlocked chapter with one `CoopCgUpdateNotify` (official
+  `refreshChapterConds`); finishing a point by its end quest or by `FinishMainCoopReq` then shows
+  the point's pictures with `CoopCgShowNotify` (official `tryShowCoopCg`, after the point
+  finish). `check_picture` is official `checkPictureValid` for 052's picture frames (HOM-111):
+  no row is `FAIL`, a `CG_MALE` or `CG_FEMALE` picture needs a born traveller of that gender
+  (10000005 is male; no born avatar fits neither), then a locked one is
+  `HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK`.
 - Rewards: `TakeCoopRewardReq` grants the `CoopRewardExcelConfigData` row once
   (`COOP_REWARD_HAS_TAKEN`, `TAKE_COOP_REWARD`). `SetCoopChapterViewedReq` sets `Viewed::Yes`.
 - Data: `BinOutput/Coop` holds the per-coop graphs. The resource pack's name map
@@ -512,7 +523,7 @@ All scope `Player`, version 1, `changed_on_root::<C>`; messages in the crate's `
 | `player-quest/givings` | `Givings` | `GivingCompBin { repeated GivingRecordBin records = 1; }` |
 | `player-quest/daily-tasks` | `DailyTasks` | `DailyTaskCompBin` (fields mirror the struct) |
 | `player-quest/rand-tasks` | `RandTasks` | `RandTaskCompBin { uint32 reward_num = 1; fixed64 last_reward_ms = 2; }` |
-| `player-quest/coop` | `CoopBook` | `CoopCompBin { chapters = 1; points = 2; mains = 3; uint32 current = 4; }` |
+| `player-quest/coop` | `CoopBook` | `CoopCompBin { chapters = 1; points = 2; mains = 3; uint32 current = 4; }`; `CoopChapterBin.cgs` (7) the unlocked pictures |
 | `player-quest/personal-lines` | `PersonalLines` | `PersonalLineCompBin { repeated uint32 unlocked = 1; uint32 daily_finished = 2; }` |
 
 `GivingRecordBin { uint32 id = 1; uint32 state = 2; uint32 last_group = 3; uint32 group_id = 4;
@@ -1607,3 +1618,8 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
 - [12-01-2026] (19:58:00) `MeetNpcReq` is recovered on the protocol repository (7.2 cmd 25332,
   `npc_id` at field 8), so QST-294's in-game check drops its client recovery blocker; it runs once
   the protocol pointer carrying the mapping reaches this branch. Not run in game.
+- [12-02-2026] (18:47:00) Hangout pictures (QST-298) and the picture frame check (HOM-111) on
+  `feat/world-home-play-table-readers`, after official 3.4 `PlayerCoopComp` and
+  `checkPictureValid`: chapters list and unlock their `CoopCGExcelConfigData` pictures, saved as
+  `CoopChapterBin.cgs`; a point finish shows its pictures. Tests seen failing first. Not run in
+  game.

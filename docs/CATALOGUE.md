@@ -6312,6 +6312,9 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
     refreshes group 133217160 to suite 2), then `quest accept 7221003 --force`; the gallery 9001
     target marker appears on gadget 160001 (x -4739, y 233, z -3708) and the distance to it counts
     down as the avatar walks there.
+- [x] **WLD-418** A co-op gallery start prepares first when its row asks (`isEnableMpPrepare`, official `BaseGallery::start`): `GalleryPreStartNotify` for the row's `mpPrepareTime`, then the start; a lone start keeps the single prepare, and a co-op prepare of no time refuses the start.
+  - unit-tested: world-play `a_co_op_start_prepares_for_the_rows_co_op_time`, `a_lone_start_skips_the_co_op_prepare`, `a_co_op_prepare_without_a_time_refuses_the_start`; resources `a_gallery_row_reads_its_co_op_prepare`
+  - [ ] **In-game:** in your realm with a friend visiting, start the furniture hide and seek (gallery 20001, `mpPrepareTime` 3) from its placed group furnishing 376171; both clients get `GalleryPreStartNotify` with a pre-start end three seconds out and the countdown shows before `GalleryStartNotify`.
 
 ### 6.2 Gallery kinds
 Crates: world-play (`gallery/*.rs`), script-world-play (`kinds.rs`). Plans: 051, 053, 062. Milestones: M7, M8.
@@ -6975,6 +6978,9 @@ Crates: world-play (`multistage/`), script-world-play (`multistage.rs`, `hide_an
     finish when their conditions held.
   - [ ] **In-game:** in the same dungeon, let the boss stage run out; the tokens stay and no
     section watcher moves.
+- [x] **WLD-419** A group a live multistage play is keyed under stays loaded when the player walks out of its range, unless the play type's `MultistageExcelConfigData` row lets its main group unload (official `isCanUnloadByMultistage`; every official row says no); the pass tries it again until the play ends.
+  - unit-tested: world-play `a_live_play_holds_its_group_until_it_is_dropped`, `only_a_row_that_lets_the_main_group_unload_releases_its_type`; world-group `a_held_group_stays_loaded_out_of_range_until_the_hold_goes`; resources `a_7_2_row_reads_its_play_type_under_the_scrambled_key`
+  - [ ] **In-game:** start a multistage play from its group (the hide and seek or chess play of a running event) and walk the avatar out of the control group's load range; the server sends no `GroupUnloadNotify` for that group while the play runs, and the group unloads on the next pass after the play ends.
 
 ### 6.4 Seal battles
 Crates: world-play (`seal.rs`), script-world-play (`seal.rs`). Plans: 051, 053. Milestones: M5.
@@ -9566,6 +9572,9 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
   - unit-tested: player-quest `the_start_coop_takes_the_config_and_needs_a_default_confidence`, `a_point_start_refuses_in_official_order`, `a_point_of_a_locked_chapter_cannot_start`, `starting_the_start_point_runs_its_coop_and_raises_main_coop_start`, `starting_another_point_accepts_its_quest_past_its_conds`, `login_reloads_the_start_coop_from_the_config`
   - [x] **In-game:** start an unlocked hangout from the co-op story page; the hangout's first quest begins and its start point shows as current.
   - [ ] **In-game:** start a point of a chapter that is still locked (hangouts blocked); the client gets `COOP_POINT_LOCKED` and the hangout page stays usable.
+- [x] **QST-298** Hangout pictures (`CoopCGExcelConfigData`): an unlocked chapter lists its pictures with whether each is unlocked, and a picture whose conds already hold joins silently (official `fillInProtoChapter`); a refresh unlocks the newly held ones of each opening chapter with `CoopCgUpdateNotify`, and finishing a point shows its pictures with `CoopCgShowNotify` after the unlock (official `refreshChapterConds`, `tryShowCoopCg`). The unlocked pictures are saved with the chapter.
+  - unit-tested: player-quest `an_unlocked_chapter_lists_its_pictures_locked_until_their_conds_hold`, `a_picture_whose_conds_already_hold_is_listed_unlocked_and_kept`, `finishing_the_pictures_point_unlocks_then_shows_it`, `coop_round_trips_with_its_points_and_running_coop`; resources `a_cg_row_reads_its_chapter_point_type_and_conds`
+  - [ ] **In-game:** play the hangout of chapter 101401 to the ending at point 10140191 and confirm it; the picture 10140101 shows full screen, and the chapter's picture list on the co-op story page marks it unlocked, also after a relog.
 - [x] **QST-131** Saving at a save point (`SaveMainCoopReq`) replaces the running coop, moves its watchers (`MainCoopSaved`) and the quests waiting on the `MAIN_COOP_ENTER_SAVE_POINT` and `MAIN_COOP_ENTER_ANY_SAVE_POINT` contents and the `MAIN_COOP_ENTER_SAVE_POINT` cond; the save survives a relog.
   - unit-tested: player-quest `a_save_refuses_in_official_order`, `a_save_replaces_the_coop_and_moves_the_watchers_and_quests`, `the_save_point_content_counts_a_save_reached_before_the_quest`, `the_coop_conds_read_the_running_coop`
   - [x] **In-game:** in a hangout, pick a dialogue branch that reaches a save point; the save is kept over a relog and the branch's quest continues.
@@ -11551,6 +11560,10 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     the first, then at 100 (the cap) after the second. Note whether the fatigue meter shows full.
     - waiting: server data (079 "Death zone and regional play configs": the newer plays' start;
       the live pack's rows hold only their type and var)
+- [ ] **FEA-398** Death zone erosion by level (official `getDeathZoneErosionConfig`, `updateBaseErosionVar`, `updateExtraErosionVarOnTimer`): a zone's level picks its `DeathRegionLevelExcelConfigData` row for the base erosion and the erosion per tick of the death zone play.
+  - partial: the level rows load from the 7.2 keys (official 3.4's levels 0 to 3) / the death zone play that reads them is not built (FEA-176)
+  - unit-tested: resources `death_region_levels_read_the_scrambled_7_2_keys_level_0_included`
+  - see also: FEA-176
 - [x] **FEA-317** Aranara collections, group link bundles and death zones are saved in the `feature-exploration/aranara`, `/group-link` and `/death-zone` save parts (relog checks: FEA-170's catalog, FEA-171's camp mark, FEA-174's zone after a relog).
   - unit-tested: feature-exploration `aranara_states_round_trip`, `group_links_round_trip`, `death_zones_round_trip`
 
@@ -13731,6 +13744,9 @@ Crates: feature-home (`unlock.rs`, `enter.rs`, `lib.rs`, `persist.rs`), game sea
 - [x] **HOM-5** Item unlocks: a realm item adds the realm (`HomeModuleUnlockNotify`; one without a realm becomes the first and creates the home, official `unlockModule`), furnishing blueprint, suite and music items unlock by their parameter.
   - unit-tested: feature-home `a_module_unlock_item_adds_the_module`, `unlocking_a_module_without_a_realm_makes_it_the_first_and_creates_the_home`, `formula_suite_and_bgm_items_unlock_by_their_param`, `a_second_free_module_needs_a_trust_rank_with_room_for_it`
   - [x] **In-game:** use a furnishing blueprint; the item is consumed and the furnishing shows as craftable at the craft screen.
+- [x] **HOM-110** A suite unlock item (`ITEM_USE_UNLOCK_FURNITURE_SUITE`) is checked before it is used: its parameter must name a `FurnitureSuiteExcelConfigData` row, else the use fails and the item stays (official `checkItemUseConfig`). The GM unlock of every suite is not built (GM only).
+  - unit-tested: player-core `a_suite_unlock_item_needs_its_suite_row`; resources `a_suite_row_reads_its_id`
+  - [ ] **In-game:** use the suite blueprint 350001 from the bag; it is consumed and suite 1 shows as unlocked on the realm's suite page.
 - [x] **HOM-6** A newly unlocked realm is marked seen once viewed (`HomeModuleSeenReq`), only when unlocked.
   - unit-tested: feature-home `a_module_is_seen_once_and_only_when_unlocked`
   - [x] **In-game:** unlock another realm with its layout item (Silken Print 222001), open Tubby's realm layout list (the 7.2 pot menu has none); its new marker clears once viewed and stays cleared after a relog.
@@ -13984,6 +14000,9 @@ Crates: world-home (`spawn.rs`), feature-home (`companion.rs`). Plans: 052, 075.
   - [x] **In-game:** in your realm with a companion placed whose character owns a second outfit, change that character's outfit from the character screen and close it; the placed companion wears the new outfit without leaving the realm, and a friend visiting at the time sees it too.
   - [x] **In-game:** visit a friend's realm, then change the outfit of a character placed as a companion in your own realm; the client gets `HomeMarkPointNotify` with that companion's `costume_id` set to the new outfit, and the friend gets no `HomeAvatarCostumeChangeNotify`.
   - [x] **In-game:** in Teyvat, change the outfit of a character placed as a companion in your realm, then enter the realm through the Serenitea Pot; the companion stands in the new outfit and the `HomeMarkPointNotify` after `HomeSceneInitFinishReq` carries its new `costume_id`.
+- [x] **HOM-109** A placed server gadget furnishing (`specialFurnitureType` `ServerGadget`) spawns the gadget its `HomeWorldServerGadgetExcelConfigData` row names at the piece's pose, after the animals and plants, and every respawn of the realm scene replaces it (official `fillServerGadgetInfo`, `refreshAllServerGadget`); a piece without a row spawns nothing.
+  - unit-tested: world-home `a_server_gadget_piece_spawns_its_rows_gadget_at_its_pose`, `a_respawn_replaces_the_server_gadgets_and_a_piece_without_a_row_spawns_none`; resources `a_server_gadget_row_reads_its_7_2_keys_by_3_4_s_value_shape`
+  - [ ] **In-game:** in your realm, place the lift furnishing 371118 outdoors, save and leave edit mode; gadget 77309001 stands where the piece was placed for the owner and a visiting friend, and it is still there after leaving and re-entering the realm.
 
 ### 11.8 Gardening
 Crates: world-home (`plant.rs`, `crops.rs`), game seam `home_world.rs`. Plans: 052. Milestone: M8.
@@ -14052,6 +14071,11 @@ Crates: world-home (`frames.rs`, `custom_tree.rs`), game seam `home_world.rs`. P
   - unit-tested: world-home `only_the_owner_edits_a_known_piece_with_a_valid_tree`, `an_edit_is_stored_and_the_home_told_the_piece_and_the_part_counts`, `a_part_the_owner_lacks_goes_with_everything_under_it`; world-gadget `more_parts_than_the_limit_are_refused`, `an_empty_necessary_slot_is_refused`
   - [x] **In-game:** place a customisable flower pot or flower shelf, save, open its customise page and put flowers in its slots; the flowers show at once, stay after leaving and re-entering the realm, and the page's owned counts drop by the flowers used.
   - [x] **In-game:** fill a pot's slots with flowers so that every owned copy of one flower is used, then try to put that flower in a second pot; the client or the server refuses it, and the first pot keeps its flowers.
+- [x] **HOM-111** A co-op picture frame takes only a hangout picture the owner may show (official `checkPictureValid`): a picture without a `CoopCGExcelConfigData` row fails, a male or female picture needs a traveller of that gender (`HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR`), and a locked one is refused (`HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK`); a refused picture leaves the frame as it was.
+  - unit-tested: player-quest `a_frame_picture_needs_a_known_row_and_a_born_traveller_of_its_gender`, `a_frame_picture_fits_its_gender_before_it_must_be_unlocked`; world-home `a_refused_picture_leaves_the_frame_as_it_was`
+  - crates: player-quest (`coop.rs`), world-home (`frames.rs`), game seam `home_world.rs`
+  - see also: QST-298
+  - [ ] **In-game:** after finishing a hangout ending that unlocks a picture, place a co-op picture frame in your realm, save and pick that picture; it shows in the frame, while a picture of a still locked ending is refused with `HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK` and the frame keeps its picture.
 
 ### 11.11 The weekend merchant
 Crates: world-home (`shop.rs`), feature-home (`shop.rs`), game seam `home.rs`, `home_world.rs`. Plans: 052, 075. Milestone: M8.

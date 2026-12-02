@@ -10,6 +10,7 @@ message CoopChapterBin
   field 4 taken_rewards uint32 repeated
   field 5 points map<uint32,CoopPointBin> repeated
   field 6 seen_endings map<uint32,uint32> repeated
+  field 7 cgs uint32 repeated
 message CoopCompBin
   field 1 chapters CoopChapterBin repeated
   field 2 viewed uint32 repeated

@@ -13,11 +13,11 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarTables, ConstValueRow, ConstValues, DropTables, FetterLevelRow,
-    FurnitureMakeRow, FurnitureRow, HomeAnimalRow, HomeBgmRow, HomeBlueprintSlotRow,
-    HomeComfortLevelRow, HomeEventRow, HomeEventType, HomeFurnitureRow, HomeFurnitureTypeRow,
-    HomeLevelRow, HomeModuleRow, HomeNpcRow, HomeTables, HomeWoodRow, ItemTables, ItemUse,
-    ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow, ResourcePack, RewardRow, Table, WeaponRow,
-    WeaponTables, WoodMaterial,
+    FurnitureMakeRow, FurnitureRow, FurnitureSuiteRow, HomeAnimalRow, HomeBgmRow,
+    HomeBlueprintSlotRow, HomeComfortLevelRow, HomeEventRow, HomeEventType, HomeFurnitureRow,
+    HomeFurnitureTypeRow, HomeLevelRow, HomeModuleRow, HomeNpcRow, HomeTables, HomeWoodRow,
+    ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow, ResourcePack,
+    RewardRow, Table, WeaponRow, WeaponTables, WoodMaterial,
 };
 use open_shen_types::{AvatarId, ItemCount, ItemId, ItemType, RewardId, SceneId, Uid, UnixMillis};
 
@@ -264,6 +264,7 @@ fn home_tables() -> HomeTables {
         exchange_limit: WOOD_LIMIT,
     };
     HomeTables {
+        suites: Table::from_rows("suites", vec![FurnitureSuiteRow { suite_id: SUITE }]).unwrap(),
         modules: Table::from_rows(
             "modules",
             vec![

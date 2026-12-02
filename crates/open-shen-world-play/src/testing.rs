@@ -66,6 +66,10 @@ pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
 /// Scene 3, a ten second single prepare, no duration, not interruptible, `TIMED`'s revive point.
 pub(crate) const PREPARED: GalleryId = GalleryId(1002);
+/// Scene 3, a five second co-op prepare and nothing alone.
+pub(crate) const MP_PREPARED: GalleryId = GalleryId(1006);
+/// Scene 3, a co-op prepare with no time.
+pub(crate) const MP_PREPARED_ZERO: GalleryId = GalleryId(1007);
 /// Scene 5 only.
 pub(crate) const ELSEWHERE: GalleryId = GalleryId(1003);
 /// A home balloon row with no scene, for `start_home`.
@@ -399,6 +403,15 @@ fn galleries() -> Vec<GalleryRow> {
             revive_point_group_id: CONTROL_GROUP,
             revive_point_config_id: ConfigId(901),
             ..row(PREPARED, "GALLERY_TYPE_PHOTO", BIG_WORLD)
+        },
+        GalleryRow {
+            is_enable_mp_prepare: true,
+            mp_prepare_secs: 5,
+            ..row(MP_PREPARED, "GALLERY_TYPE_PHOTO", BIG_WORLD)
+        },
+        GalleryRow {
+            is_enable_mp_prepare: true,
+            ..row(MP_PREPARED_ZERO, "GALLERY_TYPE_PHOTO", BIG_WORLD)
         },
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", OTHER_SCENE),
         row(HOME, "GALLERY_TYPE_HOME_BALLOON", SceneId(0)),

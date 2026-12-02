@@ -10,14 +10,14 @@ use open_shen_player_core::item::{
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{
-    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    MainCoopConfig, QuestCond, QuestCondType, QuestContent, QuestExec,
+    CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType,
+    CoopRewardRow, CoopTables, MainCoopConfig, QuestCond, QuestCondType, QuestContent, QuestExec,
 };
 use open_shen_types::{ItemCount, ItemLimitType, QuestId, Retcode};
 use tracing::{debug, warn};
 
 use crate::api::{is_quest_finished, parent_state};
-use crate::cond::CondCx;
+use crate::cond::{CondCx, born_male};
 use crate::config_time::has_passed;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::{MainCoopSaved, MainCoopVarSet};
@@ -45,6 +45,8 @@ pub(crate) struct CoopChapter {
     /// Ending save point -> times finished with it.
     pub seen_endings: BTreeMap<u32, u32>,
     pub taken_rewards: BTreeSet<u32>,
+    /// Official `cg_set`: the chapter's pictures unlocked.
+    pub cgs: BTreeSet<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -216,7 +218,7 @@ fn point_proto(id: u32, point: &CoopPoint) -> wire::CoopPoint {
     }
 }
 
-/// Official `fillInProtoChapter` minus the CGs.
+/// Official `fillInProtoChapter`; `catch_up_cgs` runs first, as official unlocks while filling.
 fn unlocked_proto(
     world: &World,
     player: Entity,
@@ -236,6 +238,7 @@ fn unlocked_proto(
     wire::CoopChapter {
         id,
         state: wire::coop_chapter::State::ACCEPT,
+        coop_cg_list: cg_protos(coop, id, chapter),
         coop_reward_list: rewards.map(reward).collect(),
         coop_point_list: points.map(|(&id, point)| point_proto(id, point)).collect(),
         seen_ending_map: chapter.seen_endings.iter().map(|(&k, &v)| (k, v)).collect(),
@@ -243,6 +246,116 @@ fn unlocked_proto(
         finished_end_count: finished_ends(coop, id, chapter),
         ..Default::default()
     }
+}
+
+/// The chapter's pictures by id, each with whether it is unlocked.
+fn cg_protos(coop: &CoopTables, id: u32, chapter: &CoopChapter) -> Vec<wire::CoopCg> {
+    let cg = |row: &CoopCgRow| wire::CoopCg {
+        id: row.id,
+        is_unlock: chapter.cgs.contains(&row.id),
+        ..Default::default()
+    };
+    coop.chapter_cgs(id).map(cg).collect()
+}
+
+/// Official `fillInProtoChapter`'s unlock: pictures whose conds now hold join without a notify.
+fn catch_up_cgs(world: &mut World, player: Entity, chapter: u32) -> Vec<u32> {
+    let held = newly_held_cgs(world, player, chapter);
+    if held.is_empty() {
+        return held;
+    }
+    let mut book = world.get_mut::<CoopBook>(player);
+    let unlocked = book
+        .as_mut()
+        .and_then(|book| book.chapters.get_mut(&chapter));
+    if let Some(unlocked) = unlocked {
+        unlocked.cgs.extend(held.iter().copied());
+    }
+    held
+}
+
+/// The chapter's locked pictures whose conds hold.
+fn newly_held_cgs(world: &World, player: Entity, chapter: u32) -> Vec<u32> {
+    let Some(unlocked) = book(world, player).and_then(|book| book.chapters.get(&chapter)) else {
+        return Vec::new();
+    };
+    let data = tables(world);
+    let cgs = data.quest().coop.chapter_cgs(chapter);
+    let locked = cgs.filter(|row| !unlocked.cgs.contains(&row.id));
+    let held = locked.filter(|row| {
+        row.unlock_cond
+            .iter()
+            .all(|cond| holds(world, player, cond))
+    });
+    held.map(|row| row.id).collect()
+}
+
+/// Official `refreshChapterConds`' picture half: one `CoopCgUpdateNotify` per opening chapter.
+fn refresh_cgs(world: &mut World, player: Entity) {
+    let chapters: Vec<u32> = book(world, player)
+        .map(|book| book.chapters.keys().copied().collect())
+        .unwrap_or_default();
+    for chapter in chapters {
+        if !opening(world, chapter) {
+            continue;
+        }
+        let cg_list = catch_up_cgs(world, player, chapter);
+        let Some(uid) = audience(world, player).filter(|_| !cg_list.is_empty()) else {
+            continue;
+        };
+        let notify = wire::CoopCgUpdateNotify {
+            cg_list,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+}
+
+/// Official `tryShowCoopCg`: the pictures this point shows, whether unlocked or not.
+fn show_cgs(world: &mut World, player: Entity, point: u32) {
+    if find_point(world, player, point).is_none() {
+        return;
+    }
+    let data = tables(world);
+    let cg_list: Vec<u32> = data
+        .quest()
+        .coop
+        .point_cgs(point)
+        .map(|row| row.id)
+        .collect();
+    let Some(uid) = audience(world, player).filter(|_| !cg_list.is_empty()) else {
+        return;
+    };
+    let notify = wire::CoopCgShowNotify {
+        cg_list,
+        ..Default::default()
+    };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `checkPictureValid`: a known picture, the traveller's gender, then unlocked.
+pub fn check_picture(world: &World, player: Entity, cg: u32) -> Result<(), Retcode> {
+    let data = tables(world);
+    let row = data.quest().coop.cgs.get(cg).ok_or(Retcode::FAIL)?;
+    let chapter = book(world, player).and_then(|book| book.chapters.get(&row.chapter_id));
+    let unlocked = chapter.is_some_and(|chapter| chapter.cgs.contains(&cg));
+
+    picture_fits(row.cg_type, born_male(world, player), unlocked)
+}
+
+/// `checkPictureValid` past its row; a player without a born avatar fits neither gender.
+fn picture_fits(cg_type: CoopCgType, male: Option<bool>, unlocked: bool) -> Result<(), Retcode> {
+    let fits = match cg_type {
+        CoopCgType::Male => male == Some(true),
+        CoopCgType::Female => male == Some(false),
+        CoopCgType::None | CoopCgType::Unknown => true,
+    };
+    if !fits {
+        return Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR);
+    }
+    let locked = Retcode::HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK;
+    unlocked.then_some(()).ok_or(locked)
 }
 
 fn reward_state(
@@ -295,6 +408,12 @@ fn opening_locks(world: &World, player: Entity) -> Vec<(u32, Vec<u32>)> {
 
 /// The burst: `CoopDataNotify`, then the running coop when there is one.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let unlocked: Vec<u32> = book(world, player)
+        .map(|book| book.chapters.keys().copied().collect())
+        .unwrap_or_default();
+    for chapter in unlocked {
+        catch_up_cgs(world, player, chapter);
+    }
     let (Some(uid), Some(book)) = (uid(world, player), book(world, player)) else {
         return;
     };
@@ -361,6 +480,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
     if book(world, player).is_none() {
         return;
     }
+    refresh_cgs(world, player);
     let locks = opening_locks(world, player);
     let sent = world.get::<SentLocks>(player).map(|sent| sent.0.clone());
     let sent = sent.unwrap_or_default();
@@ -663,6 +783,7 @@ pub fn finish_main_coop(
     reached(world, player, id, ending);
     if let Some(end) = coop.end_point(id, ending) {
         finish_point(world, player, end);
+        show_cgs(world, player, end);
     }
     clear_progress(world, player);
     notify_progress(world, player);
@@ -686,6 +807,8 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
     }
 
     finish_point(world, player, point);
+    // Official shows them again for an already finished point too.
+    show_cgs(world, player, point);
 }
 
 /// Official `canAcceptCoopPointNormalQuest`: a quest with coop points waits for one of them.
@@ -991,6 +1114,7 @@ fn notify_progress(world: &mut World, player: Entity) {
 
 /// Official `notifyChapterUpdate`: an unlocked chapter only, else nothing.
 fn notify_chapter(world: &mut World, player: Entity, chapter: u32) {
+    catch_up_cgs(world, player, chapter);
     let (Some(uid), Some(book)) = (audience(world, player), book(world, player)) else {
         return;
     };
@@ -1278,6 +1402,7 @@ pub(crate) fn on_save_dialog(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{RewardCounts, count};
+    use open_shen_proto::MessageKind;
     use open_shen_resources::{CoopTempVar, QuestContentType};
     use open_shen_types::ItemId;
 
@@ -1286,7 +1411,7 @@ mod tests {
     use crate::ops::AcceptSource;
     use crate::state::{ParentQuestState, QuestState};
     use crate::testing::{
-        COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_FOLLOW, COOP_LATER,
+        COOP_CG, COOP_CHAPTER, COOP_CONFIDENCE, COOP_END, COOP_ENDING, COOP_FOLLOW, COOP_LATER,
         COOP_LOOSE_ENDING, COOP_MAIN, COOP_MAX_CONFIDENCE, COOP_MIDDLE, COOP_MIDDLE_QUEST,
         COOP_OPENING, COOP_POINT, COOP_QUEST, COOP_REWARD, COOP_REWARD_ITEMS, COOP_SAVE, Harness,
         MATERIAL, QUEST, REWARD_MORA, content, kinds, of, run_exec,
@@ -1389,6 +1514,101 @@ mod tests {
 
         let listed = chapters(&mut harness);
         assert_eq!(listed, [(COOP_CHAPTER, State::COND_NOT_MEET, vec![1, 2])]);
+    }
+
+    fn cgs_of(chapter: &wire::CoopChapter) -> Vec<(u32, bool)> {
+        let cgs = chapter.coop_cg_list.iter();
+        cgs.map(|cg| (cg.id, cg.is_unlock)).collect()
+    }
+
+    fn holds_cg(harness: &Harness) -> bool {
+        let chapter = coop_book(harness).chapters.get(&COOP_CHAPTER);
+        chapter.is_some_and(|chapter| chapter.cgs.contains(&COOP_CG))
+    }
+
+    fn burst_chapter(harness: &mut Harness) -> wire::CoopChapter {
+        notify_all(&mut harness.world, harness.player);
+        let data = harness.only_sent::<wire::CoopDataNotify>();
+        let mut chapters = data.chapter_list.into_iter();
+        chapters.find(|chapter| chapter.id == COOP_CHAPTER).unwrap()
+    }
+
+    #[test]
+    fn an_unlocked_chapter_lists_its_pictures_locked_until_their_conds_hold() {
+        let mut harness = unlocked();
+
+        let chapter = burst_chapter(&mut harness);
+
+        assert_eq!(cgs_of(&chapter), [(COOP_CG, false)]);
+        assert!(!holds_cg(&harness));
+    }
+
+    #[test]
+    fn a_picture_whose_conds_already_hold_is_listed_unlocked_and_kept() {
+        let mut harness = unlocked();
+        coop_book_mut(&mut harness)
+            .chapters
+            .get_mut(&COOP_CHAPTER)
+            .unwrap()
+            .points
+            .insert(COOP_END, CoopPoint::default());
+        set_point(&mut harness, COOP_END, PointState::Finished);
+
+        let chapter = burst_chapter(&mut harness);
+
+        assert_eq!(cgs_of(&chapter), [(COOP_CG, true)]);
+        assert!(holds_cg(&harness));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn finishing_the_pictures_point_unlocks_then_shows_it() {
+        let mut harness = started();
+        let player = harness.player;
+        set_point(&mut harness, COOP_MIDDLE, PointState::Started);
+        start_point(&mut harness.world, player, COOP_MIDDLE).unwrap();
+        harness.sent();
+
+        finish_main_coop(&mut harness.world, player, COOP_CHAPTER, COOP_ENDING).unwrap();
+
+        let sent = harness.sent();
+        let sent_kinds = kinds(&sent);
+        let unlocked = of::<wire::CoopCgUpdateNotify>(&sent);
+        let shown = of::<wire::CoopCgShowNotify>(&sent);
+        assert_eq!(unlocked[0].cg_list, [COOP_CG]);
+        assert_eq!(shown[0].cg_list, [COOP_CG]);
+        let at = |kind| sent_kinds.iter().position(|&sent| sent == kind).unwrap();
+        let (update, show) = (
+            MessageKind::CoopCgUpdateNotify,
+            MessageKind::CoopCgShowNotify,
+        );
+        assert!(at(update) < at(show), "{sent_kinds:?}");
+        assert!(holds_cg(&harness));
+    }
+
+    #[test]
+    fn a_frame_picture_needs_a_known_row_and_a_born_traveller_of_its_gender() {
+        let harness = unlocked();
+        let (world, player) = (&harness.world, harness.player);
+
+        assert_eq!(check_picture(world, player, 404), Err(Retcode::FAIL));
+        assert_eq!(
+            check_picture(world, player, COOP_CG),
+            Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR)
+        );
+    }
+
+    #[test]
+    fn a_frame_picture_fits_its_gender_before_it_must_be_unlocked() {
+        let gender = Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_GENDER_ERROR);
+        let locked = Err(Retcode::HOME_PICTURE_FRAME_COOP_CG_NOT_UNLOCK);
+
+        assert_eq!(picture_fits(CoopCgType::Male, Some(false), false), gender);
+        assert_eq!(picture_fits(CoopCgType::Female, None, true), gender);
+        assert_eq!(picture_fits(CoopCgType::Female, Some(false), false), locked);
+        assert_eq!(picture_fits(CoopCgType::None, None, false), locked);
+        assert_eq!(picture_fits(CoopCgType::Male, Some(true), true), Ok(()));
+        assert_eq!(picture_fits(CoopCgType::None, Some(false), true), Ok(()));
     }
 
     #[test]

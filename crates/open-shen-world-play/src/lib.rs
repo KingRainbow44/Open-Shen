@@ -14,6 +14,7 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_world_dungeon::CandidateChecks;
+use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_scene::info::InfoHooks;
 
 pub use error::PlayError;
@@ -119,4 +120,7 @@ fn init(world: &mut World, _: &WorldInit) {
 
     let mut checks = world.resource_mut::<CandidateChecks>();
     checks.gallery_started.push(gallery::any_running);
+
+    let mut loads = world.resource_mut::<GroupLoadHooks>();
+    loads.unload_holds.push(multistage::holds_group);
 }

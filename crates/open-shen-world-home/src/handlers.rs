@@ -11,7 +11,6 @@ use open_shen_proto::game::{
     HomePictureFrameInfoNotify, HomePlantFieldNotify, HomePlantInfoNotify, HomePlantWeedReq,
     HomePlantWeedRsp, HomeSaveArrangementNoChangeReq, HomeSaveArrangementNoChangeRsp,
     HomeSceneJumpReq, HomeSceneJumpRsp, HomeTransferReq, HomeTransferRsp,
-    HomeUpdatePictureFrameInfoReq, HomeUpdatePictureFrameInfoRsp,
 };
 use open_shen_types::{AvatarId, GroupId, Retcode, SceneId, Uid};
 
@@ -196,27 +195,6 @@ pub(crate) fn on_plant_weed(
     HomePlantWeedRsp {
         retcode: retcode(result),
         ..HomePlantWeedRsp::default()
-    }
-}
-
-pub(crate) fn on_update_picture_frame(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: HomeUpdatePictureFrameInfoReq,
-) -> HomeUpdatePictureFrameInfoRsp {
-    let info = req.picture_frame_info.unwrap_or_default();
-    let result = crate::frames::update_frame(world, ctx.uid, &info);
-    if result.is_ok() {
-        let notify = HomePictureFrameInfoNotify {
-            picture_frame_info_list: crate::frames::frame_list(world),
-            ..HomePictureFrameInfoNotify::default()
-        };
-        send(world, Recipient::World { except: None }, notify);
-    }
-    HomeUpdatePictureFrameInfoRsp {
-        picture_frame_info: Some(info),
-        retcode: retcode(result),
-        ..HomeUpdatePictureFrameInfoRsp::default()
     }
 }
 

@@ -14,17 +14,17 @@ use open_shen_resources::{
     DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExclusivePlatform,
     ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
     ExpeditionTimeReward, ExpireRule, ExtraProp, FetterCardRow, FetterCond, FetterCondType,
-    FetterLevelRow, FetterRow, ForgeRow, FurnitureRow, GameplayRecommendationRow,
-    InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse,
-    ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime, MainPropShare, MaterialDeleteRow,
-    MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OutputLimit, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
-    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, QuestTables,
-    RecommendedMainProps, RecommendedSkills, RecommendedWeapon, ReliquaryAffixRow,
-    ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType, Table, TalentMixin,
-    TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    FetterLevelRow, FetterRow, ForgeRow, FurnitureRow, FurnitureSuiteRow,
+    GameplayRecommendationRow, HomeTables, InherentProudSkillOpen, ItemLimitKey, ItemLimitRefresh,
+    ItemLimits, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, LocalTime,
+    MainPropShare, MaterialDeleteRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable,
+    OpenStateCond, OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow,
+    PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
+    QualityType, QuestTables, RecommendedMainProps, RecommendedSkills, RecommendedWeapon,
+    ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow,
+    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardControlRow, RewardRow, RoundType,
+    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -155,6 +155,10 @@ pub(crate) const STRAY_FORGE: ItemId = ItemId(900_008);
 pub(crate) const STRAY_COMBINE: ItemId = ItemId(900_009);
 pub(crate) const BLANK_FORMULA: ItemId = ItemId(900_010);
 pub(crate) const KNOWN_FORGE: u32 = 901;
+/// Unlock furniture suite 31, a row of the home tables, and suite 4242, which is not.
+pub(crate) const SUITE_SCROLL: ItemId = ItemId(900_013);
+pub(crate) const STRAY_SUITE_SCROLL: ItemId = ItemId(900_014);
+pub(crate) const KNOWN_SUITE: u32 = 31;
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
@@ -466,6 +470,13 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
     pack.set_dungeon(crate::scene_progress::tests::dungeon_tables());
     pack.set_monster(crate::scene_progress::tests::monster_tables());
     pack.set_quest(QuestTables::default());
+    let suite = FurnitureSuiteRow {
+        suite_id: KNOWN_SUITE,
+    };
+    pack.set_home(HomeTables {
+        suites: Table::from_rows("suites", vec![suite]).unwrap(),
+        ..HomeTables::default()
+    });
     let forge = ForgeRow {
         id: KNOWN_FORGE,
         ..ForgeRow::default()
@@ -992,6 +1003,13 @@ fn material_rows() -> Vec<MaterialRow> {
         usable(STRAY_FORGE, ItemUseOp::UnlockForge, &["4242"], 1),
         usable(STRAY_COMBINE, ItemUseOp::UnlockCombine, &["4242"], 1),
         usable(BLANK_FORMULA, ItemUseOp::UnlockForge, &[""], 1),
+        usable(SUITE_SCROLL, ItemUseOp::UnlockFurnitureSuite, &["31"], 1),
+        usable(
+            STRAY_SUITE_SCROLL,
+            ItemUseOp::UnlockFurnitureSuite,
+            &["4242"],
+            1,
+        ),
         MaterialRow {
             use_target: ItemUseTarget::PlayerAvatar,
             ..usable(

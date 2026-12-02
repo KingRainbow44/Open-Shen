@@ -256,7 +256,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   server-only end quests and end coop, written on from `server/coop_point_end.rs`), `CoopRewardRow`, `CoopCondType`, `CoopPointType` and
   `CoopTables` with the main coop configs, the quests' coop points, `end_count`, `main_of_series`
   and the graph lookups (`chapter_points`, `start_point`, `is_edge`, `point_of_end_quest`,
-  `point_of_accept_quest`, `quests_of_point`, `end_point`).
+  `point_of_accept_quest`, `quests_of_point`, `end_point`); `CoopCgRow` with `CoopCgType` and
+  `chapter_cgs`, `point_cgs`.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
@@ -317,7 +318,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
   `InvestigationRow`, `InvestigationTargetRow` (a watcher `TriggerConfig`) and
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`, `MonsterCategory`
-  with its 3.4 code).
+  with its 3.4 code), `DeathRegionLevelRow` (level 0 kept, the scrambled 7.2 keys).
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
 - `excel/fireworks.rs`: `FireworksRow` (`reformParamList` as `FireworksReformRow`s, `params`
@@ -359,8 +360,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   vehicle gadget's feature tag group).
 - `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
   its groups and their revise level flag, client interrupt, duration, single prepare, revive point, `param`, the four ability group
-  lists); named fields only, as 7.2's
-  `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
+  lists, the co-op prepare flag and `mpPrepareTime`); named fields only.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
   target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
@@ -434,7 +434,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint`
   piece's `TransferOffset` (offset and yaw) from `HomeWorldExtraFurnitureExcelConfigData`
   (official `rewriteExtraExcelConfig`);
-  `HomeBgmRow`, the realm music ids, their default unlock and their room and exterior flags.
+  `HomeBgmRow`, the realm music ids, their default unlock and their room and exterior flags;
+  `HomeServerGadgetRow` (scrambled 7.2 keys) and `FurnitureSuiteRow`.
 - `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow` (with its `routeId`,
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
@@ -510,6 +511,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `drop_tag_item_limit_type_map_`: a monster drop tag's limit type by its rarity, the overload
   tags' too); `MonsterRelOverloadRow`, `PolyMonsterDrop` and `MonsterPolyDrops` (the poly drop
   types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
+- `excel/multistage.rs`: `MultistageRow`, a multistage play type (scrambled 7.2 key) and whether
+  its main group may unload.
 - `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, `BonusActivityRow`, and the sign-in, op activity and bonus activity schedule

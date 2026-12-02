@@ -1734,7 +1734,7 @@ Not built:
   erosion limit and the erosion per level: 10 as the limit would sit below every level's base).
   Client recovery for it, done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base
   erosion as `BHLAHIJIGCB` and its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3:
-  0/-30, 20/0, 40/0, 40/1).
+  0/-30, 20/0, 40/0, 40/1). `ExplorationTables::death_region_levels` loads them (FEA-398).
 - The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
   `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `erosionLevelSGV`,
   `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
@@ -3394,3 +3394,7 @@ None.
   `pari`). The Si Long check's client recovery line is back. Test
   `a_pari_offering_counts_its_hint_gadgets_as_the_search_does`, seen failing first. In-game checks
   under FEA-173, not run.
+- [12-02-2026] (18:48:00) `ExplorationTables::death_region_levels` loads
+  `DeathRegionLevelExcelConfigData` from its 7.2 keys (FEA-398, `feat/world-home-play-table-readers`).
+  Nothing reads it yet: official `getDeathZoneErosionConfig` belongs to the death zone play,
+  still not built (FEA-176). No in-game check until the play exists.

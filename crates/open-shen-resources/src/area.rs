@@ -47,12 +47,12 @@ use crate::excel::dungeon::{
 };
 use crate::excel::exploration::{
     BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
-    CityLevelupRow, DungeonMapAreaRow, ExploreAreaTotalRow, ExploreMaterialRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, MichiaeAntiErosionRow,
-    MichiaeErosionAreaRow, MonsterCategory, OfferingLevelRow, OfferingOpenStateRow,
-    OfferingPariRow, OfferingVersionRow, ReputationCityRow, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
-    ReviseLevelGrowRow,
+    CityLevelupRow, DeathRegionLevelRow, DungeonMapAreaRow, ExploreAreaTotalRow,
+    ExploreMaterialRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    MichiaeAntiErosionRow, MichiaeErosionAreaRow, MonsterCategory, OfferingLevelRow,
+    OfferingOpenStateRow, OfferingPariRow, OfferingVersionRow, ReputationCityRow,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ReviseLevelGrowRow,
 };
 use crate::excel::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gacha::{
@@ -86,6 +86,7 @@ use crate::excel::monster::{
     MonsterPolyDrops, MonsterRelOverloadRow, MonsterRelationshipRow, MonsterRow,
     MonsterSpecialNameRow,
 };
+use crate::excel::multistage::MultistageRow;
 use crate::excel::npc::{NpcFirstMetRow, NpcRow, check_first_mets};
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
@@ -275,6 +276,7 @@ const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigDat
 const HUNTING_REGION_EXCEL: &str = "ExcelBinOutput/HuntingRegionExcelConfigData.json";
 const MICHIAE_ANTI_EROSION_EXCEL: &str = "ExcelBinOutput/MichiaeAntiErosionExcelConfigData.json";
 const MICHIAE_EROSION_AREA_EXCEL: &str = "ExcelBinOutput/MichiaeErosionAreaExcelConfigData.json";
+const DEATH_REGION_LEVEL_EXCEL: &str = "ExcelBinOutput/DeathRegionLevelExcelConfigData.json";
 const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
 const OFFERING_OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OfferingOpenStateConfigData.json";
 const OFFERING_PARI_EXCEL: &str = "ExcelBinOutput/OfferingPariExcelConfigData.json";
@@ -390,6 +392,7 @@ const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json
 const MATCH_NEW_RULE_EXCEL: &str = "ExcelBinOutput/MatchNewRuleExcelConfigData.json";
 const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
 const GALLERY_EXCEL: &str = "ExcelBinOutput/GalleryExcelConfigData.json";
+const MULTISTAGE_EXCEL: &str = "ExcelBinOutput/MultistageExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -683,6 +686,8 @@ pub struct DungeonTables {
     pub drafts: Table<DraftRow>,
     /// Scene minigames; 051's galleries run in dungeons and the big world alike.
     pub galleries: Table<GalleryRow>,
+    /// One per listed play type; optional, a type it lacks keeps its control group loaded.
+    pub multistages: Vec<MultistageRow>,
     /// The optional `Server/StrengthenBasePoint.json`; official 3.4's, no newer dungeon.
     pub strengthen_bases: Table<StrengthenBasePointRow>,
     /// The optional `Server/StrengthenPoint.json`.
@@ -825,6 +830,8 @@ pub struct ExplorationTables {
     pub michiae_anti_erosions: Table<MichiaeAntiErosionRow>,
     /// Optional, as no other table needs it.
     pub michiae_erosion_areas: Table<MichiaeErosionAreaRow>,
+    /// Keyed by death zone level, level 0 a row; optional, as no other table needs it.
+    pub death_region_levels: Table<DeathRegionLevelRow>,
     /// Keyed by offering and level.
     pub offering_levels: Table<OfferingLevelRow>,
     pub offering_open_states: Table<OfferingOpenStateRow>,
@@ -1871,6 +1878,7 @@ impl ExplorationTables {
             investigation_monsters: load.read_table(INVESTIGATION_MONSTER_EXCEL),
             michiae_anti_erosions: load.optional_table(MICHIAE_ANTI_EROSION_EXCEL),
             michiae_erosion_areas: load.optional_table(MICHIAE_EROSION_AREA_EXCEL),
+            death_region_levels: load.optional_table(DEATH_REGION_LEVEL_EXCEL),
             offering_levels: load.read_table(OFFERING_LEVEL_EXCEL),
             offering_open_states: load.read_table(OFFERING_OPEN_STATE_EXCEL),
             offering_paris: load.optional_table(OFFERING_PARI_EXCEL),
@@ -1929,6 +1937,7 @@ impl ExplorationTables {
             self.investigation_monsters.len(),
             self.michiae_anti_erosions.len(),
             self.michiae_erosion_areas.len(),
+            self.death_region_levels.len(),
             self.offering_levels.len(),
             self.offering_open_states.len(),
             self.offering_paris.len(),
@@ -2014,6 +2023,7 @@ impl DungeonTables {
             match_new_rules: load.rows(MATCH_NEW_RULE_EXCEL),
             drafts: load.read_table(DRAFT_EXCEL),
             galleries: load.read_table(GALLERY_EXCEL),
+            multistages: load.optional_rows(MULTISTAGE_EXCEL),
             strengthen_bases: load.optional_table(STRENGTHEN_BASE_POINT_OVERLAY),
             strengthen_points: load.optional_table(STRENGTHEN_POINT_OVERLAY),
         };
@@ -2092,6 +2102,7 @@ impl DungeonTables {
             self.match_new_rules.len(),
             self.drafts.len(),
             self.galleries.len(),
+            self.multistages.len(),
             self.strengthen_bases.len(),
             self.strengthen_points.len(),
             self.challenge_counts.len(),

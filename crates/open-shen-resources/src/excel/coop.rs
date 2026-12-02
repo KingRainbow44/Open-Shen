@@ -95,6 +95,33 @@ pub struct CoopRewardRow {
     pub reward_id: RewardId,
 }
 
+/// `CoopCGExcelConfigData`: a hangout picture, unlocked once its conds hold.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CoopCgRow {
+    pub id: u32,
+    pub chapter_id: u32,
+    /// Reaching this point shows the picture (official `point_to_cg_map`).
+    pub unlock_point_id: u32,
+    pub cg_type: CoopCgType,
+    #[serde(deserialize_with = "conds")]
+    pub unlock_cond: Vec<CoopCond>,
+}
+
+/// Official `CoopCGType`: a picture only for one traveler, or for either.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum CoopCgType {
+    #[default]
+    #[serde(rename = "CG_NONE")]
+    None,
+    #[serde(rename = "CG_MALE")]
+    Male,
+    #[serde(rename = "CG_FEMALE")]
+    Female,
+    #[serde(other)]
+    Unknown,
+}
+
 fn conds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<CoopCond>, D::Error> {
     let mut conds = Vec::<CoopCond>::deserialize(deserializer)?;
     conds.retain(|cond| cond.cond_type != CoopCondType::None);
@@ -122,6 +149,13 @@ impl Row for CoopPointRow {
     }
 }
 
+impl Row for CoopCgRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 impl Row for CoopRewardRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -135,6 +169,8 @@ pub struct CoopTables {
     pub chapters: Table<CoopChapterRow>,
     pub points: Table<CoopPointRow>,
     pub rewards: Table<CoopRewardRow>,
+    /// Optional: a pack without it unlocks no picture.
+    pub cgs: Table<CoopCgRow>,
     /// By main coop id, which is its chapter's.
     pub configs: BTreeMap<u32, MainCoopConfig>,
     /// Official `quest_to_coop_point_map`, from `Server/QuestCoopPoint.json`.
@@ -201,6 +237,18 @@ impl CoopTables {
         point.map(|point| point.id)
     }
 
+    /// Official `chapter_cg_map`, by id.
+    pub fn chapter_cgs(&self, chapter: u32) -> impl Iterator<Item = &CoopCgRow> {
+        self.cgs.iter().filter(move |cg| cg.chapter_id == chapter)
+    }
+
+    /// Official `point_to_cg_map`, by id.
+    pub fn point_cgs(&self, point: u32) -> impl Iterator<Item = &CoopCgRow> {
+        self.cgs
+            .iter()
+            .filter(move |cg| point != 0 && cg.unlock_point_id == point)
+    }
+
     /// Official `series_to_main_coop_map`.
     pub fn main_of_series(&self, series: u32) -> Option<&MainCoopRow> {
         if series == 0 {
@@ -236,6 +284,33 @@ mod tests {
             [CoopCondType::FinishQuest, CoopCondType::PlayerLevel]
         );
         assert_eq!(row.unlock_cond[1].args, [26, 0]);
+    }
+
+    #[test]
+    fn a_cg_row_reads_its_chapter_point_type_and_conds() {
+        let json = r#"[{"cgType": "CG_FEMALE", "chapterId": 101401, "id": 10140101,
+            "showImageHash": 12356279904013224428, "sortId": 1, "unlockPointId": 10140191,
+            "unlockCond": [{"args": [10140103, 0], "condType": "COOP_COND_COOP_POINT_FINISH"},
+                {"args": [0, 0]}]},
+            {"cgType": "CG_MALE", "chapterId": 101401, "id": 10140102}]"#;
+
+        let rows: Vec<CoopCgRow> = serde_json::from_str(json).unwrap();
+        let tables = CoopTables {
+            cgs: Table::from_rows("cgs", rows).unwrap(),
+            ..CoopTables::default()
+        };
+
+        let cg = tables.cgs.get(10140101).unwrap();
+        assert_eq!(cg.cg_type, CoopCgType::Female);
+        assert_eq!(cg.unlock_cond.len(), 1);
+        assert_eq!(cg.unlock_cond[0].args, [10140103, 0]);
+        let ids = |cgs: Vec<&CoopCgRow>| cgs.iter().map(|cg| cg.id).collect::<Vec<_>>();
+        assert_eq!(
+            ids(tables.chapter_cgs(101401).collect()),
+            [10140101, 10140102]
+        );
+        assert_eq!(ids(tables.point_cgs(10140191).collect()), [10140101]);
+        assert!(tables.point_cgs(0).next().is_none());
     }
 
     #[test]
