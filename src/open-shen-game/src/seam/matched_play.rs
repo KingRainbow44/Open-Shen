@@ -72,9 +72,16 @@ fn start_matched_play(world: &mut World, intent: StartMatchedPlay) {
     }
 }
 
-/// Official `onGeneralMatchSucc`: the drawn param is the hide and seek map or the stage.
+/// Official `onGeneralMatchSucc`: the host's mp mode check, then the drawn map or stage.
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 fn start_general(world: &mut World, intent: &StartMatchedPlay, match_id: u32, param: u32) {
+    let host = world.resource::<PlayerIndex>().get(intent.host);
+    let available = host.map(|host| crate::coop::judge::mp_mode_available(world, host));
+    if let Some(Err(refusal)) = available {
+        warn!("{intent:?}: the host's mp mode is unavailable: {refusal:?}");
+        return;
+    }
+
     let data = world.resource::<GameData>().0.clone();
     let row = data.dungeon().matches.get(match_id);
     match row.map(|row| row.match_sub_type.as_str()) {
@@ -140,7 +147,7 @@ mod tests {
         NewActivityType, ResourcePack, Table, TypeName,
     };
     use open_shen_types::{DungeonId, SceneId, UnixMillis};
-    use open_shen_world_dungeon::DungeonScene;
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_play::multistage::char_amusement::CharAmusementContext;
     use open_shen_world_scene::enter::{Entering, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
@@ -158,6 +165,7 @@ mod tests {
     const STAGE: u32 = 1;
     const AMUSEMENT_LEVEL: u32 = 9;
     const GALLERY: u32 = 28_009;
+    const PLOT_DUNGEON: DungeonId = DungeonId(1);
     const AMUSEMENT_DUNGEON: DungeonId = DungeonId(5311);
     /// The minimal pack's dungeon scene.
     const DUNGEON_SCENE: SceneId = SceneId(1001);
@@ -210,7 +218,10 @@ mod tests {
             dungeon_type: dungeon_type.to_owned(),
             ..DungeonRow::default()
         };
-        let dungeons = vec![dungeon(AMUSEMENT_DUNGEON, "DUNGEON_CHAR_AMUSEMENT")];
+        let dungeons = vec![
+            dungeon(PLOT_DUNGEON, "DUNGEON_PLOT"),
+            dungeon(AMUSEMENT_DUNGEON, "DUNGEON_CHAR_AMUSEMENT"),
+        ];
         let gallery = GalleryRow {
             id: GALLERY,
             scene_id: DUNGEON_SCENE,
@@ -365,6 +376,24 @@ mod tests {
         let context = world.get::<CharAmusementContext>(scene).unwrap();
         assert_eq!(context.match_id, AMUSEMENT_MATCH);
         assert_eq!(context.slots.keys().copied().collect::<BTreeSet<_>>(), team);
+    }
+
+    #[test]
+    fn a_matched_start_is_dropped_while_the_hosts_mp_mode_is_unavailable() {
+        let (mut world, owner) = fixture();
+        let def = DungeonDef::resolve(world.resource::<GameData>(), PLOT_DUNGEON).unwrap();
+        let plot = world.spawn(DungeonScene::new(def, OWNER, None)).id();
+        let presence = ScenePresence {
+            scene: plot,
+            scene_id: DUNGEON_SCENE,
+            kind: SceneKind::Dungeon,
+        };
+        world.entity_mut(owner).insert(presence);
+
+        start_matched_play(&mut world, matched(AMUSEMENT_MATCH, STAGE));
+
+        assert_eq!(mode(&world), WorldMode::Single);
+        assert!(world.get::<Entering>(owner).is_none());
     }
 
     #[test]

@@ -508,8 +508,8 @@ and info hooks, and the moderation callout.
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
   `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target jumps the
   host's open mp play (`mp_play_battle.rs`), then goes to `scene_play.rs`'s `on_match_succ`, and
-  with feature-activity a hide and seek general match to `hide_and_seek.rs`'s matched start on the
-  drawn map, a char amusement one to `char_amusement.rs`'s `start_by_match`, a bounce conjuring
+  with feature-activity a general match, once coop's `mp_mode_available` passes on the host,
+  goes as hide and seek to `hide_and_seek.rs`'s matched start on the drawn map, a char amusement one to `char_amusement.rs`'s `start_by_match`, a bounce conjuring
   one to nothing (official's default case); anything else only logs, as official for a play that
   is not open. With feature-activity, 071's `ActivityMatchCheck` (official `checkGeneralMatch`'s
   switch: hide and seek, bounce conjuring and char amusement, any other sub type closed).
