@@ -7631,3 +7631,40 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     and the new character card were run with both fields forced to 90 and 6 before the handler:
     the card drew the same, name and stars only, no level or ascension. Nothing in 7.2 tells the
     two apart, so the guess stays and ACC-129's level check is blocked (PRO-60).
+- [12-01-2026] (22:50:16) `fix/proto-v72-client-recovery-batch-b2`, a third static pass over
+  the 7.2 client (protocol f0f3b5c to 4c4c8ec).
+  - Corrected: 4540 is `SalesmanDeliverItemReq` (`schedule_id` 2), not the special reward
+    request; `SalesmanTakeSpecialRewardReq` is 9914 (`schedule_id` 3). The salesman detail's
+    fields sit in the export's order (the map at 0x18, `day_index` at 0x38, where the page reads
+    it). 9914's only sender (0x14ED92450) is called from a salesman talk method (0x1533C1160) only
+    while the detail's 8 (0x30) is at least its 10 (0x24) and its bool 9 (0x2C) is clear, the
+    bool the 7781 handler sets; otherwise the talk shows the reward preview at 3 (0x3C). 4540's
+    click (0x14CA37860) belongs to the page whose refresh lists the day's items and keys its state
+    on bool 1 (0x2D), the bool the 29329 handler (`SalesmanDeliverItemRsp`) sets. 7781 stays the
+    special reward reply. Base gives `SalesmanDeliverItemReq` command 2008.
+  - Mapped: `GetAuthSalesmanInfoReq` is 7738 (`schedule_id` 13), sent at the end of that page's
+    refresh, and `GetAuthSalesmanInfoRsp` 9824 (`schedule_id` 7, `day_reward_id` 9, `retcode` 3):
+    its handler (0x14ED2EAA0) raises client event 807 with the reward, which the page shows; the
+    reward's token is the detail's 15, the dump's pairing for `day_reward_id`. Base gives them
+    commands 2009 and 2010. Official 3.4 answers it from `SalesmanMpActivity`, the 1205 kind the
+    page reads. Goldens `v72_salesman_special_reward_takes_the_schedule_at_3_on_9914_and_7_on_7781`,
+    `v72_salesman_deliver_takes_the_schedule_at_2_on_4540_and_2_on_29329` and
+    `v72_auth_salesman_info_takes_the_schedule_at_13_on_7738_and_the_reward_at_9_on_9824`, seen
+    failing first.
+  - Absent from 7.2, by trace: `TakeAsterSpecialRewardReq` (FEA-285). None of the 31 functions
+    that test `ActivityInfo` for the Aster detail (case 1143) calls an activity module request
+    sender, and none of the unmapped schedule-only requests that have a sender (27467, 25370,
+    20151, 27449, 23401) is sent from one of them; 22928 and 25480 have no sender. 8338, the one
+    unmapped reply holding only a schedule and a retcode, raises client event 1709 and touches no
+    detail; the event's taker (0x151E91AF0) is a list component that clears its waiting flag.
+  - Read but not settled, leads for the next pass: 26325's class is built by nothing but its own
+    methods and the message registry, so the client never sends it; 21520's one builder
+    (0x14FEC5E10) is a converter shared by four callers, and the class it fills holds the
+    `avatar_id` and `skill_id_list` tokens, so it is not the Vintage store op info. 29054's sender
+    (0x14ED690C0) is called from 0x14F30EAB0 with an id read off the activity module's entry 250;
+    6388's (0x14ED395F0) from 0x14BD1D910, 0x14D043D70 and 0x152B3D990; 33 and 8851 have no
+    sender. 24782 and 29399 share the token pair `level_id` and `difficulty` with dozens of 7.2
+    level entries (2142, `IrodoriMasterStartGalleryReq`, among them); 29399's handler
+    (0x14ED0BDA0) special-cases 13554 (`RETCODE_ACTIVITY_DUNGEON_TYPE_MISMATCH`), 24782's is
+    0x14ED1A910. The coin collect level data's five unnamed uint32s sit at 0x28 (8) and 0x30 to
+    0x40 (3, 4, 7, 5) in the export's order; its choose skill messages have no 7.2 command.
