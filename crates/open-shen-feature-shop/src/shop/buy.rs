@@ -148,10 +148,14 @@ pub fn check_buy(
     count: u32,
 ) -> Result<BuyPlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let row = data.shop().goods.get(client.goods_id);
-    let row = row
-        .filter(|row| row.shop_type == shop_type)
+    let row = data
+        .shop()
+        .goods
+        .get(client.goods_id)
         .ok_or(Retcode::GOODS_NOT_EXIST)?;
+    if row.shop_type != shop_type {
+        return Err(Retcode::FAIL);
+    }
     check_shop_open(world, player, shop_type)?;
     let level = props::level(world, player);
     let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
@@ -465,7 +469,7 @@ mod tests {
             check_buy(&mut harness.world, player, shop_type, &goods, 1).unwrap_err()
         };
 
-        assert_eq!(refused(CITY, LIMITED), Retcode::GOODS_NOT_EXIST);
+        assert_eq!(refused(CITY, LIMITED), Retcode::FAIL);
         assert_eq!(refused(PAIMON, EXPIRED), Retcode::GOODS_NOT_IN_TIME);
         assert_eq!(refused(PAIMON, HIGH_LEVEL), Retcode::FAIL);
     }
