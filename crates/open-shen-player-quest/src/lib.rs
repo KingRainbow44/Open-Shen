@@ -25,6 +25,7 @@ pub mod inference;
 pub mod intent;
 mod lifecycle;
 pub mod notify;
+pub mod occupancy;
 mod ops;
 mod persist;
 mod persist_tasks;
