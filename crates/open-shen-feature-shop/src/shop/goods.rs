@@ -9,12 +9,12 @@ use super::rotate::Window;
 use super::{GoodsRecord, ShopRecords};
 
 /// Official `SHOP_TYPE_HOME`, the realm depot: the one shop whose limit strategies apply.
-const SHOP_TYPE_HOME: u32 = 1048;
+pub(crate) const SHOP_TYPE_HOME: u32 = 1048;
 
 pub struct GoodsCtx<'a> {
     pub now: UnixMillis,
     pub player_level: u32,
-    /// The trust rank; 0 without a home.
+    /// The trust rank, read only for the realm depot and a trust rank precondition; else 0.
     pub home_level: u32,
     /// Official `isNChooseOneBought` of a pick-one goods; false for any other.
     pub choose_one_bought: bool,

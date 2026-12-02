@@ -146,7 +146,8 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   (the trust rank at least `preconditionParam`, official `checkPreconditionSatisfy`; the realm
   depot's goods). The trust rank comes through `HomeReads { level }` (032 mechanism 8), which the
   game installs over `HomeSnapshot::level` when the home feature is in; without it the rank reads
-  0. Every other precondition (card game level 988 rows, the rest under 40 each) reads another
+  0. It is read only for the realm depot and a trust rank precondition. A guest in another's world
+  reads its own rank, as official: the snapshot is a player part every guest loads. Every other precondition (card game level 988 rows, the rest under 40 each) reads another
   leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
   boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later

@@ -9,10 +9,12 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_player_core::item::{self, ActionReason, Cost, CostToken, Currency, check_cost};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
-use open_shen_resources::{ShopGoodsRow, ShopRow, ShopTables};
+use open_shen_resources::{ShopGoodsRow, ShopPrecondition, ShopRow, ShopTables};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 
-use super::goods::{self, GoodsCtx, GoodsView, Remaining, Visibility, choose_one_bought};
+use super::goods::{
+    self, GoodsCtx, GoodsView, Remaining, SHOP_TYPE_HOME, Visibility, choose_one_bought,
+};
 use super::rotate::selling_item;
 use super::sheets::{activity_shop_closed, sheet_gate};
 use super::watchers::{ShopBuy, report_buy};
@@ -45,6 +47,9 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
     let record = records.and_then(|records| records.goods.get(&row.goods_id));
     let finished = |quest| is_quest_finished(world, player, quest);
     let home = world.get_resource::<HomeReads>();
+    let reads_rank =
+        row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
+    let home = home.filter(|_| reads_rank);
     let data = &world.resource::<GameData>().0;
     let shop = data.shop().shops.get(row.shop_type);
     let cx = GoodsCtx {
