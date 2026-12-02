@@ -56,6 +56,7 @@ use crate::intent::{
     UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
+use crate::reads::WorldReads;
 use crate::scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
@@ -408,6 +409,9 @@ pub(crate) const LINE_QUEST: QuestId = QuestId(93801);
 const LINE_MAIN: MainQuestId = MainQuestId(938);
 /// In `HIGH_CHAPTER`, no pre quests.
 pub(crate) const LINE_HIGH: u32 = 2;
+/// Waits on `LINE_HIGH` in a main of `HIGH_CHAPTER`, so that chapter's pre-open accepts it too.
+pub(crate) const HIGH_LINE_QUEST: QuestId = QuestId(92401);
+const HIGH_LINE_MAIN: MainQuestId = MainQuestId(924);
 /// Starts in 2099.
 pub(crate) const LINE_LATER: u32 = 3;
 /// In `CHAPTER`, waits on `DAILY_CITY_QUEST`, whose main has no chapter, so it never holds.
@@ -495,7 +499,7 @@ fn sub(id: QuestId, main: MainQuestId, order: u32, conds: Vec<QuestCond>) -> Sub
 fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
     let chapter_id = match id {
         MAIN => Some(CHAPTER),
-        HIGH_MAIN => Some(HIGH_CHAPTER),
+        HIGH_MAIN | HIGH_LINE_MAIN => Some(HIGH_CHAPTER),
         _ => None,
     };
     let res_id = match id {
@@ -882,6 +886,7 @@ pub(crate) fn test_tables() -> QuestTables {
         },
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
+        main_row(HIGH_LINE_MAIN, PlayMode::All),
         main_row(CITY_MAIN, PlayMode::All),
         main_row(ARANARA_MAIN, PlayMode::All),
         main_row(ACTIVITY_END_MAIN, PlayMode::All),
@@ -1385,6 +1390,8 @@ fn task_subs(
     let city = sub(DAILY_CITY_QUEST, DAILY_CITY_MAIN, 1, by_gm());
     let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
     let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
+    let high_unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE_HIGH)]);
+    let high_line = sub(HIGH_LINE_QUEST, HIGH_LINE_MAIN, 1, vec![high_unlocked]);
     let coop = sub(COOP_QUEST, COOP_MAIN, 1, by_gm());
     let mut coop_middle = sub(COOP_MIDDLE_QUEST, COOP_MAIN, 2, by_gm());
     coop_middle.is_rewind = true;
@@ -1414,6 +1421,7 @@ fn task_subs(
         daily,
         city,
         line,
+        high_line,
         coop,
         coop_middle,
         coop_opening,
@@ -2558,6 +2566,15 @@ impl Harness {
             in_dungeon: false,
             world_mp: false,
         });
+    }
+
+    /// Opens `HIGH_ACTIVITY`, so `HIGH_CHAPTER` is pre-open.
+    pub fn open_high_activity(&mut self) {
+        let reads = WorldReads {
+            activity_open: |_, _, activity| activity == HIGH_ACTIVITY,
+            ..WorldReads::default()
+        };
+        self.world.insert_resource(reads);
     }
 
     pub fn set_level(&mut self, level: u32) {

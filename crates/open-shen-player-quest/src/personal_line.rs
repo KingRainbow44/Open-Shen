@@ -375,19 +375,11 @@ mod tests {
     use super::*;
     use crate::event::DailyTaskFinished;
     use crate::ops::QuestOp;
-    use crate::reads::WorldReads;
     use crate::testing::{
-        CHAPTER, HIGH_ACTIVITY, HIGH_LEVEL, HIGH_MAIN, HIGH_QUEST, Harness, IN_ACTIVITY_LEVEL,
-        LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST, UID, of,
+        CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_LINE_QUEST, HIGH_MAIN, HIGH_QUEST, Harness,
+        IN_ACTIVITY_LEVEL, LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST, UID, of,
     };
-
-    fn activity_open(harness: &mut Harness) {
-        let reads = WorldReads {
-            activity_open: |_, _, activity| activity == HIGH_ACTIVITY,
-            ..WorldReads::default()
-        };
-        harness.world.insert_resource(reads);
-    }
+    use crate::trigger::{QuestTrigger, trigger};
 
     fn open(harness: &mut Harness) {
         open_state::set(&mut harness.world, harness.player, OPEN_STATE, 1);
@@ -602,7 +594,7 @@ mod tests {
         let player = harness.player;
 
         let closed = check_unlockable(&harness.world, player, LINE_HIGH);
-        activity_open(&mut harness);
+        harness.open_high_activity();
         let under = check_unlockable(&harness.world, player, LINE_HIGH);
         harness.set_level(IN_ACTIVITY_LEVEL);
         let met = check_unlockable(&harness.world, player, LINE_HIGH);
@@ -631,9 +623,52 @@ mod tests {
         };
 
         let closed = holds(&harness);
-        activity_open(&mut harness);
+        harness.open_high_activity();
 
         assert!(!closed);
         assert!(holds(&harness));
+    }
+
+    #[test]
+    fn an_activity_starting_mid_session_accepts_its_line_s_first_quest() {
+        let mut harness = Harness::new();
+        harness.open_high_activity();
+        let before = harness.book().quest(HIGH_LINE_QUEST).is_some();
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ActivityStarted,
+        );
+        harness.settle();
+
+        assert!(!before);
+        assert_eq!(
+            state(&harness.world, harness.player, HIGH_LINE_QUEST),
+            QuestState::Unstarted
+        );
+    }
+
+    #[test]
+    fn an_activity_opened_by_the_login_refresh_starts_its_line_at_the_in_activity_level() {
+        let mut harness = Harness::new();
+        harness.set_level(IN_ACTIVITY_LEVEL);
+        harness.login();
+        let before = harness.book().quest(HIGH_LINE_QUEST).is_some();
+
+        harness.open_high_activity();
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::ActivityStarted,
+        );
+        harness.settle();
+
+        assert!(!before);
+        assert_eq!(
+            state(&harness.world, harness.player, HIGH_LINE_QUEST),
+            QuestState::Unfinished
+        );
+        assert!(harness.book().pre_open_chapters.contains(&HIGH_CHAPTER));
     }
 }

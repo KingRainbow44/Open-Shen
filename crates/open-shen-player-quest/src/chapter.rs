@@ -194,17 +194,8 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        CHAPTER, HIGH_ACTIVITY, HIGH_CHAPTER, HIGH_LEVEL, HIGH_MAIN, HIGH_QUEST, Harness,
-        IN_ACTIVITY_LEVEL,
+        CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_MAIN, HIGH_QUEST, Harness, IN_ACTIVITY_LEVEL,
     };
-
-    fn activity_open(harness: &mut Harness) {
-        let reads = WorldReads {
-            activity_open: |_, _, activity| activity == HIGH_ACTIVITY,
-            ..WorldReads::default()
-        };
-        harness.world.insert_resource(reads);
-    }
 
     fn accept_high(harness: &mut Harness) {
         harness.push(QuestOp::Accept {
@@ -317,7 +308,7 @@ mod tests {
     fn an_open_activity_starts_its_chapter_at_the_in_activity_level() {
         let mut harness = Harness::new();
         harness.set_level(IN_ACTIVITY_LEVEL);
-        activity_open(&mut harness);
+        harness.open_high_activity();
 
         accept_high(&mut harness);
 
@@ -337,7 +328,7 @@ mod tests {
     #[test]
     fn a_pre_open_chapter_under_its_in_activity_level_names_that_level() {
         let mut harness = Harness::new();
-        activity_open(&mut harness);
+        harness.open_high_activity();
         let (world, player) = (&mut harness.world, harness.player);
 
         set_state(world, player, HIGH_CHAPTER, ChapterState::UnableToBegin);
@@ -350,7 +341,7 @@ mod tests {
     #[test]
     fn a_chapter_accepted_into_while_pre_open_stays_so_after_its_activity_closes() {
         let mut harness = Harness::new();
-        activity_open(&mut harness);
+        harness.open_high_activity();
         accept_high(&mut harness);
         assert_eq!(high_state(&harness), QuestState::Unstarted);
 
