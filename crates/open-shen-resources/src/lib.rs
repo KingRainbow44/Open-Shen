@@ -129,10 +129,11 @@ pub use excel::aster::{
     AsterStageRow, AsterTables,
 };
 pub use excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarFlycloakRow,
-    AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo,
-    ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, FetterCardRow,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarExtraPropRow,
+    AvatarFlycloakRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
+    AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow,
+    AvatarTraceEffectRow, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
+    ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExtraProp, FetterCardRow,
     FetterCond, FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,
     TrialReliquaryRow,
@@ -469,6 +470,7 @@ pub use server::ley_line::{
     LeyLineDropItem, LeyLineFightChallenge, LeyLineFightMonster, LeyLineFightRow,
     LeyLinePopularAvatarRow, LeyLineReliquaryDropRow,
 };
+pub use server::main_prop_guarantee::MainPropGuaranteeRow;
 pub use server::material_delete::{ExpireRule, MaterialDeleteRow, RoundType};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::recommendation::{

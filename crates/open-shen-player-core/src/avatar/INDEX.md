@@ -43,6 +43,10 @@ the avatar save part and the avatar login notifies.
   answer fills the 3.4 `item_list` and the 7.2 `item_data_list`, one entry per avatar taken with
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
   login burst notify listing every formal avatar.
+- `extra_prop.rs`: `AvatarExtraProps` (official `ExtraPropComp`), `add_extra_prop` (official
+  `addExtraProp`, the count capped at the row's `maxCount`, an id without a row ignored),
+  `extra_props` (each prop the count times its value, truncated) and `rebuild_extra`, the `Extra`
+  source, run on `Spawned` and after each add.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
   login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
@@ -101,8 +105,8 @@ the avatar save part and the avatar login notifies.
   `AvatarPromoted` events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a
   promotion opens an inherent proud skill.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
-  `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
-  gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
+  `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only, the
+  extra props, and its gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
   the source and kind only once the copy exists), `mirror_of`, `mirrors`, `by_guid`, `remove_kind`
   (off the team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress
   of loaded mirrors. The mist trial and the crystal link (062) lend them.
@@ -127,6 +131,7 @@ the avatar save part and the avatar login notifies.
   equip affix cooldowns still running (`EquipAffixCdBin`, official `avatar_equip_affix_list`);
   costumes, friendship, taken promote rewards, expeditions, renames and the focus flag; mirrors
   with their kind, source and gear by value (`MirrorBin`), a mirror being removed left out.
+  taken promote rewards, expeditions, renames, the focus flag and extra props; mirrors with their kind, source and gear by value
 - `props.rs`: `base_props`, `max_energy`, `special_energy` (a special energy burst's gauge size
   and start cost into `Base`), `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
@@ -192,5 +197,5 @@ the avatar save part and the avatar login notifies.
   `initTrialConfig`: a row with the seeded server columns takes its own weapon at the dynamic
   level, artifacts, talents, inherent proud skills and skill level, each list its template's when
   flagged; a row without them the template's and the avatar's initial weapon; the row's
-  `specifiedCostumeId` worn), and the `Spawned`
+  `specifiedCostumeId` worn, else the avatar's replace costume row), and the `Spawned`
   rebuild of saved trial avatars.

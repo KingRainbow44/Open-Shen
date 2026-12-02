@@ -9,7 +9,8 @@ use open_shen_types::{Guid, Uid};
 use tracing::warn;
 
 use super::{
-    AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, avatar_info, info, is_formal, props,
+    AvatarCore, AvatarDepots, AvatarExtraProps, AvatarFashion, AvatarFetter, avatar_info,
+    extra_prop, info, is_formal, props,
 };
 use crate::basic::guid::next_guid;
 use crate::equip::EquipSlot;
@@ -110,6 +111,7 @@ pub fn snapshot(
     };
     let fashion = world.get::<AvatarFashion>(from).copied();
     let fetter = world.get::<AvatarFetter>(from).cloned();
+    let extra = world.get::<AvatarExtraProps>(from).cloned();
     let gear = info::worn(world, from)
         .filter_map(|item| gear_of(world, item))
         .collect();
@@ -128,6 +130,9 @@ pub fn snapshot(
     }
     if let Some(fetter) = fetter {
         entity.insert(fetter);
+    }
+    if let Some(extra) = extra {
+        entity.insert(extra);
     }
     dress(world, player, copy, gear);
 
@@ -181,6 +186,7 @@ fn dress(world: &mut World, player: Entity, avatar: Entity, gear: Vec<TrialGear>
     props::rebuild_equip(world, avatar);
     props::rebuild_talent(world, avatar);
     props::rebuild_depot(world, avatar);
+    extra_prop::rebuild_extra(world, avatar);
     info::write_scene_info(world, avatar);
 }
 
@@ -253,19 +259,20 @@ pub(super) fn despawn_removed(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ActionReasonType, AvatarType};
-    use open_shen_types::ElementType;
+    use open_shen_types::{ElementType, FightProp};
 
     use super::*;
     use crate::avatar::expedition::check_start;
+    use crate::avatar::extra_prop::add_extra_prop;
     use crate::avatar::{
-        AddNotify, ObtainOutcome, add_exp, by_guid_with_trials, by_id, change_element,
-        check_change_element_to, check_promote, check_upgrade, obtain,
+        AddNotify, AvatarExtraProps, ObtainOutcome, add_exp, by_guid_with_trials, by_id,
+        change_element, check_change_element_to, check_promote, check_upgrade, obtain,
     };
     use crate::basic::born::set_born_data;
     use crate::basic::guid::GuidSeq;
     use crate::basic::testing::{
-        AETHER, AETHER_WIND_DEPOT, DULL_BLADE, HEROS_WIT, Harness, LUMINE, OTHER_AVATAR,
-        RELIC_NECKLACE,
+        AETHER, AETHER_WIND_DEPOT, DULL_BLADE, EXTRA_PROP, HEROS_WIT, Harness, LUMINE,
+        OTHER_AVATAR, RELIC_NECKLACE,
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, TrialEquip, grant_equipment};
@@ -355,6 +362,26 @@ mod tests {
         assert_eq!(kept, [AETHER_WIND_DEPOT]);
         let source = harness.world.get::<AvatarDepots>(aether).unwrap();
         assert_eq!(source.depots.len(), 2);
+    }
+
+    #[test]
+    fn a_snapshot_carries_the_source_s_extra_props() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(aether).unwrap().0;
+        add_extra_prop(&mut harness.world, aether, EXTRA_PROP, 1);
+
+        let kind = SnapshotKind::ROGUE_ACTIVITY;
+        let copy = snapshot(&mut harness.world, player, guid, kind).unwrap();
+
+        let copied = mirror(&harness, copy);
+        let extra = harness.world.get::<AvatarExtraProps>(copied).unwrap();
+        assert_eq!(extra.0, [(EXTRA_PROP, 1)].into());
+        let sources = harness.world.get::<PropSources>(copied).unwrap();
+        let props = &sources.get(PropSource::Extra).unwrap().0;
+        assert_eq!(props, &[(FightProp::BaseAttack, 3.0)]);
     }
 
     #[test]

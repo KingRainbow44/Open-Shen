@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use open_shen_resources::{ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack};
 use open_shen_types::FightProp;
 
+use super::guarantee::{self, MainPropGuarantees};
+
 /// Official `generateMainPropId`: one row of the depot by `weight`; `None` when none has any.
 pub(super) fn roll_main(
     depot: &[&ReliquaryMainPropRow],
@@ -119,9 +121,11 @@ fn rollable_groups(
 pub(super) fn roll_new(
     pack: &ResourcePack,
     row: &ReliquaryRow,
+    guarantees: &mut MainPropGuarantees,
     below: &mut dyn FnMut(u32) -> u32,
 ) -> Option<(u32, Vec<u32>)> {
-    let main_prop = roll_main(&main_depot(pack, row.main_prop_depot_id), below)?;
+    let rolled = roll_main(&main_depot(pack, row.main_prop_depot_id), below)?;
+    let main_prop = guarantee::main_prop(pack.item(), row, guarantees, rolled, below);
     let main_type = pack.item().reliquary_main_props.get(main_prop)?.prop_type;
     let depot = affix_depot(pack, row.append_prop_depot_id);
     let appends = initial_appends(&depot, main_type, row.append_prop_num, below)?;

@@ -1,7 +1,7 @@
 //! Player-core's item requests behind the world's on-scene check.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::by_guid;
+use open_shen_player_core::avatar::{by_guid, choose_avatar};
 use open_shen_player_core::item::{
     EquipLock, ItemEffect, UseTarget, UseTargets, check_use, consume, on_calc_return_items,
     on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote, on_weapon_upgrade, set_lock,
@@ -203,6 +203,9 @@ fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
             .collect(),
         current: current_avatar(world, player).and_then(target),
         chosen: by_guid(world, player, chosen).and_then(target),
+        player_avatar: choose_avatar(world, player)
+            .and_then(|guid| by_guid(world, player, guid))
+            .and_then(target),
     }
 }
 

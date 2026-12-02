@@ -145,6 +145,8 @@ message AvatarBin {
   repeated EquipAffixCdBin equip_affix_cds = 23;
   // Official `FormalAvatarBin.is_focus`.
   bool is_focus = 24;
+  // Extra prop id to its use count, official `extra_prop_list`.
+  map<uint32, uint32> extra_props = 25;
 }
 
 // Official `AvatarEquipAffixBin` keeps the passed time; as for `SkillCdBin`, a start holds.
@@ -219,6 +221,18 @@ message ItemCompBin {
   DropCountsBin limit_type_counts = 13;
   // Reward id to times granted, the official `OUTPUT_CONTROL_REWARD` record.
   DropCountsBin reward_counts = 14;
+  // Guarantee depot to its counts, the official `reliquary_guarantee_depot_list`.
+  map<uint32, GuaranteeDepotBin> guarantee_depots = 15;
+}
+
+// Main prop id to its counts, the official `ReliquaryMainPropGuaranteeDataBin`.
+message GuaranteeDepotBin {
+  map<uint32, MainPropGuaranteeBin> main_props = 1;
+}
+
+message MainPropGuaranteeBin {
+  uint32 miss_count = 1;
+  uint32 guarantee_count = 2;
 }
 
 // Drop id (or item limit type, or reward id) to times rolled or granted.

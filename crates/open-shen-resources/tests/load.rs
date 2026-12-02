@@ -3529,6 +3529,16 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         )
     });
     assert_eq!(five_star.count(), 89);
+    let extra_prop = avatar.extra_props.get(1001).unwrap();
+    let extra_props: Vec<_> = extra_prop
+        .extra_props
+        .iter()
+        .map(|prop| (prop.prop_type, prop.prop_value))
+        .collect();
+    assert_eq!(extra_props, [(FightProp::BaseAttack, 3.0)]);
+    assert_eq!(extra_prop.max_count, 1);
+    let replace = avatar.replace_costumes.get(AvatarId(10000021)).unwrap();
+    assert_eq!(replace.replace_costume_id, 202101);
     let ayaka = avatar.avatars.get(AvatarId(10000002)).unwrap();
     assert_eq!(ayaka.quality_type, QualityType::Orange);
     assert_eq!(ayaka.charge_efficiency, 1.0);
@@ -4103,6 +4113,15 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!(
         (hp_percent.prop_depot_id, hp_percent.prop_type),
         (1000, FightProp::HpPercent)
+    );
+    assert_eq!(item.main_prop_guarantees.len(), 26);
+    let recharge = item.main_prop_guarantees.get(10007).unwrap();
+    assert_eq!(
+        (
+            recharge.main_prop_depot_id,
+            recharge.guarantee_counts.clone()
+        ),
+        (1000, 50..=100)
     );
     assert_eq!(item.reliquary_affixes.len(), 350);
     let multiples: Vec<_> = item

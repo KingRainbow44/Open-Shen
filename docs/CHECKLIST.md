@@ -361,7 +361,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.13** Bag limits and overflow (18 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (3 tests): ACC-103, ACC-104
 - [ ] **ACC 1.15** Currency debt (1 test): ACC-106
-- [ ] **ACC 1.16** Item use and cooldowns (2 tests): ACC-107, ACC-114
+- [ ] **ACC 1.16** Item use and cooldowns (3 tests): ACC-107, ACC-114, ACC-299
 - [ ] **ACC 1.17** Weapons (2 tests): ACC-260, ACC-119
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-134
@@ -370,7 +370,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (5 tests): ACC-151, ACC-156, ACC-158, ACC-285
 - [ ] **ACC 1.27** Friendship (3 tests): ACC-159, ACC-160
 - [ ] **ACC 1.28** Expeditions (6 tests): ACC-162, ACC-165, ACC-267, ACC-166, ACC-168
-- [ ] **ACC 1.29** Trial and mirror characters (3 tests): ACC-169, ACC-171, ACC-172
+- [ ] **ACC 1.29** Trial and mirror characters (4 tests): ACC-169, ACC-171, ACC-172
 - [ ] **ACC 1.30** Renames and recommendations (5 tests): ACC-174, ACC-175, ACC-176
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.33** Quest team locks and scene teams (2 tests): ACC-187
@@ -741,6 +741,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Avatar rename mails"): ACC-175
+- [ ] server data (079 "Avatar extra props"): ACC-299 (test)
 - [ ] server data (079 "Automatic Artistry runs"): GCG-30 (test), GCG-65 (test)
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46

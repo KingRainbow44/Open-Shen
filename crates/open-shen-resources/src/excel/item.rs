@@ -493,6 +493,9 @@ pub enum ItemUseOp {
     /// The `ChannellerSlabBuffExcelConfigData` id.
     #[serde(rename = "ITEM_USE_ADD_CHANNELLER_SLAB_BUFF")]
     AddChannellerSlabBuff,
+    /// The `AvatarExtraPropExcelConfigData` id; one use per count.
+    #[serde(rename = "ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY")]
+    AddAvatarExtraProperty,
     #[serde(other)]
     Other,
 }
@@ -621,6 +624,8 @@ pub struct ReliquarySetRow {
     pub set_id: u32,
     pub set_need_num: Vec<u32>,
     pub equip_affix_id: u32,
+    /// Official 1 or 2, for the next pack to seed from 3.4; 0 until then and on newer sets.
+    pub guarantee_depot_id: u32,
 }
 
 /// `EquipAffixExcelConfigData`, keyed by `affixId`: `id * 10` plus the refinement or set bonus.

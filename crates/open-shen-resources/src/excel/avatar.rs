@@ -271,6 +271,45 @@ pub struct AvatarCostumeRow {
     pub is_default_unlock: bool,
 }
 
+/// A permanent prop an item adds to the player's own avatar, official `AvatarExtraPropExcelConfig`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AvatarExtraPropRow {
+    pub id: u32,
+    #[serde(
+        rename = "extraProps",
+        alias = "ELFNAOBKMPA",
+        deserialize_with = "extra_props"
+    )]
+    pub extra_props: Vec<ExtraProp>,
+    /// Uses past this many add nothing.
+    #[serde(rename = "maxCount", alias = "OJLPEBLFIHA")]
+    pub max_count: u32,
+}
+
+/// `{"propType": "FIGHT_PROP_BASE_ATTACK", "propValue": 3}`, added once per use.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExtraProp {
+    pub prop_type: FightProp,
+    pub prop_value: f32,
+}
+
+/// The dump pads the list with `{}` entries.
+fn extra_props<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ExtraProp>, D::Error> {
+    let mut props = Vec::<ExtraProp>::deserialize(deserializer)?;
+    props.retain(|prop| prop.prop_type != FightProp::None);
+    Ok(props)
+}
+
+/// The outfit a trial of `avatar_id` wears when its row names none, official `initTrialConfig`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarReplaceCostumeRow {
+    pub avatar_id: AvatarId,
+    pub replace_costume_id: u32,
+}
+
 /// A wind glider the player can own and every avatar can wear.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -607,6 +646,20 @@ impl Row for AvatarPromoteRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.avatar_promote_id
+    }
+}
+
+impl Row for AvatarExtraPropRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for AvatarReplaceCostumeRow {
+    type Key = AvatarId;
+    fn key(&self) -> AvatarId {
+        self.avatar_id
     }
 }
 
@@ -995,6 +1048,23 @@ mod tests {
 
         assert_eq!(scrambled.flycloak_id, 140001);
         assert_eq!(named.flycloak_id, 140002);
+    }
+
+    #[test]
+    fn an_extra_prop_row_reads_its_props_and_cap_under_the_scrambled_keys() {
+        let row: AvatarExtraPropRow = serde_json::from_str(
+            r#"{"ELFNAOBKMPA": [{"propType": "FIGHT_PROP_BASE_ATTACK", "propValue": 3}, {}, {}],
+                "OJLPEBLFIHA": 1, "id": 1001}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.id, row.max_count), (1001, 1));
+        let props: Vec<_> = row
+            .extra_props
+            .iter()
+            .map(|prop| (prop.prop_type, prop.prop_value))
+            .collect();
+        assert_eq!(props, [(FightProp::BaseAttack, 3.0)]);
     }
 
     #[test]

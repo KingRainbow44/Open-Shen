@@ -10,12 +10,13 @@ use super::cooldown::ItemCooldowns;
 use super::drop_count::{ActivityCounts, DropCounts, LimitTypeCounts, OutputCounts, RewardCounts};
 use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
+use super::guarantee::{GuaranteeCount, MainPropGuarantees};
 use super::obtain_total::ObtainTotals;
 use super::output_limit::{ItemLimitRecord, ItemLimitRecords};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{
-    ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, ItemCompBin, ItemLimitCountBin,
-    ItemLimitRecordBin, ReliquaryBin, StackBin, WeaponBin,
+    ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, GuaranteeDepotBin, ItemCompBin,
+    ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, ReliquaryBin, StackBin, WeaponBin,
 };
 
 pub const ITEMS: PersistEntry = PersistEntry {
@@ -40,6 +41,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<LimitTypeCounts>(cx)
         || changed_on_root::<RewardCounts>(cx)
         || changed_on_root::<ObtainTotals>(cx)
+        || changed_on_root::<MainPropGuarantees>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -103,6 +105,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<ObtainTotals>()
             .map(totals_to_bin)
             .unwrap_or_default(),
+        guarantee_depots: root
+            .get::<MainPropGuarantees>()
+            .map(guarantees_to_bin)
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -139,6 +145,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     }
     if !totals.0.is_empty() {
         root.insert(totals);
+    }
+    if !bin.guarantee_depots.is_empty() {
+        root.insert(guarantees_from_bin(bin.guarantee_depots));
     }
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
@@ -254,6 +263,44 @@ fn item_limits_from_bin(bins: BTreeMap<u32, ItemLimitRecordBin>) -> ItemLimitRec
     }
 
     ItemLimitRecords(records)
+}
+
+fn guarantees_to_bin(guarantees: &MainPropGuarantees) -> BTreeMap<u32, GuaranteeDepotBin> {
+    let mut depots = BTreeMap::new();
+    for (&depot, counts) in &guarantees.0 {
+        let main_props = counts
+            .iter()
+            .map(|(&main_prop, count)| {
+                let bin = MainPropGuaranteeBin {
+                    miss_count: count.miss_count,
+                    guarantee_count: count.guarantee_count,
+                    ..Default::default()
+                };
+                (main_prop, bin)
+            })
+            .collect();
+        let bin = GuaranteeDepotBin {
+            main_props,
+            ..Default::default()
+        };
+        depots.insert(depot, bin);
+    }
+    depots
+}
+
+fn guarantees_from_bin(bins: BTreeMap<u32, GuaranteeDepotBin>) -> MainPropGuarantees {
+    let mut guarantees = BTreeMap::new();
+    for (depot, bin) in bins {
+        let counts = bin.main_props.into_iter().map(|(main_prop, bin)| {
+            let count = GuaranteeCount {
+                miss_count: bin.miss_count,
+                guarantee_count: bin.guarantee_count,
+            };
+            (main_prop, count)
+        });
+        guarantees.insert(depot, counts.collect());
+    }
+    MainPropGuarantees(guarantees)
 }
 
 fn totals_to_bin(totals: &ObtainTotals) -> BTreeMap<u32, u32> {
@@ -737,6 +784,33 @@ mod tests {
         assert_eq!(
             restored.world.get::<CurrencyDebt>(restored.player),
             Some(&owed)
+        );
+    }
+
+    #[test]
+    fn main_prop_guarantees_round_trip() {
+        let mut harness = Harness::spawned();
+        let count = |miss_count, guarantee_count| GuaranteeCount {
+            miss_count,
+            guarantee_count,
+        };
+        let depot_1 = [(10004, count(3, 21)), (10007, count(0, 55))];
+        let guarantees = MainPropGuarantees([(1, depot_1.into()), (2, BTreeMap::new())].into());
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(guarantees.clone());
+
+        let envelope = harness.snapshot();
+        let saved = ItemCompBin::decode(&envelope.components[ITEMS.tag].data).unwrap();
+        assert_eq!(
+            saved.guarantee_depots[&1].main_props[&10004].guarantee_count,
+            21
+        );
+        let restored = Harness::restored(&envelope, NOW, false);
+        assert_eq!(
+            restored.world.get::<MainPropGuarantees>(restored.player),
+            Some(&guarantees)
         );
     }
 

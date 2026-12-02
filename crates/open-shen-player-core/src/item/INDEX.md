@@ -75,12 +75,20 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   card (with `UnlockNameCardNotify`) or the picture, a weapon skin item unlocks the skins its
   param lists, a trace effect item the one its param names (with `AvatarGainTraceEffectNotify`), a
   costume item its costume, a 7.2 talent material item adds its avatar's
-  constellation material per use, and an avatar card runs 056's
+  constellation material per use, an extra prop item raises the `ChooseAvatar` avatar's extra
+  props by the used count, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
   A book's `ITEM_USE_UNLOCK_CODEX`, the four `ITEM_USE_GAIN_GCG_*` ops and a maze time item's
   `ITEM_USE_ADD_DUNGEON_COND_TIME` run nothing here: the codex, feature-gcg and the game seam's
   dungeon glue act on the `ItemUsed`.
+- `guarantee.rs`: The artifact main stat guarantee, official `generateReliquaryMainPropId` past
+  the plain roll: `MainPropGuarantees` (official `reliquary_guarantee_depot_map_`, per guarantee
+  depot each guarantee row's `GuaranteeCount`), `guarantee_depot` (a rank 5 artifact whose main
+  depot a guarantee row names and whose set's `guaranteeDepotId` is 1 or 2), `settle_main_prop`
+  (every row's miss counted, a count outside its range restarted, the most overdue main prop of
+  the artifact's depot forced and its count redrawn; a roll no row names changes nothing) and
+  `main_prop`, which `relic::roll_new` runs.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults; `BagOverrides` and
   `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
@@ -88,7 +96,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card, profile picture, gain avatar, weapon skin, trace effect, book unlock codex, slab buff
+  name card, profile picture, gain avatar, weapon skin, trace effect, extra prop, book unlock
+  codex, slab buff
   (a `Material` when its buff has no row) and card game card,
   face, back and field ops,
   furniture, artifacts the pack's weights can roll, and a city's reputation exp item, the
@@ -129,12 +138,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
   daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns, the currency debt, the expiry batches, the owed delete returns, the
+  history, the cooldowns, the currency debt, the main stat guarantee counts, the expiry batches, the owed delete returns, the
   item limit counts, the drop row, limit type and reward counts and the obtain totals; trial gear
   is not saved.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
-  three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
+  three), `initial_appends`, `roll_new` (the main roll through the guarantee), and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
 - `relic_upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
   `apply_exp` (levels, and one sub stat roll per `addPropLevels` entry crossed), `check_upgrade`
@@ -154,15 +163,17 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   (all artifacts, fewer than taken), the artifacts paid and the rolled ones granted; the response
   lists their guids. A recipe without a drop id answers `FAIL`.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets` (the
-  seam's view of the field, the current and the chosen avatar), `check_use` (count, a weapon or
+  seam's view of the field, the current, the chosen and the born screen's avatar), `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target, the
   satiation filter, then each op's own check, the revive dish's and the craft unlocks' included:
   an unlock item whose param names no recipe, forge or combine row is `FAIL`), `consume` (pays, runs
-  `ADD_ITEM`, `OPEN_RANDOM_CHEST` and the 7.2 `ADD_GADGET_CHAIN_LEVEL`, returns `ItemEffect`s for
+  `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the 7.2 `ADD_GADGET_CHAIN_LEVEL` and, on the `PLAYER_AVATAR`
+  target (none is `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for
+  `ADD_AVATAR_EXTRA_PROPERTY`, returns `ItemEffect`s for
   the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`, `MAKE_GADGET` ops and the
   satiation fill,
   emits `ItemUsed`, starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other
-  op or the `PLAYER_AVATAR` target answers `ITEM_NOT_USABLE` and is kept.
+  op or target answers `ITEM_NOT_USABLE` and is kept.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food

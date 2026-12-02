@@ -1036,6 +1036,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   guarantee runs; until a table carries it the guarantee is not built (055's progress line).
   `ReliquaryMainStatWeight`, `ReliquarySubStatWeight` and `ReliquaryPowerupWeight` in the same pack
   are read as before.
+- [12-01-2026] The guarantee is built (055, ACC-121) and reads the set's depot from a
+  `guaranteeDepotId` column on `ReliquarySetExcelConfigData`. Official 3.4's `ReliquarySetData`
+  names it for its domain sets (14001 to 14004 and 15002 to 15028: of each domain's two sets the
+  lower id is depot 1, the higher depot 2), so the
+  pack tool can seed those; the 7.2 sets newer than 3.4 (15029 on) have no official value and stay
+  0, unguaranteed. Packets: `StoreItemChangeNotify` (down, 7608) for each 5 star artifact a player
+  gains from one domain pair's sets, with its `main_prop_id`. Derivation: a forced main stat shows
+  as a main prop coming up right as its miss run reaches the row's count range; which sets share
+  one run of misses gives each set's depot. Recoverable: partial: the depots, from long runs.
 
 ### Strongbox output pools
 
@@ -5837,6 +5846,26 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   confirms the wait. One recording settles it.
 - **Recoverable:** full.
 - **Recorded:** `[12-01-2026]` plan 051, `feat/world-play-foundation-rotate` (WLD-387).
+
+### Avatar extra props
+
+- **Plans:** `056_PLAYER_AVATAR.md` (player-core `avatar/extra_prop.rs`).
+- **Missing:** `AvatarExtraPropExcelConfigData` rows 1002, 1003 and 1004, which the 7.2 items
+  121273, 121274 and 121275 add (`ITEM_USE_ADD_AVATAR_EXTRA_PROPERTY` on the player's avatar).
+  The 7.2 table holds only 1001 (3 base ATK, at most once), the one official 3.4 row. The three
+  items are used on gain; gaining one today uses it up and adds nothing, as official does for an
+  unknown id.
+- **Why server-side:** unknown: the client table lacks the rows its own items name, so either the
+  client table is trimmed or the rows live only in the server's excel. A 7.2 client file holding
+  them would settle it.
+- **Packets:** the packet that grants one of the three items (its `ItemAddHintNotify`, down, or
+  the reward naming it), then the `AvatarFightPropUpdateNotify` (down) of the player's avatar that
+  follows; the item gained again until the notify stops.
+- **Derivation:** each fight prop the notify raises over its value before, divided by the gains so
+  far and truncated as official, is a prop and its value per use; the use after which nothing
+  rises gives `maxCount`. One recording per item.
+- **Recoverable:** full.
+- **Recorded:** `[12-01-2026]` plan 056, `feat/player-core-main-prop-guarantee` (ACC-299).
 
 ### Spiral Abyss floor skip
 

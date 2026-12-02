@@ -8,6 +8,7 @@ mod equipment;
 mod exchange;
 mod expire;
 mod grant;
+mod guarantee;
 mod limits;
 mod notify;
 mod obtain_total;
@@ -49,6 +50,7 @@ pub use grant::{
     add_mcoin, check_grant, check_loose, grant, grant_equipment, grant_or_mail, grant_or_send_mail,
     grant_with_stack_limit, loose_exceeded, room_for,
 };
+pub use guarantee::{GuaranteeCount, MainPropGuarantees};
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{Exceeded, auto_pick_drop_info, flush_item_notifies, item_proto, notify_all};
 pub use obtain_total::ObtainTotals;
@@ -125,7 +127,7 @@ pub enum ItemClass {
 }
 
 /// The `useOnGain` ops; the codex, card game, dungeon and slab run theirs on `ItemUsed`.
-const ON_GAIN_OPS: [ItemUseOp; 16] = [
+const ON_GAIN_OPS: [ItemUseOp; 17] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -135,6 +137,7 @@ const ON_GAIN_OPS: [ItemUseOp; 16] = [
     ItemUseOp::GainCostume,
     ItemUseOp::GainFlycloak,
     ItemUseOp::GainAvatarTalentMaterial,
+    ItemUseOp::AddAvatarExtraProperty,
     ItemUseOp::UnlockCodex,
     ItemUseOp::GainGcgCard,
     ItemUseOp::GainGcgCardFace,

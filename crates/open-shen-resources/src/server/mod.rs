@@ -27,6 +27,7 @@ pub(crate) mod home_group;
 pub(crate) mod home_wood;
 pub(crate) mod item_limit;
 pub(crate) mod ley_line;
+pub(crate) mod main_prop_guarantee;
 pub(crate) mod material_delete;
 pub(crate) mod quest_accept;
 pub(crate) mod quest_coop_point;
