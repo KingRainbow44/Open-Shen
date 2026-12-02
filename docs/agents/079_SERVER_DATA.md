@@ -354,6 +354,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Dated lines under the server group Lua, boss and blossom chest, challenge settle,
   Natlan bounty and Stygian Onslaught entries: what the live pack now holds; the world boss chest
   life times reworded for Andrius (`docs/wave80-unblocks`).
+- [12-02-2026] Drop landing and spread constants reworded for the split cap default of 30 and its
+  7.2 source; the effigy V5 ability groups closed as a limited event's (`docs/wave81-cleanups`).
 
 ## Entries
 
@@ -3400,6 +3402,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   five `ActivityAbility_EffigyChallenge_V5*` names (`ActivityAbility_EffigyChallenge_V5` and
   `_AssistBuff_Level1` to `_Level4`) are listed only by the V5 galleries 77400 to 77403, and none
   is defined.
+- [12-02-2026] Unobtainable, closed for those five names: galleries 77400 to 77403 belong only to
+  activity 5188, Specially-Shaped Saurian Search, a limited 4.6 event that never reruns (Fandom
+  wiki). The other effigy V5 activity, 5245 (On the Trail of Behemoths, a limited 5.3 event),
+  lists no ability group in its galleries 81101 to 81104. No catalogue feature waits on them.
 
 ### Char amusement overall server fields
 
