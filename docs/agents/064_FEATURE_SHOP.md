@@ -170,7 +170,8 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   this crate cannot read yet.
 - `ShopSpecialKeysDataExcelConfigData` (official `fillShopGoodsData`): a goods with a row there
   gets `ShopGoods.single_limit`, its `singleLimit` capped by the buy limit left (the limit after
-  strategies, minus the shown bought count), the row's own value for an unlimited goods. It is
+  strategies, minus the shown bought count), the row's own value for an unlimited goods or one
+  bought past its limit (official subtracts unsigned and wraps). It is
   the most one buy may take in the client's picker; official checks no buy against it. 7.2
   scrambles `singleLimit` (`MLLJAOFLIBO`); official 3.4's rows match it by value.
 - Shop-level refresh (`ShopExcelConfigData.refreshType`, one row: Paimon's monthly shop) sets

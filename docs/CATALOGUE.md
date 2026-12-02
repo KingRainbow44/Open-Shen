@@ -9995,7 +9995,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
     Reach trust rank 10 and reopen it; the limit shows 20,
     and buying 4 in one day succeeds.
 - [x] **FEA-379** Goods with a `ShopSpecialKeysDataExcelConfigData` row carry its `singleLimit`, capped by what a limited goods has left, as `ShopGoods.single_limit` (official `fillShopGoodsData`); the client stops its count picker there. Official checks no buy against it.
-  - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
+  - unit-tested: feature-shop `a_single_limit_is_capped_by_what_a_limited_goods_has_left`, `a_single_limit_past_an_overbought_limit_is_the_rows`, `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources `a_7_2_special_keys_row_reads_its_scrambled_single_limit`
   - see also: PRO-120 (`single_limit` at 1983)
   - [ ] **In-game:** open Marjorie's souvenir shop (shop 1002) and pick goods 201013; the count
     picker stops at 300 even with more Mora on hand.

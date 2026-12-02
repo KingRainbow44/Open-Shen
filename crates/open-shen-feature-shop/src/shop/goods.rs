@@ -96,9 +96,11 @@ fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
 
 /// Official `fillShopGoodsData`'s single limit: the row's, at most what a limited goods has left.
 pub(crate) fn single_limit(single: u32, view: &GoodsView) -> u32 {
+    // Official subtracts unsigned, so a count past the limit wraps and leaves the row's.
+    let left = view.buy_limit.checked_sub(view.bought);
     match view.buy_limit {
         0 => single,
-        limit => limit.saturating_sub(view.bought).min(single),
+        _ => left.map_or(single, |left| left.min(single)),
     }
 }
 
@@ -614,5 +616,17 @@ mod tests {
         assert_eq!(single_limit(4, &limited), 2);
         assert_eq!(single_limit(1, &limited), 1);
         assert_eq!(single_limit(4, &unlimited), 4);
+    }
+
+    #[test]
+    fn a_single_limit_past_an_overbought_limit_is_the_rows() {
+        let overbought = view(
+            &row(),
+            bought(7, "2026-11-21 10:00:00"),
+            30,
+            "2026-11-21 12:00:00",
+        );
+
+        assert_eq!(single_limit(4, &overbought), 4);
     }
 }
