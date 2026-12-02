@@ -225,7 +225,7 @@ mod tests {
             let banned = |(uid, blob): (Uid, Vec<u8>)| {
                 let envelope = open_player(uid, &SealedBlob::from_stored(blob)).unwrap();
                 let part = envelope.components.get("feature-match/match");
-                let bin = part.map(|part| MatchCompBin::decode(&*part.data).unwrap());
+                let bin = part.map(|part| MatchCompBin::decode(&part.data).unwrap());
                 let punishes = bin.map(|bin| bin.punishes).unwrap_or_default();
                 (uid, punishes.iter().map(|punish| punish.match_id).collect())
             };
