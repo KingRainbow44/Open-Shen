@@ -120,8 +120,12 @@ message OfferingBin
   field 5 last_version_max_level uint32 implicit
   field 6 is_first_interact bool implicit
   field 7 is_taken_pari_finish_reward bool implicit
+  field 8 pari_got_points PariPointBin repeated
 message OfferingsCompBin
   field 1 offerings OfferingBin repeated
+message PariPointBin
+  field 1 group_id uint32 implicit
+  field 2 config_id uint32 implicit
 message RegionSearchBin
   field 1 search_id uint32 implicit
   field 2 state uint32 implicit

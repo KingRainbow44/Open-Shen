@@ -27,10 +27,10 @@ use crate::proto::{
     CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
     FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
     HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
-    NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin, OfferingsCompBin, RegionSearchBin,
-    RegionSearchChangeBin, RegionSearchCompBin, RegionSearchPendingBin, RegionSearchPlayBin,
-    RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin, ReputationCompBin, RoutineBin,
-    RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin, OfferingsCompBin, PariPointBin,
+    RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin, RegionSearchPendingBin,
+    RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin,
+    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
 };
 use crate::region_search::{PendingChanges, Play, PlayChange, Region, RegionSearches, Search};
 use crate::regional_play::RegionalPlays;
@@ -747,6 +747,15 @@ fn offerings_to_bin(offerings: &Offerings) -> OfferingsCompBin {
             last_version_max_level: record.last_version_max_level,
             is_first_interact: record.first_interact,
             is_taken_pari_finish_reward: record.pari_finish_taken,
+            pari_got_points: record
+                .pari_got
+                .iter()
+                .map(|&(group, config)| PariPointBin {
+                    group_id: group.0,
+                    config_id: config.0,
+                    ..PariPointBin::default()
+                })
+                .collect(),
             ..OfferingBin::default()
         });
 
@@ -758,6 +767,10 @@ fn offerings_to_bin(offerings: &Offerings) -> OfferingsCompBin {
 
 fn offerings_from_bin(bin: OfferingsCompBin) -> Offerings {
     let offerings = bin.offerings.into_iter().map(|offering| {
+        let pari_got = offering
+            .pari_got_points
+            .iter()
+            .map(|point| (GroupId(point.group_id), ConfigId(point.config_id)));
         let record = OfferingRecord {
             level: offering.level,
             taken_level_rewards: offering.taken_level_rewards.into_iter().collect(),
@@ -765,6 +778,7 @@ fn offerings_from_bin(bin: OfferingsCompBin) -> Offerings {
             last_version_max_level: offering.last_version_max_level,
             first_interact: offering.is_first_interact,
             pari_finish_taken: offering.is_taken_pari_finish_reward,
+            pari_got: pari_got.collect(),
         };
         (offering.offering_id, record)
     });
@@ -1188,6 +1202,7 @@ mod tests {
             last_version_max_level: 30,
             first_interact: true,
             pari_finish_taken: true,
+            pari_got: BTreeSet::from([(GroupId(133101047), ConfigId(47001))]),
         };
         let offerings = Offerings(BTreeMap::from([(2, tree), (5, OfferingRecord::default())]));
 

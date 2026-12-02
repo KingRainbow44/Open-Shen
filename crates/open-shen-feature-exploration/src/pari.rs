@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     ActionReasonType, ItemParam, OfferingPariSearchFinishNotify, OfferingPariSearchResultNotify,
 };
 use open_shen_resources::OfferingPariRow;
-use open_shen_types::{ConfigId, GroupId, Retcode, Vec3};
+use open_shen_types::{ConfigId, GadgetId, GroupId, Retcode, Vec3};
 
 use crate::{offering, reward, send_to};
 
@@ -49,6 +49,7 @@ pub fn search(
 ) -> Result<(), Retcode> {
     offering::check_access(world, player, offering_id)?;
     let row = row(world, offering_id).ok_or(Retcode::OFFERING_PARI_SEARCH_NOT_OPEN)?;
+    let points = with_kept(world, player, offering_id, points);
     let got = points.iter().filter(|point| point.got).count();
     if got < row.open_hint_gadget_limit as usize {
         return Err(Retcode::OFFERING_PARI_SEARCH_NOT_OPEN);
@@ -125,8 +126,57 @@ fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 
-/// A held hint on this gadget is found: `OfferingPariSearchFinishNotify`, then it is dropped.
-pub fn point_got(world: &mut World, player: Entity, group: GroupId, config: ConfigId) {
+/// Keeps a hint gadget got, then a hint held on it is found and dropped.
+pub fn point_got(
+    world: &mut World,
+    player: Entity,
+    group: GroupId,
+    config: ConfigId,
+    gadget: GadgetId,
+) {
+    keep_got(world, player, group, config, gadget);
+    finish_held_hint(world, player, group, config);
+}
+
+fn keep_got(world: &mut World, player: Entity, group: GroupId, config: ConfigId, gadget: GadgetId) {
+    let data = world.resource::<GameData>().0.clone();
+    let offerings: Vec<u32> = data
+        .exploration()
+        .offering_paris
+        .iter()
+        .filter(|row| row.hint_group_id_list.contains(&group))
+        .filter(|row| row.hint_gadget_id_list.contains(&gadget))
+        .map(|row| row.offering_id)
+        .collect();
+
+    for offering_id in offerings {
+        offering::update(world, player, offering_id, |record| {
+            record.pari_got.insert((group, config));
+        });
+    }
+}
+
+/// `points` with those kept got marked got.
+fn with_kept(
+    world: &World,
+    player: Entity,
+    offering_id: u32,
+    points: &[PariPoint],
+) -> Vec<PariPoint> {
+    let kept = offering::record(world, player, offering_id)
+        .map(|record| record.pari_got)
+        .unwrap_or_default();
+
+    points
+        .iter()
+        .map(|point| PariPoint {
+            got: point.got || kept.contains(&(point.group, point.config)),
+            ..*point
+        })
+        .collect()
+}
+
+fn finish_held_hint(world: &mut World, player: Entity, group: GroupId, config: ConfigId) {
     let is_hint = |hint: &PariHint| (hint.group, hint.config) == (group, config);
     let held = world.get::<PariHints>(player);
     if !held.is_some_and(|hints| hints.0.values().any(is_hint)) {
@@ -167,6 +217,7 @@ pub fn take_finish_reward(
     if offering::record(world, player, offering_id).is_some_and(|record| record.pari_finish_taken) {
         return Err(Retcode::OFFERING_PARI_FINISH_REWARD_HAS_TAKEN);
     }
+    let points = with_kept(world, player, offering_id, points);
     if points.is_empty() || points.iter().any(|point| !point.got) {
         return Err(Retcode::OFFERING_PARI_NOT_FINISH);
     }
@@ -197,6 +248,8 @@ fn hint_notify(offering_id: u32, hint: &PariHint, radius: f32) -> OfferingPariSe
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_player_core::team::facts::WorldFacts;
 
     use super::*;
@@ -232,6 +285,17 @@ mod tests {
         harness.settle();
 
         result
+    }
+
+    fn get(harness: &mut Harness, config: u32, gadget: GadgetId) {
+        let player = harness.player;
+        point_got(
+            &mut harness.world,
+            player,
+            PARI_GROUP,
+            ConfigId(config),
+            gadget,
+        );
     }
 
     fn hints_sent(harness: &mut Harness) -> Vec<OfferingPariSearchResultNotify> {
@@ -348,9 +412,9 @@ mod tests {
         search_from(&mut harness, OFFERING_STEP, &open_points()).unwrap();
         let player = harness.player;
 
-        point_got(&mut harness.world, player, PARI_GROUP, ConfigId(3));
-        point_got(&mut harness.world, player, PARI_GROUP, ConfigId(2));
-        point_got(&mut harness.world, player, PARI_GROUP, ConfigId(2));
+        get(&mut harness, 3, PARI_GADGET);
+        get(&mut harness, 2, PARI_GADGET);
+        get(&mut harness, 2, PARI_GADGET);
         harness.settle();
 
         let [finish] = harness
@@ -361,6 +425,26 @@ mod tests {
         assert_eq!((finish.group_id, finish.config_id), (PARI_GROUP.0, 2));
         let held = harness.world.get::<PariHints>(player).unwrap();
         assert!(held.0.is_empty());
+    }
+
+    #[test]
+    fn a_kept_point_stays_got_after_its_group_respawns_it() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        let player = harness.player;
+        let other_gadget = GadgetId(70500001);
+        get(&mut harness, 1, PARI_GADGET);
+        get(&mut harness, 2, other_gadget);
+        let respawned = [point(1, 0.0, false), point(2, -150.0, false)];
+
+        let result = search_from(&mut harness, OFFERING_STEP, &respawned);
+
+        assert_eq!(result, Ok(()));
+        let [hint] = hints_sent(&mut harness).try_into().unwrap();
+        assert_eq!(hint.config_id, 2);
+        let offerings = harness.world.get::<Offerings>(player).unwrap();
+        let kept = BTreeSet::from([(PARI_GROUP, ConfigId(1))]);
+        assert_eq!(offerings.0[&OFFERING_STEP].pari_got, kept);
     }
 
     #[test]

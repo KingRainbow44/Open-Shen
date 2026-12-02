@@ -6,7 +6,7 @@ use open_shen_proto::game::{
     OfferingPariSearchReq, OfferingPariSearchRsp, OfferingPariTakeFinishRewardReq,
     OfferingPariTakeFinishRewardRsp,
 };
-use open_shen_types::{ConfigId, GroupId, Retcode};
+use open_shen_types::{ConfigId, GadgetId, GroupId, Retcode};
 use open_shen_world_gadget::death::GadgetDied;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_group::load;
@@ -90,18 +90,18 @@ fn points(world: &mut World, offering_id: u32) -> Vec<PariPoint> {
 }
 
 fn gathered(world: &mut World, event: &Gathered) {
-    owner_point_got(world, event.group_id, event.config_id);
+    owner_point_got(world, event.group_id, event.config_id, event.gadget_id);
 }
 
 fn gadget_died(world: &mut World, event: &GadgetDied) {
-    owner_point_got(world, event.group_id, event.config_id);
+    owner_point_got(world, event.group_id, event.config_id, event.gadget_id);
 }
 
 /// The hint is the owner's, as only the owner's own world reaches the search.
-fn owner_point_got(world: &mut World, group: GroupId, config: ConfigId) {
+fn owner_point_got(world: &mut World, group: GroupId, config: ConfigId, gadget: GadgetId) {
     let owner = world.resource::<WorldOwner>().uid;
     let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
         return;
     };
-    pari::point_got(world, player, group, config);
+    pari::point_got(world, player, group, config, gadget);
 }

@@ -23,7 +23,7 @@ use open_shen_resources::{
     ExplorationTables, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
     OfferingOpenStateRow,
 };
-use open_shen_types::{GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{ConfigId, GroupId, ItemCount, ItemId, PointId, Retcode, SceneId, Uid};
 use tracing::{debug, warn};
 
 use crate::city::STAMINA_SCALE;
@@ -43,6 +43,8 @@ pub struct OfferingRecord {
     pub last_version_max_level: u32,
     pub first_interact: bool,
     pub pari_finish_taken: bool,
+    /// Pari hint gadgets got; a gather point respawns out of its group's dead list.
+    pub pari_got: BTreeSet<(GroupId, ConfigId)>,
 }
 
 fn tables(world: &World) -> std::sync::Arc<open_shen_resources::ResourcePack> {
