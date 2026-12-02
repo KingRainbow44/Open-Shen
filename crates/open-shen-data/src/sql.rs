@@ -1460,14 +1460,12 @@ where
     pub(crate) fn ids(&self, column: &'static str) -> Result<Vec<u32>, DataError> {
         let stored: Option<Vec<u8>> = self.row.try_get(column)?;
         let stored = stored.unwrap_or_default();
-        if stored.len() % 4 != 0 {
+        if !stored.len().is_multiple_of(4) {
             return Err(self.corrupt(column, format!("{} bytes", stored.len())));
         }
 
-        let ids = stored.chunks_exact(4);
-        Ok(ids
-            .map(|id| u32::from_le_bytes([id[0], id[1], id[2], id[3]]))
-            .collect())
+        let (ids, _) = stored.as_chunks::<4>();
+        Ok(ids.iter().map(|id| u32::from_le_bytes(*id)).collect())
     }
 }
 
