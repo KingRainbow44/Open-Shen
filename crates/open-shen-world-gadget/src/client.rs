@@ -25,7 +25,7 @@ use open_shen_world_scene::entity::{
     spawn_entities_except,
 };
 use open_shen_world_scene::events::LeftScene;
-use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::ids::{InScene, entity_by_id, sort_by_entity_id};
 use open_shen_world_scene::invoke::recipients;
 use open_shen_world_scene::peer::uid_of_peer;
 use open_shen_world_scene::scene::SceneLayouts;
@@ -344,11 +344,14 @@ fn client_gadgets(
     wanted: impl Fn(&Gadget, &ClientGadget) -> bool,
 ) -> Vec<Entity> {
     let mut query = world.query::<(Entity, &Gadget, &ClientGadget)>();
-    query
+    let mut found: Vec<Entity> = query
         .iter(world)
         .filter(|(_, gadget, client)| wanted(gadget, client))
         .map(|(entity, _, _)| entity)
-        .collect()
+        .collect();
+    sort_by_entity_id(world, &mut found);
+
+    found
 }
 
 fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionLevel)> {

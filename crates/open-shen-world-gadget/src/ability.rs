@@ -20,7 +20,7 @@ use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
 use open_shen_world_scene::error::SceneError;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
@@ -249,12 +249,15 @@ pub(crate) fn leaving_with_owner(world: &World, owner: Entity) -> Vec<Entity> {
             .get::<Life>(gadget)
             .is_some_and(|life| life.state != LifeState::Alive)
     };
-    query
+    let mut leaving: Vec<Entity> = query
         .iter(world)
         .filter(|(_, gadget, sub)| gadget.owner == Some(owner) && sub.alive_by_owner)
         .map(|(entity, _, _)| entity)
         .filter(|entity| !dying(*entity))
-        .collect()
+        .collect();
+    sort_by_entity_id(world, &mut leaving);
+
+    leaving
 }
 
 /// Official `useItemMakeGadget`: a metre ahead of the player's current avatar.
@@ -381,11 +384,14 @@ fn sub_creatures(
     wanted: impl Fn(&Gadget, &SubCreature) -> bool,
 ) -> Vec<Entity> {
     let mut query = world.query::<(Entity, &Gadget, &SubCreature)>();
-    query
+    let mut found: Vec<Entity> = query
         .iter(world)
         .filter(|(_, gadget, sub)| gadget.owner == Some(owner) && wanted(gadget, sub))
         .map(|(entity, _, _)| entity)
-        .collect()
+        .collect();
+    sort_by_entity_id(world, &mut found);
+
+    found
 }
 
 /// Official `subCurHpToZero`; a gadget without HP leaves with `VISION_DIE` instead.
