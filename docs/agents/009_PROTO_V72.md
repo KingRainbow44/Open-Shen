@@ -7739,3 +7739,29 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     int32s at 6 and 14 and list at 11 are not told apart. The list at 4 (a uint32 at 4 and
     `is_open` at 1) is copied into the Abyss war data with nothing found reading it further, and
     nothing found reads the uint32 at 11. All three stay unmapped.
+- [12-02-2026] `feat/player-quest-abyss-war-account`, static analysis of the 7.2 client (protocol
+  3bdae1a to 7ab3146, QST-59, QST-77), the golden tests seen failing first.
+  - `QuestAbyssWarAccountReq` is 7295 (getter `mov ax,1C7Fh`, class HOGMPPKOPKF), base command
+    2015, with no field. Its one sender (0x1534848D0, quest module) is called only by the Abyss
+    war battle report page (`MonoAbyssWarBattleReportDialog`) as it opens (0x14A9F86D0).
+  - `QuestAbyssWarAccountRsp` is 7658 (getter `mov ax,1DEAh`, class PMLMLFGDKLC), base command
+    2016: the retcode at 6, the account list at 11. Its handler (0x15347CCC0) shows a nonzero
+    retcode, else clones the list into the Abyss war data and raises the page's redraw event.
+  - `QuestAbyssWarAccountInfo` is the entry of that list and of 29802's list at 12
+    (`account_info_list`): `type` at 2 (the dump's own name; a `QuestAbyssWarAccountExcelConfigData`
+    id, 1001 to 1006), `value` at 6, `stage_list` at 11 and `start_value` at 14.
+    `QuestAbyssWarAccountStage` holds `index` at 7 and `change_list` (repeated int32) at 12.
+  - What the page shows: the main rows are types 1002, 1003 and 1004 (the account row's icon and
+    text), each counted by the report lookup (0x14C82DBB0) from the 7658 copy in two steps for
+    the stage number the page was opened with: when that stage is the entry's first or missing,
+    from `start_value` to `value` plus the stage's first change, then plus its second; for a later
+    stage, from `value` plus every earlier stage's changes. Each sum is floored at 0, and equal
+    counts show a plain number. The sub rows are types 1005 and 1006, read from 29802's copy
+    (0x14C82D720, 1 when the type is missing) and shown as the
+    `QuestAbyssWarAccountIndexExcelConfigData` row of that type whose number is the value; type
+    1001 from 29802's copy is the erosion readout (0x14C82CD90).
+  - The page opens through the client's show-context action (0x153E61F42, 0x150F282F4) with the
+    stage number parsed from its string argument, not on any server message, so the client shows
+    nothing new when `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE` runs. The four-param
+    `ADD_ABYSS_WAR_ACCOUNT_DATA` (`["1002", "1", "150,150", "-300,-200"]`) matches a stage: an
+    index and two change ranges.

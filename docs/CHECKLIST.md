@@ -680,7 +680,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the 7.2 `SpringUseReq` cmd id and fields): CMB-171 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
-- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; the Abyss war notify's account entry fields at 12 and its list at 4, and what the client shows once the account performance finishes): QST-77 (test), QST-102 (test)
+- [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; the Abyss war notify's list at 4, and which client action opens the Abyss war battle report page in 501308's talk): QST-77 (test), QST-102 (test)
 - [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
 - [ ] client recovery (IDA: Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
 - [ ] client recovery (IDA: which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)

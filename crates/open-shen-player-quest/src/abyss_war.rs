@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
 use open_shen_resources::AbyssWarLevelRow;
-use open_shen_types::Uid;
+use open_shen_types::{Retcode, Uid};
 use tracing::debug;
 
 use crate::exec_state::{ABYSS_WAR_STARTED, AbyssWar, AbyssWarMap, ExecState, set_abyss_war_state};
@@ -83,11 +83,44 @@ fn region_info((&limit_region_id, &state): (&u32, &u32)) -> wire::QuestAbyssWarL
     }
 }
 
-/// Both lists whole, since the 7.2 quest module replaces its copy with each notify.
+/// Its own start and no stages: no earlier value is held and nothing builds a stage.
+fn account_info((&r#type, &value): (&u32, &i64)) -> wire::QuestAbyssWarAccountInfo {
+    let value = i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX });
+
+    wire::QuestAbyssWarAccountInfo {
+        r#type,
+        value,
+        start_value: value,
+        ..Default::default()
+    }
+}
+
+fn account_infos(abyss_war: &AbyssWar) -> Vec<wire::QuestAbyssWarAccountInfo> {
+    abyss_war.account.iter().map(account_info).collect()
+}
+
+/// What the 7.2 battle report page asks for as it opens.
+pub(crate) fn on_account(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: wire::QuestAbyssWarAccountReq,
+) -> wire::QuestAbyssWarAccountRsp {
+    let held = world.get::<ExecState>(ctx.player);
+    let account_info_list = held.map_or_else(Vec::new, |state| account_infos(&state.abyss_war));
+
+    wire::QuestAbyssWarAccountRsp {
+        retcode: Retcode::SUCC.0,
+        account_info_list,
+        ..Default::default()
+    }
+}
+
+/// Every list whole, since the 7.2 quest module replaces its copy with each notify.
 fn data_notify(abyss_war: &AbyssWar) -> wire::QuestAbyssWarDataNotify {
     wire::QuestAbyssWarDataNotify {
         level_info_list: abyss_war.levels.iter().map(level_info).collect(),
         limit_region_info_list: abyss_war.regions.iter().map(region_info).collect(),
+        account_info_list: account_infos(abyss_war),
         ..Default::default()
     }
 }
@@ -106,7 +139,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     }
 }
 
-/// After any level or region write; the login burst carries a write made during its refresh.
+/// After any Abyss war write or exec; the login burst carries a write made during its refresh.
 pub(crate) fn notify_changed(world: &mut World, player: Entity) {
     if let Some(to) = audience(world, player) {
         send_states(world, player, to);
@@ -119,6 +152,7 @@ mod tests {
 
     use super::*;
     use crate::api;
+    use crate::exec_state::exec_state;
     use crate::gate::Gate;
     use crate::notify::Refreshing;
     use crate::ops::{AcceptSource, QuestOp};
@@ -282,6 +316,46 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(notify.limit_region_info_list, [region]);
+    }
+
+    fn account(r#type: u32, value: i32) -> wire::QuestAbyssWarAccountInfo {
+        wire::QuestAbyssWarAccountInfo {
+            r#type,
+            value,
+            start_value: value,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_notify_lists_each_account_value_as_its_own_start() {
+        let abyss_war = AbyssWar {
+            account: BTreeMap::from([(1002, 150), (1001, -7), (1003, i64::from(i32::MAX) + 1)]),
+            ..Default::default()
+        };
+
+        let notify = data_notify(&abyss_war);
+
+        let accounts = [
+            account(1001, -7),
+            account(1002, 150),
+            account(1003, i32::MAX),
+        ];
+        assert_eq!(notify.account_info_list, accounts);
+    }
+
+    #[test]
+    fn the_account_request_answers_every_account_value() {
+        let mut harness = Harness::new();
+        let mut held = exec_state(&mut harness.world, harness.player);
+        held.abyss_war.account = BTreeMap::from([(1004, 3), (1002, 120)]);
+        let ctx = harness.ctx();
+
+        let rsp = on_account(&mut harness.world, &ctx, Default::default());
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let accounts = [account(1002, 120), account(1004, 3)];
+        assert_eq!(rsp.account_info_list, accounts);
     }
 
     #[test]

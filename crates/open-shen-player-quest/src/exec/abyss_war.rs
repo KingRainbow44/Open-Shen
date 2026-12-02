@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
-use tracing::{debug, warn};
+use tracing::warn;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
@@ -40,7 +40,7 @@ pub(super) fn set_abyss_war_limit_region_state(
     Ok(())
 }
 
-/// `["1002", "100,130"]` adds a draw between both ends; the four-param form is not built.
+/// `["1002", "100,130"]` adds a draw between both ends and tells the client; four params: unbuilt.
 pub(super) fn add_abyss_war_account_data(
     cx: &mut ExecCx,
     exec: &QuestExec,
@@ -63,6 +63,8 @@ pub(super) fn add_abyss_war_account_data(
     let mut held = exec_state(cx.world, cx.player);
     let value = held.abyss_war.account.entry(key).or_default();
     *value = value.saturating_add(added);
+
+    crate::abyss_war::notify_changed(cx.world, cx.player);
     Ok(())
 }
 
@@ -73,12 +75,12 @@ pub(super) fn clear_abyss_war_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(),
     Ok(())
 }
 
-/// Assumed: nothing, as no account value reaches the client (29802's list at 12 is unmapped).
+/// Assumed: the values go out unchanged; what official changes at the finish is unknown.
 pub(super) fn finish_abyss_war_account_performance(
-    _: &mut ExecCx,
+    cx: &mut ExecCx,
     _: &QuestExec,
 ) -> Result<(), ExecError> {
-    debug!("Abyss war account performance finished: no account value was shown");
+    crate::abyss_war::notify_changed(cx.world, cx.player);
     Ok(())
 }
 
@@ -93,7 +95,7 @@ fn draw(rng: &mut WorldRng, first: i32, second: i32) -> i64 {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_proto::game as wire;
+    use open_shen_proto::{Packet, game as wire};
 
     use super::*;
     use crate::api;
@@ -212,19 +214,42 @@ mod tests {
         assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
     }
 
+    fn account_values(sent: &[Packet]) -> Vec<Vec<(u32, i32)>> {
+        let notifies: Vec<wire::QuestAbyssWarDataNotify> = of(sent);
+        let pairs = |notify: &wire::QuestAbyssWarDataNotify| {
+            let entries = notify.account_info_list.iter();
+            entries.map(|entry| (entry.r#type, entry.value)).collect()
+        };
+        notifies.iter().map(pairs).collect()
+    }
+
     #[test]
-    fn finishing_the_account_performance_keeps_the_account_and_sends_nothing() {
+    fn adding_account_data_tells_the_client_the_new_value() {
+        let mut harness = Harness::new();
+        let add = add_abyss_war_account_data;
+        run_exec(&mut harness, QUEST, MAIN, add, &["1005", "1,1"]).unwrap();
+        harness.sent();
+
+        run_exec(&mut harness, QUEST, MAIN, add, &["1005", "-2,-2"]).unwrap();
+
+        assert_eq!(account_values(&harness.sent()), [vec![(1005, -1)]]);
+    }
+
+    #[test]
+    fn finishing_the_account_performance_sends_the_account_values() {
         let mut harness = Harness::new();
         let add = add_abyss_war_account_data;
         run_exec(&mut harness, QUEST, MAIN, add, &["1002", "150,150"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, add, &["1006", "2,2"]).unwrap();
         harness.sent();
 
         let finish = finish_abyss_war_account_performance;
         run_exec(&mut harness, QUEST, MAIN, finish, &[]).unwrap();
 
         let account = abyss_war(&harness).account;
-        assert_eq!(account, BTreeMap::from([(1002, 150)]));
-        assert!(harness.sent().is_empty());
+        assert_eq!(account, BTreeMap::from([(1002, 150), (1006, 2)]));
+        let sent = account_values(&harness.sent());
+        assert_eq!(sent, [vec![(1002, 150), (1006, 2)]]);
     }
 
     #[test]
