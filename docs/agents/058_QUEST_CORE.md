@@ -1897,9 +1897,10 @@ its permission node).
     mains of each collection (official `parent_quest_res_collection_map`).
     `api::finished_res_collections` is official `getAllFinishQuestResCollection`: a collection
     whose mains have each finished once; one no main names never is. Unit tests in `api.rs` and a
-    pack test. Not built: official hands the list to `GetPlayerTokenRsp.finish_collection_id_list`
-    through a summary the game saves beside the player and dbgate reads at the token, which needs
-    a dbgate column and the gate's lookup (029, 027).
+    pack test. Official hands the list to `GetPlayerTokenRsp.finish_collection_id_list` through a
+    summary the game saves beside the player and dbgate reads at the token. The gate copies
+    `GetPlayerUidRsp.finish_collection_id_list` into the reply (027); not built: the dbgate column
+    the game writes on save and dbgate filling the lookup from it (029).
   - `RandomQuestRow.exclusive_npc_priority` loads (QST-297). Official copies it onto the random
     step's config and reads it only in `internalUnregisterResource`'s order of the steps waiting
     on a freed exclusive NPC (lower first). Not built: exclusive NPC and place occupancy. The
