@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 #[cfg(feature = "feature-activity")]
-use open_shen_feature_activity::mp_play::{MpPlayChange, ToggleMpPlay};
+use open_shen_feature_activity::mp_play::{MpPlayChange, MpPlayReads, ToggleMpPlay};
 use open_shen_feature_match::play::{
     MpPlayRefusal, PlayRecord, PlayRecords, close_mp_play, open_mp_play,
 };
@@ -21,6 +21,20 @@ pub(super) fn register(r: &mut Registrar) {
 #[cfg(feature = "feature-activity")]
 pub(super) fn register_activity(r: &mut Registrar) {
     r.on_intent(toggle_by_activity);
+    r.init_world(|world, _| world.insert_resource(MpPlayReads { target_pos }));
+}
+
+/// Official `findMpPlayPtrByType` then `findTargetPos`: the first record of the type, even closed.
+#[cfg(feature = "feature-activity")]
+fn target_pos(world: &World, player: Entity, play_type: u32) -> Option<open_shen_types::Vec3> {
+    let records = world.get::<PlayRecords>(player)?;
+    let record = records
+        .mp_plays
+        .values()
+        .find(|record| record.play_type == play_type)?;
+    let target = entry(world, record.entry_id).and_then(|row| row.target());
+
+    Some(target.unwrap_or_default())
 }
 
 /// Official `execAction`'s `OPEN_MP_PLAY` and `CLOSE_MP_PLAY`, which only log a refusal.
@@ -220,6 +234,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         let entry = MpPlayGroupRow {
             entry_id: 1,
             play_id: PLAY,
+            target_pos_list: vec![2346.0, 238.5, -1735.5],
             group_list: vec![GROUP],
             activate_group_list: vec![ACTIVATE_GROUP],
             reward_group_id: GROUP,
@@ -325,6 +340,26 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     fn is_open(world: &World, player: Entity) -> bool {
         let records = world.get::<PlayRecords>(player);
         records.is_some_and(|records| !records.mp_plays[&PLAY].closed)
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn the_crucible_target_is_its_play_records_entry_target_open_or_closed() {
+        use open_shen_types::Vec3;
+
+        let (mut world, host, _) = world();
+        let none = target_pos(&world, host, 1);
+
+        open(&mut world, host, PLAY).unwrap();
+        let opened = target_pos(&world, host, 1);
+        close(&mut world, host, PLAY).unwrap();
+        open(&mut world, host, BARE_PLAY).unwrap();
+
+        let target = Vec3::new(2346.0, 238.5, -1735.5);
+        assert_eq!((none, opened), (None, Some(target)));
+        assert_eq!(target_pos(&world, host, 1), Some(target));
+        assert_eq!(target_pos(&world, host, 2), Some(Vec3::default()));
+        assert_eq!(target_pos(&world, host, 3), None);
     }
 
     #[test]

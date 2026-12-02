@@ -17,7 +17,8 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, entity_id_order};
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::warn;
 
 use crate::error::PlayError;
@@ -39,7 +40,7 @@ struct PlayTimers {
     stop: Option<TimerId>,
 }
 
-/// Official `GadgetCruciblePlay`; players joining or leaving mid-battle are not followed.
+/// Official `GadgetCruciblePlay`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GadgetPlay {
     pub duration_s: u32,
@@ -84,6 +85,10 @@ pub struct MpPlayBattleHooks {
     /// Feeds the battle's crucible events and answers each player's title.
     pub scored: fn(&mut World, Entity, u32, &BattleInfo) -> BTreeMap<Uid, BattleTitle>,
     pub stop: fn(&mut World, Entity, MpPlayBattleEnd),
+    /// Official `onPlayerJoin` of a player entering the world mid-battle.
+    pub join: fn(&mut World, Uid, u32),
+    /// Official `onPlayerExit` of a player leaving the world mid-battle.
+    pub exit: fn(&mut World, Uid, u32),
 }
 
 /// Official `MpPlayBattleResult`; `team_score` is official `score`.
@@ -539,6 +544,61 @@ fn lose_if_started(world: &mut World, gadget: Entity) {
     }
 }
 
+/// Official `onWorldPlayerChangeEvent` on entering: the player joins each started play halfway.
+pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let Some(hooks) = world.get_resource::<MpPlayBattleHooks>().copied() else {
+        return;
+    };
+
+    for (_, mp_play_id) in started_plays(world) {
+        (hooks.join)(world, uid, mp_play_id);
+    }
+}
+
+/// Official `onWorldPlayerChangeEvent` on leaving: its uid values go, then it exits each play.
+pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let hooks = world.get_resource::<MpPlayBattleHooks>().copied();
+
+    for (gadget, mp_play_id) in started_plays(world) {
+        if let Some(mut held) = world.get_mut::<GadgetPlay>(gadget) {
+            held.uid_values.remove(&uid);
+        }
+        if let Some(hooks) = hooks {
+            (hooks.exit)(world, uid, mp_play_id);
+        }
+    }
+}
+
+/// Official `onWorldMpModeChangeEvent`: a world no longer multiplayer loses each started play.
+pub fn on_quit_mp_mode(world: &mut World) {
+    if world.resource::<WorldState>().mode == WorldMode::Multi {
+        return;
+    }
+
+    for (gadget, _) in started_plays(world) {
+        finish(world, gadget, Outcome::Lost);
+    }
+}
+
+/// The world's started plays with their mp play, in entity id order.
+fn started_plays(world: &mut World) -> Vec<(Entity, u32)> {
+    let mut plays = world.query::<(Entity, &GadgetPlay)>();
+    let mut started: Vec<(Entity, u32)> = plays
+        .iter(world)
+        .filter(|(_, held)| held.is_started())
+        .map(|(gadget, held)| (gadget, held.mp_play_id))
+        .collect();
+    started.sort_unstable_by_key(|&(gadget, _)| entity_id_order(world, gadget));
+
+    started
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
     Won,
@@ -715,6 +775,7 @@ mod tests {
     use open_shen_resources::ConstValueRow;
     use open_shen_types::Vec3;
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
     use crate::testing::{GUEST, Harness, OWNER, PLAIN};
@@ -959,7 +1020,43 @@ mod tests {
                 BTreeMap::from([(OWNER, title)])
             },
             stop: |world, _, end| log(world, format!("{end:?}")),
+            join: |world, uid, play_id| log(world, format!("join {} {play_id}", uid.0)),
+            exit: |world, uid, play_id| log(world, format!("exit {} {play_id}", uid.0)),
         }
+    }
+
+    #[test]
+    fn a_player_entering_mid_battle_joins_it_and_one_leaving_loses_its_values_and_exits() {
+        let (mut harness, gadget) = crucible_world(Some(MpPlayRead(open_mp_play_33)));
+        harness.world.insert_resource(battle_hooks());
+        harness.add_guest();
+
+        start(&mut harness.world, gadget).unwrap();
+        set_uid_value(&mut harness.world, gadget, GUEST, "Fire", 5).unwrap();
+        set_uid_value(&mut harness.world, gadget, OWNER, "Fire", 7).unwrap();
+        harness.log_out_saved(GUEST);
+        let values_left = play(&harness.world, gadget).unwrap().uid_values.clone();
+        harness.add_guest();
+
+        let battles = &harness.world.resource::<Battles>().0;
+        assert_eq!(battles, &["start 33", "exit 2 33", "join 2 33"]);
+        assert_eq!(values_left, values(&[(OWNER, "Fire", 7)]));
+    }
+
+    #[test]
+    fn a_world_turning_single_loses_its_started_play_and_a_multiplayer_one_keeps_it() {
+        let (mut harness, gadget) = started();
+
+        set_mode(&mut harness.world, WorldMode::Multi);
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+        assert!(stops(&mut harness).is_empty());
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+
+        assert_eq!(stops(&mut harness), [(false, 900)]);
+        assert!(!play(&harness.world, gadget).unwrap().is_started());
     }
 
     fn scoring(budget_s: u32, names: &[&str]) -> CrucibleScoring {

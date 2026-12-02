@@ -69,6 +69,8 @@ pub struct MpPlayGroupRow {
     pub single_prepare_secs: u32,
     pub center_pos_list: Vec<f32>,
     pub center_radius: u32,
+    /// Where the Crucible activity's page points the player.
+    pub target_pos_list: Vec<f32>,
     pub resin_cost: u32,
     pub material_cost_id: ItemId,
     #[serde(alias = "DFDEBDPPKOL")]
@@ -92,6 +94,13 @@ pub struct MpPlayReward {
 impl MpPlayGroupRow {
     pub fn center(&self) -> Option<Vec3> {
         match *self.center_pos_list.as_slice() {
+            [x, y, z] => Some(Vec3::new(x, y, z)),
+            _ => None,
+        }
+    }
+
+    pub fn target(&self) -> Option<Vec3> {
+        match *self.target_pos_list.as_slice() {
             [x, y, z] => Some(Vec3::new(x, y, z)),
             _ => None,
         }
@@ -417,6 +426,20 @@ mod tests {
         assert_eq!((row.prepare_secs, row.single_prepare_secs), (20, 0));
         assert_eq!((row.center_radius, row.resin_cost), (250, 40));
         assert_eq!(row.center(), Some(Vec3::new(1883.0, 196.0113, -1553.0)));
+    }
+
+    #[test]
+    fn an_mp_play_group_row_reads_its_target_pos_if_it_has_one() {
+        let crucible = r#"{"entryId": 1, "targetPosList": [2346.308, 238.784, -1735.868]}"#;
+
+        let crucible: MpPlayGroupRow = serde_json::from_str(crucible).unwrap();
+        let aster: MpPlayGroupRow = serde_json::from_str(ASTER_GROUP).unwrap();
+
+        assert_eq!(
+            crucible.target(),
+            Some(Vec3::new(2346.308, 238.784, -1735.868))
+        );
+        assert_eq!(aster.target(), None);
     }
 
     #[test]

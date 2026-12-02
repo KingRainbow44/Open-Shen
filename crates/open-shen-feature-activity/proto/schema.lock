@@ -87,6 +87,15 @@ message CondOverrideBin
 message CondStateBin
   field 1 cond_id uint32 implicit
   field 2 state uint32 implicit
+message CrucibleBattleUidBin
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 avatar_id uint32 implicit
+  field 4 costume_id uint32 implicit
+message CrucibleDetailBin
+  field 1 cost_time uint32 implicit
+  field 2 battle_world_level uint32 implicit
+  field 3 uids CrucibleBattleUidBin repeated
 message CrystalLinkAvatarBin
   field 1 avatar_id uint64 implicit
   field 2 is_trial bool implicit

@@ -1937,6 +1937,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   so an ability Lua call keeps its source's group and config id after the source despawns.
 - [x] The one-off check (`records.rs`) also takes a gadget 017's `ViewpointOneoffs` lists (048
   "Viewpoints"), tested by 048's viewpoint tests.
+- [ ] [12-02-2026] Check that a started play stops once its owner logs out: the idle Big world
+  stays loaded (`idle_unload_ms`) and co-op's `left` only turns it single, so the play stops only
+  if its group unloads (world-gadget `play::on_leaving`); official destroys the world, so the
+  owner's relog must not re-join that battle (FEA-386's halfway join).
 
 ## Open questions
 

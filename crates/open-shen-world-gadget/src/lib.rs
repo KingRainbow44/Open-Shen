@@ -140,6 +140,8 @@ fn build(r: &mut Registrar) {
     r.on_notify(vehicle::on_interact);
     r.on_notify(snezhnaya_train::on_call);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
+    r.on_player(PlayerPhase::Leaving, play::on_player_leaving);
+    r.on_player(PlayerPhase::Spawned, play::on_player_spawned);
     r.on_event(blossom_chest::on_clock_rewound);
     r.on_event(boss_chest::on_clock_rewound);
     r.on_event(gather::on_clock_rewound);
