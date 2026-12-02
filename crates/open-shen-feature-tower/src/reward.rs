@@ -23,7 +23,7 @@ pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 /// Official `getTowerOverflowMailId`, the mail a reward the bag refuses goes out as.
 const OVERFLOW_MAIL: &str = "CONST_VALUE_TOWER_OVERFLOW_FIRST_PASS";
 
-/// Official `grantRewardOrSendMail` with the tower overflow mail; the reward's items either way.
+/// Official `grantRewardOrSendMail`, tower overflow mail; the items given, none if refused.
 pub(crate) fn grant_or_mail(
     world: &mut World,
     player: Entity,
@@ -32,11 +32,12 @@ pub(crate) fn grant_or_mail(
 ) -> Result<Vec<ItemCount>, RewardError> {
     let data = world.resource::<GameData>().0.clone();
     let lines = reward::items(&data, reward_id)?;
+    if !item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        return Ok(Vec::new());
+    }
 
     let mail = data.item().const_values.u32(OVERFLOW_MAIL).unwrap_or(0);
-    if item::check_and_record_reward(world, player, reward_id, reason.item_limit) {
-        item::grant_or_send_mail(world, player, &lines, mail, reason);
-    }
+    item::grant_or_send_mail(world, player, &lines, mail, reason);
     Ok(lines)
 }
 

@@ -31,6 +31,7 @@ message MonthlySummaryBin
   field 4 total_stars uint32 implicit
   field 5 combat FightSummaryBin implicit
   field 6 interacted bool implicit
+  field 7 full_star_floor_index uint32 implicit
 message TeamBin
   field 1 avatar_guids uint64 repeated
 message TowerBuffListBin

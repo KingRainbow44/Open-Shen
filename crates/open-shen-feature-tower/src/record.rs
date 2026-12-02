@@ -17,6 +17,9 @@ use crate::{OPEN_STATE, StarMask, TowerBuffId, TowerFloorId, TowerScheduleId, ha
 /// Summaries kept for the handbook; the lowest schedule id goes first, never the running one.
 pub const MAX_SUMMARIES: usize = 12;
 
+/// Three levels at three stars; the skip needs a floor at it.
+const FULL_STARS: u32 = 9;
+
 /// Official `updateAllData` keeps four avatars in `most_reveal_avatar_list`.
 const MOST_REVEALED: usize = 4;
 
@@ -75,6 +78,8 @@ pub struct MonthlySummary {
     pub combat: FightSummary,
     /// Official `is_interact`: a later period's first visit already read it.
     pub interacted: bool,
+    /// The highest floor past the corridor at full stars when the period ended; 0 for none.
+    pub full_star_floor_index: u32,
 }
 
 /// Official `TowerMonthlyCombatRecord`; settle fills it.
@@ -184,6 +189,25 @@ pub enum ScheduleChange {
     Ended(TowerScheduleId),
 }
 
+/// The highest index of `lineup` past the corridor whose floor holds every star, 0 for none.
+pub fn full_star_floor_index(
+    records: &TowerRecords,
+    lineup: &[TowerFloorId],
+    entrance: &[TowerFloorId],
+) -> u32 {
+    let mut full = 0;
+    for (floor, index) in lineup.iter().zip(1..).skip(entrance.len()) {
+        if records
+            .floors
+            .get(floor)
+            .is_some_and(|record| record.stars() >= FULL_STARS)
+        {
+            full = index;
+        }
+    }
+    full
+}
+
 /// Runtime only, rebuilt on spawn: the wall timer set at `schedule::next_change`.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct ScheduleTimer(TimerId);
@@ -274,6 +298,9 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
         .cloned()
         .unwrap_or_default();
     let current = sched.as_ref().map(CurrentSchedule::id);
+    if records.schedule != current {
+        save_full_star_floor(tables, &mut records, &entrance);
+    }
     let change = refresh_schedule(&mut records, &mut run, current, &entrance);
     let reset = reset_stale_run(&mut run);
     if change != ScheduleChange::Unchanged || reset {
@@ -282,6 +309,31 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     arm_timer(world, player, schedule::next_change(tables, rules, now));
 
     change
+}
+
+/// Keeps the ending period's full star floor on its summary before the rollover drops it.
+fn save_full_star_floor(
+    tables: &TowerTables,
+    records: &mut TowerRecords,
+    entrance: &[TowerFloorId],
+) {
+    let Some(ended) = records.schedule else {
+        return;
+    };
+    let Some(row) = tables.schedules.get(ended.0) else {
+        return;
+    };
+    let floors = row.schedules.iter().flat_map(|detail| &detail.floor_list);
+    let lineup: Vec<_> = entrance
+        .iter()
+        .copied()
+        .chain(floors.map(|&floor| TowerFloorId(floor)))
+        .collect();
+
+    let index = full_star_floor_index(records, &lineup, entrance);
+    if let Some(summary) = records.summaries.get_mut(&ended) {
+        summary.full_star_floor_index = index;
+    }
 }
 
 /// Official `checkAndRefresh`: the day's offers, then the schedule.
@@ -861,6 +913,41 @@ mod tests {
         refresh_schedule(&mut records, &mut chosen(), next, &entrance());
 
         assert_eq!(records.fight, FightStatistic::default());
+    }
+
+    fn full_floor() -> FloorRecord {
+        FloorRecord {
+            levels: (1..=3).map(|index| (index, StarMask(0b111))).collect(),
+            star_reward_progress: 0,
+        }
+    }
+
+    #[test]
+    fn the_full_star_floor_is_the_highest_past_the_corridor_with_every_star() {
+        let lineup = [FLOOR_1, FLOOR_2, FLOOR_3, FLOOR_4].map(TowerFloorId);
+        let mut records = with_floors(SCHEDULE);
+        for floor in [FLOOR_1, FLOOR_2, FLOOR_3] {
+            records.floors.insert(TowerFloorId(floor), full_floor());
+        }
+
+        assert_eq!(full_star_floor_index(&records, &lineup, &entrance()), 3);
+        records.floors.remove(&TowerFloorId(FLOOR_3));
+        assert_eq!(full_star_floor_index(&records, &lineup, &entrance()), 0);
+    }
+
+    #[test]
+    fn the_rollover_keeps_the_ended_periods_full_star_floor_on_its_summary() {
+        let mut harness = Harness::new();
+        let mut records = with_floors(PREVIOUS_SCHEDULE);
+        records.floors.insert(TowerFloorId(FLOOR_3), full_floor());
+        harness.world.entity_mut(harness.player).insert(records);
+
+        refresh(&mut harness.world, harness.player);
+
+        let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
+        let ended = &records.summaries[&TowerScheduleId(PREVIOUS_SCHEDULE)];
+        assert_eq!(ended.full_star_floor_index, 3);
+        assert_eq!(records.schedule, Some(TowerScheduleId(SCHEDULE)));
     }
 
     #[test]

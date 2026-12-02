@@ -9,9 +9,10 @@ use open_shen_player_core::item;
 use open_shen_proto::game::{ActionReasonType, TowerTeam, TowerTeamSelectReq};
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
-    AvatarRow, AvatarTables, DropTables, ItemTables, LocalTime, MaterialRow, OpenStateRow,
-    ResourcePack, RewardRow, Table, TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow,
-    TowerScheduleDetail, TowerScheduleRow, TowerTables, WatcherTables, WeaponRow, WeaponTables,
+    AvatarRow, AvatarTables, ConstValueRow, ConstValues, DropCountLimits, DropTables, ItemTables,
+    LocalTime, MaterialRow, OpenStateRow, ResourcePack, RewardControlRow, RewardRow, Table,
+    TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleDetail,
+    TowerScheduleRow, TowerTables, WatcherTables, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, DungeonId, Guid, ItemCount, ItemId, ItemType, RewardId, TimeZone, Uid, UnixMillis,
@@ -178,6 +179,37 @@ fn reward(reward_id: RewardId, count: u32) -> RewardRow {
     }
 }
 
+fn item_tables(consts: Vec<ConstValueRow>) -> ItemTables {
+    let gem = MaterialRow {
+        id: GEM,
+        item_type: ItemType::Material,
+        stack_limit: 99_999,
+        ..MaterialRow::default()
+    };
+    ItemTables {
+        const_values: ConstValues::from_rows("consts", consts).unwrap(),
+        materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        ..ItemTables::default()
+    }
+}
+
+fn drop_tables(reward_controls: Vec<RewardControlRow>) -> DropTables {
+    let rewards = vec![
+        reward(GROUP_STARS_3, 1),
+        reward(GROUP_STARS_6, 10),
+        reward(GROUP_STARS_9, 100),
+        reward(FLOOR_STARS_3, 1000),
+        reward(FLOOR_STARS_6, 1000),
+        reward(GROUP_ROOM_1, 50),
+        reward(FIRST_PASS, 5),
+    ];
+    DropTables {
+        rewards: Table::from_rows("rewards", rewards).unwrap(),
+        reward_controls: Table::from_rows("reward controls", reward_controls).unwrap(),
+        ..DropTables::default()
+    }
+}
+
 fn avatar_tables() -> AvatarTables {
     let avatar = |id| AvatarRow {
         id,
@@ -202,29 +234,8 @@ fn test_pack() -> ResourcePack {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
         ..WeaponTables::default()
     });
-    let gem = MaterialRow {
-        id: GEM,
-        item_type: ItemType::Material,
-        stack_limit: 99_999,
-        ..MaterialRow::default()
-    };
-    pack.set_item(ItemTables {
-        materials: Table::from_rows("materials", vec![gem]).unwrap(),
-        ..ItemTables::default()
-    });
-    let rewards = vec![
-        reward(GROUP_STARS_3, 1),
-        reward(GROUP_STARS_6, 10),
-        reward(GROUP_STARS_9, 100),
-        reward(FLOOR_STARS_3, 1000),
-        reward(FLOOR_STARS_6, 1000),
-        reward(GROUP_ROOM_1, 50),
-        reward(FIRST_PASS, 5),
-    ];
-    pack.set_drops(DropTables {
-        rewards: Table::from_rows("rewards", rewards).unwrap(),
-        ..DropTables::default()
-    });
+    pack.set_item(item_tables(Vec::new()));
+    pack.set_drops(drop_tables(Vec::new()));
     pack.set_tower(tower_tables());
     pack.set_watcher(WatcherTables::default());
     pack
@@ -322,6 +333,27 @@ impl Harness {
     pub fn set_tower(&mut self, tables: TowerTables) {
         let mut pack = test_pack();
         pack.set_tower(tables);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    /// `set_tower`, with `capped` granted once ever and refused after.
+    pub fn set_tower_capping(&mut self, tables: TowerTables, capped: RewardId) {
+        let once = RewardControlRow {
+            reward_id: capped,
+            count_limits: DropCountLimits {
+                history: Some(1),
+                ..DropCountLimits::default()
+            },
+            ..RewardControlRow::default()
+        };
+        let switch = ConstValueRow {
+            name: "CONST_VALUE_OUTPUT_CONTROL_SWITCH".to_owned(),
+            value: vec!["1".to_owned()],
+        };
+        let mut pack = test_pack();
+        pack.set_tower(tables);
+        pack.set_item(item_tables(vec![switch]));
+        pack.set_drops(drop_tables(vec![once]));
         self.world.resource_mut::<GameData>().0 = Arc::new(pack);
     }
 

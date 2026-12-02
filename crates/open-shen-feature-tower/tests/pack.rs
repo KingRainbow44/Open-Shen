@@ -73,3 +73,14 @@ fn the_7_2_skip_rows_skip_floor_9_after_floor_11_and_floors_9_and_10_after_floor
 
     assert_eq!(skips, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 10]);
 }
+
+#[test]
+fn the_7_2_schedules_switch_the_floor_skip_on_from_96() {
+    let Some(data) = real_pack(&[Area::Tower]) else {
+        return;
+    };
+    let schedules = &data.tower().schedules;
+
+    assert_eq!(schedules.get(95).unwrap().floor_skip, 0);
+    assert_eq!(schedules.get(96).unwrap().floor_skip, 1);
+}

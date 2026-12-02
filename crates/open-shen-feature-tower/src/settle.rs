@@ -7,7 +7,7 @@ use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::item::ActionReason;
 use open_shen_player_core::{avatar, basic};
 use open_shen_proto::game::{ActionReasonType, ItemParam, TowerLevelEndNotify};
-use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables};
+use open_shen_resources::{TowerFloorRow, TowerLevelRow, TowerTables, formula};
 use open_shen_types::{AvatarId, GadgetId, Guid};
 use tracing::warn;
 
@@ -258,18 +258,19 @@ fn grant_first_pass(world: &mut World, player: Entity, passed: &Passed) -> Vec<I
 
     let limit = reward::item_limit(passed.tables, passed.floor);
     let reason = ActionReason::limited(ActionReasonType::TOWER_FIRST_PASS_REWARD, limit);
-    let lines = match reward::grant_or_mail(world, player, reward_id, reason) {
-        Ok(lines) => lines,
-        Err(error) => {
-            warn!(
-                "tower level {} first pass reward: {error}",
-                passed.level_row.level_id
-            );
-            return Vec::new();
-        }
-    };
-    lines
-        .iter()
+    if let Err(error) = reward::grant_or_mail(world, player, reward_id, reason) {
+        warn!(
+            "tower level {} first pass reward: {error}",
+            passed.level_row.level_id
+        );
+        return Vec::new();
+    }
+
+    // Official lists the reward's items even when the item limit refused the grant.
+    let data = world.resource::<GameData>().0.clone();
+    formula::reward::items(&data, reward_id)
+        .unwrap_or_default()
+        .into_iter()
         .map(|line| ItemParam {
             item_id: line.item.0,
             count: line.count,
