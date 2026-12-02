@@ -528,8 +528,9 @@ and info hooks, and the moderation callout.
   row's limit type, the same way. `drop_for` returns the roll, which `tree.rs` reads.
 - `mp_play.rs`: With world-play, feature-match and world-group, official `PlayerMpPlayComp`
   over feature-match's records: `open` and `close` (the entry's groups loaded or unloaded on the
-  main world) for the GM `mpplay` and feature-activity's `ToggleMpPlay`, the login reload of an
-  open play's groups, and world-gadget's `MpPlayRead` (the world owner's open play).
+  player's own main world only) for the GM `mpplay` and feature-activity's `ToggleMpPlay`, the
+  own-world login reload of an open play's groups, and world-gadget's `MpPlayRead` (the world
+  owner's open play).
 - `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
   answered, once official's type and destination checks pass, with a straight line from the
