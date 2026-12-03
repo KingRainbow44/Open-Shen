@@ -71,7 +71,7 @@ use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
 use crate::offering::{OfferingRecord, Offerings};
 use crate::region_search::RegionSearchReads;
-use crate::regional_play::{DARK_PRESSURE_MAX, DIRTY_WATER_PARAM};
+use crate::regional_play::{DARK_PRESSURE_MAX, DIRTY_WATER_PARAM, PlayStatus, RegionalPlayHooks};
 use crate::{city, death_zone, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -2125,6 +2125,18 @@ impl Harness {
         self.events_of()
     }
 
+    /// Installs `RegionalPlayHooks` that only record what the plays report.
+    pub fn hear_plays(&mut self) {
+        self.world.init_resource::<HeardPlays>();
+        self.world.insert_resource(RegionalPlayHooks {
+            status: hear_status,
+        });
+    }
+
+    pub fn heard_statuses(&self) -> Vec<PlayStatus> {
+        self.world.resource::<HeardPlays>().statuses.clone()
+    }
+
     pub fn cond_holds(&self, kind: CondKind, params: [u32; 2]) -> bool {
         cond::eval(&self.world, self.player, CondKey { kind, params })
     }
@@ -2241,4 +2253,13 @@ impl Harness {
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
     }
+}
+
+#[derive(Resource, Default)]
+struct HeardPlays {
+    statuses: Vec<PlayStatus>,
+}
+
+fn hear_status(world: &mut World, _: Entity, status: PlayStatus) {
+    world.resource_mut::<HeardPlays>().statuses.push(status);
 }

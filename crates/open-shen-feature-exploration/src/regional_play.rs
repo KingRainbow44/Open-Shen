@@ -27,6 +27,22 @@ const MOON_FATIGUE_MAX: f32 = 100.0;
 #[derive(Resource, Clone, Copy)]
 pub struct LightStoneLimit(pub fn(&World, Entity) -> Option<f32>);
 
+/// What the plays tell the rest of the server, filled by the seam; without it nothing goes out.
+#[derive(Resource, Clone, Copy)]
+pub struct RegionalPlayHooks {
+    /// Official `RegionalPlayStatusChangeEvent`, heard at once as official's observers hear it.
+    pub status: fn(&mut World, Entity, PlayStatus),
+}
+
+/// Official `RegionalPlayStatusChangeEvent`; `is_last` compares the play with the last one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayStatus {
+    pub play_type: RegionalPlayType,
+    pub enabled: bool,
+    pub in_region: bool,
+    pub is_last: bool,
+}
+
 /// The plays a player holds, each with its dark pressure level, and the var values.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct RegionalPlays {
@@ -85,10 +101,7 @@ pub fn enter_scene(
         return;
     }
 
-    enable(world, player, play, attach);
-    if !in_own_world(world, player) {
-        reset_guest_vars(world, player, play);
-    }
+    enable(world, player, play, true, attach);
     send_info(world, player, play);
 }
 
@@ -97,6 +110,7 @@ pub(crate) fn enable(
     world: &mut World,
     player: Entity,
     play: &RegionalPlayConfig,
+    in_region: bool,
     attach: impl FnOnce(&mut World, PlayGroups),
 ) {
     let own_world = in_own_world(world, player);
@@ -110,12 +124,18 @@ pub(crate) fn enable(
         }
     }
     plays.plays.insert(play.name.clone(), 0);
-    plays.last_play = Some(play.name.clone());
+    if in_region {
+        plays.last_play = Some(play.name.clone());
+    }
     world.entity_mut(player).insert(plays);
 
     if let Some(groups) = play_groups(play) {
         attach(world, groups);
     }
+    if !own_world {
+        reset_guest_vars(world, player, play);
+    }
+    report_status(world, player, play, in_region);
 }
 
 /// Official `disable` of one play, as a polygon change ends it.
@@ -128,11 +148,43 @@ pub(crate) fn disable(
     if let Some(mut plays) = world.get_mut::<RegionalPlays>(player) {
         plays.plays.remove(&play.name);
     }
+    report_status(world, player, play, false);
 
     if let Some(groups) = play_groups(play) {
         detach(world, groups);
     }
     send_info(world, player, play);
+}
+
+/// Official `onIsInRegionChange` of a held play: an entry into the region makes it the last.
+pub(crate) fn region_changed(
+    world: &mut World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    in_region: bool,
+) {
+    let mut plays = world.get_mut::<RegionalPlays>(player);
+    if let Some(plays) = plays.as_mut().filter(|_| in_region) {
+        plays.last_play = Some(play.name.clone());
+    }
+
+    report_status(world, player, play, in_region);
+}
+
+/// Official's status event carries the play's `is_in_region_`, which a disable leaves as it was.
+fn report_status(world: &mut World, player: Entity, play: &RegionalPlayConfig, in_region: bool) {
+    let Some(hooks) = world.get_resource::<RegionalPlayHooks>().copied() else {
+        return;
+    };
+    let plays = world.get::<RegionalPlays>(player);
+    let status = PlayStatus {
+        play_type: play.play_type,
+        enabled: plays.is_some_and(|plays| plays.plays.contains_key(&play.name)),
+        in_region,
+        is_last: plays.is_some_and(|plays| plays.last_play.as_ref() == Some(&play.name)),
+    };
+
+    (hooks.status)(world, player, status);
 }
 
 pub(crate) fn is_held(world: &World, player: Entity, play: &RegionalPlayConfig) -> bool {
@@ -174,6 +226,7 @@ pub fn leave_scene(
     let held = world
         .get_mut::<RegionalPlays>(player)
         .map(|mut plays| std::mem::take(&mut plays.plays));
+    let outside = world.get::<death_zone_play::Outside>(player).is_some();
     world
         .entity_mut(player)
         .remove::<death_zone_play::Outside>();
@@ -182,12 +235,25 @@ pub fn leave_scene(
         let Some(play) = data.exploration().regional_plays.get(name) else {
             continue;
         };
+        let in_region = !(outside && play.play_type == RegionalPlayType::DeathZone);
+        report_status(world, player, play, in_region);
         if let Some(groups) = play_groups(play) {
             detach(world, groups);
         }
         let notify = info_notify(world, player, play);
         send_to(world, player, notify);
     }
+}
+
+/// Official `getLastPlayType`: the last play's type even once it ended, 0 without one.
+pub fn last_play_type(world: &World, player: Entity) -> u32 {
+    let last = world
+        .get::<RegionalPlays>(player)
+        .and_then(|plays| plays.last_play.clone());
+    let data = &world.resource::<GameData>().0;
+    let play = last.and_then(|name| data.exploration().regional_plays.get(&name));
+
+    play.map_or(0, |play| wire_type(play.play_type))
 }
 
 /// Official `getVarValue`: 0 for a var never set.
@@ -525,6 +591,42 @@ mod tests {
         assert!(!ended.is_enabled);
         let held = harness.world.get::<RegionalPlays>(harness.player).unwrap();
         assert!(held.plays.is_empty());
+    }
+
+    fn status(play_type: RegionalPlayType, enabled: bool, in_region: bool) -> PlayStatus {
+        PlayStatus {
+            play_type,
+            enabled,
+            in_region,
+            is_last: true,
+        }
+    }
+
+    #[test]
+    fn entering_and_leaving_a_play_reports_its_status_in_region() {
+        let mut harness = Harness::new();
+        harness.hear_plays();
+
+        enter(&mut harness, MICHIAE_SCENE);
+        leave(&mut harness.world, harness.player);
+
+        let michiae = RegionalPlayType::MichiaeMatsuri;
+        assert_eq!(
+            harness.heard_statuses(),
+            [status(michiae, true, true), status(michiae, false, true)]
+        );
+    }
+
+    #[test]
+    fn the_last_play_type_outlives_the_play_and_is_0_before_any() {
+        let mut harness = Harness::new();
+
+        let before = last_play_type(&harness.world, harness.player);
+        enter(&mut harness, LIGHT_STONE_SCENE);
+        leave(&mut harness.world, harness.player);
+
+        assert_eq!(before, 0);
+        assert_eq!(last_play_type(&harness.world, harness.player), 2600);
     }
 
     #[test]
