@@ -648,7 +648,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] build (a console or test-only setup that loads group 133001413, Aster's `dynamic_load` group in scene 3, which no bundle or console command loads): WLD-202 (test)
-- [ ] build (082 "The select and claim requests": map and answer the Imaginarium Theater reward avatar pick, event select and detail, card pick, draw again and skip, and the three reward claims, recovered 12-03-2026): FUT-11
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -707,7 +706,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick): GCG-16 (test), GCG-103 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 client sends `AttachAbilityStateResistance` sites as ability invokes): CMB-168 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: 7.2 `GetPlayerTokenRsp` white list flags, 74 and 646 guessed): PLT-92, PRO-13
-- [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, what official ends `WAIT_ALL_FINISH` on, and whether the run's field 1 is the rounds won or a difficulty id, 082 open questions 4, 9, 10 and 35): FUT-11
+- [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the reward dialog's row ids, claimable rows and taken lists, 082 open questions 4, 9, 10 and 35): FUT-11
 - [ ] client recovery (a runtime read of the 7.2 client: R12-1: no 7.2 event page is yet seen with a claim button; 5099's and 5114's draw, 5107's waits on its client view component (runtime read requested), and 2005, 2009, 2016, 2017 and 5024 have none): FEA-337 (test), FEA-338 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's timing within a season is server data): FUT-12
 - [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data)): FUT-12
@@ -785,7 +784,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Human-dragon phlogiston ball pick"): ACC-306 (test)
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
-- [ ] server data (079 "Imaginarium Theater acts and scenes"): FUT-11, QST-240
+- [ ] server data (079 "Imaginarium Theater acts and scenes", with the avatars and cards a run offers between acts, which keep 312 sending the pick states as `READY_ENTER_FIGHT`): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
 - [ ] server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table, and the initial tags and change cooldowns of the 23 series the live pack carries): WLD-99
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110

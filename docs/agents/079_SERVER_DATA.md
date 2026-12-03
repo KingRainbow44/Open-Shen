@@ -5465,7 +5465,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   between acts and how each choice moves the run: the reward avatars offered after a won act
   (the run's `avatar_guid_list` at 11) and what a refresh draws, the events the event page lists
   and what an event detail decides, the cards each draw offers (the run's card block at 6), what
-  a card, a draw again and a skip cost and change, and the state the run moves to after each.
+  a card, a draw again and a skip cost and change, how many refreshes and redraws a run has, and
+  the state the run moves to after each. Until a recording of these lands, 666, 25191, 6253 and
+  26711 are refused (nothing offered) and 614 and 3156 answer
+  `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH`.
   Packets: each request with its reply and the 312 and 7853 (`CARD_COST`, `CHANCE_EFFECT`) that
   follow it: the reward avatar pick (up, 666; down, 23922) and refresh (up, 614; down, 8572),
   event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick
