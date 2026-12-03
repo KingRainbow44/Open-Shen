@@ -74,7 +74,7 @@ pub(crate) fn team_entity(world: &World, uid: Uid, scene: Entity) -> Option<Enti
         .map(|(team, _, _)| team)
 }
 
-/// Official `Scene::addPlayTeamEntity`; the caller gives it its gadget config's abilities.
+/// Official `Scene::addPlayTeamEntity`: not `PlayerOwned`, it outlives its owner's scene changes.
 pub fn spawn_play_team_entity(
     world: &mut World,
     scene: Entity,
@@ -89,7 +89,7 @@ pub fn spawn_play_team_entity(
     )?;
     world
         .entity_mut(entity)
-        .insert((PlayTeamEntity { owner, gadget }, PlayerOwned(owner)));
+        .insert(PlayTeamEntity { owner, gadget });
     Ok(entity)
 }
 

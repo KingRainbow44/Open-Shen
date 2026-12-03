@@ -60,10 +60,12 @@ pub(crate) const SEAL_POS: Vec3 = Vec3::new(10.0, 0.0, 10.0);
 /// Scene play 2 (Aster's id) with entry 2 on control group 9, centred on the born point.
 pub(crate) const SCENE_PLAY: u32 = 2;
 pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
-/// Entry 2's single prepare; one more than the count period, so the two never fire together.
 /// `SCENE_PLAY`'s reward column per world level, 0 to 2.
 pub(crate) const SCENE_PLAY_DROPS: [u32; 3] = [500, 501, 502];
+/// Entry 2's single prepare; one more than the count period, so the two never fire together.
 pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
+/// Scene play 3, entry 3: `SCENE_PLAY` with born point 902 and safe point 901 of group 9.
+pub(crate) const MOVING_PLAY: u32 = 3;
 /// Scene 3, 60 s, client-interruptible, group 9's point 901 as its revive point.
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
 /// Scene 3, a ten second single prepare, no duration, not interruptible, `TIMED`'s revive point.
@@ -926,6 +928,17 @@ fn scene_play() -> MpPlayGroupRow {
     }
 }
 
+fn moving_scene_play() -> MpPlayGroupRow {
+    MpPlayGroupRow {
+        entry_id: MOVING_PLAY,
+        play_id: MOVING_PLAY,
+        born_config_id: ConfigId(902),
+        safe_group_id: CONTROL_GROUP,
+        safe_config_id: ConfigId(901),
+        ..scene_play()
+    }
+}
+
 /// The scene play's rows: one avatar's, every avatar's and one with no name, granting nothing.
 fn scene_play_ability_groups() -> Vec<MpPlayAbilityGroupRow> {
     let row = |index, name: &str, avatar_id| MpPlayAbilityGroupRow {
@@ -1055,7 +1068,7 @@ fn pack() -> ResourcePack {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", vec![dungeon]).unwrap(),
         mp_play_groups: ResourceTable::from_rows(
             "MpPlayGroupExcelConfigData.json",
-            vec![scene_play()],
+            vec![scene_play(), moving_scene_play()],
         )
         .unwrap(),
         mp_play_matches: ResourceTable::from_rows(
