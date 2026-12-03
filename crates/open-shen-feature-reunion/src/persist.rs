@@ -4,8 +4,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
-use crate::proto::{ActiveBin, MissionBin, PrivilegeBin, ReunionCompBin, SignInBin};
-use crate::record::{Active, Mission, Privilege, Reunion, SignIn};
+use crate::proto::{ActiveBin, GiftClaimsBin, MissionBin, PrivilegeBin, ReunionCompBin, SignInBin};
+use crate::record::{Active, GiftClaims, Mission, Privilege, Reunion, SignIn};
 
 pub(crate) const REUNION: PersistEntry = PersistEntry {
     tag: "feature-reunion/reunion",
@@ -86,6 +86,17 @@ fn active_to_bin(active: &Active) -> ActiveBin {
         }),
         gifts: active.gifts,
         v2_finished: active.v2_finished.iter().copied().collect(),
+        gift_claims: Some(GiftClaimsBin {
+            completions: active
+                .gift_claims
+                .completions
+                .iter()
+                .map(|(&id, &count)| (id, count))
+                .collect(),
+            score: active.gift_claims.score,
+            taken_rewards: active.gift_claims.taken_rewards.iter().copied().collect(),
+            ..GiftClaimsBin::default()
+        }),
         ..ActiveBin::default()
     }
 }
@@ -94,6 +105,7 @@ fn active_from_bin(bin: ActiveBin) -> Active {
     let sign_in = bin.sign_in.unwrap_or_default();
     let mission = bin.mission.unwrap_or_default();
     let privilege = bin.privilege.unwrap_or_default();
+    let gift_claims = bin.gift_claims.unwrap_or_default();
     Active {
         schedule_id: bin.schedule_id,
         finish: UnixMillis(bin.finish_ms),
@@ -122,12 +134,17 @@ fn active_from_bin(bin: ActiveBin) -> Active {
         },
         gifts: bin.gifts,
         v2_finished: bin.v2_finished.into_iter().collect(),
+        gift_claims: GiftClaims {
+            completions: gift_claims.completions.into_iter().collect(),
+            score: gift_claims.score,
+            taken_rewards: gift_claims.taken_rewards.into_iter().collect(),
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
 
@@ -164,6 +181,11 @@ mod tests {
                 },
                 gifts: true,
                 v2_finished: BTreeSet::from([53047]),
+                gift_claims: GiftClaims {
+                    completions: BTreeMap::from([(53101, 2), (53103, 5)]),
+                    score: 230,
+                    taken_rewards: BTreeSet::from([1]),
+                },
             }),
         };
 
