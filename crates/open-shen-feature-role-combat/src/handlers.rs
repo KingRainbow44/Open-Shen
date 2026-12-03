@@ -120,7 +120,7 @@ fn open_page(
 }
 
 /// The enter page and its buttons need the open state and a current season.
-fn page_season(world: &World, player: Entity) -> Result<RoleCombatScheduleRow, Retcode> {
+pub(crate) fn page_season(world: &World, player: Entity) -> Result<RoleCombatScheduleRow, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
@@ -442,7 +442,7 @@ pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
     current_schedule(data.role_combat().schedules.iter(), rules.timezone, now).cloned()
 }
 
-fn run(world: &World, player: Entity) -> Option<&Run> {
+pub(crate) fn run(world: &World, player: Entity) -> Option<&Run> {
     world.get::<RoleCombat>(player)?.run.as_ref()
 }
 

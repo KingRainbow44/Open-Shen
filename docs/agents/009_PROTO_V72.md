@@ -7877,3 +7877,25 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   unverified: the gifts info's 2, 6 and 12, 6777's lists 5 and 12 and 7064's lists 9 and 15.
   Base gains commands 2022 to 2027 and `ACTION_REASON_TYPE_REUNION_WP_REWARD` (1193, the dump's
   value).
+- [12-03-2026] (02:31:10) `feat/player-quest-lacking-resource`, from static analysis of the 7.2
+  client: `GetQuestLackingResourceReq` on 22110 and the nested lacking lists of
+  `GetQuestLackingResourceRsp` (1667) and `Quest`, both at 13.
+  - 22110 (`HDIOLGAJPBK`, the 11-26 entry's untraced `uint32` at 9): the class's cmd id getter
+    returns 22110, and its writer (0x1539A6EC0) writes its only field with tag 72. The sender
+    (0x1534714D0) is called by a quest tracker state (0x14D6377D0) with its quest's id, at most
+    every 3 s, when the quest module holds no such quest. Field 9 carries the obfuscated name of
+    the reply's `quest_id`, and AstaPS's opcode table names 22110 the same. No longer log-only.
+  - The 1667 handler (0x1534B3640) toasts a non-zero `retcode` (4), else raises client event
+    1343. The tracker's listener (0x14D637A30) takes the reply whose `quest_id` (7) is its quest
+    and hands the message at 13 to the lacking hint builder (0x150A9EAD0).
+  - The nested message (`EPGBDDJGAOO`, Starlight-Protocol's 6.6 and 7.0 `LackingResourceInfo`):
+    its parser (0x14B068EA0) reads lists at 1, 3, 5, 7, 8 and 9, maps at 2, 4, 6 and 11 and a
+    `uint32` at 10. The hint builder looks list 1 up in map 2, 3 in 4 and 5 in 6.
+  - Base gains `LackingResourceInfo` with 3.4's four lists at 1 to 4,
+    `GetQuestLackingResourceRsp.lacking_resource_info` (7) and `Quest.lacking_resource_info`
+    (16), with three `names.toml` entries, the client overrides and the name translation. The
+    rest of the 7.2 message stays unmapped; no meaning recovered.
+  - Goldens: `v72_get_quest_lacking_resource_req_is_22110_with_the_quest_at_9`,
+    `v72_get_quest_lacking_resource_rsp_nests_the_npc_and_place_lists_at_13`,
+    `v72_quest_carries_the_lacking_lists_at_13`. `v72/proto` regenerated; only these hunks
+    changed. 058 has the server side.

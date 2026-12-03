@@ -688,8 +688,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::ChessReachLevel),
+    leaf(T::RogueKillMonsterNum),
     leaf(T::RogueFinishWithoutUsingSpringCell),
+    leaf(T::RogueFinishAllChallengeCell),
+    leaf(T::RogueFinishWithAvatarElementTypeNumLessThan),
     leaf(T::RogueFinishWithAvatarNumLessThan),
+    leaf(T::RogueFinishNoAvatarDead),
     leaf(T::RogueShikigamiUpgrade),
     leaf(T::RogueCurseNum),
     leaf(T::RogueSelectCardNum),
@@ -1163,13 +1167,27 @@ mod tests {
     }
 
     #[test]
-    fn the_rogue_settle_and_shikigami_kinds_are_leaves_the_roguelike_reports() {
+    fn the_rogue_avatar_num_and_shikigami_kinds_are_leaves_the_roguelike_reports() {
         for kind in [
-            T::RogueFinishWithoutUsingSpringCell,
             T::RogueFinishWithAvatarNumLessThan,
             T::RogueShikigamiUpgrade,
         ] {
             let mode = handler(kind).map(|entry| &entry.mode);
+            assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_rogue_settle_and_kill_kinds_are_leaves_the_roguelike_reports() {
+        for kind in [
+            T::RogueKillMonsterNum,
+            T::RogueFinishWithoutUsingSpringCell,
+            T::RogueFinishAllChallengeCell,
+            T::RogueFinishWithAvatarElementTypeNumLessThan,
+            T::RogueFinishNoAvatarDead,
+        ] {
+            let mode = handler(kind).map(|entry| &entry.mode);
+
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
     }

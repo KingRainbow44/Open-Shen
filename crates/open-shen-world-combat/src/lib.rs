@@ -85,7 +85,7 @@ pub use kill::{
     LastDeath, all_avatar_die, all_avatars_dead, is_die_invincible, kill, original_player,
     start_die_invincible,
 };
-pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
+pub use life::{DieInfo, Life, ReviveHp, revive, revive_by, set_life_state};
 pub use mist_trial::{MistTrialStatRaised, MistTrialStats};
 pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
 pub use props::init::{
@@ -227,6 +227,7 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.avatar_entered.push(stamina::restart_timer);
     hooks.avatar_left.push(chair::on_avatar_left);
     hooks.avatar_left.push(stamina::clear_motion_state);
+    hooks.dead.push(life::is_dead);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);

@@ -520,7 +520,7 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
         {
             held.viewers.insert(uid);
         }
-        team_ability::change(world, &challenge, &[uid], Change::Grant);
+        team_ability::change(world, group, &challenge, &[uid], Change::Grant);
     }
     record::notify_records(world, group, uid, None);
 }
@@ -737,7 +737,7 @@ pub(crate) fn finish(
         notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
     }
     let viewers = group_viewers(world, group);
-    team_ability::change(world, &challenge, &viewers, Change::Take);
+    team_ability::change(world, group, &challenge, &viewers, Change::Take);
     if !viewers.is_empty() {
         let settle = ChallengeSettle {
             scene,
@@ -841,7 +841,7 @@ fn settle_unsettled_child(
         .and_then(|mut slots| slots.challenges.remove(&child));
     if let Some(dropped) = dropped {
         let viewers = group_viewers(world, group);
-        team_ability::change(world, &dropped, &viewers, Change::Take);
+        team_ability::change(world, group, &dropped, &viewers, Change::Take);
     }
 }
 
@@ -906,7 +906,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         };
         emit(world, started);
     }
-    team_ability::change(world, &challenge, &shown, Change::Grant);
+    team_ability::change(world, group, &challenge, &shown, Change::Grant);
     for_conds(world, group, &[index], |cond, _| cond.on_begin());
 }
 
@@ -959,7 +959,7 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
         })
         .unwrap_or_default();
     for challenge in shown {
-        team_ability::change(world, &challenge, &[uid], Change::Take);
+        team_ability::change(world, group, &challenge, &[uid], Change::Take);
         let index = challenge.index;
         let notify = DungeonChallengeFinishNotify {
             challenge_index: index.0,
@@ -1402,7 +1402,7 @@ mod tests {
     use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
     use crate::load::{UnloadReason, unload_group};
-    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TestOwner};
+    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner};
 
     const GUEST: Uid = Uid(2);
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -2901,6 +2901,22 @@ function action_tagged(context, evt) return 0 end
         world.harness.settle();
 
         assert!(team_groups(&world, OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_challenges_team_groups_take_its_group_as_their_abilities_source() {
+        use open_shen_types::AbilityHash;
+        use open_shen_world_ability::ability_source_group;
+        use open_shen_world_scene::team::entities::TeamEntity;
+
+        let mut world = world();
+        world.begin(1, 15, &[7, 2]).unwrap();
+        let team = TeamEntity { owner: OWNER };
+        let team = world.harness.world.spawn(team).id();
+
+        let ability = AbilityHash::of(TEAM_GROUP_ABILITY);
+        let source = ability_source_group(&world.harness.world, team, ability);
+        assert_eq!(source, Some(GroupId(7)));
     }
 
     #[test]

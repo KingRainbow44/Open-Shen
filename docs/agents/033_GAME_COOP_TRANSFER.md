@@ -543,10 +543,27 @@ past `MpChatCheckNum` starts the cooldown and sends the sender `PlayerChatCDNoti
 now + MpChatCheckCD }` before the response. The limits are the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
 row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1 s, `MpChatCheckInterval` 8
 s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants and pinned to the pack by a test.
-Not built: the chat ban (798 `CHAT_FORBIDDEN` with `chat_forbidden_endtime`; official sets the end
-time from the operator's `ServerBlockPlayerChatNotify` or login `FeatureBlockInfo`, and nothing
-here has a ban), the word filter (official's local mode passes every line and the remote mode is
-an operator HTTP service; its self-only and intercept verdicts follow it), the `chat_info_que_`
+The chat ban (MP-75): after the multiplayer check and before the content check, a player whose
+`ChatBlock` end time (player-core, official `PlayerSceneComp::chat_block_end_time_`, Unix seconds)
+is still ahead gets 798 (`CHAT_FORBIDDEN`) with `chat_forbidden_endtime` set to it, and nothing
+is sent; private chat (066) checks the same ban first of all, as official `onPrivateChatReq`.
+Official sets the end time only from the operator (`ServerBlockPlayerChatNotify`, `is_unlock`
+clearing it, or a login `FeatureBlockInfo` of type 1); here the operator is the console's
+`chatban <seconds> | chatban off` (034), and the end time is saved in `BasicCompBin` (field 21)
+so a relogin keeps it, where official gets it again from the operator at each login. A banned
+player holding the `command.chatban` node can lift its own ban; no default set grants it (034).
+
+```rust
+// player-core basic/mod.rs
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChatBlock { pub end_secs: u32 }
+impl ChatBlock { pub fn until(self, now_secs: u32) -> Option<u32>; } // the end while ahead
+```
+
+The word filter is official 3.4's local mode: every line passes. Official loads
+`SensitiveWordExcelConfig` into a local filter that no chat handler consults (the 7.2 pack's
+`SensitiveWordConfigData` is empty anyway); its remote mode is an operator HTTP service, with
+self-only and intercept verdicts, and is not built. Not built either: the `chat_info_que_`
 history (no reader in 3.4; `PullRecentChatReq` is private chat's), and the dungeon-without-a-world
 branch (1116 when alone), since every scene here runs in a world.
 
@@ -1156,6 +1173,47 @@ multi's `mp.rs` (`the_head_picture_survives_the_bin`,
 `joinable_drops_only_the_viewer_and_the_viewers_blacklist`). The client's screens are in-game
 checks.
 
+### Transfer guard (world-scene `transfer_guard.rs`)
+
+Official 3.4 `SceneTransferGuardComp`: a play holds a world scene for the players it moves in.
+
+```rust
+/// Official `TransferGuardParam`, the fields its coin collect caller sets.
+pub struct GuardParam { pub points: BTreeMap<Uid, (Vec3, Vec3)>, pub entered: BTreeSet<Uid>,
+    pub allowed: Vec<TransferReason>, pub duration: Duration }
+#[derive(Component)] pub struct TransferGuard { .. }   // on the scene entity while it runs
+pub fn start_guard(world: &mut World, scene: Entity, param: GuardParam) -> Result<(), GuardRefused>;
+pub fn attach_guard(world: &mut World, scene: Entity) -> Result<(), GuardRefused>;
+pub fn stop_guard(world: &mut World, scene: Entity);
+pub fn guard_refuses_jump(world: &World, player: Entity, reason: TransferReason) -> bool;
+pub fn guard_refuses_entry(world: &World, player: Entity, scene_id: SceneId, reason: TransferReason)
+    -> bool;
+pub fn guard_unlists(world: &World, scene: Entity) -> bool;
+pub struct TransferGuardKick { pub uid: Uid }   // event; the game kicks with `KICK_BY_PLAY`
+```
+
+- `start_guard` refuses a non big world scene, a running guard, more than four points, points
+  without the scene owner, and an `entered` set outside the points (`checkCanStartTransferGuard`,
+  `checkTransferGuardParam`). A zero duration is official's 60 s.
+- Each second (`onTimer`): every player in the scene that is neither the owner nor guarded is
+  kicked; an unattached guard past its timeout stops.
+- A guarded player's finished transfer into the scene joins `entered`; its leave drops it
+  (`onPlayerPostEnterScene`, `onPlayerLeaveScene`).
+- `begin_transfer` refuses a guarded player's jump with `CUR_PLAY_CANNOT_TRANSFER` (529) unless the
+  reason is in official's white set (login, GM, revival, team kick, join and back, host from single
+  to mp, gallery back) or the guard allows it (`checkJumpToSceneValid`). Official asks both the
+  destination scene's guard (`guard_refuses_entry`, so a guarded player not yet in it) and the
+  current scene's (`guard_refuses_jump`).
+- The listing reads `guard_unlists` on the owner's play scene after 1240:
+  `MP_IS_NOT_IN_TRANSFER_GUARD` (1251), official's `checkMpSceneEnterable` for uid 0.
+- Tests: world-scene's guard start refusals, timeout, kick, enter and leave, jump and entry
+  refusal; game's listing.
+- Not built, no caller here: official's transfer on start, stop and timeout, the match punish,
+  the relogin and reborn guard points and the enter callback. Its only caller,
+  `CoinCollectActivity::startCoinCollectTransferGuard` from a coin collect draft, waits on the coin
+  collect multistage play (not built, 051) and the coin collect galleries' transfer points (079
+  "Gallery transfer points and timeout").
+
 ## Persistence
 
 None of its own. The guest's state moves only through 031's save (021 role rules), the home through
@@ -1481,9 +1539,14 @@ the feature each proves:
   `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
-  transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226, direct
-  battle 1227. Each blocker is in Progress 11-26; none is a small change. Blocked until the
-  feature that sets each fact exists; rechecked 11-26, none does.
+  transfer awaiter 1233 (island party galleries only), mp block 1226, direct battle 1227. Each
+  blocker is in Progress 11-26; none is a small change. Blocked until the feature that sets each
+  fact exists; rechecked 11-26, none does.
+- [x] world-scene `transfer_guard.rs` and `multi/mp.rs`: official `SceneTransferGuardComp` as
+  designed under "Transfer guard", and the 1251 listing condition after 1240; tests seen failing
+  first. Built: `crates/open-shen-world-scene/src/transfer_guard.rs`,
+  `src/open-shen-game/src/multi/mp.rs`, `src/open-shen-game/src/coop/leave.rs`. Its coin collect
+  start waits on the coin collect multistage play and the galleries' transfer points.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
@@ -2569,3 +2632,38 @@ the feature each proves:
   `only_a_transfer_unavailable_mp_mode_or_co_op_stops_an_applicants_result`,
   `a_declined_result_for_a_guest_already_in_co_op_says_it_cannot_enter_mp`,
   `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`.
+- [12-03-2026] (09:30:00) WLD-426 and MP-7's 1251 on `feat/game-coop-transfer-guard`: world-scene
+  `transfer_guard.rs` builds official 3.4 `SceneTransferGuardComp` for its coin collect caller's
+  fields: the start checks, attach and stop, the 1 s timer (every other guest in the scene kicked
+  with `KICK_BY_PLAY` through coop's `checkKickPlayer`, an unattached guard stopped at its timeout,
+  60 s when none is named), entered and left players, and `begin_transfer`'s
+  `CUR_PLAY_CANNOT_TRANSFER` for a guarded player's jump outside official's white set. The
+  listing answers `MP_IS_NOT_IN_TRANSFER_GUARD` after 1240 while a guard runs on the play scene.
+  Nothing starts a guard yet: official's only caller, `CoinCollectActivity::startCoinCollectTransferGuard`
+  from a coin collect draft, needs the coin collect multistage play (not built; the 7.2 client
+  also lacks its prepare and interrupt requests) and the galleries' transfer points (079 "Gallery
+  transfer points and timeout": official 3.4 data has them, the pack does not). Not built, no
+  caller asks: transfer on start, stop and timeout, the match punish, the relogin and reborn guard
+  points, the enter callback, the owner's leave stopping it. Tests seen failing on `todo!()`
+  stubs first: world-scene `a_guard_starts_only_on_a_world_scene_holding_its_owner`,
+  `an_unattached_guard_stops_after_official_60_s_and_an_attached_one_runs_on`,
+  `the_guard_kicks_each_player_in_its_scene_it_does_not_guard_but_the_owner`,
+  `a_guarded_players_arrival_counts_as_entered_and_its_leave_drops_it`,
+  `a_guarded_player_jumps_only_for_a_white_or_allowed_reason`, `a_running_guard_unlists_its_scene`;
+  game `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`. In-game:
+  WLD-426, MP-7, both blocked until a play starts a guard.
+- [12-03-2026] (12:00:00) Review fix on `feat/game-coop-transfer-guard`: `begin_transfer` also asks
+  the destination scene's guard (`guard_refuses_entry`), as official `jumpToScene` does before the
+  current scene's, and `stop_guard` ignores a despawned scene. Test seen failing first:
+  `a_guarded_player_not_yet_in_the_guarded_scene_enters_it_only_for_a_white_or_allowed_reason`.
+- [12-03-2026] (06:30:00) MP-75 on `feat/feature-social-chat-ban`: the chat ban is built.
+  `PlayerChatReq` answers 798 (`CHAT_FORBIDDEN`) with `chat_forbidden_endtime` after the
+  multiplayer check, and `PrivateChatReq` before any check, while player-core's saved `ChatBlock`
+  end is ahead; the console's `chatban <seconds> | off` sets or lifts it, standing in for the
+  operator's `ServerBlockPlayerChatNotify`. The word filter stays official 3.4's local mode, which
+  passes every line (the pack's sensitive word table is empty and no chat handler reads it). Tests
+  seen failing on `todo!()` stubs first: `a_banned_sender_is_refused_with_the_ban_end_until_it_passes`,
+  `a_banned_sender_in_a_single_world_hears_not_in_mp_mode_first`,
+  `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end`,
+  `a_ban_that_has_ended_lets_the_line_through`, `chatban_sets_the_end_from_now_and_off_lifts_it`.
+  In-game check under MP-75, not run.

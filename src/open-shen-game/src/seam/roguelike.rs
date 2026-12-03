@@ -12,8 +12,8 @@ use open_shen_feature_activity::roguelike_gadget::{
     RoguelikeRoomsChanged, RoomGadget, RoomOperator, room_gadgets,
 };
 use open_shen_feature_activity::roguelike_run::{
-    EnterRoguelikeNextLevel, InRoguelikeLevel, LevelEnd, RoguelikeRun, SNAPSHOT, next_level_start,
-    rune_left, settle_level, start_stage, trigger_rune,
+    EnterRoguelikeNextLevel, InRoguelikeLevel, LevelEnd, RoguelikeRun, SNAPSHOT, avatar_died,
+    monster_died, next_level_start, rune_left, settle_level, start_stage, trigger_rune,
 };
 use open_shen_feature_activity::{ActivityDungeon, DungeonStart};
 use open_shen_lua::ScriptEvent;
@@ -29,12 +29,16 @@ use open_shen_resources::{RogueGadgetDir, RogueGadgetType};
 use open_shen_types::{GadgetId, GroupId, Guid, LifeState, PointId, Retcode, SceneId, Uid};
 use open_shen_world_ability::TeamServerGlobalValueChanged;
 use open_shen_world_ability::values::{add_server_global_value, set_server_global_value};
-use open_shen_world_combat::{HealAmount, HpReason, Life, ReviveHp, heal, revive};
+use open_shen_world_combat::{AvatarDied, HealAmount, HpReason, Life, ReviveHp, heal, revive};
 use open_shen_world_dungeon::enter::{QuitReason, quit};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, enter_from};
+use open_shen_world_dungeon::{
+    DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, enter_from,
+};
 use open_shen_world_gadget::roguelike::RoguelikeOperator;
 use open_shen_world_gadget::state::{gadget_state, set_state};
-use open_shen_world_gadget::{GadgetSpawn, Interactable, SceneReviseLevel, spawn_gadget};
+use open_shen_world_gadget::{
+    GadgetSpawn, Interactable, MonsterDied, SceneReviseLevel, spawn_gadget,
+};
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::ChallengeSettle;
 use open_shen_world_group::consts::EventType;
@@ -62,6 +66,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_entered_level);
     r.on_event(on_team_value_changed);
     r.on_event(on_rooms_changed);
+    r.on_event(on_monster_died);
+    r.on_event(on_avatar_died);
     // A logout despawns the player before its `LeftScene` drains, so the copies go here first.
     r.on_player(PlayerPhase::Leaving, leave);
     r.on_intent(enter_next_level);
@@ -405,6 +411,42 @@ fn on_team_value_changed(world: &mut World, event: &TeamServerGlobalValueChanged
         return;
     };
     team_value_changed(world, player, &event.key, event.value);
+}
+
+/// Official `DungeonScene::onMonsterDie`: a death before the level settles counts for its players.
+fn on_monster_died(world: &mut World, event: &MonsterDied) {
+    let Some(ActivityDungeon::Roguelike(run)) = world.get::<ActivityDungeon>(event.scene) else {
+        return;
+    };
+    let stage_id = run.stage_id;
+    let Some(instance) = world.get::<DungeonScene>(event.scene) else {
+        return;
+    };
+    if !matches!(
+        instance.phase,
+        DungeonPhase::Created | DungeonPhase::Running
+    ) {
+        return;
+    }
+
+    for uid in instance.players.clone() {
+        if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
+            monster_died(world, player, stage_id);
+        }
+    }
+}
+
+/// Official `onAvatarDieEvent` for an onstage copy; the level's team holds only the run's copies.
+fn on_avatar_died(world: &mut World, event: &AvatarDied) {
+    let Some(ActivityDungeon::Roguelike(run)) = world.get::<ActivityDungeon>(event.scene) else {
+        return;
+    };
+    let stage_id = run.stage_id;
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    avatar_died(world, player, stage_id);
 }
 
 /// Official `setTeamSGV` and `setAvatarSGV` of the run's cards and curses on the level's entry.

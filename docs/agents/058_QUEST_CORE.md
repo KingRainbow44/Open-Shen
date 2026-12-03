@@ -2061,3 +2061,55 @@ its permission node).
   `each_parent_end_runs_only_its_own_execs` (player-quest), the read in game's
   `a_share_config_reads_every_list_under_its_quest` and `the_real_pack_share_configs_all_read`;
   the in-game check under QST-9, not run.
+- [12-03-2026] (02:00:07) Design on `feat/player-quest-lacking-resource` (QST-297):
+  `GetQuestLackingResourceReq` after official 3.4's `onGetQuestLackingResourceReq` and
+  `PlayerQuestComp::calcQuestLackingResource`.
+  - Official echoes `quest_id`, then reads the quest's own `QuestExcelConfigData` row, whatever
+    the player's state of it (unaccepted, unstarted, running or finished); a quest with no row is
+    -1 with empty lists, otherwise 0. A random step's run-time id has no such row, so it is -1.
+  - The NPCs come from the row's `sharedNpcList`, then its `exclusiveNpcList`, each checked with
+    `getNpcOccupiedQuest(npc, quest)`; a held NPC is pushed to `lacked_npc_list` and
+    `lacked_npc_map[npc]` is the holding quest. Then each `exclusivePlaceList` place through
+    `getPlaceOccupiedQuest`, into `lacked_place_list` and `lacked_place_map`. An NPC on both lists
+    is listed twice, the map keeping one entry.
+  - The holder is the first quest of the held set, in id order, that occupies it for the asker:
+    `Occupancy::npc_holder` (another main, daily or near, as `is_npc_occupied`, which becomes
+    `npc_holder(..).is_some()`) and `Occupancy::place_holder` (another main). `Occupancy::lacking`
+    is the pure walk over a `StepNpcs`; `occupancy::lacking` reads the row and the player's holds.
+  - The handler sits in `occupancy.rs`. Tests: `lacking` as a plain function (free resources give
+    nothing, a held NPC and a held place are listed with their holder, the same main lists
+    nothing, shared before exclusive); the handler through the harness (a waiting step lists the
+    holder, an unknown quest is -1 echoing its id). The send is an in-game check under QST-297.
+  - On the 7.2 client (not built here, the protocol repository is outside this change): the
+    version dump holds `GetQuestLackingResourceRsp` on 1667 with `quest_id` at 7 and `retcode` at
+    4, and the four lists moved into a nested message at 13 (lists at 1 and 3, maps at 2 and 4,
+    named by AstaPS's lacking resource info), which base has no field for; `v72/proto` maps only
+    the two. The dump lacks the request; AstaPS's opcode table gives it 22110, and only the
+    single-file export gives its `quest_id` a number (9), which 009 says the client must confirm
+    first. Until the base schema gains the nested message and the protocol maps both, a 7.2
+    client's request never arrives. The 7.2 `Quest` carries the same nested message at 13 for
+    `QuestListUpdateNotify`'s lacking lists (official `calcLackingNpcList` and
+    `calcLackingPlaceList` in `Quest::toProto`), also unbuilt.
+- [12-03-2026] (02:25:49) `feat/player-quest-lacking-resource` (QST-297): the 7.2 mapping of the
+  lacking resource request and the lists inside each sent quest, which the entry above left
+  unbuilt.
+  - Read statically from the 7.2 client (009 has the protocol entry): `GetQuestLackingResourceReq`
+    is 22110 with `quest_id` at 9. The quest tracker sends it, at most every 3 s, only for a
+    quest the client's quest module does not hold, and takes the 1667 reply whose `quest_id`
+    matches; a held quest's lists come with the quest itself.
+  - Base gains `LackingResourceInfo` (the NPC list 1 and map 2, the place list 3 and map 4,
+    Starlight-Protocol's 6.6 and 7.0 name), `GetQuestLackingResourceRsp.lacking_resource_info`
+    (7) and `Quest.lacking_resource_info` (16), both at 13 on 7.2. The flat base lists stay in
+    the lock, unfilled.
+  - The reply carries `Lacking::proto`, left off when nothing is held; the 7.2 client checks the
+    message for null.
+  - `quest_wire`, behind every `QuestListNotify` and `QuestListUpdateNotify` quest, adds an
+    unstarted step's lists through `occupancy::sent_lacking`: official `calcLackingNpcList` and
+    `calcLackingPlaceList` in `Quest::toProto`, for `QUEST_STATE_UNSTARTED` only, over
+    `findPlayerQuestExcelConfig`'s lists (a random step's filled ones, else the row's), in the
+    request's order: shared NPCs, exclusive NPCs, then places.
+  - Tests (player-quest): `lacking_lists_go_out_as_lists_and_holder_maps_and_nothing_lacking_stays_off`,
+    `a_waiting_step_is_sent_with_the_npc_or_place_another_main_holds`,
+    `a_started_step_is_sent_without_lacking_lists`; the request's tests read the nested lists.
+    The protocol's v72 goldens pin the three numberings. The in-game checks under QST-297 stay
+    unticked, waiting on the fixed quests' lists (079 "Quest accept data").

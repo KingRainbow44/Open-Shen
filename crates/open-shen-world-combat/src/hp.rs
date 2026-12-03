@@ -191,16 +191,20 @@ const DIE_MOVE_SEQ_LEAD: u32 = 50;
 
 /// A fall carries the seq of the move before the landing: the 7.2 landing has none.
 pub(crate) fn die_info(world: &World, entity: Entity, change: &HpChange) -> DieInfo {
-    let last_seq = world
-        .get::<Motion>(entity)
-        .map_or(0, |motion| motion.last_reliable_seq);
-
     DieInfo {
         killer: change.source,
         die_type: change.die_type,
         attack_tag: change.attack_tag.clone(),
-        move_reliable_seq: last_seq.wrapping_add(DIE_MOVE_SEQ_LEAD),
+        move_reliable_seq: context_move_seq(world, entity),
     }
+}
+
+/// The seq a life notify carries whenever official passes a `ChangeHpContext`.
+pub(crate) fn context_move_seq(world: &World, entity: Entity) -> u32 {
+    world
+        .get::<Motion>(entity)
+        .map_or(0, |motion| motion.last_reliable_seq)
+        .wrapping_add(DIE_MOVE_SEQ_LEAD)
 }
 
 /// Official `changeCurHp`, then `Avatar::onDie` for an avatar.

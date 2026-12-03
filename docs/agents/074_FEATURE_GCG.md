@@ -563,7 +563,8 @@ ends the duel with the give-up end reason and the settle follows as in step 9:
 
 - a declined back (below);
 - a start whose checks pass while a duel is active (official `startSingleGame`): the active duel
-  is given up and forgotten, then the new one is created. Official `checkCanEnterGame` has no
+  is given up and forgotten, then the new one is created. The give up rides on `CreateDuel`, and
+  the game sends the create only after multi answered it, as for an invite (below). Official `checkCanEnterGame` has no
   in-duel check; a start while a duel is still being created (a link, no active duel) is refused
   with `GCG_ALREADY_IN_DUEL` as before (agent: stands in for official's 10 s enter guard,
   `last_enter_game_time_`);
@@ -3766,3 +3767,10 @@ proves:
   The random match path gives nothing up, as official; `check_can_match` keeps refusing a player
   in a duel, or multi would refuse the formed match's create. In-game checks under GCG-44, not
   run.
+- [12-03-2026] Single start give up on `fix/gcg-engine-single-start-give-up-race`: the give up of
+  official `startSingleGame` rides on `CreateDuel` (`duel::create_duel` takes the active duel),
+  and the game seam creates only after multi answered it, reusing the invite's `give_up_then`,
+  so multi no longer refuses the create `GCG_ALREADY_IN_DUEL` while the old room still seats the
+  player. Test `starting_a_duel_while_one_is_active_gives_the_old_one_up_with_its_create` seen
+  failing first. GCG-21's relog check unticked, as the code behind it changed; a second check
+  added. Both not run.

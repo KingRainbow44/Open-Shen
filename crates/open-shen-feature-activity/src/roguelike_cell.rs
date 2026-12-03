@@ -424,6 +424,18 @@ pub(crate) fn clear_when_temp_leave(stage: &mut RoguelikeStageBin) {
     }
 }
 
+/// Official `isAllChallengeCellFinish`: every normal, elite and boss room of the level finished.
+pub(crate) fn all_fights_finished(stage: &RoguelikeStageBin) -> bool {
+    stage.cells.iter().all(|cell| {
+        let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();
+        let is_combat = matches!(
+            kind,
+            RogueCellType::Elite | RogueCellType::Normal | RogueCellType::Boss
+        );
+        !is_combat || cell.state == FINISH
+    })
+}
+
 /// Official `RogueCell::isCellPassed`.
 fn is_passed(cell: &RoguelikeCellBin) -> bool {
     let kind = RogueCellType::from_code(cell.cell_type).unwrap_or_default();

@@ -109,7 +109,8 @@ and the world chat channel.
   stops as a loss), `left` (`PlayerLeftWorld` and the world chat's leave line, or for a guest gone
   before its world enter the facts refresh and the monster rescale, its TIMEOUT left to the slot
   timer; then every field grown back from its selected team and kept as the co-op share; the world
-  stays multiplayer until the host asks or leaves it for good).
+  stays multiplayer until the host asks or leaves it for good), `kick_by_play` (world-scene's
+  transfer guard kick: `checkKickPlayer`, then `KICK_BY_PLAY`).
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins, and the executors of
   071's `SetWorldMpMode`, `PreApproveGuests` and `JoinHostWorld` (the guest's checks, else
   `REASON_SELF_MP_UNAVAILABLE`, then its host asked over `mp.match_join`); `serve_match_join`,
@@ -130,5 +131,6 @@ and the world chat channel.
   the gate's side of a transfer; `launch_on` over a harness of the caller's, `born_as` with
   another hero).
 - `world_chat.rs`: `PlayerChatReq` handler (official `onPlayerChatReq`): typed lines and icons to
-  every world player on channel 0, its retcodes, and `ChatPace`, the per-player flood check with
+  every world player on channel 0, its retcodes (798 with the end under player-core's
+  `ChatBlock`), and `ChatPace`, the per-player flood check with
   `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits.

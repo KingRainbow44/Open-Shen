@@ -320,6 +320,7 @@ mod tests {
             owners: vec![OWNER, GUEST],
             script_drop_owners: vec![OWNER, GUEST],
             kill_drop_owners: vec![OWNER],
+            activity_drop_owners: vec![OWNER],
             kind: MonsterKind::Ordinary,
             drop: Some(SCRIPT_DROP),
             drop_tag: None,
@@ -327,6 +328,7 @@ mod tests {
             level: 1,
             kill_drop: Some(KILL_DROP),
             kill_score: 0,
+            climate_area: 0,
         };
 
         (world, owner, guest, died)

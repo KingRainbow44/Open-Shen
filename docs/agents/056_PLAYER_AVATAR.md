@@ -1480,7 +1480,7 @@ feature each proves:
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
   - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
   - [x] The `EquipAffix` source: `equip_affix_grants` in `rebuild_equip` (CMB-153).
-  - [ ] The platform-exclusive weapon affix rules (079#platform-exclusive-weapon-affixes).
+  - [x] The platform-exclusive weapon affix rules (079#platform-exclusive-weapon-affixes).
   - [x] `AvatarInfo.equip_affix_list` from 045's `AffixCooldowns`.
 - [x] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
 - [x] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
@@ -1510,7 +1510,10 @@ feature each proves:
   - [x] The `PlayerEventKind` variants `FetterLevelUp`, `CostumeChanged`, `ExpeditionStarted`
     and `ExpeditionFinished`. `CostumeObtained` and `FlycloakObtained` are not added: nothing
     reads them.
-  - [ ] The platform-exclusive glider rules (079#platform-exclusive-gliders).
+  - [x] The platform-exclusive glider rules (079#platform-exclusive-gliders). Built:
+    `flycloak_usable` and `take_off_exclusive_flycloaks` in `avatar/fashion.rs`, over
+    `AvatarTables::exclusive_object_can_use` (ACC-285).
+  - [x] The platform-exclusive glider rules (079#platform-exclusive-gliders).
 - [x] `trial.rs`: tests, then grants and removal. Built:
   `crates/open-shen-player-core/src/avatar/trial.rs`.
 - [x] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
@@ -2651,3 +2654,23 @@ feature each proves:
   inherent proud skills and the team talents lent to it (`extra_configs`, `extra_levels_of`), and
   a promotion that moves them sends `ProudSkillExtraLevelNotify` (057, ACC-298). In-game checks
   under ACC-307 and ACC-298, not run.
+- [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: the
+  platform-exclusive glider rules are built in `avatar/fashion.rs` (ACC-285); the task is ticked.
+- [12-03-2026] (02:21:04) `feat/player-avatar-exclusive-weapon-affix` (CMB-153): the weapon affix rules of
+  `Server/ExclusiveRule.json` are applied as official `calcWeaponEquipAffix`: a weapon an
+  `EXCLUSIVE_RULE_WEAPON_AFFIX` row names (11412, 15415) whose platform does not admit this
+  login's `platform_type` gets no affixes, so neither their props nor their grants, and keeps its
+  base stats (`props.rs` `weapon_affixes`, the platform read through the avatar's player).
+  `refresh_weapon_affixes`, a `Login` hook as official `refreshWeaponAffixByLogin`, rebuilds every
+  avatar's equipment so a login from another platform moves the passive; `Spawned` runs before
+  the login's platform is known. The glider rules line is ticked: `fashion.rs` built them
+  (ACC-285). Tests seen failing first on `todo!()` stubs: player-core
+  `a_playstation_weapon_keeps_its_base_stats_but_grants_its_passive_only_on_playstation`,
+  `a_login_from_another_platform_refreshes_a_playstation_weapon_s_passive`. In-game check under
+  CMB-153, not run.
+- [12-03-2026] (02:51:59) `feat/player-avatar-exclusive-weapon-affix` review fixes (CMB-153):
+  `refresh_weapon_affixes` also rebuilds trial and mirror avatars, which `Spawned` built before
+  the login's platform was known, so a PlayStation login restores their exclusive passive too.
+  Test seen failing first: player-core
+  `a_playstation_login_restores_a_mirror_s_playstation_passive`. In-game check under CMB-153,
+  not run.

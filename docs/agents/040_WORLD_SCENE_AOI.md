@@ -140,7 +140,9 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | SuperNearby | 20 | 20 | 1 |
 
 `LittleRemote` is an agent pick (the fan-made row says range 16, one cell, too short for quest
-390's light seals; 079 vision entry); the official value is unrecovered.
+390's light seals; 079 vision entry), and the live pack's `Server/VisionLevel.json` carries the
+same pick; the official value is unrecovered. The pack's other rows are recovered, not official,
+`Super` included (range 4400, width 400), plus `HalfRemote` (range 400, width 100).
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
 A pack without `Server/VisionLevel.json` starts with the seed values above compiled into the
@@ -973,3 +975,6 @@ each proves:
 - [11-30-2026] `feat/proto-v72-gaps` (WLD-360): the eye point notify's region config and group ids
   reach the 7.2 client at 13 and 14, an agent guess (009, same date, 079 "Eye point region ids").
   No in-game check: the 7.2 client reads neither.
+- [12-03-2026] (02:08:57) `docs/stale-plan-and-blocker-lines`, docs only: the live pack's
+  `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40, the
+  seed's `LittleRemote` value, so it is no longer an open agent pick (079 vision entry, WLD-62).

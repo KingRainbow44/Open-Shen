@@ -20,7 +20,7 @@ use crate::proto::{
 };
 use crate::record::{Activities, read_detail, write_detail};
 use crate::roguelike_card::{clear_level, report_settled_picks, rune_free_percent};
-use crate::roguelike_cell::{clear_when_temp_leave, construct};
+use crate::roguelike_cell::{all_fights_finished, clear_when_temp_leave, construct};
 
 /// Official `RogueDungeonContext` with the run's picks, kept on the level's dungeon scene.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,6 +271,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
     };
     let data = world.resource::<GameData>().0.clone();
     let runes = equipped_rune_counts(&data, &detail.equipped_runes);
+    let elements = element_count(world, player, run);
     let coin_a = std::mem::take(&mut detail.coin_a);
     let stage = stage_bin(&mut detail, run.stage_id);
     let is_fresh = !stage.is_in_combat;
@@ -282,6 +283,7 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
         stage.backstage_guids = run.backstage.iter().map(|guid| guid.0).collect();
         stage.avatar_count =
             u32::try_from(run.onstage.len() + run.backstage.len()).unwrap_or(u32::MAX);
+        stage.avatar_element_count = elements;
         stage.runes = runes;
     }
     if stage.is_entering_next_level {
@@ -305,6 +307,17 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
         send_coin_info(world, player, activity);
     }
     send_info(world, player, activity);
+}
+
+/// Official `element_type_set`: the run's formal avatars' distinct current elements.
+fn element_count(world: &World, player: Entity, run: &RoguelikeRun) -> u32 {
+    let team = run.onstage.iter().chain(&run.backstage);
+    let elements: BTreeSet<u32> = team
+        .filter_map(|&guid| avatar::by_guid(world, player, guid))
+        .map(|avatar| avatar::element(world, avatar).code())
+        .collect();
+
+    u32::try_from(elements.len()).unwrap_or(u32::MAX)
 }
 
 /// Official `getEquippedRuneVec` into `initRoguelikeRuneCount`: each at its default use count.
@@ -339,10 +352,15 @@ pub fn settle_level(
     };
 
     let stage = stage_bin(&mut detail, run.stage_id);
+    if end != LevelEnd::Left {
+        let all_fights = all_fights_finished(stage);
+        stage
+            .level_finish_all_challenge
+            .insert(run.level, all_fights);
+    }
     let mut coins = (0, 0);
     let mut settled_picks = BTreeMap::new();
-    let mut passed_with = None;
-    let mut used_spring = false;
+    let mut run_end = None;
     match end {
         LevelEnd::Left => {
             stage.has_temp_leaved = true;
@@ -358,9 +376,8 @@ pub fn settle_level(
                 stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
                 stage.is_passed = true;
                 info.is_final_level = true;
-                passed_with = stage.is_in_combat.then_some(stage.avatar_count);
-                used_spring = stage.is_used_spring;
             }
+            run_end = Some(RunEnd::of(stage, end == LevelEnd::Won));
             if end == LevelEnd::Lost {
                 settled_picks = std::mem::take(&mut stage.chosen_card_types);
             }
@@ -383,13 +400,8 @@ pub fn settle_level(
 
     write_detail(world, player, activity, &detail);
     report_settled_picks(world, player, &settled_picks);
-    if let Some(avatars) = passed_with {
-        let kind = WatcherTriggerType::RogueFinishWithAvatarNumLessThan;
-        let input = (run.stage_id, avatars);
-        watcher::report_with(world, player, kind, &input, avatar_num_step);
-        let kind = WatcherTriggerType::RogueFinishWithoutUsingSpringCell;
-        let input = (run.stage_id, used_spring);
-        watcher::report_with(world, player, kind, &input, no_spring_step);
+    if let Some(run_end) = run_end {
+        report_run_end(world, player, &run_end);
     }
     if coin_a > 0 {
         send_coin_info(world, player, activity);
@@ -400,16 +412,115 @@ pub fn settle_level(
     Some(info)
 }
 
-/// Official `RogueFinishWithAvatarNumLessThanWatcher`: stage p1 passed with at most p0 avatars.
-fn avatar_num_step(config: &WatcherConfig, &(stage_id, avatars): &(u32, u32)) -> Option<Step> {
-    let fits = config.param(0).is_some_and(|most| avatars <= most);
+/// Official `RogueDungeonSettleEvent` of a run's last settle, read before its runtime clears.
+#[derive(Clone, Copy, Debug)]
+struct RunEnd {
+    stage_id: u32,
+    /// Passed in combat: official builds no settle event for a stage out of combat.
+    passed: bool,
+    avatars: u32,
+    elements: u32,
+    any_dead: bool,
+    all_fights: bool,
+    kills: u32,
+    used_spring: bool,
+}
 
-    (config.param(1) == Some(stage_id) && fits).then_some(Step::Add(1))
+impl RunEnd {
+    fn of(stage: &RoguelikeStageBin, won: bool) -> Self {
+        Self {
+            stage_id: stage.stage_id,
+            passed: won && stage.is_in_combat,
+            avatars: stage.avatar_count,
+            elements: stage.avatar_element_count,
+            any_dead: stage.is_avatar_dead,
+            all_fights: stage.level_finish_all_challenge.values().all(|&all| all),
+            kills: stage.kill_monster_num,
+            used_spring: stage.is_used_spring,
+        }
+    }
+}
+
+type PassedStep = fn(&WatcherConfig, &RunEnd) -> Option<Step>;
+
+/// Official `triggerRogueMonsterDie` with the run's count, then the passed stage's settle event.
+fn report_run_end(world: &mut World, player: Entity, end: &RunEnd) {
+    use WatcherTriggerType as T;
+
+    let kills = Kills {
+        stage_id: end.stage_id,
+        count: end.kills,
+        at_run_end: true,
+    };
+    watcher::report_with(world, player, T::RogueKillMonsterNum, &kills, kill_step);
+    if !end.passed {
+        return;
+    }
+
+    let passed: [(T, PassedStep); 5] = [
+        (T::RogueFinishWithoutUsingSpringCell, no_spring_step),
+        (T::RogueFinishAllChallengeCell, all_fights_step),
+        (
+            T::RogueFinishWithAvatarElementTypeNumLessThan,
+            element_num_step,
+        ),
+        (T::RogueFinishWithAvatarNumLessThan, avatar_num_step),
+        (T::RogueFinishNoAvatarDead, no_dead_step),
+    ];
+    for (kind, step) in passed {
+        watcher::report_with(world, player, kind, end, step);
+    }
 }
 
 /// Official `RogueFinishWithoutUsingSpringCellWatcher`: stage p0 passed, no spring used.
-fn no_spring_step(config: &WatcherConfig, &(stage_id, used): &(u32, bool)) -> Option<Step> {
-    (config.param(0) == Some(stage_id) && !used).then_some(Step::Add(1))
+fn no_spring_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
+    (config.param(0) == Some(end.stage_id) && !end.used_spring).then_some(Step::Add(1))
+}
+
+/// Official `RogueFinishAllChallengeCellWatcher`: stage p0 passed with every level's fights won.
+fn all_fights_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
+    (config.param(0) == Some(end.stage_id) && end.all_fights).then_some(Step::Add(1))
+}
+
+/// Official `RogueFinishWithAvatarElementTypeNumLessThanWatcher`: at most p0 elements, stage p1.
+fn element_num_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
+    let fits = config.param(0).is_some_and(|most| end.elements <= most);
+
+    (config.param(1) == Some(end.stage_id) && fits).then_some(Step::Add(1))
+}
+
+/// Official `RogueFinishWithAvatarNumLessThanWatcher`: stage p1 passed with at most p0 avatars.
+fn avatar_num_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
+    let fits = config.param(0).is_some_and(|most| end.avatars <= most);
+
+    (config.param(1) == Some(end.stage_id) && fits).then_some(Step::Add(1))
+}
+
+/// Official `RogueFinishNoAvatarDeadWatcher`: stage p0 passed with no copy of the run dead.
+fn no_dead_step(config: &WatcherConfig, end: &RunEnd) -> Option<Step> {
+    (config.param(0) == Some(end.stage_id) && !end.any_dead).then_some(Step::Add(1))
+}
+
+/// Official `RogueMonsterDieDieEvent`: one kill in a level, or the run's count at its end.
+struct Kills {
+    stage_id: u32,
+    count: u32,
+    at_run_end: bool,
+}
+
+/// Official `RogueKillMonsterNumWatcher`: stage p0 (0 any); p1 adds each kill, else run count.
+fn kill_step(config: &WatcherConfig, kills: &Kills) -> Option<Step> {
+    let stage = config.param(0).unwrap_or(0);
+    if stage != 0 && stage != kills.stage_id {
+        return None;
+    }
+
+    let accumulates = config.param(1).is_some_and(|flag| flag != 0);
+    match (accumulates, kills.at_run_end) {
+        (true, false) => Some(Step::Add(kills.count)),
+        (false, true) => Some(Step::Set(kills.count)),
+        _ => None,
+    }
 }
 
 /// Official `RogueStageData::fillSettleInfo`: nothing for a stage out of combat.
@@ -461,6 +572,10 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.onstage_guids.clear();
     stage.backstage_guids.clear();
     stage.avatar_count = 0;
+    stage.avatar_element_count = 0;
+    stage.is_avatar_dead = false;
+    stage.kill_monster_num = 0;
+    stage.level_finish_all_challenge.clear();
     stage.is_used_spring = false;
     stage.runes.clear();
     stage.weight_id = 0;
@@ -543,14 +658,62 @@ pub fn give_up(world: &mut World, player: Entity, stage_id: u32) -> Result<GiveU
     fill_settle_info(stage, row, &mut info);
     let (coin_b, coin_c) = flush_coins(stage, row);
     let settled_picks = std::mem::take(&mut stage.chosen_card_types);
+    let run_end = RunEnd::of(stage, false);
     clear_runtime(stage);
     detail.coin_b = detail.coin_b.saturating_add(coin_b);
     detail.coin_c = detail.coin_c.saturating_add(coin_c);
     write_detail(world, player, activity, &detail);
     report_settled_picks(world, player, &settled_picks);
+    report_run_end(world, player, &run_end);
     send_info(world, player, activity);
 
     Ok(GiveUp::Ended(info))
+}
+
+/// Official `DungeonScene::onMonsterDie` in an unsettled level of the run's stage.
+pub fn monster_died(world: &mut World, player: Entity, stage_id: u32) {
+    let Some((activity, mut detail)) = roguelike_detail(world, player) else {
+        return;
+    };
+    let stage = detail
+        .stages
+        .iter_mut()
+        .find(|bin| bin.stage_id == stage_id);
+    let Some(stage) = stage.filter(|bin| bin.is_in_combat) else {
+        return;
+    };
+    stage.kill_monster_num = stage.kill_monster_num.saturating_add(1);
+
+    write_detail(world, player, activity, &detail);
+    let kills = Kills {
+        stage_id,
+        count: 1,
+        at_run_end: false,
+    };
+    watcher::report_with(
+        world,
+        player,
+        WatcherTriggerType::RogueKillMonsterNum,
+        &kills,
+        kill_step,
+    );
+}
+
+/// Official `RogueLikeDungeonRuntimeMgr::onAvatarDieEvent` for a copy dying in the run's level.
+pub fn avatar_died(world: &mut World, player: Entity, stage_id: u32) {
+    let Some((activity, mut detail)) = roguelike_detail(world, player) else {
+        return;
+    };
+    let stage = detail
+        .stages
+        .iter_mut()
+        .find(|bin| bin.stage_id == stage_id);
+    let Some(stage) = stage.filter(|bin| bin.is_in_combat && !bin.is_avatar_dead) else {
+        return;
+    };
+    stage.is_avatar_dead = true;
+
+    write_detail(world, player, activity, &detail);
 }
 
 /// Official `triggerRoguelikeRune` in a running level: a chosen rune with uses left loses one.
@@ -614,10 +777,10 @@ fn stage_bin(detail: &mut RoguelikeDetailBin, stage_id: u32) -> &mut RoguelikeSt
 mod tests {
     use open_shen_player_core::item::{self, Cost, RoguelikeCoin};
     use open_shen_player_watcher::{WatcherId, WatcherKind};
-    use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify};
+    use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify, RogueCellState};
     use open_shen_resources::{
-        AvatarSelectionRow, NewActivityRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow,
-        RoguelikeTables, Table, TriggerConfig, TypeName,
+        AvatarSelectionRow, NewActivityRow, RogueCellType, RoguelikeDungeonWeightRow,
+        RoguelikeRuneRow, RoguelikeTables, Table, TriggerConfig, TypeName,
     };
     use open_shen_types::{ItemCount, ItemId};
 
@@ -625,6 +788,7 @@ mod tests {
     use crate::avatar_selection::select_avatar_card;
     use crate::dungeon_context::entered;
     use crate::ids::ActivityCondId;
+    use crate::proto::RoguelikeCellBin;
     use crate::record::CondState;
     use crate::roguelike::{check_coin, equip_runes, open_stage};
     use crate::testing::*;
@@ -986,6 +1150,155 @@ mod tests {
 
         let progress = watcher::progress(&harness.world, player, id);
         assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    fn watch(
+        harness: &mut Harness,
+        id: u32,
+        kind: WatcherTriggerType,
+        params: &[&str],
+    ) -> WatcherId {
+        let mut trigger = TriggerConfig {
+            trigger: TypeName::Known(kind),
+            params: Default::default(),
+        };
+        for (slot, param) in params.iter().enumerate() {
+            trigger.params[slot] = (*param).into();
+        }
+        let id = WatcherId::new(WatcherKind::Activity, id);
+        let config = WatcherConfig::new(&trigger, 99);
+        watcher::add(&mut harness.world, harness.player, id, &config);
+        id
+    }
+
+    fn cur(harness: &Harness, id: WatcherId) -> u32 {
+        let progress = watcher::progress(&harness.world, harness.player, id);
+        progress.map_or(0, |progress| progress.cur)
+    }
+
+    fn won_level(harness: &mut Harness, run: &RoguelikeRun) -> RoguelikeRun {
+        settle(harness, run, LevelEnd::Won);
+        let player = harness.player;
+        let next = next_level_start(&mut harness.world, player)
+            .unwrap()
+            .unwrap();
+        enter(harness, &next)
+    }
+
+    #[test]
+    fn a_passed_stage_moves_the_element_num_watchers_its_team_fits() {
+        let (mut harness, guids) = harness();
+        let kind = WatcherTriggerType::RogueFinishWithAvatarElementTypeNumLessThan;
+        let fits = watch(&mut harness, 1, kind, &["2", "1"]);
+        let too_many = watch(&mut harness, 2, kind, &["1", "1"]);
+        let other_stage = watch(&mut harness, 3, kind, &["2", "3"]);
+
+        let first = start(&mut harness, 1, &guids[..2]).unwrap();
+        let run = enter(&mut harness, &first);
+        assert_eq!(stage(&harness, 1).avatar_element_count, 2);
+        let run = won_level(&mut harness, &run);
+        settle(&mut harness, &run, LevelEnd::Won);
+
+        let moved = [fits, too_many, other_stage].map(|id| cur(&harness, id));
+        assert_eq!(moved, [1, 0, 0]);
+    }
+
+    #[test]
+    fn a_death_in_any_level_keeps_the_no_avatar_dead_watcher_still() {
+        let kind = WatcherTriggerType::RogueFinishNoAvatarDead;
+        let (mut clean, guids) = harness();
+        let unhurt = watch(&mut clean, 1, kind, &["1"]);
+        let other_stage = watch(&mut clean, 2, kind, &["3"]);
+        let first = start(&mut clean, 1, &guids[..1]).unwrap();
+        let run = enter(&mut clean, &first);
+        let run = won_level(&mut clean, &run);
+        settle(&mut clean, &run, LevelEnd::Won);
+        assert_eq!([unhurt, other_stage].map(|id| cur(&clean, id)), [1, 0]);
+
+        let (mut hurt, guids) = harness();
+        let died = watch(&mut hurt, 1, kind, &["1"]);
+        let first = start(&mut hurt, 1, &guids[..1]).unwrap();
+        let run = enter(&mut hurt, &first);
+        let player = hurt.player;
+        avatar_died(&mut hurt.world, player, 1);
+        assert!(stage(&hurt, 1).is_avatar_dead);
+        let run = won_level(&mut hurt, &run);
+        settle(&mut hurt, &run, LevelEnd::Won);
+
+        assert_eq!(cur(&hurt, died), 0);
+        assert!(!stage(&hurt, 1).is_avatar_dead);
+    }
+
+    #[test]
+    fn the_all_challenge_cell_watcher_needs_every_levels_fights_finished() {
+        let kind = WatcherTriggerType::RogueFinishAllChallengeCell;
+        let fight = |state: RogueCellState| RoguelikeCellBin {
+            cell_id: 1,
+            cell_type: RogueCellType::Normal.code(),
+            state: state.0 as u32,
+            ..RoguelikeCellBin::default()
+        };
+        let pass_with_first_room = |state: RogueCellState| {
+            let (mut harness, guids) = harness();
+            let id = watch(&mut harness, 1, kind, &["1"]);
+            let first = start(&mut harness, 1, &guids[..1]).unwrap();
+            let run = enter(&mut harness, &first);
+            let player = harness.player;
+            let activity = ActivityId(ROGUELIKE);
+            let mut detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+            let detail = detail.get_or_insert_default();
+            stage_bin(detail, 1).cells = vec![fight(state)];
+            write_detail(&mut harness.world, player, activity, detail);
+            let run = won_level(&mut harness, &run);
+            settle(&mut harness, &run, LevelEnd::Won);
+            cur(&harness, id)
+        };
+
+        assert_eq!(pass_with_first_room(RogueCellState::FINISH), 1);
+        assert_eq!(pass_with_first_room(RogueCellState::SUCCESS), 0);
+    }
+
+    #[test]
+    fn kill_watchers_add_each_kill_or_take_the_runs_count_at_its_end() {
+        let (mut harness, guids) = harness();
+        let kind = WatcherTriggerType::RogueKillMonsterNum;
+        let each_kill = watch(&mut harness, 1, kind, &["0", "1"]);
+        let run_count = watch(&mut harness, 2, kind, &["1", "0"]);
+        let other_stage = watch(&mut harness, 3, kind, &["3", "1"]);
+        let kills = |harness: &mut Harness, count| {
+            let player = harness.player;
+            for _ in 0..count {
+                monster_died(&mut harness.world, player, 1);
+            }
+        };
+
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        kills(&mut harness, 3);
+        let run = won_level(&mut harness, &run);
+        assert_eq!([each_kill, run_count].map(|id| cur(&harness, id)), [3, 0]);
+        kills(&mut harness, 1);
+        settle(&mut harness, &run, LevelEnd::Won);
+        kills(&mut harness, 2);
+
+        let moved = [each_kill, run_count, other_stage].map(|id| cur(&harness, id));
+        assert_eq!(moved, [4, 4, 0]);
+        assert_eq!(stage(&harness, 1).kill_monster_num, 0);
+    }
+
+    #[test]
+    fn a_lost_run_corrects_the_kill_watcher_to_its_count() {
+        let (mut harness, guids) = harness();
+        let kind = WatcherTriggerType::RogueKillMonsterNum;
+        let run_count = watch(&mut harness, 1, kind, &["1", "0"]);
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        let player = harness.player;
+        monster_died(&mut harness.world, player, 1);
+
+        settle(&mut harness, &run, LevelEnd::Lost);
+
+        assert_eq!(cur(&harness, run_count), 1);
     }
 
     #[test]

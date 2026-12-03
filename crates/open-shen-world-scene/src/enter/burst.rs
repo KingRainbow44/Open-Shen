@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     SyncScenePlayTeamEntityNotify, WorldDataNotify,
 };
 
-use crate::area::{scene_forces, world_scene_info_list};
+use crate::area::{own_scene_info_list, scene_forces, world_scene_info_list};
 use crate::enter::ScenePresence;
 use crate::enter::transfer::SameScene;
 use crate::info::InfoHooks;
@@ -90,8 +90,9 @@ fn world_rows(
         world_player_info(world).into(),
         world_data(world).into(),
     ];
-    // Official sends each visitor its own list in a home too; that needs its big world's tag ops.
-    if world.resource::<WorldOwner>().kind == WorldKind::Big {
+    if world.resource::<WorldOwner>().kind == WorldKind::Home {
+        rows.push(own_scene_info_list(world, player).into());
+    } else {
         rows.push(world_scene_info_list(world).into());
         let level_tags = LevelTagDataNotify {
             level_tag_id_list: current_level_tags(world)
@@ -151,6 +152,8 @@ fn entry_avatar_rows(world: &World, player: Entity) -> Vec<Packet> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_proto::Command;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
@@ -166,6 +169,7 @@ mod tests {
     use crate::ids::InScene;
     use crate::kind::SceneKind;
     use crate::level_config::add_level_config;
+    use crate::tags::{OwnWorldTags, SceneTagOp, TagOp};
     use crate::team::entities::team_entity;
     use crate::testing;
 
@@ -385,6 +389,113 @@ mod tests {
             })
             .collect();
         assert_eq!(props, [[(WORLD_PROP_IS_MP, 1)]]);
+    }
+
+    /// One scene list row as (scene, locked, tags).
+    type SceneRow = (u32, bool, Vec<u32>);
+
+    /// Each `PlayerWorldSceneInfoListNotify` of the burst as its rows.
+    fn scene_lists(burst: &[(Recipient, Packet)]) -> Vec<(Recipient, Vec<SceneRow>)> {
+        let rows = |list: &PlayerWorldSceneInfoListNotify| {
+            let infos = list.info_list.iter();
+            infos
+                .map(|info| {
+                    (
+                        info.scene_id,
+                        info.is_locked,
+                        info.scene_tag_id_list.clone(),
+                    )
+                })
+                .collect()
+        };
+        burst
+            .iter()
+            .filter_map(|(to, packet)| match packet {
+                Packet::PlayerWorldSceneInfoListNotify(list) => Some((to.clone(), rows(list))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_home_world_entry_sends_the_visitor_its_own_big_world_scene_list() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
+        harness.world.resource_mut::<WorldState>().main_scene = None;
+        let op = |tag, op| SceneTagOp { tag, op };
+        let mut hosts = crate::world::owned_world_mut(&mut harness.world).unwrap();
+        let hosts_op = op(testing::DEFAULT_TAG, TagOp::Remove);
+        hosts
+            .scenes
+            .entry(SceneId(3))
+            .or_default()
+            .tag_ops
+            .push(hosts_op);
+        let own = OwnWorldTags(BTreeMap::from([
+            (SceneId(3), vec![op(testing::OPTIONAL_TAG, TagOp::Add)]),
+            (
+                testing::LOCKED_WORLD,
+                vec![op(testing::LOCKED_WORLD_TAG, TagOp::Remove)],
+            ),
+        ]));
+        let mut facts = SceneUnlockFacts::default();
+        facts.unlocked_scenes.insert(testing::LOCKED_WORLD);
+        harness.world.entity_mut(guest).insert((own, facts));
+
+        let burst = scene_init_burst(&harness.world, guest, SameScene::No);
+
+        let scene_3_tags = vec![
+            testing::DEFAULT_TAG.0,
+            testing::COND_TAG.0,
+            testing::OPTIONAL_TAG.0,
+        ];
+        let infos = vec![
+            (3, false, scene_3_tags),
+            (testing::LOCKED_WORLD.0, false, vec![]),
+        ];
+        assert_eq!(scene_lists(&burst), [(Recipient::Player(Uid(20)), infos)]);
+    }
+
+    #[test]
+    fn a_home_owner_gets_the_tags_of_its_owned_world() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        harness.world.resource_mut::<WorldOwner>().kind = WorldKind::Home;
+        let added = SceneTagOp {
+            tag: testing::OPTIONAL_TAG,
+            op: TagOp::Add,
+        };
+        let mut owned = crate::world::owned_world_mut(&mut harness.world).unwrap();
+        owned
+            .scenes
+            .entry(SceneId(3))
+            .or_default()
+            .tag_ops
+            .push(added);
+        harness.world.entity_mut(owner).remove::<OwnWorldTags>();
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let scene_3_tags = vec![
+            testing::DEFAULT_TAG.0,
+            testing::COND_TAG.0,
+            testing::OPTIONAL_TAG.0,
+        ];
+        let infos = vec![
+            (3, false, scene_3_tags),
+            (
+                testing::LOCKED_WORLD.0,
+                true,
+                vec![testing::LOCKED_WORLD_TAG.0],
+            ),
+        ];
+        assert_eq!(
+            scene_lists(&burst),
+            [(Recipient::Player(harness.owner), infos)]
+        );
     }
 
     #[test]

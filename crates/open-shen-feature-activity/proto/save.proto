@@ -714,8 +714,16 @@ message RoguelikeStageBin {
   map<uint32, uint32> chosen_card_types = 36;
   // Official `avatar_count`: the onstage and backstage avatars the run entered with.
   uint32 avatar_count = 37;
+  // Official `avatar_element_count`: their distinct current elements at the entry.
+  uint32 avatar_element_count = 38;
+  // Official `is_avatar_dead`: a copy of the run died in one of its levels.
+  bool is_avatar_dead = 39;
+  // Official `kill_monster_num`: monsters died in the run's unsettled levels.
+  uint32 kill_monster_num = 40;
+  // Official `level_finish_all_challenge_map`: each settled level found all its fights finished.
+  map<uint32, bool> level_finish_all_challenge = 41;
   // Official `is_used_spring`: a spring room healed the team this run.
-  bool is_used_spring = 38;
+  bool is_used_spring = 42;
 }
 
 // Official `RogueCell`: one room of the running level.

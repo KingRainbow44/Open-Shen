@@ -5,16 +5,17 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_types::CloseReason;
 use open_shen_world_combat::stamina::set_limit;
 use open_shen_world_gadget::rescale_monsters;
-use open_shen_world_scene::events::{SpeedKick, WorldFullKick};
+use open_shen_world_scene::events::{SpeedKick, TransferGuardKick, WorldFullKick};
 use open_shen_world_scene::time::set_paused;
 
-use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
+use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, kick_by_play};
 use crate::runtime::defer;
 use crate::save::{LeaveReason, leave_world};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(speed_kick);
     r.on_event(world_full_kick);
+    r.on_event(transfer_guard_kick);
     r.on_event(player_event);
 }
 
@@ -36,6 +37,10 @@ fn world_full_kick(world: &mut World, event: &WorldFullKick) {
     defer(world, move |cx| {
         leave_world(cx, uid, LeaveReason::Kick(CloseReason::ServerKick));
     });
+}
+
+fn transfer_guard_kick(world: &mut World, event: &TransferGuardKick) {
+    kick_by_play(world, event.uid);
 }
 
 fn player_event(world: &mut World, event: &PlayerEvent) {

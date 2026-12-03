@@ -13,7 +13,7 @@ use open_shen_resources::{
     WeaponTables,
 };
 use open_shen_types::{
-    DungeonId, EntityCategory, EntityId, GroupId, Guid, PointId, SceneId, SceneType, Uid,
+    AvatarId, DungeonId, EntityCategory, EntityId, GroupId, Guid, PointId, SceneId, SceneType, Uid,
     UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_dungeon::{
@@ -330,7 +330,12 @@ impl Harness {
         let avatar = spawn_object(&mut self.world, player, Guid::new(OWNER, 1)).unwrap();
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
         let field = OnField { slot: 0, weapon_id };
-        self.world.entity_mut(avatar).insert((field, CurrentAvatar));
+        let marker = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        self.world
+            .entity_mut(avatar)
+            .insert((marker, field, CurrentAvatar));
     }
 
     /// The owner's tower run on group 7's scene, with `teams` chosen.

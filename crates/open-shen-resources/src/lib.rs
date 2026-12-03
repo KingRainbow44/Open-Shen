@@ -462,6 +462,7 @@ pub use pack::{PackDir, SceneMetaScript};
 pub use quest::QuestTables;
 pub use server::activity_cond_group::ActivityCondGroupRow;
 pub use server::activity_cond_server::{ActivityCondDefaultState, ActivityCondExec};
+pub use server::activity_drop::{ActivityDropRow, ActivityDropSubject, ActivityDrops};
 pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::activity_item_limit::ActivityItemLimits;
 pub use server::activity_schedule::ActivityScheduleRow;
