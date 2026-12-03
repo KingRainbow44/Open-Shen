@@ -1190,12 +1190,14 @@ mod tests {
             &[line(COIN_A, 30), line(COIN_B, 40)],
             reason.into(),
         );
-        let short = |harness: &Harness, item| {
-            let cost = Cost(vec![line(item, 41)]);
+        let short = |harness: &Harness, item, count| {
+            let cost = Cost(vec![line(item, count)]);
             let checked = item::check_cost(&harness.world, harness.player, &cost, reason);
             checked.map(|_| ()).map_err(|code| code.0)
         };
-        let (short_a, short_b) = (short(&harness, COIN_A), short(&harness, COIN_B));
+        let short_a = short(&harness, COIN_A, 35);
+        let enough_b = short(&harness, COIN_B, 35);
+        let short_b = short(&harness, COIN_B, 41);
         let cost = Cost(vec![line(COIN_A, 10), line(COIN_B, 15)]);
         let token = item::check_cost(&harness.world, player, &cost, reason).unwrap();
         harness.sent();
@@ -1203,6 +1205,7 @@ mod tests {
         item::pay(&mut harness.world, token);
 
         assert_eq!(short_a, Err(Retcode::ROGUELIKE_COIN_A_NOT_ENOUGH.0));
+        assert_eq!(enough_b, Ok(()));
         assert_eq!(short_b, Err(Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH.0));
         assert_eq!(coin_counts(&harness), (20, 25));
         assert_eq!(harness.sent_of::<ActivityCoinInfoNotify>().len(), 2);
