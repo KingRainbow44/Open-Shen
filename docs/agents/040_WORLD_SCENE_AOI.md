@@ -900,8 +900,8 @@ each proves:
     world-combat kills the team with `PLAYER_DIE_ABYSS` (official `Avatar::checkPosition`).
     Deviations: official has already written the rotation, speed and scene time when the move
     fails, and answers retcode -1 with the entity's motion; here nothing changes and the answer is
-    `FAIL` alone, as for the other failures. A monster's abyss HP loss (official
-    `Monster::checkPosition`) is not built.
+    `FAIL` alone, as for the other failures. For a monster `MonsterOutOfBounds` goes out, which
+    world-combat answers as official `Monster::checkPosition` (039, movement step 4).
   - Non-avatar force syncs (finding 2, official `onEntityForceSyncReq`): the request may name any
     entity of the scene but another avatar; one for which an `InfoHooks::movable` hook says no
     fails (world-gadget registers official `Entity::isMovable`: gadget types 26, 28, 30, 35, 41,

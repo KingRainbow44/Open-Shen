@@ -17,7 +17,7 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::member;
 use open_shen_world_group::records::{DeathKind, on_member_died, record_oneoff_death};
 use open_shen_world_scene::aoi::room_of;
-use open_shen_world_scene::entity::{Transform, despawn_entities};
+use open_shen_world_scene::entity::{BornPos, Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
@@ -35,6 +35,7 @@ pub struct MonsterDied {
     pub scene: Entity,
     /// Gone from the scene by the time subscribers run; drops name it as their source.
     pub entity_id: EntityId,
+    /// Where it stood, or its born position after an abyss death; the drops land here.
     pub pos: Vec3,
     pub rot: Vec3,
     /// 0 outside a room scene, as `room_of`.
@@ -129,7 +130,13 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     ) else {
         return;
     };
-    let at = world.get::<Transform>(monster).copied().unwrap_or_default();
+    let mut at = world.get::<Transform>(monster).copied().unwrap_or_default();
+    // Official `buildDropParamForPlayer` drops an abyss death's loot at its born position.
+    if reason == HpReason::SubAbyss
+        && let Some(born) = world.get::<BornPos>(monster)
+    {
+        at.pos = born.0;
+    }
     let from = world.get::<FromGroup>(monster).copied();
     let owners = drop_owners(world, monster, killer);
     let script_drop_owners = drop_players(
@@ -482,6 +489,35 @@ mod tests {
             (died[0].monster_id, died[0].group_id, died[0].config_id),
             (HILI, GroupId(7), ConfigId(1))
         );
+        assert_eq!(died[0].pos, AT);
+    }
+
+    #[test]
+    fn a_monster_dead_in_the_abyss_drops_at_its_born_position() {
+        let (mut harness, _, monster) = loaded(HILI);
+        let scene = harness.world.get::<InScene>(monster).unwrap().scene;
+        let moved = Transform {
+            pos: AT + Vec3::new(5.0, 0.0, 0.0),
+            rot: Vec3::ZERO,
+        };
+        harness.world.entity_mut(monster).insert(moved);
+        let died = CreatureDied {
+            entity: monster,
+            scene,
+            killer: None,
+            killer_entity: None,
+            reason: HpReason::SubAbyss,
+            attack_tag: None,
+            kill_self_type: KillSelfType::None,
+            hit_element: None,
+            ability: None,
+        };
+
+        on_creature_died(&mut harness.world, &died);
+        harness.settle();
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(died.len(), 1);
         assert_eq!(died[0].pos, AT);
     }
 

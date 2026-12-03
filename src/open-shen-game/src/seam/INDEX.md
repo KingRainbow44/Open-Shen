@@ -693,7 +693,7 @@ and info hooks, and the moderation callout.
   the world owner's unlocked points from player-core's `is_point_unlocked`, the death zone
   play's `on_reborn_team`, then a `Revival` transfer), world-combat's
   `ReviveHooks::set_current` (the entry revive's swap, through `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
-  does not drown), and the `TransferFinished` route starting the die invincibility after an
+  or one with no excel row neither drowns nor dies out of bounds), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
 - `roguelike.rs`: With feature-activity and world-dungeon, the roguelike runs:
   `RoguelikeSelectAvatarAndEnterDungeonReq` (7.2 command 9347, no reply command, so a refusal

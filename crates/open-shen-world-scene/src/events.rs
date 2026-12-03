@@ -99,6 +99,14 @@ pub struct AvatarOutOfBounds {
 
 impl Event for AvatarOutOfBounds {}
 
+/// A monster's move or forced position failed the scene's bounds; world-combat kills it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MonsterOutOfBounds {
+    pub monster: Entity,
+}
+
+impl Event for MonsterOutOfBounds {}
+
 /// Emitted only with `[game.world.speed_check] kick` on; the game kicks the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpeedKick {

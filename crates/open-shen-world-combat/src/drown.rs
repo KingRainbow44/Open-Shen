@@ -53,7 +53,7 @@ fn drown(world: &mut World, player: Entity, id: EntityId) -> Retcode {
     Retcode::SUCC
 }
 
-fn is_boss(world: &World, monster: Entity) -> bool {
+pub(crate) fn is_boss(world: &World, monster: Entity) -> bool {
     world
         .get_resource::<KillHooks>()
         .and_then(|hooks| hooks.monster_is_boss)

@@ -104,7 +104,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   `AvatarDied`, `all_avatar_die` (official `allAvatarDie`: living field avatars dead with HP
   kept under the reason's die type, `DRAWN` or `ABYSS`, then `LastDeath`; `FAIL` without a
   current avatar in a scene), the `AvatarOutOfBounds` answer (official `Avatar::checkPosition`:
-  the team down with `ABYSS`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
+  the team down with `ABYSS`), the `MonsterOutOfBounds` answer (official
+  `Monster::checkPosition`: a living non-boss with an excel row `kill`ed under `SubAbyss`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
   the player, official `findOriginalPlayer`), `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official

@@ -136,7 +136,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
-  `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+  `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
   `PointJumpStarted` and others).
 - `src/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
@@ -179,14 +179,16 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   handlers, the
   `EntityForceSyncReq` handler (official `onEntityForceSyncReq`: the current avatar, or a
   non-avatar every `InfoHooks::movable` allows, controlled by the sender under
-  `strict_force_sync`; its motion, then its room in a room scene; out of the layout fails, and
-  for the avatar reports `AvatarOutOfBounds`),
+  `strict_force_sync`; its motion, then its room in a room scene; out of the layout or not
+  finite fails, and
+  for the avatar reports `AvatarOutOfBounds`, for a monster `MonsterOutOfBounds`),
   `place_player`, `carry_rider` (official `processVehicleExtraMove`: a seated rider's current
   avatar takes its vehicle's applied move, speed checked, with the player location, so the sight
   centre follows the vehicle),
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
-  team killed in world-combat; none during a transfer), the speed drag-back and the
+  team killed in world-combat; none during a transfer), `MonsterOutOfBounds` for a monster's
+  move (not a fight or none one) or forced position out of it (official `Monster::checkPosition`), the speed drag-back and the
   `ForceDragBackTransferNotify` handler (official `onForceDragBackTransferNotify`: with
   enforcement on, an in-place transfer to the last drag's server position), the official speed check (`MoveType`,
   `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official

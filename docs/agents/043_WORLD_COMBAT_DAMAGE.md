@@ -395,7 +395,7 @@ pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity>
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,   // official `EntityType` code
-    pub monster_is_boss: Option<fn(&World, Entity) -> bool> }     // excel `MONSTER_BOSS`
+    pub monster_is_boss: Option<fn(&World, Entity) -> bool> }     // `MONSTER_BOSS` or no excel row
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
@@ -481,6 +481,16 @@ life state notifies, no source, the move seq of `change_hp`'s deaths. Then `Avat
 becomes `DRAWN` with no murderer (`LastDeath`). Agent pick: an avatar already dead is skipped,
 where official runs `onDie` on it again and would emit `AvatarDied` twice, and a team with no
 living field avatar is left as it is, `LastDeath` included.
+
+`on_monster_out_of_bounds`, for 039's `MonsterOutOfBounds`, as official `Monster::checkPosition`:
+a dead monster is left as it is; a `MONSTER_BOSS` or a monster with no excel row
+(`KillHooks::monster_is_boss`, which the seam answers true for a monster without world-gadget's
+`Monster`; official takes the boss branch when `getMonsterExcelConfig` finds nothing, in the
+drown request too) is only logged (official `logAbnormalDie`); any other is `kill`ed under
+`SubAbyss`, which passes a monster's limbo while `abyss_kill_limbo_monster` is on and gives die
+type `ABYSS`. World-gadget's death pipeline on `CreatureDied` despawns it, as for any other death,
+and names its `BornPos` as `MonsterDied::pos`, where the drops land (official
+`buildDropParamForPlayer` drops a `PLAYER_DIE_ABYSS` entity's loot at its `born_pos`).
 
 The rest is the existing all-dead flow: the client's `AvatarDieAnimationEndReq`, then
 `after_die_animation`'s `AllDead`, then the seam's `all_dead`, which finds the team revivable
@@ -1124,7 +1134,9 @@ Unit tests:
   `team_death_carries_the_last_avatar_die_type`,
   `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
   `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`; team drowning:
-  `a_team_already_dead_is_not_drowned_twice`.
+  `a_team_already_dead_is_not_drowned_twice`; monsters out of bounds:
+  `a_monster_out_of_bounds_dies_in_the_abyss`, `a_boss_out_of_bounds_is_left_alive`,
+  `a_dead_monster_out_of_bounds_dies_only_once`.
 - `stamina.rs` (team drowning): `stamina_running_out_while_swimming_drowns_every_field_avatar`,
   `stamina_running_out_on_land_kills_nobody`, `swimming_in_with_no_stamina_drowns_at_once`,
   `a_forced_zero_die_cost_drowns_the_team_on_land`.
@@ -2071,3 +2083,11 @@ None.
 - [12-03-2026] Built as designed above on `fix/player-quest-lock-team-release` (CMB-143):
   `fill_info_props` in `satiation.rs`, called by the seam's `world_avatar_fields` before the saved
   view; the test was seen failing on a `todo!()` stub first. In-game check under CMB-143, not run.
+- [12-02-2026] `feat/world-scene-boss-move`: `on_monster_out_of_bounds` in `kill.rs` for 039's
+  `MonsterOutOfBounds`, as designed above (official `Monster::checkPosition`): a dead monster
+  left alone, a boss logged, any other `kill`ed under `SubAbyss`. Tests seen failing on a
+  `todo!()` first. In-game check under CMB-176, not run.
+- [12-03-2026] `feat/world-scene-boss-move`, review fixes: the seam's `monster_is_boss` answers
+  true for a monster with no excel row (official takes the boss branch then, for the drown
+  request too), and world-gadget names an abyss death's `BornPos` as `MonsterDied::pos` (049).
+  Tests seen failing first. In-game check under CMB-176, not run.

@@ -788,11 +788,11 @@ pub struct ForwardItem { pub forward: ForwardType, pub viewers: Vec<Uid> }
 
 `init` registers `on_entity_move` for `COMBAT_TYPE_ARGUMENT_ENTITY_MOVE`; `on_sync_transform` for
 `COMBAT_TYPE_ARGUMENT_SYNC_TRANSFORM` (14): the same steps on the position the typed payload
-carries (platforms), minus step 4's `AvatarOutOfBounds` and step 7's motion state, forwarded
+carries (platforms), minus step 4's out-of-bounds events and step 7's motion state, forwarded
 about the entity, so the AOI follows those entities too; and `on_force_set_pos` for
 `COMBAT_TYPE_ARGUMENT_FORCE_SET_POS_INFO` (10), forwarded about the entity but moving only a
-monster inside the bounds (official `FightHandler`; avatars and other entities stay put). None
-of the three is speed checked, as official. `on_entity_move`:
+monster inside the bounds, reporting one outside them (official `FightHandler`; avatars and other
+entities stay put). None of the three is speed checked, as official. `on_entity_move`:
 
 1. Payload not `CombatData::EntityMove`, or no `motion_info`, or no `pos`: `Drop` (official reads
    a missing `motion_info` as `MOTION_NONE`, which moves nothing). A rotation outside official
@@ -810,8 +810,18 @@ of the three is speed checked, as official. `on_entity_move`:
    no-hurt team at its last valid position (041) or at the newest way or slip point in a dungeon
    (050). Nothing is dragged back. No event while the player is transferring (`is_entering`, as
    050's `DungeonPlayerDieReq` refuses then): a stale move from the void would kill a team a
-   dungeon revive already set alive. Monsters falling out (official `Monster::checkPosition`, `SubAbyss` unless a
-   boss) are not built: their moves are still only dropped.
+   dungeon revive already set alive. A monster's failed move emits `MonsterOutOfBounds { monster
+   }`, during a transfer too: official `Monster::checkPosition` kills a living monster under
+   `SubAbyss` (`subCurHpToZero`) and only logs a `MONSTER_BOSS` (`logAbnormalDie`). 043 answers
+   it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). A `MOTION_FIGHT` or `MOTION_NONE`
+   move emits nothing for a monster: official `Entity::setMotionInfo` never reaches
+   `entityMoveTo` for them. `EntityForceSyncReq` and `FORCE_SET_POS_INFO` emit it the same way
+   for a monster (official `forceSetMotionInfo` and the force set pos branch both reach
+   `entityMoveTo`), and a force sync to a non-finite position emits it as one out of bounds,
+   `AvatarOutOfBounds` included (official `isPosValid` checks `Vector3::isValid` first).
+   Official `onEntityForceSyncReq` asks no control for a movable non-avatar, so any player in
+   the scene can force-sync a monster out of the bounds and kill it; the default here does the
+   same, and `[game.world] strict_force_sync` limits it to the monster's controller (040).
 5. Speed, for the sender's current avatar (official `PlayerAvatarComp::checkMoveSpeed` and
    `checkSceneTimeMoveSpeed`, below): an over-limit move is always logged with the power-of-two
    throttle. With enforcement on it is `MoveRejection::TooFast`, not applied, and answered as
@@ -1712,6 +1722,9 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
   kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
   it is).
+- `MonsterOutOfBounds { monster: Entity }`: a monster's move (not a fight or none one), force
+  sync or forced position failed `check_move`; 043 kills it under `SubAbyss` unless it is dead,
+  a boss or without an excel row.
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
 - `CutSceneEnded { scene: Entity, group_id, cutscene_id, outcome: CutSceneOutcome }`: 053's
@@ -1880,7 +1893,13 @@ Unit tests:
   `last_valid_follows_only_half_a_second_of_ground_motion`,
   `a_move_without_motion_or_position_is_dropped`,
   `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
-  `an_out_of_bounds_move_of_a_monster_or_of_anothers_avatar_reports_nothing`,
+  `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`,
+  `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`,
+  `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`,
+  `a_gadget_out_of_bounds_reports_nothing`,
+  `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`,
+  `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`,
+  `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`,
   `placing_the_player_restarts_location_last_valid_and_samples`,
   `a_move_in_another_scene_starts_fresh_samples`, `speed_kick_is_emitted_once_per_player`,
   `a_scene_time_ahead_of_the_scene_clock_cannot_blind_the_scene_check`,
@@ -2990,3 +3009,15 @@ the feature each proves:
 - [12-02-2026] (18:23:52) `despawn_entities` skips an entity a leaving hook already took out in a
   nested despawn: its remaining hooks, its disappear and its despawn are left to the nested call
   (051's seal end runs Lua there). Test seen failing first.
+- [12-02-2026] `feat/world-scene-boss-move`, the monster half of official `checkPosition`
+  (movement step 4, CMB-176): a monster's move, `EntityForceSyncReq` or `FORCE_SET_POS_INFO` that
+  fails `check_move` is still not applied, and now emits `MonsterOutOfBounds`; world-combat kills
+  a living non-boss under `SubAbyss` and only logs a boss, as official `Monster::checkPosition`.
+  `SYNC_TRANSFORM` stays without it (official sets that position without `entityMoveTo`). Tests
+  seen failing first. In-game check under CMB-176, not run.
+- [12-03-2026] `feat/world-scene-boss-move`, review fixes to movement step 4: a monster's fight or
+  none move out of the bounds emits nothing (official `setMotionInfo`), a force sync to a
+  non-finite position reports like one out of the bounds for an avatar and a monster (official
+  `isPosValid`), and official `onEntityForceSyncReq` was checked for a control rule: it has none,
+  so the default stays open and `strict_force_sync` keeps the stricter one. Tests seen failing
+  first, plus guards for in-bounds moves and gadgets. In-game check under CMB-176, not run.
