@@ -93,9 +93,7 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
             Retcode::MP_NOT_IN_MY_WORLD
         });
     }
-    // Official `isInMpMode` reads the world flag, which outlives the last guest.
-    let multi = world.resource::<WorldState>().mode == WorldMode::Multi;
-    if multi || world.resource::<PlayerIndex>().len() > 1 {
+    if in_mp_mode(world) {
         return Err(Retcode::MP_IN_MP_MODE);
     }
     if in_flight == InFlight::Refused && world.get::<Applying>(guest).is_some() {
@@ -106,6 +104,13 @@ fn guest_is_free(world: &World, guest: Entity, in_flight: InFlight) -> Result<()
     }
 
     Ok(())
+}
+
+/// Official `isInMpMode` reads the world flag, which outlives the last guest.
+pub(crate) fn in_mp_mode(world: &World) -> bool {
+    let multi = world.resource::<WorldState>().mode == WorldMode::Multi;
+
+    multi || world.resource::<PlayerIndex>().len() > 1
 }
 
 /// Official `isBanMpModeDungeon`, its type bit mask `0x2004040000` by name.
