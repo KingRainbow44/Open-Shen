@@ -1522,7 +1522,7 @@ pub enum Target {
     MostHurt,
     /// The opponent's next living character after its active one.
     OpponentNext,
-    /// `Active`; a status created on it while it is defeated goes on the one its side picks next.
+    /// `Active`; a status created on it while it is defeated or removed goes on the next pick.
     ActiveOrChosen,
     /// The character the card leaving play was attached to.
     EventHolder,

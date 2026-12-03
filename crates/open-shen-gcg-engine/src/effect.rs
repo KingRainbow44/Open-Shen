@@ -2267,9 +2267,11 @@ impl Duel {
         };
         let (controller, zone, holder) = match place {
             Place::Status { on } => {
-                let fallen = self
-                    .active(owner)
-                    .is_some_and(|active| self.life(active) == Some(Life::Defeated));
+                let removed = self.fields[owner.index()].vacated.is_some();
+                let fallen = removed
+                    || self
+                        .active(owner)
+                        .is_some_and(|active| self.life(active) == Some(Life::Defeated));
                 if on == Target::ActiveOrChosen && fallen {
                     self.chosen_statuses.push((ctx.clone(), created));
                     return Vec::new();
@@ -5466,6 +5468,40 @@ mod tests {
         assert_eq!(held(&duel), [0, 0, 1]);
         let status = duel.character(foes[2]).unwrap().attachments[0];
         assert_eq!(duel.cards[&status].id, CardId(STATUS));
+    }
+
+    #[test]
+    fn a_status_recreated_on_a_removed_active_or_chosen_goes_on_the_character_picked_next() {
+        let body = format!(
+            r#""triggers": [{{"point": "LeavePlay", "then": [{{"type": "CreateCard",
+                "card": {STATUS}, "place": {{"type": "Status", "on": "ActiveOrChosen"}}}}]}}]"#
+        );
+        let catalog = with_card(CardCatalog::for_tests(), STATUS, GcgCardType::State, &body)
+            .remove_after_die(&[1101])
+            .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let foes = duel.field(Controller::B).characters.clone();
+        create(&mut duel, &catalog, Controller::B, STATUS, ON_CHARACTER);
+        set_hp(&mut duel, foes[0], 1);
+        let attack = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        let pick = Operation::SelectOnStage {
+            character: foes[2],
+            dice: Vec::new(),
+        };
+
+        duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+        let removed = duel.cards[&foes[0]].zone;
+        duel.apply(&catalog, Controller::B, pick, T0).unwrap();
+
+        assert_eq!(removed, Zone::Removed);
+        assert!(duel.character(foes[1]).unwrap().attachments.is_empty());
+        let held = &duel.character(foes[2]).unwrap().attachments;
+        assert_eq!(held.len(), 1);
+        assert_eq!(duel.cards[&held[0]].id, CardId(STATUS));
     }
 
     #[test]
