@@ -115,6 +115,7 @@ fn install_quest_reads(world: &mut World) {
         let held = slots.map_or([None, None], |slots| [slots.quick_use, slots.attach_avatar]);
         Some(held.contains(&Some(material)))
     };
+    reads.quick_use_widget = |world, player| world.get::<WidgetSlots>(player)?.quick_use;
     world.insert_resource(reads);
 }
 

@@ -196,6 +196,19 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::PresentAtSpecificScene,
         player::present_at_specific_scene,
     ),
+    recovered(QuestCondType::InVehicle, player::in_vehicle),
+    recovered(
+        QuestCondType::InVehicleByFeaturetag,
+        player::in_vehicle_by_featuretag,
+    ),
+    recovered(
+        QuestCondType::PackHaveItemWithId,
+        items::pack_have_item_with_id,
+    ),
+    recovered(
+        QuestCondType::GroupGadgetStateEquals,
+        player::group_gadget_state_equals,
+    ),
     recovered(QuestCondType::WorldLevelReach, player::world_level_reach),
     recovered(QuestCondType::PlayerHaveAvatar, player::player_have_avatar),
     recovered(
@@ -419,7 +432,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.
-    const RECOVERED_CONDS: [QuestCondType; 15] = [
+    const RECOVERED_CONDS: [QuestCondType; 19] = [
         QuestCondType::PackHaveAnyItem,
         QuestCondType::StateInterval,
         QuestCondType::ItemNumEqual,
@@ -429,6 +442,10 @@ mod tests {
         QuestCondType::QuestGlobalVarNotEqual,
         QuestCondType::QuestStateNotEqual,
         QuestCondType::PresentAtSpecificScene,
+        QuestCondType::InVehicle,
+        QuestCondType::InVehicleByFeaturetag,
+        QuestCondType::PackHaveItemWithId,
+        QuestCondType::GroupGadgetStateEquals,
         QuestCondType::WorldLevelReach,
         QuestCondType::PlayerHaveAvatar,
         QuestCondType::PlayerCurrentAvatar,

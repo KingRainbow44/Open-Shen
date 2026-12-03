@@ -3799,3 +3799,39 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   rename: the remote word filter and its own audit.
 - [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: every M5+ to
   M8+ entry under its parent task is built, so the parent is ticked.
+- [12-03-2026] QST-39 static client pass on `fix/player-quest-talk-cond-recovery`, design. The 7.2
+  client's talk cond evaluator (RVA `0x85F5340`, a jump table over the cond type minus one) read
+  case by case, params 0 to 4 as ints, a missing one read as 0.
+  - 156 to 160, the `PLAYER_*_AVATAR` kinds, settle the 11-30 guess: an avatar matches when
+    `params[0]` is positive and its id, or `params[1]` is positive and in its avatar row's
+    `featureTagGroupID` group (both are tried, so the id no longer wins over the tag); with
+    `params[2]` 0 or less, trial and mirror avatars (avatar types 2 and 3) are skipped (for the
+    current avatar kinds such an avatar fails `_AVATAR` and holds `_NOT_AVATAR`); the team kinds
+    walk the team on the field and, with `params[3]` 0 or less, skip a member not `LIFE_ALIVE`.
+    `PLAYER_HAVE_AVATAR` walks every avatar the client holds, formal, trial and mirror, with no
+    life check. The `_NOT_` kinds are the plain kinds negated, so a cond naming nothing holds
+    them while a current avatar or team exists. The client may swap the avatar's tag group for an
+    override one keyed by a per-avatar field (`GetOverrideFeatureTagGroupID`, its table not
+    placed); without one the row's group is read, as built.
+  - 134 `IN_VEHICLE`: the vehicle the local avatar rides has gadget id `params[0]`; `params[0]` 0
+    asks that it rides none. 141 `IN_VEHICLE_BY_FEATURETAG`: the ridden vehicle's tag group holds
+    `params[0]`, 0 again riding none.
+  - 148 `GROUP_GADGET_STATE_EQUALS`: the gadget `params[1]` of group `params[0]` is loaded and in
+    state `params[2]`.
+  - 144 `PACK_HAVE_ITEM_WITH_ID`: compares the material id of the widget the quick-use button
+    holds with `params[0]`, wanting equal when `params[1]` is 1 and different otherwise; with no
+    widget there, it holds unless `params[1]` is 1. Every 7.2 use names a widget material
+    (220108, 220114, 220122), so this is the "manager that is not the bag" of 11-27.
+  - 161 `STORY_GLOBAL_VALUE` and 167 `STORYBOARD_RUNNING` read the client's own story actors
+    (`ActorManager.GetStoryGlobalValue`, `IsStoryRunning`), and the activity kinds their
+    activities' client managers; the server holds neither, so they keep no handler.
+  - Design, each `Recovered`, `Needs::Core`: `AvatarCond` gains an optional id and tag, `borrowed`
+    (`params[2] > 0`) and `fallen` (`params[3] > 0`); a member is borrowed when it carries
+    `TrialAvatar` or `MirrorAvatar`, and alive by player-core's `life_state`. `in_vehicle`,
+    `in_vehicle_by_featuretag` (over `WorldReads::cur_vehicle` and the vehicle tag read the
+    `*_FEATURE_TAG_VEHICLE` contents use), `group_gadget_state_equals` (over
+    `WorldReads::gadget_state`) and `pack_have_item_with_id` over a new
+    `WorldReads::quick_use_widget`, filled by the widget seam from `WidgetSlots.quick_use`. No
+    accept row names any of them, so no new trigger re-runs accept checks.
+  - Tests in `cond/player.rs` and `cond/items.rs`, each seen failing on a `todo!()` first. In-game
+    checks under QST-39 (the avatar one, and a new vehicle one), not run.

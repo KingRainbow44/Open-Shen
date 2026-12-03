@@ -112,11 +112,15 @@ pub(super) fn leave_feature_tag_vehicle(
     holds_feature_tag(cx.world, content, gadget_id).then_some(Step::Add(1))
 }
 
-/// Through the gadget's `VehicleExcelConfigData` tag group; a tag of 0 or no row never holds.
 fn holds_feature_tag(world: &World, content: &QuestContent, gadget_id: GadgetId) -> bool {
-    let Some(&tag) = content.params.first() else {
-        return false;
-    };
+    content
+        .params
+        .first()
+        .is_some_and(|&tag| vehicle_has_tag(world, gadget_id, tag))
+}
+
+/// Through the gadget's `VehicleExcelConfigData` tag group; a tag of 0 or no row never holds.
+pub(crate) fn vehicle_has_tag(world: &World, gadget_id: GadgetId, tag: i64) -> bool {
     let data = tables(world);
     let (Some(gadget), Some(ability)) = (data.try_gadget(), data.try_ability()) else {
         return false;
