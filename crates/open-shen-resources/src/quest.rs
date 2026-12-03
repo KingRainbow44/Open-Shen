@@ -236,7 +236,6 @@ impl QuestTables {
         self.entered_dungeons.contains(&dungeon)
     }
 
-    /// Official `QuestExcelConfigMgr` load: a post quest needs a state cond with two params.
     /// Official `findExclusiveNpcQuests`: the fixed quests listing `npc` as exclusive.
     pub fn exclusive_npc_quests(&self, npc: NpcId) -> impl Iterator<Item = QuestId> + '_ {
         self.exclusive_npc_quests
@@ -283,6 +282,7 @@ impl QuestTables {
         }
     }
 
+    /// Official `QuestExcelConfigMgr` load: a post quest needs a state cond with two params.
     fn index_subs(&mut self) {
         let mut by_main: BTreeMap<MainQuestId, Vec<(u32, QuestId)>> = BTreeMap::new();
         for sub in self.subs.iter() {
