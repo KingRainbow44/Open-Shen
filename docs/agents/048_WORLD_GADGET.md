@@ -1816,16 +1816,16 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   and the destroy emits `GeneralRewardDestroyed` for the scene owner (official
   `GeneralRewardDestroyEvent`, read by the game seam's Aster camp finish).
 - Not built: `is_general_reward_hiden` (official copies it into the take's `ActionReason`, so the
-  `ItemAddHintNotify` says hidden), `open_state_set` (official's check answers 820 to a gadget
-  state outside a non-empty set) and a material `item_param`: no 3.4 or 7.2 creator sets any of
-  them, so official's defaults hold (shown, any state, no material cost); open state 45 set by the
-  check (as the blossom chest), the other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid collect count and its
-  `AsterMidInfo` notify; `TreasureMapActivity`'s spot take: bonus challenge, `done_group_map`, the
-  spot group's unregister and region progress; 062 has no Aster kind and registers no drawn spot
-  group, so only the slab camp kind reads `GeneralRewardTaken`), world
-  reward points (`onInteractRewardPoint`, `onDestroyRewardPoint`), the
-  `TRIGGER_TAKE_GENERAL_REWARD` watcher, and saving the component with the group (official
-  `toBin`): a group unload loses the gadget, as every script-made gadget here.
+  `ItemAddHintNotify` says hidden), `open_state_set` (official's check answers 820 to a gadget state
+  outside a non-empty set) and a material `item_param`: no 3.4 or 7.2 creator sets any of them, so
+  official's defaults hold (shown, any state, no material cost); open state 45 set by the check (as
+  the blossom chest), the other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid
+  collect count and its `AsterMidInfo` notify; `TreasureMapActivity`'s spot take: bonus challenge,
+  `done_group_map`, the spot group's unregister and region progress; 062 has no Aster kind and
+  registers no drawn spot group, so only the slab camp kind reads `GeneralRewardTaken`), world
+  reward points (`onInteractRewardPoint`, `onDestroyRewardPoint`), the `TRIGGER_TAKE_GENERAL_REWARD`
+  watcher, and saving the component with the group (official `toBin`): a group unload loses the
+  gadget, as every script-made gadget here.
 - Tests (`reward.rs`): `a_take_checks_life_qualification_and_taken_in_official_order`,
   `resin_costs_original_resin_and_a_material_cost_type_is_refused`,
   `a_single_player_take_opens_reports_and_destroys_the_gadget`,
@@ -4217,8 +4217,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position` and
   `a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position`, seen failing first.
   In-game checks under WLD-284 and WLD-285, not run.
-- [12-03-2026] (06:40:09) Trifle pickup event (WLD-253, FEA-346): every pickup, fake trifles included,
-  emits `TriflePicked` (official `TrifleEvent`), and the game seam counts its item as a gacha
-  activity gather target (official `GachaActivity::onTrifleEvent`, its only observer). Test
-  `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`, seen failing first. In-game
-  check under FEA-346, not run (blocked as that feature's other target check).
+- [12-03-2026] (06:40:09) Trifle pickup event (WLD-253, FEA-346): every pickup, fake trifles
+  included, emits `TriflePicked` (official `TrifleEvent`), and the game seam counts its item as a
+  gacha activity gather target (official `GachaActivity::onTrifleEvent`, its only observer). Test
+  `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`, seen failing first. In-game check
+  under FEA-346, not run (blocked as that feature's other target check).
