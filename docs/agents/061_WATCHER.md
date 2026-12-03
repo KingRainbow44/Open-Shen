@@ -1176,8 +1176,10 @@ achievements) under the feature each proves:
   reading of 062's open question, pending its confirmation (Progress, 11-26 17:29);
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
   `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); later sweeps built
-  the kinds whose plays landed, and the 24 left wait on a part of their play main lacks (Progress,
-  12-02). Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
+  the kinds whose plays landed (Progress, 12-02), then `MECHANICUS_KILL_MONSTER`,
+  `MECHANICUS_DIFFICULT_EQ` and `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` off 051's
+  tower defense settles (Progress, 12-03); the 21 left wait on a part of their play main lacks.
+  Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -3067,3 +3069,19 @@ achievements) under the feature each proves:
     `FINISH_CUSTOM_DUNGEON_OFFICIAL` waits with the other custom dungeon kinds on 073.
   - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
     QST-181, not run.
+- [12-03-2026] QST-181 on `feat/world-play-tower-defense-settles`, as 051 "Tower defense
+  settles" designs, read against official 3.4 `MechanicusKillMonsterWatcher`,
+  `MechanicusDifficultEqWatcher` and `ChessDungeonTowerCountWatcher` and the settles raising
+  their events:
+  - `MECHANICUS_KILL_MONSTER` (battle pass 73311: no params, progress 1500) adds the play's kill
+    count, and `MECHANICUS_DIFFICULT_EQ` (73310: p0 7) adds 1 on a win whose dungeon is of
+    difficulty level p0; neither moves on the teach level. Both are leaves 062's
+    `mechanicus::dungeon_settled` reports from 051's `MechanicusDungeonSettled`.
+  - `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` (75704: p0 5, p1 12) adds 1 on a won
+    map past the teach one whose id is at least p0, with at most p1 towers standing; a leaf
+    062's chess settle reports from the count 051's `ChessDungeonSettled` now carries.
+  - The other `MechanicusDungeonSettleEvent` kinds (`MECHANICUS_BUILDING_POINT`,
+    `MECHANICUS_DIFFICULT`, `MECHANICUS_BATTLE_END`) have 7.2 rows only in the Theatre
+    Mechanicus activity's own watchers, outside this item; they are not built.
+  - 21 battle pass kinds are left. Tests seen failing first on `todo!()` stubs and the missing
+    entries. In-game checks under QST-181, not run.

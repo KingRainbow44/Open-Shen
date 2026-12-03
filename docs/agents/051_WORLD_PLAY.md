@@ -1734,6 +1734,67 @@ pub fn rotate_by_speed_and_angle(world: &mut World, gadget: Entity, degrees_per_
   total is no limit.
 - Tests (`foundation.rs`) are listed under WLD-387. In-game: WLD-387.
 
+### Tower defense settles (agent, build-first sprint)
+
+Official 3.4 `MechanicusMultistagePlay::onMonsterDie` and `onSettleDungeon` (its
+`MechanicusDungeonSettleEvent`), `TreatreMechanicusExcelConfigMgr::rewriteDifficultConfig`,
+`findDungeonDifficultLevel` and `checkMechanicusConfig`, and the tower count of
+`ChessMultistagePlay::onDungeonSettle`'s `ChessDungeonSettleEvent`, with the watcher classes
+`MechanicusKillMonsterWatcher`, `MechanicusDifficultEqWatcher` and
+`ChessDungeonTowerCountWatcher`. The pack's `Common/TowerDefense_Challenge` starts the mechanicus
+play on its group's load, so these run from the first `dungeon 7001`.
+
+```rust
+// world-play multistage/mechanicus.rs
+pub struct MechanicusPlay { /* + */ pub kill_monsters: u32 }   // official kill_monsters_
+pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied);
+pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled);
+// world-play events.rs
+pub struct MechanicusDungeonSettled { pub uid: Uid, pub dungeon_id: DungeonId,
+    pub success: bool, pub kill_monsters: u32 }
+pub struct ChessDungeonSettled { /* + */ pub tower_count: u32 }
+// resources: ActivityTables::mechanicus_difficulties (MechanicusDifficultyExcelConfigData)
+pub struct MechanicusDifficultyRow { pub level: u32, pub dungeon_list: Vec<u32> }
+impl ActivityTables { pub fn mechanicus_difficult_level(&self, dungeon_id: u32) -> u32; }
+// feature-activity mechanicus.rs
+pub fn dungeon_settled(world: &mut World, player: Entity, dungeon_id: DungeonId, success: bool,
+    kill_monsters: u32);
+// feature-activity chess.rs: on_dungeon_settle gains tower_count
+```
+
+- Kills (official `onMonsterDie`): each monster dying in the scene of a running mechanicus play
+  adds one to its `kill_monsters` and its `kill_score` to every play player's building points
+  through `add_building_points` (a refusal logged). Official's card kill modifiers and gear kill
+  count come with the cards, which stay unbuilt.
+- Settle (official `onSettleDungeon`, through the dungeon's settle callback): a mechanicus play's
+  end keeps it on its scene as chess does, and `DungeonSettled` on a scene with a running or
+  ended mechanicus play gives each settled uid in the play a `MechanicusDungeonSettled`; a cancel
+  gives nobody one. The game seam hands it to 062's `mechanicus::dungeon_settled`. Not built from
+  the same settle: `MechanicusBattleEndEvent`, `playerSettle` (tokens, the settle notify and the
+  activity's watchers) and the battle's own watchers, all of which read cards, gears or the
+  Theatre Mechanicus player state no plan holds.
+- Difficulty (official `rewriteDifficultConfig`): each row's `level` keyed by every dungeon of its
+  `dungeonList`, 0 for a dungeon no row lists. A level of 1000 or more is the teach level:
+  official's `isTeachDifficultLevel` body is not in the 3.4 sources, but `checkMechanicusConfig`
+  refuses a teach level below 1000, and the pack's only teach level is 9999 (dungeon 7000).
+- Watchers (062's `dungeon_settled`, official order: no teach level for either):
+  `MECHANICUS_KILL_MONSTER` adds the play's kill count; `MECHANICUS_DIFFICULT_EQ` adds 1 on a
+  success whose dungeon's level is p0. Both are 061 leaves.
+- Chess tower count (official `countTowerNum` over the play's foundations): the settle counts the
+  standing towers of a running play, and of an ended one as they stood at its end; 062's
+  `on_dungeon_settle` reports `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` before its map
+  update, as official raises `ChessDungeonSettleEvent` before `ChessActivity::onDungeonSettle`:
+  1 on a success of a map that is not the teach map, whose id is at least p0, with at most p1
+  towers.
+- Tests: world-play `a_monster_death_counts_the_kill_and_grants_its_score_to_every_player`,
+  `a_settle_after_the_end_tells_each_play_player_its_kills_and_a_cancel_tells_nobody`,
+  `a_chess_settle_counts_the_towers_standing_at_the_end`; resources
+  `a_mechanicus_difficulty_keys_its_level_by_each_dungeon`; feature-activity
+  `a_mechanicus_settle_moves_the_kill_and_difficulty_watchers_off_the_teach_level`,
+  `a_won_chess_dungeon_moves_the_tower_count_watcher_within_its_count`; player-watcher
+  `the_mechanicus_settle_and_chess_tower_count_kinds_are_leaves_their_settles_report`.
+  In-game: QST-181.
+
 ### Fleur fair and Irodori chess kinds (053 batch 20)
 
 Read for 053's fleur fair and Irodori chess names against official 3.4
@@ -3379,3 +3440,9 @@ None.
   of several avatars raises `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` once, as official; the
   galleries' team check is 043's `all_avatars_dead` (any life state but alive is dead) and
   `team.rs` is gone. Tests failed first. In-game check under WLD-413, not run.
+- [12-03-2026] Tower defense settles on `feat/world-play-tower-defense-settles`, as "Tower
+  defense settles" designs: a mechanicus play counts its kills and grants each kill's score to
+  every play player, and its dungeon settle raises `MechanicusDungeonSettled` per play player (a
+  cancel raises none); the chess settle carries the towers standing at the end. The start needed
+  no code: the pack's `Common/TowerDefense_Challenge` inits the play. Tests failed first.
+  In-game checks under QST-181, not run.
