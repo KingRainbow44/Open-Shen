@@ -5855,8 +5855,9 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     an account at world level 8 (level 90) with no boat of its own on the summon spot; both boats
     are drawn on the water and offer the board prompt.
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
-    summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
-    boat appears.
+    the prompt offers only "Waverider Waypoint" (the 7.2 client sends no summon for a locked point,
+    so the refusal is unit-tested only). Unlock it, stand facing the water and summon; the boat
+    appears on the water in front of the waypoint.
   - [ ] **In-game:** the host boards its Waverider at waypoint 1003 (`tp 4887 440 4703 3`, swim in
     from outside 4 m) and sails; a guest joins the host's world meanwhile. The guest loads
     normally beside the host with its own team names and skill bar, and sees the boat.
@@ -7832,6 +7833,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     `an_auto_use_heals_up_to_the_percent_and_pays_one_volume_per_hp`,
     `an_auto_use_at_or_above_the_percent_heals_nothing`; player-core
     `born_data_gives_the_avatar_its_team_and_the_nickname`
+  - waiting: client recovery (what the 7.2 client needs to draw a statue: on a fresh account the `TOWER` points 3, 4 and 7 of scene 3 show no statue and no prompt at their `tranPos`, with every city at level 1 in `GetSceneAreaRsp`)
   - [ ] **In-game:** with a dead party member and a hurt current avatar, walk onto Mondstadt's
     unlocked Statue of The Seven; the dead member revives with a statue message, and after about
     2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
@@ -9863,7 +9865,9 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-294** Meeting an NPC (`MeetNpcReq`, official `onMeetNpcReq`) records the NPC row's `firstMetId` once in the met NPCs the burst's `MetNpcIdListNotify` lists and answers it in `MeetNpcRsp`: `FAIL` for an NPC naming none or met before, `NOT_FOUND_CONFIG` for an unknown NPC. An NPC naming a first meeting `NpcFirstMetExcelConfigData` lacks fails the load. The table's sub quest lists feed only official's data version upgrades of pre-2.1 accounts, which no save here needs.
   - unit-tested: resources `an_npc_naming_a_first_meeting_needs_its_row`; player-quest `meeting_an_npc_records_its_first_meeting_once`, `meeting_an_npc_without_a_first_meeting_or_a_row_records_nothing`
-  - [ ] **In-game:** on a fresh account, walk up to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
+  - [ ] **In-game:** on a fresh account, `tp 1568 276.5 -1033.8 3` and `dynamicgroup reg 133001072`
+    (Amber's group there is `dynamic_load`, loaded only by an activity condition), then walk up
+    to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
@@ -11573,9 +11577,11 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     be claimed from the offering menu, one time only.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
-  - [ ] **In-game:** on a fresh account with `openstate 2000 1`, talk to the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
-  - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, offer at the Sacred
-    Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
+  - [ ] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
+    `suite 133220200 2` (the tree is in suite 2, which quest 201310's finish loads), then talk to
+    the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
+  - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, load the tree as the
+    check above does, offer at the Sacred Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
     their items (the pack's `Server/RewardOutputControl.json` rows for 211002 and 211003 carry
     `sourceType` 2002, `EXPLORATION_LINE_LEVEL_REWARD`). Then set both rows' `sourceType` to 89
     (`SNOW_MOUNTAIN_TREE_LEVEL`) and restart; the same on another account claims both and nothing
@@ -17815,7 +17821,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-98** Offerings and blossoms decode: `OfferingInteractReq` (8367, offering 2), `PlayerOfferingReq` (148, offering 3), `GetBlossomBriefInfoListReq` (27168, cities 9), `OpenBlossomCircleCampGuideNotify` (26611, camps 4, refresh 14) and `BlossomChestInfo` in the shared numbering (resin 1, uid lists 2 and 3).
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`, `v72_blossom_chest_info_keeps_the_shared_numbering`
   - [x] **In-game:** interact with a sacred tree and offer to it; the gate trace shows `OfferingInteractReq` on 8367 with the offering at 2 and `PlayerOfferingReq` on 148 with it at 3.
-  - [ ] **In-game:** open the map at adventure rank 12 or more; the gate trace shows `GetBlossomBriefInfoListReq` on 27168 with the city list at 9, and after quest 7065101's talk the client sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14.
+  - [ ] **In-game:** after quest 7065101's talk the client sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14. `GetBlossomBriefInfoListReq` (27168) stays unit-tested only: the 7.2 client sent none on two map opens at player level 30, with `BlossomBriefInfoNotify` already pushed at login.
   - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375, `tp 1561 268 -1325 3` and clear it; the chest appears with an open prompt, and the gate trace of its appear shows `BlossomChestInfo` with `resin` at 1 and the player's uid packed at 2 and 3.
 - [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1 and `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types.
   - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`
