@@ -117,6 +117,8 @@ pub struct Field {
     pub hand: Vec<CardGuid>,
     pub characters: Vec<CardGuid>,
     pub active: Option<usize>,
+    /// Official `cur_order_index` while a removed active character's replacement is picked.
+    pub vacated: Option<usize>,
     /// `GCG_ZONE_TYPE_ONSTAGE`.
     pub combat_statuses: Vec<CardGuid>,
     pub summons: Vec<CardGuid>,
@@ -247,6 +249,8 @@ pub struct Duel {
     /// Sides still to replace a fallen active character, first fallen first.
     pub(crate) die_queue: Vec<Controller>,
     pub(crate) fresh_defeats: Vec<CardGuid>,
+    /// The first fallen side of a defeat whose reserves join once every pick is made.
+    pub(crate) reserve_after_pick: Option<Controller>,
     /// Rerolls effects granted, taken in a `Reroll` phase once the operation resolves.
     pub(crate) pending_rerolls: [u8; 2],
     /// Redraws effects granted, taken in a `Redraw` phase once the operation resolves.
@@ -354,6 +358,7 @@ impl Duel {
             opening: [None, None],
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
+            reserve_after_pick: None,
             pending_rerolls: [0; 2],
             pending_redraws: [false; 2],
             deadlines: [None, None],

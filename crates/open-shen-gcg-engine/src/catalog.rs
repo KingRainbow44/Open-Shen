@@ -37,6 +37,8 @@ pub struct CharacterDef {
     pub tags: Vec<CardTag>,
     /// Its row's Automatic Artistry tokens, placed on its card as the duel is set up.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
+    /// `isRemoveAfterDie`: once defeated it leaves the character zone.
+    pub remove_after_die: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -701,6 +703,7 @@ fn character_def(row: &GcgCharRow) -> (CardId, CharacterDef) {
         skills: row.skill_list.iter().copied().map(SkillId).collect(),
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         abc_tokens: abc_tokens(&row.tokens),
+        remove_after_die: row.is_remove_after_die,
     };
 
     (def.id, def)

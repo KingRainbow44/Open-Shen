@@ -500,6 +500,7 @@ impl Duel {
         self.open_pack(ActionKind::SelectOnStage, Some(who));
         let field = &mut self.fields[who.index()];
         field.active = Some(slot);
+        field.vacated = None;
         field.round_vars.switched_in.insert(character);
         self.emit(Msg::SelectOnStage {
             controller: who,
