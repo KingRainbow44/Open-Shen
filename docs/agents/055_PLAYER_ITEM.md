@@ -1236,6 +1236,9 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
   `GAIN_COSTUME`, `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`,
   and the 7.2-only `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
+- The 7.2 selector chest 115047 (`MATERIAL_BEYOND_COSTUME_SELECTABLE_CHEST`) lists items 265188
+  and 265189, which only `BydMaterialExcelConfigData` holds and our item tables don't read, so
+  it answers `FAIL` and stays in the bag.
 - Leaf ops, claimed by their features once they exist: furniture formulas and suites, card game
   cards, faces, backs and fields, cook recipes, codex (067; every 7.2 book is a `useOnGain`
   material, so its op runs on gain, grant step 3), home BGM and modules, forge and combine
