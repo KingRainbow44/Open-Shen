@@ -3604,6 +3604,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-replay"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "clap",
+ "open-shen-crypto",
+ "open-shen-kcp",
+ "open-shen-proto",
+ "open-shen-proto-v72",
+ "open-shen-protobuf",
+ "open-shen-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "time",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "open-shen-resources"
 version = "0.1.0"
 dependencies = [

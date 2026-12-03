@@ -17125,6 +17125,9 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-216** A named region routes every call to that region's servers.
   - unit-tested: transport `a_named_region_routes_every_call_to_that_region`; admin `a_region_name_must_be_a_valid_region`
   - [ ] **In-game:** with regions dev and eu up, `open-shen-cli --region eu server list` lists only eu's servers.
+- [x] **PLT-314** `open-shen-replay` replays a recorded real-client session (cut from the gate's packet trace) through sdk, dispatch and gate as the 7.2 client, with the login, server-assigned entity ids, scene tokens and the client clock swapped for the replay's own, and prints `SAME` or the first `DIFF` against the recorded replies, so a ticked packet-only check can keep its tick across a change (plan 085).
+  - plan: 085
+  - unit-tested: replay `a_client_packet_line_reads_back_with_its_body_unescaped`, `logged_client_bodies_encode_back_to_what_the_gate_decoded`, `chunks_reassemble_into_the_inner_frame_in_any_order`, `an_entity_id_the_server_assigned_differently_is_rewritten_wherever_it_appears`, `replies_pair_with_the_golden_reply_of_the_same_occurrence`, `a_changed_field_is_a_diff_naming_its_kind_occurrence_and_path`, `a_reply_out_of_order_is_a_diff_at_the_first_mismatch`, `volatile_fields_never_differ`, `ignore_rules_drop_a_path_in_one_kind_with_wildcards`, `the_key_id_the_replay_never_sends_is_not_a_diff`
 
 ### 14.20 Server bootstrap: config, logging, metrics and shutdown
 Crates: bootstrap. Plans: 022, 030. Milestone: M1.
