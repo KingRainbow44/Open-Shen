@@ -84,7 +84,7 @@ pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
     LastDeath, all_avatar_die, is_die_invincible, kill, original_player, start_die_invincible,
 };
-pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
+pub use life::{DieInfo, Life, ReviveHp, revive, revive_by, set_life_state};
 pub use mist_trial::{MistTrialStatRaised, MistTrialStats};
 pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
 pub use props::init::{
