@@ -4302,6 +4302,59 @@ pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, con
   `a_treasure_seelie_region_reads_the_scrambled_chest_group_key` reads the list; player-watcher's
   leaf test. The seam route is wiring, checked in-game (FEA-365).
 
+### Treasure hunt V4 regions (`treasure_hunt_v4.rs`, agent, FEA-377)
+
+Activity 5174 (`NEW_ACTIVITY_TREASURE_HUNT_V4`, 7.2 client code 4302) keeps which of its six
+regions are done, for 064's `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` (7.2's pick-one
+group 1003001, goods 1003105 to 1003110, behind region 6). Official 3.4 has no V4 class; its twin
+`TreasureSeelieActivity` (above) is the model, so every rule here is an agent pick on that twin.
+
+```rust
+// resources: `TreasureHuntV4ExcelCongfigData` (7.2's spelling), `ActivityTables::treasure_hunt_v4_regions`
+pub struct TreasureHuntV4RegionRow {
+    pub id: u32,
+    pub open_day: u32,
+    pub chest_group_id: GroupId,           // `KCIFJKDMCMF`
+    pub chest_config_id_list: Vec<ConfigId>, // `NAPIHAHBOPC`
+}
+// treasure_hunt_v4.rs
+pub(crate) const KIND: ActivityKind;
+pub fn on_chest_opened(world: &mut World, player: Entity, group_id: GroupId, config_id: ConfigId);
+pub(crate) fn region_done(world: &World, player: Entity, params: [u32; 2]) -> bool;
+```
+
+- Keys, read by shape (agent): the 7.2 seelie row keeps its group, chest list and lone
+  `playRegionConfigId` in three scrambled slots, and the V4 row has the same three: one group,
+  a list of one or two config ids and one more config id, every id carrying its row's group
+  suffix (713030 in 133403713). Group link bundles 51740101 to 51740106 each list one row's group
+  alone. `BLKLKAKAKPG` (the twin's `playRegionConfigId`), `galleryId` and `LDKNILHGAME` are not
+  read. The rows carry no schedule; an opening V4 record reads all of them.
+- Kind: `on_start`, `on_login` and `on_daily_refresh` register each region's group whose
+  `openDay` is at most the schedule's day; `on_settle` unregisters every region's group, as the
+  twin (`079#activity-group-loading-execs`).
+- `on_chest_opened`, with the player's opening `TREASURE_HUNT_V4` record: the twin's rule on the
+  earliest open region not yet done; a listed chest of its group joins the opened set, the last
+  finishes the region and reruns `update_conds`. The save reuses `TreasureSeelieDetailBin`, the
+  same shape as official's `RegionData` map.
+- `CondKind::TreasureHuntV4RegionDone`, registered at init: the opening V4 record's region
+  `params[0]` is done (the twin's `isRegionDoneByOpenDay`); no opening record, or no saved region,
+  reads false. The shop reads it at the buy (064).
+- The seam's `ChestOpened` also goes to the world owner's `on_chest_opened`, as the twin's.
+- Not built: `TRIGGER_TREASURE_HUNT_V4_DONE_REGION` (battle pass mission 77807, param 6) and
+  `NEW_ACTIVITY_COND_TREASURE_HUNT_V4_FINISH_REGION` (conds 5174010 to 5174016), post-3.4 server
+  types with no recovered reading (`079#post-34-quest-talk-and-watcher-server-types`); the detail,
+  since the protocol has no 7.2 `TreasureHuntV4DetailInfo`; the gallery and the coins.
+- The six region groups (133403713, 133401538, 133408623, 133408933, 133402378, 133412190) are
+  not in the pack (`079#server-group-block-and-scene-lua`), so no region finishes in-game until
+  they are.
+- Tests (`treasure_hunt_v4.rs`): `opening_every_listed_chest_of_the_active_region_finishes_it`,
+  `a_chest_of_an_unopened_region_or_another_group_finishes_nothing`,
+  `the_region_done_cond_reads_the_opening_records_region`,
+  `a_closed_treasure_hunt_reads_no_region_done`,
+  `the_open_regions_register_their_groups_until_settle`; resources
+  `a_treasure_hunt_v4_region_reads_its_scrambled_group_and_chests` and the real pack's six rows;
+  kind's `a_post_3_4_type_carries_the_code_the_7_2_client_recovery_gives` gains the type.
+
 ### Slab camp rotation (`channeller_slab.rs`)
 
 Official `ChannellerSlabActivity::onTakeGeneralRewardEvent`, fed by 048's `GeneralRewardTaken`
@@ -10601,3 +10654,10 @@ most need an operator calendar entry, set through admin:
   reward and triathlon restart requests (no client code reads the winter camp detail), for
   Irodori's flower edit, scan and fill requests, or for the expedition start, recall, take reward
   and assist list requests (009 12-03). Each is a blocker that cannot be obtained (7.2 behaviour).
+- [12-03-2026] On `feat/feature-activity-treasure-hunt-v4-regions` (FEA-402, for FEA-377): the
+  treasure hunt V4 kind, designed under "Treasure hunt V4 regions": 017's
+  `TreasureHuntV4RegionRow` (`ActivityTables::treasure_hunt_v4_regions`), `NewActivityType`'s
+  `TreasureHuntV4` at its 7.2 code 4302, the region groups, chests and done flags, and the
+  `CondKind::TreasureHuntV4RegionDone` read. Agent picks recorded in the design and in
+  `079#activity-group-loading-execs`; the region groups are `079#server-group-block-and-scene-lua`.
+  Tests seen failing on `todo!()` first. In-game check under FEA-402, not run.

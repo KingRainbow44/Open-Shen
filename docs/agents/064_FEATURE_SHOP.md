@@ -153,8 +153,9 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   treasure hunt V4 activity has done the region in slot 0 of `preconditionParamList` (`"6"`, a
   `TreasureHuntV4ExcelCongfigData` id); a blank or garbled slot never holds, as official's
   `strToNum` failure. The shop reads it through `CondKind::TreasureHuntV4RegionDone` with
-  `[region, 0]`, which the activity registers; no activity on main keeps those regions, so it reads
-  false and the goods are listed but not sold (official checks preconditions at the buy only).
+  `[region, 0]`, which 062's treasure hunt V4 kind registers ("Treasure hunt V4 regions"); until
+  that region is done the goods are listed but not sold (official checks preconditions at the buy
+  only).
   Every other precondition (card game level 988 rows, the rest under 40 each) reads another
   leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
@@ -1540,3 +1541,8 @@ recharge) under the feature each proves:
   `a_treasure_hunt_region_precondition_naming_no_region_is_never_met`; resources
   `a_7_2_pick_one_row_reads_its_treasure_hunt_region_precondition`. In-game checks under FEA-377,
   not run.
+- [12-03-2026] On `feat/feature-activity-treasure-hunt-v4-regions`: 062's treasure hunt V4 kind
+  keeps activity 5174's regions and registers `CondKind::TreasureHuntV4RegionDone`, so the pick-one
+  group sells once region 6 is done. Its region groups are still not in the pack
+  (`079#server-group-block-and-scene-lua`), so no region finishes in-game yet. In-game checks
+  under FEA-377 and FEA-402, not run.
