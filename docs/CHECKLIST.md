@@ -642,6 +642,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the anecdotes that own talk 6980101, quest 510000101): QST-102 (test)
 - [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout"): MP-7
+- [ ] build (the coin collect multistage play, the only starter of a transfer guard here): WLD-426 (test), MP-7 (test)
+- [ ] build (a pack carrying official 3.4's coin collect gallery transfer points, 079 "Gallery transfer points and timeout"): WLD-426
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)

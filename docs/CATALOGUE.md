@@ -1936,6 +1936,31 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
     progress, player-quest, player-watcher and world-dungeon still hold their own scene 3
   - [ ] **In-game:** log in fresh on the 7.2 pack, open the domain list at a domain entrance in
     Mondstadt and the map's daily domains; both list the scene 3 domains as before.
+- [x] **WLD-426** A play's transfer guard holds a big world scene (official 3.4
+  `SceneTransferGuardComp`): it starts only with the owner among at most four guarded players,
+  counts a guarded player's arrival, drops a player that leaves, kicks every other guest in the
+  scene each second (`KICK_BY_PLAY`), refuses a guarded player's jump with
+  `CUR_PLAY_CANNOT_TRANSFER` unless the reason is white or allowed, and stops after 60 s unless a
+  play attached it; while it runs the owner is unlisted (MP-7, 1251).
+  - plan: 033
+  - unit-tested: world-scene `a_guard_starts_only_on_a_world_scene_holding_its_owner`,
+    `an_unattached_guard_stops_after_official_60_s_and_an_attached_one_runs_on`,
+    `the_guard_kicks_each_player_in_its_scene_it_does_not_guard_but_the_owner`,
+    `a_guarded_players_arrival_counts_as_entered_and_its_leave_drops_it`,
+    `a_guarded_player_jumps_only_for_a_white_or_allowed_reason`,
+    `a_running_guard_unlists_its_scene`
+  - partial: the guard and its checks are built / official's transfer on start, stop and timeout,
+    the match punish, the relogin and reborn guard points and the enter callback are not, since no
+    caller here asks for them
+  - waiting: build (its only caller, the coin collect draft's `startCoinCollectTransferGuard`,
+    needs the coin collect multistage play, which is not built)
+  - waiting: server data (079 "Gallery transfer points and timeout": the coin collect galleries'
+    transfer group and config ids)
+  - [ ] **In-game:** A hosts B, both start a coin collect draft at a coin collect challenge and
+    agree; while both are moved to the start, B's teleport through the map is refused, A is not on
+    C's co-op list, and the guard ends with the play or 60 s after the move.
+    - blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
+      multistage play)
 
 ### 2.4 Scene team and field avatars
 Crates: world-scene (`team/`, `info.rs`). Plans: 041. Milestones: M1, M4, M6.
@@ -15593,10 +15618,15 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
   - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
 - [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
-  - partial: every other `checkMpSceneEnterable` condition is built, and 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) / the other three have no fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1251's transfer guard starts only in the coin collect activity (a stub), the brick breaker and lantern rite boat multistage plays (not built) and an official GM command; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks
-  - unit-tested: game `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`
+  - partial: every other `checkMpSceneEnterable` condition is built, 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) and 1251 (WLD-426's transfer guard on the play scene, after 1240; nothing here starts a guard yet, 033 Progress 12-03) / the other two have no fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks
+  - unit-tested: game `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`,
+    `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`
   - waiting: build (island party galleries started by a draft or a general match: no island party activity kind exists, and their transfer columns are server-only, 079 "Gallery transfer points and timeout")
   - [ ] **In-game:** B runs a direct scene play battle (`sceneplay open 2`, then `sceneplay battle 2 1` at the Aster site); A refreshes the co-op list and B is not listed; after `sceneplay battle 2 2` B is listed again.
+  - [ ] **In-game:** B and a guest start a coin collect draft and agree; while the transfer guard
+    runs, A refreshes the co-op list and B is not listed; once the play ends B is listed again.
+    - blocked: prerequisite (no play here starts a transfer guard; waiting on the coin collect
+      multistage play, WLD-426)
 - [x] **MP-8** The directory drops stale updates: every listing and removal carries a per-uid version led by the login epoch, removals leave a tombstone, and node's offline status ends a login's listing, so a logged-out player is never relisted; a disconnected owner is unlisted until it logs in again.
   - unit-tested: game `a_disconnected_owner_is_unlisted_until_it_logs_in_again`; multi `an_update_older_than_the_listing_is_dropped`, `a_late_update_does_not_relist_a_removed_player`, `a_late_update_after_a_versioned_remove_is_not_listed`, `an_offline_ends_its_login_and_keeps_a_newer_logins_listing`, `a_tombstone_expires_with_the_listing_ttl`, `listings_expire_after_the_ttl_without_a_refresh`; game `each_status_counts_up_within_the_login_epoch`, `a_new_epoch_restarts_the_count_and_the_same_epoch_keeps_it`
   - [x] **In-game:** with B alone and entering freely, force-close B's client; A refreshes the co-op list a few seconds later and again after two minutes, and B is listed neither time.
