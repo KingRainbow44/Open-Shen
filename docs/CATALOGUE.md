@@ -5590,16 +5590,16 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - [ ] **In-game:** `spawn gadget 70590006` and catch the butterfly at once; the packet log has
     one `DropHintNotify` to the catcher listing item 100072 at the butterfly's position, sent
     before its `LifeStateChangeNotify`.
-  - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
+  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group places
     one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console spawns on
     the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s after the
     spawn.
-  - [x] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand still
+  - [ ] **In-game:** `tp -358 202 -695 3` (a butterfly zone in a sunny weather area) and stand still
     until `scene_env_animal.rs` places a butterfly 5 to 40 m away; walk more than 40 m from it and
     wait 7 s; it disappears.
-  - [x] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m and
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then stay between 5 m and
     40 m from it for 61 s; it flies off (gather escape) without a death.
-  - [x] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m of it;
+  - [ ] **In-game:** `tp -358 202 -695 3`, wait for a spawned butterfly, then step within 4 m of it;
     it flies off and is gone within 3 s.
 - [x] **WLD-285** Catching a monster env animal (lizard, crab) gives its items, records it dead
   without a kill event and removes it for every viewer; it stays gone after an unload.
@@ -5610,13 +5610,13 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
     `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
     `an_env_animal_beyond_the_reject_distance_answers_distance_long`,
     `a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position`
-  - [x] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
+  - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [ ] **In-game:** catch a lizard; the packet log has one `DropHintNotify` to the catcher listing
     the Lizard Tail at the lizard's position, sent before its `LifeStateChangeNotify`.
-  - [x] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
-  - [x] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
+  - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
-  - [x] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - [x] **WLD-286** The scene env animal spawner places weighted animals (butterflies, crabs) 5 to 40
   m from avatar groups inside the zones of their level-1 area, by the owner's hour and climate, up
@@ -5634,16 +5634,16 @@ Crates: world-gadget (`env_animal.rs`, `env_zones.rs`, `monster/env_animal.rs`, 
   - waiting: server data (079 "Scene environment zones": the animal zones of scene 3's level-1
     areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4
     and 9)
-  - [x] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
+  - [ ] **In-game:** `tp -358 202 -695 3` (scene 3, butterfly zone 165 of level-1 area 7, cap 5, in
     sunny weather area 2000) and stand still for a minute; up to five butterflies appear 5 to 40 m
     away.
   - [ ] **In-game:** `tp -358 202 -695 3` and stand still; once the first butterflies fly off at the
     end of their 60 s alive time, new ones appear within a minute, long before the zone's 600 s
     refresh.
-  - [x] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
+  - [ ] **In-game:** `tp -2785 199 -4618 3` (crab zone 260 of level-1 area 11, Inazuma crabs) and
     wait a minute; crabs appear nearby. Walk more than 40 m from all of them and wait 12 s, then
     come back; they are gone.
-  - [x] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
+  - [ ] **In-game:** `tp -358 202 -695 3 @<uid>` (butterfly zone 165, cap 5, 600 s refresh, sunny
     weather area 2000), then `weather rain @<uid>`; the reply says `forced weather area 2000 to
     CLIMATE_RAIN` and the butterflies already out fly off (WLD-288). Stand still another minute;
     no new butterfly appears. `weather clear @<uid>` and keep standing; no butterfly in the first
