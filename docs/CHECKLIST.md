@@ -458,7 +458,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (7 tests): DUN-62, DUN-63, DUN-64, DUN-66, DUN-117
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-69, DUN-70
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (14 tests): QST-3, QST-4, QST-8, QST-9, QST-10, QST-13, QST-18, QST-16
-- [ ] **QST 9.2** The quest log, variables and quest notifies (9 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
+- [ ] **QST 9.2** The quest log, variables and quest notifies (10 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29
 - [ ] **QST 9.3** Accept conditions (2 tests): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (12 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (25 tests): QST-61, QST-62, QST-217, QST-219, QST-64, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-222, QST-77, QST-71
@@ -793,7 +793,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
 - [ ] server data (079 "Natlan donation rules"): FEA-353 (test)
-- [ ] server data (079 "Parent quest video keys", the six mains' `aesKey`): QST-28 (test), PLT-266
 - [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
@@ -826,5 +825,4 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315 (test)
 - [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
 - [ ] server data (079 "Vehicle phlogiston start value"): ACC-305 (test)
-- [ ] server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`): WLD-62
 - [ ] server data (079 "Web event schedules"): FEA-381

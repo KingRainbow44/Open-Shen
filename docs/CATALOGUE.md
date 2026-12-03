@@ -2304,8 +2304,7 @@ Crates: world-scene (`aoi/`). Plans: 040. Milestones: M1, M2.
   - unit-tested: world-scene `a_vision_table_missing_a_level_is_refused`,
     `vision_level_names_parse_from_script_strings`,
     `without_a_vision_table_ranged_entities_are_never_candidates`
-  - waiting: server data (079 "Vision level grid widths and ranges", `VISION_LEVEL_LITTLE_REMOTE`)
-  - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. Seed `LittleRemote` (range 160, width 40) is an agent pick, the official value unrecovered.
+  - [ ] **In-game:** with quest 390 at the Stormterror's Lair seals (after 39004), go to group 133007229's seal (scene 3, near x 2858, z 291) and touch light point 971 (near x 2974, z 352), 2 to 3 cells of 40 m from the seal; the seal stays in sight and the orb gadget 70950005 spawns and floats around the avatar. The pack's `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40.
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts with the seed vision warning in the log, and walking from Mondstadt city gate toward Windrise still shows trees, chests and monsters as they come in range.
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and monsters ahead appear as they come in range (the vision table is preset).
 - [x] **WLD-63** A present but empty vision file, or one whose rows name an unknown level, miss a
@@ -8951,9 +8950,8 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - [ ] **In-game:** after login, talk twice to an NPC whose talk changes no quest offer (any town NPC's idle chat); the gate log shows no `ServerCondMeetQuestListUpdateNotify` (27761) after either talk, and the quest markers stay as they were.
 - [x] **QST-28** Encrypted cutscenes get their video key: `GetParentQuestVideoKeyReq` answers a running parent's key (0 when its main has none, -1 for a parent not running), and a running `ParentQuest` carries the key as decimal text (`video_key_text`), each beside the main's AES key text (`aes_key_text`) when it has one.
   - unit-tested: player-quest `a_running_parent_gets_its_main_s_video_key`, `a_running_parent_without_a_key_gets_zero_as_official`, `an_unknown_or_finished_parent_is_refused_without_a_key`, `only_a_running_parent_carries_its_video_and_aes_keys`, `a_running_parent_whose_main_has_only_a_video_key_sends_no_aes_key_text`, `a_video_key_goes_out_as_decimal_text_and_no_key_as_empty_text`
-  - [ ] **In-game:** accept a main quest whose key the pack's `Server/QuestVideoKey.json` holds (any of its 89 but 7017, 7019, 7020, 7023, 7025 and 7031, which also need an `aesKey`) in session and play up to its encrypted cutscene; the gate log shows `GetParentQuestVideoKeyReq` (2974) answered by 9768 with the key text, and the cutscene plays instead of being skipped or hanging.
-  - [ ] **In-game:** on a pack whose `Server/QuestVideoKey.json` gives 7017 its `aesKey`, play 7017 up to its cutscene; the gate log shows 9768 carrying the AES key text at 3 beside the key text at 4, and the cutscene plays without the client logging "Invalid video key" or "Invalid audio key".
-    - waiting: server data (079 "Parent quest video keys")
+  - [ ] **In-game:** accept a main quest whose key the pack's `Server/QuestVideoKey.json` holds (any but 7017, 7019, 7020, 7023, 7025 and 7031, whose `aesKey` the next test covers) in session and play up to its encrypted cutscene; the gate log shows `GetParentQuestVideoKeyReq` (2974) answered by 9768 with the key text, and the cutscene plays instead of being skipped or hanging.
+  - [ ] **In-game:** play 7017 up to its cutscene (the live pack's `Server/QuestVideoKey.json` gives it its `aesKey`); the gate log shows 9768 carrying the AES key text at 3 beside the key text at 4, and the cutscene plays without the client logging "Invalid video key" or "Invalid audio key".
   - [ ] **In-game:** with such a main quest running, relog and play up to its encrypted cutscene; it plays, and the gate log shows no `GetParentQuestVideoKeyReq` (2974), the key having come with the login `FinishedParentQuestNotify`.
 - [x] **QST-29** The client may report plot progress itself (`AddQuestContentProgressReq`), for plot content types only.
   - unit-tested: player-quest `only_plot_contents_are_accepted_from_the_client`
@@ -16592,8 +16590,6 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - waiting: server data (079 "Gacha banners and pools")
 - [x] **PLT-266** `Server/QuestVideoKey.json` gives a parent quest its video key and AES key text (QST).
   - unit-tested: resources `a_key_lands_on_its_main_and_the_rest_stay_zero`, `an_aes_key_lands_beside_its_video_key_and_a_row_without_one_leaves_it_empty`, `a_key_past_the_json_safe_integers_survives`, `a_key_for_a_main_the_excel_lacks_fails_the_load`
-  - partial: the pack's file holds the video keys of some mains / no `aesKey` yet
-  - waiting: server data (079 "Parent quest video keys")
 - [x] **PLT-267** `Server/BattlePassRewardPlan.json` lands a reward plan on its battle pass schedule (FEA battle pass).
   - unit-tested: resources `a_plan_lands_on_its_schedule_and_the_rest_stay_without_one`, `a_plan_for_a_schedule_the_excel_lacks_fails_the_load`, `an_option_value_that_is_no_level_band_fails_the_load`
   - partial: the pack's file gives schedule 7200 plan 2 on its five options / other schedules have no plan
