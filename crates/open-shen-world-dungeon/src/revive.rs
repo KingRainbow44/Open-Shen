@@ -397,8 +397,10 @@ mod tests {
 
     use open_shen_types::{ConfigId, DungeonId, Vec3};
     use open_shen_world_group::challenge::StrengthenAdviceHook;
+    use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::remove_by_config;
     use open_shen_world_group::spawn::RemoveMode;
+    use open_shen_world_group::suite::set_suite;
 
     use super::*;
     use crate::events::DungeonLeft;
@@ -853,6 +855,8 @@ mod tests {
         assert_eq!(entering.dest.pos, Vec3::new(10.0, 0.0, 10.0));
     }
 
+    const OPENED_CHEST: ConfigId = ConfigId(2);
+
     fn refresh_group_records(harness: &mut Harness) -> Vec<String> {
         let refreshed = format!("{} refresh", REFRESH_GROUP_ID.0);
         harness
@@ -862,12 +866,29 @@ mod tests {
             .collect()
     }
 
+    /// Moves the refresh group off its init suite to 2 and records an opened chest in it.
+    fn refresh_group_on_suite_two(harness: &mut Harness, scene: Entity) -> Entity {
+        let group = harness.group(scene, REFRESH_GROUP_ID);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        harness.settle();
+
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.opened_chests.insert(OPENED_CHEST);
+
+        group
+    }
+
+    fn chest_kept(harness: &Harness, group: Entity) -> bool {
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        records.opened_chests.contains(&OPENED_CHEST)
+    }
+
     #[test]
     fn a_slip_revive_refreshes_the_points_groups_before_the_slip_event() {
         let mut harness = Harness::new();
         let scene = harness.enter(OWNER, FIGHT);
         harness.load_settle_group();
-        harness.group(scene, REFRESH_GROUP_ID);
+        let group = refresh_group_on_suite_two(&mut harness, scene);
         activate_by_script(&mut harness, SLIP_POINT);
         let player = fall_into_the_void(&mut harness);
         harness.sequence();
@@ -876,14 +897,15 @@ mod tests {
         harness.settle();
 
         let slip = format!("7 slip 0 {} {}", SLIP_POINT.0, PlayerDieType::Abyss.code());
-        assert_eq!(harness.sequence(), ["9 refresh 1".to_owned(), slip]);
+        assert_eq!(harness.sequence(), ["9 refresh 2".to_owned(), slip]);
+        assert!(chest_kept(&harness, group));
     }
 
     #[test]
     fn a_way_point_revive_refreshes_the_points_groups() {
         let mut harness = Harness::new();
         let scene = harness.enter(OWNER, FIGHT);
-        harness.group(scene, REFRESH_GROUP_ID);
+        let group = refresh_group_on_suite_two(&mut harness, scene);
         activate_by_script(&mut harness, WAY_POINT);
         all_dead(&mut harness, OWNER);
         harness.advance(Duration::from_secs(10));
@@ -891,7 +913,8 @@ mod tests {
 
         assert_eq!(revive(&mut harness), Retcode::SUCC.0);
 
-        assert_eq!(refresh_group_records(&mut harness), ["9 refresh 1"]);
+        assert_eq!(refresh_group_records(&mut harness), ["9 refresh 2"]);
+        assert!(chest_kept(&harness, group));
     }
 
     #[test]

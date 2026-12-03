@@ -128,14 +128,17 @@ function action_slip(context, evt)
 end
 "#;
 
-/// Group 9 records `refresh <suite>` on each refresh.
+/// Group 9 records `refresh <suite>` on each refresh; a next or random pick lands on suite 1.
 const REFRESH_GROUP: &str = r#"
 monsters = { { config_id = 1, monster_id = 20010101, pos = { x = 900, y = 0, z = 900 }, level = 1 } }
 triggers = {
     { config_id = 1, name = "refresh", event = EventType.EVENT_GROUP_REFRESH, source = "", action = "action_refresh", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { monsters = { 1 }, triggers = { "refresh" }, rand_weight = 100 } }
+suites = {
+    { monsters = { 1 }, triggers = { "refresh" }, rand_weight = 100 },
+    { monsters = { 1 }, triggers = { "refresh" }, rand_weight = 0 },
+}
 function action_refresh(context, evt) Record(context, "refresh " .. evt.param1) end
 "#;
 
