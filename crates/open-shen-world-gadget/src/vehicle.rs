@@ -1328,7 +1328,7 @@ mod tests {
     use open_shen_world_scene::authority::{Authority, AuthorityLocked};
     use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
-    use open_shen_world_scene::movement::place_player;
+    use open_shen_world_scene::movement::{VEHICLE_FALL_ON_GROUND, place_player};
     use open_shen_world_scene::peer::peer_of;
 
     use super::*;
@@ -2222,8 +2222,7 @@ mod tests {
         assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
     }
 
-    #[test]
-    fn a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z() {
+    fn landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z(state: MotionState) {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
@@ -2239,12 +2238,7 @@ mod tests {
             avatar_id: AvatarId(10000007),
         };
         harness.world.entity_mut(avatar).insert(real_avatar);
-        let landing = |harness: &Harness, pos| {
-            in_state(
-                rider_move(harness, avatar, pos),
-                MotionState::FALL_ON_GROUND,
-            )
-        };
+        let landing = |harness: &Harness, pos| in_state(rider_move(harness, avatar, pos), state);
 
         let mut near = landing(&harness, Vec3::new(-3.0, 0.0, -4.0));
         check_ride_distance(&mut harness.world, &ctx, &mut near);
@@ -2256,6 +2250,16 @@ mod tests {
 
         assert_eq!(still_seated, [(0, OWNER)]);
         assert!(seats(&harness, skiff).is_empty());
+    }
+
+    #[test]
+    fn a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z() {
+        landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z(MotionState::FALL_ON_GROUND);
+    }
+
+    #[test]
+    fn a_7_2_vehicle_landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z() {
+        landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z(VEHICLE_FALL_ON_GROUND);
     }
 
     #[test]

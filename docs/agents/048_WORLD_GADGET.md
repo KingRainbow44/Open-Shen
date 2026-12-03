@@ -4240,3 +4240,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   sync's send (`HEBGFIMGIFF.KNENAAFDALP`, slot 38, an optional position per call) takes its state
   from a field, and no code stores 20, 84 or `MOTION_DESTROY_VEHICLE` (50) into it as a constant,
   so when the client sends a destroy move is not visible either. Both stay on a runtime read.
+- [12-03-2026] (12:16:53) WLD-400 and WLD-294 on `fix/world-heal-tag-vehicle-landing`: 039's
+  `landing_pos` now takes 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` (84) as a landing too, so the ride
+  check runs on either state at the avatar's kept x and z. Test
+  `a_7_2_vehicle_landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z`, seen failing
+  first. The x and z question stays on WLD-400's in-game check, not run.

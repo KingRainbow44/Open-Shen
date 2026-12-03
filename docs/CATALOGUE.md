@@ -5896,7 +5896,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - unit-tested: world-scene `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
     `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
     `a_vehicle_fight_move_leaves_its_rider_in_place`,
-    `a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`; world-gadget
+    `a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`,
+    `a_7_2_vehicle_landing_at_zero_keeps_its_riders_x_and_z`; world-gadget
     `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
   - see also: WLD-291, WLD-295
   - [x] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
@@ -5906,8 +5907,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, ride a Waverider off a high
     ledge onto water below; the avatar stays seated on the boat where it lands, and the gate
     trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing sends
-      20 or 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84, and whether its x and z are 0)
+    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x
+      and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them)
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
@@ -5940,6 +5941,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated`,
     `a_fight_or_none_move_never_trips_the_ride_distance`,
     `a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z`,
+    `a_7_2_vehicle_landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z`,
     `a_seatless_vehicle_s_rider_never_trips_the_ride_distance`; resources
     `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none`
   - [ ] **In-game:** summon a Waverider and board it from beside it, then get off, swim a few
