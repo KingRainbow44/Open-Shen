@@ -66,6 +66,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `addVirtualItem`'s typed coins, else the row's `activityCoinIdList`): `owned_coins` for each
   info's `activity_coin_map`, and `ActivityCoinInfoNotify` to each opening owner on a grant or
   payment of one.
+- `src/activity_drop.rs`: `find_activity_drops`, official `PlayerActivityComp::findActivityDrops`:
+  the resources `ActivityDrops` rows of each opening, not content-closed activity of a player,
+  with its met conds, under its type's drop limit type.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
