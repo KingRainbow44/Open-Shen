@@ -480,7 +480,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/mechanicus.rs`: Official `MechanicusDungeonSettleEvent`'s watchers: `dungeon_settled`
   (the game seam's, from 051's mechanicus settle) reports `MECHANICUS_KILL_MONSTER` (the play's
   kills) and, on a win, `MECHANICUS_DIFFICULT_EQ` (the dungeon's difficulty level), neither on
-  the teach level (1000 and up).
+  the teach level (`MechanicusExcelConfigData`'s, else 1000 and up).
 - `src/mist_trial.rs`: Official `MistTrialActivity`: the `MISTTRIAL` kind (the detail of every
   level of the schedule, open by its cond exec (`open_levels`) or else from its `openDay` (079),
   resent at the daily refresh; lends
