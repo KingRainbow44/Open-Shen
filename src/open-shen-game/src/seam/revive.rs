@@ -262,7 +262,7 @@ fn field_on_entry(world: &mut World, player: Entity, avatar: Entity) {
     }
 }
 
-/// World-combat's `KillHooks::monster_is_boss`, for the drown request.
+/// World-combat's `KillHooks::monster_is_boss`, for the drown request and the abyss kill.
 fn is_boss(world: &World, monster: Entity) -> bool {
     world
         .get::<Monster>(monster)
