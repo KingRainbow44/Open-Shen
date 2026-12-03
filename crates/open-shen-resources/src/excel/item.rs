@@ -508,7 +508,7 @@ pub enum ItemUseOp {
     /// Param 0 is a comma list of reward ids, picked as `ChestSelectItem` picks.
     #[serde(rename = "ITEM_USE_GRANT_SELECT_REWARD")]
     GrantSelectReward,
-    /// Param 0 is a comma list of item ids, picked as `ChestSelectItem` picks; one per use.
+    /// Param 0 lists item ids, picked as `ChestSelectItem` picks; one per request, not per use.
     #[serde(rename = "ITEM_USE_ADD_SELECT_ITEM")]
     AddSelectItem,
     #[serde(other)]
