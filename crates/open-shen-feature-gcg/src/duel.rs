@@ -652,11 +652,11 @@ pub(crate) fn start_picked(world: &mut World, player: Entity, uid: Uid, plan: Du
     create_duel(world, &ctx, plan, None);
 }
 
-/// Official `startSingleGame` past its checks: the active duel is given up, multi creates this.
+/// Official `startSingleGame` past its checks: the active duel rides the create as its give up.
 fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Option<StartRequest>) {
     let profile = world.get::<Profile>(ctx.player).map(DuelProfile::of);
 
-    give_up_active(world, ctx.player, ctx.uid);
+    let give_up = take_active(world, ctx.player, ctx.uid);
     let link = GcgDuelLink::new(LinkState::Creating, start.map(|start| (*ctx, start)));
     world.entity_mut(ctx.player).insert(link);
 
@@ -664,11 +664,12 @@ fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Optio
         uid: ctx.uid,
         plan,
         player: profile.unwrap_or_default(),
+        give_up,
     };
     request(world, create);
 }
 
-/// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
+/// Official `tryGiveUpGame`: the active duel is given up and forgotten.
 pub(crate) fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
     if let Some(give_up) = take_active(world, player, uid) {
         request(world, give_up);
@@ -2372,7 +2373,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn starting_a_duel_while_one_is_active_gives_the_old_one_up_first() {
+    fn starting_a_duel_while_one_is_active_gives_the_old_one_up_with_its_create() {
         let mut harness = Harness::new();
         let player = harness.player;
         with_valid_deck(&mut harness);
@@ -2392,11 +2393,14 @@ pub(crate) mod tests {
         on_start(&mut harness.world, &ctx, req);
         harness.settle();
 
-        let give_ups = std::mem::take(&mut harness.captured().give_ups);
-        let given_up: Vec<u32> = give_ups.iter().map(|give_up| give_up.duel_id).collect();
-        assert_eq!(given_up, [5]);
+        assert!(harness.captured().give_ups.is_empty());
+        let creates = std::mem::take(&mut harness.captured().creates);
+        let given_up: Vec<_> = creates
+            .iter()
+            .map(|create| create.give_up.as_ref().map(|give_up| give_up.duel_id))
+            .collect();
+        assert_eq!(given_up, [Some(5)]);
         assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
-        assert_eq!(harness.captured().creates.len(), 1);
         assert_eq!(link_state(&harness), Some(LinkState::Creating));
     }
 
