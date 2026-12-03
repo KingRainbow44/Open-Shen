@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -19,12 +20,15 @@ use open_shen_types::{GroupId, ItemLimitType, Retcode, SceneId, Uid, Vec3};
 use tracing::{debug, warn};
 
 use crate::blossom::revise_level;
-use crate::events::RegionSearchFinished;
+use crate::events::{AbilityChange, RegionSearchAbilityGroup, RegionSearchFinished};
 use crate::groups::GroupRequest;
 use crate::{reward, send_to};
 
 /// Official `refreshRecycleGroup` keeps a held group this close to the avatar out of the draw.
 const NEAR_AVATAR_M: f32 = 40.0;
+
+/// Official `tryStartTimer`'s one-shot period.
+const ABILITY_CHECK: Duration = Duration::from_secs(3);
 
 /// The owner's plays; a guest's stay dormant in the host's world.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -72,6 +76,10 @@ pub enum PlayChange {
     },
 }
 
+/// The owner's pending ability check; runtime only, as official's timer.
+#[derive(Component, Clone, Copy, Debug)]
+struct AbilityCheck(TimerId);
+
 /// Changes asked while a guest; official makes them on the player's own plays at once.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingChanges(pub Vec<PlayChange>);
@@ -85,6 +93,9 @@ pub struct RegionSearchReads {
     /// The owner's current avatar in its own world.
     pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
     pub is_relogin: fn(&World, Entity) -> bool,
+    /// Official `checkAbilityGroup`'s gate: the avatar's place while the quick-use widget is the
+    /// water sprite and the scene a world scene.
+    pub water_sprite_pos: fn(&World, Entity) -> Option<Vec3>,
 }
 
 impl Default for RegionSearchReads {
@@ -94,6 +105,7 @@ impl Default for RegionSearchReads {
             group_place: |_, _| None,
             avatar_pos: |_, _| None,
             is_relogin: |_, _| false,
+            water_sprite_pos: |_, _| None,
         }
     }
 }
@@ -148,6 +160,7 @@ pub fn open_play(
 ) -> bool {
     let opened = hold_play(world, owner, play_id, activity_id, schedule_id);
     if opened {
+        try_start_ability_check(world, owner);
         broadcast(world, owner);
     }
     opened
@@ -206,6 +219,7 @@ fn drop_play(world: &mut World, owner: Entity, play_id: u32) -> bool {
     update(world, owner, |held| {
         held.plays.remove(&play_id);
     });
+    drop_ability_group(world, play_id);
     true
 }
 
@@ -341,6 +355,9 @@ pub(crate) fn on_change_region(
     }
     let region_id = notify.region_id;
     let plays = plays_of_region(data(world).exploration(), region_id);
+    if plays.is_empty() {
+        return;
+    }
 
     let mut changed = false;
     for play_id in plays {
@@ -356,6 +373,7 @@ pub(crate) fn on_change_region(
         put_play(world, ctx.player, play_id, play);
     }
 
+    refresh_ability_groups(world, ctx.player);
     if changed {
         notify_all(world, ctx.player);
     }
@@ -466,6 +484,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
         register_held(world, player, plays);
     }
     land_pending(world, player);
+    try_start_ability_check(world, player);
 }
 
 /// Official `RegionSearchPlay::onLogin` only logs a play whose row is gone.
@@ -557,6 +576,127 @@ pub fn play_finished(world: &World, owner: Entity, play_id: u32) -> bool {
 pub fn search_finished(world: &World, owner: Entity, play_id: u32, search_id: u32) -> bool {
     let play = held_play(world, owner, play_id);
     play.is_some_and(|play| is_search_finished(&play, search_id))
+}
+
+/// Official `tryStartTimer`: restarted while any held play is not finished.
+fn try_start_ability_check(world: &mut World, owner: Entity) {
+    let plays: Vec<u32> = records(world, owner).plays.into_keys().collect();
+    if plays.iter().all(|&id| play_finished(world, owner, id)) {
+        return;
+    }
+    if let Some(&AbilityCheck(pending)) = world.get::<AbilityCheck>(owner) {
+        cancel(world, pending);
+    }
+
+    let check = TimerSpec {
+        clock: Clock::Wall,
+        delay: ABILITY_CHECK,
+        repeat: Repeat::Once,
+        owner,
+        callback: on_ability_check,
+        payload: 0,
+    };
+    match schedule(world, check) {
+        Ok(id) => {
+            world.entity_mut(owner).insert(AbilityCheck(id));
+        }
+        Err(error) => warn!("region search ability check for {owner} not scheduled: {error}"),
+    }
+}
+
+fn on_ability_check(world: &mut World, fired: Fired) {
+    world.entity_mut(fired.owner).remove::<AbilityCheck>();
+
+    refresh_ability_groups(world, fired.owner);
+    try_start_ability_check(world, fired.owner);
+}
+
+/// Official `PlayerRegionSearchComp::refreshAbilityGroup`: each play, for each player of the world.
+fn refresh_ability_groups(world: &mut World, owner: Entity) {
+    let data = data(world);
+    let rows = &data.exploration().region_searches;
+    let plays: Vec<(String, Play)> = records(world, owner)
+        .plays
+        .into_iter()
+        .filter_map(|(play_id, play)| {
+            let row = rows.get(play_id)?;
+            (!row.ability_group.is_empty()).then(|| (row.ability_group.clone(), play))
+        })
+        .collect();
+    let players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
+
+    for (uid, player) in players {
+        for (ability_group, play) in &plays {
+            let change = if in_search_region(world, player, play) {
+                AbilityChange::Attach
+            } else {
+                AbilityChange::Detach
+            };
+            let ability_group = ability_group.clone();
+            request(
+                world,
+                RegionSearchAbilityGroup {
+                    uid,
+                    ability_group,
+                    change,
+                },
+            );
+        }
+    }
+}
+
+/// Official `checkAbilityGroup`; a region without a usable row fails the whole check.
+fn in_search_region(world: &World, player: Entity, play: &Play) -> bool {
+    let Some(pos) = (reads(world).water_sprite_pos)(world, player) else {
+        return false;
+    };
+    let data = data(world);
+    let rows = &data.exploration().region_search_regions;
+
+    let started = play.searches.values();
+    let started = started.filter(|search| search.state == RegionSearchState::STARTED);
+    for &region_id in started.flat_map(|search| search.regions.keys()) {
+        let Some(row) = rows.get(region_id) else {
+            debug!("region search region {region_id} has no row, the ability check fails");
+            return false;
+        };
+        let [x, y, z, ..] = row.region_center[..] else {
+            debug!("region search region {region_id} has no center, the ability check fails");
+            return false;
+        };
+        if Vec3::new(x, y, z).xz().distance(pos.xz()) <= row.region_radius {
+            return true;
+        }
+    }
+    false
+}
+
+/// Official `RegionSearchPlay::close`: the group comes off every player of the world.
+fn drop_ability_group(world: &mut World, play_id: u32) {
+    let data = data(world);
+    let Some(row) = data.exploration().region_searches.get(play_id) else {
+        return;
+    };
+    if row.ability_group.is_empty() {
+        return;
+    }
+
+    let uids: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    for uid in uids {
+        let ability_group = row.ability_group.clone();
+        request(
+            world,
+            RegionSearchAbilityGroup {
+                uid,
+                ability_group,
+                change: AbilityChange::Detach,
+            },
+        );
+    }
 }
 
 /// Official `notifyAllData`.
@@ -1468,5 +1608,161 @@ mod tests {
         assert!(play(&harness).searches.contains_key(&RS_FIRST));
         let left = harness.world.get::<PendingChanges>(player);
         assert!(left.is_none_or(|left| left.0.is_empty()));
+    }
+
+    const GUEST: Uid = Uid(UID.0 + 1);
+    /// 100 m off the first region's center on the plane, far above it: height is ignored.
+    const IN_FIRST: Vec3 = Vec3::new(
+        RS_RECYCLE_POS.x + 100.0,
+        RS_RECYCLE_POS.y + 400.0,
+        RS_RECYCLE_POS.z,
+    );
+    const OUTSIDE: Vec3 = Vec3::new(
+        RS_RECYCLE_POS.x + RS_FIRST_RADIUS + 1.0,
+        RS_RECYCLE_POS.y,
+        RS_RECYCLE_POS.z,
+    );
+
+    fn tick(harness: &mut Harness) {
+        let now = harness.world.resource::<WallClock>().now();
+        harness.advance_to(now.0 + 3_000);
+    }
+
+    /// The ability changes asked since the last call, by uid, then dropped.
+    fn abilities(harness: &mut Harness) -> Vec<(Uid, AbilityChange)> {
+        let intents = harness.intents_of::<RegionSearchAbilityGroup>();
+        let mut asked: Vec<(Uid, AbilityChange)> = intents
+            .into_iter()
+            .inspect(|intent| assert_eq!(intent.ability_group, RS_ABILITY))
+            .map(|intent| (intent.uid, intent.change))
+            .collect();
+        harness
+            .world
+            .remove_resource::<Recorded<RegionSearchAbilityGroup>>();
+
+        asked.sort_by_key(|(uid, _)| uid.0);
+        asked
+    }
+
+    #[test]
+    fn the_ability_group_goes_on_inside_a_started_searchs_region_and_off_outside() {
+        let mut harness = opened();
+        harness.add_guest(GUEST);
+        harness.hold_water_sprite(Some(IN_FIRST));
+
+        tick(&mut harness);
+        let on = [(UID, AbilityChange::Attach), (GUEST, AbilityChange::Attach)];
+        assert_eq!(abilities(&mut harness), on);
+
+        harness.hold_water_sprite(Some(OUTSIDE));
+        tick(&mut harness);
+        let off = [(UID, AbilityChange::Detach), (GUEST, AbilityChange::Detach)];
+        assert_eq!(abilities(&mut harness), off);
+    }
+
+    #[test]
+    fn without_the_water_sprite_the_ability_group_comes_off() {
+        let mut harness = opened();
+        harness.hold_water_sprite(None);
+
+        tick(&mut harness);
+
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Detach)]);
+    }
+
+    #[test]
+    fn a_region_without_a_row_fails_the_ability_check() {
+        let mut harness = opened();
+        harness.hold_water_sprite(Some(IN_FIRST));
+        harness.drop_region_search_regions();
+
+        tick(&mut harness);
+
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Detach)]);
+    }
+
+    #[test]
+    fn only_a_started_searchs_regions_hold_the_ability_group() {
+        let mut harness = opened();
+        progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
+        harness.hold_water_sprite(Some(IN_FIRST));
+
+        tick(&mut harness);
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Detach)]);
+
+        harness.hold_water_sprite(Some(RS_SECOND_CENTER));
+        tick(&mut harness);
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Attach)]);
+    }
+
+    #[test]
+    fn the_ability_check_reruns_every_3_s_while_a_play_is_ongoing() {
+        let mut harness = opened();
+        harness.hold_water_sprite(Some(IN_FIRST));
+        let now = harness.world.resource::<WallClock>().now().0;
+
+        harness.advance_to(now + 2_999);
+        assert!(abilities(&mut harness).is_empty());
+        harness.advance_to(now + 3_000);
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Attach)]);
+        harness.advance_to(now + 6_000);
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Attach)]);
+    }
+
+    #[test]
+    fn a_finished_play_stops_the_ability_check() {
+        let mut harness = opened();
+        progress(&mut harness, RS_FIRST_REGION, RS_TOTAL);
+        progress(&mut harness, RS_SECOND_REGION, RS_TOTAL);
+        let player = harness.player;
+        assert!(play_finished(&harness.world, player, RS_PLAY));
+
+        tick(&mut harness);
+        abilities(&mut harness);
+        tick(&mut harness);
+
+        assert!(abilities(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn closing_a_play_takes_its_ability_group_off_every_player() {
+        let mut harness = opened();
+        harness.add_guest(GUEST);
+        let player = harness.player;
+
+        assert!(close_play(&mut harness.world, player, RS_PLAY));
+        harness.settle();
+
+        let off = [(UID, AbilityChange::Detach), (GUEST, AbilityChange::Detach)];
+        assert_eq!(abilities(&mut harness), off);
+    }
+
+    #[test]
+    fn entering_a_region_runs_the_ability_check() {
+        let mut harness = opened();
+        harness.hold_water_sprite(Some(IN_FIRST));
+        let notify = RegionSearchChangeRegionNotify {
+            region_id: RS_FIRST_REGION,
+            ..RegionSearchChangeRegionNotify::default()
+        };
+
+        harness.call(on_change_region, notify);
+        harness.settle();
+
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Attach)]);
+    }
+
+    #[test]
+    fn a_login_with_a_held_play_starts_the_ability_check() {
+        let held = held(&opened());
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(held);
+        harness.hold_water_sprite(Some(IN_FIRST));
+
+        harness.relogin();
+        tick(&mut harness);
+
+        assert_eq!(abilities(&mut harness), [(UID, AbilityChange::Attach)]);
     }
 }

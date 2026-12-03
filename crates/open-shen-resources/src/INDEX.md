@@ -560,9 +560,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
   from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play
   key and level the watcher rows name.
-- `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level),
+- `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level, ability group),
   `RegionSearchCondRow` (regions, conds and their logic, reward, total progress) and
-  `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule), all three files optional.
+  `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule, center and radius), all
+  three files optional.
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.

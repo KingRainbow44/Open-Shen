@@ -238,6 +238,9 @@ and info hooks, and the moderation callout.
   the point's scene), `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
   scene) and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
+  `RegionSearchAbilityGroup` executor (world-ability's none filter, a group already in the asked
+  state left alone) and, with feature-widget, `RegionSearchReads::water_sprite_pos` (the
+  quick-use water sprite in a world scene); the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
   roll to each player whose current avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS`
