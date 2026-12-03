@@ -1000,7 +1000,8 @@ mod tests {
 
     use super::*;
     use crate::daily::{DailyTask, DailyTasks};
-    use crate::handler::Handlers;
+    use crate::exec::{ExecCx, ExecError, ExecHandler};
+    use crate::handler::{Handlers, Needs, Provenance};
     use crate::persist::{from_bin, to_bin};
     use crate::rewind::{PendingRewindMove, take_rewind_move};
     use crate::scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint};
@@ -1517,6 +1518,95 @@ mod tests {
 
         assert!(finished.book().parent(MAIN).is_none());
         assert_eq!(quest_global_var(&finished.world, finished.player, 9002), 5);
+    }
+
+    /// What `MAIN`'s recorded cancel exec saw when it ran.
+    #[derive(Resource)]
+    struct CancelExecSaw {
+        quest: QuestId,
+        team_locked: bool,
+    }
+
+    fn record_cancel_exec(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+        let saw = CancelExecSaw {
+            quest: cx.quest,
+            team_locked: lock::is_locked(cx.world, cx.player),
+        };
+        cx.world.insert_resource(saw);
+        Ok(())
+    }
+
+    static RECORDING_EXECS: [ExecHandler; 1] = [ExecHandler {
+        kind: QuestExecType::None,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        run: record_cancel_exec,
+    }];
+
+    /// `MAIN`'s share config cancels with one exec, the only one left with a handler.
+    fn cancel_records(harness: &mut Harness) {
+        let record = QuestExec {
+            kind: TypeName::Known(QuestExecType::None),
+            params: Vec::new(),
+        };
+        let parent = ParentQuestScript {
+            cancel: vec![record],
+            ..ParentQuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve(HashMap::from([(MAIN, parent)]), |_, _| None);
+        harness.world.insert_resource(scripts);
+
+        let handlers = Handlers {
+            execs: &RECORDING_EXECS,
+            ..Handlers::of(&harness.world)
+        };
+        harness.world.insert_resource(handlers);
+    }
+
+    #[test]
+    fn a_parent_runs_its_cancel_execs_under_quest_zero() {
+        let mut harness = Harness::with_live_quest();
+        cancel_records(&mut harness);
+
+        harness.push(QuestOp::CancelParent { main: MAIN });
+
+        let saw = harness.world.resource::<CancelExecSaw>();
+        assert_eq!(saw.quest, QuestId(0));
+    }
+
+    #[test]
+    fn cancelling_the_locking_parent_runs_its_execs_before_the_team_unlocks() {
+        let mut harness = Harness::with_live_quest();
+        let handlers = Handlers {
+            execs: Handlers::BUILT.execs,
+            ..Handlers::of(&harness.world)
+        };
+        harness.world.insert_resource(handlers);
+
+        let lock_team = [
+            (QuestExecType::GrantTrialAvatar, "1"),
+            (QuestExecType::LockAvatarTeam, "10000021"),
+        ]
+        .map(|(kind, param)| QuestExec {
+            kind: TypeName::Known(kind),
+            params: vec![param.into()],
+        });
+        run_execs(&mut harness.world, harness.player, QUEST, MAIN, &lock_team);
+        harness.settle();
+        assert!(lock::is_locked(&harness.world, harness.player));
+
+        cancel_records(&mut harness);
+        harness.sent();
+
+        harness.push(QuestOp::CancelParent { main: MAIN });
+
+        assert!(harness.world.resource::<CancelExecSaw>().team_locked);
+        assert!(!lock::is_locked(&harness.world, harness.player));
+        let sent = kinds(&harness.sent());
+        let updates = sent
+            .iter()
+            .filter(|kind| **kind == MessageKind::FinishedParentQuestUpdateNotify);
+        assert_eq!(updates.count(), 1);
     }
 
     #[test]
