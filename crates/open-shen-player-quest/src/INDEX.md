@@ -45,6 +45,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `is_pre_open`, `need_level` and `record_pre_open` (official `isChapterPreOpen`, the in-activity
   level and `tryRecordChapterPreOpenByQuestId`), `notify_unsent` (begun chapters only) and
   `ChapterStateNotify`, sent once per state.
+- `check.rs`: The assumed 7.2 quest check: `QuestCheckReq` (1054; a live parent's check row,
+  a die over its faces plus the bonuses whose conds hold, the first result stands), the parent's
+  records (`recorded`, `records_proto` for `ParentQuest` 7) and `clear` (`QuestCheckDataNotify`).
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   and `holds` (an unknown or unsupported cond holds, as official `checkCond`'s `default:`, or is
   false under `QuestConfig`'s `strict_unsupported_cond`; its type logged once per process), the
@@ -137,8 +140,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_TRANS_POINT_WITH_TYPE` (a plain waypoint of scene 3 by 3.4 point type code and city,
   refreshed to the city's unlocked points of the type), and the assumed `UNLOCK_ANY_TRANS_POINT`
   (how many points of its `param_str` list in scene `params[0]` are unlocked),
-  `MISC_RENAME_COMPLETE` (the rename kind, on a trigger nothing raises, so its mains stay
-  refused), `SHOP_SELL_OUT` (a shop type sold out, needing feature-shop) and the
+  `SHOP_SELL_OUT` (a shop type sold out, needing feature-shop) and the
   `ACHIEVEMENT_ISACHIEVED` and `ACHIEVEMENT_STATE_EQUAL` pair (the status an achievement moved
   to, needing feature-achievement); the last three refreshed through `WorldReads`.
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
@@ -152,8 +154,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   activated), `ABYSS_WAR_LEVEL_STATE_EQUAL` and `ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL` (unset reads
   0; a level reaches state 3 from `QuestAbyssWarStartLevelReq`, a region from
   `QuestAbyssWarSetLimitRegionReq`), `EVENTS_ITEM_STATUS` (every listed
-  entry unlocked, 1, or not, 0), and `QUEST_CHECK_EQUAL` (refresh only: nothing records a check,
-  so every check reads 0 and its mains stay refused).
+  entry unlocked, 1, or not, 0), and `QUEST_CHECK_EQUAL` (the check's filed result, a check with
+  none reading 0, set on its own `QuestChecked`).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
@@ -274,8 +276,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
 - `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (each entry of its `,` list;
-  `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (nothing
-  stores quest check data) and the official `OPEN_BORED` (the saved bored play switch).
+  `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`check::clear`
+  on the exec's parent) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/scene.rs`: The assumed `ACTIVATE_SCENERY` (a known sub scenery recorded on its row's
   primary, its group suites not applied),
   `SET_SCENE_VAR`, `ACTIVATE_PERSISTENT_DUNGEON_SCENE` (a check of the scene),
@@ -314,7 +316,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   picking the refill), `CREATE_PATTERN_GROUP` (`CreatePatternGroup`, the pattern at a dummy point
   of scene 3) and `REMOVE_PATTERN_GROUP` (`RemovePatternGroup`), owned by the exec's parent quest.
 - `exec_state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs),
+  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs, misc rename names),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
   limit region to a state, telling the client, then moving the steps reading it;
   `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
@@ -445,7 +447,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
-  `params[0]`, refreshed from player-core's renames; no remote word filter, no audit.
+  `params[0]`, refreshed from player-core's renames; no remote word filter, no audit. The
+  assumed 7.2 misc rename on the same rules: `QuestRenameMiscReq` (9338, the name kept in
+  `ExecState`), `MiscRenameDataNotify` after a rename and at login, and `MISC_RENAME_COMPLETE`.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers, talk execs included),
   `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_text`,
@@ -466,7 +470,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (`VarBranchAnd`): `BeginConds::never_together`, `feeding_pairs`.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook` (`with_parents`, hidden
   test support for other crates' tests), `SubQuest`, `ParentQuest` (the 7.2 client's 40 quest vars, the time vars,
-  the unlocked deduction words and conclusions), `WordState`, `Done`, `Chapter`, `Notified`,
+  the unlocked deduction words and conclusions, the quest check records), `CheckRecord`, `WordState`, `Done`, `Chapter`, `Notified`,
   `DungeonSettle`.
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and

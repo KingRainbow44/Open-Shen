@@ -65,6 +65,7 @@ message ExecStateBin
   field 10 finished_anecdotes uint32 repeated
   field 11 bored_open bool implicit
   field 12 held HeldExecBin repeated
+  field 13 misc_names map<uint32,string> repeated
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin
@@ -109,9 +110,16 @@ message ParentQuestBin
   field 11 accept_time_secs uint32 implicit
   field 14 inference_words InferenceWordBin repeated
   field 15 inference_conclusions uint32 repeated
+  field 16 check_records QuestCheckRecordBin repeated
 message PersonalLineCompBin
   field 1 unlocked uint32 repeated
   field 2 finished_daily_tasks uint32 implicit
+message QuestCheckRecordBin
+  field 1 check_id uint32 implicit
+  field 2 is_success bool implicit
+  field 3 dice_point uint32 implicit
+  field 4 total_point uint32 implicit
+  field 5 bonus_ids uint32 repeated
 message QuestCompBin
   field 1 quests SubQuestBin repeated
   field 2 parents ParentQuestBin repeated

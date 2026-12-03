@@ -713,8 +713,8 @@ Folder `crates/open-shen-feature-activity`. Stub rows come from one macro in `sr
 | `AkaFesRhythmFinishPlayRsp` | S->C | none | retcode* | missing | absent from the 7.2 client: its export class has no cmd id (009 11-27 census) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BartenderCancelOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BartenderCancelOrderRsp` | S->C | none | retcode* | missing | the 7.2 dump has the type but no cmd id | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
-| `BartenderCompleteOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name; its Rsp is mapped (22650) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
-| `BartenderCompleteOrderRsp` | S->C | 22650 | retcode | mapped | id and fields: dump name | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
+| `BartenderCompleteOrderReq` | C->S | none | none | missing | no 7.2 type paired with this name; 1054 is `QuestCheckReq` (009 12-03) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
+| `BartenderCompleteOrderRsp` | S->C | none | retcode* | missing | unpaired: the dump's `BartenderCompleteOrderRsp` 22650 is `QuestCheckRsp` (009 12-03) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BartenderGetFormulaReq` | C->S | none | none | missing | the 7.2 dump has the type but no cmd id, and its Rsp has no 7.2 type | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
 | `BartenderGetFormulaRsp` | S->C | none | retcode* | missing | no 7.2 type: 3364, once paired with it, is the tower defense enter reply (009 11-27 third pass) | `src/stubs.rs` `register_stubs` (`ACTIVITY_CLOSE`) |
 | `BlessingAcceptGivePicReq` | C->S | none | none | missing | absent from the 7.2 client: the export's two classes holding only `uid` and `index` have no cmd id, and no command holds the pair (009 11-27 census) | `src/stubs.rs` `register_stubs` (fallback; answers `ACTIVITY_CLOSE`) |
@@ -911,12 +911,16 @@ Folder `crates/open-shen-player-quest`. Quests, talks, givings, bargains, person
 | `MainCoopFailNotify` | S->C | 22035 | chapter_id, textmap_id | mapped | id and fields: dump name | `src/coop.rs` `fail_maincoop` |
 | `MainCoopUpdateNotify` | S->C | 29522 | main_coop_list | mapped | id and fields: dump name | `src/coop.rs` `notify_all`, `clear_progress` |
 | `MetNpcIdListNotify` | S->C | 4368 | npc_first_met_id_list | mapped | id and fields: dump name | `src/talk.rs` `notify_all` |
+| `MiscRenameDataNotify` | S->C | 24709 | misc_rename_data (misc_rename_info_list: name, rename_id) | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/rename.rs` `on_rename_misc`, `notify_misc_names` |
 | `NpcTalkReq` | C->S | 28616 | entity_id, talk_id, npc_entity_id | mapped | id and fields: dump name | `src/talk.rs` `on_npc_talk` |
 | `NpcTalkRsp` | S->C | 20221 | retcode, entity_id, cur_talk_id, npc_entity_id | mapped | id: dump name; fields: dump name (retcode, entity_id); field shape (cur_talk_id, npc_entity_id) | `src/talk.rs` `on_npc_talk` |
 | `ParentQuestInferenceDataNotify` | S->C | 26333 | parent_quest_id, inference_page_list | mapped | id and fields: dump name | `src/inference.rs` `send_pages` |
 | `PersonalLineAllDataReq` | C->S | 23596 | none | mapped | id: cmd id getter, sender match against an older client, AstaPS | `src/personal_line.rs` `on_all_data` |
 | `PersonalLineAllDataRsp` | S->C | 24543 | retcode, can_be_unlocked_personal_line_list, ongoing_personal_line_list, locked_personal_line_list, legendary_key_count, cur_finished_daily_task_count | mapped | id: dump name; fields: dump name (retcode, locked_personal_line_list, legendary_key_count, cur_finished_daily_task_count); writer tags (can_be_unlocked_personal_line_list, ongoing_personal_line_list) | `src/personal_line.rs` `all_data` |
 | `PersonalLineNewUnlockNotify` | S->C | 160 | personal_line_id_list | mapped | id and fields: dump name | `src/personal_line.rs` `refresh` |
+| `QuestCheckDataNotify` | S->C | 20814 | parent_quest_id, check_record_list | mapped | id: cmd id getter; fields: writer tags (009 12-03) | `src/check.rs` `clear` |
+| `QuestCheckReq` | C->S | 1054 | parent_quest_id, check_id | mapped | id: cmd id getter, sender match against an older client (`ActorUtils.ActiveQuestCheck`); fields: writer tags (009 12-03) | `src/check.rs` `on_check` |
+| `QuestCheckRsp` | S->C | 22650 | check_id, total_point, parent_quest_id, retcode, bonus_id_list, is_success | mapped | id: cmd id getter; fields: writer tags, dump name (009 12-03) | `src/check.rs` `on_check` |
 | `QuestDelNotify` | S->C | 21564 | quest_id | mapped | id and fields: dump name | `src/notify.rs` `send_del` |
 | `QuestGlobalVarNotify` | S->C | 2810 | var_list | mapped | id and fields: dump name | `src/vars.rs` `set_global_var`, `send_all_global_vars` |
 | `QuestListNotify` | S->C | 7876 | quest_list | mapped | id and fields: dump name | `src/notify.rs` `notify_all` |
@@ -924,6 +928,8 @@ Folder `crates/open-shen-player-quest`. Quests, talks, givings, bargains, person
 | `QuestProgressUpdateNotify` | S->C | 4955 | quest_id, finish_progress_list, fail_progress_list* | partial | id and fields: dump name; not mapped: fail_progress_list | `src/content.rs` `send_progress` |
 | `QuestRenameAvatarReq` | C->S | 20095 | avatar_name, is_check, rename_id | mapped | id and fields: dump name | `src/rename.rs` `on_rename_avatar` |
 | `QuestRenameAvatarRsp` | S->C | 24045 | avatar_name, retcode, rename_id, is_check | mapped | id and fields: dump name | `src/rename.rs` `on_rename_avatar` |
+| `QuestRenameMiscReq` | C->S | 9338 | misc_rename_info (name, rename_id), is_check | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/rename.rs` `on_rename_misc` |
+| `QuestRenameMiscRsp` | S->C | 27653 | rename_id, retcode, name, is_check | mapped | id: cmd id getter, AstaPS; fields: writer tags (009 12-03) | `src/rename.rs` `on_rename_misc` |
 | `QuestUpdateQuestTimeVarNotify` | S->C | none | time_var_map* | missing | no 7.2 type paired with this name; no 7.2 cmd id: no class with a cmd id getter carries `time_var_map` except `ParentQuest` (009); the gate drops this notify, time vars reach 7.2 only on `ParentQuest.time_var_map` | `src/time_var.rs` `send_time_vars` (time vars also ride `ParentQuest.time_var_map`, `src/notify.rs`) |
 | `QuestUpdateQuestVarNotify` | S->C | 2181 | parent_quest_id, quest_var, parent_quest_var_seq | mapped | id and fields: dump name | `src/vars.rs` `send_quest_vars` |
 | `QuestUpdateQuestVarReq` | C->S | 27263 | quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list | mapped | id: dump name; fields: writer tags (quest_id, parent_quest_var_seq); writer tags, dump name (parent_quest_id); dump name (quest_var_op_list) | `src/vars.rs` `on_update_quest_var`, `update_by_client` |
@@ -3011,6 +3017,7 @@ Message, then every component that has it (row, or "(named)" only).
 - `McoinExchangeHcoinReq`: player-core
 - `McoinExchangeHcoinRsp`: player-core
 - `MetNpcIdListNotify`: player-quest
+- `MiscRenameDataNotify`: player-quest
 - `MistTrialDunegonFailNotify`: script-feature-activity
 - `MistTrialFloorLevelNotify`: script-feature-activity
 - `MistTrialSelectAvatarAndEnterDungeonReq`: game, feature-activity, script-world-play (named)
@@ -3162,6 +3169,9 @@ Message, then every component that has it (row, or "(named)" only).
 - `QueryCodexMonsterBeKilledNumRsp`: feature-achievement
 - `QueryPathReq`: game
 - `QueryPathRsp`: game
+- `QuestCheckDataNotify`: player-quest
+- `QuestCheckReq`: player-quest
+- `QuestCheckRsp`: player-quest
 - `QuestCreateEntityReq`: game
 - `QuestCreateEntityRsp`: game
 - `QuestDelNotify`: player-quest
@@ -3175,6 +3185,8 @@ Message, then every component that has it (row, or "(named)" only).
 - `QuestProgressUpdateNotify`: player-quest
 - `QuestRenameAvatarReq`: player-quest
 - `QuestRenameAvatarRsp`: player-quest
+- `QuestRenameMiscReq`: player-quest
+- `QuestRenameMiscRsp`: player-quest
 - `QuestTransmitReq`: game
 - `QuestTransmitRsp`: game
 - `QuestUpdateQuestTimeVarNotify`: player-quest

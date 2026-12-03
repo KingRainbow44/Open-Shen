@@ -8023,6 +8023,37 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     runtime read.
   - Not reached in the time box: the stop reminder notify (PRO-45) and the readers of
     `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields (PRO-143).
+- [12-03-2026] (17:55:00) `feat/player-quest-check-and-rename`, static read of the 7.2 client
+  (protocol 7b19d20 and 7158e26; the bump also carries 3014827, 4f0cec2 and 3308877, other
+  branches' home seek and anecdote commits already on the protocol's main):
+  - Corrected: 1054 is not `BartenderCompleteOrderReq` (12-01 batch A). Of its sender's three
+    callers, 0x153E7A470 is `ActorUtils.ActiveQuestCheck`, and the key it sends at 11 is a
+    `QuestCheckExcelConfigData` id, at 4 that row's parent quest. 1054 is the quest check request,
+    `QuestCheckReq` (base 2100: `parent_quest_id` 4, `check_id` 11). 22650, which the dump names
+    `BartenderCompleteOrderRsp`, is its reply `QuestCheckRsp` (base 2101): the handler
+    (0x1534AA2E0) takes the callbacks back by the check id at 2, sums the points of the bonus
+    rows listed at 10, takes the die as the total at 3 minus that sum, files a record and runs
+    the callbacks with the success flag at 13; 8 is the parent quest and 9 the retcode. The
+    Bartender pair is unpaired and keeps its base commands.
+  - `QuestCheckDataNotify` (base 2102) is 20814 (getter 0x150F3ABF0): its handler (0x1534AD030)
+    replaces the records of the parent at 1 with the list at 6. A record (`QuestCheckRecord`) holds
+    `check_id` 2, `is_success` 4, `dice_point` 5 and `total_point` 8, and `ParentQuest` carries the
+    list at 7 (base 15).
+  - `QuestRenameMiscReq` (base 2097) is 9338 (getter 0x15221E1F0): its sender (0x150808DF0) takes
+    a rename id, a name and a check flag, and sends a `MiscRenameInfo` (`name` 1, `rename_id` 7)
+    at 3 and the flag at 11. Its reply `QuestRenameMiscRsp` (base 2098) is 27653 (getter
+    0x14EDFF560): `rename_id` 7, `cooldown_info` 9, `retcode` 10, `name` 12, `is_check` 15; the
+    handler (0x150808760) toasts the retcode only when the flag is unset. `MiscRenameDataNotify`
+    (base 2099) is 24709 (getter 0x153ACE720, handler 0x1508063E0), its `MiscRenameData` at 9
+    with the name list at 3. AstaPS names the three ids; the shapes are Starlight-Protocol 7.0's.
+  - Goldens: `v72_quest_check_req_is_1054_with_the_parent_quest_at_4_and_the_check_at_11`,
+    `v72_quest_check_rsp_is_22650_with_the_check_at_2_and_the_bonuses_at_10`,
+    `v72_quest_check_data_notify_is_20814_with_the_records_at_6`,
+    `v72_parent_quest_carries_the_check_records_at_7`,
+    `v72_quest_rename_misc_req_is_9338_with_the_name_at_3_and_the_check_flag_at_11`,
+    `v72_quest_rename_misc_rsp_is_27653_with_the_retcode_at_10` and
+    `v72_misc_rename_data_notify_is_24709_with_the_names_at_9_then_3`; the Bartender golden is
+    gone. The server side is 059 Progress 12-03 `feat/player-quest-check-and-rename`.
 - [12-03-2026] (17:20:47) `fix/player-quest-talk-cond-recovery`, static reading of the 7.2 client,
   not yet in the protocol (059 12-03):
   - `QuestRenameMiscReq` 9338 (`misc_rename_info` 3, `is_check` 11), `QuestRenameMiscRsp` 27653

@@ -210,10 +210,6 @@ pub enum QuestTrigger {
         config_id: ConfigId,
         item_id: ItemId,
     },
-    /// Assumed: a rename of `kind` finished; the 7.2 request behind it is not on main.
-    MiscRenamed {
-        kind: u32,
-    },
     /// Assumed: a buy left every goods of the shop type at its limit, from feature-shop.
     ShopSoldOut {
         shop_type: u32,

@@ -39,6 +39,8 @@ pub struct ExecState {
     pub bored_open: bool,
     /// In hold order; each runs once its dungeon is entered.
     pub held: Vec<HeldExec>,
+    /// `MiscRenameExcelConfigData` id to the name `QuestRenameMiscReq` gave, trimmed.
+    pub misc_names: BTreeMap<u32, String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +215,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         finished_anecdotes: state.finished_anecdotes.iter().copied().collect(),
         bored_open: state.bored_open,
         held,
+        misc_names: state.misc_names.clone().into_iter().collect(),
         ..Default::default()
     }
 }
@@ -284,6 +287,7 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         finished_anecdotes: bin.finished_anecdotes.into_iter().collect(),
         bored_open: bin.bored_open,
         held,
+        misc_names: bin.misc_names.into_iter().collect(),
     }
 }
 
@@ -322,6 +326,7 @@ mod tests {
             finished_anecdotes: BTreeSet::from([100001]),
             bored_open: true,
             held: vec![held],
+            misc_names: BTreeMap::from([(2, "Pebble".to_owned())]),
         };
         let mut bytes = Vec::new();
         to_bin(&state).encode(&mut bytes);

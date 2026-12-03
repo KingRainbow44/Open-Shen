@@ -1546,10 +1546,6 @@ the feature each proves:
   designed under "Transfer guard", and the 1251 listing condition after 1240; tests seen failing
   first. Built: `crates/open-shen-world-scene/src/transfer_guard.rs`,
   `src/open-shen-game/src/multi/mp.rs`, `src/open-shen-game/src/coop/leave.rs`. Its coin collect
-  start waits on the coin collect multistage play and the galleries' transfer points.
-  transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226; direct
-  battle 1227 is built (Progress 11-30). Each blocker is in Progress 11-26; none is a small
-  change. Blocked until the feature that sets each fact exists; rechecked 11-26, none does.
   start has no 7.2 caller: the coin collect play has no 7.2 commands (Progress 12-03).
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:

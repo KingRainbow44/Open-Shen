@@ -65,6 +65,7 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
         video_key,
         video_key_text: video_key_text(video_key),
         aes_key_text,
+        check_record_list: crate::check::records_proto(parent),
         ..Default::default()
     }
 }
@@ -204,6 +205,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
     crate::chapter::notify_unsent(world, player);
     crate::tribal::notify_all(world, player);
     crate::abyss_war::notify_all(world, player);
+    crate::rename::notify_misc_names(world, player);
 }
 
 fn book(world: &World, player: Entity) -> Option<&QuestBook> {

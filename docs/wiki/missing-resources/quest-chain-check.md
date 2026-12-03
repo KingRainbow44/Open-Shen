@@ -15,24 +15,24 @@ still has to see; the JSON the command writes lists them per step.
 
 | Era | Mains | Reach the end | Stall | Touchpoints |
 |-----|-------|---------------|-------|-------------|
-| 3.4 | 1996 | 1837 | 159 | 12855 |
-| later | 2511 | 2113 | 398 | 15312 |
+| 3.4 | 1996 | 1867 | 129 | 11779 |
+| later | 2511 | 2123 | 388 | 15372 |
 
 ## Stalls by reason
 
 | Reason | 3.4 | Later |
 |--------|-----|-------|
-| AcceptNeverHolds | 4 | 5 |
-| ContentNeverHolds | 15 | 40 |
-| Cycle | 66 | 56 |
-| ExclusiveTalks | 0 | 35 |
+| AcceptNeverHolds | 2 | 5 |
+| ContentNeverHolds | 11 | 40 |
+| Cycle | 54 | 53 |
+| ExclusiveTalks | 0 | 34 |
 | GivingNeverOpened | 0 | 10 |
 | GlobalVarNeverSet | 0 | 14 |
 | NoAcceptRow | 0 | 45 |
 | NoFinishParent | 29 | 84 |
-| Spent | 26 | 51 |
+| Spent | 22 | 51 |
 | TalkMissing | 2 | 14 |
-| TalkNeverBegins | 17 | 44 |
+| TalkNeverBegins | 9 | 38 |
 
 ## Client touchpoints by kind
 
@@ -40,83 +40,83 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 
 | Kind | 3.4 | Later |
 |------|-----|-------|
-| Lua notify | 2061 | 2676 |
-| QUEST_COND_ACTIVITY_COND | 29 | 1 |
-| QUEST_COND_ACTIVITY_END | 2 | 0 |
-| QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
-| QUEST_COND_DAILY_TASK_START | 1046 | 190 |
-| QUEST_COND_DAILY_TASK_VAR_EQ | 3 | 0 |
+| Lua notify | 2056 | 2705 |
+| QUEST_COND_ACTIVITY_COND | 25 | 1 |
+| QUEST_COND_ACTIVITY_END | 1 | 0 |
+| QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 13 | 0 |
+| QUEST_COND_DAILY_TASK_VAR_EQ | 1 | 0 |
 | QUEST_COND_HISTORY_GOT_ANY_ITEM | 1 | 0 |
-| QUEST_COND_ITEM_GIVING_FINISHED | 58 | 2 |
-| QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT | 56 | 0 |
-| QUEST_COND_PACK_HAVE_ITEM | 24 | 0 |
-| QUEST_COND_PLAYER_ENTER_REGION | 33 | 0 |
-| QUEST_COND_QUEST_VAR_EQUAL | 87 | 0 |
+| QUEST_COND_ITEM_GIVING_FINISHED | 52 | 2 |
+| QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT | 45 | 0 |
+| QUEST_COND_PACK_HAVE_ITEM | 21 | 0 |
+| QUEST_COND_PLAYER_ENTER_REGION | 9 | 0 |
+| QUEST_COND_QUEST_VAR_EQUAL | 39 | 10 |
 | QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL | 0 | 12 |
 | QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL | 0 | 12 |
 | QUEST_CONTENT_ACHIEVEMENT_STATE_EQUAL | 0 | 1 |
 | QUEST_CONTENT_ACTIVITY_END | 0 | 2 |
-| QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE | 26 | 36 |
+| QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE | 26 | 37 |
 | QUEST_CONTENT_ANY_MANUAL_TRANSPORT | 1 | 21 |
 | QUEST_CONTENT_AVATAR_CAPTURE_ANIMAL | 0 | 3 |
 | QUEST_CONTENT_AVATAR_RENAME_COMPLETE | 1 | 0 |
 | QUEST_CONTENT_BARGAIN_SUCC | 6 | 3 |
-| QUEST_CONTENT_CALL_PLAYER_TRAIN_IN_RANGE | 0 | 2 |
+| QUEST_CONTENT_CALL_PLAYER_TRAIN_IN_RANGE | 0 | 1 |
 | QUEST_CONTENT_CAPTURE_USE_MATERIAL_LIST | 1 | 0 |
 | QUEST_CONTENT_CITY_LEVEL_UP | 1 | 0 |
-| QUEST_CONTENT_CLEAR_GROUP_MONSTER | 18 | 17 |
+| QUEST_CONTENT_CLEAR_GROUP_MONSTER | 19 | 17 |
 | QUEST_CONTENT_DESTROY_GADGET | 0 | 3 |
-| QUEST_CONTENT_ENTER_DUNGEON | 74 | 168 |
+| QUEST_CONTENT_ENTER_DUNGEON | 74 | 172 |
 | QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_HOME_WORLD | 0 | 2 |
-| QUEST_CONTENT_ENTER_MY_WORLD | 34 | 39 |
-| QUEST_CONTENT_ENTER_MY_WORLD_SCENE | 6 | 10 |
+| QUEST_CONTENT_ENTER_MY_WORLD | 36 | 39 |
+| QUEST_CONTENT_ENTER_MY_WORLD_SCENE | 5 | 11 |
 | QUEST_CONTENT_ENTER_ROGUE_DUNGEON | 3 | 0 |
-| QUEST_CONTENT_ENTER_ROOM | 31 | 33 |
+| QUEST_CONTENT_ENTER_ROOM | 36 | 33 |
 | QUEST_CONTENT_ENTER_VEHICLE | 4 | 2 |
 | QUEST_CONTENT_EVENTS_ITEM_STATUS | 0 | 6 |
 | QUEST_CONTENT_EXHIBITION_ACCUMULATE_GT_EQ | 0 | 4 |
 | QUEST_CONTENT_FAIL_DUNGEON | 0 | 3 |
 | QUEST_CONTENT_FINISH_ANY_FOOD_COOK | 0 | 7 |
 | QUEST_CONTENT_FINISH_DUNGEON | 13 | 7 |
-| QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 107 |
+| QUEST_CONTENT_FINISH_ITEM_GIVING | 320 | 109 |
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
-| QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 442 |
-| QUEST_CONTENT_GAME_TIME_TICK | 323 | 341 |
+| QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 443 |
+| QUEST_CONTENT_GAME_TIME_TICK | 321 | 342 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
-| QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |
+| QUEST_CONTENT_INTERACT_GADGET | 139 | 22 |
 | QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION | 4 | 0 |
 | QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY | 3 | 0 |
 | QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS | 3 | 0 |
 | QUEST_CONTENT_ITEM_NUM_EQUAL | 0 | 14 |
 | QUEST_CONTENT_ITEM_NUM_GREATER | 0 | 2 |
 | QUEST_CONTENT_LEAVE_FEATURE_TAG_VEHICLE | 0 | 1 |
-| QUEST_CONTENT_LEAVE_SCENE | 24 | 72 |
+| QUEST_CONTENT_LEAVE_SCENE | 24 | 73 |
 | QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 61 |
 | QUEST_CONTENT_LEAVE_VEHICLE | 0 | 2 |
-| QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 21 | 0 |
-| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 329 | 163 |
-| QUEST_CONTENT_MONSTER_DIE | 3 | 3 |
-| QUEST_CONTENT_OBTAIN_ITEM | 271 | 55 |
+| QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 24 | 0 |
+| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 327 | 171 |
+| QUEST_CONTENT_MONSTER_DIE | 2 | 3 |
+| QUEST_CONTENT_OBTAIN_ITEM | 270 | 55 |
 | QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE | 1 | 0 |
 | QUEST_CONTENT_OBTAIN_VARIOUS_ITEM | 1 | 1 |
 | QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL | 0 | 12 |
-| QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE | 13 | 279 |
-| QUEST_CONTENT_QUEST_VAR_EQUAL | 38 | 64 |
+| QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE | 13 | 281 |
+| QUEST_CONTENT_QUEST_VAR_EQUAL | 59 | 64 |
 | QUEST_CONTENT_QUEST_VAR_GREATER | 3 | 1 |
 | QUEST_CONTENT_SCENERY_STATE_EQUAL | 0 | 3 |
 | QUEST_CONTENT_SCENE_LEVEL_TAG_EQ | 14 | 1 |
 | QUEST_CONTENT_SHOP_SELL_OUT | 0 | 5 |
 | QUEST_CONTENT_SKILL | 0 | 3 |
+| QUEST_CONTENT_SPECIFIC_WIDGET_ATTACHED | 0 | 1 |
 | QUEST_CONTENT_TEAM_DEAD | 0 | 1 |
-| QUEST_CONTENT_TRIGGER_FIRE | 75 | 54 |
+| QUEST_CONTENT_TRIGGER_FIRE | 77 | 54 |
 | QUEST_CONTENT_UNLOCKED_RECIPE | 1 | 2 |
 | QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT | 0 | 5 |
 | QUEST_CONTENT_UNLOCK_TRANS_POINT | 28 | 24 |
 | QUEST_CONTENT_USE_ITEM | 3 | 2 |
-| plot | 1883 | 3270 |
-| talk | 5427 | 7024 |
+| plot | 1896 | 3377 |
+| talk | 5464 | 7107 |
 
 ## Global vars group Lua writes
 
@@ -127,6 +127,15 @@ No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the grou
 | 6034 | later | 603415 | global var 603402 of group 220343047 |
 | 6034 | later | 603416 | global var 603403 of group 220343047 |
 | 6034 | later | 603421 | global var 603404 of group 220343073 |
+| 7012 | later | 701213 | global var 90700002 of group 251327003 |
+| 7012 | later | 701224 | global var 90700003 of group 251327003 |
+| 7012 | later | 701230 | global var 90700004 of group 251327002 |
+| 7012 | later | 701231 | global var 90700005 of group 251327005, 251327006 |
+| 7012 | later | 701245 | global var 90700006 of group 251327008 |
+| 7012 | later | 701237 | global var 90700007 of group 251327012 |
+| 7012 | later | 701244 | global var 90700008 of group 251327015 |
+| 7012 | later | 701239 | global var 90700009 of group 251327014 |
+| 7012 | later | 701228 | global var 90700010 of group 251327019 |
 | 70067 | later | 7006731 | global var 7006702 of group 610301006 |
 | 70072 | later | 7007201 | global var 7007201 of group 133709198 |
 | 70072 | later | 7007202 | global var 7007201 of group 133709198 |
@@ -158,11 +167,7 @@ No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the grou
 | 310 | Recruiting New Partners | 31001 | TalkMissing talk 41401 |
 | 348 |  | 34801 | Cycle |
 | 349 |  | 34901 | Cycle |
-| 416 | Run the Kerb | 41601 | Cycle |
-| 421 |  | 42103 | Cycle |
 | 424 | Advanced Infiltration Test | 42403 | Spent plot 42404 |
-| 466 | Darknight Hero's Alibi | 46610 | Cycle |
-| 491 |  | 49101 | Cycle |
 | 500 |  | 50001 | Cycle |
 | 501 |  | 50101 | Cycle |
 | 502 |  | 50201 | Cycle |
@@ -186,64 +191,42 @@ No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the grou
 | 995 |  | 99502 | Spent plot 0 |
 | 996 |  | 99602 | Spent plot 0 |
 | 1001 | Absolute Territorial Domination | 100101 | Cycle |
-| 1007 |  | 100703 | Cycle |
 | 1026 |  | 102604 | NoFinishParent |
 | 2022 |  | 202201 | Cycle |
-| 2023 |  | 202305 | Cycle |
 | 3020 | Cry From the Eleazar Hospital | 302016 | Spent Lua notify 302007 |
 | 10300 | （test）芭芭拉线玩法白盒 | 1030002 | NoFinishParent |
-| 10501 | To Mondstadt | 1050102 | TalkNeverBegins talk 1050112 |
 | 11007 | (Scrapped) | 1100701 | NoFinishParent |
 | 11019 | Candidature Analysis | 1101925 | Spent talk 1101925 |
-| 11101 | Glimmers of the Vigilant Yaksha | 1110104 | TalkNeverBegins talk 1110114 |
 | 11103 | Insights of Drifting Dreams | 1110317 | TalkNeverBegins talk 1110302 |
 | 11201 |  | 1120126 | TalkNeverBegins talk 1120124 |
 | 12029 | Friendship in Writing | 1202911 | Cycle |
 | 19043 | What Is This, a Day Trip? | 1904305 | Spent Lua notify 1330039211 |
 | 19045 | Expansive Eya | 1904508 | Spent Lua notify 2200360011 |
 | 19046 |  | 1904601 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
-| 19068 | Gift and Intent | 1906802 | Cycle |
 | 19088 |  | 1908802 | NoFinishParent |
 | 19089 |  | 1908903 | NoFinishParent |
 | 20000 | Qingce Village Time Trial Challenge | 2000007 | Cycle |
-| 20016 | Food Delivery | 2001603 | TalkNeverBegins talk 2001611 |
-| 20020 | Adventurer Exam: The Art of Adventure | 2002026 | Spent talk 2002010 |
 | 20036 | Whispers in the Wind | 2003602 | Cycle |
 | 20039 | Timaeus' Alchemy Tutorial | 2003922 | Spent plot 2003907 |
 | 20043 | Michelle Never Stops! | 2004303 | Cycle |
-| 20047 | Step by Step | 2004706 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
 | 20048 | Pigeon, Duck, and Child | 2004803 | Cycle |
-| 20051 | Wines of Mondstadt | 2005120 | Spent talk 2005167 |
 | 20059 | The More Treasures the Merrier | 2005909 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
-| 20060 | Things a Father Can Do | 2006005 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
-| 20063 | The Best Audience in All of Mondstadt | 2006301 | TalkNeverBegins talk 2006301 |
 | 20102 | A Boy's Letter | 2010204 | Cycle |
-| 20701 | A Returning Customer | 2070107 | Spent talk 2070106 |
 | 21005 | Wangshu Inn Time Trial Challenge | 2100507 | Cycle |
 | 21012 | Sweeping Down | 2101201 | TalkNeverBegins talk 2101000 |
 | 21013 | Wooden Hilichurl Nest | 2101399 | NoFinishParent |
 | 21016 | Pubuqun Time Trial Challenge | 2101607 | Cycle |
 | 21017 | Yaoguang Shoal Time Trial Challenge | 2101707 | Cycle |
-| 21027 | The Little Pirate Goes Out to Sea | 2102704 | AcceptNeverHolds `QUEST_COND_QUEST_VAR_EQUAL` |
-| 21029 | The Littlest Journey: Non-Emergency Food | 2102902 | AcceptNeverHolds `QUEST_COND_QUEST_VAR_EQUAL` |
 | 22001 | Pirate Invasion, in Liyue Harbor! | 2200104 | Cycle |
 | 22002 | Pirate Invasion, in Liyue Harbor! | 2200203 | Cycle |
-| 22017 | This Novel... Seems Familiar? | 2201703 | Cycle |
 | 22028 | O Shrine, Show Your Power Once Again! | 2202802 | TalkNeverBegins talk 2202802 |
-| 22036 | Inazuma Sales Specialist | 2203606 | TalkNeverBegins talk 2203606 |
-| 22106 | One Ship, Two Ships, Three Ships... | 2210613 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
-| 22107 | Good Sign | 2210707 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
-| 22116 | A Novel Idea | 2211602 | TalkNeverBegins talk 2211603 |
-| 22301 | Cliffhanger | 2230102 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
-| 22305 | Diamond in the Rough... | 2230502 | Cycle |
+| 22107 | Good Sign | 2210708 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
 | 23012 | Meow... Meow meow? Meow! Meow. | 2301208 | TalkNeverBegins talk 2301217 |
 | 23019 | Problem Conversion | 2301903 | Spent Lua notify Q2301903 |
 | 40013 | The Final Riddle: A Secret Uncovered | 4001301 | ContentNeverHolds `QUEST_CONTENT_OBTAIN_ITEM` |
 | 40088 |  | 4008801 | NoFinishParent |
-| 40089 | Test of Courage | 4008914 | TalkNeverBegins talk 4008911 |
 | 41001 |  | 4100107 | NoFinishParent |
 | 41115 |  | 4111501 | NoFinishParent |
-| 41125 | Meteorites and Adventure | 4112511 | Spent talk 4112502 |
 | 41131 | Unlimited Opportunity | 4113102 | TalkNeverBegins talk 4113102 |
 | 41413 | Dream of Wind and Flowers | 4141303 | ContentNeverHolds `QUEST_CONTENT_ADD_QUEST_PROGRESS` |
 | 70003 | Those Hard-to-Reach Places | 7000304 | Spent Lua notify 1330049321 |
@@ -261,17 +244,13 @@ No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the grou
 | 71079 |  | 7107911 | NoFinishParent |
 | 71658 |  | 7165808 | ContentNeverHolds `QUEST_CONTENT_TIME_VAR_PASS_DAY` |
 | 71661 |  | 7166101 | NoFinishParent |
-| 71800 |  | 7180002 | Cycle |
 | 71801 |  | 7180101 | Cycle |
-| 71803 | The Adventurers' Guild's Affairs | 7180306 | TalkNeverBegins talk 7180305 |
 | 71806 |  | 7180601 | Cycle |
 | 71813 | Return of the Jade Chamber? | 7181304 | Spent QUEST_CONTENT_OBTAIN_ITEM |
 | 71821 | Where the Light Wanes | 7182109 | Spent Lua notify 7182109 |
 | 72109 |  | 7210915 | TalkMissing talk 0 |
 | 72128 |  | 7212813 | ContentNeverHolds `QUEST_CONTENT_QUEST_VAR_EQUAL` |
 | 72159 |  | 7215902 | Cycle |
-| 72273 |  | 7227303 | Cycle |
-| 72277 |  | 7227702 | Cycle |
 | 72667 | Bait Resupply Plan | 7266703 | ContentNeverHolds `QUEST_CONTENT_OBTAIN_ITEM` |
 | 72669 | Bait Resupply Plan | 7266903 | NoFinishParent |
 | 72805 |  | 7280501 | Cycle |
@@ -321,7 +300,7 @@ Execs naming a quest with no row or a group with no script; they do not change t
 
 | Exec | Missing | 3.4 | Later |
 |------|---------|-----|-------|
-| `QUEST_EXEC_NOTIFY_GROUP_LUA` | group | 16 | 374 |
+| `QUEST_EXEC_NOTIFY_GROUP_LUA` | group | 16 | 373 |
 | `QUEST_EXEC_REFRESH_GROUP_SUITE` | group | 18 | 264 |
-| `QUEST_EXEC_REGISTER_DYNAMIC_GROUP` | group | 0 | 22 |
-| `QUEST_EXEC_UNREGISTER_DYNAMIC_GROUP` | group | 1 | 701 |
+| `QUEST_EXEC_REGISTER_DYNAMIC_GROUP` | group | 0 | 21 |
+| `QUEST_EXEC_UNREGISTER_DYNAMIC_GROUP` | group | 1 | 697 |

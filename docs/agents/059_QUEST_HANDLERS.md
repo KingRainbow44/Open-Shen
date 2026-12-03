@@ -3799,6 +3799,42 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   rename: the remote word filter and its own audit.
 - [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: every M5+ to
   M8+ entry under its parent task is built, so the parent is ticked.
+- [12-03-2026] (17:58:00) `feat/player-quest-check-and-rename` (QST-59, QST-286): the producers
+  of `QUEST_CHECK_EQUAL` and `MISC_RENAME_COMPLETE`, on the 7.2 commands read in 009 12-03. Official
+  3.4 has neither, so both are built on assumed behaviour (agent picks below).
+  - Misc rename (`rename.rs`): `QuestRenameMiscReq` (9338) runs `checkQuestAvatarRename`'s
+    refusals, in order, on a `MiscRenameExcelConfigData` row (resources' new optional
+    `misc_renames`, read as an `AvatarRenameRow`): an unknown row `FAIL`, the trimmed name's
+    nickname rules, the rename quest not running `FAIL`, a name already set `FAIL`, an
+    inappropriate name `AVATAR_RENAME_IN_IP_BLACK_LIST`. Agent pick: the name is kept in
+    `ExecState.misc_names` by rename id, as the quest rename keeps the avatar's; a check request
+    stores nothing. A rename raises `MiscRenamed` (the content sets 1 on its own id and refreshes
+    to 1 once the id has a name), then sends `MiscRenameDataNotify` (24709) with every name; the
+    login burst sends it too, empty when none is set. The reply echoes the untrimmed name. 75000
+    (the little one, 7500007) no longer waits at accept.
+  - Quest check (`check.rs`): `QuestCheckReq` (1054) is refused (`FAIL`) unless the check has a
+    `QuestCheckExcelConfigData` row (resources' new optional `checks` and `check_bonuses`) whose
+    parent is the request's and that parent is live. Agent picks: the die is uniform over 1 to
+    the row's faces column (20); each listed bonus whose conds hold under its logic type adds its
+    points (a bonus cond is the 7.2 client's own enum, `QUEST_GLOBAL_VAR_EQUAL`, `_GREATER` or
+    `_LESS`: global var `params[0]` against `params[1]`); the total reaching the target column succeeds; the first
+    result stands and a repeat answers it. The record goes on the parent (`check_records`, saved),
+    raises `QuestChecked` (the content sets 1 when the filed result is the wanted one, and a check
+    with no record still reads 0), and `ParentQuest` sends the records at 7.
+    `CLEAR_QUEST_CHECK_DATA` now drops its parent's records and sends `QuestCheckDataNotify`
+    (20814) with the empty list. The roll and the columns' readings are server behaviour (079
+    "Quest check rolls"). 19182 no longer waits at accept.
+  - The 12-01 reading of 1054 as `BartenderCompleteOrderReq` is corrected (009 12-03); FEA-285's
+    bartender order stays on the base command.
+  - Tests, each seen failing on a `todo!()` stub first: `check.rs` (the total and success rule,
+    the refusals, the roll and the held bonuses, a repeat, a refusal's reply, the step finishing
+    only on success, the records in check order, the clear's notify, the record reader),
+    `rename.rs` (the misc refusals, a check request, a rename's store and notify order, a refusal,
+    the content, the login copy) and `content/records.rs`
+    `quest_check_equal_reads_the_filed_result_and_moves_on_its_own_check`. Resources'
+    `quest_check.rs` row tests and the real-pack tests for 7500007 and check 1005 were written
+    with their rows, as was pack `the_quest_check_and_misc_rename_mains_need_no_plugin`. In-game
+    checks under QST-59 and QST-286, not run.
 - [12-03-2026] QST-39 static client pass on `fix/player-quest-talk-cond-recovery`, design. The 7.2
   client's talk cond evaluator (RVA `0x85F5340`, a jump table over the cond type minus one) read
   case by case, params 0 to 4 as ints, a missing one read as 0.
