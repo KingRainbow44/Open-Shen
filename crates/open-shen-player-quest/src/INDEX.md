@@ -380,7 +380,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   war states);
   `video_key_text`, the key as the decimal text 7.2 reads.
 - `occupancy.rs`: `Occupancy` (official `occupied_npc_map_` and its place twin: `register`,
-  `unregister`, `is_npc_occupied`, `all_npcs_free_for`), `NpcFacts` and `NpcSpot` (the NPC rows,
+  `unregister`, `is_npc_occupied`, `npc_holder` and `place_holder` (official
+  `getNpcOccupiedQuest` and `getPlaceOccupiedQuest`), `all_npcs_free_for`, `lacking`, the walk
+  over one quest's lists into `Lacking`), `NpcFacts` and `NpcSpot` (the NPC rows,
   positions and conflict distance the caller supplies) and `waiting_order`, the order in which
   unstarted `Waiting` steps take a freed exclusive NPC or place (official
   `internalUnregisterResource`); `StepNpcs` and `npc_list` (a random step's filled lists),
@@ -389,7 +391,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `frees_resources`, `release_on_rollback`, `release` (the `UnregisterResource` op, which queues
   the freed steps' starts at the queue's front), `rollback_shared` (official
   `tryRollbackSharedQuests`) and `notify_occupied` (the `NotifyOccupied` op); a daily NPC the
-  share config does not place reads its scene born positions.
+  share config does not place reads its scene born positions. `on_get_lacking_resource`
+  answers `GetQuestLackingResourceReq` from the quest's own row whatever its state (official
+  `calcQuestLackingResource`), -1 for a quest with no row.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
   once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`,
