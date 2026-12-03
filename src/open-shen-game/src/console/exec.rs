@@ -1,14 +1,18 @@
 //! `exec`: one admin op on a player entity, handed to the crate that owns it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::time::Duration;
 
-use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, PlayerUid, StaminaValue, World};
+use open_shen_ecs::prelude::{
+    Clock, Component, Entity, Fired, GameData, PlayerUid, Repeat, StaminaValue, TimerSpec, World,
+    schedule,
+};
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
-use open_shen_player_core::event::emit_player;
+use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
-use open_shen_player_core::scene_progress::{Unlocked, open_all, unlock_all};
+use open_shen_player_core::scene_progress::{open_all, unlock_all};
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{
     Gate, QuestError, clear_parent, force_accept, force_finish, rollback_removes, state,
@@ -35,10 +39,18 @@ use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, 
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::team::{current_avatar, on_field};
+use tracing::warn;
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
-use crate::runtime::defer;
+
+/// The 7.2 client acks too slowly for a whole map's events at once; the gate then drops it.
+const MAP_EVENT_BATCH: usize = 10;
+const MAP_EVENT_PERIOD: Duration = Duration::from_millis(250);
+
+/// `unlockmap` events still to emit, a batch per `MAP_EVENT_PERIOD`.
+#[derive(Component, Debug, Default)]
+pub(crate) struct PendingMapEvents(VecDeque<PlayerEventKind>);
 
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ExecError {
@@ -443,12 +455,14 @@ fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError
 fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
     let data = world.resource::<GameData>().0.clone();
     let (mut points, mut areas) = (0, 0);
+    let mut events = Vec::new();
     for scene in data.scene().scenes.iter() {
         let unlocked = unlock_all(world, player, scene.id);
         points += unlocked.points.len();
         areas += unlocked.areas.len();
-        announce(world, player, &unlocked);
+        events.extend(unlocked.events());
     }
+    queue_map_events(world, player, events);
 
     let map_areas = open_all(world, player);
 
@@ -457,17 +471,48 @@ fn unlock_map(world: &mut World, player: Entity) -> Result<Vec<String>, ExecErro
     )])
 }
 
-/// One deferred call per event: a whole map in one settle trips its guard and drops the rest.
-fn announce(world: &mut World, player: Entity, unlocked: &Unlocked) {
-    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+/// A whole map in one settle also trips its guard, so the events go out a batch at a time.
+fn queue_map_events(world: &mut World, player: Entity, events: Vec<PlayerEventKind>) {
+    let mut entity = world.entity_mut(player);
+    let mut pending = entity.entry::<PendingMapEvents>().or_default().into_mut();
+    let idle = pending.0.is_empty();
+    pending.0.extend(events);
+    let started = idle && !pending.0.is_empty();
+    if started {
+        schedule_map_batch(world, player);
+    }
+}
+
+fn schedule_map_batch(world: &mut World, player: Entity) {
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: MAP_EVENT_PERIOD,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: emit_map_batch,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("unlockmap event timer not scheduled: {error}");
+    }
+}
+
+fn emit_map_batch(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    let Some(mut pending) = world.get_mut::<PendingMapEvents>(player) else {
         return;
     };
-    for kind in unlocked.events() {
-        defer(world, move |cx| {
-            if let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) {
-                emit_player(cx.world, player, kind);
-            }
-        });
+    let take = pending.0.len().min(MAP_EVENT_BATCH);
+    let batch: Vec<_> = pending.0.drain(..take).collect();
+    let done = pending.0.is_empty();
+    if done {
+        world.entity_mut(player).remove::<PendingMapEvents>();
+    } else {
+        schedule_map_batch(world, player);
+    }
+
+    for kind in batch {
+        emit_player(world, player, kind);
     }
 }
 
@@ -543,7 +588,7 @@ mod tests {
     use open_shen_ecs::prelude::{
         GameData, Outbox, PlayerIndex, PropMap, PropSource, PropSources, Registrar, Registry,
         SaveEnvelope, Schedule, SettleLimits, SignalQueue, Stamina, StaminaValue, WallClock,
-        WorldInit, WorldKind, settle, spawn_object, spawn_player,
+        WorldInit, WorldKind, fire_due, settle, spawn_object, spawn_player,
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit, ObtainTotals};
@@ -1304,6 +1349,26 @@ mod tests {
         assert_eq!(revived, [id(2)]);
     }
 
+    fn map_world() -> (World, Entity) {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_player_core::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: QUEST_UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(map_pack()),
+            now: UnixMillis(1_795_003_200_000),
+        };
+        let mut world = registry.new_world(&init, &|_| {}).world;
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
+            .unwrap();
+
+        (world, player)
+    }
+
     /// Scenes 3 and 101 with a locked waypoint each and an open one in 3; one closed map area.
     fn map_pack() -> ResourcePack {
         let waypoint = |unlocked| ScenePoint {
@@ -1359,21 +1424,7 @@ mod tests {
 
     #[test]
     fn unlock_map_unlocks_every_point_of_the_tables() {
-        let mut registrar = Registrar::new();
-        registrar.add(open_shen_player_core::PLUGIN);
-        let registry = Arc::new(registrar.finish().unwrap());
-        let init = WorldInit {
-            owner: QUEST_UID,
-            kind: WorldKind::Big,
-            seed: 1,
-            data: Arc::new(map_pack()),
-            now: UnixMillis(1_795_003_200_000),
-        };
-        let mut world = registry.new_world(&init, &|_| {}).world;
-        let envelope = SaveEnvelope::default();
-        let player = registry
-            .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
-            .unwrap();
+        let (mut world, player) = map_world();
         let unlock = op(admin_op::Op::UnlockMap(UnlockMapOp::default()));
 
         let first = exec(&mut world, player, &unlock);
@@ -1386,6 +1437,32 @@ mod tests {
             assert!(unlocked, "point {point} of scene {scene}");
         }
         assert!(is_area_unlocked(&world, player, SceneId(3), 1));
+    }
+
+    #[test]
+    fn unlock_map_events_go_out_a_batch_per_period() {
+        let (mut world, player) = map_world();
+        let area = |area_id| PlayerEventKind::AreaUnlocked {
+            scene_id: SceneId(3),
+            area_id,
+        };
+        queue_map_events(&mut world, player, (0..25).map(area).collect());
+
+        let mut left = Vec::new();
+        for _ in 0..3 {
+            let now = world.resource::<WallClock>().now();
+            world
+                .resource_mut::<WallClock>()
+                .set(now.saturating_add(MAP_EVENT_PERIOD));
+            fire_due(&mut world, &mut |_| {});
+            left.push(
+                world
+                    .get::<PendingMapEvents>(player)
+                    .map(|pending| pending.0.len()),
+            );
+        }
+
+        assert_eq!(left, [Some(15), Some(5), None]);
     }
 
     #[test]
