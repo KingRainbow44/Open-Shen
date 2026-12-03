@@ -373,11 +373,13 @@ pub use excel::rogue_diary::{
 };
 pub use excel::roguelike::{
     ActivityEntryRow, CardDepot, RogueCellType, RogueCellWeightRow, RogueDiaryStageRow,
-    RogueDiaryTiredType, RogueDungeonCellRow, RogueMonsterDifficulty, RogueMonsterPoolRow,
-    RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow, RoguelikeCardPoolRow,
-    RoguelikeCardRow, RoguelikeCardType, RoguelikeCursePoolRow, RoguelikeCurseRow,
-    RoguelikeDungeonWeightRow, RoguelikeEffect, RoguelikeEffectType, RoguelikeRuneRow,
-    RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond, ShikigamiUnlockType,
+    RogueDiaryTiredType, RogueDungeonCellRow, RogueGadgetDir, RogueGadgetRotRow, RogueGadgetRow,
+    RogueGadgetState, RogueGadgetStateValue, RogueGadgetType, RogueMonsterDifficulty,
+    RogueMonsterPoolRow, RogueSequenceCell, RogueSequenceRow, RogueStageRow, RogueTokenRow,
+    RoguelikeCardPoolRow, RoguelikeCardRow, RoguelikeCardType, RoguelikeCursePoolRow,
+    RoguelikeCurseRow, RoguelikeDungeonWeightRow, RoguelikeEffect, RoguelikeEffectType,
+    RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, ShikigamiUnlockCond,
+    ShikigamiUnlockType,
 };
 pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,

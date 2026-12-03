@@ -575,8 +575,12 @@ activity records, open and per-activity conds, activity watchers and score rewar
   level's room kinds and monster pools), the construct and state change events
   (`CellConstructed`, `CellStateEvent`), the room states, `enter_cell`,
   `boss_prev_cells_finished`, the coins of a won room challenge (raised by the run's resource
-  bonus), `switch_avatar` in a spring room, `enter_notify` and `all_fights_finished` (official
-  `isAllChallengeCellFinish`).
+  bonus), `switch_avatar` in a spring room, `heal_spring` (`SpringHeal`: the copies to heal, the
+  share and the room's `FINISH`, with the spring ban's refusal), `enter_notify` and
+  `all_fights_finished` (official `isAllChallengeCellFinish`).
+- `src/roguelike_gadget.rs`: Official `buildCellEntities`' doors and operators: `room_gadgets`
+  (`RoomGadget` with its gadget state and `RoomOperator` room) for the seam to spawn and keep in
+  line, and the `RoguelikeRoomsChanged` event a room state change or a pick or curse raises.
 - `src/roguelike_run.rs`: Official `RogueLikeDungeonRuntimeMgr` reduced to its levels:
   `start_stage` (`selectAvatarAndEnterInitDungeon`'s checks and the weighted level 1 dungeon, or
   the left run's resume), `RoguelikeRun` (the `ActivityDungeon` context), `InRoguelikeLevel`

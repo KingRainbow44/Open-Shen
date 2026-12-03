@@ -719,8 +719,11 @@ and info hooks, and the moderation callout.
   level, the run's dynamic values following `TeamServerGlobalValueChanged`, a monster's death
   in an unsettled level and an avatar's death there handed to the run, a room's won
   challenge paying its coins (`room_challenge_settled`, from `activity_dungeon.rs`'s challenge
-  hook) and `RogueSwitchAvatarReq` (base command 1246); with
-  player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a run's level.
+  hook), `RogueSwitchAvatarReq` (base command 1246), the level's room doors and operators
+  spawned on arrival and kept in line on `RoguelikeRoomsChanged`, and `heal_spring_room` (the
+  spring heal's revive, heal and room `FINISH`; `RogueHealAvatarsReq` has no command id, so
+  nothing calls it); with player-quest, `QuestTrigger::EnterRogueDungeon` on every entry of a
+  run's level.
 - `role_combat.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`

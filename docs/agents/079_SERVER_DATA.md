@@ -3585,6 +3585,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   names this entry.
 - [12-03-2026] 009 12-03: the packets list drops 29382, which is the quest reply
   `QuestMutualContinueRsp`, not a card draw.
+- [12-03-2026] plan 062 (FEA-283, "Roguelike spring heal and room gadgets"): the doors and
+  operators are built from the 7.2 client's gadget, gadget rotation and cell tables. The guards,
+  traps, breakages, blast buckets, screens and balls are not built; they would read the weight
+  rows' `guardCountRange` and `guardPointTag`, `trapCountRange` and `trapGroupId`, and the
+  `breakages*`, `blastBucket*` and `byobu*` pairs, plus official `RogueGadgetWeightData`, none of
+  which the pack carries. Official 3.4 data holds them all (guards: rows 3 and 4 tag 32 for 2
+  to 3, rows 5, 6 and 10 tag 32 for 3 to 5, row 7 tag 256 and row 8 tag 16 for 4 to 5, row 9 tag
+  256 for 3 to 5, rows 1 and 2 none).
 
 ### Rogue diary card pools
 

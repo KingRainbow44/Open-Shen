@@ -692,6 +692,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::ChessReachLevel),
     leaf(T::ChessDungeonSuccWithTowerCountLessOrEqual),
     leaf(T::RogueKillMonsterNum),
+    leaf(T::RogueFinishWithoutUsingSpringCell),
     leaf(T::RogueFinishAllChallengeCell),
     leaf(T::RogueFinishWithAvatarElementTypeNumLessThan),
     leaf(T::RogueFinishWithAvatarNumLessThan),
@@ -1183,6 +1184,7 @@ mod tests {
     fn the_rogue_settle_and_kill_kinds_are_leaves_the_roguelike_reports() {
         for kind in [
             T::RogueKillMonsterNum,
+            T::RogueFinishWithoutUsingSpringCell,
             T::RogueFinishAllChallengeCell,
             T::RogueFinishWithAvatarElementTypeNumLessThan,
             T::RogueFinishNoAvatarDead,
