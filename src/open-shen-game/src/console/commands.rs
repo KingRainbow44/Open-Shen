@@ -942,7 +942,7 @@ fn gacha_line(env: &RuntimeEnv, _: &[String]) -> Result<Vec<String>, String> {
 }
 
 #[cfg(feature = "feature-widget")]
-const WIDGET_USAGE: &str = "widget clearcd | widget catch <monster_id>";
+const WIDGET_USAGE: &str = "widget clearcd | widget catch <monster_id> | widget net <monster_id>";
 
 /// Linnea's `CaptureAnimalByAvatar` tags in the 7.2 data.
 #[cfg(feature = "feature-widget")]
@@ -953,6 +953,7 @@ const AVATAR_NET_TAGS: [u32; 3] = [1001, 1002, 1003];
 enum WidgetOp {
     ClearCooldowns,
     Catch(open_shen_types::MonsterId),
+    Net(open_shen_types::MonsterId),
 }
 
 /// For a cooldown left by a rewound clock, or a catch tested without Linnea's arrow.
@@ -964,6 +965,7 @@ fn widget(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Stri
             Ok(vec![format!("cleared {cleared} widget cooldown groups")])
         }
         WidgetOp::Catch(id) => avatar_catch(world, player, id),
+        WidgetOp::Net(id) => net_catch(world, player, id),
     }
 }
 
@@ -995,6 +997,38 @@ fn avatar_catch(
     crate::seam::settle_avatar_catch(world, &requested)?;
 
     Ok(vec![format!("{uid} caught monster {monster}")])
+}
+
+/// The slotted net's `WidgetCaptureAnimalReq`, as the client sends it once its net hits the monster.
+#[cfg(feature = "feature-widget")]
+fn net_catch(
+    world: &mut World,
+    player: Entity,
+    monster: open_shen_types::MonsterId,
+) -> Result<Vec<String>, String> {
+    use open_shen_feature_widget::slot::WidgetSlots;
+    use open_shen_proto::game::WidgetCaptureAnimalReq;
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::team::current_avatar;
+
+    let material = world
+        .get::<WidgetSlots>(player)
+        .and_then(|slots| slots.quick_use)
+        .ok_or("no gadget slotted")?;
+    let avatar = current_avatar(world, player).ok_or("no avatar on the field")?;
+    let target = nearest_in_view(world, player, avatar, monster)
+        .ok_or_else(|| format!("no monster {monster} in view"))?;
+    let entity_id = world.get::<InScene>(target).ok_or("the monster left")?.id;
+    let req = WidgetCaptureAnimalReq {
+        entity_id: entity_id.raw(),
+        material_id: material.0,
+        ..WidgetCaptureAnimalReq::default()
+    };
+
+    match crate::seam::capture_by_console(world, player, req) {
+        0 => Ok(vec![format!("net {} caught monster {monster}", material.0)]),
+        retcode => Err(format!("net {} refused: retcode {retcode}", material.0)),
+    }
 }
 
 /// The player's visible monster of that id closest to `avatar`.
@@ -1036,6 +1070,13 @@ fn widget_arg(args: &[String]) -> Result<WidgetOp, String> {
                 return Err(usage());
             }
             Ok(WidgetOp::Catch(open_shen_types::MonsterId(monster)))
+        }
+        [action, monster] if action.eq_ignore_ascii_case("net") => {
+            let monster: u32 = monster.parse().map_err(|_| usage())?;
+            if monster == 0 {
+                return Err(usage());
+            }
+            Ok(WidgetOp::Net(open_shen_types::MonsterId(monster)))
         }
         _ => Err(usage()),
     }
@@ -3469,7 +3510,7 @@ mod tests {
 
     #[cfg(feature = "feature-widget")]
     #[test]
-    fn widget_takes_clearcd_or_catch_and_one_monster_id() {
+    fn widget_takes_clearcd_or_catch_or_net_and_one_monster_id() {
         let parse = |line: &str| widget_arg(&super::super::args::tokenize(line).unwrap());
 
         assert_eq!(parse("clearcd"), Ok(WidgetOp::ClearCooldowns));
@@ -3477,6 +3518,9 @@ mod tests {
         let caught = Ok(WidgetOp::Catch(open_shen_types::MonsterId(28021403)));
         assert_eq!(parse("catch 28021403"), caught);
         assert_eq!(parse("Catch 28021403"), caught);
+        let net = Ok(WidgetOp::Net(open_shen_types::MonsterId(28050101)));
+        assert_eq!(parse("net 28050101"), net);
+        assert_eq!(parse("NET 28050101"), net);
         let usage = Err(format!("usage: {WIDGET_USAGE}"));
         for refused in [
             "",
@@ -3486,6 +3530,9 @@ mod tests {
             "catch x",
             "catch 0",
             "catch 1 2",
+            "net",
+            "net 0",
+            "net 1 2",
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }

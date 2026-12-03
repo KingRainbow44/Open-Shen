@@ -12,7 +12,9 @@ use open_shen_proto::game::{
     ActionReasonType, VisionType, WidgetCaptureAnimalReq, WidgetCaptureAnimalRsp,
 };
 use open_shen_resources::MaterialType;
-use open_shen_types::{EntityId, ItemCount, ItemId, ItemLimitType, MonsterId, Retcode, Uid, Vec3};
+use open_shen_types::{
+    ClientSeq, EntityId, ItemCount, ItemId, ItemLimitType, MonsterId, Retcode, Uid, Vec3,
+};
 use open_shen_world_gadget::interact::{INTERACT_REJECT_FALLBACK_M, InteractDistance};
 use open_shen_world_gadget::monster::Monster;
 use open_shen_world_gadget::trifle::{self, DropOrigin, TRIFLE_LIFETIME};
@@ -59,6 +61,24 @@ pub(super) fn on_capture_animal(
     let result = capture_animal(world, ctx, &req, &mut rsp);
     rsp.retcode = retcode(result);
     rsp
+}
+
+/// The console's `widget net`: the request handled as if the player's client had sent it.
+pub(crate) fn capture_by_console(
+    world: &mut World,
+    player: Entity,
+    req: WidgetCaptureAnimalReq,
+) -> i32 {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return Retcode::FAIL.0;
+    };
+    let ctx = HandlerCtx {
+        uid,
+        player,
+        client_seq: ClientSeq::default(),
+        sent_ms: None,
+    };
+    on_capture_animal(world, &ctx, req).retcode
 }
 
 /// Official `doCapture`, then `onDoCapture`; every refusal past the skill check disarms it but two.

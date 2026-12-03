@@ -1003,7 +1003,8 @@ and info hooks, and the moderation callout.
   spent week sends the refusal's `AvatarLinneaSkillCaptureNotify`),
   `can_capture_with`, `loot_with`, bag room, `avatar_net::spend`, then drops, trifles, quest's
   `AvatarCaptureAnimal`, the group capture events and `CAPTURE_DISAPPEAR`.
-- `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`): the
+- `widget/capture.rs`: `WidgetCaptureAnimalReq` (official `doCapture`, `onDoCapture`; also the
+  console's `capture_by_console`, with no reply sent): the
   feature's `check_capture`, the scene, the armed skill (`ITEM_IN_COOLDOWN`), the target
   (`WIDGET_CAPTURE_ANIMAL_NOT_EXIST`, no avatar `FAIL` and past the default check distance
   `DISTANCE_LONG`, which alone keep the skill armed, not a monster), `can_capture`, stock, `loot`
