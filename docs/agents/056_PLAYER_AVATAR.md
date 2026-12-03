@@ -2674,3 +2674,9 @@ feature each proves:
   Test seen failing first: player-core
   `a_playstation_login_restores_a_mirror_s_playstation_passive`. In-game check under CMB-153,
   not run.
+- [12-03-2026] (12:20:00) On `fix/proto-v72-cmd-id-recovery`, static reading of the 7.2 client
+  (009 12-03): `FocusAvatarReq` is sent by the character screen's care toggle (`btnCareAvatar`)
+  for the shown character, only when the new flag differs from its `is_focus`; ACC-296's check
+  names it. `AvatarChangeAnimHashReq` comes from no screen but from the field avatar's animator
+  (a state event and a move component's tick), so ACC-297's check waits on a runtime read of
+  which avatar sends it. No server change.

@@ -7985,3 +7985,35 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - `ItemLimitType`: the 7.2 client's enum keeps every 3.4 code, and adds `ITEM_LIMIT_SILONG`
     4400, `ITEM_LIMIT_OFFERING_PARI_LEVEL` 3602, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` 6506
     and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` 7012 (069 has the offerings).
+- [12-03-2026] (12:20:00) `fix/proto-v72-cmd-id-recovery`, static reading of the 7.2 client for
+  the waiting command id and card game items (a message's senders are the code that loads its
+  type, outside its own codec and the message type table at 0x151A91170):
+  - `FocusAvatarReq` (618, ACC-296): one sender, the character page's context component
+    (0x152F2A3C0), bound in its `BindViewCallbacks` (0x152F29230) to the `Toggle` of the
+    character page's `btnCareAvatar` container. Flipping the toggle sends the shown character's
+    guid and the new flag, and nothing when the flag already matches the avatar's `is_focus`.
+  - `AvatarChangeAnimHashReq` (26420, ACC-297): no screen sends it. Its one builder (0x14BDB6C30)
+    is called by an animator state event (0x14A9B2FA0), which sends the field avatar's current
+    state hash, or 0 when the event's flag is clear, and by a humanoid move component's tick
+    (0x150FF5940), which sends each new state hash while its mode runs. Which avatars' animators
+    carry them is asset data, not code.
+  - `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq` (PRO-81): reconfirmed, nothing
+    outside their codecs and the table loads 25607 or 26588, so the 7.2 client sends neither and
+    there is no 7.2 id to recover. The pair stays on base commands 1991 to 1993.
+  - `PlayerGetForceQuitBanInfoReq` (FEA-331): still not placed. The match module's only unmapped
+    empty requests are 375 and 26756, both ruled out (11-28). The hide and seek waiting page's
+    context (0x14C996800 and its siblings) sends only the pick and ready requests and calls two
+    match module getters. The multistage module sends five other unmapped empty requests (8729,
+    22786, 25679, 27269, 28766), but from the music party, snow race hide and fishing pages, none
+    from a hide and seek page. Whatever the leave flow sends needs a runtime read.
+  - `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp` (WLD-347): nothing new; no client
+    read tells the eight candidates apart (11-29), so the blocker is 079 "Hide and seek reply
+    command ids".
+  - Leave Domain (DUN-85): the dungeon module's quit (0x153A39630, the pause menu's) sends
+    `PlayerQuitDungeonReq` (6698) only while a level check (0x148287380) is false. While it is
+    true, the quit either opens a confirm dialog or sends the unmapped empty request 7067, which
+    a callback of the module (0x147634960, likely the dialog's) and the two revive dialogs
+    (0x14B9D9A70, 0x152FF4710) send too. No base message is known for 7067. Whether a char master row takes this path needs a
+    runtime read.
+  - Not reached in the time box: the stop reminder notify (PRO-45) and the readers of
+    `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields (PRO-143).

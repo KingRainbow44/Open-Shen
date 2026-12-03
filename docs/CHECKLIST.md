@@ -576,6 +576,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (no 7.2 code reads the roguelike detail or runs the shikigami page: the detail's and its stages' unnamed fields cannot be named from the client, and nothing sends `UpgradeRoguelikeShikigamiReq`, 062 12-03): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no `EchoShellTakeRewardReq`, `AsterMiscInfoNotify` or `BartenderStartLevelReq`, 009 12-02): FEA-285 (test)
 - [ ] prerequisite (the 7.2 client sends no `TakeAsterSpecialRewardReq`, 009 12-01 third pass): FEA-285 (test)
+- [ ] prerequisite (the 7.2 client builds neither `PSPlayerApplyEnterMpReq` nor `PlayerSetOnlyMPWithPSPlayerReq`, 009 12-03): PRO-81 (test)
 - [ ] prerequisite (the gear plays: the 7.2 client has neither start request nor the gear finish, 009 12-02): FEA-286 (test)
 - [ ] prerequisite (a 7.2 session that sends a raw `GenerateElemBall` body): CMB-54
 - [ ] prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3): DUN-89 (test), DUN-91 (test)
@@ -633,6 +634,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Instable spray stage opens": no 7.2 packet dates the official opens): FEA-401 (test)
 - [ ] server data (079 "Gate per-command frequency limits": no packet carries them; empty by default): PLT-77
 - [ ] server data (079 "Hide and seek end transfer positions": a limited event that never reruns): WLD-347
+- [ ] server data (079 "Hide and seek reply command ids": no client read tells the eight candidates apart; a limited event that never reruns, 009 12-03): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes", the six v4-only skill ids; a limited event that never reruns): WLD-386 (test), FEA-275, WLD-347
 - [ ] server data (079 "Mechanicus rotation slots": a limited event that never reruns): WLD-387 (test)
 - [ ] server data (079 "Mist trial exhibition server keys": a limited event that never reruns): FEA-253 (the rows of mist trials after 3.4)
@@ -653,9 +655,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] build (a console or test-only setup that loads group 133001413, Aster's `dynamic_load` group in scene 3, which no bundle or console command loads): WLD-202 (test)
-- [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
-- [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
-- [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
@@ -682,13 +681,11 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)
 - [ ] client recovery (IDA: the post-3.4 exec states have no base message: sceneries, holy soil, events items, weapon modes, anecdotes; and which client action opens the Abyss war battle report page in 501308's talk): QST-77 (test), QST-102 (test)
 - [ ] client recovery (IDA: when the client expects Automatic Artistry's `element_mastery_change`: sent at the battle start and after each automatic turn): GCG-65 (test)
-- [ ] client recovery (IDA: Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: what Frostbite's shown token `ABC_ATK_DOWN` should hold while its stacks sit in `LIFE`; the card info proxy reads only 1003, 076 12-03): GCG-65 (test)
 - [ ] client recovery (IDA: which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
 - [ ] client recovery (IDA: which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
-- [ ] client recovery (IDA: which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)
-- [ ] client recovery (IDA: the 7.2 client's numbers for `GCG_COST_SKIRK_SPECIAL_ENERGY` and its two tokens; the 7.1 client's 20, 30 and 31 are sent): GCG-81 (test)
 - [ ] client recovery (IDA: the overridden area level's untraced readers, 045): CMB-33 (test)
 - [ ] client recovery (IDA: the producer of a refused post-3.4 content: the request that names the little one): QST-59 (test)
 - [ ] client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
@@ -701,9 +698,10 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
 - [ ] client recovery (IDA: what widget 220133 is; no 7.2 widget config holds it): QST-59 (test)
-- [ ] client recovery (IDA: the 7.2 command id of `PlayerGetForceQuitBanInfoReq`, sent only from a hide and seek play's leave flow, 071 11-29): FEA-331 (test)
-- [ ] client recovery (IDA: the 7.2 command ids of `HideAndSeekSelectAvatarRsp` and `HideAndSeekSetReadyRsp`, 051): WLD-347
 - [ ] client recovery (the version dump, then IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"): PLT-287
+- [ ] client recovery (a runtime read of the 7.2 client: which avatar's animator sends `AvatarChangeAnimHashReq`; no screen does, 009 12-03): ACC-297 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: whether Leave Domain on a char master row opens the confirm dialog or sends the unmapped empty 7067, 009 12-03): DUN-85 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03): FEA-331 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 request that starts a card game Endless Swarm or puzzle stage, built as `GCGStartChallengeReq` with level type 12 or 13): GCG-103 (test), PRO-319 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 command id of `GCGPVEStartGameRsp`, which no v72 dump or override names, and what the card game PvE details' `is_gcg_pve_mode_open` gates, sent true): GCG-103 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick): GCG-16 (test), GCG-103 (test)

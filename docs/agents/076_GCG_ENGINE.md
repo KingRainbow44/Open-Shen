@@ -4177,3 +4177,14 @@ proves; 037 (duel play) and 074 (player side) have their own:
   pass has joined. A monster seat whose active character is a joined reserve card plays the
   tree (`Duel::plays_intentions`). `RULES_REVISION` is 27. Tests seen failing first. In-game
   checks under GCG-16 and GCG-103, not run.
+- [12-03-2026] (12:20:00) On `fix/proto-v72-cmd-id-recovery`, static reading of the 7.2 client's
+  enums and the card info proxy:
+  - GCG-81: the 7.2 client's numbers are `GCG_COST_SKIRK_SPECIAL_ENERGY` 20,
+    `GCG_TOKEN_SKIRK_SPECIAL_ENERGY` 30 and `GCG_TOKEN_MAX_SKIRK_SPECIAL_ENERGY` 31, the values
+    already sent; no change.
+  - GCG-65: the card's Automatic Artistry attack (`RefreshAbcCharacterAttack` and
+    `RefreshDetailAbcCharacterAttack`) is looked up in the card's token map under 1003,
+    `GCG_TOKEN_ABC_ATK`, where the engine writes it; no change. The proxy reads neither 1004 nor
+    1006 (`GCG_TOKEN_ABC_ATK_DOWN`), and no named card game class loads 1006, so what Frostbite's
+    shown token should hold stays a runtime read. The op 3 phase and its list's contents were not
+    reached.
