@@ -92,8 +92,7 @@ impl AbilityGroups {
     }
 }
 
-/// Official `markAbilityGroupSource` up to its `tryRefreshAbilityGroup`: what `run` attaches
-/// registers its abilities to `source`, the group `AbilityGroupSourceGroup` lua calls run in.
+/// Official `markAbilityGroupSource`: `run`'s attaches tie to `source`; a live mark is kept.
 pub fn with_group_source<R>(
     world: &mut World,
     player: Entity,
@@ -101,11 +100,12 @@ pub fn with_group_source<R>(
     run: impl FnOnce(&mut World) -> R,
 ) -> R {
     let mut entity = world.entity_mut(player);
-    entity
-        .entry::<AbilityGroups>()
-        .or_default()
-        .into_mut()
-        .source = Some(source);
+    let mut groups = entity.entry::<AbilityGroups>().or_default().into_mut();
+    if let Some(live) = groups.source {
+        warn!("ability group source {source:?} not marked, {live:?} is still marked");
+        return run(world);
+    }
+    groups.source = Some(source);
 
     let result = run(world);
 
@@ -565,6 +565,30 @@ mod tests {
             ability_source_group(world, avatar, AVATAR_GROUP_ABILITY),
             None
         );
+    }
+
+    #[test]
+    fn a_mark_inside_a_live_mark_keeps_the_outer_source() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
+        let player = harness.player(OWNER);
+
+        with_group_source(&mut harness.world, player, GroupId(7), |world| {
+            with_group_source(world, player, GroupId(8), |world| {
+                attach_ability_groups(world, player, GroupTarget::Team, [TEAM_GROUP])
+            });
+            attach_ability_groups(world, player, GroupTarget::Avatars, [AVATAR_GROUP]);
+        });
+
+        let world = &harness.world;
+        let found = |entity, ability| ability_source_group(world, entity, ability);
+        assert_eq!(found(team, TEAM_GROUP_ABILITY), Some(GroupId(7)));
+        assert_eq!(found(avatar, AVATAR_GROUP_ABILITY), Some(GroupId(7)));
+        let groups = world.get::<AbilityGroups>(player).unwrap();
+        assert_eq!(groups.source, None);
     }
 
     #[test]
