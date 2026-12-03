@@ -4312,7 +4312,8 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     `a_stop_inside_the_countdown_costs_the_whole_duration_and_no_countdown_end_follows`,
     `uid_values_are_kept_on_a_stopped_play_and_dropped_at_a_stop`,
     `a_uid_op_tells_the_viewers_and_an_empty_uid_list_is_refused`,
-    `a_running_play_whose_gadget_leaves_stops_as_a_loss`; script-world-gadget
+    `a_running_play_whose_gadget_leaves_stops_as_a_loss`,
+    `a_guest_leaving_keeps_the_started_play_and_the_owner_leaving_loses_it`; script-world-gadget
     `every_gadget_play_name_is_bound_before_its_first_call`,
     `gadget_play_calls_answer_officials_failure_for_a_gadget_without_a_play`,
     `gadget_play_uid_op_is_minus_one_for_an_empty_uid_list_and_wrong_arguments`,
@@ -4329,6 +4330,9 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
     the config's duration, stages and countdown), and the script's `StartGadgetPlay` sends
     `GadgetPlayStartNotify` (1850), then `GadgetPlayDataNotify` (21288) as progress is added and
     `GadgetPlayStopNotify` (25600) at the end, with the client showing the play's timer and bar.
+    - waiting: server data (079 "Gadget play configs")
+  - [ ] **In-game:** with a started crucible play as above, log the owner out and back in; the
+    play is gone (its stop went out as a loss) and the relog joins no battle.
     - waiting: server data (079 "Gadget play configs")
 - [x] **WLD-203** `GetGatherConfigIdList` lists a group's gather points (trees, ginseng, element
   flora).

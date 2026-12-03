@@ -1944,7 +1944,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   so an ability Lua call keeps its source's group and config id after the source despawns.
 - [x] The one-off check (`records.rs`) also takes a gadget 017's `ViewpointOneoffs` lists (048
   "Viewpoints"), tested by 048's viewpoint tests.
-- [ ] [12-02-2026] Check that a started play stops once its owner logs out: the idle Big world
+- [x] [12-02-2026] Check that a started play stops once its owner logs out: the idle Big world
   stays loaded (`idle_unload_ms`) and co-op's `left` only turns it single, so the play stops only
   if its group unloads (world-gadget `play::on_leaving`); official destroys the world, so the
   owner's relog must not re-join that battle (FEA-386's halfway join).
@@ -2758,3 +2758,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `play::on_leaving`, `seal::on_leaving`, the Theater stage's wave hook) reads `GroupMembers` or
   the deleted record, and the group events they raise are queued, so they see the same state in
   either order. No code change; the item is closed.
+- [12-03-2026] (06:40:09) Play stop on owner logout (WLD-202): it did not stop, since the idle world
+  stays loaded. world-gadget's `play::on_player_leaving` now loses every started play when the
+  world owner leaves (official `PlayerWorld::onLogout` destroys the world), so the relog joins
+  no battle. Test `a_guest_leaving_keeps_the_started_play_and_the_owner_leaving_loses_it`,
+  seen failing first. In-game check under WLD-202, not run.
