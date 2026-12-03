@@ -1586,6 +1586,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   settles it: `QuestListUpdateNotify` (down, 24303) of a step waiting on another main's step
   names the NPCs and places it lacks (`lacked_npc_list`, `lacked_place_list`), and the quest it
   waits on. Recoverable: yes (3.4), partial past it (the waits a recording shows).
+- [12-03-2026] plan 080 B15: 6 `Inferred` rows give R9's begin exec to post-3.4 steps whose rows,
+  written after B12, opened no giving (080, "Item giving activation"). Still missing: the begin
+  exec of 74179's entrance 7417902, whose `Recorded` row carries none, and the accept data of the
+  10 giving steps with no row (7369501, 7465101 to 7465801, 7727903), which the chain check stalls
+  `GivingNeverOpened`. Recoverable per step as for B12: the `GivingRecordChangeNotify` (down,
+  22665, `is_deactive` false) and the `QuestListUpdateNotify` (down, 24303) in the same burst.
 
 ### Post-3.4 quest, talk and watcher server types
 
