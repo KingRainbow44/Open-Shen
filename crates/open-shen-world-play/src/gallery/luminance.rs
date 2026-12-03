@@ -8,10 +8,10 @@ use open_shen_proto::game::{
     SceneGalleryLuminanceStoneChallengeInfo, scene_gallery_info,
 };
 use open_shen_types::{MonsterId, Retcode, Uid};
+use open_shen_world_combat::all_avatars_dead;
 
 use crate::gallery::kinds::{GalleryKind, GalleryKindDef, ScoreUpdate};
 use crate::gallery::{Gallery, SettleDetail, StopReason, mark_info, recipients, stop};
-use crate::team::all_dead;
 
 pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::LuminanceStoneChallenge,
@@ -175,7 +175,7 @@ fn on_avatar_died(world: &mut World, gallery: Entity, uid: Uid) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
-    if all_dead(world, player) {
+    if all_avatars_dead(world, player) {
         stop(world, gallery, StopReason::AvatarDie, false);
     }
 }

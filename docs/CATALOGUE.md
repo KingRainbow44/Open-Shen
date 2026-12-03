@@ -7246,12 +7246,12 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     scene, the thirteen calls answering from it, the general reward at each player's own world
     level, the invite's direct battle, the match's battle, the login group reload (own world, no
     relogin, no disabled entry), the logout interrupt and the GM `sceneplay` opener are built;
-    the play team entity, the born and safe point moves and the direct-to-bag reward are WLD-420
-    / the reborn point, cancelling the owner's match at the clear, the all-avatar-die observer
-    and the logout settle reaching the leaver's watchers are not (051 "Scene play battles");
-    joins, their watchers and ability groups, the immediate interrupt and the mp-mode observer
-    are WLD-413; official 3.4 reads no combat statistic (051 "Scene play battle joins"); activity
-    cond execs activate, open and close scene plays (FEA-384), as does `sceneplay`
+    the play team entity, the born, safe and reborn points and the direct-to-bag reward are
+    WLD-420 / cancelling the owner's match at the clear and the logout settle reaching the
+    leaver's watchers are not (051 "Scene play battles"); joins, their watchers and ability
+    groups, the immediate interrupt and the mp-mode and all-avatar-die observers are WLD-413;
+    official 3.4 reads no combat statistic (051 "Scene play battle joins"); activity cond execs
+    activate, open and close scene plays (FEA-384), as does `sceneplay`
   - unit-tested: world-play `a_stage_is_the_last_threshold_reached_and_none_without_thresholds`,
     `a_direct_battle_with_its_owner_inside_prepares_at_once_and_readies_after_the_single_prepare`,
     `a_matched_battle_waits_in_init_until_the_count_finds_its_minimum_inside`,
@@ -7309,12 +7309,14 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   values, deletes the watchers without a notify and takes the groups off; a stop feeds the settle
   to every player before the clear, and a win then hands the finished ones to
   `REACH_MP_PLAY_RECORD`; the world turning single interrupts every running battle (official
-  `onWorldMpModeChangeEvent`).
-  - partial: joins, exits, watchers, ability groups, the finished set and the single-world
-    interrupt are built / the exhibition settle cards and the series clear at the join
-    (`seriesId` plays, 062's exhibitions) are not (the halfway join's play team entity is
-    WLD-420); official 3.4 computes the `MpPlayStatisticConfigData` statistics but never reads
-    them, so they are not built (051 "Scene play battle joins")
+  `onWorldMpModeChangeEvent`); a player's whole team dying raises
+  `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` with that player's uid to each battle from the init to the
+  start, which the play's script may fail (official `onWorldAvatarDieEvent`).
+  - partial: joins, exits, watchers, ability groups, the finished set, the single-world
+    interrupt and the all-avatar-die event are built / the exhibition settle cards and the
+    series clear at the join (`seriesId` plays, 062's exhibitions) are not (the halfway join's
+    play team entity is WLD-420); official 3.4 computes the `MpPlayStatisticConfigData`
+    statistics but never reads them, so they are not built (051 "Scene play battle joins")
   - unit-tested: world-play
     `the_prepare_joins_the_world_s_players_to_the_play_s_watchers_and_named_ability_groups`,
     `a_player_entering_after_the_prepare_joins_and_one_leaving_exits_with_its_uid_values`,
@@ -7326,7 +7328,13 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`,
     `a_world_turning_single_interrupts_a_running_battle_and_a_multiplayer_one_keeps_it`,
     `a_world_turning_single_leaves_a_cleared_battle_alone`,
-    `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`; resources
+    `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`,
+    `a_wiped_team_tells_a_battle_s_groups_from_the_init_with_the_dead_player_s_uid`,
+    `a_wiped_team_leaves_a_started_battle_running_for_its_groups_to_decide`,
+    `a_wiped_team_tells_a_stopped_battle_nothing`,
+    `a_death_before_the_team_s_last_tells_a_battle_nothing`; world-combat
+    `a_team_wipe_marks_only_its_last_death_as_the_wipe`,
+    `a_field_avatar_in_any_state_but_alive_counts_as_dead`; resources
     `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
     `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first`,
     `an_mp_play_group_row_reads_its_ability_group_indices`,
@@ -7349,6 +7357,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     ends co-op from the co-op menu (`ChangeWorldToSingleModeReq`), the guest is sent home and the
     host's world turns single; the host gets `ScenePlayBattleInterruptNotify` with state 5 and the
     battle's interrupted result, and `sceneplay battle 4 1` alone then starts a new one.
+  - [ ] **In-game:** at the Oceanid site, `sceneplay open 4`, then `sceneplay battle 4 1` alone
+    and let the battle start; let the whole party die on the board. The battle fails: the client
+    shows the lost result (`ScenePlayBattleResultNotify` not a win) and the revive puts the
+    player at the battle's reborn point.
 - [x] **WLD-420** Scene play battle team entity, born moves and rewards: a battle with a team
   gadget gives each scene player a play team entity at the prestart (and a player entering a
   started battle its own), synced to the scene and in the scene entry's burst, holding its
