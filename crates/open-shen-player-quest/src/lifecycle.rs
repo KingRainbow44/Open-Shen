@@ -372,14 +372,19 @@ fn holds_range(row: &SubQuestRow) -> bool {
 
 /// Official `triggerPostQuest`: every quest whose accept cond reads this one's state.
 fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
+    if random::is_random_quest(quest) {
+        trigger_random_steps(world, player, quest);
+    } else {
+        trigger_fixed_posts(world, player, quest);
+    }
+
+    // Queued after the accepts, so a sibling step takes the freed NPC before another parent.
     if occupancy::frees_npcs(world, player, quest) {
         push(world, player, QuestOp::UnregisterResource { quest });
     }
-    if random::is_random_quest(quest) {
-        trigger_random_steps(world, player, quest);
-        return;
-    }
+}
 
+fn trigger_fixed_posts(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let accepts = data
         .quest()

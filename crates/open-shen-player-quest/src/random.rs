@@ -920,7 +920,7 @@ mod tests {
             ..QuestScript::default()
         };
         let parent = ParentQuestScript {
-            quest: BTreeMap::from([(RANDOM_FIRST, script)]),
+            quest: BTreeMap::from([(RANDOM_FIRST, script.clone()), (RANDOM_SECOND, script)]),
             ..ParentQuestScript::default()
         };
         let parents = HashMap::from([(RANDOM_TEMPLATE, parent)]);
@@ -942,6 +942,30 @@ mod tests {
         harness.push(QuestOp::Finish { quest: FIRST });
 
         assert_eq!(state(&harness, waiting), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_freed_npc_goes_to_the_finished_steps_sibling_before_another_parents_step() {
+        let mut harness = Harness::new();
+        place_random_npc(&mut harness);
+        let state = |harness: &Harness, quest| harness.book().quest(quest).map(|live| live.state);
+
+        rolled(&mut harness);
+        rolled(&mut harness);
+        let waiting = QuestId(10_000_003);
+
+        let mut random = harness
+            .world
+            .get_mut::<RandomQuests>(harness.player)
+            .unwrap();
+        let first = random.parents.get_mut(&PARENT).unwrap();
+        let npcs = first.npcs[&FIRST].clone();
+        first.npcs.insert(SECOND, npcs);
+
+        harness.push(QuestOp::Finish { quest: FIRST });
+
+        assert_eq!(state(&harness, SECOND), Some(QuestState::Unfinished));
+        assert_eq!(state(&harness, waiting), Some(QuestState::Unstarted));
     }
 
     #[test]
