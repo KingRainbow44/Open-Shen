@@ -45,6 +45,7 @@ pub mod state;
 pub mod subfield;
 mod system_value;
 pub mod trifle;
+pub mod ui_interact;
 pub mod vehicle;
 pub mod vehicle_save;
 pub mod view;

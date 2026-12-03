@@ -189,6 +189,11 @@ pub(crate) fn on_offering(
             let got = pari::hint_gadgets_got(world, ctx.player, req.offering_id);
             let offering_data = client_data(data.exploration(), req.offering_id, &record, got);
             rsp.offering_data = Some(offering_data);
+
+            // The 7.2 client's panel redraws from this notify, not from the reply.
+            if outcome.retcode == Retcode::SUCC {
+                notify_all(world, ctx.player);
+            }
         }
         Err(retcode) => rsp.retcode = retcode.0,
     }
@@ -780,6 +785,27 @@ mod tests {
         assert_eq!(harness.count(FRUIT), 3);
         assert_eq!(record(&harness, OFFERING_STEP).level, 2);
         assert!(rsp.item_list.is_empty());
+    }
+
+    #[test]
+    fn a_paid_offering_resends_every_offerings_data_and_a_refusal_none() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 3);
+
+        harness.offer(OFFERING_STEP);
+        let paid = harness.sent_of::<PlayerOfferingDataNotify>();
+        harness.offer(OFFERING_STEP);
+        let refused = harness.sent_of::<PlayerOfferingDataNotify>();
+
+        let [notify] = &paid[..] else {
+            panic!("one notify expected, got {paid:?}");
+        };
+        let levels = notify.offering_data_list.iter();
+        let levels: Vec<_> = levels.map(|data| (data.offering_id, data.level)).collect();
+        assert!(levels.contains(&(OFFERING_STEP, 2)), "{levels:?}");
+        assert!(levels.len() > 1, "{levels:?}");
+        assert!(refused.is_empty(), "{refused:?}");
     }
 
     #[test]

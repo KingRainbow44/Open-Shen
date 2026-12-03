@@ -646,6 +646,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
+- [ ] build (the v72 `GadgetInteractReq` field 15 as `ui_interact_id` in the protocol): WLD-427 (test)
+- [ ] build (the v72 `RegionalPlayInfoNotify` fields 1 and 14 and `RegionalPlayVar` fields 11 and 15 in the protocol): FEA-176 (test)
 
 - [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
 - [ ] build (the v72 quest check request 1054, its reply 22650, notify 20814 and `ParentQuest` field 7 in the protocol, then the check, 059 12-03): QST-59 (test), QST-286 (test)
@@ -669,6 +671,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the summer time float signal notifies have no 7.2 command id): FEA-268 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: scene 9 draws neither islands nor sea after `tp`, with its default tags sent): WLD-179 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 cmd ids of the other UGC dungeon editor requests and replies, whose shapes a static read cannot tell apart, 009 12-03): FEA-222 (test)
 - [ ] client recovery (IDA: the field order of the 7.2 config types the 3.4 table lacks): CMB-101 (test)

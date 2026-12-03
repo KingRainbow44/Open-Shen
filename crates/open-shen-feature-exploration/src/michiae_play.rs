@@ -63,10 +63,15 @@ fn dark_pressure_sgv(total: f32) -> f32 {
     }
 }
 
-/// Official `getTotalDarkPressureVarValue`: the area's base past the ward, plus the var, capped.
-fn total_dark_pressure(world: &World, player: Entity, play: &RegionalPlayConfig) -> f32 {
+/// Official `getBaseDarkPressureVarValue`: the area's base past the ward, 0 without either row.
+pub(crate) fn base_dark_pressure(world: &World, player: Entity, play: &RegionalPlayConfig) -> f32 {
     let terms = terms(world, player, play);
-    let base = terms.map_or(0.0, |(area, ward)| (area.a1 - ward.b1).max(0.0));
+    terms.map_or(0.0, |(area, ward)| (area.a1 - ward.b1).max(0.0))
+}
+
+/// Official `getTotalDarkPressureVarValue`: the base, plus the var, capped.
+fn total_dark_pressure(world: &World, player: Entity, play: &RegionalPlayConfig) -> f32 {
+    let base = base_dark_pressure(world, player, play);
     let accumulated = regional_play::var_value(world, player, DARK_PRESSURE);
     let data = &world.resource::<GameData>().0;
     let max = data.item().const_values.u32_at(DARK_PRESSURE_MAX, 1);
@@ -297,6 +302,28 @@ mod tests {
             ]
         );
         assert_eq!(harness.sent_of::<RegionalPlayInfoNotify>().len(), 2);
+    }
+
+    #[test]
+    fn the_notify_carries_the_base_past_the_ward_and_each_vars_max() {
+        let mut harness = in_michiae(0);
+        harness.set_offering_level(harness.player, MICHIAE_OFFERING, 1);
+
+        set_dark_pressure_level(&mut harness.world, harness.player, 1).unwrap();
+
+        let notifies = harness.sent_of::<RegionalPlayInfoNotify>();
+        let [notify] = &notifies[..] else {
+            panic!("one notify expected, got {notifies:?}");
+        };
+        let [dark, crystal] = &notify.var_list[..] else {
+            panic!("two vars expected, got {:?}", notify.var_list);
+        };
+        assert!(close(dark.base_value, 9.0), "{dark:?}");
+        assert_eq!((dark.r#type, dark.max_value), (2500, 100.0));
+        assert_eq!(
+            (crystal.r#type, crystal.base_value, crystal.max_value),
+            (2501, 0.0, 300.0)
+        );
     }
 
     #[test]

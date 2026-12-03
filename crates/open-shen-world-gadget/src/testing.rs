@@ -95,6 +95,8 @@ pub(crate) const SAKURA_CHAIN: u32 = 100002;
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `EchoShell`, 7.2's dream conch.
 pub(crate) const ECHO_CONCH: GadgetId = GadgetId(70500033);
+/// Typed `UIInteractGadget`, 7.2's balloon gallery record board.
+pub(crate) const UI_BOARD: GadgetId = GadgetId(77307012);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
@@ -430,6 +432,7 @@ fn gadget_tables() -> GadgetTables {
         },
         hp_row(VIEWPOINT, "ViewPoint", "ViewPoint"),
         gadget_row(ECHO_CONCH, "EchoShell", ""),
+        gadget_row(UI_BOARD, "UIInteractGadget", ""),
         hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
         hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),

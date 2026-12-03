@@ -99,9 +99,14 @@ fn tick_time_ok(pivot: &mut TickPivot, total_tick_time: f64, now: UnixMillis) ->
         return true;
     }
     let unix_secs = now.0 as f64 / 1000.0;
+    let delayed_secs = unix_secs - TICK_MAX_DELAY_SECS;
+    // `time shift` then `time reset` or a restart can leave our clock behind the saved pivot.
+    if unix_secs < pivot.unix_secs {
+        pivot.unix_secs = delayed_secs;
+        pivot.client_secs = total_tick_time;
+    }
     let ok = pivot.client_secs <= total_tick_time
         && total_tick_time - pivot.client_secs <= unix_secs - pivot.unix_secs;
-    let delayed_secs = unix_secs - TICK_MAX_DELAY_SECS;
     if delayed_secs - total_tick_time >= pivot.unix_secs - pivot.client_secs {
         pivot.unix_secs = delayed_secs;
         pivot.client_secs = total_tick_time;
@@ -311,6 +316,18 @@ mod tests {
         let mut pivot = TickPivot::default();
         tick_time_ok(&mut pivot, 100.0, NOW);
         assert!(!tick_time_ok(&mut pivot, 99.0, NOW));
+    }
+
+    #[test]
+    fn a_clock_moved_back_behind_the_pivot_takes_a_new_pivot() {
+        let mut pivot = TickPivot {
+            client_secs: 3_600.0,
+            unix_secs: NOW_SECS + 86_400.0,
+            total_tick_secs: 3_600.0,
+        };
+        assert!(tick_time_ok(&mut pivot, 3_610.0, NOW));
+        assert_eq!(pivot.unix_secs, NOW_SECS - TICK_MAX_DELAY_SECS);
+        assert_eq!(pivot.client_secs, 3_610.0);
     }
 
     #[test]
