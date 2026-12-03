@@ -1595,9 +1595,14 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `widget_takes_only_clearcd`
   - [x] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again at once.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
-  - unit-tested: game `home_takes_unlock_module_and_an_id`
+  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
   - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
+- [x] **ACC-317** `home level <trust_rank>` sets the trust rank of the target's own home, its exp kept (official GM `HOME LEVEL`), when the home world is loaded; a rank with no row is refused.
+  - plan: 052
+  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`
+  - see also: FEA-376
+  - [ ] **In-game:** in your own realm, type `home level 9 @<uid>`; the reply says `setting trust rank 9 in <uid>'s home, if it is loaded`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
   - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`

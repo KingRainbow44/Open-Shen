@@ -472,6 +472,13 @@ scene gets that many explore points, or that percent of its total rounded up (ou
 `area <id> set to <n> explore points`. Testers use it for an offering or reputation step gated on
 an area's exploration percent.
 
+`home level <trust_rank>` (with `feature-home`) is official GM `HOME LEVEL`
+(`HomeBasicComp::setLevelByGm`): a rank with a `HomeworldLevelExcelConfigData` row becomes the trust
+rank of the target's own home, its exp kept, through the seam's `home::set_level_by_gm` and 052's
+`root::set_level_by_gm` in the loaded home world (dropped with a warning when none is loaded, as
+the exp executor). A rank with no row answers `no trust rank <n>`, else `setting trust rank <n> in
+<uid>'s home, if it is loaded`. Testers use it for a realm depot or reward gated on the rank.
+
 `gcg duel const|week|world|boss|character|quest <level_id> [config_id]` (with `feature-gcg`) has
 no official GM twin: 074's `duel::start_by_console` hands the target's handler the
 `GCGStartChallengeByCheckRewardReq` a cat, board or guest would send, so every start check runs
@@ -1816,3 +1823,7 @@ None.
   ACC-316), for WLD-172's variable trigger and WLD-178's load trigger. Tests
   `group_setvar_takes_a_group_a_variable_name_and_a_value`, `group_reload_takes_one_group`, seen
   failing on `todo!()` first. In-game checks under ACC-315 and ACC-316, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `home level <trust_rank>` (official GM `HOME
+  LEVEL`, ACC-317) beside `home unlock_module`, for FEA-376's trust rank limits. Test
+  `home_takes_unlock_module_and_an_id_or_level_and_a_rank`, seen failing on `todo!()` first.
+  In-game check under ACC-317, not run.
