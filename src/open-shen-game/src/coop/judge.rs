@@ -17,6 +17,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::admit::AllowedGuests;
 use super::apply::Applying;
+use super::availability::QuestBlockUnlocked;
 use crate::multi::mp::{blacklist, scenes_enterable};
 
 /// Official `OPEN_STATE_MULTIPLAYER`.
@@ -129,7 +130,12 @@ pub(crate) struct MpRefusal {
 
 /// Official `checkMpModeAvailability` as far as built: the quest check, then the dungeon's.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
-    let blocking = blocking_quests(world, player);
+    let unlocked = world.get::<QuestBlockUnlocked>(player).is_some();
+    let blocking = if unlocked {
+        Vec::new()
+    } else {
+        blocking_quests(world, player)
+    };
     if !blocking.is_empty() {
         return Err(MpRefusal {
             retcode: Retcode::MP_QUEST_BLOCK_MP,

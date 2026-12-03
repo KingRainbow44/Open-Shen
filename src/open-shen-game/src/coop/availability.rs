@@ -30,6 +30,21 @@ fn notify_all(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(Sent);
 }
 
+/// Official GM `QUEST BLOCK UNLOCK`; in memory only, like official GM set values.
+#[derive(Component)]
+pub(crate) struct QuestBlockUnlocked;
+
+/// Official GM `QUEST BLOCK UNLOCK`: co-op stops refusing on the started `isMpBlock` quests.
+pub(crate) fn unlock_quest_block(world: &mut World, player: Entity) {
+    world.entity_mut(player).insert(QuestBlockUnlocked);
+    refresh(world, player);
+}
+
+/// Official GM `QUEST BLOCK NORMAL`, which sends no prop flip until the next refresh.
+pub(crate) fn normal_quest_block(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<QuestBlockUnlocked>();
+}
+
 /// Official `refreshMpModeAvailability`: `set_prop` notifies only a flip.
 fn refresh(world: &mut World, player: Entity) {
     // Before the burst the saved value is stale, and a flip from it would race the login send.
@@ -69,7 +84,7 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::judge::host_takes_guests;
+    use crate::coop::judge::{blocking_quests, host_takes_guests};
     use crate::coop::testing::{self, HOST, into_dungeon};
     use crate::runtime::testing::{LEVEL, fixture_pack};
 
@@ -244,6 +259,31 @@ mod tests {
         force_fail(&mut host.world, host.player, BLOCKING).unwrap();
         host.settle();
         assert_eq!(host.sent(), [1]);
+    }
+
+    #[test]
+    fn the_gm_quest_block_unlock_lifts_the_quest_block_until_normal() {
+        let mut host = Host::placed(with_quests(), Some(blocking_pack()));
+        force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
+        host.login();
+        assert_eq!(host.sent(), [0]);
+
+        unlock_quest_block(&mut host.world, host.player);
+        host.settle();
+        assert_eq!(host.sent(), [1]);
+        assert_eq!(mp_mode_available(&host.world, host.player), Ok(()));
+        assert_eq!(blocking_quests(&host.world, host.player), [BLOCKING.0]);
+
+        normal_quest_block(&mut host.world, host.player);
+        host.settle();
+        assert!(host.sent().is_empty());
+        let blocked = mp_mode_available(&host.world, host.player).map_err(|r| r.retcode);
+        assert_eq!(blocked, Err(Retcode::MP_QUEST_BLOCK_MP));
+
+        unlock_quest_block(&mut host.world, host.player);
+        into_dungeon(&mut host.world, host.player, DungeonKind::Plot);
+        let plot = mp_mode_available(&host.world, host.player).map_err(|r| r.retcode);
+        assert_eq!(plot, Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT));
     }
 
     #[test]

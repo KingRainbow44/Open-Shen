@@ -34,6 +34,7 @@ use open_shen_world_scene::weather::{ClimateType, force_climate};
 use super::args::{ArgError, ArgReader, Names};
 use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
 use super::{combat, scene, time};
+use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::runtime::RuntimeEnv;
 
 const GIVE_COUNT: RangeInclusive<u32> = 1..=1_000_000;
@@ -160,6 +161,15 @@ pub fn stock() -> Vec<CommandSpec> {
                 check: check_report_args,
                 exec: quest_report_line,
             },
+        },
+        CommandSpec {
+            name: "questblock",
+            aliases: &[],
+            usage: QUEST_BLOCK_USAGE,
+            summary: "let the player into co-op past its co-op blocking quests, or restore the block",
+            node: Some("command.questblock"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(quest_block),
         },
         CommandSpec {
             name: "heal",
@@ -692,6 +702,31 @@ fn chat_ban(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<St
     world.entity_mut(player).insert(ChatBlock { end_secs });
 
     Ok(vec![format!("banned {uid} from chat until {end_secs}")])
+}
+
+const QUEST_BLOCK_USAGE: &str = "questblock unlock|normal";
+
+/// Official GM `QUEST BLOCK UNLOCK|NORMAL`; the unlock lasts until `normal` or a relog.
+fn quest_block(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || format!("usage: {QUEST_BLOCK_USAGE}");
+    let [mode] = args else {
+        return Err(usage());
+    };
+    let uid = world.get::<PlayerUid>(player).ok_or("no player here")?.0;
+
+    if mode.eq_ignore_ascii_case("unlock") {
+        unlock_quest_block(world, player);
+        return Ok(vec![format!(
+            "co-op of {uid} now ignores its blocking quests"
+        )]);
+    }
+    if mode.eq_ignore_ascii_case("normal") {
+        normal_quest_block(world, player);
+        return Ok(vec![format!(
+            "co-op of {uid} honours its blocking quests again"
+        )]);
+    }
+    Err(usage())
 }
 
 const TRAIN_USAGE: &str = "train call";
@@ -2533,6 +2568,7 @@ mod tests {
     use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
+    use crate::coop::availability::QuestBlockUnlocked;
     use crate::runtime::testing::copy_dir;
 
     fn index() -> NameIndex {
@@ -3788,6 +3824,29 @@ mod tests {
         assert_eq!(world.get::<ChatBlock>(player), Some(&ChatBlock::default()));
         for bad in ["", "0", "-5", "x", "60 60"] {
             let usage = Err(format!("usage: {CHATBAN_USAGE}"));
+            assert_eq!(run(&mut world, bad), usage, "{bad}");
+        }
+    }
+
+    #[test]
+    fn questblock_unlock_marks_the_player_and_normal_clears_it() {
+        let (mut world, player) = unborn_world();
+        let run = |world: &mut World, line: &str| {
+            quest_block(world, player, &super::super::args::tokenize(line).unwrap())
+        };
+
+        let unlocked = run(&mut world, "unlock");
+        let marked = world.get::<QuestBlockUnlocked>(player).is_some();
+        let normal = run(&mut world, "NORMAL");
+
+        let unlock_line = "co-op of 100000001 now ignores its blocking quests".to_owned();
+        assert_eq!(unlocked, Ok(vec![unlock_line]));
+        assert!(marked);
+        let normal_line = "co-op of 100000001 honours its blocking quests again".to_owned();
+        assert_eq!(normal, Ok(vec![normal_line]));
+        assert!(world.get::<QuestBlockUnlocked>(player).is_none());
+        for bad in ["", "on", "unlock normal"] {
+            let usage = Err(format!("usage: {QUEST_BLOCK_USAGE}"));
             assert_eq!(run(&mut world, bad), usage, "{bad}");
         }
     }
