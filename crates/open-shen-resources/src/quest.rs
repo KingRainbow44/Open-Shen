@@ -9,6 +9,7 @@ use crate::binout::coop::read_configs;
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
 use crate::excel::abyss_war::AbyssWarLevelRow;
+use crate::excel::anecdote::{AnecdoteAreaRow, AnecdoteRow};
 use crate::excel::bargain::BargainRow;
 use crate::excel::coop::{CoopPointRow, CoopTables, MainCoopRow};
 use crate::excel::daily_task::DailyTaskTables;
@@ -76,6 +77,8 @@ const HOLY_SOIL_REGION_EXCEL: &str = "ExcelBinOutput/HolySoilMapRegionExcelConfi
 const PLACE_EXCEL: &str = "ExcelBinOutput/QuestPlaceConfigData.json";
 const ABYSS_WAR_LEVEL_EXCEL: &str = "ExcelBinOutput/QuestAbyssWarLevelExcelConfigData.json";
 const RES_COLLECTION_EXCEL: &str = "ExcelBinOutput/QuestResCollectionExcelConfigData.json";
+const ANECDOTE_EXCEL: &str = "ExcelBinOutput/AnecdoteExcelConfigData.json";
+const ANECDOTE_AREA_EXCEL: &str = "ExcelBinOutput/AnecdoteAreaExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -111,6 +114,8 @@ pub struct QuestTables {
     pub places: Table<QuestPlaceRow>,
     pub abyss_war_levels: Table<AbyssWarLevelRow>,
     pub res_collections: Table<QuestResCollectionRow>,
+    pub anecdotes: Table<AnecdoteRow>,
+    pub anecdote_areas: Table<AnecdoteAreaRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -497,6 +502,9 @@ impl QuestTables {
             read_table_as(pack, ABYSS_WAR_LEVEL_EXCEL, Presence::Optional, &mut errors);
         let res_collections =
             read_table_as(pack, RES_COLLECTION_EXCEL, Presence::Optional, &mut errors);
+        let anecdotes = read_table_as(pack, ANECDOTE_EXCEL, Presence::Optional, &mut errors);
+        let anecdote_areas =
+            read_table_as(pack, ANECDOTE_AREA_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -546,6 +554,8 @@ impl QuestTables {
                 places,
                 abyss_war_levels,
                 res_collections,
+                anecdotes,
+                anecdote_areas,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -591,6 +601,8 @@ impl QuestTables {
             self.places.len(),
             self.abyss_war_levels.len(),
             self.res_collections.len(),
+            self.anecdotes.len(),
+            self.anecdote_areas.len(),
         ]
     }
 }

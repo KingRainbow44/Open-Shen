@@ -220,6 +220,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/activity_time_group.rs`: `ActivityTimeGroupRow` (`NewActivityTimeGroupExcelConfigData`:
   game hour window and groups); a window not of two hours in the day or a group in two rows fails
   the load.
+- `excel/anecdote.rs`: `AnecdoteRow` (`AnecdoteExcelConfigData`, the id from the 7.2 column
+  `EPKOBMEGGPJ`) and `AnecdoteAreaRow` (`AnecdoteAreaExcelConfigData`, `areaId`).
 - `excel/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4 code),
   reading `type` under the dump's scrambled key too.
 - `excel/aster.rs`: 062's `AsterTables` (little stages and missions, mid refreshes and their
@@ -743,7 +745,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
   `group_var_writers`, the sub scenery, holy soil region, quest place, Abyss war level and quest
-  resource collection tables (the last three optional, absent reads empty), and
+  resource collection tables and the anecdote and anecdote area tables (the last five optional,
+  absent reads empty), and
   `mains_of_res_collection` (official `findParentQuestIdSetByResCollection`).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.

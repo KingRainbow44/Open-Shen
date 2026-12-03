@@ -5,6 +5,7 @@ pub(crate) mod achievement;
 pub(crate) mod activity;
 pub(crate) mod activity_sale;
 pub(crate) mod activity_time_group;
+pub(crate) mod anecdote;
 pub(crate) mod aranara;
 pub(crate) mod aster;
 pub(crate) mod avatar;
