@@ -688,6 +688,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
         None,
     ),
     leaf(T::ChessReachLevel),
+    leaf(T::RogueFinishWithoutUsingSpringCell),
     leaf(T::RogueFinishWithAvatarNumLessThan),
     leaf(T::RogueShikigamiUpgrade),
     leaf(T::RogueCurseNum),
@@ -1162,8 +1163,9 @@ mod tests {
     }
 
     #[test]
-    fn the_rogue_avatar_num_and_shikigami_kinds_are_leaves_the_roguelike_reports() {
+    fn the_rogue_settle_and_shikigami_kinds_are_leaves_the_roguelike_reports() {
         for kind in [
+            T::RogueFinishWithoutUsingSpringCell,
             T::RogueFinishWithAvatarNumLessThan,
             T::RogueShikigamiUpgrade,
         ] {

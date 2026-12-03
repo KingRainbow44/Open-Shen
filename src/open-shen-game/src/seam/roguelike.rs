@@ -5,7 +5,8 @@ use open_shen_feature_activity::roguelike_card::{
     RoguelikeValues, TeamValue, entered_level, notify_entered_level, team_value_changed,
 };
 use open_shen_feature_activity::roguelike_cell::{
-    constructed_cells, enter_notify, settle_challenge, switch_avatar,
+    CellStateEvent, change_cell_state, constructed_cells, enter_notify, heal_spring,
+    settle_challenge, switch_avatar,
 };
 use open_shen_feature_activity::roguelike_run::{
     EnterRoguelikeNextLevel, InRoguelikeLevel, LevelEnd, RoguelikeRun, SNAPSHOT, next_level_start,
@@ -21,9 +22,10 @@ use open_shen_proto::game::{
     RogueSwitchAvatarReq, RogueSwitchAvatarRsp, RoguelikeSelectAvatarAndEnterDungeonReq,
     TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
 };
-use open_shen_types::{GroupId, Guid, PointId, Retcode, SceneId, Uid};
+use open_shen_types::{GroupId, Guid, LifeState, PointId, Retcode, SceneId, Uid};
 use open_shen_world_ability::TeamServerGlobalValueChanged;
 use open_shen_world_ability::values::{add_server_global_value, set_server_global_value};
+use open_shen_world_combat::{HealAmount, HpReason, Life, ReviveHp, heal, revive};
 use open_shen_world_dungeon::enter::{QuitReason, quit};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, enter_from};
 use open_shen_world_gadget::SceneReviseLevel;
@@ -184,6 +186,57 @@ fn rogue_switch_avatar(
     }
 
     rsp
+}
+
+/// Official `onRogueHealAvatarsReq`, which waits on a 7.2 command id for `RogueHealAvatarsReq`.
+#[expect(dead_code, reason = "no 7.2 command id reaches it")]
+fn heal_spring_room(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    dungeon_id: u32,
+    cell_id: u32,
+) -> Result<(), Retcode> {
+    let spring = heal_spring(world, player, dungeon_id, cell_id)?;
+    for copy in spring.copies {
+        let Some(avatar) = mirror::by_guid(world, player, copy) else {
+            continue;
+        };
+        let dead = world
+            .get::<Life>(avatar)
+            .is_some_and(|life| life.state == LifeState::Dead);
+        let reason = HpReason::AddRoguelikeSpring;
+        if dead {
+            if let Err(error) = revive(world, avatar, ReviveHp::Ratio(spring.ratio), reason) {
+                debug!("roguelike spring did not revive {copy:?}: {error}");
+            }
+        } else {
+            heal(world, avatar, HealAmount::MaxHpRatio(spring.ratio), reason);
+        }
+    }
+
+    if let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    {
+        raise_cell_state_change(world, scene, uid, spring.state);
+    }
+    change_cell_state(world, player, spring.state, None)
+}
+
+/// Official `EVENT_ROGUE_CELL_STATE_CHANGE`, raised before the room's state applies.
+fn raise_cell_state_change(world: &mut World, scene: Entity, uid: Uid, event: CellStateEvent) {
+    let Some(group) = find_group(world, scene, GroupId(event.group_id)) else {
+        return debug!("roguelike room group {} is not loaded", event.group_id);
+    };
+    let evt = ScriptEvent {
+        param1: event.state.into(),
+        param2: event.pool.into(),
+        uid: Some(uid),
+        ..ScriptEvent::default()
+    };
+    let kind = EventType::RogueCellStateChange;
+    raise_now(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
 }
 
 /// Official `onPostEnterSceneEvent`: each room's group hears its kind, then the level is sent.

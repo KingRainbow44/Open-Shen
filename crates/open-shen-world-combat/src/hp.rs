@@ -51,6 +51,7 @@ pub enum HpReason {
     AddStatue = 105,
     AddBackground = 106,
     AddGm = 107,
+    AddRoguelikeSpring = 109,
 }
 
 impl HpReason {

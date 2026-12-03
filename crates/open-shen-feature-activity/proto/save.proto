@@ -714,6 +714,8 @@ message RoguelikeStageBin {
   map<uint32, uint32> chosen_card_types = 36;
   // Official `avatar_count`: the onstage and backstage avatars the run entered with.
   uint32 avatar_count = 37;
+  // Official `is_used_spring`: a spring room healed the team this run.
+  bool is_used_spring = 38;
 }
 
 // Official `RogueCell`: one room of the running level.

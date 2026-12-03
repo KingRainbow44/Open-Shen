@@ -81,6 +81,7 @@ struct Totals {
     curse_sub: u32,
     free_prob: u32,
     is_mist_clear: bool,
+    is_spring_banned: bool,
 }
 
 impl Totals {
@@ -122,6 +123,7 @@ impl Totals {
                 self.free_prob += numbers.first().copied().unwrap_or(0);
             }
             RoguelikeEffectType::ClearMist => self.is_mist_clear = true,
+            RoguelikeEffectType::DisableSpringCell => self.is_spring_banned = true,
             RoguelikeEffectType::RandomAvatarNoheal => {
                 let value = (effect.effect_key.clone(), effect.float().unwrap_or(0.0));
                 if !self.noheal.contains(&value) {
@@ -618,6 +620,11 @@ pub(crate) fn rune_free_percent(tables: &RoguelikeTables, stage: &RoguelikeStage
 /// Official `is_mist_clear_` and `getDungeonCurRefreshCost` for `EnterRoguelikeDungeonNotify`.
 pub(crate) fn is_mist_clear(tables: &RoguelikeTables, stage: &RoguelikeStageBin) -> bool {
     Totals::of(tables, stage).is_mist_clear
+}
+
+/// Official `RoguelikeEffectCellParam::is_ban_spring`, set while a held curse disables springs.
+pub(crate) fn is_spring_banned(tables: &RoguelikeTables, stage: &RoguelikeStageBin) -> bool {
+    Totals::of(tables, stage).is_spring_banned
 }
 
 pub(crate) fn refresh_cost(
