@@ -782,7 +782,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `a_selector_chest_refuses_an_option_out_of_range_or_naming_no_item_and_keeps_the_chest`,
     `an_item_selector_grants_one_of_its_pick_whatever_the_count`,
     `a_reward_selector_grants_its_chosen_reward_and_refuses_one_without_a_row`,
-    `selections_count_as_a_used_item_and_a_reward_as_a_used_item_reward`; resources
+    `a_reward_selector_grants_once_per_request_and_a_once_reward_never_again`,
+    `a_reward_selector_is_refused_at_check_time_by_the_used_item_reward_limit`; resources
     `selector_chests_read_their_ops_and_keep_their_option_lists`
   - [ ] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
     chest leaves the bag, one item 104122 lands in it, and `UseItemRsp` carries retcode 0 and the

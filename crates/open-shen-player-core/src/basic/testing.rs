@@ -643,12 +643,20 @@ fn item_limits() -> ItemLimits {
         refresh: ItemLimitRefresh::Daily,
         ..OutputLimit::default()
     };
+    // Made up: ore 1, so a third ore granted under the used item reward limit forbids.
+    let use_item_reward = OutputLimit {
+        refresh: ItemLimitRefresh::Persistent,
+        caps: HashMap::from([(material(ORE), 1)]),
+        forbiddable: HashSet::from([material(ORE)]),
+        ..OutputLimit::default()
+    };
 
     ItemLimits(HashMap::from([
         (PERSISTENT_LIMIT, persistent),
         (DAILY_LIMIT, daily),
         (UNCAPPED_LIMIT, uncapped),
         (OUTPUT_COUNTED_LIMIT, counted),
+        (ItemLimitType::USE_ITEM_REWARD, use_item_reward),
     ]))
 }
 

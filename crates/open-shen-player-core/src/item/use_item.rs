@@ -1172,16 +1172,29 @@ mod tests {
     }
 
     #[test]
-    fn selections_count_as_a_used_item_and_a_reward_as_a_used_item_reward() {
-        assert_eq!(
-            use_limit(ItemUseOp::ChestSelectItem),
-            ItemLimitType::USE_ITEM
-        );
-        assert_eq!(use_limit(ItemUseOp::AddSelectItem), ItemLimitType::USE_ITEM);
-        assert_eq!(
-            use_limit(ItemUseOp::GrantSelectReward),
-            ItemLimitType::USE_ITEM_REWARD
-        );
+    fn a_reward_selector_grants_once_per_request_and_a_once_reward_never_again() {
+        let mut harness = holding(&[(REWARD_SELECTOR, 3)]);
+        pick(&mut harness, REWARD_SELECTOR, 2, 2).unwrap();
+        assert_eq!(count(&harness.world, harness.player, ORE), 1);
+
+        pick(&mut harness, REWARD_SELECTOR, 1, 2).unwrap();
+        assert_eq!(count(&harness.world, harness.player, ORE), 1);
+        assert_eq!(count(&harness.world, harness.player, REWARD_SELECTOR), 0);
+    }
+
+    #[test]
+    fn a_reward_selector_is_refused_at_check_time_by_the_used_item_reward_limit() {
+        let mut harness = holding(&[(REWARD_SELECTOR, 1)]);
+        let reason = ActionReason::limited(REASON, ItemLimitType::USE_ITEM_REWARD);
+        let ore = ItemCount {
+            item: ORE,
+            count: 2,
+        };
+        grant(&mut harness.world, harness.player, &[ore], reason);
+
+        let refused = pick(&mut harness, REWARD_SELECTOR, 1, 2);
+        assert_eq!(refused.unwrap_err(), Retcode::ITEM_EXCEED_OUTPUT_LIMIT);
+        assert_eq!(count(&harness.world, harness.player, REWARD_SELECTOR), 1);
     }
 
     #[test]
