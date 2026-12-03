@@ -564,7 +564,7 @@ mod tests {
         let (first, second) = team(&mut scene);
         scene.show(first);
         die(&mut scene, first, HpReason::SubMonster);
-        mark_revive_after_die(&mut scene.world, first, 300.0, Some(second)).unwrap();
+        mark_revive_after_die(&mut scene.world, first, 1500.0, Some(second)).unwrap();
         scene.clear();
 
         after_die_animation(&mut scene.world, scene.player).unwrap();
@@ -583,7 +583,7 @@ mod tests {
         );
         assert_eq!(
             (healed.heal_amount, healed.real_heal_amount),
-            (300.0, 300.0)
+            (1500.0, 1000.0)
         );
     }
 
