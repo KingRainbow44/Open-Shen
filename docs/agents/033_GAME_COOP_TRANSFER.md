@@ -547,7 +547,8 @@ is sent; private chat (066) checks the same ban first of all, as official `onPri
 Official sets the end time only from the operator (`ServerBlockPlayerChatNotify`, `is_unlock`
 clearing it, or a login `FeatureBlockInfo` of type 1); here the operator is the console's
 `chatban <seconds> | chatban off` (034), and the end time is saved in `BasicCompBin` (field 21)
-so a relogin keeps it, where official gets it again from the operator at each login.
+so a relogin keeps it, where official gets it again from the operator at each login. A banned
+player holding the `command.chatban` node can lift its own ban; no default set grants it (034).
 
 ```rust
 // player-core basic/mod.rs

@@ -313,6 +313,11 @@ stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
 
+`chatban` needs only its own node on the caller, so a banned player who holds `command.chatban`
+can run `chatban off` on itself and lift its own ban. No default set grants the node (new
+accounts start with an empty `sdk.default_permissions`), so this reaches only a player an
+operator handed the node to (agent).
+
 `lockpoint <scene_id> <point_id...>` repairs an account `unlockmap` reached before it left quest
 doors out (057): 057's `relock_points` drops each point's unlock record, so the point is back to
 its config's lock until a quest opens it, and the client is told it is locked at once. A point
