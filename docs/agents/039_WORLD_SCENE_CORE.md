@@ -1379,7 +1379,9 @@ pub fn rates(world: &World) -> &ClimateConfig;
   for any nonzero area type; `on_climate_type_changed` (official `onChangeClimateType`) sets
   `Climate` for a nonzero type, and type 0 sets `None` only from a held `Climate`. Each set, a
   repeated one included, sends `AreaPlayInfoNotify` (official `notifyAreaPlayData`) to the player,
-  and the login burst sends it at `RANK_SCENE` (official `notifyAllData`). Not built: official
+  and the login burst sends it at `RANK_SCENE` (official `notifyAllData`). With `climate_meter`
+  off no climate event can clear a saved `Climate`, so a spawn drops it to `None` first
+  (`drop_saved_climate`). Not built: official
   `onRegionalPlayStatusChange` (the `RegionalPlay` type and its `detail_play_type`, from the
   regional play's last play type), so `detail_play_type` is always 0 here.
 
@@ -1404,7 +1406,9 @@ Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `a_climate_type_sets_the_climate_play_and_normal_clears_only_a_held_one`,
 `the_codes_follow_the_official_area_play_types`,
 `a_climate_type_change_stores_the_play_and_notifies_the_player`,
-`a_climate_area_of_no_type_leaves_the_play_unsent`; `persist.rs`:
+`a_climate_area_of_no_type_leaves_the_play_unsent`,
+`with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,
+`with_the_meter_on_a_spawn_keeps_a_saved_climate_play`; `persist.rs`:
 `presence_round_trips_the_area_play`. The props, the buffs, the timer and the area play notify
 are in-game checks (`docs/CATALOGUE.md`).
 
@@ -3032,5 +3036,5 @@ the feature each proves:
   is 017's `WorldAreaShapes` since then; the Data section now says where its files come from and
   what an absent folder does. Tests seen failing first, then passing.
 - [12-03-2026] (06:01:24) Review fixes to the area play type: `ClimateTypeChanged` now precedes
-  `ClimateMeterFull`, so the area play notifies go out before a trans move as official. Tests seen
-  failing first, then passing.
+  `ClimateMeterFull`, so the area play notifies go out before a trans move as official; with
+  `climate_meter` off a spawn drops a saved `Climate`. Tests seen failing first, then passing.

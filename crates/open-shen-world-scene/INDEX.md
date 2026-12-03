@@ -53,7 +53,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/area_play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
   `on_climate_area_changed` and `on_climate_type_changed` (official `onChangeClimateArea`,
   `onChangeClimateType`) and `notify_area_play` (`AreaPlayInfoNotify`, official
-  `notifyAreaPlayData`); the regional play type is not set yet.
+  `notifyAreaPlayData`); a spawn with `climate_meter` off drops a saved `Climate`; the regional
+  play type is not set yet.
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host, or following another
   entity's holder, as monster weapons do), `refresh_authority` with one
   `EntityAuthorityChangeNotify` per viewer of the changed entities (followers settled after their

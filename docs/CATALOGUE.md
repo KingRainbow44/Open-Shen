@@ -2842,7 +2842,8 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_filling_a_new_trans_type_emits_that_type_then_normal`,
     `an_ability_filling_a_trans_meter_emits_its_type_moves_before_the_full_meter`,
     `walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter`,
-    `presence_round_trips_the_area_play`
+    `with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,
+    `with_the_meter_on_a_spawn_keeps_a_saved_climate_play`, `presence_round_trips_the_area_play`
   - partial: the climate area and climate type listeners / official `onRegionalPlayStatusChange`
     (the regional play type and its `detail_play_type`)
   - [ ] **In-game:** with `climate_meter = true`, walk from Dragonspine's foot into its cold; the
@@ -2856,6 +2857,8 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - [ ] **In-game:** with `climate_meter = true`, let a trans climate meter fill; the gate trace
     shows `AreaPlayInfoNotify` with `area_play_type` 1, then 0, both before the move's
     `PlayerEnterSceneNotify`.
+  - [ ] **In-game:** relog in Dragonspine's cold with `climate_meter = true`, then relog with it
+    `false`; the second login burst carries `AreaPlayInfoNotify` with `area_play_type` 0.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.

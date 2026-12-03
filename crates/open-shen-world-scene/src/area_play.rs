@@ -3,6 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AreaPlayInfoNotify, AreaPlayType};
 
+use crate::config::WorldSceneConfig;
+
 /// Official `last_area_play_type_`, saved with the presence part.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AreaPlay {
@@ -84,6 +86,14 @@ pub fn notify_area_play(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
+/// With `climate_meter` off no climate event clears a saved `Climate`, so a spawn drops it.
+pub(crate) fn drop_saved_climate(world: &mut World, player: Entity) {
+    let meter_on = world.resource::<WorldSceneConfig>().climate_meter;
+    if !meter_on && held(world, player) == AreaPlay::Climate {
+        world.entity_mut(player).insert(AreaPlay::None);
+    }
+}
+
 fn held(world: &World, player: Entity) -> AreaPlay {
     world.get::<AreaPlay>(player).copied().unwrap_or_default()
 }
@@ -161,6 +171,38 @@ mod tests {
             sent.iter()
                 .all(|(to, _)| *to == Recipient::Player(harness.owner))
         );
+    }
+
+    #[test]
+    fn with_the_meter_off_a_spawn_drops_only_a_saved_climate_play() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+
+        harness.world.entity_mut(owner).insert(AreaPlay::Climate);
+        drop_saved_climate(&mut harness.world, owner);
+        assert_eq!(held(&harness.world, owner), AreaPlay::None);
+
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(AreaPlay::RegionalPlay);
+        drop_saved_climate(&mut harness.world, owner);
+        assert_eq!(held(&harness.world, owner), AreaPlay::RegionalPlay);
+    }
+
+    #[test]
+    fn with_the_meter_on_a_spawn_keeps_a_saved_climate_play() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness
+            .world
+            .resource_mut::<WorldSceneConfig>()
+            .climate_meter = true;
+        harness.world.entity_mut(owner).insert(AreaPlay::Climate);
+
+        drop_saved_climate(&mut harness.world, owner);
+
+        assert_eq!(held(&harness.world, owner), AreaPlay::Climate);
     }
 
     #[test]
