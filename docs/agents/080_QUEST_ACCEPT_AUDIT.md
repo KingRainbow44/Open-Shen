@@ -613,6 +613,10 @@ world built from the crate's plugin, per main:
 **What it reports.** Per main: **reaches end** (its parent finishes) or **stalls** at a step with
 a reason: `NoAcceptRow` (the step has no accept row, 079), `AcceptNeverHolds` (a Server accept
 cond nothing satisfies), `GlobalVarNeverSet` (no exec or talk exec in the pack writes it),
+`GivingNeverOpened` (the step finishes on `QUEST_CONTENT_FINISH_ITEM_GIVING [g]` and no begin,
+finish or fail exec in the pack opens g, so the hand-in never comes; Design, "Item giving
+activation"; activity conds are not read, since no 7.2 step hands in to a giving only an activity
+opens),
 `TalkMissing`, `TalkNeverBegins` (its begin conds never hold), `Spent` (the talk, plot, Lua key
 or content was used before the step was live), `ExclusiveTalks` (an AND over talks whose begin
 conds clash), `ContentNeverHolds`, `Failed` (a step failed on a Server content),
@@ -636,7 +640,7 @@ pub enum Class { Server, External, Client, Group }
 pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>),
     GroupVar { var: u32, groups: Box<[u32]> } }
 pub struct Touchpoint { pub quest: QuestId, pub touch: Touch }
-pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32),
+pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32), GivingNeverOpened(u32),
     TalkMissing(TalkId), TalkNeverBegins(TalkId), ExclusiveTalks(TalkId), Spent(Touch), ContentNeverHolds(Box<str>), Failed, NoFinishParent, Cycle }
 pub enum Outcome { ReachesEnd, Stalls { step: QuestId, stall: Stall } }
 pub enum Missing { Quest(QuestId), Group(u32) }
@@ -672,7 +676,8 @@ exec sets the var the next step waits on (the talk listed as its touchpoint), an
 talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
 refresh naming a group with no script); Group: a step waiting on a global var only group Lua
 writes is a server-data touchpoint naming the group, and one whose accept cond reads such a var
-is accepted on it. Real pack, in `tests/pack.rs`: the check walks every main of
+is accepted on it. Giving: a step finished on a giving nothing opens stalls `GivingNeverOpened`,
+and one whose begin exec opens it reaches its end, the hand-in its touchpoint. Real pack, in `tests/pack.rs`: the check walks every main of
 `OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end, and 70067's 7006731 is a server-data
 touchpoint on global var 7006702 of group 610301006, not a `GlobalVarNeverSet` stall. No in-game
 check for the check itself;
@@ -796,6 +801,15 @@ Batch B12: 110 `Inferred` rows over 72 mains, 101 new (FanSeed rows restated) an
 `Inferred` rows that gain the exec. No unit test: the rows are data, and the exec, the cond and
 the hand-in are already built and tested (059, QST-106, QST-107); the real pack tests run on the
 pack built with them. In-game: QST-281.
+
+Batch B15 (12-03): R9 again, over the rows written after B12, so a step whose newer row carries
+no begin exec gets one. Official 3.4 re-measured on its quest excel: of 446 steps finished on a
+giving, 393 (88%) open it in their own begin exec, 37 in another step's, 10 in a finish exec and
+6 never (7101614, 7214025 and random quest 30026's four, whose giving is a template). **Agent pick: no new rule R12**, since R9 already is "the step
+opens its own giving". B15 writes 6 `Inferred` rows (7007701, 7081901, 7082001, 7509101,
+7524008, 7727202). Left out: 7417902 (main 74179), whose `Recorded` row carries no begin exec and
+which a rule does not rewrite (Evidence), and the 10 steps with no accept row. The chain check
+names what is left (`GivingNeverOpened`, "Static chain check").
 
 ### Finish execs in the accept rows
 
@@ -940,6 +954,7 @@ B13's: `the_b13_mains_keep_no_derived_finding` and
 B14's: `the_b14_mains_keep_no_derived_finding`,
 `no_b14_sub_id_set_main_keeps_a_serialized_sub_id_set` and
 `each_b14_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps`.
+B15's, like B12's, none: the chain check's `GivingNeverOpened` names any step left unopened.
 
 T3's (Design, "Finish execs in the accept rows"), written against `todo!()` stubs first: in
 `open-shen-resources`, `an_accept_row_reads_finish_execs_and_drops_their_padding`,
@@ -1025,6 +1040,11 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
 - [x] **B12.** Giving activation (R9; Design, "Item giving activation"): 110 `Inferred` rows over
   72 post-3.4 mains give a step the begin exec that opens the item giving it finishes on; 30
   steps with no accept row go to C1 (Progress, 11-28).
+- [x] **B15.** Giving activation again (R9; Design, "Item giving activation"): 6 `Inferred` rows
+  over 6 post-3.4 mains whose rows, written after B12, opened no giving; 7417902's `Recorded` row
+  and 10 steps with no accept row stay as they are (Progress, 12-03). QST-299.
+- [x] **T6.** The chain check stalls a step finished on a giving nothing opens
+  (`GivingNeverOpened`; Design, "Static chain check") (Progress, 12-03). QST-300.
 - [x] **T3.** Finish execs in the accept rows (Design, "Finish execs in the accept rows"):
   `QuestAcceptRow` reads `finishExec`, and the loader appends it to the step's own finish execs
   (Progress, 11-28). QST-283.
@@ -1897,3 +1917,25 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   the reader still takes the older packs' spelling as an alias
   (`an_older_pack_s_label_spelling_reads_as_recorded`). The pack repository's build needs
   `Recorded` in its accepted source list before it writes the new spelling.
+- [12-03-2026] (08:50:00) B15 and T6 on `feat/player-quest-giving-activation-rule`. Official 3.4
+  re-measured on its quest excel: 446 steps finish on a giving, 393 (88%) open it in their own
+  begin exec, so R9 holds. The chain check now stalls a step finished on a giving no begin,
+  finish or fail exec in the pack opens (`GivingNeverOpened`, tests seen failing on a `todo!()`
+  first); the walk had assumed every hand-in. On 7.2.0-gacha-next: 3.4 mains 1,996 (1,758 reach
+  their end, 238 stall, none on a giving), later 2,511 (2,105, 406), 17 later mains stalling
+  `GivingNeverOpened`. Six of them have an `Inferred` row written after B12 with no begin exec;
+  B15 gives each R9's begin exec (7007701, 7081901, 7082001, 7509101, 7524008, 7727202). Pack
+  7.2.0-wave91 is 7.2.0-gacha-next with only those 6 rows of `Server/QuestAccept.json` changed.
+  Chain check on wave91: 3.4 unchanged, later 2,111 reach their end and 400 stall, 11 on a giving
+  (74179's `Recorded` entrance 7417902, and 73695, 74651 to 74658 and 77279, whose giving steps
+  have no accept row). Shape check unchanged on both: 3,326 findings, 80 blocking in 40 mains.
+  The `quest_chain_check` example now loads the NPC area, without which the walk panicked.
+  In-game: QST-299's six checks, not run.
+- [12-03-2026] (08:50:00) World quest entrances, a structural rule (no text): calibrated on the
+  first step of the 1,333 world quest mains whose rows are official 3.4's. Official starts 447 on
+  a state cond, 216 on a talk alone, 174 on an activity cond, 68 on a reputation request, 66 on a
+  global var and the rest on mixes. "The talk whose id is the first step's" matches 210 of 945
+  (22%); limited to talks whose begin conds name no step of the main, 210 of 330 (64%); the main's
+  lowest talk 210 of 1,080; "after the prologue" (`STATE_EQUAL [99902, 3]`) 87 of 1,325. All are
+  under the 85% bar, so no rows are written; world quest entrances still need their accept data
+  (079 "Quest accept data").

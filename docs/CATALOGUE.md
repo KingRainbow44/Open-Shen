@@ -9508,6 +9508,10 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (Design, "Static chain check")
   - unit-tested: player-quest `a_chain_of_plots_reaches_its_end`, `a_step_waiting_on_a_global_var_no_exec_sets_stalls_there`, `a_quest_var_no_exec_writes_is_the_client_s_touchpoint`, `a_talk_s_exec_sets_the_var_the_next_step_waits_on_and_is_a_touchpoint`, `an_and_over_two_talks_whose_begin_conds_clash_stalls`, `a_rollback_to_a_rowless_quest_and_a_scriptless_group_are_broken_execs`; `the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end` (real pack)
   - partial: the server side of every main is walked / its in-game follow-up is QST-286's check per touchpoint kind, not a playthrough per chain
+- [x] **QST-300** The static quest chain check stalls a step finished on an item giving that no begin, finish or fail exec in the pack opens (`GivingNeverOpened`), since the server offers no hand-in for a giving never opened (official 3.4 opens a quest giving only through an exec); a giving some exec opens stays the client's hand-in touchpoint.
+  - plan: 080 (Design, "Static chain check")
+  - unit-tested: player-quest `a_step_finished_on_a_giving_nothing_opens_stalls_there`, `a_giving_the_step_s_begin_exec_opens_is_handed_in_as_a_touchpoint`
+  - see also: QST-279, QST-299
 - [x] **QST-282** Accept conds read a blank param as 0: the loader sizes every accept cond to five params, as official 3.4's excel loader does, so the quest var, global var, state, item and giving conds whose `Official` row leaves a param blank (`QUEST_COND_QUEST_GLOBAL_VAR_EQUAL [73101]`, the var at 0) hold, and a one-param state cond lists its quest as a post quest. Mains 3001, 23025, 72199, 73004, 73010, 73011, 73012 and 73242 no longer stall at their accept in the static chain check.
   - plan: 080 (Progress, 11-28)
   - unit-tested: resources `an_accept_cond_reads_its_blank_params_as_zero`, `an_accept_row_parses_and_drops_begin_exec_padding`; player-quest `no_3_4_main_stalls_on_an_accept_cond_with_a_blank_param` (real pack)
@@ -9797,6 +9801,16 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** main 24018 (Other Duties) at 2401805, on a pack built with the B12 rows: `quest accept 2401801 --force @<uid>` (2401802 to 2401804 too if no commission offers them) and talk to Semaine (npc 5085) until 2401805 is accepted; giving 2401801 opens (`GivingRecordChangeNotify`), and with one of items 101233, 101235 or 101236 in the bag Semaine offers the hand-in talk (2401810), and handing the item in finishes 2401805.
   - [x] **In-game:** main 25022 (Tending to a Tepetlisaurus: In Search of a Recipe) at 2502202, on a pack built with the B12 rows: `quest accept 2502201 --force @<uid>` and talk to Cazcal (npc 14267, talk 2502201); 2502202 is accepted, giving 2502001 opens, Hora (npc 14268) offers talk 2502202, and handing in one of items 101236, 101211 or 100031 finishes 2502202.
   - [ ] **In-game:** on a fresh account, reach main 74179; its entrance 7417902 is accepted on its own, and giving 7417902 opens as it is.
+- [x] **QST-299** Quest accept audit B15: R9 again over the accept rows written after B12, so a post-3.4 step finished on an item giving nothing opens opens it in its own begin exec (`QUEST_EXEC_ACTIVE_ITEM_GIVING`, `Inferred` rows), as official 3.4 does for 393 of its 446 such steps; 6 rows over 6 mains (70077, 70819, 70820, 75091, 75240, 77272).
+  - plan: 080 (task B15)
+  - partial: steps with an `Inferred` accept row / 7417902 (main 74179), whose `Recorded` row carries no begin exec, and 10 steps with no accept row wait on their accept data (079 "Quest accept data")
+  - see also: QST-281, QST-300
+  - [ ] **In-game:** on a pack with the B15 rows, `quest accept 7007701 --force @<uid>`; giving 7008701 opens (`GivingRecordChangeNotify`) and handing in its items finishes 7007701.
+  - [ ] **In-game:** on a pack with the B15 rows, `quest accept 7081901 --force @<uid>`; giving 7081901 opens and handing in its items finishes 7081901.
+  - [ ] **In-game:** on a pack with the B15 rows, `quest accept 7082001 --force @<uid>`; giving 7082001 opens and handing in its items finishes 7082001.
+  - [ ] **In-game:** on a pack with the B15 rows, `quest accept 7509101 --force @<uid>`; giving 7509101 opens and handing in one item of its groups finishes 7509101.
+  - [ ] **In-game:** on a pack with the B15 rows, `quest accept 7524008 --force @<uid>`; giving 7524011 opens and handing in its items finishes 7524008.
+  - [ ] **In-game:** on a pack with the B15 rows, `quest accept 7727202 --force @<uid>`; giving 7727201 opens and handing in one item of its groups finishes 7727202.
 - [x] **QST-284** Quest accept audit B13: the steps of one `subIdSet` that the rules split are co-accepted (R10), and a step feeding a counter the rows accepted only once that counter finished is co-accepted with the counter (R11), so neither leaves an accept cycle (`Inferred` rows); official 3.4 co-accepts 188 of the 197 sets the seed serializes and accepts 452 of 456 such producers before their counter finishes; 65 rows over 9 mains.
   - plan: 080 (task B13)
   - partial: 9 mains with a cycle or a split set, and 080 C2 (11-30) clears 601, and 079's rows serialize 6011's set, against R10, so its R10 check decides / anchor loops, rowless finding steps, rowless anchors of other kinds, talk gates with no anchor, 601, 70065, 74131, 76101 and 40140's 4014013 stay in 080's C1 (079 "Quest accept data"); the rest are in 079's open list (080 C1)

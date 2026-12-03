@@ -107,6 +107,8 @@ pub enum Stall {
     NoAcceptRow,
     AcceptNeverHolds(Box<str>),
     GlobalVarNeverSet(u32),
+    /// A `FINISH_ITEM_GIVING` on a giving no exec in the pack opens, so no hand-in is offered.
+    GivingNeverOpened(u32),
     TalkMissing(TalkId),
     TalkNeverBegins(TalkId),
     /// The talk an AND still needs, its begin conds clashing with a talk already played.
@@ -126,6 +128,7 @@ impl Stall {
             Self::NoAcceptRow => "NoAcceptRow",
             Self::AcceptNeverHolds(_) => "AcceptNeverHolds",
             Self::GlobalVarNeverSet(_) => "GlobalVarNeverSet",
+            Self::GivingNeverOpened(_) => "GivingNeverOpened",
             Self::TalkMissing(_) => "TalkMissing",
             Self::TalkNeverBegins(_) => "TalkNeverBegins",
             Self::ExclusiveTalks(_) => "ExclusiveTalks",
@@ -146,6 +149,7 @@ impl fmt::Display for Stall {
                 write!(f, "{kind} `{name}`")
             }
             Self::GlobalVarNeverSet(key) => write!(f, "{kind} global var {key}"),
+            Self::GivingNeverOpened(giving) => write!(f, "{kind} giving {giving}"),
             Self::TalkMissing(talk) | Self::TalkNeverBegins(talk) | Self::ExclusiveTalks(talk) => {
                 write!(f, "{kind} talk {talk}")
             }
@@ -344,6 +348,17 @@ impl ChainCheck {
         }
     }
 
+    /// The giving of a `FINISH_ITEM_GIVING` content when nothing in the pack opens it.
+    fn unopened_giving(&self, content: &QuestContent) -> Option<u32> {
+        if content.kind.known() != Some(QuestContentType::FinishItemGiving) {
+            return None;
+        }
+
+        let giving = u32::try_from(*content.params.first()?).ok()?;
+
+        (!self.writers.givings.contains(&giving)).then_some(giving)
+    }
+
     fn group_touch(&self, key: i64) -> Touch {
         let var = u32::try_from(key).unwrap_or(0);
         let groups = self.var_groups.get(&var).cloned().unwrap_or_default();
@@ -398,6 +413,8 @@ struct Writers {
     progress: BTreeMap<u32, BTreeSet<MainQuestId>>,
     /// Each item's granters, by the main of the step whose gain items hold it.
     granted: BTreeMap<u32, BTreeSet<MainQuestId>>,
+    /// Every giving a quest exec opens; no 7.2 step hands in to one only an activity opens.
+    givings: BTreeSet<u32>,
 }
 
 impl Writers {
@@ -433,6 +450,12 @@ impl Writers {
                 | QuestExecType::RandomClosedQuestVar,
             ) => params.u32(0).map(|index| vec![index]),
             Some(QuestExecType::BatchSetQuestVar) => params.list(0, &[',']),
+            Some(QuestExecType::ActiveItemGiving) => {
+                if let Ok(giving) = params.u32(0) {
+                    self.givings.insert(giving);
+                }
+                return;
+            }
             Some(QuestExecType::AddQuestProgress) => {
                 if let Ok(id) = params.u32(0) {
                     self.progress.entry(id).or_default().insert(main);
@@ -687,6 +710,10 @@ impl<'a> Walk<'a> {
 
     /// Fires the content's event; a plot or Lua key counted `times` more is raised that often.
     fn drive(&mut self, step: QuestId, index: usize, content: &QuestContent, times: u32) -> bool {
+        if self.check.unopened_giving(content).is_some() {
+            return false;
+        }
+
         match content.kind.known() {
             Some(QuestContentType::CompleteTalk) => self.play(step, first_talk(&content.params)),
             Some(QuestContentType::CompleteAnyTalk) => {
@@ -1100,6 +1127,10 @@ impl<'a> Walk<'a> {
     }
 
     fn why_content(&self, content: &QuestContent, after_a_talk: bool) -> Stall {
+        if let Some(giving) = self.check.unopened_giving(content) {
+            return Stall::GivingNeverOpened(giving);
+        }
+
         let name = type_name(&content.kind);
         let first = content.params.first().copied().unwrap_or(0);
         match self.check.content_class(self.main, content) {
@@ -1451,6 +1482,7 @@ mod tests {
     const OTHER_TALK: TalkId = TalkId(9010102);
     const GROUP_VAR: u32 = 9001;
     const GROUP: u32 = 133001;
+    const GIVING: u32 = 9010201;
 
     fn step(id: QuestId, conds: Vec<QuestCond>, finish: Vec<QuestContent>) -> SubQuestRow {
         SubQuestRow {
@@ -1621,6 +1653,46 @@ mod tests {
             })
             .into();
         assert_eq!(report.touchpoints, plots);
+    }
+
+    fn handed_in() -> QuestContent {
+        content(QuestContentType::FinishItemGiving, &[GIVING.into()])
+    }
+
+    fn opens_giving() -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(QuestExecType::ActiveItemGiving),
+            params: vec![GIVING.to_string().into()],
+        }
+    }
+
+    #[test]
+    fn a_step_finished_on_a_giving_nothing_opens_stalls_there() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![handed_in()]),
+        ];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        let stall = Stall::GivingNeverOpened(GIVING);
+        assert_eq!(report.outcome, Outcome::Stalls { step: LAST, stall });
+    }
+
+    #[test]
+    fn a_giving_the_step_s_begin_exec_opens_is_handed_in_as_a_touchpoint() {
+        let mut handing_in = last(vec![handed_in()]);
+        handing_in.accept.as_mut().unwrap().begin_exec = vec![opens_giving()];
+        let subs = vec![step(FIRST, Vec::new(), vec![plot(FIRST)]), handing_in];
+
+        let report = check(subs, Vec::new()).walk(MAIN);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+        let handed = Touchpoint {
+            quest: LAST,
+            touch: Touch::Content("QUEST_CONTENT_FINISH_ITEM_GIVING".into()),
+        };
+        assert_eq!(report.touchpoints.last(), Some(&handed));
     }
 
     #[test]
