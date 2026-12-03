@@ -663,6 +663,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the v72 quest check request 1054, its reply 22650, notify 20814 and `ParentQuest` field 7 in the protocol, then the check, 059 12-03): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (static: how the 7.2 client learns the fungus training runtime data with no `FungusFighterRuntimeDataNotify`): FEA-267 (test)
+- [ ] client recovery (static: whether the 7.2 client still holds projector gadget 70360275's model and use prompt, a white cube with no prompt on 12-03 D-3): WLD-410 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
 - [ ] client recovery (IDA: what fills the 7.2 roguelike page's counts of coins A and B, 132 and 133: the activity's `activity_coin_map` or the held items, as for 134): FEA-283 (test)
