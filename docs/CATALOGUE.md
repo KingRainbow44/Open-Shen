@@ -7214,9 +7214,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   leaves the world and the rest at the clear; the init turns a single-player world to co-op and
   moves the connected players to the born point (all of them when it switched, else those over
   80 m out), the count and `ScenePlayOutofRegionNotify` pull players back to it, an interrupt
-  leaves the owner's location in the scene at the safe point, and a win grants each world player
-  the direct-to-bag drop of its own world level, each line cut to its stack limit, named in the
-  result; the GM win and lose need a running battle.
+  leaves the owner's location in the scene at the safe point (an owner in a domain returns there
+  on leaving it), and a win grants each world player the direct-to-bag drop of its own world
+  level under the source schedule's drop limit, each line cut to its stack limit, the cut lines
+  named in the result; the GM win and lose need a running battle.
   - partial: the team entity, its notifies, the born and safe point moves and the direct reward
     are built / the reborn point a revive uses and the out of region pull back of an open mp
     play are not; a missing born point moves nobody where official fails the init (051 "Scene
@@ -7232,10 +7233,11 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
     `a_single_player_enable_turns_the_world_to_co_op_and_moves_the_owner_to_the_born_point`,
     `a_forced_born_move_skips_a_disconnected_player`,
-    `an_interrupt_saves_the_safe_point_for_an_owner_in_another_scene`; world-ability
+    `an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point`; world-ability
     `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`; game
-    `a_gm_win_needs_a_running_battle_so_a_second_one_grants_nothing`,
-    `a_battle_reward_takes_the_drop_limit_of_the_activity_that_activated_the_play`; feature-match
+    `a_gm_win_needs_a_running_battle_so_a_second_one_is_refused`,
+    `a_battle_reward_is_cut_to_the_stack_and_counted_under_the_source_schedule_s_limit`;
+    feature-match
     `punish_and_play_records_round_trip`
   - plan: 051 ("Scene play battle team entity, born moves and rewards")
   - see also: WLD-352, WLD-413
@@ -7257,9 +7259,11 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
   - [ ] **In-game:** `sceneplay close 2` during an Aster battle, then log out without moving
     (a move after the close overwrites the spot, as official) and log in; the owner stands at
     the safe point 413074.
-  - [ ] **In-game:** during an Aster battle with a buff picked, the guest enters a domain and
-    comes back; its buff still applies. The guest then leaves the world; the host gets one
-    `DelScenePlayTeamEntityNotify` with the guest's play team entity.
+  - [ ] **In-game:** during an Aster battle with a buff picked, the guest enters a domain; every
+    5 s the battle pulls any world player outside the area back to the born point, domain
+    included (official), so within 5 s the guest lands on the born point and its buff still
+    applies. The guest then leaves the world; the host gets one `DelScenePlayTeamEntityNotify`
+    with the guest's play team entity.
 
 ## 7. Combat and abilities
 Crates: world-combat, world-ability, script-world-ability, game seam (`revive.rs`, `avatar.rs` damage hooks). Plans: 042, 043, 044, 045, 032 (seam), 053 (bindings). Milestones: M3 (exit FUT-4), M4 (food heals and revives), M6 (co-op sync), M8 (later stages of 045, server reactions).

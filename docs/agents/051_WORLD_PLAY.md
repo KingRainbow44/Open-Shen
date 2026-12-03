@@ -2471,7 +2471,7 @@ pub struct ScenePlayBattle { /* ... */ pub team_entities: BTreeMap<Uid, Entity> 
 #[derive(Resource)] pub struct BattleRewards { pub grant: fn(&mut World, Uid, u32, DropId)
     -> Option<Vec<ItemCount>> }             // the seam's: uid, play id, drop; None by default
 // feature-match play.rs, saved as `PlayRecordBin` field 8
-pub struct PlayRecord { /* ... */ pub source_activity: u32 }
+pub struct PlayRecord { /* ... */ pub source_schedule: u32 }
 pub fn direct_rewards(row: &MpPlayGroupRow, levels: &[(Uid, u32)]) -> Vec<(Uid, DropId)>;
 pub fn born_movers(forced: bool, players: &[(Uid, Option<f32>)]) -> Vec<Uid>;
 pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError>;
@@ -2500,16 +2500,20 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   is not built), else the world owner's open scene play.
 - **Safe point.** Every interrupt, after its stop or clear, puts the owner's location in the
   battle's scene at the entry's safe point when it has one (`Scene::setPlayerLocation`, by uid
-  whatever scene the owner is in), so a logout interrupt saves the owner there; an owner in
-  another scene has it saved as its spot there. Any move after it overwrites it, as official.
+  whatever scene the owner is in), so a logout interrupt saves the owner there. An owner in
+  another scene has it saved where official's `getMyPrevSceneInfo` reads it: its domain quit
+  (`ReturnPoint`) and its relogin (`SavedPresence.prev_*`) go back to the safe point. Any move
+  after it overwrites it, as official.
 - **Rewards.** A win's result carries, for each world player in uid order, its direct-to-bag
   reward: an entry with `isDirectToBag` rolls the drop of the column at the player's world level
   (none past the columns, as `findMpPlayRewardConfig`), adds it to the bag with
   `ACTION_REASON_MP_PLAY_TAKE_REWARD`, each line cut to its stack limit
-  (`addItemBatchWithStackLimit`), and names the player and what was added in
-  `settle_reward_info_list`; a refused roll names nobody. The drop limit is the source
-  activity's (`getGeneralRewardItemLimitType`): the activity whose exec activated the play,
-  saved on its record as `PlayRecord::source_activity`, none for a play the GM opened.
+  (`addItemBatchWithStackLimit`, whose add never fails), and names the player and the cut lines
+  in `settle_reward_info_list`; a refused roll names nobody. The drop limit is the source
+  schedule's (`getGeneralRewardItemLimitType`): the schedule of the activity whose exec
+  activated the play, saved on its record as `PlayRecord::source_schedule` (official
+  `ScenePlaySourceBin.param`), its activity read from the calendar; none for a play the GM
+  opened.
 - **GM.** `sceneplay battle <id> win` and `lose` need a running battle (Init to Start), so a
   repeat cannot grant the reward again; official GM stops with no state check.
 - **Reborn: not built.** Official `findNearestRebornPosRot` revives a player at the nearest
@@ -2526,10 +2530,10 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
   `a_single_player_enable_turns_the_world_to_co_op_and_moves_the_owner_to_the_born_point`,
   `a_forced_born_move_skips_a_disconnected_player`,
-  `an_interrupt_saves_the_safe_point_for_an_owner_in_another_scene`; world-ability
+  `an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point`; world-ability
   `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`; game
-  `a_gm_win_needs_a_running_battle_so_a_second_one_grants_nothing`,
-  `a_battle_reward_takes_the_drop_limit_of_the_activity_that_activated_the_play`. The pull back,
+  `a_gm_win_needs_a_running_battle_so_a_second_one_is_refused`,
+  `a_battle_reward_is_cut_to_the_stack_and_counted_under_the_source_schedule_s_limit`. The pull back,
   the out of region notify and the client side of each are in-game checks (WLD-420).
 
 ### Table readers: co-op prepare and multistage unload holds (build-first sprint, WLD-418, WLD-419)
@@ -3292,3 +3296,8 @@ None.
   each line to its stack, lists what was added and takes the source activity's drop limit,
   saved on the play record; a GM win or lose needs a running battle. Tests failed first. Not
   run in game.
+- [12-03-2026] (02:40:00) Second review fixes on `feat/world-play-battle-team-entity` (WLD-420):
+  the settle lists the stack-cut lines (official's add never fails), the play record saves the
+  activity's schedule (`ScenePlaySourceBin.param`) and the limit reads its activity from the
+  calendar, a pack without activity tables gives no limit, and an owner in a domain at the
+  interrupt returns to the safe point on quitting it. Tests failed first. Not run in game.
