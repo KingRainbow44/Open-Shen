@@ -2296,7 +2296,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     info's block id 3). The save's 9733 also comes from the block set check (052).
   - Regenerating again reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1335 of 1782 base commands have a 7.2 cmd id.
-- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, from the in-game lead's gate
+- [11-23-2026] (16:45:00) `fix/world-home-batch7-follow-ups`, from the in-game lead's runtime
   trace: the 7.2 client sends the ascension limit page's Masterless Stella Fortuna confirm as
   cmd 3595 (`385a60be80808090a1f8fa05`: the row's from-level 90 at 7, the avatar guid at 12), a
   class the version dump lacks. `AvatarExtraLevelUpgradeReq` moves from 25701 to 3595 with
@@ -2307,7 +2307,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
 - [11-23-2026] (17:32:59) Client recovery for the lead's R03 fails: base gains the 7.2-only
   `ReliquaryPendingDataNotify` (command 1785, no fields, real name unrecovered), mapped to 229
   from the item module's packet switch, and `AvatarExtraLevelUpgradeReq.from_level` (2), mapped
-  to 7 from the gate trace. Golden tests (the full traced 3595 body now decodes with no unknown
+  to 7 from the runtime trace. Golden tests (the full traced 3595 body now decodes with no unknown
   field; 229 is an empty body) failed before the regeneration. The generator's usual field
   reorders in `cmd_dungeon`, `cmd_fight` and `cmd_item` were left out of the diff.
 - [11-23-2026] (18:14:25) Client recovery for plan 074 on `fix/feature-gcg-human-findings`:
@@ -2351,7 +2351,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   Living Beings page reads the field 3 map for kill and capture count entries and the field 10 map
   for fish entries. Golden test: both lists round-trip beside the codex ids.
 - [11-24-2026] (00:45:00) `feat/proto-v72-m8-recovery-r1`, M8 recovery batch from static analysis
-  of the 7.2 client (input 7) and one gate trace; evidence in `overrides.json` and
+  of the 7.2 client (input 7) and one runtime trace; evidence in `overrides.json` and
   `names.toml`, golden tests in `v72/tests/golden.rs`. Method: find unmapped classes of the
   base message's shape in the single-file export (cmd id, field numbers, field names that carry
   a known obfuscated name), confirm the class's cmd id getter (`mov ax,imm16`), then tell
@@ -2371,7 +2371,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Base: commands 1793 to 1798 for `HomeSaveBlueprintToSlotReq`/`Rsp`,
     `IrodoriMasterStartGalleryReq`, `PushTipsReadFinishReq`, `ScenePlayOwnerCheckReq` and
     `ScenePlayOwnerStartInviteReq`; `GadgetInteractReq.claim_times` (7), mapped at 1 from the
-    in-game lead's gate trace of a 40 resin double claim (2 at 1) and the interact sender writing
+    in-game lead's runtime trace of a 40 resin double claim (2 at 1) and the interact sender writing
     the claim count there (048 builds the cost and rolls). Locks blessed.
   - 7.2 avatar choice per mist trial slot is a oneof of `mist_trial_avatar_id` (6) and
     `formal_avatar_guid` (1); base's `SelectAvatarIndex` is empty, so v72 declares the oneof but
@@ -2379,7 +2379,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - Found, no cmd id in 7.2 (the class exists without a getter): `TreasureMapRegionInfoNotify`,
     `CrystalLinkEnterDungeonReq` and `CrystalLinkEnterDungeonRsp`. No 7.2 class of the shape:
     `WinterCampStageInfoChangeNotify`, `FungusCultivateReq` (as batch 7 found).
-  - Not recovered, left to a gate trace: the empty requests (`HomePlantInfoReq`,
+  - Not recovered, left to a runtime trace: the empty requests (`HomePlantInfoReq`,
     `HomeGetFishFarmingInfoReq`, `HomeGetBlueprintSlotInfoReq`, `GetActivityScheduleReq`,
     `GetOpActivityInfoReq`, `GetExpeditionAssistInfoListReq`), `HomeUpdateFishFarmingInfoRsp`,
     `ActivityTakeAllScoreRewardReq`, `BackRebornGalleryReq`, the Stage A gallery score notifies,
@@ -2412,7 +2412,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     the plant table keyed by seed id; 5 is the remaining field.
   - The other undecodable realm entry requests (3486, 28013, 2280, 24181, 29625, 9469, 1419, 7253,
     5863) and the periodic empty 2343 were tied to a sender module but not to a base message;
-    left to a gate trace.
+    left to a runtime trace.
 - [11-24-2026] (09:45:00) `feat/m8-recovered-request-handlers`: base `SelectAvatarIndex` gains
   the oneof `detail` (`mist_trial_avatar_id` 1, `formal_avatar_guid` 2, Starlight's declaration
   order), so the 7.2 choices at 6 and 1 reach base; lock blessed, golden test
@@ -5812,7 +5812,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     argument switch gives argument 15 a one-uint32 class whose reader takes it under tag 0x70
     (field 14), so 14 stays, labelled client. `AbilityMetaAddAbility.ability` 15 is relabelled
     client the same way (the argument 13 sender's class reads it under tag 0x7A; AstaPS agrees).
-    `AbilityMetaAddSpecialEnergyValue.special_energy_delta` 5 rests on the gate trace its
+    `AbilityMetaAddSpecialEnergyValue.special_energy_delta` 5 rests on the runtime trace its
     override cites, not on the export.
   - Not settled by the audit: two same-typed fields at swapped numbers pass it, so the same-typed
     groups PRO-148's partial line names stay open, as do the 128 messages above.
