@@ -7413,7 +7413,7 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `a_lone_owner_start_starts_an_mp_play_match_and_a_skip_a_direct_battle`; game
     `sceneplay_parses_each_action_and_refuses_a_bad_line`
   - see also: QST-181, MP-7
-  - [ ] **In-game:** `tp 1883 197 -1553 3`, then `sceneplay open 2`; the client lists Aster's
+  - [x] **In-game:** `tp 1883 197 -1553 3`, then `sceneplay open 2`; the client lists Aster's
     scene play (`ScenePlayInfoListNotify` with play 2 open), and groups 133001413, 133001426,
     133001427 and 133001498 load around the Aster site.
   - [ ] **In-game:** with play 2 open and alone in the world, start it from its gadget with the
@@ -9263,7 +9263,7 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** after check 1005 is taken, relog; the parent's check record comes back with `FinishedParentQuestNotify` and talk 1918238 or 1918239 (the same as before the relog) is still offered.
   - [x] **In-game:** on an account that never ran main 19182, `quest accept 1918220 --force @<uid>` then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
   - [ ] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
-  - [ ] **In-game:** `quest accept 7509701 --force @<uid>` and unlock waypoint 1166 of scene 3; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on that unlock.
+  - [x] **In-game:** `quest accept 7509701 --force @<uid>` and unlock waypoint 1166 of scene 3; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on that unlock.
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
   - [ ] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
   - [x] **In-game:** `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
@@ -9507,9 +9507,9 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - partial: 28,288 seeded rows, official 3.4's rows over them in the 2,084 mains whose steps match (human answer 2026-11-26), plus `Inferred` and `Curated` rows, which alone give 296 mains their accept data (843 sub quests); 33,100 of the 34,249 sub quests have accept data in the live pack, on every step of 3,510 mains / 1,149 sub quests in 997 mains still have none, listed in 079's open list (080 C1)
   - plan: 080 (task C2), 058
   - unit-tested: player-quest `every_step_of_a_c2_filled_main_has_an_accept_row`, `each_c2_filled_main_ends_on_its_own_rows_when_its_steps_finish_in_data_order` (real pack built with the C2 rows)
-  - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
+  - [x] **In-game:** on a pack built with the C2 rows, `quest accept 60101 --force @<uid>` then `quest finish 60101 @<uid>`; 60505 (main 605) is accepted on its own and shows in the quest log.
   - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 500119 --force @<uid>` then `quest finish 500119 @<uid>`; 1500501 (main 15005, Those Searching for the Mysterious Island) is accepted on its own and shows in the quest log.
-  - [ ] **In-game:** on a pack built with the C2 rows, `quest accept 1204604 --force @<uid>` then `quest finish 1204604 @<uid>`; 1204701 (main 12047, Descendant of Nightmares) is accepted on its own and shows in the quest log.
+  - [x] **In-game:** on a pack built with the C2 rows, `quest accept 1204604 --force @<uid>` then `quest finish 1204604 @<uid>`; 1204701 (main 12047, Descendant of Nightmares) is accepted on its own and shows in the quest log.
   - [ ] **In-game:** on a fresh account, play main 10005 (Old Friends and New Knowledge) from its entrance 1000501 without a GM accept; the entrance is accepted on its own.
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-88** Quest accept audit B1 (P0), main 1014: rule R2 withdrawn, since official 3.4 accepts 101407 on 101404 finished as the seed does; on those rows 1014 ends when talk 101404 follows 101404's plot finish, and 101301 waits on 101407. Main 1013, the only main in the pack using `QUEST_CONTENT_ITEM_LESS_THAN_BARGAIN`, passes the gate (QST-259), so 101301 accepts on 101407's finish.
@@ -9645,7 +9645,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": refresh policies 990210, 200004 and 200005)
   - [x] **In-game:** `QUEST_CONTENT_TRIGGER_FIRE`: `quest accept 45101 --force @<uid>` (main 451, Wolves' Territory) and walk into the trigger region the marker points at; trigger 1051 fires and 45101 finishes.
   - [x] **In-game:** `QUEST_CONTENT_UNLOCKED_RECIPE`: alone in Teyvat (not in the realm or a co-op world, where the single-mode main 40015 is skipped), on an account that knows none of recipes 3107, 2105 and 2102, `quest accept 4001503 --force @<uid>` (main 40015, Three to Get Ready, and Here We Go); it fails at once and 4001520 is accepted. `quest finish 4001520 @<uid>` accepts 4001530; learn the three recipes by using their recipe items (`UseItemReq`) and 4001530 finishes at the third, not before.
-  - [ ] **In-game:** `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT`: `quest accept 7509701 --force @<uid>` (main 75097) and unlock one of the listed waypoints; 7509701 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT`: `quest accept 7509701 --force @<uid>` (main 75097) and unlock one of the listed waypoints; 7509701 finishes.
     - FAIL 2026-12-03 C-5: with all nine listed points locked and the client holding the new point list, standing at Natlan point 1167 never sends `UnlockTransPointReq`; the waypoint stays lit and 7509701 stays at state 2.
   - [x] **In-game:** `QUEST_CONTENT_UNLOCK_TRANS_POINT`: `quest accept 2050701 --force @<uid>` (main 20507) and unlock waypoint 10 of Teyvat; the client sends `UnlockTransPointReq` and 2050701 finishes.
   - [x] **In-game:** `QUEST_CONTENT_USE_ITEM`: holding item 100704, `quest accept 1104216 --force @<uid>` (main 11042, The First Experiment: Elements) and use it from the bag; the client sends `UseItemReq` and 1104216 finishes.
@@ -10951,7 +10951,7 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
     host's gate trace shows no `BattlePassCurScheduleUpdateNotify` for the join.
 - [x] **FEA-45** The battle pass opens only once open state 1300 does; opening it mid-session starts the running season.
   - unit-tested: feature-shop `opening_the_battle_pass_mid_session_starts_the_running_season`, `a_closed_battle_pass_open_state_starts_nothing`
-  - [ ] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
+  - [x] **In-game:** on an account below the battle pass unlock with a season set, the Paimon menu has no Battle Pass; reach the unlock (or `openstate 1300 1`) and it appears without a relog.
 - [x] **FEA-46** Missions are watchers: daily missions come back each day, weekly (cycle) missions and points reset at each cycle boundary from the Monday of the season begin at 04:00 local, and cross missions restart weekly even without a season.
   - unit-tested: feature-shop `cycles_count_from_the_monday_of_the_season_begin`, `a_cycle_ends_at_four_local_across_both_dst_changes`, `a_mission_at_its_target_is_finished`, `daily_missions_come_back_on_a_new_day`, `a_finished_daily_mission_restarts_after_a_relog_and_a_new_day`, `a_relog_on_a_new_day_drops_the_old_watchers_finished_event`, `a_daily_refresh_at_a_later_clock_holds_through_that_day_after_a_rewind`, `cycle_missions_and_points_reset_at_each_cycle_boundary`, `without_a_season_the_cross_watchers_restart_weekly_and_add_no_missions`, `a_weekly_refresh_at_a_later_clock_holds_the_cross_watchers_through_that_week`, `a_season_opening_mid_week_gets_fresh_cross_missions`, `a_cross_mission_whose_watcher_is_done_this_week_starts_finished`, `a_mission_with_no_progress_starts_finished`
   - partial: daily refresh of missions whose row has no `refreshType` is an agent pick / the official refresh
@@ -13075,15 +13075,15 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - plan: 062 ("Slab loop picks, first pass rewards, buffs and tokens", "Slab buff schemes, assists, score rewards and token spending")
   - crates: feature-activity (`slab_loop.rs`, `slab_buff.rs`, `assist.rs`, `channeller_slab.rs`), resources, player-core, types, game (seam `dungeon.rs`, `activity_dungeon.rs`, `multi/social.rs`)
   - see also: FEA-247, FEA-257, FEA-368
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2004001 2004
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, then in chat `actdungeon slab 5 1 201 315`; the
     gate trace shows `ActivityInfoNotify` for 2004 whose loop stage carries last difficulty 1 and
     loop dungeon 5 last conditions 201 and 315.
-  - [ ] **In-game:** with that entry, in chat `give 200241`; the gate trace shows
+  - [x] **In-game:** with that entry, in chat `give 200241`; the gate trace shows
     `ActivityInfoNotify` for 2004 whose buff info lists buff 38, and the bag holds no 200241.
-  - [ ] **In-game:** with that entry, in chat `give 122 5`; the gate trace shows
+  - [x] **In-game:** with that entry, in chat `give 122 5`; the gate trace shows
     `ActivityInfoNotify` for 2004 whose activity coin map holds 122 at 5.
-  - [ ] **In-game:** with that entry, in chat `give 200201`; the bag holds one 200201 and the
+  - [x] **In-game:** with that entry, in chat `give 200201`; the bag holds one 200201 and the
     `ActivityInfoNotify` for 2004, if any, lists no buff 1.
   - [ ] **In-game:** after a won loop dungeon 5, send `ChannellerSlabLoopDungeonTakeFirstPassRewardReq`
     for index 5; it answers 0, reward 3031012 is granted and a second request answers 9132.
@@ -13184,7 +13184,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
 - [x] **FEA-254** Fungus fighter training and plot dungeons (`actdungeon fungus`, `fungusplot`): `start_training` takes the held cultivated fungus as candidates and `start_plot` the picks, with official's checks; the dungeon scripts read and set the training params and plot config ids.
   - unit-tested: feature-activity `start_training_takes_the_held_cultivated_valid_fungus_as_candidates`, `start_training_refuses_no_activity_an_unknown_dungeon_or_a_closed_stage`, `start_plot_keeps_the_picked_fungus_and_their_config_ids`, `start_plot_refuses_each_bad_pick_with_officials_retcode`; script-feature-activity `plot_config_ids_read_the_plot_context_only`, `training_params_read_the_context_and_fail_as_three_zeros`, `set_training_params_writes_the_index_and_appends_the_pool`, `set_training_params_takes_an_empty_pool`, `set_training_params_refuses_a_missing_key_or_a_bad_pool`, `valid_backup_fungus_is_empty_with_or_without_the_context`
   - see also: ACC-244, ACC-276, ACC-277, ACC-278, ACC-279
-  - [ ] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1 1`, then
+  - [x] **In-game:** with that entry, in chat `fungus capture 1`, `fungus cultivate 1 1`, then
     `actdungeon fungus 8101`; dungeon 8101 (scene 47101) loads and the server log has no
     `ScriptLib.GetCurFungusFighterTrainingParams` or `SetCurFungusFighterTrainingParams` failure for
     group 247101001, whose load picks the round 1 pools.
@@ -14314,7 +14314,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     chess page's settle shows the exp the run earned and the next `ActivityInfoNotify` for 5037
     carries it in `chess_info`.
     - blocked: server data (079 "Exhibition keys, series and displays": a limited event that never reruns)
-  - [ ] **In-game:** with the 5037 entry, `give 130 40`; the gate trace shows `ActivityCoinInfoNotify` for 5037 with coin 130 at 40, and the next `ActivityInfoNotify` carries the same `activity_coin_map`.
+  - [x] **In-game:** with the 5037 entry, `give 130 40`; the gate trace shows `ActivityCoinInfoNotify` for 5037 with coin 130 at 40, and the next `ActivityInfoNotify` carries the same `activity_coin_map`.
   - [ ] **In-game:** with the 5037 entry, `actdungeon chess 9999`, wait for the play's first build stage and leave the dungeon; a dungeon match for 7400 started within ten minutes answers `PlayerStartMatchRsp` retcode 9187, one started after it does not.
   - [ ] **In-game:** with the 5037 entry, `actdungeon chess 9999`, wait for the play's first build stage and log out; after logging back in, a dungeon match for 7400 started within ten minutes of the logout answers `PlayerStartMatchRsp` retcode 9187.
 - [x] **FEA-366** Chess (5037) exp and level: chess exp (item 129) obtained while the chess is open adds up to the summed `expUpLimit` of the schedule's days so far, levels the chess by each level's `expToNext` (exp clamped at the highest level) and moves the `TRIGGER_CHESS_REACH_LEVEL` watchers (battle pass mission 75703, level 6) once per level-up to p0 or above; the detail shows the exp, and `chess level` zeroes it.
