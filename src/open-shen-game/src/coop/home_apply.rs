@@ -8,7 +8,6 @@ use open_shen_ecs::prelude::{
     Registrar, Resource, WallClock, World, WorldKind, WorldOwner, send,
 };
 use open_shen_feature_home::EnterTarget;
-use open_shen_feature_match::match_state::MatchState;
 use open_shen_player_core::basic;
 use open_shen_proto::game::player_apply_enter_home_result_notify::Reason;
 use open_shen_proto::game::{
@@ -31,7 +30,7 @@ use super::apply::{APPLY_TIMEOUT, after, locate, nickname, publish_later, times}
 use super::home_entry::{
     Entry, HomeArrivals, answer, home_key, is_friend, remember_return, visitor_refusal,
 };
-use super::judge::MpRefusal;
+use super::judge::{MpRefusal, in_match};
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, defer};
 use crate::save::{LeaveReason, leave_world};
@@ -417,9 +416,7 @@ fn owner_state(world: &World, player: Entity, applicant: Uid) -> OwnerState {
         home_open: basic::is_open(world, player, open_shen_feature_home::OPEN_STATE),
         friend: is_friend(world, player, applicant),
         option: FriendEnterHomeOption(option as i32),
-        in_match: world
-            .get::<MatchState>(player)
-            .is_some_and(|state| !state.is_idle()),
+        in_match: in_match(world, player),
         editing,
     }
 }

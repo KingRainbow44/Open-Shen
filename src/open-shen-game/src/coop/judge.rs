@@ -1,6 +1,7 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerUid, World, WorldKind, WorldOwner};
+use open_shen_feature_match::match_state::MatchState;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{is_open, prop};
@@ -191,6 +192,9 @@ pub(crate) fn host_judges(
     if players(world) + reserved(world, now) >= MAX_WORLD_PLAYERS {
         return Judgement::Refuse(Reason::MAX_PLAYER);
     }
+    if in_match(world, player) {
+        return Judgement::Refuse(Reason::HOST_IN_MATCH);
+    }
 
     let setting = prop(world, player, PlayerProp::MpSettingType);
     match MpSettingType(i32::try_from(setting).unwrap_or_default()) {
@@ -198,6 +202,13 @@ pub(crate) fn host_judges(
         MpSettingType::ENTER_AFTER_APPLY => Judgement::AskHost,
         _ => Judgement::Refuse(Reason::PLAYER_CANNOT_ENTER_MP),
     }
+}
+
+/// Official `PlayerMatchComp::isInMatch`: anything but idle, a confirm prompt included.
+pub(crate) fn in_match(world: &World, player: Entity) -> bool {
+    world
+        .get::<MatchState>(player)
+        .is_some_and(|state| !state.is_idle())
 }
 
 /// Official `onPlayerApplyEnterMpNotify`'s lambda: anyone here blocks the applicant, or it them.
@@ -338,6 +349,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use open_shen_ecs::prelude::Registry;
+    use open_shen_feature_match::match_state::MatchTarget;
     use open_shen_types::{ConfigId, GroupId, QuestId};
     use open_shen_world_gadget::reward_point::RewardPoints;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
@@ -559,6 +571,26 @@ mod tests {
         let later = UnixMillis(NOW.0 + 1);
         assert_eq!(
             host_judges(&world, HOST, GUEST, &[], later),
+            Judgement::Accept
+        );
+    }
+
+    #[test]
+    fn a_host_in_a_match_refuses_with_host_in_match_before_its_setting() {
+        let (_, mut world, host) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        world.entity_mut(host).insert(MatchState::Starting {
+            target: MatchTarget::MpPlay(1),
+            params: Vec::new(),
+        });
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[], NOW),
+            Judgement::Refuse(Reason::HOST_IN_MATCH)
+        );
+
+        world.entity_mut(host).insert(MatchState::Idle);
+        assert_eq!(
+            host_judges(&world, HOST, GUEST, &[], NOW),
             Judgement::Accept
         );
     }
