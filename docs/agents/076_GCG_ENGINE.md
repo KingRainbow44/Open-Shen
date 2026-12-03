@@ -3029,8 +3029,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   rule 3's only game as an Automatic Artistry duel (GCG-65).
 - [x] Stage 3: build the text map extraction for the card game tables (see the reminder under
   Data). Built in Open Shen as `tools/gcg-text/` (018, Design, "Card game text"; PLT-179).
-- [ ] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
-  entries, one card per agent sitting.
+- [x] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
+  entries, one card per agent sitting. Built in slices 1 to 5 (Progress, 11-30 to 12-01); every
+  deck-buildable card names only written skills.
 - [x] Recover the trigger collection order; record how it was obtained and replace the fallback
   order where it differs. Taken from official 3.4 `foreachCardOnControllerId` (Resolution, step
   3), which official-first ranks above a 7.2 client reading.

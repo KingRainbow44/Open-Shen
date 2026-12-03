@@ -387,7 +387,8 @@ agent). A boss gained or grown mid-session sends `GCGBossChallengeUpdateNotify`;
 gained mid-session send `GCGWorldChallengeUnlockNotify` (7.2 5231) with the new ids, as official
 `notifyWorldChallengeUnlock`, and only when something unlocked. Tavern characters and
 their levels (`GcgTavern.characters`, official `GCGTavernChallenge::tryUnlockCharacter` and
-`tryUnlockLevel`) are stage 2 and not built, so `GCG_FINISH_HARD_CHARACTER_CHALLENGE` stays 0.
+`tryUnlockLevel`) are stage 2, built since in `tavern.rs` (`unlock_character`,
+`unlock_levels`), and `GCG_FINISH_HARD_CHARACTER_CHALLENGE` counts them (`watchers.rs`).
 The boss and hard character watchers count a level only once it is unlocked and has level data
 (`GcgChallenges.finished` holds it, a win of a level with a reward row), as official
 `getFinishSpecifiedDifficultyBossChallengeNum` and its character sibling ask `findLevelData`.
