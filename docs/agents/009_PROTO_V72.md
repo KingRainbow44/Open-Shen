@@ -7922,3 +7922,52 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     on the network.
   - No change to `v72/`. 062 Progress, 033 Progress and 079 ("Instable spray buff gacha",
     "Gallery transfer points and timeout") record what follows from it.
+- [12-03-2026] (04:50:00) `feat/protocol-client-recovery-batch-12-03`: seven client recovery
+  items, by static analysis of the 7.2 client with the 12-03 method (a cmd id getter override and
+  a place in the message type table at 0x151A91170).
+  - Gallery score notifies: `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
+    `GalleryBrokenFloorFallNotify` have no 7.2 class. No class holds the gallery id's obfuscated
+    name beside a map, and the gallery base class's handlers (0x1530FC880 to 0x153101A70) take
+    none. The only command classes holding a gallery id and one uint32, 21511 and 3525, carry the
+    end time's obfuscated name (handlers 0x1530FD0C0, 0x153101A70). The score stays in the
+    galleries' info oneofs.
+  - Winter camp: no client code reads `WinterCampActivityDetailInfo`. Its type is used only by
+    `ActivityInfo`'s codec (0x14C15E3E0 to 0x14C1909D0) and its own class (0x150DC68E0 to
+    0x150DC7700). The snowman tree type sits only in the home edit pair (2609, 20274) and one
+    home message (22966). The triathlon settle's shape (a gallery id, two bools, five uint32s) is
+    a class with no getter outside the table. The one-id requests still unmapped (23771, 8851,
+    87) are sent by other pages, and the gallery-id-only ones by the gallery module (24472 from
+    0x151F5EB00). So 7.2 sends no snowman, gift, wish, reward or triathlon restart request.
+  - Irodori: the detail's type is read only by its own class (0x14AF68400) and `ActivityInfo`'s
+    codec. No Irodori class holds the edit request's tree type, the scan reply's shape (a
+    retcode, a bool and the theme data) is a class with no getter outside the table, and no class
+    has the fill reply's shape. `IrodoriEditFlowerCombinationRsp` (27629) is referenced only by
+    its clone and the table. So 7.2 sends no edit, scan or fill request.
+  - Expedition: the activity module (0x14ED602A0) and its page (0x152FB7CB0, 0x152FB89F0,
+    0x152FB9A60) read the detail, and the page builds the recall and take reward requests
+    (0x14885C590, 0x14885A810, a path id alone) for the send path (0x15121ADF0), which drops
+    them: their classes, the start pair, the recall and take reward replies and
+    `GetExpeditionAssistInfoListRsp` (used only by its own codec at 0x154404F20) override no
+    getter and are not in the table. The empty assist list request cannot be placed by shape,
+    and has no reply to answer it.
+  - UGC dungeon editor: twelve messages have 7.2 ids, each in the table and sent or handled by
+    the UGC module, mapped as client overrides with goldens: `EnterUgcDungeonReq` 1796 (sender
+    0x153D35C10; `dungeon_id` has no 7.2 field), `EnterUgcDungeonRsp` 22475 (handler
+    0x153D2DA00), `AddNewUgcDungeonReq` 21221 (0x14A1D0100), `SaveUgcDungeonDataReq` 23285
+    (0x14A1D3AC0), `ChangeUgcDungeonEditRoomReq` 409 (0x153D31BD0) and its reply 7292 (handler
+    0x153D2D650), `UgcDungeonImportReq` 28068 (0x14A1CB690; both enums keep the base values),
+    `PublishUgcDungeonReq` 9873 (0x153D339E0), `ChangePublishedUgcDungeonSettingReq` 4571
+    (0x153D31A60; its bool shares 9873's import flag name), `SaveUgcDungeonDeploymentReq` 439
+    (0x153D33DB0, 0x153D35DB0), `UgcGetShopGadgetInfoReq` 8801 (0x153D36C90) and
+    `UgcPlayerAssembleBuffRsp` 26216 (handler 0x153D2DF00). The setting, room list and room data
+    fields (nested types v72 lacks) and `SaveUgcDungeonDataReq`'s two bools stay unmapped. The
+    other editor messages share shapes the static read cannot tell apart (the guid and retcode
+    replies 669, 9739 and 252 are all handled by the UGC module); a runtime read would place them.
+  - `InvestigationMonsterInfo.next_boss_chest_refresh_time`: the Enemies page fill (0x14B931880)
+    copies 11 into its record (offset 0x1C), and no reader of the record reads it back (the
+    detail fill 0x14B94E630, 0x14B94B0E0, the sorter 0x14B95ECE0, 0x14A20EA70, 0x153568430,
+    0x151388FD0, 0x151F057E0); 8 is not copied. The 7.2 client shows no boss chest refresh time,
+    so the field stays unmapped.
+  - `ItemLimitType`: the 7.2 client's enum keeps every 3.4 code, and adds `ITEM_LIMIT_SILONG`
+    4400, `ITEM_LIMIT_OFFERING_PARI_LEVEL` 3602, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` 6506
+    and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` 7012 (069 has the offerings).
