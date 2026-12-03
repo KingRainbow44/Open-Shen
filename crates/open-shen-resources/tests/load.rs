@@ -2268,6 +2268,25 @@ fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
 }
 
 #[test]
+fn the_real_pack_carries_the_tank_fish_born_map() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Home]).unwrap();
+
+    let tanks = &resources.home().fishtanks;
+    let tank = &tanks[&ItemId(373602)];
+    assert_eq!(tank.water_height, 3.2);
+    assert_eq!(tank.fish_scale, 0.8);
+    assert_eq!(tank.initial_pose, 201);
+    let levels: Vec<u32> = tank.fish_born_pos_map.keys().copied().collect();
+    assert_eq!(levels, [1, 2, 3]);
+    assert_eq!(tank.fish_born_pos_map[&2][0].rotation.y, 180.0);
+    assert!(tanks[&ItemId(373604)].fish_born_pos_map.is_empty());
+}
+
+#[test]
 fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
     let Some(config) = real_pack() else {
         return;

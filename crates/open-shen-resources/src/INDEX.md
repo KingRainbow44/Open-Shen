@@ -438,7 +438,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
-  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount` from the optional
+  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount`, `waterHeight`, `fishScale`,
+  `initialPose` and `fishBornPosMap` (born points by level) from the optional
   `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint`
   piece's `TransferOffset` (offset and yaw) from `HomeWorldExtraFurnitureExcelConfigData`
   (official `rewriteExtraExcelConfig`);
