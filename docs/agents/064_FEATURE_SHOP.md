@@ -985,7 +985,7 @@ recharge) under the feature each proves:
 - [x] Tester 4 fixes: a switched plan's untaken rewards of a claimed level pay (AstaPS), and
   `RechargeReq` answers official's closed recharge system, `FEATURE_CLOSED`; tests first.
 - [x] Integration O review fixes: a reward plan choice is keyed by tier, the option's 1-based
-  position, so a recorded row repeating `option_value` or using 0 keeps every choice and the
+  position, so a plan row repeating `option_value` or using 0 keeps every choice and the
   claims on it.
 - [x] Integration P review fixes: a level's track pays from one plan's list at most again, and
   `reward_taken_list` marks every other plan's reward of a taken level's track taken, so a switch
@@ -1199,7 +1199,7 @@ recharge) under the feature each proves:
   checks and the unticked plan 2 claim check are not run.
 - [11-23-2026] (10:07:25) Integration O review fixes on `fix/game-integration-o-review`: a chosen
   reward plan is keyed by tier, the offered option's 1-based position, not `option_value`, which a
-  recorded row repeats (10, 10, 0); the reply lists tiers 1 to n. Saves keyed 1 to 5 still match,
+  7.2 plan row can repeat or leave 0; the reply lists tiers 1 to n. Saves keyed 1 to 5 still match,
   and no pack ships a plan row, so no save holds `option_value` keys to migrate. The notifies'
   `battle_pass_plan` stays the row's `plan` after a choice: AstaPS never writes that field, so
   nothing says it follows the choice. Tests:

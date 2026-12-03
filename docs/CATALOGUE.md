@@ -16263,7 +16263,7 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - waiting: server data (079 "Gacha banners and pools")
 - [x] **PLT-266** `Server/QuestVideoKey.json` gives a parent quest its video key and AES key text (QST).
   - unit-tested: resources `a_key_lands_on_its_main_and_the_rest_stay_zero`, `an_aes_key_lands_beside_its_video_key_and_a_row_without_one_leaves_it_empty`, `a_key_past_the_json_safe_integers_survives`, `a_key_for_a_main_the_excel_lacks_fails_the_load`
-  - partial: the pack's file holds 89 video keys / no `aesKey` yet
+  - partial: the pack's file holds the video keys of some mains / no `aesKey` yet
   - waiting: server data (079 "Parent quest video keys")
 - [x] **PLT-267** `Server/BattlePassRewardPlan.json` lands a reward plan on its battle pass schedule (FEA battle pass).
   - unit-tested: resources `a_plan_lands_on_its_schedule_and_the_rest_stay_without_one`, `a_plan_for_a_schedule_the_excel_lacks_fails_the_load`, `an_option_value_that_is_no_level_band_fails_the_load`
