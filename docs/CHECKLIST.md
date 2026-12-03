@@ -651,6 +651,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the 7.2 artifact set entry's lists and maps and the reliquary responses' two-uint32 pairs, read by untraced pages; 9326's set lists at 2 and 8; the weapon entry's availability rule, sent as `NONE`; which screen sends the 1901/989 weapon variants, 009 12-01): ACC-177 (test)
 - [ ] client recovery (IDA: `ExpeditionActivityDetailInfo` 2 and 6, `cur_challenge_id` and `expedition_count`, order guessed): PRO-182 (test)
 - [ ] client recovery (IDA: the v72 `CoinCollectLevelData` has no `last_choose_skill_no`): FEA-285 (test)
+- [ ] client recovery (IDA: what fills the 7.2 roguelike page's counts of coins A and B, 132 and 133: the activity's `activity_coin_map` or the held items, as for 134): FEA-283 (test)
 - [ ] client recovery (IDA: the v72 `RoguelikeDungeonActivityDetailInfo` has no rune lists: its uint32 lists at 1 and 4 are unnamed): FEA-283 (test)
 - [ ] client recovery (IDA: the v72 `RogueStageInfo` has no `is_in_combat`: its bools at 5 and 14 are unnamed): FEA-283 (test)
 - [ ] client recovery (IDA: the 7.2 command id of the roguelike shikigami upgrade request, built on the base schema, q368 assumed): FEA-283 (test)

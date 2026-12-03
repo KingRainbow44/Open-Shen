@@ -8320,10 +8320,23 @@ most need an operator calendar entry, set through admin:
   `check_grant` refuses 134 with `ACTIVITY_CLOSE` (860) while none is open and
   `ROGUELIKE_COIN_C_EXCEED_LIMIT` (10036) past `u32` (official `checkAddActivityCoin`);
   `room_for` answers 0 or `u32::MAX` less the count to agree; `item::count` reads `held` (0 while
-  closed); a grant `add` refuses is lost. `check_coin_c` answers `ACTIVITY_CLOSE` while none is
+  closed); a grant `add` refuses is lost. `check_coin` answers `ACTIVITY_CLOSE` while none is
   open, as official `checkSubItemBatch`. Unit tests: player-core over a stub grant (closed,
   capped, added and counted), feature-activity over the roguelike harness (added, counted,
   notified; refused and checked closed with none open). In-game: FEA-339's coin C pick check.
+- [x] Roguelike coins A and B: official `addVirtualItem`, `checkAddVirtualItem`,
+  `checkSubItemBatch` and `subVirtualItem` share one case for 0x84 to 0x86, so items 132 and 133
+  go to the open roguelike's coins A and B exactly as 134 goes to coin C. Player-core's
+  `AppliedVirtual::RoguelikeCoin(RoguelikeCoin)` replaces `RoguelikeCoinC`; `RoguelikeCoin` (A,
+  B, C) carries its item id and its `checkAddActivityCoin` overflow code
+  (`ROGUELIKE_COIN_A_EXCEED_LIMIT` 10034, B 10035, C 10036). `RoguelikeCoinGrant` and
+  `RoguelikeCoinSpend` take the coin; the roguelike kind's `held_coin`, `add_coin`,
+  `check_coin` and `spend_coin` read and write that coin's `RoguelikeDetailBin` field, short
+  answering `ROGUELIKE_COIN_A_NOT_ENOUGH` 10031, B 10032, C 10033 (official
+  `checkSubActivityCoin`). Closed, capped and counted as coin C. Unit tests: player-core over a
+  stub grant and spend for each coin (closed, capped, added to that coin alone, checked, paid),
+  feature-activity over the roguelike harness for A and B (granted, counted, notified, checked
+  short, paid; refused and checked closed with none open). In-game: FEA-283's coin A mail check.
 
 ## Open questions
 
@@ -10118,3 +10131,9 @@ most need an operator calendar entry, set through admin:
   the 7.2 client's lookup of 190 on type 6303), and a grant or payment of one sends
   `ActivityCoinInfoNotify` for each opening owner. Coin C (134) is left to the roguelike kind.
   In-game check under FEA-339, not run.
+- [12-03-2026] (01:00:00) On `feat/feature-activity-roguelike-coins-a-b`: items 132 and 133 grant,
+  count, check and pay through the open roguelike's coins A and B, as coin C does (Tasks,
+  "Roguelike coins A and B"): player-core's `AppliedVirtual::RoguelikeCoin` carries the coin to
+  `RoguelikeCoinGrant` and `RoguelikeCoinSpend`, past `u32` answers the coin's own exceed code
+  (10034 to 10036) and short its own not-enough code (10031 to 10033). Every new test ran against
+  `todo!()` stubs first; FEA-283 holds the in-game check, not run.
