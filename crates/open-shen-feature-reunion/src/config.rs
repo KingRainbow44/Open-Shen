@@ -161,6 +161,13 @@ pub(crate) fn gift_target(row: &ReunionV2GiftWatcherRow) -> u32 {
     row.progress.saturating_mul(row.max_count)
 }
 
+/// The completions a task's watcher at `cur` holds; none for a row without a step.
+pub(crate) fn gift_completions(row: &ReunionV2GiftWatcherRow, cur: u32) -> u32 {
+    cur.checked_div(row.progress)
+        .unwrap_or(0)
+        .min(row.max_count)
+}
+
 pub(crate) fn v2_watcher_type_code(name: &str) -> Option<u32> {
     let known = V2_WATCHER_TYPES.iter().find(|(known, _)| *known == name);
     known.map(|(_, code)| *code)
@@ -461,6 +468,20 @@ mod tests {
         assert_eq!(gift_finish_code(&tables, 6), Some(2));
         assert_eq!(gift_finish_code(&tables, 7), None);
         assert_eq!(gift_finish_code(&tables, 8), None);
+    }
+
+    #[test]
+    fn a_gift_tasks_completions_stop_at_its_max_count_and_a_stepless_row_has_none() {
+        let task = |progress| ReunionV2GiftWatcherRow {
+            progress,
+            max_count: 14,
+            ..ReunionV2GiftWatcherRow::default()
+        };
+
+        assert_eq!(gift_completions(&task(100), 99), 0);
+        assert_eq!(gift_completions(&task(100), 250), 2);
+        assert_eq!(gift_completions(&task(100), 1600), 14);
+        assert_eq!(gift_completions(&task(0), 1600), 0);
     }
 
     #[test]

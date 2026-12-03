@@ -15,7 +15,8 @@ use open_shen_types::{Retcode, RewardId, UnixMillis};
 use tracing::warn;
 
 use crate::config::{
-    GiftRules, PrivilegeKind, Rules, gift_finish_code, gift_reward_group, gift_watcher_set,
+    GiftRules, PrivilegeKind, Rules, gift_completions, gift_finish_code, gift_reward_group,
+    gift_watcher_set,
 };
 
 /// Official sends its own version string; the one 7.2 expects is unrecovered.
@@ -400,7 +401,9 @@ impl Active {
         if !self.gifts {
             return Err(Retcode::REUNION_NOT_ACTIVATED);
         }
-        let row = gift_task(tables, task_id).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+        let row = gift_task(tables, task_id)
+            .filter(|row| row.progress > 0)
+            .ok_or(Retcode::NOT_FOUND_CONFIG)?;
         let claimed = self
             .gift_claims
             .completions
@@ -410,10 +413,7 @@ impl Active {
         if claimed >= row.max_count {
             return Err(Retcode::REUNION_WATCHER_REWARDED);
         }
-        let reached = cur
-            .checked_div(row.progress)
-            .unwrap_or(row.max_count)
-            .min(row.max_count);
+        let reached = gift_completions(row, cur);
         if reached <= claimed {
             return Err(Retcode::REUNION_WATCHER_NOT_FINISH);
         }
@@ -810,6 +810,7 @@ mod tests {
         let tasks = vec![
             task(53101, 1, 40, 14, 100),
             task(53103, 1, 30, 18, 1),
+            task(53105, 1, 40, 3, 0),
             task(53199, 2, 40, 1, 1),
         ];
         let breakpoints = vec![
@@ -851,9 +852,9 @@ mod tests {
             Err(Retcode::REUNION_WATCHER_REWARDED)
         );
 
-        for foreign in [53199, 9] {
+        for unpaid in [53199, 9, 53105] {
             assert_eq!(
-                active.claim_gift_task(&tables, foreign, 1),
+                active.claim_gift_task(&tables, unpaid, 1),
                 Err(Retcode::NOT_FOUND_CONFIG)
             );
         }
