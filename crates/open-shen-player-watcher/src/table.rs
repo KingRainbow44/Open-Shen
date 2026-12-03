@@ -865,6 +865,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     leaf(T::GearFinishJigsawPicture),
     leaf(T::GravenInnocencePhotoCompleteNum),
     leaf(T::GravenInnocenceCampFinishLevel),
+    leaf(T::InstableSprayReachScore),
     leaf(T::TreasureSeelieDoneRegion),
     leaf(T::VintageHuntingScore),
     leaf(T::VintageHuntingCaptureNum),
@@ -1127,6 +1128,13 @@ mod tests {
             let mode = handler(kind).map(|entry| &entry.mode);
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn instable_spray_reach_score_is_a_leaf_the_settle_reports() {
+        let mode = handler(T::InstableSprayReachScore).map(|entry| &entry.mode);
+
+        assert!(matches!(mode, Some(TriggerMode::Leaf)));
     }
 
     #[test]
