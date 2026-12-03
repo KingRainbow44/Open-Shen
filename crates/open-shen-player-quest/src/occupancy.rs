@@ -108,7 +108,6 @@ impl Occupancy {
         let Some(holders) = self.places.get(&place) else {
             return false;
         };
-
         holders.values().any(|holder| *holder != main)
     }
 
@@ -243,9 +242,9 @@ pub(crate) fn quest_npcs(world: &World, player: Entity, quest: QuestId) -> Optio
     if is_random_quest(quest) {
         return random::step_npcs(world, player, quest);
     }
-
     let data = tables(world);
     let row = data.quest().subs.get(quest)?;
+
     Some(StepNpcs {
         exclusive: row.exclusive_npc_list.clone(),
         shared: row.shared_npc_list.clone(),
