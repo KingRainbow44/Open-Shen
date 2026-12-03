@@ -21,14 +21,14 @@ use open_shen_proto::game::{
     GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass, GCGMsgPhaseChange,
     GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards, GCGMsgSelectOnStage,
     GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange, GCGMsgUpdateController,
-    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGOpTimer, GCGOperation, GCGPVEIntention, GCGPhase,
-    GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField,
-    GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
-    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
-    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewPlayCardInfo,
-    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
-    GCGSkillPreviewTokenInfo, GCGToken, GCGZone, GCGZoneType, ProfilePicture, Uint32Pair,
-    gcg_message, gcg_operation, gcg_phase_detail,
+    GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGMsgWaitingListChange, GCGOpTimer, GCGOperation,
+    GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
+    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
+    GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
+    GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
+    GCGSkillPreviewPlayCardInfo, GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo,
+    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGWaitingCharacter,
+    GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 use open_shen_transport::proto::GcgDuelChallenge;
 
@@ -390,6 +390,14 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             card_guid: card.get(),
             ..GCGMsgCharDie::default()
         }),
+        Msg::WaitingListChange {
+            controller,
+            cur_index,
+        } => Out::WaitingListChange(GCGMsgWaitingListChange {
+            controller_id: controller.wire(),
+            cur_index: *cur_index,
+            ..GCGMsgWaitingListChange::default()
+        }),
         Msg::OpTimer {
             controller,
             phase: timed,
@@ -749,6 +757,15 @@ pub(crate) fn duel_snapshot(
             is_passed: field.passed,
             dice_count: count(field.dice_count),
             on_stage_character_guid: field.active.map_or(0, CardGuid::get),
+            waiting_list: field
+                .reserve
+                .iter()
+                .map(|card| GCGWaitingCharacter {
+                    card_id: card.id.0,
+                    cond_count: card.cond_count,
+                    ..GCGWaitingCharacter::default()
+                })
+                .collect(),
             ..GCGPlayerField::default()
         })
         .collect();
@@ -1098,7 +1115,7 @@ fn enum_value(wire: u32) -> i32 {
 mod tests {
     use open_shen_gcg_engine::{
         ActionKind, CardId, CostItem, DamageDetail, DuelMode, DuelSetup, Element, FirstHand,
-        PlannedIntention, Reason, SeatKind, TestCatalog, TokenKey,
+        PlannedIntention, Reason, ReserveCard, SeatKind, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
@@ -1588,6 +1605,7 @@ mod tests {
             seats: [seat_setup(SeatKind::Built), opponent],
             timers: None,
             mode: DuelMode::default(),
+            last_round: None,
         };
         let mut duel = Duel::new(&catalog, setup, 1).unwrap();
         duel.start(&catalog, DuelTime(0));
@@ -1614,6 +1632,62 @@ mod tests {
             (intention.card_guid, intention.skill_id_list.clone()),
             (card.get(), vec![12011])
         );
+    }
+
+    #[test]
+    fn the_snapshot_lists_each_side_s_reserve_as_its_waiting_list() {
+        let catalog = test_catalog();
+        let mut opponent = seat_setup(SeatKind::Fixed);
+        opponent.reserve = vec![ReserveCard {
+            id: CardId(1101),
+            cond_count: 2,
+        }];
+        let setup = DuelSetup {
+            rule: TestCatalog::RULE,
+            first: FirstHand::Fixed(Controller::A),
+            seats: [seat_setup(SeatKind::Built), opponent],
+            timers: None,
+            mode: DuelMode::default(),
+            last_round: None,
+        };
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+        let meta = RoomMeta {
+            duel_id: 1,
+            verify_code: 0,
+            business: 16,
+            game_id: 1,
+            seats: [SeatShow::default(), SeatShow::default()],
+            epoch_ms: 0,
+        };
+
+        let snapshot = duel_snapshot(&duel, &catalog, Controller::A, &meta, 0, &[]);
+
+        let lists: Vec<Vec<(u32, u32)>> = snapshot
+            .field_list
+            .iter()
+            .map(|field| {
+                let waiting = field.waiting_list.iter();
+                waiting
+                    .map(|card| (card.card_id, card.cond_count))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(lists, [vec![], vec![(1101, 2)]]);
+    }
+
+    #[test]
+    fn a_waiting_list_change_names_the_side_and_how_many_have_entered() {
+        let change = Msg::WaitingListChange {
+            controller: Controller::B,
+            cur_index: 3,
+        };
+
+        let gcg_message::Message::WaitingListChange(change) = message(&change, &test_catalog(), 0)
+        else {
+            panic!("a waiting list change");
+        };
+
+        assert_eq!((change.controller_id, change.cur_index), (2, 3));
     }
 
     #[test]

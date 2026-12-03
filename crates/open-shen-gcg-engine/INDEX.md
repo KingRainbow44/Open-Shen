@@ -132,15 +132,17 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their
-  `CharacterDefeated` triggers, the win check and the die queue.
+  `CharacterDefeated` triggers, a reserve card taking a defeated character's place, the win check
+  and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
 - `src/script.rs`: The `Server/Gcg/Skill/` script schema: `SkillScript` (with the declared keys
   it reads), `Duration`, `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `ReviseScope`,
   `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
-  seat's recorded intentions), `DuelMode` (the game row's Heated Battle Mode combat and character
-  statuses and `isIgnoreDicePhase`).
+  seat's recorded intentions), `ReserveCard` (an Endless Swarm reserve entry), `DuelMode` (the
+  game row's Heated Battle Mode combat and character statuses and `isIgnoreDicePhase`) and
+  `DuelSetup::last_round`.
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks and the mode's cards, places characters,
   shuffles, then puts the mode's cards in both sides' combat statuses and on every character;

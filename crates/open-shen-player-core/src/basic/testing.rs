@@ -159,6 +159,14 @@ pub(crate) const KNOWN_FORGE: u32 = 901;
 pub(crate) const SUITE_SCROLL: ItemId = ItemId(900_013);
 pub(crate) const STRAY_SUITE_SCROLL: ItemId = ItemId(900_014);
 pub(crate) const KNOWN_SUITE: u32 = 31;
+/// Made-up selector chests: 2 `ORE`, 1 `FINE_ORE` or item 999999, which no table has.
+pub(crate) const ORE_SELECTOR: ItemId = ItemId(900_015);
+/// Made up: one `ORE` or `FINE_ORE`, as 7.2's 116002 picks one weapon.
+pub(crate) const ITEM_SELECTOR: ItemId = ItemId(900_016);
+/// Made up: picks `PROMOTE_REWARD`, `ONCE_REWARD` or `MISSING_REWARD`, as 7.2's 116004 does.
+pub(crate) const REWARD_SELECTOR: ItemId = ItemId(900_017);
+/// The 7.2 106000: `ITEM_USE_ADD_PERSIST_STAMINA` 20 on the current team, here up to 5 at once.
+pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
@@ -635,12 +643,20 @@ fn item_limits() -> ItemLimits {
         refresh: ItemLimitRefresh::Daily,
         ..OutputLimit::default()
     };
+    // Made up: ore 1, so a third ore granted under the used item reward limit forbids.
+    let use_item_reward = OutputLimit {
+        refresh: ItemLimitRefresh::Persistent,
+        caps: HashMap::from([(material(ORE), 1)]),
+        forbiddable: HashSet::from([material(ORE)]),
+        ..OutputLimit::default()
+    };
 
     ItemLimits(HashMap::from([
         (PERSISTENT_LIMIT, persistent),
         (DAILY_LIMIT, daily),
         (UNCAPPED_LIMIT, uncapped),
         (OUTPUT_COUNTED_LIMIT, counted),
+        (ItemLimitType::USE_ITEM_REWARD, use_item_reward),
     ]))
 }
 
@@ -1009,6 +1025,31 @@ fn material_rows() -> Vec<MaterialRow> {
             ItemUseOp::UnlockFurnitureSuite,
             &["4242"],
             1,
+        ),
+        MaterialRow {
+            use_target: ItemUseTarget::CurTeam,
+            ..usable(STAMINA_LIMIT_ITEM, ItemUseOp::AddPersistStamina, &["20"], 5)
+        },
+        usable(
+            ORE_SELECTOR,
+            ItemUseOp::ChestSelectItem,
+            &[format!("{ORE}:2,{FINE_ORE}:1,999999:1").as_str(), ""],
+            99,
+        ),
+        usable(
+            ITEM_SELECTOR,
+            ItemUseOp::AddSelectItem,
+            &[format!("{ORE},{FINE_ORE}").as_str(), ""],
+            99,
+        ),
+        usable(
+            REWARD_SELECTOR,
+            ItemUseOp::GrantSelectReward,
+            &[
+                format!("{PROMOTE_REWARD},{ONCE_REWARD},{MISSING_REWARD}").as_str(),
+                "",
+            ],
+            99,
         ),
         MaterialRow {
             use_target: ItemUseTarget::PlayerAvatar,

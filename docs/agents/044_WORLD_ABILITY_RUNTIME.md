@@ -328,7 +328,8 @@ player side owns (056).
    malformed 0, official `evaluateParam`), the sums per (ability name, special) turn a listed
    special into `(1 + ratios) * (value + deltas)`, and a special the config does not list is left
    alone. The other half, `AbilityOverrideExcelConfigMgr::getParamOverrideValue` (7.2's
-   `AbilityOverrideExcelConfigData`), is not built: it needs an excel loader in resources. The
+   `AbilityOverrideExcelConfigData`), is resources' `SpecialOverrides`
+   (`crates/open-shen-resources/src/excel/ability.rs`), added in `grant.rs` after the talents. The
    result goes only into the server map: of each new instance (official `ActorAbility::init`
    calls `refreshServerTalentOverrideMap`), and of every held instance on a talent change (agent
    pick: official refreshes held instances only on the client's `ReInitOverrideMap`, which
@@ -931,7 +932,7 @@ name map, and the local id numbering treats them as described above.
 Unit tests:
 
 - `binout/ability.rs` (resources): `config_hashes_match_the_client_embryo_hashes` (`AbilityHash::of`
-  `"Default"` and of an avatar ability compared with the client's embryo hashes from a capture),
+  `"Default"` and of an avatar ability compared with the client's embryo hashes from a recording),
   `modifier_local_ids_follow_byte_order_of_names`, `a_hash_collision_fails_the_load`,
   `local_id_round_trips_for_every_tag`, `an_ability_action_local_id_packs_config_and_action`
   (`AbilityAction { config: 0, action: 1 }` is 513),
@@ -943,7 +944,7 @@ Unit tests:
   `try_trigger_trampoline_jump_numbers_fail_before_success`,
   `a_list_of_lists_numbers_each_inner_list_in_order`, `an_empty_nested_list_numbers_nothing`,
   `a_kind_missing_from_the_3_4_table_uses_its_recovered_order`,
-  `a_predicated_action_local_id_matches_the_capture` (golden id from a captured session),
+  `a_predicated_action_local_id_matches_the_recording` (golden id from a recorded session),
   `the_cryo_traveler_embryo_hashes_match_the_config_hashes` (the 7.2 Cryo traveler's 15 embryo
   name hashes),
   `invoke_site_finds_a_nested_action`, `a_modifier_reads_its_duration_and_properties`.

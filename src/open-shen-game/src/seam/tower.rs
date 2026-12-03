@@ -149,6 +149,9 @@ fn enter_tower_level(
         put_on(world, player, *guid, *state);
     }
 
+    // Official sets team 1 only after `enterDungeon`, so a refused entry keeps the live half.
+    progress::set_up_team(world, player, intent.attempt, 1);
+
     Ok(())
 }
 
@@ -280,6 +283,13 @@ fn tower_team_set_up(world: &mut World, set_up: &TowerTeamSetUp) {
 
     // Official `forceSetUpTowerTeam`; the level's script calls `SetIsAllowUseSkill(1)` later.
     set_allow_use_skill(world, player, false);
+
+    let half = dungeon_of(world, player)
+        .and_then(|scene| world.get::<TowerRun>(scene))
+        .map(|run| (run.attempt, run.team));
+    if let Some((attempt, tower_team)) = half {
+        progress::set_up_team(world, player, attempt, tower_team);
+    }
 }
 
 fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {

@@ -153,8 +153,10 @@ so 034's chat commands work before multi's social services exist. Built:
   `the_friend_list_holds_the_online_contact_first`, `pulling_the_contact_returns_its_last_lines`,
   `the_recent_list_carries_the_contacts_last_line`.
 
-Not built in M2: the cache, showcase, briefs, friend requests, the blacklist, remarks, social
-detail (also for the contact), chat with players, emoji collections and the save part.
+Not built in M2, built since (Tasks): the cache, showcase, briefs, friend requests, the
+blacklist, remarks, social detail (also for the contact), chat with players, emoji collections
+and the save part, in `cache.rs`, `friends.rs`, `showcase.rs`, `profile.rs`, `chat.rs` and
+`save.rs`, against multi's social service.
 
 ### The cache
 

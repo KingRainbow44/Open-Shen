@@ -13,7 +13,7 @@ use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind, SeatSetup,
 };
 use crate::trigger::ScriptCtx;
 
@@ -182,6 +182,8 @@ pub struct DuelStats {
     pub cards_played: u32,
     pub summons_created: u32,
     pub bursts_used: u32,
+    /// Own characters defeated, in order, a reserve card's predecessor included.
+    pub defeated_cards: Vec<CardId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -200,6 +202,9 @@ pub(crate) struct Seat {
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
+    pub(crate) reserve: Vec<ReserveCard>,
+    /// Reserve cards that have entered so far, official `cur_index`.
+    pub(crate) reserve_taken: usize,
     /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
     pub(crate) starting_characters: Vec<CardGuid>,
 }
@@ -274,6 +279,8 @@ pub struct Duel {
     pub(crate) before_action_heard: bool,
     /// Every `react` while a skill preview runs on this copy; `None` on a live duel.
     pub(crate) attaches: Option<Vec<Attach>>,
+    /// A preview copy; official `onCardDie` skips waiting characters in one.
+    pub(crate) preview: bool,
     /// The game's `isIgnoreDicePhase`.
     pub(crate) skip_reroll: bool,
     /// The game mode's combat and character statuses, both sides'.
@@ -304,10 +311,13 @@ pub(crate) struct PendingDiscover {
 
 impl Duel {
     pub fn new(catalog: &CardCatalog, setup: DuelSetup, seed: u64) -> Result<Self, SetupError> {
-        let rule = catalog
+        let mut rule = catalog
             .rule(setup.rule)
             .ok_or(SetupError::UnknownRule(setup.rule))?
             .clone();
+        if let Some(last) = setup.last_round {
+            rule.round_limit = rule.round_limit.min(last.saturating_add(1));
+        }
         let unrunnable = catalog.unrunnable_reactions(&rule);
         if !unrunnable.is_empty() {
             return Err(SetupError::UnrunnableReactions(rule.id, unrunnable));
@@ -325,6 +335,8 @@ impl Duel {
                 card_back: seat.card_back,
                 field_show: seat.field_show,
                 intentions: seat.intentions,
+                reserve: seat.reserve,
+                reserve_taken: 0,
                 starting_characters: Vec::new(),
             }),
             first_hand: setup.first,
@@ -361,6 +373,7 @@ impl Duel {
             discovers: Vec::new(),
             before_action_heard: false,
             attaches: None,
+            preview: false,
             skip_reroll: setup.mode.skip_reroll,
             mode_cards: Vec::new(),
             mode_character_statuses: setup.mode.character_statuses.clone(),
@@ -783,9 +796,11 @@ fn check_seat(
         SeatKind::Fixed => {}
     }
 
+    let reserve = seat.reserve.iter().map(|card| &card.id);
     let unknown_character = deck
         .characters
         .iter()
+        .chain(reserve)
         .find(|id| catalog.character(**id).is_none());
     let unknown_card = deck.cards.iter().find(|id| catalog.card(**id).is_none());
     if let Some(id) = unknown_character.or(unknown_card) {

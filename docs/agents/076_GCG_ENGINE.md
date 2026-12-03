@@ -3029,8 +3029,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   rule 3's only game as an Automatic Artistry duel (GCG-65).
 - [x] Stage 3: build the text map extraction for the card game tables (see the reminder under
   Data). Built in Open Shen as `tools/gcg-text/` (018, Design, "Card game text"; PLT-179).
-- [ ] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
-  entries, one card per agent sitting.
+- [x] Stage 3 (pack repository): author the remaining cards (GCG-81) from their `gcg-text`
+  entries, one card per agent sitting. Built in slices 1 to 5 (Progress, 11-30 to 12-01); every
+  deck-buildable card names only written skills.
 - [x] Recover the trigger collection order; record how it was obtained and replace the fallback
   order where it differs. Taken from official 3.4 `foreachCardOnControllerId` (Resolution, step
   3), which official-first ranks above a 7.2 client reading.
@@ -4115,3 +4116,19 @@ proves; 037 (duel play) and 074 (player side) have their own:
   Artistry settle detail (7.2 1843) is not added: only the single-file export gives it, so it is
   a client recovery item (009 Tasks). Tests seen failing first. In-game checks under GCG-65, not
   run.
+- [12-02-2026] GCG-103 on `feat/gcg-engine-pve-infinite-puzzle-rules`: Endless Swarm rules (074
+  "Endless Swarm and puzzle stages"). `SeatSetup::reserve` (`ReserveCard`: id and `cond_count`,
+  official `GCGWaitingCharacterInfo`): each entry enters once, in order, when its side has
+  `cond_count` or fewer living characters (official `processWaitingCharacter`), turning the
+  just-defeated character into it in place once its `CharacterDefeated` triggers are collected
+  (full HP, no energy, aura, attachments, round or match skill uses; agent pick, official adds a
+  new card). The entry sends `CardHenshin`, an HP change from 0 (`EffectRevive`, as a revive) and
+  `WaitingListChange` with the entered count; it places the mode's character statuses as a
+  revive does and the `ActiveOrChosen` statuses held for a fallen active one, and fires the
+  card's `AddCharacter` triggers (official `triggerAllNewAddCharacters`). An active one stays
+  active, and a side loses only once every character is defeated and its reserve spent.
+  `FieldView::reserve` feeds the duel's `waiting_list`. `DuelSetup::last_round` ends the duel
+  with `RoundLimit` after that round's End Phase (the rule limit lowered to `last_round + 1`
+  when that is lower). `DuelStats::defeated_cards` lists each side's defeated cards in order.
+  Both setup fields ride in `DuelSetupBin` (10) and `SeatSetupBin` (9, `ReserveCardBin`). Tests
+  written with the code. In-game checks under GCG-103, not run.

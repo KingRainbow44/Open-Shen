@@ -520,6 +520,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so 419 have no block entry, up from 417. Still missing: 133403169, 133403174 and 133611645, the
   419, and the new groups' triggers, regions and variables
   (`docs/wave80-unblocks`).
+- [12-03-2026] 070's half (DUN-117): the groups of schedule 125's floor 9 to 12 chambers (scenes
+  33881 to 33886 and 33905 to 33910) have no triggers, so no challenge starts and no
+  `TowerMirrorTeamSetUp` brings the second team; the corridor chambers' groups (floor 5, scene
+  33401) do. Packets: as above, for one run through a spire chamber's two halves.
 
 ### Common Lua module bodies
 
@@ -6637,3 +6641,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   onto the saurian's own value, clamped to `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT` (50), told in
   `VehiclePhlogistonNotify`, and the ball taken as a picked trifle with no item granted or hinted.
   The rest stands.
+
+### GCG PvE stage rule cards
+
+- **Plans:** `074_FEATURE_GCG.md` ("Endless Swarm and puzzle stages"), `076_GCG_ENGINE.md`.
+- **Missing:** which cards each Endless Swarm and puzzle stage puts in play at the start: its
+  special rules (the level row's three rule texts) and a puzzle's own victory and defeat
+  conditions (cards such as 423025 "Game of Wits: Enduring Victory"). No 7.2 game, deck or stage
+  row links a stage to them. Today a stage duel starts with neither, and a puzzle is won or lost
+  as a plain duel; the engine's `FinishDuel` effect can run such a card once its script is known.
+- **Why server-side:** the server puts the stage's cards into the duel; the client only shows
+  them. Their scripts are part of the "GCG skill configs" entry.
+- **Packets:** `GCGAskDuelRsp` (down, 27205) or the first `GCGMessagePackNotify` of a started
+  Endless Swarm or puzzle stage: the cards in each side's combat status and support zones before
+  the first draw. One start per stage (44 Endless Swarm and 37 puzzle stage ids).
+- **Derivation:** the card ids in play at the start, minus the decks' own characters, are the
+  stage's rule cards; how a puzzle card ends the duel follows from a recorded win and loss of it.
+- **Recoverable:** partial: the card ids per stage are full; their effects need the skill configs.
+- **Recorded:** `[12-02-2026]` plan 074, `feat/gcg-engine-pve-infinite-puzzle-rules` (GCG-103).

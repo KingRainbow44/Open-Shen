@@ -240,11 +240,19 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   the camps of a `"04:00:00"` refresh and sends the new list without a relog; a refresh of a later
   `refreshTime` (the `"06:00:00"` crystal rows) keeps its camps past it (`past_refresh_time`, 079
   "Blossom day offset", settled).
-- Not built (Tasks): activity conds and refreshing on them (the 60 s check covers quest finish).
-  Activity and 7.2's `UNLOCK_ANY_AREA_IN_CITY` conds read unmet, so cities 3 to 8's daily
-  blossoms stay away until the last is recovered; 7.2's `BlossomOpen` has no row for cities 5 to
-  8, which keeps their crystal blossoms closed as official reads it. The guest brief info, `TO_BAG`
-  rewards, scene tag conds and group replacement are under "The blossom world side".
+- Activity conds are official `isActivityCondMeet` (`BlossomReads::activity_cond`: the activity
+  opening and its cond met), rerun by official `onActivityCondMeet` and `onActivityCondExpire`.
+  7.2's `UNLOCK_ANY_AREA_IN_CITY` (recovered under Tasks) names the row's own city: every 7.2 row
+  carrying it has its `cityId` as the param, and each `CityConfigData.areaIdVec` of cities 3 to 8
+  lists only level 1 `WorldAreaConfigData` areas. The cond is newer than 3.4. Official reruns the
+  refresh on level up, the finish of a row's quest, an activity cond change and a scene tag
+  change; rerunning it on the unlock of an area in a city some row's cond names
+  (`PlayerEventKind::AreaUnlocked`) is an agent pick (the 60 s check would place it within a
+  minute). 7.2's
+  `BlossomOpen` has rows for cities 1 to 4, 11, 12 and 100 only, and official
+  `checkCityBlossomIsOpen` fails a city without one, so cities 5 to 8 place no blossom of any
+  type, their daily ones included. The guest brief info, `TO_BAG` rewards, scene tag conds and
+  group replacement are under "The blossom world side".
 - Scope `WorldOwner`: a guest's own blossoms stay dormant in the host's world (021), and the host's
   camps are the ones every player in the world sees, as officially.
 
@@ -3536,3 +3544,10 @@ None.
   entry inside an open zone resumes in region as official; on a pack without level 0's erosion
   row a held play ends outside and leftover extra no longer resumes it on every entry. Tests
   written first and seen failing.
+- [12-02-2026] (23:51:45) `feat/feature-exploration-blossom-city-conds` (FEA-129): the activity
+  and `UNLOCK_ANY_AREA_IN_CITY` conds were already built (the "Not built" line was stale, now
+  rewritten under `blossom`). New: an area unlock reruns the blossom refresh at once, so a city's
+  daily blossoms show without waiting for the 60 s check. Test
+  `unlocking_a_city_area_places_its_city_area_refresh_at_once`, seen failing first. Cities 5 to 8
+  stay without blossoms, as 7.2's `BlossomOpen` lacks their rows. In-game check under FEA-129,
+  not run.

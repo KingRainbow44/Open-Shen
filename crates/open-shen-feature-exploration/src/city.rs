@@ -8,7 +8,7 @@ use open_shen_player_core::item::{self, ActionReason, Cost, CostToken};
 use open_shen_player_core::scene_progress::{self, ForceState};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game::{
-    ActionReasonType, CityInfo, GetSceneAreaRsp, LevelupCityReq, LevelupCityRsp,
+    ActionReasonType, CityInfo, GetSceneAreaRsp, LevelupCityReq, LevelupCityRsp, PropChangeReason,
 };
 use open_shen_resources::{CityLevelupRow, ResourcePack, WorldAreaAction, WorldAreaType};
 use open_shen_types::{ItemCount, ItemId, ItemLimitType, Retcode, SceneId};
@@ -234,7 +234,7 @@ fn on_level(world: &mut World, player: Entity, city: CityId, scene: SceneId, row
                     continue;
                 };
                 let add = StaminaValue(points.saturating_mul(STAMINA_SCALE));
-                add_stamina_limit(world, player, add);
+                add_stamina_limit(world, player, add, PropChangeReason::CITY_LEVELUP);
             }
             WorldAreaAction::UnlockForce => {
                 let forces = &action.param1_vec;

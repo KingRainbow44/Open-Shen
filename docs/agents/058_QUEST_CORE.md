@@ -389,11 +389,12 @@ impl QuestScripts {
   `placed: None` (one summary warning line each); a lookup treats it as absent. On the
   `7.2.0-gacha-next` pack 2,856 of 2,882 files read; the 26 skipped are the random quest
   templates (mains 30000 to 30033, `{QuestNpcID}` ids), which official reads apart
-  (`loadAllRandomQuestScript`) and `random.rs` would fill. 37 of 51,341 points stay unplaced;
-  all 48 rewind avatar points are placed.
+  (`loadAllRandomQuestScript`), and which `random.rs` (built, QST-16) does not read yet. 37 of
+  51,341 points stay unplaced; all 48 rewind avatar points are placed.
 - Not read: `transmit_points_enter_dungeon` (official `getEnterPosFromQuestConfig`, no consumer
   here yet), `finish_action`, `fail_action` and `cancel_action` (official runs them on a parent's
-  end; no consumer yet), and random parents' own script data (`random.rs` is not built).
+  end; no consumer yet), and random parents' own script data (`random.rs` is built but reads no
+  template script).
 
 Consumers, each official 3.4:
 
@@ -1126,8 +1127,8 @@ its permission node).
   on their `BinOutput` conds.
 - Random parent quests. Official 3.4 creates them only from scene encounters
   (`SceneEncounterRandQuest`), with run-time parent and quest ids and templates filtered by
-  entrance filter objects; the roll-on-create design above contradicts it. Default until
-  answered: `random.rs` is not built and `NoRandomEntrance` stays out of the gate.
+  entrance filter objects; the roll-on-create design above contradicts it. Settled by the
+  second 11-26 answer below: `random.rs` is built (QST-16) and `NoRandomEntrance` stays out of the gate.
 - Answered (human answer 2026-11-26): quest scripts are designed and built now, this plan's
   `scripts.rs` with the game crate's startup reader, point names resolved at load as official
   `rewriteQuestScript` does (Design, "Quest scripts").
@@ -1136,10 +1137,6 @@ its permission node).
   the scene, dropped on finish (design above). 079 "Random tasks and encounter quests" holds the
   pattern scripts 12 of the 26 templates spawn; the encounter holds such a template back until
   its scripts exist. `NoRandomEntrance` stays out of the gate: no random main is gated.
-- Quest scripts. Who designs the `QuestScripts` types (the share configs' avatar points, NPCs,
-  monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
-  positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
-  and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
 - Answered (human, 11-22-2026): the 7.2 tribal chapter list's `NOT_OPEN` and `LOCK` rule and its
   `start_time` wait for server data (079#tribal-chapter-states). The cmd ids and the `UNLOCK`
   (begun) and `FINISH` (ended) rule are settled (Progress 11-21, 18:04:10); `tribal.rs` sends the

@@ -86,7 +86,7 @@ crates/open-shen-world-gadget/src/monster/
   equip_parts.rs the three equip part action executors (045's table)
 crates/open-shen-world-gadget/src/npc/
   mod.rs        Npc, spawn_npc, scene_npc_info, builder
-  scope.rs      quest-scoped NPC visibility (040's `Visibility::Quest`)
+  (no scope.rs: quest NPCs are visible to everyone, as official groups; human, 11-26-2026)
 crates/open-shen-world-gadget/src/scene_env_animal.rs
                 SpawnRules, SceneEnvAnimals, the scene env animal pass
 crates/open-shen-world-gadget/src/world_spawns.rs
@@ -907,7 +907,7 @@ feature each proves:
 - `world_spawns.rs`: WLD-324.
 - Affixes (044's `grant.rs`): WLD-373.
 - `monster/env_animal.rs`: WLD-285.
-- Group NPCs: WLD-322, WLD-323 (quest NPCs seen by everyone; `npc/scope.rs` is not built).
+- Group NPCs: WLD-322, WLD-323 (quest NPCs seen by everyone, as decided; no `npc/scope.rs`).
 
 ## References
 
@@ -952,9 +952,9 @@ feature each proves:
   gadgets with `levelOption` 1.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
-- `npc/scope.rs` (M5) is not built: official `Group::createNpc` leaves a pattern group's NPCs at
-  parent quest 0, and 059's quest-created NPCs are visible to everyone, as official groups
-  (human, 11-26-2026; WLD-323).
+- [x] `npc/scope.rs` (M5) dropped, decided (human, 11-26-2026; WLD-323): quest NPCs are visible
+  to everyone, as official groups. Official `Group::createNpc` leaves a pattern group's NPCs at
+  parent quest 0, and 059's quest-created NPCs follow the same rule, so nothing scopes them.
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify`.
 - [x] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
@@ -969,10 +969,8 @@ feature each proves:
   `OnDie` (`MonsterDieHooks`, 053's call).
 - [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
   `ScriptLib.DropSubfield`).
-- [ ] Subfields: the per-player daily count and the guest ban. The daily count is blocked on
-  server data (079 "Subfield drops": the `dailyMaxCount` column and the const slot); the guest
-  ban is buildable (Progress, 11-28 sweep).
-- [ ] Subfields: the per-player daily count.
+- [ ] Subfields: the per-player daily count, blocked on server data (079 "Subfield drops": the
+  `dailyMaxCount` column and the const slot). The guest ban is the box below.
 - [x] The co-op guest drop ban (`guest_ban.rs`, WLD-408).
 - [ ] Guest ban bit 8 on the activity drop, once activity drops exist.
 - [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.

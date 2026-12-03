@@ -1524,12 +1524,12 @@ feature each proves:
     `AvatarTables.extra_levels`.
   - [x] In-game fixes (11-23-2026): `AvatarChangeCostumeNotify` for an off-field avatar too;
     `SceneWeaponInfo.weapon_skin_id` from `scene_weapon`, tests first.
-- [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
+- [x] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
   - [x] `mirror.rs` and `MirrorBin`: `snapshot`, `mirror_of`, `remove_kind`, saved and redressed
-    on load. Open: the first caller and the 057 and 062 contract. The quest caller waits on
-    059's unrecovered `LOCK_MIRROR_AVATAR_TEAM` (059 Progress 11-22,
-    079#post-34-quest-talk-and-watcher-server-types).
+    on load. The callers are 062's activities (feature-activity `crystal_link.rs`,
+    `lifecycle.rs`, the roguelike files) under 057's team mode contract (057 Design). 059's
+    `LOCK_MIRROR_AVATAR_TEAM` lends trial avatars instead (player-quest `exec/mirror.rs`).
 - [x] `props.rs`: `special_energy`, the gauge size and burst cost of Mavuika's and Skirk's
   bursts in `Base` (045's special energy design), with its test.
 - [x] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`. Built:

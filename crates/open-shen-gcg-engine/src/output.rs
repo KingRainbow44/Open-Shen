@@ -329,6 +329,11 @@ pub enum Msg {
         controller: Controller,
         card: CardGuid,
     },
+    /// The side's first `cur_index` reserve cards have entered.
+    WaitingListChange {
+        controller: Controller,
+        cur_index: u32,
+    },
     /// A stop, official `tryStop`, has `begin` and `deadline` 0; official leaves its phase unset.
     OpTimer {
         controller: Controller,

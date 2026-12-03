@@ -171,6 +171,7 @@ mod tests {
             id,
             schedule_id,
             game_id: 1,
+            rounds: 0,
         };
         let stages = |rows| Table::from_rows("stages", rows).unwrap();
         let rewards = |first, last| {

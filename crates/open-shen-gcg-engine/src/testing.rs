@@ -558,6 +558,7 @@ mod duels {
             field_show: 0,
             hp_override: Vec::new(),
             intentions: Vec::new(),
+            reserve: Vec::new(),
         };
 
         DuelSetup {
@@ -566,6 +567,7 @@ mod duels {
             seats: [seat.clone(), seat],
             timers: None,
             mode: DuelMode::default(),
+            last_round: None,
         }
     }
 
