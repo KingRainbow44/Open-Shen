@@ -776,6 +776,8 @@ Published (mechanism 1), types in this crate:
   `level`, which M3 adds with the drop route; `drop_tag` is read at `level` only without `drop`): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
   `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
   This is the kill event 059 calls `KillMonster`; there is no event of that name.
+  `pos` is the monster's `BornPos` after a `SubAbyss` death, else where it stood (official
+  `buildDropParamForPlayer` drops a `PLAYER_DIE_ABYSS` entity's loot at its `born_pos`).
 - `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
 - `MonsterCaptured { uid, monster_id }`: watcher, quest. Not built: no consumer exists yet.
 - `BossKilledByHate { monster_id, group_id, uids: Vec<Uid> }`: every monster death except a
@@ -1843,3 +1845,6 @@ feature each proves:
   already reads any scene's environment file, groupless fish are fish pool spawns and
   `CreateMonsterFaceAvatar` places group monsters, so neither is a zone. WLD-286 gains an unticked
   check for the later areas, waiting on the zones.
+- [12-03-2026] `feat/world-scene-boss-move`: `MonsterDied::pos` is the monster's `BornPos` after
+  a `SubAbyss` death (official `buildDropParamForPlayer`), so its drops land where it spawned.
+  Test seen failing first. In-game check under CMB-176, not run.
