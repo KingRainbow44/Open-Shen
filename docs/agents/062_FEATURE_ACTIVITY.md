@@ -5677,6 +5677,22 @@ Read against official 3.4 `RoguelikeDungeonActivity`, `RogueLikeDungeonRuntimeMg
 The 7.2 client has no `StartRogueDiaryPlayReq` or reply at all (client recovery, 009 12-01), so
 the diary start is reachable only on the base schema.
 
+- Client recovery (static read of the 7.2 client, 12-03 r101):
+  - No 7.2 code reads the roguelike detail. The class of `RoguelikeDungeonActivityDetailInfo`
+    (`HAADMHIINMI`) is referenced only by its own methods and by `ActivityInfo`'s codec (copy,
+    size, merge, write, clear), and only that codec tests `ActivityInfo`'s detail case 1468. So
+    no page reads a stage's coins, runes or combat flag, the v72 fields left unnamed (the
+    detail's uint32 lists at 1 and 4, `RogueStageInfo`'s bools at 5 and 14) cannot be named from
+    the client, and nothing on the 7.2 client depends on them.
+  - The roguelike pages run no logic. No class holds the view of the activity detail page or of
+    the shikigami page, and no code calls their methods (the coin row `TryAppendCoinNumPanelRow`
+    0x150D32260, the upgrade button and cost getters 0x150E13400 and 0x150E129C0), while a live
+    page's methods, such as the card game PvE hard mode page's, have their callers. So the 7.2
+    client shows no coin A, B or C on a roguelike page and sends no shikigami upgrade (coin B).
+  - The virtual item lookup takes coins A to C (132 to 134) from the held items ("Handlers",
+    avatar selection); the one spend left priced in one is 2008001's avatar pick, for 134, and
+    no 7.2 page sends it ("Handlers", 12-03 r102).
+
 - Rows (017, `excel/roguelike.rs`): `RogueStageExcelConfigData` gains `maxLevel`, `maxCoin`,
   `reviseLevelId`, `preQuestId` and `unlockRuneList`; `RoguelikeRuneExcelConfigData`
   `defaultUseCount`; `RoguelikeShikigamiExcelConfigData` (one level of a group, level 0 its
@@ -5941,9 +5957,9 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   plus each picked card's related weight. Type odds are the pool's plus the type weight effects
   (and the room-first ones on a store's first draw); official adds the R odds to themselves, kept.
   The stage's `ssrMaxRandCount` forces an SSR once that many draws went without one.
-  `RoguelikeCardGachaNotify` carries the cards. The 7.2 client has no such message; it reads a
-  draw only from `DoRoguelikeDungeonCardGachaRsp` (29382: `card_list` 3, `is_can_refresh` 6), and
-  has no request for it (client recovery, 009 12-01).
+  `RoguelikeCardGachaNotify` carries the cards. The 7.2 client has no such message, and 29382 is
+  the quest reply `QuestMutualContinueRsp`, so no 7.2 message is known to carry a draw (client
+  recovery, 009 12-01 and 12-03).
 - Refresh (`refresh_cards`, no 7.2 command id): only a store offer; the cost is
   `refreshCardCost` less the reduction effects, rounded up, coin A only
   (`ROGUELIKE_COIN_A_NOT_ENOUGH`); a free refresh rolls the free percent up to the effect's
@@ -6005,7 +6021,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   pick, view, trap and refresh cost messages stay unplaced. The FEA-283 checks that wait on the
   four are now blocked as a prerequisite. A builder could send a draw as an unrequested
   `DoRoguelikeDungeonCardGachaRsp` (29382), the one roguelike reply the 7.2 client reads (agent
-  pick, not built; whether its page is the card pick needs an in-game check).
+  pick, not built; whether its page is the card pick needs an in-game check). Withdrawn 12-03:
+  29382 is the quest reply `QuestMutualContinueRsp` (009 12-03), so no builder sends a draw on it.
 
 ### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
 
@@ -7171,20 +7188,78 @@ All `on_request`, so notifies precede the response (020).
     the text hash and one bool, the layout of the 2.8 client's row whose one bool is `isBlocked`;
     official 3.4's server row has both bools. A row without a cost reads 0 from the client's
     cost lookup (0x14BD68530), so a free row needs no flag on the client either.
-  - The pick pages check the cost before sending, against the token count the client holds.
-    The shared pick page (0x147EAF080) compares its held count with the row's cost and shows a
-    "not enough" tip instead of the confirm dialog that sends `ActivitySelectAvatarCardReq`; its
-    count comes from the client's virtual item lookup (0x148450A90), which reads 122 from
-    activity type 1502's `ActivityInfo.activity_coin_map` (7.2 field 1208, which
-    `ActivityCoinInfoNotify` replaces, 0x14ED517C0), 130 from 2002's, 137 to 139 from 2402's and
-    190 from 6303's, and every other id (115, 127, 128, 134, 151, 152) from the held items. The
-    Channeler Slab page (0x152F4F5D0) reads 122 from type 1502's map itself. One page
-    (0x152F6F5B0) sends a one-reward row's pick with no check.
-  - So, outside that one page, a pick priced in 122, 130, 137, 139 or 190 is only sent once the
-    owning activity's info carries the token in its `activity_coin_map`. 137, 139 and 190 sit on
-    player-core's `ActivityCoins`, which shows in no activity's info yet, so the client refuses
-    those picks before sending. What fills the held count of the other ids is unread. The
-    server's own cost check stays, as official.
+  - The Lantern Rite contract page (0x147EAF080; r100 called it the shared pick page, r102
+    below) compares its held count with the row's cost and shows a "not enough" tip instead of
+    the confirm dialog that sends `ActivitySelectAvatarCardReq`. Its count comes from the
+    client's virtual item lookup (0x148450A90), which reads 122 from activity type 1502's
+    `ActivityInfo.activity_coin_map` (7.2 field 1208, which `ActivityCoinInfoNotify` replaces,
+    0x14ED517C0), 130 from 2002's, 137 to 139 from 2402's and 190 from 6303's, and every other
+    id (115, 127, 128, 134, 151, 152) from the held items. The Channeler Slab page (0x152F4F5D0)
+    reads 122 from type 1502's map itself. Whether and against what a pick is checked is per
+    page; r102 below lists every page. The server's own cost check stays, as official.
+  - The held count of every other id (12-03 r101) is the bag's: the lookup's fallback
+    (0x14E443C50) sums the counts of the player's stored item stacks of that id, which only the
+    store notifies fill. It reads neither the roguelike's (2008) `activity_coin_map` nor its
+    detail for coins A to C (132 to 134). Official keeps coins A to C on the roguelike activity's
+    coin map, sent in `activity_coin_map` (`fillActivityCoinInfo`), and never stores 134 as an
+    item, so a page reading the lookup holds 0 of it.
+- Client recovery (static read of the 7.2 client, 12-03 r102):
+  - The page that sends a pick is fixed per activity, never chosen from the row. Each pick page
+    is its own activity's controller: it finds its activity by a fixed activity type or by the
+    activity id its opener passes, then reads the selection row by that activity's schedule id.
+    No page branches on the schedule type, the row's reward count or a config column to choose a
+    page. The request has one sender (0x14ED35DE0) and fifteen call sites, each in a page bound
+    to its own activity (call site's function, page, activity):
+    - 0x147E9CE60, Fairy Tales exchange page: type 4802.
+    - 0x148383120, pen adventure reward dialog: type 3800.
+    - 0x1488FC470, a base class with no view: type 7001.
+    - 0x14908C1F0, Lantern Rite V2 contract dialog: type 2402.
+    - 0x1491C26D0, the shared invite proxy (0x14E5B3B90): the schedule each of its four users
+      passes, each its own activity's.
+    - 0x14A4DC0A0, Lantern Rite 6.3 exchange dialog: type 6303 (2045, below).
+    - 0x14B7083E0, Lantern Rite V5 heat exchange dialog: type 5204.
+    - 0x14BCF81A0, the invite page: the activity id its opener passes, from the activity page's
+      two invite sub pages (0x152AC1FA0, 0x147F20360).
+    - 0x14C757530, the Lantern Rite contract page (0x147EAF080): the activity id it is built
+      with; nothing builds it (below).
+    - 0x14EEADB80, Lantern Rite V4 heat exchange dialog: type 4402.
+    - 0x151D65050, AkaFes reward dialog: the activity of its own activity module (59).
+    - 0x151F6C9D0, Natlan drill exchange dialog: type 5501.
+    - 0x152F4F5D0, Channeler Slab page: type 1502.
+    - 0x152F6F5B0, the generic exchange page: 14 fixed types (below).
+    - 0x15414CBF0, Save Teyvat exchange dialog: type 7201.
+  - The activity page picks each tab's sub page by activity type (0x14CDDEFE0). Type 2201 falls
+    to its default and builds no sub page, while 2200 builds one (0x14D17E8B0) and 6303 builds
+    the Lantern Rite 6.3 sub page (0x14CDE5BA0). So the invite sub pages never get a roguelike
+    activity id.
+  - The generic exchange page (0x152F6F5B0) serves 14 subclasses, each with a fixed activity
+    type: 5005, 5103, 5203, 5602, 5702, 5801, 6002, 6102, 6202, 6403, 6503, 6601, 6702 and 7104.
+    Five of them (5103, 5702, 6102, 6503, 6702) set its pick flag. With the flag set, it sends a
+    row's one reward with no cost check, and only when the row lists exactly one reward.
+    Without the flag it sends `ActivityTakeWatcherRewardReq` (1504).
+  - The Lantern Rite contract page (0x147EAF080) is built with an activity id and a cost item
+    id. Its held count is the virtual item lookup less a reserved amount, which only ids 201 to
+    205 and a few in 231 to 244 carry (0x148451610). Nothing in the client's compiled code builds
+    this page: its constructor (0x147EAF6C0) has no caller, and no other function reads the
+    string literals and init flag it sets, so no inlined copy exists either. The same check finds
+    live pages whose constructors have no caller: the friend information dialog's (0x147FC4E80)
+    is inlined into its two openers (0x150AA9170, 0x150AB8FD0), and the 6.3 exchange dialog's
+    (0x14EC33250) into its sub page (0x14CA742F0), each reading the same literals.
+  - Lantern Rite 6.3 (2045, type 6303) sends its pick from the 6.3 exchange dialog, which its
+    activity sub page builds (0x14CA742F0). The dialog reads its token count from type 6303's
+    `activity_coin_map` (0x14ED298C0) and, below the row's first cost count (0x148DF6B60), shows
+    a "not enough" tip; otherwise its confirm dialog sends the pick (0x14EC36E90, 0x14A4DC0A0).
+  - For 134 the virtual item lookup falls through to the item bag (0x14E443C50): the sum of the
+    held stacks of that id. `ActivityCoinInfoNotify` never reaches that count for 134.
+  - The roguelike activity (2008, `NEW_ACTIVITY_ROGUELIKE_DUNGEON`, 7.2 type 2201) has no page
+    that sends a pick. Its page parts are still in the 7.2 client: the sub page with its avatar
+    invitation button, and the invite dialog with its coin list and cond rows. But no compiled
+    class holds either one, nothing calls their methods, and the activity page builds no sub
+    page for type 2201. No call site above is bound to type 2201.
+  - So schedule 2008001 (one reward, 3025001, priced 134 x1000) opens neither page, and the 7.2
+    client cannot send a 134-priced pick. The request sender sits in the reflection table, so a
+    script calling it directly is the one path a static read cannot rule out. The server's coin
+    C check stays, as official.
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
@@ -10144,3 +10219,22 @@ most need an operator calendar entry, set through admin:
   rereads the detail after its payment and the first pass reward writes it before its grant, so
   a coin A payment or a coin B grant is no longer undone; coin B pays through `pay` with its
   notify. The new tests failed on the old code first.
+- [12-03-2026] (01:18:00) Client recovery (r101, FEA-283, FEA-339), static read of the 7.2
+  client: the held count the Lantern Rite contract page reads for 134, like 132 and 133, is the
+  bag's stack count, which official never fills with coin C, so that page sends no pick priced
+  in coin C; no 7.2 code reads the roguelike detail or runs a roguelike page, so the
+  detail's unnamed v72 fields cannot be named from the client and nothing sends the shikigami
+  upgrade ("Roguelike runs", client recovery). Docs only; the server keeps official's checks.
+- [12-03-2026] (01:32:53) Client recovery (r102, FEA-339, docs only): the 7.2 client picks no pick
+  page from the row; each page is bound to its own activity ("Handlers", avatar selection,
+  12-03). The roguelike activity (2008) has no compiled page that sends a pick, so the 7.2 client
+  cannot send a 134-priced pick, and the FEA-339 coin C pick check is now blocked as a
+  prerequisite; the coin C grant half of that check stays. The page r100 called shared is the
+  Lantern Rite contract page. 29382, mapped as `DoRoguelikeDungeonCardGachaRsp`, is a quest
+  reply read by the mutual quest dialog, not a roguelike draw (009 12-03).
+- [12-03-2026] (02:34:02) Client recovery (r102 review, FEA-339, docs and protocol): the request's
+  fifteen call sites are listed under "Handlers" with their pages and activities. Lantern Rite
+  2045 (type 6303) sends its pick from its 6.3 exchange dialog, which reads its token from 6303's
+  `activity_coin_map`, so the 2045 checks stay open. The activity page builds no sub page for type
+  2201, and the never-built test finds the live pages whose constructors are inlined. 29382 and
+  5848 are now mapped as `QuestMutualContinueRsp` and `QuestMutualContinueReq` (009 12-03).

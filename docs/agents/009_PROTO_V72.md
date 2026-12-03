@@ -7838,3 +7838,31 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   sorted tree leaves it out): `entity_id` at 4 and `cur_phlogiston` at 5, the float under the
   obfuscated name the dump's `VehicleInfo` gives its float at 5. `VehicleInfo.cur_phlogiston` is
   shared at 5. Base gains command 2019.
+- [12-03-2026] (01:33:00) `docs/client-recovery-r102`, client recovery of 29382, read statically from
+  the 7.2 client. 29382 is not `DoRoguelikeDungeonCardGachaRsp`. It is a quest reply, and the
+  12-01 entry's reading of it is wrong.
+  - Its dispatcher (0x1534AB7E0) belongs to the quest module and takes 29382 and
+    `QuestMutualShowNotify` (21232) only.
+  - The handler (0x153495D70) toasts a non-zero retcode (15). Otherwise it posts the uint32 list
+    (3) and the bool (6) as client event 197.
+  - Event 197's one reader (0x148550AC0) is the mutual quest dialog's page. It takes the first
+    listed id its page holds. With the bool unset it closes; with the bool set it opens a confirm
+    dialog naming that id divided by 100, a sub quest's parent quest.
+  - The same page sends 5848, one `repeated uint32` at 14, through the quest module (0x1534B6850).
+    So 5848 is likely its request.
+  - Both names are recovered by shape and module: Starlight-Protocol's 6.6 and 7.0 dumps name
+    `QuestMutualContinueRsp` (a `repeated uint32 continue_quest_id_list`, a bool and an int32
+    retcode) and `QuestMutualContinueReq` (one `repeated uint32 continue_quest_id_list`), the
+    shapes of 29382 and 5848, whose lists share one 7.2 obfuscated name. AstaPS's opcode table
+    names 5848 and 29382 the same, and base's retcodes 409 and 410
+    (`CONFIRM_CONTINUE_MUTUAL_*`) fit that request. The v72 mapping of 29382 to
+    `DoRoguelikeDungeonCardGachaRsp` and the 7.2 name given to `is_can_refresh` from it both
+    fall; 037 "Discover refresh and character order" agrees, as 7.2's Discover 6 shares its
+    obfuscated name with this bool.
+    The roguelike card draw has no known 7.2 message. Mapped in the entry below.
+- [12-03-2026] `docs/client-recovery-r102`: `QuestMutualContinueRsp` on 29382 (the quest list at
+  3, the retcode at 15, the bool at 6) and `QuestMutualContinueReq` on 5848 (the quest list at
+  14), read from the 7.2 client as the 12-03 entry above says. Base gains commands 2020 and 2021;
+  the reply's bool takes the guessed name `is_need_confirm`. `DoRoguelikeDungeonCardGachaRsp` is
+  unpaired from the dump's 29382 class and has no 7.2 command, and the name translation drops
+  `is_can_refresh` for that bool.

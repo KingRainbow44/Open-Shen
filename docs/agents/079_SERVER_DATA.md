@@ -3494,13 +3494,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `RoguelikeSelectAvatarAndEnterDungeonReq` (9347) for level 1, or after a level's
     `EnterRogueDungeonNextLevel` for the next. Its `scene_id`, 47001 to 47010, maps one to one to
     `dungeon_id` 3017 to 3026 through `DungeonExcelConfigData.sceneId`.
-  - `DoRoguelikeDungeonCardGachaRsp` (down, 29382, mapped): `card_list` after a cell's card
-    draw, for the card pool of that cell type; the only card draw message the 7.2 client reads.
   - `RoguelikeDungeonActivityDetailInfo` in `GetActivityInfoRsp` (down, `ActivityInfo` 1468): the
     stage records after each level.
   - Not recordable: `EnterRoguelikeDungeonNotify` (the dungeon's weight row, revise level, refresh
     cost and cells) and `RoguelikeCardGachaNotify`; the 7.2 client has no such message (009
-    12-01).
+    12-01), and no 7.2 message is known to carry a card draw (009 12-03).
 - **Derivation:** each recorded entry gives one `(stage, level) -> dungeon_id` from the mapped
   `PlayerEnterSceneNotify` now, the stage and level being the ones the recorder entered; the row
   id and `revise_level_id` have no 7.2 message to come from. `weight`
@@ -3554,6 +3552,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   detail, now mapped at `ActivityInfo` 1468.
 - [12-02-2026] Not a blocker: the pack carries every column (the 12-01 line); PRO-178 no longer
   names this entry.
+- [12-03-2026] 009 12-03: the packets list drops 29382, which is the quest reply
+  `QuestMutualContinueRsp`, not a card draw.
 
 ### Rogue diary card pools
 
