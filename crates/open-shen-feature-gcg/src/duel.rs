@@ -454,6 +454,37 @@ pub fn on_start_by_check_reward(
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
+/// The console's `gcg duel`: the start a cat, board or guest would send; refusals answer the client.
+pub fn start_by_console(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    level_type: GCGLevelType,
+    level_id: u32,
+    config_id: u32,
+) {
+    let ctx = HandlerCtx {
+        uid,
+        player,
+        client_seq: ClientSeq::default(),
+        sent_ms: None,
+    };
+    let req = GCGStartChallengeByCheckRewardReq {
+        level_type,
+        level_id,
+        config_id,
+        ..GCGStartChallengeByCheckRewardReq::default()
+    };
+    on_start_by_check_reward(world, &ctx, req);
+}
+
+/// The boss whose normal or hard level `level_id` is, the `config_id` its cat sends.
+pub fn boss_of_level(tables: &GcgTables, level_id: u32) -> Option<u32> {
+    let mut bosses = tables.boss_levels.iter();
+    let boss = bosses.find(|row| row.normal_level_id == level_id || row.hard_level_id == level_id);
+    boss.map(|row| row.id)
+}
+
 /// Official keeps checking past a refused reward: the sets add up and the last code answers.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct RewardRefusal {
@@ -3460,5 +3491,23 @@ pub(crate) mod tests {
 
         assert_eq!(continued, Retcode::GCG_UNSUPPORT_SETTLE_OPTION);
         assert!(harness.captured().creates.is_empty());
+    }
+
+    #[test]
+    fn a_boss_level_names_its_boss_by_the_normal_or_hard_level() {
+        let boss = open_shen_resources::GcgBossLevelRow {
+            id: 7,
+            normal_level_id: 220101,
+            hard_level_id: 220102,
+            ..open_shen_resources::GcgBossLevelRow::default()
+        };
+        let tables = GcgTables {
+            boss_levels: open_shen_resources::Table::from_rows("bosses", vec![boss]).unwrap(),
+            ..GcgTables::default()
+        };
+
+        assert_eq!(boss_of_level(&tables, 220101), Some(7));
+        assert_eq!(boss_of_level(&tables, 220102), Some(7));
+        assert_eq!(boss_of_level(&tables, 220103), None);
     }
 }
