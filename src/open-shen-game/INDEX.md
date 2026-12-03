@@ -95,7 +95,7 @@ The game server: world tasks, login and save, offline operations.
   `social.brief.avatars`
   and the social push shapes (`social.rs`), and with `feature-gcg` the card game glue
   (`gcg.rs`: feature-gcg's duel intents on `gcg.duel.*`, create on the player's partition and
-  the rest on the duel's, init and operation publishes in order, ask, back and give-up replies
+  the rest on the duel's, an invite's create only once its give ups are answered, init and operation publishes in order, ask, back and give-up replies
   acting only on the duel still played, every back answered with `GCGBackToDuelRsp`, the
   `push.gcg` subscription queued to one forwarding task that runs each push in its world before
   the next, the `GcgSettle` offline op, the `LeaveDungeon` quit, the random match seat (a pick

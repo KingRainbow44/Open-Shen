@@ -670,19 +670,23 @@ fn create_duel(world: &mut World, ctx: &HandlerCtx, plan: DuelPlan, start: Optio
 
 /// Official `tryGiveUpGame` at `startSingleGame`: the active duel is given up and forgotten.
 pub(crate) fn give_up_active(world: &mut World, player: Entity, uid: Uid) {
-    let Some(active) = world.get::<GcgActiveDuel>(player).cloned() else {
-        return;
-    };
+    if let Some(give_up) = take_active(world, player, uid) {
+        request(world, give_up);
+    }
+}
 
-    let give_up = GiveUpDuel {
-        uid,
-        duel_id: active.duel_id,
-        verify_code: active.verify_code,
-    };
-    request(world, give_up);
+/// Forgets the active duel here; multi has not heard the give up it returns yet.
+pub(crate) fn take_active(world: &mut World, player: Entity, uid: Uid) -> Option<GiveUpDuel> {
+    let active = world.get::<GcgActiveDuel>(player).cloned()?;
     world
         .entity_mut(player)
         .remove::<(GcgActiveDuel, GcgDuelLink)>();
+
+    Some(GiveUpDuel {
+        uid,
+        duel_id: active.duel_id,
+        verify_code: active.verify_code,
+    })
 }
 
 /// Either reply echoes the request's level type, level and config.

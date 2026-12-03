@@ -11,7 +11,7 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::deck::secs;
-use crate::duel::{default_pvp_game, give_up_active, multi_enter_deck};
+use crate::duel::{default_pvp_game, multi_enter_deck, take_active};
 use crate::festival;
 use crate::intent::CreateInviteDuel;
 use crate::matching::MatchSeat;
@@ -191,9 +191,10 @@ fn start_invite_duel(
     let guest = hosted_guest(world, host_uid, guest_uid)?;
     let guest_deck = multi_enter_deck(world, guest).map_err(|error| error.retcode())?;
 
-    give_up_active(world, guest, guest_uid);
-    give_up_active(world, host, host_uid);
-
+    let give_ups = [
+        take_active(world, host, host_uid),
+        take_active(world, guest, guest_uid),
+    ];
     let create = CreateInviteDuel {
         host: host_uid,
         guest: guest_uid,
@@ -203,6 +204,7 @@ fn start_invite_duel(
         },
         host_seat: MatchSeat::of(world, host, host_deck.deck),
         guest_seat: MatchSeat::of(world, guest, guest_deck.deck),
+        give_ups: give_ups.into_iter().flatten().collect(),
     };
     for player in [host, guest] {
         let creating = GcgDuelLink::new(LinkState::Creating, None);
@@ -650,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invite_and_its_acceptance_give_up_both_active_duels_before_the_create() {
+    fn an_accepted_invite_gives_up_the_hosts_then_the_guests_duel_with_its_create() {
         let (mut harness, guest) = coop();
         let host = harness.player;
         ready(&mut harness, host);
@@ -664,14 +666,15 @@ mod tests {
 
         assert_eq!(Retcode(invited.retcode), Retcode::SUCC);
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
-        let given_up: Vec<_> = harness
-            .captured()
+        assert!(harness.captured().give_ups.is_empty());
+        let creates = harness.captured().invite_creates.clone();
+        assert_eq!(creates.len(), 1);
+        let given_up: Vec<_> = creates[0]
             .give_ups
             .iter()
             .map(|give_up| (give_up.uid, give_up.duel_id, give_up.verify_code))
             .collect();
-        assert_eq!(given_up, [(GUEST, 9, 109), (UID, 5, 105)]);
-        assert_eq!(harness.captured().invite_creates.len(), 1);
+        assert_eq!(given_up, [(UID, 5, 105), (GUEST, 9, 109)]);
         for player in [host, guest] {
             assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
             assert_eq!(link_state(&harness, player), Some(LinkState::Creating));
