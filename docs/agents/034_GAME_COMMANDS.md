@@ -249,6 +249,7 @@ pub enum CommandError {
 | `recharge` | | `recharge mcoin\|card <config_id> \| recharge battle-pass` | `command.recharge` | Online | `GrantProduct` | 064 |
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
 | `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
+| `chatban` | | `chatban <seconds> \| chatban off` | `command.chatban` | Online | custom | 033 |
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
@@ -311,6 +312,11 @@ stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 `ClientReconnectNotify` with reason `NONE`, official GM `RECONNECT`; the client drops to the
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
+
+`chatban` needs only its own node on the caller, so a banned player who holds `command.chatban`
+can run `chatban off` on itself and lift its own ban. No default set grants the node (new
+accounts start with an empty `sdk.default_permissions`), so this reaches only a player an
+operator handed the node to (agent).
 
 `lockpoint <scene_id> <point_id...>` repairs an account `unlockmap` reached before it left quest
 doors out (057): 057's `relock_points` drops each point's unlock record, so the point is back to
@@ -1726,3 +1732,10 @@ None.
   `serverbuff_del_pushes_del_server_buff_for_the_current_avatar` and
   `serverbuff_takes_add_or_del_and_one_buff_id`, seen failing on a `todo!()` stub first. In-game
   check under ACC-283, not run.
+- [12-03-2026] (06:30:00) `feat/feature-social-chat-ban`: new stock `chatban <seconds> | chatban
+  off` (node `command.chatban`, Online, custom) stands in for the operator's
+  `ServerBlockPlayerChatNotify`: it sets player-core's saved `ChatBlock` to now plus the seconds,
+  or clears it with `off` (official `is_unlock`); a zero or unreadable count is refused with the
+  usage. Both chats then answer 798 until the end (033, MP-75). Test
+  `chatban_sets_the_end_from_now_and_off_lifts_it`, seen failing on a `todo!()` stub first.
+  In-game check under MP-75, not run.

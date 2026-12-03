@@ -49,8 +49,9 @@ pub use grant::{
     sync_field_grants,
 };
 pub use group::{
-    AbilityGroups, GroupTarget, SkillLock, attach_ability_groups, attach_avatar_ability_groups,
-    detach_ability_groups, detach_avatar_ability_groups, set_allow_use_skill,
+    AbilityGroups, GroupTarget, SkillLock, ability_source_group, attach_ability_groups,
+    attach_avatar_ability_groups, detach_ability_groups, detach_avatar_ability_groups,
+    set_allow_use_skill, with_group_source,
 };
 pub use ids::{InstancedAbilityId, InstancedModifierId};
 pub use instance::{
