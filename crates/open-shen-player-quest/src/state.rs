@@ -120,6 +120,18 @@ pub struct ParentQuest {
     pub inference_conclusions: BTreeSet<u32>,
     /// Official `is_lock_team_`, unsaved: only a cancel reads it, to release the quest team lock.
     pub lock_team: bool,
+    /// The 7.2 quest checks' results, by check id.
+    pub check_records: BTreeMap<u32, CheckRecord>,
+}
+
+/// A 7.2 quest check's result, which the client files under the check id.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckRecord {
+    pub is_success: bool,
+    pub dice_point: u32,
+    pub total_point: u32,
+    /// The `QuestCheckBonusExcelConfigData` rows that added their points.
+    pub bonus_ids: Vec<u32>,
 }
 
 /// One unlocked deduction word; `unlocked_by` is `None` for a `defaultUnlock` word.
@@ -169,6 +181,7 @@ impl ParentQuest {
             inference_words: BTreeMap::new(),
             inference_conclusions: BTreeSet::new(),
             lock_team: false,
+            check_records: BTreeMap::new(),
         }
     }
 }

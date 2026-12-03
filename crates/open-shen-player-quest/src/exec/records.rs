@@ -45,8 +45,9 @@ pub(super) fn change_current_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result
     Ok(())
 }
 
-/// No 7.2 row; nothing on this server stores quest check data, so there is nothing to clear.
-pub(super) fn clear_quest_check_data(_: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+/// No 7.2 row; agent pick: the quest checks of the exec's own parent quest.
+pub(super) fn clear_quest_check_data(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    crate::check::clear(cx.world, cx.player, cx.main);
     Ok(())
 }
 

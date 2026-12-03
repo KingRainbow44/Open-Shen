@@ -40,6 +40,15 @@ message ParentQuestBin {
   uint32 accept_time_secs = 11;
   repeated InferenceWordBin inference_words = 14;
   repeated uint32 inference_conclusions = 15;
+  repeated QuestCheckRecordBin check_records = 16;
+}
+
+message QuestCheckRecordBin {
+  uint32 check_id = 1;
+  bool is_success = 2;
+  uint32 dice_point = 3;
+  uint32 total_point = 4;
+  repeated uint32 bonus_ids = 5;
 }
 
 // `unlocked_by` 0 means the word was open from the start, `associated_with` 0 not linked.
@@ -183,6 +192,8 @@ message ExecStateBin {
   bool bored_open = 11;
   // In hold order.
   repeated HeldExecBin held = 12;
+  // Misc rename id to the name the player gave.
+  map<uint32, string> misc_names = 13;
 }
 
 message SceneryBin {

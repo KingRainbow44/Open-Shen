@@ -24,8 +24,7 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::handler::{
     ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
-    UNBUILT_MISC_RENAME, UNBUILT_QUEST_CHECK, UNBUILT_TRAIN_CALL_GADGET, UNBUILT_WIDGET_ATTACH,
-    WIDGET,
+    UNBUILT_TRAIN_CALL_GADGET, UNBUILT_WIDGET_ATTACH, WIDGET,
 };
 use crate::lifecycle::check_state;
 use crate::notify::audience;
@@ -142,6 +141,10 @@ pub enum ContentEvent {
     AvatarRenamed {
         rename_id: u32,
     },
+    /// A `QuestRenameMiscReq` that renamed, as `AvatarRenamed`.
+    MiscRenamed {
+        rename_id: u32,
+    },
     /// Official `MainCoopSavePointEvent`: a save or a finish reached `point` of main coop `coop`.
     CoopSavePoint {
         coop: u32,
@@ -149,6 +152,10 @@ pub enum ContentEvent {
     },
     /// An exec wrote a scenery, Abyss war or events item state of `ExecState`.
     ExecState,
+    /// A `QuestCheckReq` recorded the result of `check_id`.
+    QuestChecked {
+        check_id: u32,
+    },
 }
 
 impl ContentEvent {
@@ -625,8 +632,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         player::shop_sell_out,
         Some(player::shop_sell_out_now),
     ),
-    recovered_on(
-        UNBUILT_QUEST_CHECK,
+    recovered(
         QuestContentType::QuestCheckEqual,
         records::quest_check_equal,
         Some(records::quest_check_equal_now),
@@ -636,11 +642,10 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),
     ),
-    recovered_on(
-        UNBUILT_MISC_RENAME,
+    recovered(
         QuestContentType::MiscRenameComplete,
-        player::misc_rename_complete,
-        None,
+        rename::misc_rename_complete,
+        Some(rename::misc_rename_complete_now),
     ),
     recovered(
         QuestContentType::EnterFeatureTagVehicle,

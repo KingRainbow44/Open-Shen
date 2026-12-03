@@ -2,7 +2,7 @@
 
 use open_shen_resources::QuestContent;
 
-use super::{ContentCx, ContentEvent, Step};
+use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::exec_state::{ExecState, SceneryState};
 
 type Holds = fn(&ExecState, &QuestContent) -> Option<bool>;
@@ -65,17 +65,30 @@ pub(super) fn events_item_status_now(cx: &ContentCx, content: &QuestContent) -> 
     holds_now(cx, content, events_item_holds)
 }
 
-/// `[1005, 1]`: nothing on this server records a check's result, so no event moves it.
-pub(super) fn quest_check_equal(_: &ContentCx, _: &QuestContent, _: &ContentEvent) -> Option<Step> {
-    None
+/// `[1005, 1]`: set to 1 once the check's filed result is the wanted one.
+pub(super) fn quest_check_equal(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::QuestChecked { check_id } = *event else {
+        return None;
+    };
+    if !first_is(content, check_id) {
+        return None;
+    }
+    (quest_check_equal_now(cx, content)? == 1).then_some(Step::Set(1))
 }
 
 /// A check with no result reads 0, as a quest with no record reads state 0.
-pub(super) fn quest_check_equal_now(_: &ContentCx, content: &QuestContent) -> Option<u32> {
-    let [_, result, ..] = content.params[..] else {
+pub(super) fn quest_check_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let [check_id, wanted, ..] = content.params[..] else {
         return None;
     };
-    Some(u32::from(result == 0))
+    let check_id = u32::try_from(check_id).ok()?;
+    let record = crate::check::recorded(cx.world, cx.player, check_id);
+    let have = record.map_or(0, |record| i64::from(record.is_success));
+    Some(u32::from(have == wanted))
 }
 
 /// Set to 1 while it holds and never taken back, as `QUEST_GLOBAL_VAR_EQUAL`'s counter.
@@ -153,7 +166,8 @@ mod tests {
 
     use super::*;
     use crate::exec_state::{AbyssWar, Scenery};
-    use crate::testing::{Harness, MAIN, QUEST, content};
+    use crate::state::{CheckRecord, QuestBook};
+    use crate::testing::{CHECK, CHECK_MAIN, Harness, MAIN, QUEST, content};
 
     fn cx(harness: &Harness) -> ContentCx<'_> {
         ContentCx {
@@ -302,5 +316,28 @@ mod tests {
             quest_check_equal(&cx(&harness), &failed, &ContentEvent::ExecState),
             None
         );
+    }
+
+    #[test]
+    fn quest_check_equal_reads_the_filed_result_and_moves_on_its_own_check() {
+        let mut harness = Harness::new();
+        let passed = content(QuestContentType::QuestCheckEqual, &[i64::from(CHECK), 1]);
+        let failed = content(QuestContentType::QuestCheckEqual, &[i64::from(CHECK), 0]);
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        let mut parent = crate::state::ParentQuest::new(CHECK_MAIN);
+        let record = CheckRecord {
+            is_success: true,
+            ..CheckRecord::default()
+        };
+        parent.check_records.insert(CHECK, record);
+        book.parents.insert(CHECK_MAIN, parent);
+
+        assert_eq!(quest_check_equal_now(&cx(&harness), &passed), Some(1));
+        assert_eq!(quest_check_equal_now(&cx(&harness), &failed), Some(0));
+        let checked = |check_id| ContentEvent::QuestChecked { check_id };
+        let step = |content, event| quest_check_equal(&cx(&harness), content, &event);
+        assert_eq!(step(&passed, checked(CHECK)), Some(Step::Set(1)));
+        assert_eq!(step(&failed, checked(CHECK)), None);
+        assert_eq!(step(&passed, checked(CHECK + 1)), None);
     }
 }

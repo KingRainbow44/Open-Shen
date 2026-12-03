@@ -55,18 +55,6 @@ pub(super) fn team_dead(
     (team_dead && first_is(content, 0)).then_some(Step::Add(1))
 }
 
-/// Assumed: `[2, 0]`, the rename kind.
-pub(super) fn misc_rename_complete(
-    _: &ContentCx,
-    content: &QuestContent,
-    event: &ContentEvent,
-) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::MiscRenamed { kind }) = *event else {
-        return None;
-    };
-    first_is(content, kind).then_some(Step::Set(1))
-}
-
 /// Assumed: `[1103, 1]`, a `ShopGoodsExcelConfigData` shop type sold out.
 pub(super) fn shop_sell_out(
     _: &ContentCx,
@@ -569,18 +557,6 @@ mod tests {
         assert_eq!(step(unlocked(4, 21)), None);
         assert_eq!(step(unlocked(3, 23)), None);
         assert_eq!(unlock_any_trans_point_now(&cx, &listed("20,x")), None);
-    }
-
-    #[test]
-    fn misc_rename_complete_moves_on_a_rename_of_its_kind() {
-        let harness = Harness::new();
-        let rename = content(QuestContentType::MiscRenameComplete, &[2, 0]);
-        let renamed = |kind| ContentEvent::World(QuestTrigger::MiscRenamed { kind });
-
-        let step = |event| misc_rename_complete(&cx(&harness), &rename, &event);
-        assert_eq!(step(renamed(2)), Some(Step::Set(1)));
-        assert_eq!(step(renamed(1)), None);
-        assert_eq!(step(ContentEvent::Nickname), None);
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod api;
 pub mod bargain;
 pub mod chain;
 mod chapter;
+mod check;
 pub mod cond;
 mod cond_meet;
 mod config;
@@ -130,6 +131,8 @@ fn build(registrar: &mut Registrar) {
     registrar.on_notify(abyss_war::on_set_limit_region);
     registrar.on_request(abyss_war::on_account);
     registrar.on_request(rename::on_rename_avatar);
+    registrar.on_request(rename::on_rename_misc);
+    registrar.on_request(check::on_check);
     registrar.on_request(daily::on_filter_city);
     registrar.on_request(daily::on_take_attendance_reward);
     registrar.on_request(daily::on_take_score_reward);
