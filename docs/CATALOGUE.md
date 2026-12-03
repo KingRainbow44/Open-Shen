@@ -13262,7 +13262,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - blocked: server data (079 "Crystal link level opens and difficulties": a limited event that never reruns)
   - plan: 062 ("Crystal link kind"), 053
   - crates: feature-activity (`crystal_link.rs`, `dungeon_context.rs`, `stubs.rs`), resources, player-core (`TrialGrant::CrystalLink`, `SnapshotKind::CRYSTAL_LINK`, `life_state`), player-watcher (the two score kinds as leaves), ecs (`AbilitySource::ActivityBuff`), world-dungeon (the refused reenter), script-feature-activity, game (`seam/crystal_link.rs`, `seam/activity_dungeon.rs`)
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5189001 5189 <begin> <end>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5189001 5189 <begin> <end>`
     with `<begin>` before today's reset, log in with the gate trace on; `ActivityInfoNotify` for
     5189 lists levels 13 to 18, level 13 (open day 1) open.
   - [ ] **In-game:** with that entry, a base client sends `CrystalLinkEnterDungeonReq` for level 13,
@@ -13288,7 +13288,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
   - see also: WLD-343
   - plan: 062 ("Instable spray kind"), 061
   - crates: feature-activity (`instable_spray.rs`, `dungeon_context.rs`, `cond_exec.rs`), resources, player-core (`TrialGrant::InstableSpray`, `SnapshotKind::INSTABLE_SPRAY`), player-watcher (the reach score leaf), game (`seam/instable_spray.rs`, `seam/activity_dungeon.rs`)
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5129001 5129 <begin> <end>`
+  - [x] **In-game:** run `open-shen-cli activity calendar set activity 5129001 5129 <begin> <end>`
     with `<begin>` before today's reset, log in with the gate trace on; `ActivityInfoNotify` for
     5129 lists stages 1 to 4, none finished and none with a best.
   - [ ] **In-game:** with that entry, a base client sends `InstableSprayEnterDungeonReq` for stage
