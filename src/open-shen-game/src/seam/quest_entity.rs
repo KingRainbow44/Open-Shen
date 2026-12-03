@@ -500,6 +500,7 @@ mod tests {
         let parent = ParentQuestScript {
             rewind: BTreeMap::from([(quest, rewind)]),
             quest: BTreeMap::from([(quest, listing)]),
+            ..ParentQuestScript::default()
         };
         let (scripts, _) = QuestScripts::resolve(HashMap::from([(main, parent)]), |_, _| None);
         let listed_here = |wanted| listed(&scripts, main, quest, wanted);

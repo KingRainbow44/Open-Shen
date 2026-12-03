@@ -16,7 +16,9 @@ use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
 use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::hunting::{self, HuntingReads, OngoingHunt};
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
-use open_shen_feature_exploration::region_search::{self, RegionSearchReads};
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_exploration::region_search;
+use open_shen_feature_exploration::region_search::RegionSearchReads;
 use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
 use open_shen_feature_exploration::{
     CityId, aranara, city, death_zone, death_zone_play, explore, regional_play, request, routine,
@@ -60,9 +62,10 @@ use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
 use open_shen_world_gadget::trifle::{
     DropOrigin, Landed, bag_items, drop_origin, landing, spawn_world_drops,
 };
+#[cfg(feature = "feature-activity")]
+use open_shen_world_group::api::find_or_load_group;
 use open_shen_world_group::api::{
-    can_register_groups, find_group, find_or_load_group, notify_lua, remove_by_config,
-    spawn_by_config,
+    can_register_groups, find_group, notify_lua, remove_by_config, spawn_by_config,
 };
 use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::consts::EventType;

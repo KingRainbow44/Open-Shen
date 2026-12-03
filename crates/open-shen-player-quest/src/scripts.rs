@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_resources::QuestExec;
 use open_shen_types::{
     DungeonId, GadgetId, ItemId, MainQuestId, MonsterId, NpcId, PointId, QuestId, SceneId, Vec3,
 };
@@ -20,6 +21,8 @@ pub struct ParentQuestScript {
     pub rewind: BTreeMap<QuestId, QuestScript>,
     /// `quest_data`, by sub quest.
     pub quest: BTreeMap<QuestId, QuestScript>,
+    /// `cancel_action.SERVER`, by exec name as official's `std::map` sorts it, then as listed.
+    pub cancel: Vec<QuestExec>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -107,6 +110,13 @@ impl QuestScripts {
         avatar.point.placed.is_some().then_some(avatar)
     }
 
+    /// Official `ParentQuest::cancel` runs these; empty when the main has no share config.
+    pub fn cancel_execs(&self, main: MainQuestId) -> &[QuestExec] {
+        self.0
+            .get(&main)
+            .map_or(&[], |parent| parent.cancel.as_slice())
+    }
+
     fn rewind(&self, main: MainQuestId, quest: QuestId) -> Option<&QuestScript> {
         self.0.get(&main)?.rewind.get(&quest)
     }
@@ -176,6 +186,7 @@ mod tests {
         let parent = ParentQuestScript {
             rewind: BTreeMap::from([(STEP, rewind)]),
             quest: BTreeMap::from([(STEP, quest)]),
+            ..ParentQuestScript::default()
         };
         HashMap::from([(MAIN, parent)])
     }

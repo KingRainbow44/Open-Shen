@@ -8,6 +8,7 @@ use open_shen_player_quest::scripts::{
     AvatarScript, GadgetScript, NpcScript, ParentQuestScript, Placement, QuestScript, ScriptPoint,
     TransmitPointScript,
 };
+use open_shen_resources::{QuestExec, QuestExecType, TypeName};
 use open_shen_types::{
     DungeonId, GadgetId, ItemId, MainQuestId, MonsterId, NpcId, PointId, QuestId, SceneId,
 };
@@ -77,6 +78,7 @@ fn read_parent(vm: &mut Vm, main: MainQuestId, path: &str) -> Result<ParentQuest
         Ok(ParentQuestScript {
             rewind: quests(&root, "rewind_data")?,
             quest: quests(&root, "quest_data")?,
+            cancel: server_execs(&root, "cancel_action")?,
         })
     });
     vm.unload(&key);
@@ -93,6 +95,30 @@ fn quests(root: &TableReader, table: &str) -> Result<BTreeMap<QuestId, QuestScri
         }
     }
     Ok(quests)
+}
+
+/// Official `fillParentScriptAction`: `{ SERVER = { QUEST_EXEC_X = { { "p0", "p1" }, .. } } }`.
+fn server_execs(root: &TableReader, table: &str) -> Result<Vec<QuestExec>, LuaError> {
+    let Some(action) = root.child(table)? else {
+        return Ok(Vec::new());
+    };
+    let Some(server) = action.child("SERVER")? else {
+        return Ok(Vec::new());
+    };
+
+    let mut execs = Vec::new();
+    for (name, _) in action.named("SERVER")? {
+        let kind = QuestExecType::from_excel_name(&name)
+            .map_or_else(|| TypeName::Unknown(name.as_str().into()), TypeName::Known);
+        for params in server.array::<Vec<String>>(&name)? {
+            let params = params.into_iter().map(Into::into).collect();
+            execs.push(QuestExec {
+                kind: kind.clone(),
+                params,
+            });
+        }
+    }
+    Ok(execs)
 }
 
 fn quest_script(entry: &TableReader) -> Result<QuestScript, LuaError> {
@@ -187,6 +213,14 @@ mod tests {
         }
         rewind_data["note"] = { quest_var = { 9 } }
         quest_data = {}
+        cancel_action = {
+            CLIENT = { QUEST_EXEC_SET_IS_FLYABLE = { { "1" } } },
+            SERVER = {
+                QUEST_EXEC_UNREGISTER_DYNAMIC_GROUP = { { "133220250", "" } },
+                QUEST_EXEC_DEL_ALL_SPECIFIC_PACK_ITEM = { { "100683,100685" }, { "100682" } },
+                QUEST_EXEC_LATER = { { "1" } },
+            },
+        }
         quest_data["38105"] = {
             npcs = {
                 { id = 1009, alias = "Diluc", pos = "Q381Diluc", scene_id = 1006, room_id = 0 },
@@ -282,6 +316,29 @@ mod tests {
             rot: Vec3::ZERO,
         };
         assert_eq!(transmit.point.placed, Some(inline));
+
+        let cancel: Vec<_> = parent
+            .cancel
+            .iter()
+            .map(|exec| (exec.kind.clone(), exec.params.join("|")))
+            .collect();
+        let expected = [
+            (
+                TypeName::Known(QuestExecType::DelAllSpecificPackItem),
+                "100683,100685",
+            ),
+            (
+                TypeName::Known(QuestExecType::DelAllSpecificPackItem),
+                "100682",
+            ),
+            (TypeName::Unknown("QUEST_EXEC_LATER".into()), "1"),
+            (
+                TypeName::Known(QuestExecType::UnregisterDynamicGroup),
+                "133220250|",
+            ),
+        ];
+        let expected = expected.map(|(kind, params)| (kind, params.to_owned()));
+        assert_eq!(cancel, expected);
     }
 
     #[test]
@@ -353,5 +410,11 @@ mod tests {
         let player_pos = Vec3::new(-4.254, -0.4, 46.142);
         assert_eq!(room.point.scene_id, SceneId(1005));
         assert_eq!(room.point.placed.map(|placed| placed.pos), Some(player_pos));
+        let cancel = loaded.cancel_execs(MainQuestId(72701));
+        assert_eq!(
+            cancel[0].kind,
+            TypeName::Known(QuestExecType::UnregisterDynamicGroup)
+        );
+        assert_eq!(&*cancel[0].params[0], "133220250");
     }
 }

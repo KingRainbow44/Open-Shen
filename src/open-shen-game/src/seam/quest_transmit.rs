@@ -157,6 +157,7 @@ mod tests {
         let parent = ParentQuestScript {
             rewind: BTreeMap::from([(FIGHT, rewound)]),
             quest: BTreeMap::from([(FIGHT, fight), (QuestId(35723), QuestScript::default())]),
+            ..ParentQuestScript::default()
         };
         QuestScripts::resolve(HashMap::from([(MAIN, parent)]), |_, _| None).0
     }
