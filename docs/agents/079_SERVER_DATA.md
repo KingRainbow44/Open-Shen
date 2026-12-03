@@ -3664,15 +3664,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `051_WORLD_PLAY.md` (`multistage/mechanicus.rs`, the unbuilt chess kind),
   `053_SCRIPT_LIB.md` (`open-shen-script-world-play`'s `tower_defense.rs`), `062_FEATURE_ACTIVITY.md`
   (the unbuilt `CHESS` kind).
-- **Missing:** the bodies of `Common/TowerDefense_Challenge` and
-  `Common/V2_0/TowerDefense_Challenge_V2.0`, which the main groups of the 15
-  `DUNGEON_THEATRE_MECHANICUS` dungeons (7000 to 7013 and 57; scenes 42001 to 42014 and 50030)
-  and the 12 `DUNGEON_CHESS` dungeons (7400 to 7411; scenes 45000 to 45012) require. Both are
-  empty in the pack, and no 7.2 or reference script calls `InitSceneMultistagePlay` with type 1
-  (mechanicus) or 5 (chess), nor any of the eleven tower defense names. The main groups keep only
-  their `defs` (`init_building_points`, `max_escapable_monsters`, the gear and monster groups) and
-  route tables. Without the module the mechanicus kind is built but never started, and the
-  chess play is not built (062's `CHESS` activity kind is, without its play).
+- **Missing:** nothing. The pack carries the official bodies of `Common/TowerDefense_Challenge`,
+  `Common/V2_0/TowerDefense_Challenge_V2.0` and `Common/V2_6/TowerDefense_Challenge_V3.0`, with
+  their gear, monster and wave modules, which the main groups of the 15
+  `DUNGEON_THEATRE_MECHANICUS` dungeons (7000 to 7013 and 57; scenes 42001 to 42014 and 50030),
+  the 12 `DUNGEON_CHESS` dungeons (7400 to 7411; scenes 45000 to 45012) and the eight
+  `DUNGEON_IRODORI_CHESS` dungeons require. They init the mechanicus (type 1), chess (type 5) and
+  Irodori chess (type 6) plays on their group's load, and every tower defense name they call is
+  bound; 051's mechanicus, chess and Irodori chess plays run on them.
 - **Why server-side:** shared server Lua that group scripts `require`; no client file carries it.
 - **Packets:**
   - `MultistagePlayInfoNotify` (down, 23302): `play_type` 1 or 5, each stage's `stage_type`,
@@ -3687,7 +3686,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the stage sequence and durations give the module's stage loop; the play
   index, rounds and initial points come from the first info notify and the group's `defs`. One
   recording per map, more for each card and gear branch.
-- **Recoverable:** guess only. The packets show what the module did, never the code.
+- **Recoverable:** not needed; the packets above would only check the plays against the
+  modules.
 - **Recorded:** `[11-22-2026]` plans 051, 053 and 062, `feat/script-tower-defense-bindings`.
 - `[11-22-2026]` The Irodori chess modules are empty too: `V2_6/TowerDefense_Challenge_V3.0`,
   `_Gear_V3.0`, `_Monster_V3.0`, `_MonsterWaveConfig_V3.0` and `_SpecialGears_V3.0`, required
@@ -3712,6 +3712,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   tower defense name they call is bound. Nothing in this entry is missing any more; 051's
   mechanicus stages and values (WLD-387) and Irodori chess play (WLD-389) are checked against
   these scripts.
+- `[12-03-2026]` The entry above is reworded to match: nothing is missing. 051's mechanicus
+  settle (kills, difficulty and its two watchers) and the chess settle's tower count run on these
+  modules (`feat/world-play-tower-defense-settles`).
 
 ### Fleur fair dungeon params and section execs
 

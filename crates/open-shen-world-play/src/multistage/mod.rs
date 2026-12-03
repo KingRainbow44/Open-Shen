@@ -468,7 +468,10 @@ pub fn end(world: &mut World, play: Entity, success: bool) {
     };
     let (kind, scene, group, play_index) = (held.kind, held.scene, held.group, held.play_index);
     match kind {
-        MultistageKind::Mechanicus => mechanicus::on_end(world, scene, group, play_index, success),
+        MultistageKind::Mechanicus => {
+            mechanicus::keep_for_settle(world, play, scene);
+            mechanicus::on_end(world, scene, group, play_index, success);
+        }
         MultistageKind::IrodoriChess => {
             irodori_chess::on_end(world, play, scene);
             mechanicus::on_end(world, scene, group, play_index, success);
