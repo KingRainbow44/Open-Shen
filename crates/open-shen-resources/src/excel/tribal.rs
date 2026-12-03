@@ -17,10 +17,10 @@ pub struct TribeRow {
     pub explore_area_vec: Vec<u32>,
     /// The item a reward grants to pay this tribe's exp.
     pub virtual_item_id: ItemId,
-    /// Agent read: a bounty win's reward, by difficulty (easy, medium, hard).
+    /// A bounty win's reward, by difficulty (easy, medium, hard), as the 7.2 client reads it.
     #[serde(rename = "CADGKKNAGKF")]
     pub bounty_reward_ids: Vec<RewardId>,
-    /// Agent read: a donation's reward.
+    /// A donation's reward, as the 7.2 client reads it.
     #[serde(rename = "OAOIJDKDCHM")]
     pub donation_reward_id: RewardId,
 }

@@ -685,9 +685,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: Frostbite's shown token `ABC_ATK_DOWN` holds 1 while its stacks sit in `LIFE`): GCG-65 (test)
 - [ ] client recovery (IDA: which phase takes op 3: built on the Automatic Artistry preparation, 15; whether its list holds card guids or slot indices: built as guids): GCG-30 (test)
 - [ ] client recovery (IDA: which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
-- [ ] client recovery (IDA: that the duel load copies `GCGPlayerField` 623 into the refresh count; only its read and the refresh step are checked): PRO-319 (test)
 - [ ] client recovery (IDA: which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
-- [ ] client recovery (IDA: the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 client's numbers for `GCG_COST_SKIRK_SPECIAL_ENERGY` and its two tokens; the 7.1 client's 20, 30 and 31 are sent): GCG-81 (test)
@@ -719,18 +717,17 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client): FEA-7
 - [ ] client recovery (a runtime read of the 7.2 client: our gate trace of a 7.2 session of hits with their client numbers): CMB-31
 - [ ] client recovery (a runtime read of the 7.2 client: activity 5230's detail at 1700 maps only its mode open flag, and what the `ABC` page sends to start): GCG-65 (test), PRO-319 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s, at 1 and 3 as the export gives them and not re-checked against its own reader; the settle carries none): GCG-65 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Stellar Reunion page reads, whether a Reunion Gifts task's button claims its EXP and 7064 answers 6352, and the V2 request ids other than Reunion Gifts' (first gift, privilege info, video, 29902), 084): FUT-13
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Reunion page reads, 084 open question 1): DUN-96 (test), WLD-397 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 page shows the V2 watchers' progress, 084 open question 2): QST-145 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump): HOM-56 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the seek page's text that shows the seek info's uint32s at 6 and 14, which tells the tide left and total counts apart, 052): HOM-81
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget type registry, filled at run time; 072's live trace 11-29): FEA-182
 - [ ] client recovery (a runtime read of the 7.2 client: the background widget's kind): FEA-201 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether it boards a saurian through the vehicle interact world-gadget hears): QST-59 (test), QST-286 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none, 045): CMB-109 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the unused `TribalReputation` fields; the total reward claim is built): FEA-315 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: `TribalReputation`'s `CADGKKNAGKF` and `OAOIJDKDCHM` read as the bounty and donation rewards): FEA-352 (test), FEA-353 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (static read of the 7.2 client: the `EvtBeingHealedNotify` float order at 9 and 12, read from the dump's offsets, its `heal_tag` and its bool at 13): CMB-174 (test)
 - [ ] client recovery (static read of the 7.2 client: whether a vehicle landing carries x and z at 0): WLD-400 (test)
