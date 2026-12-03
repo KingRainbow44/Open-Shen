@@ -349,7 +349,8 @@ fn avatars_in(world: &mut World, scene: Entity) -> Vec<Vec3> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        GadgetBornType, LifeStateChangeNotify, SceneEntityAppearNotify, SceneEntityDisappearNotify,
+        DropHintNotify, GadgetBornType, LifeStateChangeNotify, SceneEntityAppearNotify,
+        SceneEntityDisappearNotify,
     };
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{ConfigId, ItemCount};
@@ -658,6 +659,23 @@ mod tests {
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].1.entity_id, id.raw());
         assert_eq!(fixture.left(), VisionType::PICKUP);
+    }
+
+    #[test]
+    fn a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position() {
+        let mut fixture = fixture(BUTTERFLY, AT);
+        let world = &fixture.harness.world;
+        let at = world.get::<Transform>(fixture.animal).unwrap().pos;
+        let planned = fixture.try_catch(InteractOp::Finish).unwrap();
+        interact::apply(&mut fixture.harness.world, planned);
+
+        let hints = fixture.harness.sent::<DropHintNotify>();
+        let [(to, hint)] = &hints[..] else {
+            panic!("one drop hint: {hints:?}");
+        };
+        assert_eq!(*to, Recipient::Player(OWNER));
+        assert_eq!(hint.item_id_list, [BUTTERFLY_WING.0]);
+        assert_eq!(hint.position, Some(to_vector(at)));
     }
 
     #[test]

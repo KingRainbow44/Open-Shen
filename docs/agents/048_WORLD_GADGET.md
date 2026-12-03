@@ -679,7 +679,8 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   `changeLifeState(LIFE_DEAD)`, `leaveScene(VISION_DIE)`). A refused check keeps the trifle.
   A `useOnGain` material (energy particles 2024 and 2025, `ITEM_USE_ADD_ALL_ENERGY`) is picked
   and dies, as official, but grants nothing: applying it waits for 042's energy (official
-  `addItem` runs the item use). Official also raises `TrifleEvent` (watcher); not built.
+  `addItem` runs the item use). Any pickup, a fake one too, emits `TriflePicked` (uid, item;
+  official `TrifleEvent`), which the game seam hands to 062's gacha activity as a gather target.
 - Expiry: `TRIFLE_LIFETIME` on the wall clock, then dead and `VISION_DIE`, as official's timer
   callback. Official reads the lifetime from the gadget config's `timer.life_time` and keeps a
   trifle with none; gadget configs are not read yet, so 600 s stands in (agent).
@@ -868,7 +869,10 @@ enum Leave { Die, Escape, Timeout, Blink }   // LIFE_DEAD then VISION_DIE; VISIO
   spawn draw and 049's `on_weather_change` read `excludeWeathers`. The zone index is
   049's `EnvAnimalZone`, set by `createAnimal` (`setZoneIndex`) and read on the alive-time
   leave, which official skips at index 0.
-- Not built: the player `EnvAnimalEvent`, the drop hint notify and the item limit output record.
+- A catch emits `EnvAnimalCaught` (official `EnvAnimalEvent`), sends the catcher one
+  `DropHintNotify` of its items at the animal (official `notifyDropHint`, before the death), and
+  the seam counts it under `ITEM_LIMIT_ENV_ANIMAL` (official `checkAndRecordItemLimitOutputCount`),
+  for gadget and monster env animals alike.
 - Tests: the fireworm slots, `blinks_after` and the blink step as plain functions;
   the blink, the blink count running out and the blink outside a big world on a test world.
 
@@ -1808,11 +1812,14 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   destroys it once its `dead_time_s` passes.
 - The appear's `GadgetGeneralRewardInfo` carries `resin`, `dead_time` and both uid lists
   (official `fillGeneralRewardInfo`).
-- Not built: `item_limit_type` (player-core has no output limits), `is_general_reward_hiden` (no
-  hidden flag on player-core's `ActionReason`), `open_state_set` and a material `item_param` (no
-  7.2 creator sets them), open state 45 set by the check (as the blossom chest), the owner's
-  `GeneralRewardDestroyEvent` (only official's Aster kind reads it, and 062 builds none), the
-  other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid collect count and its
+- The take and its drops count under the creator's `item_limit` (official `item_limit_type`),
+  and the destroy emits `GeneralRewardDestroyed` for the scene owner (official
+  `GeneralRewardDestroyEvent`, read by the game seam's Aster camp finish).
+- Not built: `is_general_reward_hiden` (official copies it into the take's `ActionReason`, so the
+  `ItemAddHintNotify` says hidden), `open_state_set` (official's check answers 820 to a gadget
+  state outside a non-empty set) and a material `item_param`: no 3.4 or 7.2 creator sets any of
+  them, so official's defaults hold (shown, any state, no material cost); open state 45 set by the
+  check (as the blossom chest), the other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid collect count and its
   `AsterMidInfo` notify; `TreasureMapActivity`'s spot take: bonus challenge, `done_group_map`, the
   spot group's unregister and region progress; 062 has no Aster kind and registers no drawn spot
   group, so only the slab camp kind reads `GeneralRewardTaken`), world
@@ -4203,3 +4210,15 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `lifeByOwnerIsAlive` or `lifeByOwnerV2` (`SubCreature::alive_by_owner`). Official 3.4 never
   reads the type itself, so the 7.2 field 126 stays unread and needs no client recovery. Docs
   only; no code changed.
+- [12-03-2026] (06:40:09) Env animal drop hint (WLD-284, WLD-285): a catch, gadget or monster env
+  animal, sends the catcher one `DropHintNotify` of its items at the animal before it dies, as
+  official `notifyDropHint` in both env animal comps. `EnvAnimalEvent` (`EnvAnimalCaught`) and the
+  output count were already built; the "Not built" line is reworded. Tests
+  `a_caught_butterfly_hints_its_items_to_the_catcher_at_its_position` and
+  `a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position`, seen failing first.
+  In-game checks under WLD-284 and WLD-285, not run.
+- [12-03-2026] (06:40:09) Trifle pickup event (WLD-253, FEA-346): every pickup, fake trifles included,
+  emits `TriflePicked` (official `TrifleEvent`), and the game seam counts its item as a gacha
+  activity gather target (official `GachaActivity::onTrifleEvent`, its only observer). Test
+  `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`, seen failing first. In-game
+  check under FEA-346, not run (blocked as that feature's other target check).

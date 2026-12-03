@@ -328,9 +328,10 @@ and info hooks, and the moderation callout.
   `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
   one reload at a time), and the world init that swaps in the tables last reloaded.
 - `gacha_activity.rs`: With feature-activity, feature-widget and world-gadget, world-gadget's
-  `Gathered` (the gatherer, the gather row's item) and `BossKilledByHate` (each uid on it) to
-  062's gacha activity `update_target` with the player's quick-use widget (official
-  `onGatherEvent` and `onMonsterBeKilledByHateListEvent`).
+  `Gathered` (the gatherer, the gather row's item), `TriflePicked` (the picker, the item, as a
+  gather target) and `BossKilledByHate` (each uid on it) to 062's gacha activity
+  `update_target` with the player's quick-use widget (official `onGatherEvent`,
+  `onTrifleEvent` and `onMonsterBeKilledByHateListEvent`).
 - `game_time_lock.rs`: The world owner's `IS_GAME_TIME_LOCKED` prop mirrored onto world-scene's
   `lock_game_time` on each `PropChanged` and on the owner's spawn (a guest's prop is ignored), and
   player-core's `ClientTimeLockChanged` to `set_client_lock`.
