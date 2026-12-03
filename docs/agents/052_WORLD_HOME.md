@@ -2613,3 +2613,9 @@ None.
   both, and world-home's seek info reaches the client whole. Test
   `v72_home_seek_info_carries_the_tide_left_at_6_and_the_total_at_14`. In-game: HOM-81's seek
   check, not run.
+- [12-03-2026] (17:58:00) On `feat/resources-client-runtime-recovery-12-03`, HOM-56, client
+  recovery (runtime read of the 7.2 client; nothing for 079): the 7.2 tank config is the class
+  whose table maps a furniture id to a uint, three floats, a uint and a born map of position and
+  rotation pairs, the `fishtankMap` root holding it. Unlike the widget table it is not loaded at
+  the title screen: only the home fish page's state holds it. Still waiting on a runtime read in
+  the own realm with the fish page of 373604 open; nothing changed.
