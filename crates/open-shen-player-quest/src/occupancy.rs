@@ -442,14 +442,16 @@ pub(crate) fn rollback_shared(world: &mut World, player: Entity, quest: QuestId)
         .exclusive
         .iter()
         .flat_map(|npc| data.quest().shared_npc_quests(*npc))
+        .filter(|sharer| *sharer != quest)
         .filter(unfinished)
         .collect();
+
+    let sharers = ops::claim_rollbacks(world, player, quest, sharers);
     if sharers.is_empty() {
         return;
     }
 
     debug!("quest {quest} took an NPC that {sharers:?} share; they start over");
-    let sharers: Vec<QuestId> = sharers.into_iter().collect();
     ops::guarded(world, player, |world| {
         let again = sharers.iter().flat_map(|&sharer| {
             let remove = QuestOp::Remove {
@@ -620,8 +622,8 @@ mod tests {
     use crate::handler::Handlers;
     use crate::scripts::{NpcScript, ParentQuestScript, QuestScript, ScriptPoint};
     use crate::testing::{
-        HELD_NPC, HELD_PLACE, HOLDER_QUEST, Harness, PLACE_WAITER, PLACED, SECOND_WAITER,
-        SHARE_VAR, SHARER_QUEST, WAITER_QUEST, of, test_tables,
+        HELD_NPC, HELD_PLACE, HOLDER_QUEST, Harness, MUTUAL_FIRST, MUTUAL_SECOND, PLACE_WAITER,
+        PLACED, SECOND_WAITER, SELF_SHARER, SHARE_VAR, SHARER_QUEST, WAITER_QUEST, of, test_tables,
     };
 
     fn accept(harness: &mut Harness, quest: QuestId, source: AcceptSource) {
@@ -634,6 +636,25 @@ mod tests {
 
     fn state(harness: &Harness, quest: QuestId) -> Option<QuestState> {
         harness.book().quest(quest).map(|live| live.state)
+    }
+
+    /// A harness running the real conds, with `SHARE_VAR` set so the sharers accept.
+    fn sharing_harness() -> Harness {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(Handlers {
+            conds: crate::cond::CONDS,
+            contents: crate::content::CONTENTS,
+            execs: crate::exec::EXECS,
+        });
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(SHARE_VAR, 1);
+
+        harness
+    }
+
+    fn deletions(sent: &[wire::QuestDelNotify], quest: QuestId) -> usize {
+        sent.iter().filter(|del| del.quest_id == quest.0).count()
     }
 
     /// Every step naming `HELD_NPC` stands it at the same point of scene 3.
@@ -764,16 +785,8 @@ mod tests {
 
     #[test]
     fn starting_an_exclusive_holder_sends_a_running_quest_sharing_its_npc_back_to_wait() {
-        let mut harness = Harness::new();
-        harness.world.insert_resource(Handlers {
-            conds: crate::cond::CONDS,
-            contents: crate::content::CONTENTS,
-            execs: crate::exec::EXECS,
-        });
+        let mut harness = sharing_harness();
         place_held_npc(&mut harness);
-        let player = harness.player;
-        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
-        book.global_vars.insert(SHARE_VAR, 1);
 
         accept(&mut harness, SHARER_QUEST, AcceptSource::Cond);
         assert_eq!(state(&harness, SHARER_QUEST), Some(QuestState::Unfinished));
@@ -787,6 +800,31 @@ mod tests {
             quest: HOLDER_QUEST,
         });
         assert_eq!(state(&harness, SHARER_QUEST), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_step_sharing_the_npc_it_holds_never_rolls_itself_back() {
+        let mut harness = sharing_harness();
+
+        accept(&mut harness, SELF_SHARER, AcceptSource::Cond);
+
+        assert_eq!(state(&harness, SELF_SHARER), Some(QuestState::Unfinished));
+        let deleted: Vec<wire::QuestDelNotify> = of(&harness.sent());
+        assert_eq!(deletions(&deleted, SELF_SHARER), 0);
+    }
+
+    #[test]
+    fn two_steps_sharing_each_others_npc_roll_each_other_back_once_per_start() {
+        let mut harness = sharing_harness();
+
+        accept(&mut harness, MUTUAL_FIRST, AcceptSource::Cond);
+        accept(&mut harness, MUTUAL_SECOND, AcceptSource::Cond);
+
+        assert_eq!(state(&harness, MUTUAL_FIRST), Some(QuestState::Unfinished));
+        assert_eq!(state(&harness, MUTUAL_SECOND), Some(QuestState::Unfinished));
+        let deleted: Vec<wire::QuestDelNotify> = of(&harness.sent());
+        assert_eq!(deletions(&deleted, MUTUAL_FIRST), 1);
+        assert_eq!(deletions(&deleted, MUTUAL_SECOND), 1);
     }
 
     #[test]

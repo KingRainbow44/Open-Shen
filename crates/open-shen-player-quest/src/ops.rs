@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DelNotify;
@@ -120,6 +120,8 @@ enum Draining {
 pub(crate) struct QuestOps {
     queue: VecDeque<QuestOp>,
     draining: Draining,
+    /// Sharers this drain rolled back, each to the start whose rollback chain reached it.
+    rolled_back: BTreeMap<QuestId, QuestId>,
 }
 
 pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
@@ -160,6 +162,29 @@ pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut 
         queue.draining = Draining::Idle;
     }
     push_all(world, player, []);
+}
+
+/// The sharers `quest`'s start rolls back, once per originating start: official loops forever.
+pub(crate) fn claim_rollbacks(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    sharers: BTreeSet<QuestId>,
+) -> Vec<QuestId> {
+    let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
+        return sharers.into_iter().collect();
+    };
+    let origin = ops.rolled_back.get(&quest).copied().unwrap_or(quest);
+
+    let fresh: Vec<QuestId> = sharers
+        .into_iter()
+        .filter(|sharer| ops.rolled_back.get(sharer) != Some(&origin))
+        .collect();
+    for sharer in &fresh {
+        ops.rolled_back.insert(*sharer, origin);
+    }
+
+    fresh
 }
 
 /// Whether `op` still waits in the queue of the drain now running.
@@ -234,6 +259,7 @@ pub(crate) fn push_with(
 
     if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
         queue.draining = Draining::Idle;
+        queue.rolled_back.clear();
     }
 }
 
