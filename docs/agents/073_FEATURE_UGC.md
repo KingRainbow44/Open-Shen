@@ -115,7 +115,7 @@ Both login notifies go out at `RANK_UGC` (6300 in 031's table: official `PlayerU
 63rd component built), `UgcNotify` first. `PlayerPhase::Login` output is dropped on a fresh
 login, so the login burst (`login_notify`) carries them.
 
-Which requests the 7.2 client sends when opening each menu is not captured anywhere locally.
+Which requests the 7.2 client sends when opening each menu is not recorded anywhere locally.
 The in-game checks below find out; a request that turns out to be missing from the table is added
 with the same two rules. A request the base schema lacks (7.2 only) enters base when this plan's
 milestone is built, by 009's "Base gaps" hand edit under its recovered name or an Open Shen name

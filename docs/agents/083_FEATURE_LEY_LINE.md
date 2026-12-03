@@ -900,7 +900,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 21 requests and 29 handlers do not pair by cmd id.
    Round 1 pairs 20391 with 28510 on its handler's evidence alone (see "Protocol mapping"); the
-   rest needs the reply handlers' callers or a capture. Round 6: the replies 1139, 8502, 25898,
+   rest needs the reply handlers' callers or a recording. Round 6: the replies 1139, 8502, 25898,
    26896 and 29523 carry only a retcode and their handlers only show a non-zero one
    (0x15291E240, 0x1529193A0, 0x1529185A0, 0x15291CF50, 0x15291D790), so none of them can be
    paired statically; the exit dialog's 158 and 6042 (question 14) are among the requests they

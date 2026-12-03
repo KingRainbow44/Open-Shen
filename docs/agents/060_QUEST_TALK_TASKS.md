@@ -1354,7 +1354,7 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
     `UNLOCK_EVENTS_ITEM` (a 4001 or 4004 table 3.4 lacks), `CHANGE_WEAPON_MODE` (weapon 11428,
     0 or 1; no server weapon mode), `FINISH_ANECDOTE` (44, no anecdote system). The 7.2 client
     holds no code naming them (its string table has none; the enum lives only in metadata), so
-    079's capture decides them. `quest-report` now lists recovered talk execs per main.
+    079's recording decides them. `quest-report` now lists recovered talk execs per main.
   - Tests seen failing on `todo!()` stubs first. In-game (QST-227, QST-257), not run.
 - [11-26-2026] (02:38:00) Commission map marks on `fix/player-quest-commission-map-markers`
   (CHECKLIST L12-7, QST-113): the handbook listed the day's commissions but the map showed no

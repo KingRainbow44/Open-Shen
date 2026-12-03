@@ -226,7 +226,7 @@ is numbered again once every file is read, so a config read before the one namin
 counts it. A list-of-lists key a config leaves out or leaves empty takes no config id, as a 3.4
 `Lists` member. A 7.2 mixin whose list keys are all members of one 3.4 class takes that class's
 member order (`MIXIN_SIBLINGS`: `VehicleButtonHoldChargeMixin` holds `ButtonHoldChargeMixin`'s
-seven charge lists). The bring-up check compares the local ids of a captured session against the numbering
+seven charge lists). The bring-up check compares the local ids of a gate trace against the numbering
 and logs every mismatch per ability.
 
 ### Ability instances (`instance.rs`)
@@ -1087,7 +1087,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   (11-28-2026 19:40 entry), and a mixin holding only one 3.4 class's keys takes that class's
   order (11-28-2026 19:12 entry). Blocked: client recovery (the 7.2 client binary names no config
   class, so its field order is not readable there).
-- [x] Bring-up: compare a captured session's local ids against the numbering and fix the table
+- [x] Bring-up: compare a gate trace's local ids against the numbering and fix the table
   where they disagree. Done over the gate traces (11-30-2026 entry); the fixes are CMB-166's,
   and each logged id is pinned in a real-pack site test.
 - [x] Identify the 7.2 dungeon ability list among the obfuscated `defaultAbilities` keys from the
@@ -1553,7 +1553,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [11-21-2026] (14:20:00) Skills locked after death, fixed on `fix/world-ability-skills-after-death`.
   The 7.2 client answers its scene init with a `ClientAbilityChangeNotify` that echoes every
   avatar and team embryo as `META_ADD_NEW_ABILITY`, same id, name and override (all 112 echoes of
-  a captured login matched). `add_new_ability` replaced each embryo with a `Client` instance, so
+  a traced login matched). `add_new_ability` replaced each embryo with a `Client` instance, so
   every later `ability_control_block` was empty: the `SceneTeamUpdateNotify` of the next
   same-scene teleport or scene entry carried no embryos, the client rebuilt the avatars without
   their skill abilities and E stopped casting until a relog. The deaths in the report only
@@ -1577,7 +1577,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   pick of a silent refusal over official's fail notify, since the 7.2 client sends it on every
   init (the same notify's `REINIT_OVERRIDEMAP` sets the map anyway). Corrections to the 14:20
   entry: v72 now decodes `AbilityMetaAddAbility`, so row 13 dispatches to `add_new_ability` and
-  the relay-only text above no longer holds for it; all three empty blocks in the captured
+  the relay-only text above no longer holds for it; all three empty blocks in the traced
   session (17:45:37, 17:49:06, 17:49:22) followed a same-scene `ENTER_GOTO`, so the trigger is
   that teleport only (a despawned avatar's `clear_abilities` rebuilds its embryos); and the
   client answered the first empty `SceneTeamUpdateNotify` at 17:45:38 with
@@ -1692,9 +1692,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   (`crates/open-shen-resources/src/binout/`), the crate, `values.rs`, `grant.rs`, `instance.rs` to
   `props.rs`, `invoke.rs` and `meta.rs`, `init.rs` and `sync.rs`, `team.rs` and `group.rs`
   (`crates/open-shen-world-ability/src/`), and the 056 grant order. Left open: the embryo hash
-  golden test (its vectors come from the formula, not a capture); the nested list task, since
+  golden test (its vectors come from the formula, not a recording); the nested list task, since
   7.2-only types are numbered in key order and none is recovered from the 7.2 client or listed as
-  unrecoverable; the captured local id bring-up; the 7.2 dungeon ability key (`DGMMHCBBEJK` is still
+  unrecoverable; the traced local id bring-up; the 7.2 dungeon ability key (`DGMMHCBBEJK` is still
   only a candidate); `entityTags.initTags`, which `binout/entity.rs` does not read; the `INDEX.md`
   task, since the full gate was not run for this sync. Docs only.
 - [11-24-2026] (06:32:20) Design for the mist trial's missing team ability (dungeon 8301, scene
@@ -1730,7 +1730,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   7.2 client answers with `META_ADD_NEW_ABILITY` for that id, carrying its override map
   (`TeamResonance_Fire_Lv2_AttackRatio` 0.25), then the `UNIQUE_TeamResonance_Fire_Lv2` modifier
   change. The echo was ignored, and no `REINIT_OVERRIDEMAP` follows for an embryo granted
-  mid-session (none names a resonance in the captured session), so the modifier's
+  mid-session (none names a resonance in the gate trace), so the modifier's
   `Actor_AttackRatio` read the config special, 0. Design: the echo of a held embryo replaces the
   instance's client override map with the echoed one, as `REINIT_OVERRIDEMAP` does (official
   `initOverrideMap`), and still keeps the embryo, origin, server map and mixin state. The echo is
@@ -1762,7 +1762,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   in co-op, control block), `Creature::toClient` (the appear's `ability_info`, unconditional),
   `AvatarTeamEntity::toClient`, `ActorModifier::toClient`, the mixin recover lambda
   (`GlobalMainShieldMixin` is the only shield mixin with recover data, `cur * 1000, max * 1000`)
-  and `Scene::playerEnter`'s order (player info, team update, team entities). The captured
+  and `Scene::playerEnter`'s order (player info, team update, team entities). The traced
   guest burst matches it: the team entity holds the main modifier (local id 11, parent
   Zhongli's ability 7, `apply_entity_id` Zhongli) with its recover info, the avatar holds the
   child modifier (local id 8, ability 7, no attach or apply id, exactly as the host's add
@@ -1778,7 +1778,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   shell" in the entry above does not hold. Checked the relay against hk4e-sources:
   `getForwardSendPlayerUidVec` sends a team or mp level entity's invokes to every player, and
   `onClientAbilityChangeNotify` forwards the whole notify to the others; ours does both. The
-  captured cast confirms it: the host's main modifier on its own team entity
+  traced cast confirms it: the host's main modifier on its own team entity
   (`UNIQUE_Zhongli_RockShield_NoHeal`, local id 11), `ShieldBornEffect` with its effect action
   and the child shield on Zhongli all reach the guest within 10 ms. The one entry withheld is the
   `Blank` step of the main modifier's `AttachModifierToSelfGlobalValueMixin`, which the 7.2
@@ -1797,7 +1797,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   including the meteor's `GeoOrder_Start` modifier (ability 8), its `FireEffect` sites and the
   two action entries aimed at the guest's team entity. Only the `ONLY_SERVER` entries and the
   `NOTIFY` and `FIGHT` moves stayed back, as official's `getForwardSendPlayerUidVec` and
-  `processEntityMoveInfo` do. No invoke class is dropped; a regression test replays the captured
+  `processEntityMoveInfo` do. No invoke class is dropped; a regression test replays the traced
   entries. The one divergence from official found on the guest's side is the sync of the host's
   avatar: every applied ability and modifier carried an empty `AbilityString` override, which
   official leaves out and the 7.2 client never writes. It now is left out. Whether the 7.2
@@ -1847,8 +1847,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `Avatar_Zhongli_RockShield` holds 1232.41, 0.128 and 20 on the guest) and the child shield on
   Zhongli, but not the main `UNIQUE_Zhongli_RockShield_NoHeal` on the host's team entity. The
   replayed add of a modifier whose ability sits on another entity left `modifier_config_local_id`
-  out of the head, on the word of an older capture; the 7.2 client's live add carries it (local id
-  11 for the main shield), and the child, whose head had it, was the one add that landed. The head
+  out of the head, on the word of an older gate trace; the 7.2 client's live add carries it (local
+  id 11 for the main shield), and the child, whose head had it, was the one add that landed. The head
   now always carries it (test
   `a_joiner_gets_each_peers_named_overrides_then_live_modifiers_as_their_adds`, seen failing
   first). A client read of a true late join (13:28, shield up before the accept) also showed the
@@ -1904,12 +1904,12 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   config lists `TurnToSleep`, `OutOfSleep`, `TurnToSit` and `OutOfSit` twice, so from the repeats
   on its ids ran one ahead of ours: its init added `UNIQUE_MonsterEliteAffix_DefaultState`
   (local id 0 of `Monster_Hili_Ice_EliteSet`, its id 20) where we held the second
-  `Hili_None_TurnToSit`, which has no modifiers. The captured fails of Fatuus Maiden, the ice
+  `Hili_None_TurnToSit`, which has no modifiers. The traced fails of Fatuus Maiden, the ice
   Brute, Dvalin and the Regisvines fit the same shift, each after its config's first repeat.
   Official 3.4 `addTargetAbility` numbers a repeat and logs "duplicate ability"; ours now follows
   the 7.2 client instead: `init_monster_abilities` drops every repeated name and override from the
-  whole list (pre-affixes through affixes; agent pick, the captures show only config repeats).
-  Gadgets keep official numbering: six 7.2 gadget configs repeat an entry and no capture shows
+  whole list (pre-affixes through affixes; agent pick, the gate traces show only config repeats).
+  Gadgets keep official numbering: six 7.2 gadget configs repeat an entry and no gate trace shows
   their ids. Tests `a_monster_skips_a_repeated_entry_so_its_ids_match_the_7_2_client` and, against
   the pack, `an_ice_hilichurl_holds_its_elite_set_at_the_id_its_7_2_client_names`; the CMB-89
   hilichurl check reruns in-game.
@@ -1992,7 +1992,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     holds, 3.4's `dungeonAbilities` is empty, and the 7.2 file holds no empty list anywhere, so
     the missing eleventh key is the empty dungeon list. `team.rs` already sends none; its two
     comments are reworded (`fix(world-ability)`).
-  - BLOCKED, kept open: the embryo hash golden test and the local id bring-up, both on a captured
+  - BLOCKED, kept open: the embryo hash golden test and the local id bring-up, both on a traced
     session's `AbilityControlBlock` and invokes kept as a fixture, which the repository lacks
     (the 11-21 entry's 112 matching echoes back the formula but left no fixture).
   - STALE, removed: "The in-game items in `docs/CATALOGUE.md`; run the full gate": the items are

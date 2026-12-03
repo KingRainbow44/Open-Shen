@@ -712,7 +712,7 @@ mod tests {
     }
 
     #[test]
-    fn a_captured_c2_burst_reaches_the_guest_unchanged() {
+    fn a_traced_c2_burst_reaches_the_guest_unchanged() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::ZERO);

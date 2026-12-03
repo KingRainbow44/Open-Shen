@@ -1976,7 +1976,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     player's own formal avatars (7.2 `MirrorAvatarInfo.copy_from_avatar_type`), or lets the
     player pick, and which `SnapshotKind` a quest mirror carries, are server behaviour. Not
     recovered: no entry, its mains stay blocked;
-    `079#post-34-quest-talk-and-watcher-server-types` records the capture that would settle it.
+    `079#post-34-quest-talk-and-watcher-server-types` names the recording that would settle it.
   - `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`: no use in the 7.2 data. Not built.
   - `UNLOCK_MIRROR_AVATAR_TEAM` (1,106 uses in 183 mains: 833 fail execs, 773 of them in a
     fail list that also holds `ROLLBACK_QUEST`, and 273 finish execs; never a param): only 12 of
@@ -2123,7 +2123,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Client evidence cannot settle them: an exec runs only on the server (official
     `Quest::execAction`), so the 7.2 client holds the type names and its handling of the
     resulting notifies, not the effect. Its code was not examined on either branch; the 079
-    capture settles all three.
+    recording settles all three.
   - 058's "Lent avatars" now notes the cross-main release against its pop at parent end.
 - [11-22-2026] (20:25:09) Quest chests, designed then built on `fix/world-scene-quest-entity-miss`
   (the human's live finding: 38003 asked for chest 70211021 with `chest_drop_id` 1010500 by the
@@ -2172,7 +2172,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     on the `DUNGEON_BIGWORLD_MIRROR` dungeons 1222, 1314, 1344, 1345 and 1349, `ALLOW` on 1246,
     1322 and some plot and challenge dungeons. What it controls is unread; it is the likeliest
     place a dungeon lends its mirror team, since no exec does.
-  - Result: none of the three recovered, no code changed, their mains stay blocked. The capture
+  - Result: none of the three recovered, no code changed, their mains stay blocked. The recording
     that decides them is the 21:43:22 line of
     `079#post-34-quest-talk-and-watcher-server-types`.
 - [11-22-2026] (21:43:58) Human answer for `ACTIVITY_END`: a schedule missing from the operator
@@ -2203,7 +2203,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `QuestHandler::onAddQuestContentProgressReq` do. The repeated requests show the button stayed
     live, so the finish handler never ran or its trigger did nothing.
   - The room `MISS` of 37902's lyre gadget is not the cause: the page reads no entity, the build
-    behind both captures predates 040's lobby room fix, and 38303 runs in scene 3, which has no
+    behind both gate traces predates 040's lobby room fix, and 38303 runs in scene 3, which has no
     rooms, and stuck the same way. The earlier check that the page getters saw no calls proves
     nothing, since the handlers read the page's fields directly.
   - Runtime check needed, on the 7.2 client at the 37903 or 38303 page before the first click:
@@ -2224,7 +2224,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   (`[3_352000004:734.661,268.536,13724.780,0.000,10.000,0.000]`, whose id after the scene is not
   pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
   or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
-  capture of a quest that runs it (75083, 40206).
+  recording of a quest that runs it (75083, 40206).
 - [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`:
   `QuestTrigger::CaptureSucc { monster_id, material_id }` (official `CaptureSuccEvent`) moves
   `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST` and `CAPTURE_USE_CAPTURETAG_LIST` (official
@@ -2530,7 +2530,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `UNLOCK_AVATAR_TEAM_V2` stays as its precedent: 40 of the 45 mains using it lock no team at
     all. `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` write value 2 (6001 and 6002), which the
     3.4 flag sibling cannot hold; `SET_MAP_LAYER_UNLOCK_STATE` has no 7.2 message the protocol
-    names yet. The 079 capture still decides them.
+    names yet. The 079 recording still decides them.
   - Tests: one per cond in its file (holds, fails, short params), the accepts on an item change,
     a global var write and a quest start in `trigger.rs`, resources' post quest index, and a
     real-pack test that evaluates every talk begin cond of the three most used recovered kinds on
@@ -2789,7 +2789,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     quests blocked"), so it stays; whether it should turn opt-in (001 principle 3), unblocking
     the 396 mains, is an open question below.
   - Not recovered, as before: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (seen on
-    600713; the 11-22 and 11-20 entries' two readings, the 079 capture decides), and the rest
+    600713; the 11-22 and 11-20 entries' two readings, the 079 recording decides), and the rest
     above, whose systems no plan builds or whose readings earlier entries list.
   - Tests: each exec's write, value 2 and notify; the batch's order, its uneven and bad lists
     writing nothing. The exec table test covers the two new entries. In-game: under QST-217,

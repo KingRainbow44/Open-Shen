@@ -2037,7 +2037,7 @@ None.
   `HomeBlockPlaceInfo` adds a block id at 3, and the scene adds two vectors (3, 512) and a bool
   (11), none of which base has. The two scene furniture lists at 8 and 10 (`stair_list`,
   `door_list`) were not told apart and stay unmapped, so a room save still drops its stairs and
-  doors. The mapping alone does not clear the 9733 of that save: the captured request lists only
+  doors. The mapping alone does not clear the 9733 of that save: the traced request lists only
   block 1 while the exterior's default save (scene 2001) holds blocks 1 to 4, and `check_blocks`
   refuses any save whose block set differs from the current one with
   `HOME_BLOCK_FURNITURE_LIMIT`. Why the 7.2 client sends one block was not settled (its
@@ -2249,7 +2249,7 @@ None.
   7.2 `HomeFurnitureGroupData` carries its virtual pieces at 11, which v72 did not map, so a
   group piece's units never reached `arrangement.rs` and the echo sent the group without them.
   Mapped; `arrangement.rs` and `groups.rs` already store, send and pose them, now pinned by a
-  round trip of the captured save through the v72 codec. A realm saved before the fix keeps its
+  round trip of the traced save through the v72 codec. A realm saved before the fix keeps its
   unitless group until the client saves the piece again. 7.2's `HomeBlockPlaceInfo.block_id` (3)
   is mapped too, but `block_places` still stores only the poses, so the server sends it back as
   0: the save's `HomePoseBin` has no slot for it, and a new one needs a save format change. Client

@@ -1282,7 +1282,7 @@ marked blocked in the crate's `INDEX.md`.
    Answered (human, 11-28-2026): "First empty slot, keep the searched code (recommended)", with
    the note "Note to verify with a client trace (and potentially capture)". Built as Handlers
    describes; the trace is under Client recovery ("Live trace wanted, the save to slot") and the
-   capture is [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot).
+   recording is [079 "Home blueprint save to slot"](079_SERVER_DATA.md#home-blueprint-save-to-slot).
    Both still to run.
 2. Official caps the `FurnitureMakeHelp` ops queued for one owner at 10 (`onHelpPlayer` sets
    `OfflineOpData.max_length`), so a crowd of visitors cannot fill the owner's queue. Ours queues
@@ -1651,7 +1651,7 @@ marked blocked in the crate's `INDEX.md`.
   Handlers describes: `LookupPurpose::Save`, `first_empty_slot`, `SlotOrigin` (saved as
   `BlueprintSlotBin.saved_from_other`, field 8, lock blessed) sent as `is_save_from_other`, and a
   saved slot's delete kept local. The verification is recorded, not run: the client trace is
-  "Live trace wanted, the save to slot" (a HOM-76 in-game check), the capture is 079 "Home
+  "Live trace wanted, the save to slot" (a HOM-76 in-game check), the recording is 079 "Home
   blueprint save to slot". Nothing the 7.2 client shows contradicts the answer: its reply handler
   fills whichever empty slot the reply names and its slot row hides the code of a saved slot.
   Tests `saving_needs_the_own_home_a_well_formed_new_code_and_an_empty_slot`,
