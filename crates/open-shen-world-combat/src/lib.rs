@@ -227,6 +227,7 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.avatar_entered.push(stamina::restart_timer);
     hooks.avatar_left.push(chair::on_avatar_left);
     hooks.avatar_left.push(stamina::clear_motion_state);
+    hooks.dead.push(life::is_dead);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);

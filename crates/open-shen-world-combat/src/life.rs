@@ -250,6 +250,13 @@ pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
         .is_some_and(|life| life.state == LifeState::Alive)
 }
 
+/// 039's `InfoHooks::dead`; an avatar not yet given `Life` still moves.
+pub(crate) fn is_dead(world: &World, entity: Entity) -> bool {
+    world
+        .get::<Life>(entity)
+        .is_some_and(|life| life.state != LifeState::Alive)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
