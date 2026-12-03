@@ -1169,6 +1169,8 @@ pub fn start_guard(world: &mut World, scene: Entity, param: GuardParam) -> Resul
 pub fn attach_guard(world: &mut World, scene: Entity) -> Result<(), GuardRefused>;
 pub fn stop_guard(world: &mut World, scene: Entity);
 pub fn guard_refuses_jump(world: &World, player: Entity, reason: TransferReason) -> bool;
+pub fn guard_refuses_entry(world: &World, player: Entity, scene_id: SceneId, reason: TransferReason)
+    -> bool;
 pub fn guard_unlists(world: &World, scene: Entity) -> bool;
 pub struct TransferGuardKick { pub uid: Uid }   // event; the game kicks with `KICK_BY_PLAY`
 ```
@@ -1182,11 +1184,13 @@ pub struct TransferGuardKick { pub uid: Uid }   // event; the game kicks with `K
   (`onPlayerPostEnterScene`, `onPlayerLeaveScene`).
 - `begin_transfer` refuses a guarded player's jump with `CUR_PLAY_CANNOT_TRANSFER` (529) unless the
   reason is in official's white set (login, GM, revival, team kick, join and back, host from single
-  to mp, gallery back) or the guard allows it (`checkJumpToSceneValid`).
+  to mp, gallery back) or the guard allows it (`checkJumpToSceneValid`). Official asks both the
+  destination scene's guard (`guard_refuses_entry`, so a guarded player not yet in it) and the
+  current scene's (`guard_refuses_jump`).
 - The listing reads `guard_unlists` on the owner's play scene after 1240:
   `MP_IS_NOT_IN_TRANSFER_GUARD` (1251), official's `checkMpSceneEnterable` for uid 0.
-- Tests: world-scene's guard start refusals, timeout, kick, enter and leave, jump refusal; game's
-  listing.
+- Tests: world-scene's guard start refusals, timeout, kick, enter and leave, jump and entry
+  refusal; game's listing.
 - Not built, no caller here: official's transfer on start, stop and timeout, the match punish,
   the relogin and reborn guard points and the enter callback. Its only caller,
   `CoinCollectActivity::startCoinCollectTransferGuard` from a coin collect draft, waits on the coin
@@ -2631,3 +2635,7 @@ the feature each proves:
   `a_guarded_player_jumps_only_for_a_white_or_allowed_reason`, `a_running_guard_unlists_its_scene`;
   game `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`. In-game:
   WLD-426, MP-7, both blocked until a play starts a guard.
+- [12-03-2026] (12:00:00) Review fix on `feat/game-coop-transfer-guard`: `begin_transfer` also asks
+  the destination scene's guard (`guard_refuses_entry`), as official `jumpToScene` does before the
+  current scene's, and `stop_guard` ignores a despawned scene. Test seen failing first:
+  `a_guarded_player_not_yet_in_the_guarded_scene_enters_it_only_for_a_white_or_allowed_reason`.

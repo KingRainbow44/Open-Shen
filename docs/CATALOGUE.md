@@ -1939,15 +1939,16 @@ Crates: world-scene (`enter/membership.rs`, `players.rs`, `world.rs`, `peer.rs`)
 - [x] **WLD-426** A play's transfer guard holds a big world scene (official 3.4
   `SceneTransferGuardComp`): it starts only with the owner among at most four guarded players,
   counts a guarded player's arrival, drops a player that leaves, kicks every other guest in the
-  scene each second (`KICK_BY_PLAY`), refuses a guarded player's jump with
-  `CUR_PLAY_CANNOT_TRANSFER` unless the reason is white or allowed, and stops after 60 s unless a
-  play attached it; while it runs the owner is unlisted (MP-7, 1251).
+  scene each second (`KICK_BY_PLAY`), refuses a guarded player's jump out of or into the scene
+  with `CUR_PLAY_CANNOT_TRANSFER` unless the reason is white or allowed, and stops after 60 s
+  unless a play attached it; while it runs the owner is unlisted (MP-7, 1251).
   - plan: 033
   - unit-tested: world-scene `a_guard_starts_only_on_a_world_scene_holding_its_owner`,
     `an_unattached_guard_stops_after_official_60_s_and_an_attached_one_runs_on`,
     `the_guard_kicks_each_player_in_its_scene_it_does_not_guard_but_the_owner`,
     `a_guarded_players_arrival_counts_as_entered_and_its_leave_drops_it`,
     `a_guarded_player_jumps_only_for_a_white_or_allowed_reason`,
+    `a_guarded_player_not_yet_in_the_guarded_scene_enters_it_only_for_a_white_or_allowed_reason`,
     `a_running_guard_unlists_its_scene`
   - partial: the guard and its checks are built / official's transfer on start, stop and timeout,
     the match punish, the relogin and reborn guard points and the enter callback are not, since no

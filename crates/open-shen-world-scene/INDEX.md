@@ -267,7 +267,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/transfer_guard.rs`: Official `SceneTransferGuardComp`: `TransferGuard` on a big world scene
   entity, `GuardParam`, `start_guard`, `attach_guard`, `stop_guard`, its 1 s timer
   (`TransferGuardKick` for every other guest, the timeout stop), entered and left players,
-  `guard_refuses_jump` (read by `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
+  `guard_refuses_jump` and `guard_refuses_entry` (the current and destination scene's, read by
+  `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
 - `src/unexpected_pos.rs`: Official `checkUnexpectedPos` behind `check_unexpected_pos`: the 15 s
   timer, `in_open_area` (the scene's open area file, none holds everything) and `safe_spot` (the
   scene row's `safePoint`), a `Gm` jump there.
