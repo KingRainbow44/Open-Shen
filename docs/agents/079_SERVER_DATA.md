@@ -6699,3 +6699,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the ids and exact levels are not on the wire, and the times only to
   the second a notify arrives.
 - **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-400).
+
+### Rogue diary card abilities
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Rogue diary scene side" (resources'
+  `excel/rogue_diary.rs`, feature-activity `rogue_diary_run.rs`).
+- **Missing:** each rogue diary card's ability group: official
+  `RogueDiaryBuffDataExcelConfig.ability_group`, which `addBuff` and `clearBuff` attach and detach
+  for a held `ROGUE_DIARY_BUFF_EFFECT_ABILITY` card. Resources reads it as the optional
+  `abilityGroup` column of `RogueDiaryBuffDataExcelConfigData`, which no pack carries, so no
+  card gives its buff.
+- **Why server-side:** the 7.2 client's buff rows carry the card's look and `effectType` only;
+  its `BinOutput/AbilityGroup/AbilityGroup_Activity_Rogue_V2.json` defines the groups but nothing
+  ties a card id to one.
+- **Packets:** `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`, for
+  the team entity and each avatar right after a diary dungeon loads with held cards and after a
+  finished repair changes them. The diary's own messages are unmapped in 7.2.
+- **Derivation:** the embryos a card adds on the team entity or the avatars match the
+  `targetAbilities` of one group in the client's rogue V2 ability group file; that group is the
+  card's. One recording per card held alone.
+- **Recoverable:** unknown: the 7.2 client has no message to enter a diary dungeon, so it may
+  never be recordable.
+- **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-rogue-diary-scene` (FEA-283).
+- [12-03-2026] Official 3.4 data holds every card's group; a pack that adds them as the
+  `abilityGroup` column fills this entry.
