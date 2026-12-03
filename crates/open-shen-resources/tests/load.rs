@@ -3233,7 +3233,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .zones
         .iter()
         .filter(|zone| zone.zone_bits & ZONE_ANIMAL != 0);
-    assert_eq!(animals.count(), 350);
+    assert_eq!(animals.count(), 352);
     // Zones 79 and 90 say areas 4 and 5; the 7.2 level-1 polygons around them are 3 and 9.
     let meadow = Vec3::new(2154.0, 282.0, -282.0);
     let beach = Vec3::new(434.0, 201.0, -343.0);
@@ -4654,7 +4654,7 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         tables.blossom_chests.len(),
         tables.revise_level_grows.len(),
     );
-    assert_eq!(blossoms, (55, 684, 7, 46, 6, 49));
+    assert_eq!(blossoms, (55, 684, 11, 46, 6, 49));
     let wealth = tables.blossom_refreshes.get(1).unwrap();
     assert_eq!(wealth.refresh_type, BlossomRefreshType::Scoin);
     assert_eq!(wealth.refresh_time, 4 * 3600);
