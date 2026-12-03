@@ -1002,9 +1002,10 @@ and info hooks, and the moderation callout.
   feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
   `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
   target's group at once); the treasure map detector (its refusals, `ACTIVITY_CLOSE` without an
-  opening treasure map, then feature-activity's `detect` with the widget's probe, the cooldown on
-  either outcome and `TreasureMapDetectorDataNotify` to the world on a find); the world
-  owner's hint cleared on `Gathered` and `GadgetDied`.
+  opening treasure map, the detector's last play team entity killed, then feature-activity's
+  `detect` with the widget's probe, on a find `TreasureMapDetectorDataNotify` to the world and a
+  new play team entity, and the cooldown on either outcome); the world owner's hint cleared on
+  `Gathered` and `GadgetDied`.
 - `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
   `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,
   `pick_trees` (none `QUICK_HIT_TREE_EMPTY_TREES`), then per tree type player-core's
@@ -1028,6 +1029,12 @@ and info hooks, and the moderation callout.
   own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
   `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
   current avatar.
+- `widget/treasure_detector.rs`: With feature-activity, the treasure map detector's play team
+  entity per detector material (official `treasure_detector_entity_wtr_`): `place` spawns it in
+  the player's scene with its gadget's abilities, syncs it to the scene and arms the
+  `gadgetDuration` wall timer; `kill` (official `killTreasureDetectorEntity`) deletes it and
+  cancels the timer, run by the next use, the timer, the detector leaving the quick-use slot
+  (`WidgetSlotsChanged`) and the player leaving the world.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then

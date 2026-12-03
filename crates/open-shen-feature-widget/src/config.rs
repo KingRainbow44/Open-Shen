@@ -60,6 +60,8 @@ pub struct WidgetConfig {
     pub hint_group: u32,
     pub radius_succ: u32,
     pub detect_range: u32,
+    /// The treasure map detector's play team entity lifetime.
+    pub gadget_duration: Duration,
     pub gather_point_type: u32,
     /// In Remote mesh cells around the avatar's cell.
     pub grid_search_range: u32,
@@ -122,6 +124,7 @@ impl WidgetConfig {
             hint_group: row.hint_group,
             radius_succ: row.radius_succ,
             detect_range: row.detect_range,
+            gadget_duration: Duration::from_secs(row.gadget_duration_s.into()),
             gather_point_type: row.gather_point_type,
             grid_search_range: row.grid_search_range,
             nearby_radius: row.nearby_radius,
@@ -168,6 +171,7 @@ mod tests {
             is_consume_material: true,
             gadget_id: GadgetId(70500014),
             lasting_time_s: 6,
+            gadget_duration_s: 1800,
             max_count_in_scene: 5,
             max_count_by_player: 1,
             heal_materials: HealMaterials::default(),
@@ -182,6 +186,7 @@ mod tests {
         assert_eq!(config.slots, [SlotTag::QuickUse, SlotTag::AttachAvatar]);
         assert_eq!(config.gadget, Some(GadgetId(70500014)));
         assert_eq!(config.lasting, Some(Duration::from_secs(6)));
+        assert_eq!(config.gadget_duration, Duration::from_secs(1800));
         assert_eq!((config.max_in_scene, config.max_by_player), (5, 1));
         assert_eq!((config.ability_group, config.buff), (None, None));
         assert_eq!(config.ability_scope, AbilityScope::NoneFilter);

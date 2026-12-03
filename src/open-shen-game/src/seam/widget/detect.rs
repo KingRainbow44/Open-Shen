@@ -281,7 +281,7 @@ fn treasure_refusal(check: TreasureCheck) -> Result<(), Retcode> {
     Ok(())
 }
 
-/// The cooldown group starts on either outcome; only a find reaches the world.
+/// The cooldown group starts on either outcome, after a find's spots and play team entity.
 #[cfg(feature = "feature-activity")]
 fn search_treasure(
     world: &mut World,
@@ -293,6 +293,8 @@ fn search_treasure(
     use open_shen_feature_widget::cooldown::{self, UseOutcome};
     use open_shen_proto::game::TreasureMapDetectorDataNotify;
 
+    use super::treasure_detector;
+
     if treasure_map::opening_treasure_map(world, player).is_none() {
         return Err(Retcode::ACTIVITY_CLOSE);
     }
@@ -302,20 +304,24 @@ fn search_treasure(
         radius: config.radius_succ,
         range: config.detect_range,
     };
+    treasure_detector::kill(world, player, plan.material);
 
-    let found = treasure_map::detect(world, player, from, probe);
+    let found = treasure_map::detect(world, player, from, probe).map(|data| {
+        let notify = TreasureMapDetectorDataNotify {
+            data: Some(data),
+            ..TreasureMapDetectorDataNotify::default()
+        };
+        send(world, Recipient::World { except: None }, notify);
+        let gadget = config.gadget.unwrap_or_default();
+        treasure_detector::place(world, player, plan.material, gadget, config.gadget_duration);
+    });
     let outcome = match found {
-        Ok(_) => UseOutcome::Success,
+        Ok(()) => UseOutcome::Success,
         Err(_) => UseOutcome::Fail,
     };
     cooldown::start_and_notify(world, player, plan.group, outcome);
 
-    let notify = TreasureMapDetectorDataNotify {
-        data: Some(found?),
-        ..TreasureMapDetectorDataNotify::default()
-    };
-    send(world, Recipient::World { except: None }, notify);
-    Ok(())
+    found
 }
 
 #[cfg(not(feature = "feature-activity"))]
