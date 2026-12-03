@@ -4095,7 +4095,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     shows its after state with the avatar on the same spot. Waits on `GetHostQuestState`
     (player-quest bindings).
     - FAIL 2026-12-03 B-18: SLOW, the group loads on suite 1, where `GROUP_LOAD_38004` is not; a console `suite 6` before a reload did not run it either.
-  - [ ] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
+  - [x] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
     again; the arena is back in its phase one state.
 - [x] **WLD-179** Level tag calls change to a target level tag with official's per-series cooldown
