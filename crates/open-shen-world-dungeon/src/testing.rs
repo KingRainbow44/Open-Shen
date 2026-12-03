@@ -100,6 +100,8 @@ pub(crate) const SLIP_POINT: PointId = PointId(2);
 pub(crate) const SLIP_TRAN_POS: Vec3 = Vec3::new(20.0, 0.0, 20.0);
 pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
+/// Out of view at arrival; `WAY_POINT` and `SLIP_POINT` list it.
+pub(crate) const REFRESH_GROUP_ID: GroupId = GroupId(9);
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
 /// `FIGHT` and `DAILY`'s statue drop; 20 original resin for `FIGHT`, 40 for `DAILY`.
@@ -126,10 +128,28 @@ function action_slip(context, evt)
 end
 "#;
 
+/// Group 9 records `refresh <suite>` on each refresh.
+const REFRESH_GROUP: &str = r#"
+monsters = { { config_id = 1, monster_id = 20010101, pos = { x = 900, y = 0, z = 900 }, level = 1 } }
+triggers = {
+    { config_id = 1, name = "refresh", event = EventType.EVENT_GROUP_REFRESH, source = "", action = "action_refresh", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, triggers = { "refresh" }, rand_weight = 100 } }
+function action_refresh(context, evt) Record(context, "refresh " .. evt.param1) end
+"#;
+
 const MONSTER_GROUP: &str = "
 monsters = { { config_id = 1, monster_id = 20010101, pos = { x = 10, y = 0, z = 10 }, level = 1 } }
 init_config = { suite = 1 }
 suites = { { monsters = { 1 }, rand_weight = 100 } }
+";
+
+const DUNGEON_BLOCK: &str = "
+groups = {
+    { id = 7, pos = { x = 10, y = 0, z = 10 } },
+    { id = 9, pos = { x = 900, y = 0, z = 900 } },
+}
 ";
 
 const DUNGEON_SCRIPT: &str = "
@@ -269,15 +289,19 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
     let world_points = ScenePoints {
         points: [(ENTRANCE, entrance)].into(),
     };
+    let refreshing = |kind, tran_pos| ScenePoint {
+        group_ids: vec![REFRESH_GROUP_ID],
+        ..point(kind, tran_pos)
+    };
     let dungeon_points = ScenePoints {
         points: [
             (
                 WAY_POINT,
-                point(ScenePointKind::DungeonWayPoint, Vec3::new(40.0, 0.0, 40.0)),
+                refreshing(ScenePointKind::DungeonWayPoint, Vec3::new(40.0, 0.0, 40.0)),
             ),
             (
                 SLIP_POINT,
-                point(ScenePointKind::DungeonSlipRevivePoint, SLIP_TRAN_POS),
+                refreshing(ScenePointKind::DungeonSlipRevivePoint, SLIP_TRAN_POS),
             ),
             (
                 LATER_WAY_POINT,
@@ -543,11 +567,15 @@ fn sources() -> Vec<(String, Vec<u8>)> {
         ),
         (
             format!("Scene/{scene}/scene{scene}_block1.lua"),
-            "groups = { { id = 7, pos = { x = 10, y = 0, z = 10 } } }".to_owned(),
+            DUNGEON_BLOCK.to_owned(),
         ),
         (
             format!("Scene/{scene}/scene{scene}_group7.lua"),
             SETTLE_GROUP.to_owned(),
+        ),
+        (
+            format!("Scene/{scene}/scene{scene}_group9.lua"),
+            REFRESH_GROUP.to_owned(),
         ),
         (
             "Scene/groups_replacement.lua".to_owned(),

@@ -123,7 +123,9 @@ settle and its countdown.
   (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends
   the invite on a no and restarts once all agreed; a player leaving ends it (not official).
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used, the const
-  wait and world-group's `strengthen_advice` map, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `revive_by_slip` (official `reviveBySlip` for a team
+  wait and world-group's `strengthen_advice` map, `EVENT_DUNGEON_ALL_AVATAR_DIE`; a settled run
+  quits with `QuitReason::AllDied` instead), the revive point's group refresh (official
+  `getAndProcDungeonRevivePoint`), `revive_by_slip` (official `reviveBySlip` for a team
   with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
   slip point by activation second, the slip point on a tie, else the born point; no prompt and
   no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
@@ -144,7 +146,7 @@ settle and its countdown.
   the uid, `DungeonStatueClaimed`), `StatuePlan`.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level, a revised daily domain and a foggy maze), players
-  entering through the handshake (or its first half, `init_scene`), a Lua probe on the settle, reward and slip die events, a persistent dungeon variant, two never-ending
+  entering through the handshake (or its first half, `init_scene`), a Lua probe on the settle, reward and slip die events and on the refresh of a group the revive points list, a persistent dungeon variant, two never-ending
   team buffs, the seam's tower team lock, snapshot and restore of a player and its save need.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the

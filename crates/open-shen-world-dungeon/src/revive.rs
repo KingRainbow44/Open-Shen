@@ -13,12 +13,15 @@ use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_group::challenge::strengthen_advice;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::{GroupMembers, MemberKind};
+use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, SuiteState};
+use open_shen_world_group::{find_group, refresh};
 use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer, can_transfer};
 use open_shen_world_scene::team::on_field;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::def::PlayType;
-use crate::enter::{Departure, QuitReason, RestartReason, quit_request, restart, team_dead};
+use crate::enter::{Departure, QuitReason, RestartReason, quit, quit_request, restart, team_dead};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of};
 
@@ -108,6 +111,13 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
+    if matches!(
+        instance.phase,
+        DungeonPhase::Settled(_) | DungeonPhase::Closing(_)
+    ) {
+        quit_all_died(world, uid);
+        return;
+    }
     if instance.phase != DungeonPhase::Running {
         return;
     }
@@ -142,6 +152,16 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)` once the run is settled.
+fn quit_all_died(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if let Err(error) = quit(world, player, QuitReason::AllDied) {
+        warn!("{uid}'s all-dead quit failed: {error}");
+    }
+}
+
 /// Official `reviveBySlip`, for a team with HP left: no prompt, no revive spent, no HP restored.
 pub fn revive_by_slip(
     world: &mut World,
@@ -168,6 +188,10 @@ pub fn revive_by_slip(
         Some(point_id) => TransferDest::Point { scene_id, point_id },
         None => TransferDest::Born { scene_id },
     };
+
+    if let Some(point_id) = point {
+        refresh_point_groups(world, scene, point_id);
+    }
 
     let evt = ScriptEvent {
         uid: Some(uid),
@@ -260,6 +284,9 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         },
     };
 
+    if let TransferDest::Point { point_id, .. } = &dest {
+        refresh_point_groups(world, scene, *point_id);
+    }
     revive_dead_avatars(world, player);
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
         let state = instance.revive.entry(uid).or_default();
@@ -279,6 +306,51 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
     );
     debug!("{uid} revived in dungeon {id}");
     Ok(())
+}
+
+/// Official `getAndProcDungeonRevivePoint`: each loaded group of the point still holding a monster.
+fn refresh_point_groups(world: &mut World, scene: Entity, point_id: PointId) {
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return;
+    };
+    if instance.multi_player {
+        return;
+    }
+    let scene_id = instance.def.scene_id;
+    let group_ids = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .points
+        .get(&scene_id)
+        .and_then(|points| points.get(point_id))
+        .map(|point| point.group_ids.clone())
+        .unwrap_or_default();
+
+    for group_id in group_ids {
+        let Some(group) = find_group(world, scene, group_id) else {
+            debug!("revive point {point_id:?} names group {group_id:?}, not loaded");
+            continue;
+        };
+        let has_monster = world
+            .get::<GroupMembers>(group)
+            .is_some_and(|members| members.of_kind(MemberKind::Monster).next().is_some());
+        if !has_monster {
+            continue;
+        }
+        let suite = match world.get::<SuiteState>(group).map_or(0, |state| state.main) {
+            0 => SuiteRef::Next,
+            main => SuiteRef::Index(main),
+        };
+        let request = RefreshRequest {
+            suite,
+            exclude_current: false,
+            chest_records: ChestRecords::Keep,
+        };
+        if let Err(error) = refresh(world, group, request) {
+            warn!("revive point {point_id:?} refresh of group {group_id:?} refused: {error}");
+        }
+    }
 }
 
 /// Official `getReviveHpPercent`: full in a trial avatar dungeon, else the hurt revive percent.
@@ -323,8 +395,10 @@ mod tests {
         StrengthenPointData,
     };
 
-    use open_shen_types::{DungeonId, Vec3};
+    use open_shen_types::{ConfigId, DungeonId, Vec3};
     use open_shen_world_group::challenge::StrengthenAdviceHook;
+    use open_shen_world_group::remove_by_config;
+    use open_shen_world_group::spawn::RemoveMode;
 
     use super::*;
     use crate::events::DungeonLeft;
@@ -777,6 +851,106 @@ mod tests {
 
         let entering = harness.entering(OWNER).unwrap();
         assert_eq!(entering.dest.pos, Vec3::new(10.0, 0.0, 10.0));
+    }
+
+    fn refresh_group_records(harness: &mut Harness) -> Vec<String> {
+        let refreshed = format!("{} refresh", REFRESH_GROUP_ID.0);
+        harness
+            .sequence()
+            .into_iter()
+            .filter(|line| line.starts_with(&refreshed))
+            .collect()
+    }
+
+    #[test]
+    fn a_slip_revive_refreshes_the_points_groups_before_the_slip_event() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        harness.load_settle_group();
+        harness.group(scene, REFRESH_GROUP_ID);
+        activate_by_script(&mut harness, SLIP_POINT);
+        let player = fall_into_the_void(&mut harness);
+        harness.sequence();
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+        harness.settle();
+
+        let slip = format!("7 slip 0 {} {}", SLIP_POINT.0, PlayerDieType::Abyss.code());
+        assert_eq!(harness.sequence(), ["9 refresh 1".to_owned(), slip]);
+    }
+
+    #[test]
+    fn a_way_point_revive_refreshes_the_points_groups() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        harness.group(scene, REFRESH_GROUP_ID);
+        activate_by_script(&mut harness, WAY_POINT);
+        all_dead(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(10));
+        harness.sequence();
+
+        assert_eq!(revive(&mut harness), Retcode::SUCC.0);
+
+        assert_eq!(refresh_group_records(&mut harness), ["9 refresh 1"]);
+    }
+
+    #[test]
+    fn a_group_with_no_monster_left_is_not_refreshed() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let group = harness.group(scene, REFRESH_GROUP_ID);
+        let kind = MemberKind::Monster;
+        let silent = RemoveMode::Silent;
+        assert!(remove_by_config(
+            &mut harness.world,
+            group,
+            kind,
+            ConfigId(1),
+            silent
+        ));
+        activate_by_script(&mut harness, SLIP_POINT);
+        let player = fall_into_the_void(&mut harness);
+        harness.sequence();
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+        harness.settle();
+
+        assert!(refresh_group_records(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_multi_player_run_refreshes_no_group() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let scene = harness.enter_together(&[OWNER, GUEST], COOP);
+        harness.group(scene, REFRESH_GROUP_ID);
+        activate_by_script(&mut harness, SLIP_POINT);
+        let player = fall_into_the_void(&mut harness);
+        harness.sequence();
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+        harness.settle();
+
+        assert!(refresh_group_records(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn an_all_dead_team_in_a_settled_run_quits_without_a_prompt() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let failed = DungeonOutcome::Fail(FailReason::Script);
+        crate::settle::settle(&mut harness.world, scene, failed);
+        harness.settle();
+
+        all_dead(&mut harness, OWNER);
+
+        assert!(harness.sent::<DungeonPlayerDieNotify>().is_empty());
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::AllDied);
+        assert_eq!(
+            harness.entering(OWNER).unwrap().reason,
+            TransferReason::DungeonQuit
+        );
     }
 
     #[test]
