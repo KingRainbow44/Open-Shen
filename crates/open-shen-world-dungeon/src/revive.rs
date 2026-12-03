@@ -9,7 +9,7 @@ use open_shen_proto::game::{
 use open_shen_types::{
     EntityId, GadgetId, LifeState, MonsterId, PlayerDieType, PointId, Retcode, Uid, UnixMillis,
 };
-use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
+use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, all_avatars_dead, revive};
 use open_shen_world_group::challenge::strengthen_advice;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -21,7 +21,7 @@ use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
 use crate::def::PlayType;
-use crate::enter::{Departure, QuitReason, RestartReason, quit, quit_request, restart, team_dead};
+use crate::enter::{Departure, QuitReason, RestartReason, quit, quit_request, restart};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of};
 
@@ -261,7 +261,7 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
     if revives_left(instance) == 0 {
         return refuse(Retcode::DUNGEON_REVIVE_EXCEED_MAX_COUNT);
     }
-    if !team_dead(world, player) {
+    if !all_avatars_dead(world, player) {
         return refuse(Retcode::FAIL);
     }
     let state = instance.revive.get(&uid).copied().unwrap_or_default();
@@ -617,6 +617,19 @@ mod tests {
 
         assert_eq!(revive(&mut harness), Retcode::FAIL.0);
         assert_eq!(revives_used(harness.instance()), 0);
+    }
+
+    #[test]
+    fn revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+        let first = on_field(&harness.world, player)[0];
+        harness.world.get_mut::<Life>(first).unwrap().state = LifeState::Revive;
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(revive(&mut harness), Retcode::SUCC.0);
     }
 
     #[test]
