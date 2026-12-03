@@ -182,7 +182,7 @@ pub struct DuelStats {
     pub cards_played: u32,
     pub summons_created: u32,
     pub bursts_used: u32,
-    /// Own characters defeated, in order, a reserve card's predecessor included.
+    /// Own characters defeated, in order, reserve cards included.
     pub defeated_cards: Vec<CardId>,
 }
 

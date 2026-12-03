@@ -2446,6 +2446,7 @@ impl Duel {
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
         actions.push(Action::Fire(Event {
             card: Some(card),
@@ -2482,6 +2483,7 @@ impl Duel {
             zone: Zone::Assist,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
     }
 
@@ -2501,6 +2503,7 @@ impl Duel {
             zone: Zone::Hand,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
 
         vec![Action::Fire(Event {
@@ -2535,6 +2538,7 @@ impl Duel {
             zone: Zone::Deck,
             cards: vec![card],
             reason: Reason::Effect,
+            pos: 0,
         });
 
         Vec::new()
@@ -2607,6 +2611,7 @@ impl Duel {
                 zone,
                 cards: vec![card],
                 reason: Reason::Effect,
+                pos: 0,
             });
             return;
         };
