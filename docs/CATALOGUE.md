@@ -4090,6 +4090,8 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
     screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now 17
     (`ChangeToTargetLevelTagWithParamTable`).
+    - waiting: client recovery (a runtime read of the 7.2 client: scene 9 draws neither islands nor
+      sea after `tp`, with its default tags 1012, 1014, 1017 and 1020 sent)
 - [x] **WLD-180** Cutscene calls (`PlayCutScene`, `PlayCutSceneWithParam`) play a cutscene for the
   scene, with or without a wait, and raise `EVENT_CUTSCENE_END` on the group.
   - unit-tested: script `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
@@ -4118,8 +4120,10 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `GearStart`; its trigger calls `UnfreezeGroupLimit(context, 50)`, the owner gets
     `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
     `group_unlimit_point_list`.
-  - [ ] **In-game:** with quest 7227505 started, load group 155003001 (scene 5, near x 1153, z
-    -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map.
+  - [ ] **In-game:** run `quest accept 7227507 --force` and `quest finish 7227507` (its exec adds
+    scene 5 tag 121 `AbyssalIsle`, without which the isle has no ground), then `quest accept
+    7227505 --force` and load group 155003001 (scene 5, near x 1153, z -664); it calls
+    `UnhideScenePoint` for points 34 and 36 and both show on the map.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
