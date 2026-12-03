@@ -500,7 +500,7 @@ struct Kills {
     at_run_end: bool,
 }
 
-/// Official `RogueKillMonsterNumWatcher`: stage p0 (0 any); p1 adds each kill, else the run's count.
+/// Official `RogueKillMonsterNumWatcher`: stage p0 (0 any); p1 adds each kill, else run count.
 fn kill_step(config: &WatcherConfig, kills: &Kills) -> Option<Step> {
     let stage = config.param(0).unwrap_or(0);
     if stage != 0 && stage != kills.stage_id {
