@@ -65,6 +65,7 @@ fn build(r: &mut Registrar) {
     r.on_event(multistage::hide_and_seek::on_transfer_finished);
     r.on_event(multistage::irodori_chess::on_dungeon_settled);
     r.on_event(multistage::irodori_chess::on_monster_died);
+    r.on_event(scene_play::on_avatar_died);
     r.on_event(scene_play::on_clear_queued);
     r.on_player(PlayerPhase::Leaving, scene_play::on_player_leaving);
     r.on_player(PlayerPhase::Spawned, scene_play::on_player_spawned);

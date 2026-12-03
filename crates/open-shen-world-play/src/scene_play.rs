@@ -17,6 +17,7 @@ use open_shen_world_ability::{
     attach_ability_groups, attach_avatar_ability_groups, detach_ability_groups,
     detach_avatar_ability_groups, init_play_team_abilities,
 };
+use open_shen_world_combat::AvatarDied;
 use open_shen_world_dungeon::ReturnPoint;
 use open_shen_world_group::api::member;
 use open_shen_world_group::consts::EventType;
@@ -44,6 +45,7 @@ use tracing::debug;
 use crate::error::PlayError;
 use crate::events::{ScenePlayBattleSettled, ScenePlayBattleToggled, SettledPlayer};
 use crate::gallery::ability::GroupChange;
+use crate::team::all_dead;
 
 /// Official `player_count_timer_ptr_`, started at the init and kept until the clear.
 const COUNT_PERIOD: Duration = Duration::from_secs(5);
@@ -927,20 +929,43 @@ pub fn on_quit_mp_mode(world: &mut World) {
     if world.resource::<WorldState>().mode == WorldMode::Multi {
         return;
     }
-    let mut scenes = world.query::<(Entity, &ScenePlayBattles)>();
-    let running: Vec<(Entity, u32)> = scenes
-        .iter(world)
-        .flat_map(|(scene, battles)| {
-            let running = battles.0.iter().filter(|(_, held)| held.state.is_running());
-            running.map(move |(&play_id, _)| (scene, play_id))
-        })
-        .collect();
 
-    for (scene, play_id) in running {
-        if let Err(error) = interrupt(world, scene, play_id) {
+    for (scene, play) in running_battles(world) {
+        if let Err(error) = interrupt(world, scene, play.play_id) {
+            let play_id = play.play_id;
             debug!("scene play {play_id}: interrupt on the world turning single failed: {error}");
         }
     }
+}
+
+/// Official `onWorldAvatarDieEvent`, observed from the init: a team wipe goes to the play's groups.
+pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if !all_dead(world, player) {
+        return;
+    }
+
+    for (scene, play) in running_battles(world) {
+        let evt = ScriptEvent {
+            param1: play.play_type.into(),
+            param2: play.play_id.into(),
+            uid: Some(event.uid),
+            ..ScriptEvent::default()
+        };
+        raise_event(world, scene, play, EventType::SceneMpPlayAllAvatarDie, evt);
+    }
+}
+
+fn running_battles(world: &mut World) -> Vec<(Entity, ScenePlayRef)> {
+    let mut scenes = world.query::<(Entity, &ScenePlayBattles)>();
+    let battles = scenes.iter(world).flat_map(|(scene, battles)| {
+        let running = battles.0.values().filter(|held| held.state.is_running());
+        running.map(move |held| (scene, held.play))
+    });
+
+    battles.collect()
 }
 
 fn watching_battles(world: &mut World) -> Vec<(Entity, u32, BattleKind, BattleState)> {
@@ -1430,7 +1455,7 @@ fn raise_on_groups(
     raise_event(world, scene, play, kind, evt);
 }
 
-/// Official `notifyGroupEvent`: each loaded group of the entry's notify list.
+/// Official `notifyGroupEvent`: each loaded group of the entry's notify list, owner uid if unset.
 fn raise_event(
     world: &mut World,
     scene: Entity,
@@ -1442,7 +1467,10 @@ fn raise_event(
         return;
     };
     let owner = world.get::<SceneRoot>(scene).map(|root| root.owner);
-    let evt = ScriptEvent { uid: owner, ..evt };
+    let evt = ScriptEvent {
+        uid: evt.uid.or(owner),
+        ..evt
+    };
 
     for group_id in row.notify_groups() {
         if let Some(group) = find_or_load_group(world, scene, group_id) {
@@ -1649,6 +1677,53 @@ mod tests {
             .map(|(_, sent)| sent.interrupt_state)
             .collect();
         assert_eq!(states, [5]);
+    }
+
+    #[test]
+    fn a_wiped_team_tells_a_battle_s_groups_from_the_init_with_the_dead_player_s_uid() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        enable(&mut harness.world, scene, PLAY, BattleKind::Match).unwrap();
+        harness.add_guest();
+        harness.sequence();
+
+        harness.wipe_team(GUEST);
+
+        assert_eq!(state(&harness), BattleState::Init);
+        assert_eq!(
+            play_lines(&mut harness),
+            [format!("9 play 59 3 {SCENE_PLAY} 0 {}", GUEST.0)]
+        );
+    }
+
+    #[test]
+    fn a_wiped_team_leaves_a_started_battle_running_for_its_groups_to_decide() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+
+        harness.wipe_team(OWNER);
+
+        assert_eq!(state(&harness), BattleState::Start);
+        assert_eq!(
+            play_lines(&mut harness),
+            [format!("9 play 59 3 {SCENE_PLAY} 0 {}", OWNER.0)]
+        );
+    }
+
+    #[test]
+    fn a_wiped_team_tells_a_stopped_battle_nothing() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+        let scene = harness.scene();
+        stop(&mut harness.world, scene, SCENE_PLAY, BattleEnd::Lose).unwrap();
+        harness.sequence();
+
+        let died = harness.kill_team(OWNER);
+        on_avatar_died(&mut harness.world, &died);
+
+        assert_eq!(state(&harness), BattleState::Stop);
+        assert!(play_lines(&mut harness).is_empty());
     }
 
     #[test]
