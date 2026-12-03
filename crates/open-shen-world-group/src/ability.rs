@@ -6,7 +6,7 @@ use open_shen_resources::{ActionKind, ActionParams, ConfigAction, LuaCallParams,
 use open_shen_types::{EntityId, GroupId};
 use open_shen_world_ability::exec::eval;
 use open_shen_world_ability::exec::lua::LuaCallHooks;
-use open_shen_world_ability::{ExecCtx, ExecError, Executors};
+use open_shen_world_ability::{Abilities, ExecCtx, ExecError, Executors, ability_source_group};
 use open_shen_world_combat::KillHooks;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
@@ -93,6 +93,17 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
             .into_iter()
             .collect(),
         LuaCallType::SpecificGroup => specific_groups(world, ctx.entity, &config.call_param_list),
+        LuaCallType::AbilityGroupSourceGroup => {
+            let ability = world
+                .get::<Abilities>(ctx.caster)
+                .and_then(|abilities| abilities.get(ctx.ability))
+                .map(|instance| instance.config.hash);
+            let source = src
+                .zip(ability)
+                .and_then(|(src, ability)| ability_source_group(world, src, ability))
+                .map(|group| group.0);
+            specific_groups(world, ctx.entity, source.as_slice())
+        }
         _ => Vec::new(),
     }
 }
