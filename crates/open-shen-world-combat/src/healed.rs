@@ -15,12 +15,14 @@ pub fn being_healed_entry(
     target: EntityId,
     amount: f32,
     real: f32,
+    heal_tag: &str,
 ) -> CombatInvokeEntry {
     let healed = EvtBeingHealedNotify {
         source_id: source.map_or(0, EntityId::raw),
         target_id: target.raw(),
         heal_amount: amount,
         real_heal_amount: real,
+        heal_tag: heal_tag.to_owned(),
         ..EvtBeingHealedNotify::default()
     };
     CombatInvokeEntry {
@@ -37,6 +39,7 @@ pub fn notify_being_healed(
     target: Entity,
     amount: f32,
     real: f32,
+    heal_tag: &str,
 ) {
     let Some(target_id) = world.get::<InScene>(target).map(|in_scene| in_scene.id) else {
         return;
@@ -50,7 +53,9 @@ pub fn notify_being_healed(
         .and_then(|source| world.get::<InScene>(source))
         .map(|in_scene| in_scene.id);
     let notify = CombatInvocationsNotify {
-        invoke_list: vec![being_healed_entry(source_id, target_id, amount, real)],
+        invoke_list: vec![being_healed_entry(
+            source_id, target_id, amount, real, heal_tag,
+        )],
         ..CombatInvocationsNotify::default()
     };
     send(world, Recipient::Players(viewers), notify);
@@ -84,7 +89,7 @@ mod tests {
         let (repaid, healed_hp) = split_heal(amount, debt, cur_hp, MAX);
         let source = id(EntityCategory::Avatar, 1);
         let target = id(EntityCategory::Avatar, 2);
-        let entry = being_healed_entry(Some(source), target, amount, repaid + healed_hp);
+        let entry = being_healed_entry(Some(source), target, amount, repaid + healed_hp, "");
 
         assert_eq!(entry.forward_type, ForwardType::TO_ALL);
         let healed = healed(&entry).clone();
@@ -123,9 +128,18 @@ mod tests {
     fn a_caster_with_no_id_is_source_zero() {
         let target = id(EntityCategory::Monster, 1);
 
-        let entry = being_healed_entry(None, target, 10.0, 10.0);
+        let entry = being_healed_entry(None, target, 10.0, 10.0, "");
 
         assert_eq!(healed(&entry).source_id, 0);
+    }
+
+    #[test]
+    fn the_heal_tag_fills_the_entrys_tag() {
+        let target = id(EntityCategory::Avatar, 1);
+
+        let entry = being_healed_entry(None, target, 10.0, 10.0, "Clorinde_ElementalArt_Heal");
+
+        assert_eq!(healed(&entry).heal_tag, "Clorinde_ElementalArt_Heal");
     }
 
     #[test]
@@ -141,8 +155,8 @@ mod tests {
         scene.show(seen);
         scene.clear();
 
-        notify_being_healed(&mut scene.world, Some(avatar), seen, 50.0, 20.0);
-        notify_being_healed(&mut scene.world, Some(avatar), unseen, 50.0, 20.0);
+        notify_being_healed(&mut scene.world, Some(avatar), seen, 50.0, 20.0, "");
+        notify_being_healed(&mut scene.world, Some(avatar), unseen, 50.0, 20.0, "");
 
         assert_eq!(scene.kinds(), [MessageKind::CombatInvocationsNotify]);
         let [(_, notify)] = scene

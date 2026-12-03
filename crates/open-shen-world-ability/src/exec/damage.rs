@@ -752,7 +752,7 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
         return;
     };
     if global_main && original_player(world, defender).is_some() {
-        notify_being_healed(world, Some(caster), defender, heal, real);
+        notify_being_healed(world, Some(caster), defender, heal, real, "");
     }
 }
 

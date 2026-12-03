@@ -321,7 +321,7 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
         match revive_by(world, current, hp, HpReason::AddRevive, pending.source) {
             Ok(()) => {
                 let real = cur_hp(world, current) - before;
-                notify_being_healed(world, pending.source, current, pending.hp, real);
+                notify_being_healed(world, pending.source, current, pending.hp, real, "");
             }
             Err(error) => debug!("{current} was marked to revive and could not: {error}"),
         }

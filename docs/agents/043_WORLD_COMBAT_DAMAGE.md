@@ -2110,3 +2110,9 @@ None.
   the same slots, and no reader of those slots is reachable statically (their getters have no
   direct callers), so the float order still needs a runtime read. Not changed: the entry sends
   no heal tag; sending `HealHP`'s `heal_tag` would let the client's heal tag checks match.
+- [12-03-2026] (12:16:20) CMB-174 on `fix/world-heal-tag-vehicle-landing`: the
+  `BEING_HEALED_NTF` entry now carries `HealHP`'s `heal_tag` (base field 5000, 7.2's string at
+  2), so the 7.2 client's heal tag checks can match; `ReviveDeadAvatar`, shield absorb and revive
+  after die heals send it empty, having no tag. Tests `the_heal_tag_fills_the_entrys_tag` and
+  `a_heal_sends_its_heal_tag`, the second seen failing first. In-game check under CMB-174, not
+  run.
