@@ -2003,7 +2003,7 @@ its permission node).
   - Design, resources: `SubQuestRow` reads official `QuestExcelConfigData`'s `exclusiveNpcList`,
     `sharedNpcList`, `exclusivePlaceList` (id lists) and `exclusiveNpcPriority`; the 7.2 rows
     carry none, so `Server/QuestAccept.json` may carry the same four, written onto a sub quest
-    whose own lists are empty (priority while 0). `QuestTables` builds official
+    whose own lists are empty (all four from one source). `QuestTables` builds official
     `findExclusiveNpcQuests`, `findSharedNpcQuests` and `findExclusivePlaceQuests`
     (`exclusive_npc_quests`, `shared_npc_quests`, `exclusive_place_quests`). `NpcBornGroups` also
     keeps each born entry's NPC (`_configId`), room and position, which official

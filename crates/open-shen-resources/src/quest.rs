@@ -715,22 +715,21 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
     Ok(())
 }
 
-/// The overlay's lists land only on a sub quest listing no NPC and no place of its own.
+/// The overlay's lists and priority land together, only on a sub quest listing no NPC or place.
 fn fill_npc_lists(sub: &mut SubQuestRow, overlay: &QuestAcceptRow) {
     let listed = !sub.exclusive_npc_list.is_empty()
         || !sub.shared_npc_list.is_empty()
         || !sub.exclusive_place_list.is_empty();
-    if !listed {
-        sub.exclusive_npc_list
-            .clone_from(&overlay.exclusive_npc_list);
-        sub.shared_npc_list.clone_from(&overlay.shared_npc_list);
-        sub.exclusive_place_list
-            .clone_from(&overlay.exclusive_place_list);
+    if listed {
+        return;
     }
 
-    if sub.exclusive_npc_priority == 0 {
-        sub.exclusive_npc_priority = overlay.exclusive_npc_priority;
-    }
+    sub.exclusive_npc_list
+        .clone_from(&overlay.exclusive_npc_list);
+    sub.shared_npc_list.clone_from(&overlay.shared_npc_list);
+    sub.exclusive_place_list
+        .clone_from(&overlay.exclusive_place_list);
+    sub.exclusive_npc_priority = overlay.exclusive_npc_priority;
 }
 
 /// After the binout's own, minus any it holds already, so a restated list never runs twice.
@@ -1108,12 +1107,13 @@ mod tests {
     }
 
     #[test]
-    fn an_accept_row_fills_the_npc_lists_only_of_a_sub_quest_listing_none() {
+    fn an_accept_row_fills_the_npc_lists_and_priority_only_of_a_sub_quest_listing_none() {
         let rows: Vec<QuestAcceptRow> = serde_json::from_str(
             r#"[{"subId": 2, "exclusiveNpcList": [1009, 1218], "sharedNpcList": [2004],
                  "exclusivePlaceList": [7], "exclusiveNpcPriority": 1100, "source": "Extracted"},
                 {"subId": 3, "exclusiveNpcList": [1009], "exclusiveNpcPriority": 900,
-                 "source": "Extracted"}]"#,
+                 "source": "Extracted"},
+                {"subId": 4, "exclusiveNpcPriority": 800, "source": "Extracted"}]"#,
         )
         .unwrap();
         let own = SubQuestRow {
@@ -1122,19 +1122,26 @@ mod tests {
             exclusive_npc_priority: 1000,
             ..SubQuestRow::default()
         };
+        let own_unranked = SubQuestRow {
+            id: QuestId(4),
+            exclusive_place_list: vec![9],
+            ..SubQuestRow::default()
+        };
         let mut subs = vec![
             SubQuestRow {
                 id: QuestId(2),
                 ..SubQuestRow::default()
             },
             own,
+            own_unranked,
         ];
 
         attach_accept(&mut subs, rows).unwrap();
 
-        let [seeded, kept] = &subs[..] else {
-            panic!("two sub quests");
+        let [seeded, kept, unranked] = &subs[..] else {
+            panic!("three sub quests");
         };
+        assert_eq!(unranked.exclusive_npc_priority, 0);
         assert_eq!(seeded.exclusive_npc_list, [NpcId(1009), NpcId(1218)]);
         assert_eq!(seeded.shared_npc_list, [NpcId(2004)]);
         assert_eq!(
