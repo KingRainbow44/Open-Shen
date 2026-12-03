@@ -19,13 +19,14 @@ const REGENERATE: &str = "cargo run --release -p open-shen-player-quest \
                           --example quest_chain_check -- <pack> docs/wiki/missing-resources \
                           <json file>";
 
-const AREAS: [Area; 7] = [
+const AREAS: [Area; 8] = [
     Area::Avatar,
     Area::Weapon,
     Area::Item,
     Area::Drop,
     Area::Quest,
     Area::Scene,
+    Area::Npc,
     Area::Names,
 ];
 
