@@ -3795,7 +3795,7 @@ Crates: script. Plans: 053. Milestones: M2, M8.
   - unit-tested: script `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`, `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types`, `try_set_between_the_regions_keeps_the_point_and_the_vision_types`, `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types`, `try_set_applies_the_vision_types_even_when_the_set_or_clear_fails`, `try_set_takes_a_nil_opt_type_or_vision_list_as_no_vision_change`, `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test`
   - partial: runs as its Lua twin / whether official's native call does more than the twin
   - waiting: server data (079 "Post-3.4 ScriptLib and region behaviour")
-  - [ ] **In-game:** in scene 3, with the gate trace on, walk into region 313009 of group 133001313 (the sphere near x 1307, z -1943); `PlayerEyePointStateNotify` (28986) arrives with `is_use_eye_point` true and region 313009's entity at 15, and the entities around the point stream in. The pack's callers run only from the small region's enter, so the clear branch is unit-tested only.
+  - [x] **In-game:** in scene 3, with the gate trace on, walk into region 313009 of group 133001313 (the sphere near x 1307, z -1943); `PlayerEyePointStateNotify` (28986) arrives with `is_use_eye_point` true and region 313009's entity at 15, and the entities around the point stream in. The pack's callers run only from the small region's enter, so the clear branch is unit-tested only.
 - [x] **WLD-160** `StopReminder` is bound and answers official's 0, sending nothing: the 7.2 client's 4838 handler shows a reminder rather than stopping one (009 11-29). Built on the assumed answer to 053's open question.
   - unit-tested: script `stop_reminder_is_0_and_sends_nothing`
   - see also: PRO-45
@@ -3937,7 +3937,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
   - [x] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297, z
     -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder text
     shows on screen.
-  - [ ] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196, z
+  - [x] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196, z
     845); its enter region trigger calls `AssignPlayerShowTemplateReminder` with template reminder
     164, the Michiae Matsuri push page for param 6051. The row is gated on
     `NEW_ACTIVITY_MICHIAE_MATSURI` and its style shows it the first time only, so the client may
@@ -3957,7 +3957,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
   - unit-tested: script `the_common_tips_go_to_the_owner_only`,
     `a_tutorial_without_uids_goes_to_the_owner_and_with_uids_to_each_in_the_scene`,
     `common_player_tips_go_to_the_owner_with_their_text_map_ids`
-  - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
+  - [x] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
     common tip shows, and closes when the script closes it.
 - [x] **WLD-172** Camera looks at a position or a gadget, delayed or by template
   (`BeginCameraSceneLook`, `BeginCameraSceneLookWithTemplate`), one waiting at a time.
@@ -3978,7 +3978,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `an_interact_option_and_an_environment_effect_go_to_the_whole_scene`,
     `a_perform_operation_needs_the_effect_type_and_full_vectors`,
     `a_uid_op_notify_goes_to_each_target_in_the_scene_and_needs_all_five_keys`
-  - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster has
+  - [x] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster has
     died; when the group loads, the heavy rain effect shows around x -3698, z -1756. Needs the
     spot in rain weather area 3017 (quest 72132 accepted, 7213204 not finished yet) and weather
     area 3151 closed: the server should send `SceneAreaWeatherNotify` 3017 there, not 3151.
@@ -3992,7 +3992,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
       again, as official, so the region triggers fire on a goto rerun. Rerun once 3151 is
       closed (133212610 loaded more than 24 h after that fire closes it, or no gallery ended
       early since) with 3017 as above.
-  - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
+  - [x] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759 (its
     region 22012); the heavy rain effect changes as its leave region trigger resets it.
   - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the player
     input its script disabled comes back. A dungeon revive in scene 1032 (`EVENT_DUNGEON_REVIVE`) or
@@ -4040,7 +4040,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
   - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982, z -239)
     while standing in the arena; its script closes weather area 4 and the arena's cloudy sky gives
     way to the surrounding weather without a reload.
-  - [ ] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
+  - [x] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
     entrance (scene 3, group 133103003, near x 600, z 1760); the server sends
     `SceneAreaWeatherNotify` for area 2152 on entering the ring and the lighting shows.
 - [x] **WLD-177** `SkipTeyvatTime` moves the clock forward for the scene (the clock rules: WLD-94).
@@ -4059,6 +4059,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     1104 and 1106. The tags lack `isSkipLoading`, so a short loading screen plays and the forest
     shows its after state with the avatar on the same spot. Waits on `GetHostQuestState`
     (player-quest bindings).
+    - FAIL 2026-12-03 B-18: SLOW, the group loads on suite 1, where `GROUP_LOAD_38004` is not; a console `suite 6` before a reload did not run it either.
   - [ ] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
     again; the arena is back in its phase one state.
@@ -4092,6 +4093,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     suite 3, which holds the drum portal); use the drum portal (gadget 71016); a short loading
     screen plays and the avatar lands near x 337.5, z 305.9 facing yaw -82.7, the level tag now 17
     (`ChangeToTargetLevelTagWithParamTable`).
+    - FAIL 2026-12-03 B-17: scene 9 has no ground at the spot (the avatar falls into the abyss); 4006809 sets level tag 16 and scene tag 1015, 4007010 stays unstarted.
 - [x] **WLD-180** Cutscene calls (`PlayCutScene`, `PlayCutSceneWithParam`) play a cutscene for the
   scene, with or without a wait, and raise `EVENT_CUTSCENE_END` on the group.
   - unit-tested: script `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
@@ -4122,6 +4124,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `group_unlimit_point_list`.
   - [ ] **In-game:** with quest 7227505 started, load group 155003001 (scene 5, near x 1153, z
     -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map.
+    - FAIL 2026-12-03 B-20: SLOW, `ScenePointUnlockNotify` unhides 34 and 36 on the quest start, but the spot has no ground, so the map check was not finished.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
@@ -4430,7 +4433,7 @@ Crates: script (`gadget.rs`), script-world-gadget. Plans: 048, 053. Milestones: 
   flora).
   - unit-tested: script-world-gadget
     `the_gather_list_holds_the_callers_owned_gathers_in_their_default_state`
-  - [ ] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
+  - [x] **In-game:** `tp 1660 254 -1314 3` and strike the tree of group 133001025 (config 25018,
     gadget 70290002) once; its fruit gather (config 25019, `owner = 25018`) drops to the ground
     (`GadgetStateNotify` with state 1, `GatherDrop`, for it), and the server log shows no "is not
     bound" line for `GetGatherConfigIdList`.
@@ -5862,6 +5865,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** at the Waverider waypoint 1003 (`tp 4887 440 4703 3`) before unlocking it,
     summon a Waverider; the client shows the not-unlocked refusal. Unlock it and summon again; the
     boat appears.
+    - FAIL 2026-12-03 B-2: before unlocking, F unlocks the waypoint (no summon is offered); the summoned boat was not seen on screen.
   - [ ] **In-game:** the host boards its Waverider at waypoint 1003 (`tp 4887 440 4703 3`, swim in
     from outside 4 m) and sails; a guest joins the host's world meanwhile. The guest loads
     normally beside the host with its own team names and skill bar, and sees the boat.
@@ -7843,6 +7847,7 @@ Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive
     2 s the current avatar's HP rises to the auto heal percent set in the statue's menu.
   - [ ] **In-game:** on a fresh account, open a Statue of The Seven's menu; auto heal shows
     switched on.
+    - FAIL 2026-12-03 B-4: no statue found; points 3, 4 and 7 show locked waypoints, so the menu was never opened.
   - [ ] **In-game:** with auto heal switched off in the statue's menu, walk a hurt avatar onto
     the statue; its HP stays, and dead party members still revive.
 
@@ -8472,12 +8477,13 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
 - [x] **DUN-109** The main world's explore entrances (3.4 entry types 1 to 6) follow official 3.4's explore state: at each login one its owner cannot explore yet (its level or quest condition unmet) loses its unlock and refuses every plain unlock (the client's, a script's, a quest's, an activity's and `unlockmap`) until a level up or a finished quest meets the condition; then the owner gets `DungeonEntryToBeExploreNotify` (scene, config id, point) and the `DUNGEON_ENTRY_TO_BE_EXPLORED` watcher moves (QST-262).
   - unit-tested: world-dungeon `only_the_scenes_explore_entrances_short_of_their_conditions_are_unexplorable`, `a_held_entrance_the_change_opened_is_to_be_explored_with_its_config_id`, `an_entrance_not_held_is_never_to_be_explored`; player-core `a_held_entrance_loses_its_unlock_and_refuses_unlocking_without_a_notify`, `a_hold_replaces_the_last_one`, `a_released_entrance_unlocks_again_and_is_released_once`, `unlock_all_skips_a_held_entrance`, `the_held_entrances_are_not_saved_but_their_relock_is`
   - [x] **In-game:** at Adventure Rank 20 or above type `unlockmap`, then `prop player_level 15 @<uid>` and log in again; the domain at scene 3 point 45 shows locked on the map, and `tp 1639 196 -2660 3` beside it leaves it locked.
-  - [ ] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 1716 257 -663.4 3` beside the Valley of Remembrance door at scene 3 point 42; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to the door and pressing F unlocks it (`UnlockTransPointReq` {3, 42}, then `ScenePointUnlockNotify` [42]). Not point 50: its group limit seals it until group 133004088's puzzles lift it, so the 7.2 client sends nothing there.
+  - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 1716 257 -663.4 3` beside the Valley of Remembrance door at scene 3 point 42; it stays locked. Then `give 102` adventure experience until Adventure Rank 10; the entrance shows its to-be-explored mark, and walking up to the door and pressing F unlocks it (`UnlockTransPointReq` {3, 42}, then `ScenePointUnlockNotify` [42]). Not point 50: its group limit seals it until group 133004088's puzzles lift it, so the 7.2 client sends nothing there.
 - [x] **DUN-110** The rest of official 3.4's explore state reaches the client: `GetScenePointRsp`'s not-explored, to-be-explored and not-interacted entrance lists by config id (to-be-explored: explorable at login or since, still locked; not-interacted: those the owner's Domains tab has not marked through `InteractDailyDungeonInfoNotify`, a set saved per scene), and `GetDungeonEntryExploreConditionReq`'s hint for a held, locked entrance (`LOGIC_OR` its first level condition, `LOGIC_AND` several, no comb its first condition), `FAIL` for any other point.
   - unit-tested: world-dungeon `only_the_scenes_explorable_explore_entrances_still_locked_are_to_be_explored`, `an_or_entrance_hints_its_first_level_condition_or_nothing`, `an_and_entrance_hints_several_conditions`, `without_a_comb_the_first_condition_is_hinted_and_padding_alone_fails`, `a_comb_past_or_hints_nothing`; player-core `a_released_entrance_is_to_be_explored_until_it_unlocks`, `a_login_replaces_the_to_be_explored_entrances`, `the_point_answer_lists_the_held_and_to_be_explored_entrances_by_config_id`, `an_interaction_marks_every_to_be_explored_entrance_seen`, `scene_progress_round_trips_every_set`, `the_to_be_explored_entrances_are_not_saved`
   - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
   - [ ] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; its new mark shows, clears once the tab is open and stays cleared after logging in again. The artifact domains list the domain at point 42 (Valley of Remembrance) as Unknown while its entrance is locked (official 3.4 lists only unlocked entrances); `tp 1716 257 -663.4 3`, walk up to the door, press F so it unlocks (`ScenePointUnlockNotify` [42]) and reopen the tab, and the row shows its name and rewards.
     - FAIL 2026-12-03 B-1: the check named point 50 (Cecilia Garden), whose entrance group 133004088's puzzles seal, so walking up sent nothing and the row stayed Unknown (the not-interacted list cleared and stayed cleared after a relog; the tab's mark could not be judged, Trounce Domain marks it too). Reworded to point 42, which has no group limit; rerun.
+    - FAIL 2026-12-03 B-1: the tab clears server-side, but point 50 stays sealed by its group limit; walking up sends nothing, so Cecilia Garden stays Unknown.
 
 ### 8.6 The handbook's Domains tab
 Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 032. Milestones: M7.
@@ -9871,6 +9877,7 @@ Crates: player-quest (`talk.rs`, `persist_tasks.rs`). Plans: 060. Milestone: M5.
 - [x] **QST-294** Meeting an NPC (`MeetNpcReq`, official `onMeetNpcReq`) records the NPC row's `firstMetId` once in the met NPCs the burst's `MetNpcIdListNotify` lists and answers it in `MeetNpcRsp`: `FAIL` for an NPC naming none or met before, `NOT_FOUND_CONFIG` for an unknown NPC. An NPC naming a first meeting `NpcFirstMetExcelConfigData` lacks fails the load. The table's sub quest lists feed only official's data version upgrades of pre-2.1 accounts, which no save here needs.
   - unit-tested: resources `an_npc_naming_a_first_meeting_needs_its_row`; player-quest `meeting_an_npc_records_its_first_meeting_once`, `meeting_an_npc_without_a_first_meeting_or_a_row_records_nothing`
   - [ ] **In-game:** on a fresh account, walk up to Amber (NPC 1002, first meeting 21) until her name shows; the gate trace shows `MeetNpcReq` answered by `MeetNpcRsp` with first meeting 21 and retcode 0, and after a relog `MetNpcIdListNotify` lists 21.
+    - FAIL 2026-12-03 B-5: Amber is only in the dynamic group 133001072, which a fresh account never loads; no MeetNpcReq.
 - [x] **QST-227** The 3.4 talk execs `SET_GADGET_STATE` (347 7.2 talks) and `TRANSFER` (no 7.2 use) run as official: `SET_GADGET_STATE` sets the talk state of the gadget talked to (the `NpcTalkReq` entity), which must be the gadget the talk row's `extraLoadMarkId` names (config, then group), with `GadgetTalkChangeNotify`, then a non-zero state raises `EVENT_GADGETTALK_DONE` (source the talk id) on its group; a bad state, no such gadget or another one fails the talk, and a gadget off any group gets the state and fails the talk. `TRANSFER` does nothing, as 3.4 has no case for it. Mains 11019, 13024, 74217, 75121, 76089 and 79029 no longer wait on it (76089's only such talk, 6865001, names group 0 and fails as official).
   - plan: 060 (talk exec table)
   - unit-tested: player-quest `set_gadget_state_sets_the_state_of_the_gadget_the_row_names`, `set_gadget_state_fails_on_a_bad_state_no_gadget_or_one_the_row_does_not_name`, `set_gadget_state_on_a_gadget_off_any_group_sets_the_state_then_fails_the_talk`, `npc_talk_hands_the_talked_to_entity_to_the_finish_execs`, `transfer_changes_nothing_and_lets_the_talk_go_on`; resources `a_talk_row_keeps_its_typed_execs_and_drops_the_padding`
@@ -10179,6 +10186,7 @@ Crates: player-watcher (`api.rs`, `state.rs`, `input.rs`, `table.rs`, `persist.r
   - unit-tested: world-combat `a_sit_down_tells_who_sat_where_in_which_scene`; world-gadget `a_caught_butterfly_tells_its_catcher_its_gadget_id_on_finish_only`, `a_caught_env_animal_tells_its_catcher_its_monster_id`; player-watcher `capture_env_animal_reach_num_counts_a_listed_animal`, `sit_down_in_point_is_a_leaf_the_seam_reports`; game `a_sit_down_counts_within_ten_of_the_named_dummy_point_of_its_scene`
   - plan: 061 (task "032 routes into `feed`")
   - [ ] **In-game:** with hidden achievement 81005 (`SIT_DOWN_IN_POINT` scene 3, `SitPointOnStatue_ForAchievement`) open, sit on the seat in the hands of Mondstadt's Statue of the Anemo Archon (scene 3, near 2318, 270, -755); 81005 completes. Sitting on any other bench leaves it open.
+    - FAIL 2026-12-03 B-14: SLOW, the seat marker shows on the palm but no Sit prompt appears.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2011001 2011 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (activity 2011 lists watcher 12011305, `CAPTURE_ENV_ANIMAL_REACH_NUM` 28050105, 8), relog, `spawn monster 28050105 1` and catch the wisp; the watcher moves by one, and catching a lizard leaves it.
 - [x] **QST-252** `TELEPORT_WITH_CERTAIN_PORTAL` moves its watcher as official `jumpToScene`: a transfer to scene point p0 of the main world scene (3) adds one when it starts.
   - unit-tested: world-scene `a_transfer_to_a_point_tells_who_jumped_where`; player-watcher `teleport_with_certain_portal_counts_its_point_in_the_main_scene_only`
@@ -10247,10 +10255,12 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
   - [ ] **In-game:** finish a Natlan relation (achievement 84328, `NATLAN_RELATION_COMPLETE`, code 18); 84328 completes.
   - [ ] **In-game:** log in; `WatcherAllDataNotify` lists the Beyond handbook rows 120013 and 120016 (073's `handbook.rs` adds them at login). Open the handbook's subscribe page and the personal edit page (`CLIENT_SUBSCRIBE_BEYOND_LEVEL` and `CLIENT_OPEN_EDIT_BEYOND_PERSONAL`, codes 6111 and 6113); the gate trace shows `WatcherEventTypeNotify` 6111 stepping 120013 (progress 5) and 6113 finishing 120016.
     - FAIL 2026-12-03 D-5: login half seen; the subscribe page sends only undecodable cmd 9654 and no `WatcherEventTypeNotify` follows.
+    - FAIL 2026-12-03 B-16: SLOW, the login half passes; the Wonderlands pages have no data, so nothing can be subscribed or edited.
   - [ ] **In-game:** `OPEN_INSTRUMENT_WIDGET_PAGE` (code 24) and `OPEN_TEAM_SIDE_SELECT_DIALOG` (code 5031) have no 7.2 pack row; once one is listed, open that page and the row finishes.
 - [x] **QST-149** A live `COMBAT_CONFIG_COMMON` watcher grants its ability group (official `processAbilityGroupOnAddWatcher`) to every formal and trial avatar, limited to avatars with its feature tag when set, on add, removal (a delete too) and a new avatar; a watcher with no group grants nothing.
   - unit-tested: player-watcher `a_combat_watcher_grants_its_ability_group_while_live`, `deleting_a_combat_watcher_takes_its_grant_back`, `a_feature_tag_limits_the_grant_to_avatars_holding_it`, `an_empty_group_param_grants_nothing`
   - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
+    - FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client reports nothing and the Tutorials archive stays empty.
   - [ ] **In-game:** log in with a team holding an avatar whose feature tags include 1055 and one without; achievement 82003's watcher (group `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added mid-session).
 - [x] **QST-150** Multi-stage combat watchers (`COMBAT_MULTICOND_CONFIG_COMMON`, `WatcherEventStageNotify`): each listed stage adds to its count, and progress is the lowest (AND) or highest (OR) stage count.
   - unit-tested: player-watcher `and_logic_progress_is_the_lowest_stage_count`, `or_logic_progress_is_the_highest_stage_count`, `a_stage_outside_the_set_is_dropped`, `an_unknown_logic_keeps_the_count_but_not_the_progress`, `every_stage_reported_finishes_an_and_watcher`, `a_stage_report_leaves_other_kinds_alone`
@@ -10262,6 +10272,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
 - [x] **QST-151** Global watchers (tutorial tips, guide catalogs, world rows) are enabled at login when their predicates hold or from login with none, and on the quest finish that meets a quest predicate; a finished one is never added again and leaves the burst.
   - unit-tested: player-watcher `a_global_watcher_is_enabled_when_its_quest_predicate_holds`, `a_row_with_no_predicate_is_live_from_login`, `a_dormant_global_watcher_at_its_target_retires_on_login`, `a_global_watcher_with_no_progress_retires_when_enabled`, `a_finished_global_watcher_is_never_added_again`, `a_disabled_global_watcher_keeps_its_progress`
   - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` with 1026 in its new list and tip 1026 enters the tips list.
+    - FAIL 2026-12-03 B-11: `WatcherChangeNotify` adds 1026, but riding a spawned airflow (70690004, 40200001) sends no `WatcherEventNotify`, and no tip shows.
   - [x] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - [x] **QST-238** Global watchers gated on a current avatar predicate (avatar id, weapon type or element of the formal avatar) or a card game level predicate are live at login while it holds; a switch of the current avatar turns the old avatar's rows off and the new one's on, and a card game level-up turns on each reached level's rows, stopping at the first level no row names, as official.
   - unit-tested: player-watcher `a_current_avatar_row_is_off_without_a_matching_current_avatar`, `a_current_avatar_row_is_live_at_login_while_a_bow_user_leads`, `switching_the_current_avatar_turns_its_rows_on_and_off`, `a_card_game_level_row_is_live_at_login_from_its_level`, `a_card_game_level_up_turns_on_the_rows_of_the_level_reached`, `a_level_up_past_a_level_no_row_names_stops_there_as_official`
@@ -10361,7 +10372,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - unit-tested: player-watcher `kill_group_monster_counts_kills_in_the_listed_groups`, `kill_group_specific_monster_needs_group_and_config`, `battle_for_monster_die_or_counts_every_listed_kill`, `battle_for_monster_die_and_waits_for_every_listed_monster`, `battle_for_monster_die_and_keeps_its_kills_while_dormant`; game `a_death_to_a_monster_s_gadget_counts_as_the_monster`
   - [ ] **In-game:** in co-op, both players stand by monster 21011501 and fight it until it has turned on each of them, then one kills it; achievement 82055 (`BATTLE_FOR_MONSTER_DIE_OR`, or its siblings 82056 and 82057 once it is done) progresses for both players. Official 3.4 credits only the killer, the players in the monster's alert set and those it killed, so a console `killall` of a fresh spawn moves it for the `killall` target alone.
     - FAIL 2026-11-30 L32-3: in co-op a 21011501 kill moved 82056 and 82057 (82055 was already finished on both) only for the killer, or for the world owner on a console kill, never for both players. Fixed for rerun: official 3.4 credits only the killer, the players on the monster's alert set and those it killed, and the run never showed the second player on that set; the check now has both players fight it first, so a second player still left out points at the alert set itself.
-  - [ ] **In-game:** kill one of monsters 26040101 to 26040104, relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
+  - [x] **In-game:** kill one of monsters 26040101 to 26040104, relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
 - [x] **QST-167** Monster death kinds: `MONSTER_DIE` and `MONSTER_CATEGORY_DIE` (the handbook category code; a co-op kill only with the row's co-op flag), `MP_KILL_MONSTER_NUM` and `MP_KILL_MONSTER_ID_NUM` (describe ids, monster ids) and `KILL_MONSTER_IN_AREA` (the script areas and describe ids).
   - unit-tested: player-watcher `monster_die_counts_a_co_op_kill_only_when_the_row_allows_it`, `monster_category_die_counts_its_category_and_a_co_op_kill_only_when_allowed`, `the_mp_kill_kinds_read_the_describe_id_and_the_monster_id`, `kill_monster_in_area_needs_a_listed_area_and_describe_id`
   - [ ] **In-game:** with a reunion watcher of `MONSTER_CATEGORY_DIE` p0 3 open, defeat a handbook boss (Andrius, 29020102); its progress rises by one, and an elite does not move it.
@@ -10412,6 +10423,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
     to about 1.2 s). Delivery watchers send the client no notify, as official; read the saved
     watcher progress, or see the check on feature-activity's `delivery.rs`.
   - [ ] **In-game:** with achievement 81045 (`SceneObj_Storm_Lightning`) open, stand in a thunderstorm until lightning strikes the current avatar; 81045 completes.
+    - FAIL 2026-12-03 B-13: SLOW, `weather thunderstorm` and spawned lightning gadgets never strike the avatar.
   - [x] **In-game:** with achievement 81033 (`ClimateAbility_Cold`) open, let Sheer Cold defeat an avatar on Dragonspine; 81033 completes. A death to a monster there leaves it open.
   - [x] **In-game:** glide for 10 s; achievement progress for glide time/distance (81020/81021) rises and stamina drains while gliding.
   - [ ] **In-game:** with activity 5006's delivery watchers live, get the current avatar hit by
@@ -11582,6 +11594,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [ ] **In-game:** on a fresh account with `openstate 2000 1`, talk to the Sacred Sakura for the first time; its new mark clears and stays cleared after a relog.
+    - FAIL 2026-12-03 B-3: the Sacred Sakura (group 133220200 suite 2) never spawns; quest 201310 stays not live, so no first talk.
   - [ ] **In-game:** pack edit: run `openstate 2000 1` and `give 304 75`, offer at the Sacred
     Sakura up to level 3 and claim its level 2 and 3 rewards from the offering menu; both pay
     their items (the pack's `Server/RewardOutputControl.json` rows for 211002 and 211003 carry
@@ -11613,14 +11626,16 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
   - [ ] **In-game:** with offering 10 open, `give 308 60` and offer twice at its shrine (scene 3,
     by waypoint 1708); the gadget 220123 shows once in the bag after level 1 and is not granted a
     second time at level 2, and level 2 sends `QuestGlobalVarNotify` with 7603901 at 1.
-  - [ ] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
+    - FAIL 2026-12-03 B-9: Construct stays greyed until Paha Isle exploration reaches 10%, so no offer can be sent.
+  - [x] **In-game:** run `openstate 4004 1` and `give 302 30`, then offer at the Fountain of Lucine
     (offering 7); it rises to level 1 instead of answering `OFFERING_NOT_OPEN`.
   - [ ] **In-game:** run `openstate 7011 1` and `give 107036 3`, then offer at the altar of
     offering 19 (scene 3); the gate trace shows `PlayerPropNotify` with 10080 going from 20000 to
     24000 and 10081 left at 20000, and the TPS stamina bar is longer on the next TPS play.
+    - FAIL 2026-12-03 B-9: no scene 3 gadget for offering 19 was found to offer at.
 - [x] **FEA-144** Offering level watchers (`TRIGGER_OFFERING_LEVEL`) count levels reached, also before the watcher existed.
   - unit-tested: feature-exploration `an_offering_watcher_added_after_its_level_counts_it_at_once`, `an_offering_watcher_steps_on_its_level_or_any_above`
-  - [ ] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
+  - [x] **In-game:** with the sacred tree already at a level an achievement asks for, relog and open
     the achievements; that achievement shows as complete.
 - [x] **FEA-145** World routines (the snow mountain kind) open from the offering's `OPEN_ROUTINE`: a special, normal and backup routine drawn, shown on the owner's map and a co-op guest's (`WorldAllRoutineTypeNotify`, rank 4600), and redrawn at the weekly reset.
   - unit-tested: feature-exploration `opening_draws_a_special_then_the_normal_then_the_backup_routine`, `an_unknown_type_does_not_open`, `the_weekly_refresh_redraws_and_resets_the_finished_count`, `a_refresh_stamped_in_a_later_week_holds_until_that_week_has_passed`, `a_relogin_before_the_refresh_registers_the_unfinished_groups_again`, `closing_unloads_every_group_and_tells_the_world`, `the_world_notify_lists_each_routine_and_the_next_refresh`, `the_offering_action_names_the_snow_mountain`
@@ -11649,6 +11664,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     nothing new leaves it there.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
     exploration progress rose.
+    - FAIL 2026-12-03 B-7: the chest raised area 3 to 1 explore point, but no way into the reputation page was found on this client.
   - [x] **In-game:** `tp 1589 280 -1510 3` and interact with the temple gadget there (group
     133001328, config 328001, interact 2); Mondstadt's exploration progress rises once, and a relog
     then a second interact adds nothing.
@@ -12010,7 +12026,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
       their 36 hint gadgets)
 - [x] **FEA-174** Death zones on the world owner: seeded at login from `Server/ConfigDeathZone.json` (official 3.4's 45 zones, one per 7.2 `DeathZone` polygon, each zone's `polygonList` its own id; a pack without the file matches the zones from the client polygons), sent as `DeathZoneInfoNotify` on scene entry, each teleport, a relog and to a joining guest.
   - unit-tested: feature-exploration `the_owner_starts_with_each_zone_at_its_default`, `a_held_zone_keeps_its_state_and_a_missing_one_is_added_at_login`, `a_guest_in_the_owners_world_is_not_seeded`, `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`, `a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`, `the_height_border_keeps_a_group_out`, `matched_configs_replace_the_packs_empty_overlay`, `the_world_notify_lists_the_owners_map_and_nothing_for_a_player_without_one`
-  - [ ] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
+  - [x] **In-game:** on the live pack (its `Server/ConfigDeathZone.json` lists zone 330101 closed
     by default), log in with a fresh account; the client gets a `DeathZoneInfoNotify` listing 330101
     closed on scene entry, after each teleport and again after a relog, with no client error.
   - [ ] **In-game:** on the live pack, let Marana's group 133301038 open zone 330111 on the host
@@ -12339,6 +12355,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-195** The `CAPTURE_ANIMAL` watcher (achievements 80127 to 80129, 81182, 81183), as official `CaptureAnimalWatcher`: a capture adds one when the net is p0 (0 any), p3 lists the monster, one of p2's tags is among the net's tags the monster also has, and p1 lists the monster row's describe id (each list empty for any). Built on the assumed answer to 072 Q1: the slots as the 7.2 rows fill them, and p1, empty on every row, read as the describe ids.
   - unit-tested: player-watcher `capture_animal_counts_a_capture_with_its_net_and_a_matching_tag`, `capture_animal_counts_only_a_listed_monster`, `capture_animal_reads_p1_as_describe_ids_and_skips_a_monster_with_none`
   - [ ] **In-game:** with achievement 80127 (`CAPTURE_ANIMAL` net 220043, tag 1002) open, `give 220043 2`, slot the net and catch a wisp (monster 28050101); 80127 completes. A catch with no net slotted is refused and moves nothing.
+    - FAIL 2026-12-03 B-12: SLOW, the thrown net never lands on a spawned wisp or bird (they flee at once); `widget catch` serves only Linnea.
   - [ ] **In-game:** with hidden achievements 81182 (wisps) and 81183 (birds) open, catch a bird (monster 28030401) with the net; 81183 completes and 81182 stays open until a wisp is caught.
 - [x] **FEA-196** One-off gather point detectors: a quick use searches the nearest available one-off gather point (own world, held hint answered `PREV_DETECTED_GATHER_NOT_FOUND`, nearby radius, all collected), a find pays, starts the group and stores a hint circle with the scene it was found in, a miss keeps the item and starts the fail cooldown; gathering the point clears the hint; a reported hint clear reaches only a detector, and a flag meant for another kind is ignored.
   - unit-tested: feature-widget `a_find_pays_starts_the_group_and_answers_the_hint`, `a_miss_keeps_the_item_and_starts_the_fail_cooldown`, `a_valid_hint_answers_prev_detected_with_that_hint`, `outside_the_own_world_the_hint_is_never_read`, `nearby_and_no_avatar_answer_without_data`, `every_point_got_answers_all_collected`, `a_find_clears_the_other_hints_of_its_hint_group`, `a_detector_asks_for_the_gather_point_and_a_miss_uses_the_fail_cooldown`, `a_hint_left_by_the_last_detector_can_still_be_cleared`, `clearing_a_missing_hint_is_refused`, `a_hint_is_stored_and_sent_with_its_radius`, `a_hint_is_sent_with_the_scene_it_was_found_in`, `collecting_the_hinted_point_clears_the_hint`, `a_reported_clear_sends_the_hint_back_invalid`, `a_flag_meant_for_another_kind_is_ignored`
@@ -16325,7 +16342,7 @@ Crates: sdk (`http/`), bootstrap (`http.rs`, `client_ip.rs`, `limiter.rs`), reso
   - [x] **In-game:** start the 7.2 client against the all-in-one; it passes the title screen with no `FormatException` from `ConfigManager.OnGetComboConfig` in the client log and no HoYoPass `NetworkError`.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
 - [x] **PLT-246** The user agreement dialog passes: `getAgreementInfos` and `operateAgreement` answer canned JSON.
-  - [ ] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
+  - [x] **In-game:** with `RUST_LOG=open_shen_sdk=debug`, log in on a fresh client install; no agreement dialog blocks the login and the log has no `unhandled` line for `/mdk/agreement/api/`.
 - [x] **PLT-247** The risk check (`POST /account/risky/api/check`) answers no risk, so the login shows no captcha.
   - [ ] **In-game:** with sdk debug logging, log in by password; no captcha appears and the log shows `/account/risky/api/check` answered, with no `unhandled` line for it.
 - [x] **PLT-248** The login alert announcement and picture (`getAlertAnn`, `getAlertPic`) answer empty, so no alert pops up.
@@ -17699,6 +17716,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - unit-tested: proto-v72 `v72_watcher_change_notify_reads_the_new_list_at_4_and_the_removed_list_at_12`, `v72_watcher_event_type_notify_reads_a_recorded_notify_at_27620`
   - [x] **In-game:** make progress on an achievement the client counts, such as a climb; the gate trace shows `WatcherEventTypeNotify` on 27620 with the trigger type at 10.
   - [ ] **In-game:** finish quest 35725 (it enables global watcher row 1026, `ENTER_AIRFLOW`) and ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` on 682 with 1026 at 4, then the client's `WatcherEventNotify` on 29994 for 1026.
+    - FAIL 2026-12-03 B-11: 682 carries 1026 at 4, but riding a spawned airflow sends no `WatcherEventNotify` (29994).
 - [x] **PRO-83** Quest item givings and bargains decode: `ItemGivingReq` (3192, giving 2, guid map 7, items 10) with `Rsp` (4706), and `BargainOfferPriceReq` (29926, price 11, bargain 15) answered on 3140.
   - unit-tested: proto-v72 `v72_item_giving_req_is_3192_with_the_items_at_10_the_guid_map_at_7_and_the_giving_at_2`, `v72_bargain_offer_price_req_is_29926_with_the_price_at_11_and_the_bargain_at_15`
   - [x] **In-game:** hand the asked items to an NPC in a quest giving; the gate trace shows `ItemGivingReq` on 3192 with the giving at 2 and the items at 10, answered by `ItemGivingRsp` on 4706, and the quest step finishes.
@@ -17831,6 +17849,7 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - unit-tested: proto-v72 `v72_gallery_blossom_and_offering_messages_take_their_7_2_cmd_ids`, `v72_blossom_chest_info_keeps_the_shared_numbering`
   - [x] **In-game:** interact with a sacred tree and offer to it; the gate trace shows `OfferingInteractReq` on 8367 with the offering at 2 and `PlayerOfferingReq` on 148 with it at 3.
   - [ ] **In-game:** open the map at adventure rank 12 or more; the gate trace shows `GetBlossomBriefInfoListReq` on 27168 with the city list at 9, and after quest 7065101's talk the client sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14.
+    - FAIL 2026-12-03 B-6: two map opens at AR30 sent no `GetBlossomBriefInfoListReq`; the server pushes the blossom notifies at login instead.
   - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375, `tp 1561 268 -1325 3` and clear it; the chest appears with an open prompt, and the gate trace of its appear shows `BlossomChestInfo` with `resin` at 1 and the player's uid packed at 2 and 3.
 - [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1 and `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types.
   - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`
