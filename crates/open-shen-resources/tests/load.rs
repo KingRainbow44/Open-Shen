@@ -906,6 +906,84 @@ fn a_pack_without_scene_routes_loads_them_empty() {
 }
 
 #[test]
+fn a_pack_without_train_curves_loads_them_empty() {
+    let pack = TempPack::new("no-train-curves", &[]);
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    assert!(resources.gadget().snezhnaya_trains.paths.is_empty());
+}
+
+#[test]
+fn train_curves_load_their_scene_and_points_by_route_id() {
+    let rows = r#"[
+        {"id": 371200008, "sceneId": 3, "points": [
+            {"x": 1.5, "y": 2.0, "z": 3.0}, {"x": 4.0, "z": 6.5}
+        ]},
+        {"id": 372100001, "sceneId": 3, "points": [{"x": 7.0}]}
+    ]"#;
+    let changes = [(
+        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+        Some(rows),
+    )];
+    let pack = TempPack::new("train-curves", &changes);
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    let trains = &resources.gadget().snezhnaya_trains;
+    assert_eq!(trains.paths.len(), 2);
+    assert_eq!(
+        trains.path_in(SceneId(3), 371200008),
+        Some([Vec3::new(1.5, 2.0, 3.0), Vec3::new(4.0, 0.0, 6.5)].as_slice())
+    );
+}
+
+#[test]
+fn a_train_curve_with_an_unknown_field_fails_the_load() {
+    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [], "groupId": 1}]"#;
+    let changes = [(
+        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+        Some(rows),
+    )];
+    let pack = TempPack::new("train-curve-typo", &changes);
+
+    assert!(pack.load_areas(&[Area::Gadget]).is_err());
+}
+
+#[test]
+fn a_train_curve_point_with_an_unknown_field_fails_the_load() {
+    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;
+    let changes = [(
+        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+        Some(rows),
+    )];
+    let pack = TempPack::new("train-curve-point-typo", &changes);
+
+    assert!(pack.load_areas(&[Area::Gadget]).is_err());
+}
+
+#[test]
+fn a_repeated_train_curve_keeps_the_first_and_the_load_goes_on() {
+    let rows = r#"[
+        {"id": 371200008, "sceneId": 3, "points": [{"x": 1.0}]},
+        {"id": 371200008, "sceneId": 3, "points": [{"x": 2.0}]}
+    ]"#;
+    let changes = [(
+        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+        Some(rows),
+    )];
+    let pack = TempPack::new("train-curve-repeated", &changes);
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    let trains = &resources.gadget().snezhnaya_trains;
+    assert_eq!(
+        trains.path_in(SceneId(3), 371200008),
+        Some([Vec3::new(1.0, 0.0, 0.0)].as_slice())
+    );
+}
+
+#[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     let monster = "BinOutput/Monster/ConfigMonster_Fixture.json";
     let gadget = "BinOutput/Gadget/ConfigGadget_Fixture.json";

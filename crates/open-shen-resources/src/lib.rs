@@ -406,7 +406,8 @@ pub use excel::shop::{
     ShopTables, ShopmallEntranceRow, ShopmallRecommendRow,
 };
 pub use excel::snezhnaya_train::{
-    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
+    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainTables,
+    SnezhnayaTrainTrackRow,
 };
 pub use excel::spice::{SpiceRow, SpiceStageRow, SpiceTables};
 pub use excel::sumo::{SumoStageRow, SumoTables};

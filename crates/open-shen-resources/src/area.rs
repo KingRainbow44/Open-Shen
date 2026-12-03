@@ -107,7 +107,7 @@ use crate::excel::scene::{
     WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
-use crate::excel::snezhnaya_train::SnezhnayaTrainTables;
+use crate::excel::snezhnaya_train::{SnezhnayaTrainTables, first_paths};
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow, TowerSkipFloorRow,
 };
@@ -319,6 +319,7 @@ const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
 const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
 const TRAIN_CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
+const TRAIN_PATH_BINOUT: &str = "BinOutput/LevelDesign/SnezhnayaTrainCurves.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
@@ -1414,6 +1415,11 @@ impl GadgetTables {
                 load.errors.push(error);
                 Table::default()
             });
+        let train_paths = load.optional_rows(TRAIN_PATH_BINOUT);
+        let train_paths = load.table(
+            TRAIN_PATH_BINOUT,
+            first_paths(TRAIN_PATH_BINOUT, train_paths),
+        );
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
@@ -1440,6 +1446,7 @@ impl GadgetTables {
                 overall: load.optional_table(TRAIN_OVERALL_EXCEL),
                 tracks: load.optional_table(TRAIN_TRACK_EXCEL),
                 curves: load.optional_table(TRAIN_CURVE_EXCEL),
+                paths: train_paths,
             },
         };
         load.finish(tables)
@@ -1466,6 +1473,7 @@ impl GadgetTables {
             self.snezhnaya_trains.overall.len(),
             self.snezhnaya_trains.tracks.len(),
             self.snezhnaya_trains.curves.len(),
+            self.snezhnaya_trains.paths.len(),
         ]
     }
 }
