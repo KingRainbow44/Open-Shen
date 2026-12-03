@@ -200,6 +200,8 @@ pub struct CardAi {
     pub blocking: Vec<CardId>,
     /// `GCGTagType` values; a character already holding a card with one is no target.
     pub target_exclude: Vec<u32>,
+    /// The summon target sort's `TOKEN_TO_SHOW` reads it; `None` reads 0, as official.
+    pub token_to_show: Option<TokenKey>,
 }
 
 /// Official `GCGSkillExcelConfig`'s AI columns, which only the NPC's skill plans read.
@@ -869,6 +871,7 @@ fn card_ai(row: &GcgCardAiRow) -> (CardId, CardAi) {
         max_dice: usize::try_from(row.max_dice).unwrap_or(usize::MAX),
         blocking: row.blocking_card_ids.iter().copied().map(CardId).collect(),
         target_exclude: row.target_exclude_tags.clone(),
+        token_to_show: (row.token_to_show != 0).then_some(TokenKey(row.token_to_show)),
     };
 
     (CardId(row.card_id), ai)

@@ -764,7 +764,7 @@ mod tests {
     use crate::ai::PhaseKind;
     use crate::catalog::CardCatalog;
     use crate::dice::Dice;
-    use crate::ids::Controller;
+    use crate::ids::{Controller, TokenKey};
     use crate::script::{Place, Side, Target};
     use crate::state::Duel;
     use crate::testing::{T0, TestCatalog, create, in_main, set_hp, with_card};
@@ -1578,14 +1578,147 @@ mod tests {
         assert_eq!(targets(&plans), [vec![cryo]]);
     }
 
-    #[test]
-    fn a_summon_target_choice_makes_no_plan() {
-        let row = choice(GcgCardType::Summon, &[], &[], &[]);
-        let catalog = choosing(HEAL, GcgCardType::Event, &[(CostKind::Unaligned, 1)], row).build();
-        let duel = holding(&catalog, HEAL);
-        let tick = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action);
+    const OTHER_SUMMON: u32 = 900_004;
+    const BOTH_SUMMONS: &[u32] = &[SUMMON, OTHER_SUMMON];
 
-        assert!(tick.card_plans(&CardPlanParams::default()).is_empty());
+    /// Two summons and an event choosing one by `sorts`, as Quick Knit's and Send Off's rows.
+    fn summon_choosing(
+        camp: GcgChooseCamp,
+        sorts: &[(GcgChooseSortType, bool)],
+        showing_usages: &[u32],
+    ) -> CardCatalog {
+        let row = GcgChooseRow {
+            target_camp: camp,
+            ..choice(GcgCardType::Summon, &[], &[], sorts)
+        };
+        let shows_usages = |card_id| GcgCardAiRow {
+            card_id,
+            token_to_show: TokenKey::LIFE.0,
+            ..GcgCardAiRow::default()
+        };
+        let catalog = choosing(HEAL, GcgCardType::Event, &[(CostKind::Unaligned, 1)], row);
+        let catalog = with_card(catalog, SUMMON, GcgCardType::Summon, "");
+        let catalog = with_card(catalog, OTHER_SUMMON, GcgCardType::Summon, "");
+
+        showing_usages
+            .iter()
+            .fold(catalog, |catalog, id| catalog.card_ai(shows_usages(*id)))
+            .build()
+    }
+
+    /// The event in hand and `usages` summons on `owner`'s side, in creation order.
+    fn summoned(
+        catalog: &CardCatalog,
+        owner: Controller,
+        usages: [i32; 2],
+    ) -> (Duel, Vec<CardGuid>) {
+        let mut duel = holding(catalog, HEAL);
+        let mut summons = Vec::new();
+        for (id, usage) in [SUMMON, OTHER_SUMMON].into_iter().zip(usages) {
+            let summon = create(
+                &mut duel,
+                catalog,
+                owner,
+                id,
+                Place::Summon { side: Side::Own },
+            );
+            duel.cards
+                .get_mut(&summon)
+                .unwrap()
+                .tokens
+                .insert(TokenKey::LIFE, usage);
+            summons.push(summon);
+        }
+
+        (duel, summons)
+    }
+
+    fn summon_targets(catalog: &CardCatalog, duel: &Duel) -> Vec<Vec<CardGuid>> {
+        let tick = Tick::new(duel, catalog, Controller::A, PhaseKind::Action);
+
+        targets(&tick.card_plans(&CardPlanParams::default()))
+    }
+
+    #[test]
+    fn a_summon_choice_with_no_summon_on_its_side_makes_no_plan() {
+        let catalog = summon_choosing(GcgChooseCamp::Friendly, &[], &[]);
+        let duel = holding(&catalog, HEAL);
+        assert!(summon_targets(&catalog, &duel).is_empty());
+
+        let (duel, _) = summoned(&catalog, Controller::B, [1, 1]);
+
+        assert!(summon_targets(&catalog, &duel).is_empty());
+    }
+
+    #[test]
+    fn a_create_order_sort_picks_the_newest_summon_and_larger_the_oldest() {
+        for (larger, expected) in [(false, 1), (true, 0)] {
+            let catalog = summon_choosing(
+                GcgChooseCamp::Friendly,
+                &[(GcgChooseSortType::CreateOrder, larger)],
+                BOTH_SUMMONS,
+            );
+            let (duel, summons) = summoned(&catalog, Controller::A, [1, 1]);
+
+            let plans = Tick::new(&duel, &catalog, Controller::A, PhaseKind::Action)
+                .card_plans(&CardPlanParams::default());
+
+            assert_eq!(
+                targets(&plans),
+                [vec![summons[expected]]],
+                "larger {larger}"
+            );
+            let op = plans[0]
+                .operation(duel.field(Controller::A).dice.faces())
+                .unwrap();
+            let applied = duel.clone().apply(&catalog, Controller::A, op.clone(), T0);
+            assert!(applied.is_ok(), "{op:?} refused: {applied:?}");
+        }
+    }
+
+    #[test]
+    fn a_token_to_show_sort_picks_the_fewest_usages_and_larger_the_most() {
+        for (larger, expected) in [(false, 0), (true, 1)] {
+            let catalog = summon_choosing(
+                GcgChooseCamp::Enemy,
+                &[(GcgChooseSortType::TokenToShow, larger)],
+                BOTH_SUMMONS,
+            );
+            let (duel, summons) = summoned(&catalog, Controller::B, [1, 3]);
+
+            assert_eq!(
+                summon_targets(&catalog, &duel),
+                [vec![summons[expected]]],
+                "larger {larger}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tie_on_the_shown_token_falls_to_the_next_sort() {
+        let catalog = summon_choosing(
+            GcgChooseCamp::Enemy,
+            &[
+                (GcgChooseSortType::TokenToShow, true),
+                (GcgChooseSortType::CreateOrder, true),
+            ],
+            BOTH_SUMMONS,
+        );
+        let (duel, summons) = summoned(&catalog, Controller::B, [2, 2]);
+
+        assert_eq!(summon_targets(&catalog, &duel), [vec![summons[0]]]);
+    }
+
+    #[test]
+    fn a_summon_without_a_shown_token_reads_zero() {
+        let sorts = [
+            (GcgChooseSortType::TokenToShow, true),
+            (GcgChooseSortType::CreateOrder, false),
+        ];
+        let catalog = summon_choosing(GcgChooseCamp::Friendly, &sorts, &[SUMMON]);
+        let (duel, summons) = summoned(&catalog, Controller::A, [1, 3]);
+
+        assert_eq!(summon_targets(&catalog, &duel), [vec![summons[0]]]);
     }
 
     /// `ai_easy_1.xml`'s Action branch, its talent and switch plans left out.

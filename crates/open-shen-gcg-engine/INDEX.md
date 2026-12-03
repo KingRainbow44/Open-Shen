@@ -29,7 +29,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   card plans checked against the `CardAi` row and the per-tag round limit, skill plans against
   the `SkillAi` row's summon and card blocks, switches priced for their target.
 - `src/ai/targets.rs`: Official `getPlayCardTarget`: a card's character targets from its
-  `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list);
+  `GCGChooseExcelConfigData` rows (tag and condition filter, `targetExcludeTags`, sort list) and
+  its summon targets (official `getPlayCardSummonTarget`, `CREATE_ORDER` and `TOKEN_TO_SHOW`);
   `choose_accepts`, official `isTargetValid` on character targets, for the hand card preview.
 - `src/ai/tree.rs`: `AiNode`, `AiTree` (with the deck's protected priorities), `AiTrees`
   (`DeckAi` rows over the official XML trees, `default` fallback, one error per missing or
