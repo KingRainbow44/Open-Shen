@@ -2,6 +2,7 @@
 
 pub mod ability_group;
 mod activity_coin;
+pub mod activity_drop;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;

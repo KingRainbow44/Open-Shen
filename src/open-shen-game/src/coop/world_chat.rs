@@ -1,8 +1,9 @@
 //! Typed lines and icons on the world chat channel.
 
 use open_shen_ecs::prelude::{
-    Component, HandlerCtx, Recipient, Registrar, World, WorldKind, WorldOwner, send,
+    Component, Entity, HandlerCtx, Recipient, Registrar, World, WorldKind, WorldOwner, send,
 };
+use open_shen_player_core::basic::ChatBlock;
 use open_shen_proto::game::chat_info::Content;
 use open_shen_proto::game::{ChatInfo, PlayerChatCDNotify, PlayerChatReq, PlayerChatRsp};
 use open_shen_types::Retcode;
@@ -77,10 +78,21 @@ fn on_chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> PlayerCha
         Ok(()) => Retcode::SUCC,
         Err(retcode) => retcode,
     };
+    let chat_forbidden_endtime = match retcode {
+        Retcode::CHAT_FORBIDDEN => blocked_until(world, ctx.player).unwrap_or_default(),
+        _ => 0,
+    };
+
     PlayerChatRsp {
         retcode: retcode.0,
+        chat_forbidden_endtime,
         ..PlayerChatRsp::default()
     }
+}
+
+fn blocked_until(world: &World, player: Entity) -> Option<u32> {
+    let block = world.get::<ChatBlock>(player)?;
+    block.until(chat::now(world))
 }
 
 /// Official `onPlayerChatReq`'s checks in its order; the line and any cooldown go out first.
@@ -94,6 +106,9 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         .is_some_and(|owner| owner.kind == WorldKind::Home);
     if !home && world.resource::<WorldState>().mode != WorldMode::Multi {
         return Err(Retcode::MP_NOT_IN_MP_MODE);
+    }
+    if blocked_until(world, ctx.player).is_some() {
+        return Err(Retcode::CHAT_FORBIDDEN);
     }
 
     let mut info = req.chat_info.unwrap_or_default();
@@ -155,7 +170,7 @@ fn checked_text(text: &str) -> Result<&str, Retcode> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{Entity, PlayerIndex, WallClock};
+    use open_shen_ecs::prelude::{PlayerIndex, WallClock};
     use open_shen_proto::Packet;
     use open_shen_proto::game::{PlayerChatNotify, chat_info};
     use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
@@ -266,6 +281,38 @@ mod tests {
 
         assert_eq!(retcode, Retcode::SUCC);
         assert!(sent.is_empty());
+    }
+
+    #[test]
+    fn a_banned_sender_is_refused_with_the_ban_end_until_it_passes() {
+        let mut world = host_and_guest(WorldMode::Multi);
+        at_secs(&mut world, 1000);
+        let guest = ctx(&world, GUEST);
+        let block = ChatBlock { end_secs: 1060 };
+        world.entity_mut(guest.player).insert(block);
+
+        let rsp = on_chat(&mut world, &guest, text("hi"));
+        assert_eq!(Retcode(rsp.retcode), Retcode::CHAT_FORBIDDEN);
+        assert_eq!(rsp.chat_forbidden_endtime, 1060);
+        assert!(testing::sent(&mut world).is_empty());
+
+        at_secs(&mut world, 1060);
+        let rsp = on_chat(&mut world, &guest, text("hi"));
+        assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
+        assert_eq!(rsp.chat_forbidden_endtime, 0);
+    }
+
+    #[test]
+    fn a_banned_sender_in_a_single_world_hears_not_in_mp_mode_first() {
+        let mut world = host_and_guest(WorldMode::Single);
+        let host = ctx(&world, HOST);
+        let block = ChatBlock { end_secs: u32::MAX };
+        world.entity_mut(host.player).insert(block);
+
+        let rsp = on_chat(&mut world, &host, text("hi"));
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::MP_NOT_IN_MP_MODE);
+        assert_eq!(rsp.chat_forbidden_endtime, 0);
     }
 
     #[test]

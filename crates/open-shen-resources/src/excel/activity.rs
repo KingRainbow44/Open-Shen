@@ -60,6 +60,7 @@ use crate::server::activity_cond_group::ActivityCondGroupRow;
 use crate::server::activity_cond_server::{
     ActivityCondDefaultState, ActivityCondExec, apply_cond_server_rows,
 };
+use crate::server::activity_drop::{ActivityDrops, activity_drops};
 use crate::server::activity_exec::{ActivityDayExec, check_day_execs};
 use crate::server::activity_item_limit::{ActivityItemLimits, activity_item_limits};
 use crate::server::activity_schedule::ActivityScheduleRow;
@@ -147,6 +148,7 @@ const COND_GROUP_OVERLAY: &str = "Server/NewActivityCondGroupExcelConfigData.jso
 const COND_SERVER_OVERLAY: &str = "Server/NewActivityCondExcelConfigData.json";
 const SCHEDULE_OVERLAY: &str = "Server/ActivitySchedule.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/NewActivityItemLimit.json";
+const DROP_OVERLAY: &str = "Server/NewActivityDrop.json";
 
 macro_rules! new_activity_enum {
     (
@@ -1440,6 +1442,8 @@ pub struct ActivityTables {
     pub schedules: Table<ActivityScheduleRow>,
     /// Empty when the pack has no `Server/NewActivityItemLimit.json`.
     pub item_limits: ActivityItemLimits,
+    /// Empty when the pack has no `Server/NewActivityDrop.json`.
+    pub drops: ActivityDrops,
     pub fleur_fair_dungeons: Table<FleurFairDungeonRow>,
     pub fleur_fair_chapters: Table<FleurFairChapterRow>,
     pub fleur_fair_minigames: Table<FleurFairMiniGameRow>,
@@ -1544,6 +1548,12 @@ impl ActivityTables {
                 errors.push(error);
                 ActivityItemLimits::default()
             });
+        let drops = read_rows(pack, DROP_OVERLAY, Presence::Optional)
+            .and_then(|rows| activity_drops(DROP_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                ActivityDrops::default()
+            });
 
         let tables = Self {
             activities,
@@ -1591,6 +1601,7 @@ impl ActivityTables {
             day_execs,
             schedules: table(pack, SCHEDULE_OVERLAY, &mut errors),
             item_limits,
+            drops,
             fleur_fair_dungeons,
             fleur_fair_chapters: table(pack, FLEUR_FAIR_CHAPTER_EXCEL, &mut errors),
             fleur_fair_minigames: table(pack, FLEUR_FAIR_MINIGAME_EXCEL, &mut errors),

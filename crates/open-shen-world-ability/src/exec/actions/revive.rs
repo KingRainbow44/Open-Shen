@@ -2,13 +2,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::{LifeState, Vec3};
-use open_shen_world_combat::{FightProps, HpReason, Life, ReviveHp, mark_revive_after_die, revive};
+use open_shen_world_combat::{
+    FightProps, HpReason, Life, ReviveHp, mark_revive_after_die, revive_by,
+};
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::team::on_field;
 use tracing::debug;
 
 use crate::exec::actions::hp::{heal_amount, notify_healed};
-use crate::exec::actions::values::big_team;
+use crate::exec::actions::values::{big_team, top_owner};
 use crate::exec::{ExecCtx, ExecError};
 
 /// Official `reviveAvatarHandler`: the target revives in place once its die animation ends.
@@ -56,6 +58,7 @@ pub(super) fn revive_dead_avatar(
         return Ok(());
     };
 
+    let reviver = caster_avatar(world, ctx.caster);
     let avatars = if params.is_revive_other_player_avatar {
         big_team(world, player)
     } else {
@@ -69,7 +72,8 @@ pub(super) fn revive_dead_avatar(
         let cur = world
             .get::<FightProps>(avatar)
             .map_or(0.0, FightProps::cur_hp);
-        if let Err(error) = revive(world, avatar, ReviveHp::Flat(cur + hp), HpReason::AddRevive) {
+        let hp_after = ReviveHp::Flat(cur + hp);
+        if let Err(error) = revive_by(world, avatar, hp_after, HpReason::AddRevive, reviver) {
             debug!("{avatar}: ReviveDeadAvatar refused, {error}");
             continue;
         }
@@ -79,6 +83,12 @@ pub(super) fn revive_dead_avatar(
         notify_healed(world, ctx, avatar, hp, revived - cur);
     }
     Ok(())
+}
+
+/// Official `findTopOwnerOrSelf` on the ability's caster, kept only when it is an avatar.
+fn caster_avatar(world: &World, caster: Entity) -> Option<Entity> {
+    let top = top_owner(world, caster).unwrap_or(caster);
+    world.get::<Avatar>(top).map(|_| top)
 }
 
 /// Official measures from each avatar's player location, not from the avatar itself.
@@ -102,9 +112,9 @@ fn is_alive(world: &World, avatar: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::CombatInvocationsNotify;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
+    use open_shen_proto::game::{AvatarLifeStateChangeNotify, CombatInvocationsNotify};
     use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, ReviveDeadParams};
     use open_shen_types::FightProp;
     use open_shen_world_combat::{HpGuards, ReviveAfterDie, kill};
@@ -226,6 +236,26 @@ mod tests {
         assert_eq!(stage.hp(dead), 500.0);
         assert_eq!(stage.hp(avatar), 1000.0);
         assert_eq!(state(&stage, guest), LifeState::Dead);
+    }
+
+    #[test]
+    fn revive_dead_avatar_names_the_casting_avatar_in_the_life_notify() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        fallen(&mut stage);
+        locate(&mut stage, OWNER, Vec3::ZERO);
+        let id = stage.ability(avatar, vec![(on_added(1), revive_dead(false, 50.0))], &[]);
+        stage.harness.sent::<AvatarLifeStateChangeNotify>();
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        let caster_id = stage.harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        let sent = stage.harness.sent::<AvatarLifeStateChangeNotify>();
+        let [(_, revived)] = sent.try_into().unwrap();
+        assert_eq!(
+            (revived.source_entity_id, revived.move_reliable_seq),
+            (caster_id, 50)
+        );
     }
 
     #[test]

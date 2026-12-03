@@ -1132,7 +1132,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - [x] The last five post-3.4 contents: the `*_FEATURE_TAG_VEHICLE` pair recovered,
     `TIME_VAR_PASS_REFRESH_POLICY`, `SPECIFIC_WIDGET_ATTACHED`, `EXHIBITION_ACCUMULATE_GT_EQ` and
     `CALL_PLAYER_TRAIN_IN_RANGE` on documented guesses (Progress 12-01 02:36:31).
-- [ ] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
+- [x] M5+ entries with 060; M7 entries with 050; M8+ entries with each leaf plan.
   - [x] `ENTER_VEHICLE` content with 048's vehicles; tests first.
   - [x] `GCG_LEVEL_WIN` content and the `GCG_EXP_OVERFLOW` cond's fact, with 074's reports.
   - [x] `FISHING_SUCC` with 048's fish pool (069's seam raises it); tests first.
@@ -3797,3 +3797,5 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only:
   `ItemRenameAvatarReq` and its audit are built in player-core (056). Still open for the quest
   rename: the remote word filter and its own audit.
+- [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: every M5+ to
+  M8+ entry under its parent task is built, so the parent is ticked.

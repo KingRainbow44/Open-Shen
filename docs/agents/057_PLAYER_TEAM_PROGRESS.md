@@ -858,8 +858,8 @@ multiplayer) under the feature each proves:
 - [x] Gadget chains: 048's `INTERACT_ACTION_SET_GADGET_CHAIN_BUFF` reads `chain_level`.
 - [x] Gadget chains: 072's `WidgetWeatherWizard` (team value for chain 100005) reads
   `chain_level` and observes `GadgetChainLevelChanged`.
-- [ ] Gadget chains: 072's `WidgetLightStone` reads a level. Blocked: server data (079 "Death
-  zone and regional play configs", FEA-204).
+- [x] Gadget chains: 072's `WidgetLightStone` reads a level. Built: `light_stone::level` in
+  feature-widget reads gadget chain 100003's `chain_level` (FEA-204).
 - [x] Gadget chains: send `SceneOwnerGadgetChainLevelNotify` to a guest entering the world, once
   its 7.2 cmd id and fields are recovered from the client binary. Built: `send_owner_levels` in
   `crates/open-shen-player-core/src/scene_progress/chains.rs`, called from the game seam's
@@ -1596,3 +1596,6 @@ None.
   `a_team_level_passive_raises_the_mates_skill_and_tells_the_team`,
   `a_team_level_passive_raises_its_owners_own_skill_once`,
   `leaving_the_field_takes_the_mates_extra_level_back`. In-game check under ACC-298, not run.
+- [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only:
+  `WidgetLightStone` reads its level from the gadget chain (feature-widget `light_stone::level`,
+  FEA-204); the task is ticked.

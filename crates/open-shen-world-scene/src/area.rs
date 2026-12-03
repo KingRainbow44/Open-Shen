@@ -14,9 +14,11 @@ use crate::config::WorldSceneConfig;
 use crate::enter::ScenePresence;
 use crate::events::{WorldAreaEntered, WorldSceneListSent};
 use crate::ids::AreaId;
+use crate::ids::SceneTagId;
 use crate::location::PlayerLocation;
+use crate::plugin::default_main_scene;
 use crate::scene::{SceneRoot, scene_entity};
-use crate::tags::active_scene_tags;
+use crate::tags::{active_scene_tags, own_world_tags, scene_tags_with};
 use crate::world::WorldState;
 
 /// Official `EnterWorldAreaReq.area_type`; any other value is answered without recording.
@@ -30,13 +32,36 @@ pub struct CurrentArea {
     pub level2: AreaId,
 }
 
-/// Official `fillPlayerWorldSceneInfoListNotify`: every big-world scene, the main one unlocked.
+/// Official `fillPlayerWorldSceneInfoListNotify` of this world's owner.
 pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNotify {
     let state = world.resource::<WorldState>();
     let facts = world
         .resource::<PlayerIndex>()
         .get(state.owner)
         .and_then(|owner| world.get::<SceneUnlockFacts>(owner));
+    scene_info_list(world, state.main_scene, facts, |scene_id| {
+        active_scene_tags(world, scene_id)
+    })
+}
+
+/// Official `HomeWorld::notifyWorldData`: `player`'s own big world, from what the player carries.
+pub(crate) fn own_scene_info_list(world: &World, player: Entity) -> PlayerWorldSceneInfoListNotify {
+    let main_scene = default_main_scene(&world.resource::<GameData>().0);
+    let facts = world.get::<SceneUnlockFacts>(player);
+    let own = own_world_tags(world, player);
+    scene_info_list(world, Some(main_scene), facts, |scene_id| {
+        let ops = own.0.get(&scene_id).map_or(&[][..], Vec::as_slice);
+        scene_tags_with(world, scene_id, ops)
+    })
+}
+
+/// Every big-world scene, ascending, the main one unlocked.
+fn scene_info_list(
+    world: &World,
+    main_scene: Option<SceneId>,
+    facts: Option<&SceneUnlockFacts>,
+    tags: impl Fn(SceneId) -> Vec<SceneTagId>,
+) -> PlayerWorldSceneInfoListNotify {
     let mut scenes: Vec<SceneId> = world
         .resource::<GameData>()
         .0
@@ -50,16 +75,13 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
     let info_list = scenes
         .into_iter()
         .map(|scene_id| {
-            let unlocked = state.main_scene == Some(scene_id)
+            let unlocked = main_scene == Some(scene_id)
                 || facts.is_some_and(|facts| facts.unlocked_scenes.contains(&scene_id));
             let map_layer_info = facts.and_then(|facts| map_layer_info(facts, scene_id));
             PlayerWorldSceneInfo {
                 scene_id: scene_id.0,
                 is_locked: !unlocked,
-                scene_tag_id_list: active_scene_tags(world, scene_id)
-                    .into_iter()
-                    .map(|tag| tag.0)
-                    .collect(),
+                scene_tag_id_list: tags(scene_id).into_iter().map(|tag| tag.0).collect(),
                 map_layer_info,
                 ..PlayerWorldSceneInfo::default()
             }

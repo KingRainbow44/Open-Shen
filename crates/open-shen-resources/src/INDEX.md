@@ -209,7 +209,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `id`, the master level; its scene, group, point, gallery and trial avatars), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus` rows (`teach_difficult_level`), the `mechanicus_difficulties` (`mechanicus_difficult_level` by dungeon) and `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the `time_groups`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `Server/NewActivityDrop.json` `drops`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus` rows (`teach_difficult_level`), the `mechanicus_difficulties` (`mechanicus_difficult_level` by dungeon) and `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the `time_groups`, the
   `avatar_selections`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
@@ -746,6 +746,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`condId`, `defaultState`, `isOnlyMeetOnce`, `meetExec`, `expireExec`: 3.4's server-only cond
   columns) written onto the excel conds; a cond the excel lacks, a repeated cond or an unknown
   field fails the load.
+- `server/activity_drop.rs`: `ActivityDrops`, `ActivityDropRow` and `ActivityDropSubject`, official
+  `NewActivityDropExcelConfig` from the optional `Server/NewActivityDrop.json` (`activityId`,
+  `condId`, `activityDropSubject` of `subjectType` and `dropParam`, `minLevel`, `dropId`) by
+  activity and subject set, a later row replacing one; `find` is official `findActivityDrop`.
 - `server/activity_exec.rs`: `ActivityDayExec` and `NewActivityActionType`, the optional
   `Server/NewActivityExec.json` (`activityId`, `openDay`, `type`, `param`: official
   `NewActivityExec` with the activity day it ran on) by activity; an activity the excel lacks, a

@@ -374,11 +374,8 @@ mod tests {
     use crate::basic::profile::Profile;
     use crate::basic::testing::{
         AETHER, AETHER_COSTUME, COSTUME_PICTURE, Harness, OTHER_AVATAR, OTHER_COSTUME,
-        OTHER_DEFAULT_COSTUME, OTHER_PICTURE, PSN_GLIDER, STARLIT,
+        OTHER_DEFAULT_COSTUME, OTHER_PICTURE, PC_PLATFORM, PS5_PLATFORM, PSN_GLIDER, STARLIT,
     };
-
-    const PC_PLATFORM: u32 = 3;
-    const PS5_PLATFORM: u32 = 8;
 
     fn with_avatar() -> (Harness, Entity, Guid) {
         let mut harness = Harness::spawned();

@@ -80,8 +80,8 @@ authorities read.
   `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
   the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,
   with its entity id, owner uid, and the group, config and gadget ids from `LuaCallHooks`, which
-  world-group and world-gadget install; the source and target entity ids, the ability hash, the
-  sender's uid; the params evaluated only under a non-zero `paramNum`, none past 3).
+  world-group and world-gadget install; the source and target entity ids, the ability hash and
+  the group a marked attach tied it to (`source_group`), the sender's uid; the params evaluated only under a non-zero `paramNum`, none past 3).
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `owner_killed` (official `onKill` on every mixin of a
   dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
@@ -144,7 +144,9 @@ authorities read.
   `reconcile` (a dropped embryo's id keeps a client instance of another name) and its once-per-hash warning for an ability the pack lacks.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none, team and
-  avatar filters as sets), `GroupTarget`, `attach_ability_groups` and `detach_ability_groups`,
+  avatar filters as sets, with the abilities' source groups), `GroupTarget`,
+  `with_group_source` (official `markAbilityGroupSource` over a step's attaches) and
+  `ability_source_group`, `attach_ability_groups` and `detach_ability_groups`,
   which change a list of names, `attach_avatar_ability_groups` and
   `detach_avatar_ability_groups`, which change (avatar id, name) pairs an avatar of that id
   alone holds, its own ahead of the none filter's, then reconcile the player's synced avatars

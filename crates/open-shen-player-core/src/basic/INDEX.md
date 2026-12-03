@@ -32,8 +32,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states, the default name card and the picture repair), a missing
   `Stamina` filled at the limit on `Spawned`,
-  `summary` and `ProfileSummary`, and `LoginPlatform` (the login's platform type, which the game
-  writes).
+  `summary` and `ProfileSummary`, `LoginPlatform` (the login's platform type, which the game
+  writes), and `ChatBlock` (the chat ban's end, saved, with `until`).
 - `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set` (one-entry change notify),
   `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.

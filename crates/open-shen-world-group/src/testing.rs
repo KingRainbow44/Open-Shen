@@ -9,14 +9,15 @@ use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimi
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables, ChallengeCount,
-    ChallengeCountEvent, ChallengeCountRow, DungeonChallengeRow, DungeonTables, ItemTables,
-    NpcBornGroups, RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables,
+    ChallengeCount, ChallengeCountEvent, ChallengeCountRow, ConfigAbility, DungeonChallengeRow,
+    DungeonTables, EntityAbility, ItemTables, NpcBornGroups, RefreshPolicyRow, RefreshType,
+    ResourcePack, SceneRow, SceneTables, Sites, Table as ResourceTable, WeatherAreaShape,
+    WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
-    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
+    MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, KillHooks, Life, refresh};
 use open_shen_world_scene::aoi::{
@@ -50,6 +51,11 @@ pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
 /// The team ability group challenge 15's row grants.
 pub(crate) const TEAM_GROUP: &str = "TeamAbility_Test_Challenge";
+/// `TEAM_GROUP`'s one target ability, which the test pack has no config for.
+pub(crate) const TEAM_GROUP_ABILITY: &str = "TeamAbility_Test_Challenge_Ability";
+/// An avatar ability group whose one ability the test pack has a config for.
+pub(crate) const SOURCE_GROUP: &str = "AvatarAbility_Test_Source";
+pub(crate) const SOURCE_GROUP_ABILITY: &str = "AvatarAbility_Test_Source_Ability";
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 /// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
 const RAINY_AREA: u32 = 10;
@@ -385,7 +391,18 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         npc_born: [(BIG_WORLD, npc_born_groups(npc_born))].into(),
         ..SceneTables::default()
     });
-    pack.set_ability(AbilityTables::default());
+    let source = ConfigAbility {
+        name: SOURCE_GROUP_ABILITY.to_owned(),
+        hash: AbilityHash::of(SOURCE_GROUP_ABILITY),
+        is_dynamic: false,
+        modifiers: Vec::new(),
+        specials: Default::default(),
+        sites: Sites::default(),
+    };
+    pack.set_ability(AbilityTables {
+        configs: AbilityConfigs::from_configs("test", [source]).unwrap(),
+        ..AbilityTables::default()
+    });
     pack.set_avatar(AvatarTables {
         ability_groups: ability_groups(),
         ..AvatarTables::default()
@@ -413,11 +430,22 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
 }
 
 fn ability_groups() -> AbilityGroupTable {
-    let group = AbilityGroup {
-        target_type: "ABILITY_GROUP_TARGET_TEAM".to_owned(),
-        target_abilities: Vec::new(),
+    let group = |target_type: &str, ability: &str| AbilityGroup {
+        target_type: target_type.to_owned(),
+        target_abilities: vec![EntityAbility {
+            ability_name: ability.to_owned(),
+            ..EntityAbility::default()
+        }],
     };
-    AbilityGroupTable::from_files(vec![[(TEAM_GROUP.to_owned(), group)].into()])
+    let team = group("ABILITY_GROUP_TARGET_TEAM", TEAM_GROUP_ABILITY);
+    let source = group("ABILITY_GROUP_TARGET_AVATAR", SOURCE_GROUP_ABILITY);
+    AbilityGroupTable::from_files(vec![
+        [
+            (TEAM_GROUP.to_owned(), team),
+            (SOURCE_GROUP.to_owned(), source),
+        ]
+        .into(),
+    ])
 }
 
 /// Challenge rows by id: 1 timed kills with a record, then one per type or flag the tests start.
@@ -677,20 +705,28 @@ impl Harness {
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
-        self.world
-            .entity_mut(avatar)
-            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        // Without `Avatar`, leaving the scene despawns it as a plain entity.
+        let marker = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        self.world.entity_mut(avatar).insert((
+            marker,
+            OnField { slot: 0, weapon_id },
+            CurrentAvatar,
+        ));
         activate_view(&mut self.world, player, None);
         avatar
     }
 
-    /// The player's active team of living avatars, the first one current.
+    /// The player's active team of living avatars on the field, the first one current.
     pub fn team(&mut self, uid: Uid, avatars: &[Entity]) {
-        for (avatar_id, avatar) in (1..).zip(avatars) {
-            let avatar_id = AvatarId(avatar_id);
+        for (slot, avatar) in (0..).zip(avatars) {
+            let avatar_id = AvatarId(u32::from(slot) + 1);
+            let weapon_id = EntityId::new(EntityCategory::Weapon, avatar_id.0).unwrap();
+            let field = OnField { slot, weapon_id };
             self.world
                 .entity_mut(*avatar)
-                .insert((Avatar { avatar_id }, Life::ALIVE));
+                .insert((Avatar { avatar_id }, Life::ALIVE, field));
         }
         let team = ActiveTeam {
             avatars: avatars.to_vec(),
@@ -836,5 +872,25 @@ impl Harness {
         )
         .unwrap();
         (world, owner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_owner_logs_out_after_entering_with_an_avatar() {
+        let mut harness = Harness::new(Setup::default());
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let avatar = harness.avatar(OWNER, scene, Vec3::ZERO);
+
+        harness
+            .registry
+            .extract_player(&mut harness.world, OWNER)
+            .unwrap();
+
+        assert!(harness.world.get::<OnField>(avatar).is_none());
     }
 }

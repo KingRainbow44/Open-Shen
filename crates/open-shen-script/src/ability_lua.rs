@@ -102,11 +102,18 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
                 Some(Script::Group { group, group_id })
             })
             .collect(),
+        LuaCallType::AbilityGroupSourceGroup => call
+            .source_group
+            .and_then(|group_id| {
+                let group = find_or_load_group(world, call.scene, group_id)?;
+                Some(Script::Group { group, group_id })
+            })
+            .into_iter()
+            .collect(),
         LuaCallType::CurScenePlay
         | LuaCallType::CurChallengeGroup
         | LuaCallType::CurGalleryControlGroup
         | LuaCallType::CurRogueBossGroup
-        | LuaCallType::AbilityGroupSourceGroup
         | LuaCallType::Other => Vec::new(),
     }
 }
@@ -220,6 +227,7 @@ end
             source_id: EntityId::from_raw(11),
             target_id: Some(EntityId::from_raw(12)),
             ability: None,
+            source_group: None,
             function: "OnAbility".to_owned(),
             params: [2.5, 4.5, 9.0],
             param_num: 2,
@@ -287,6 +295,26 @@ end
 
         assert_eq!(harness.log(), ["8 eight 2.5"]);
         assert!(find_group(&harness.world, harness.scene, GroupId(8)).is_some());
+    }
+
+    #[test]
+    fn an_ability_group_source_group_call_loads_and_runs_the_marked_group() {
+        let (mut harness, gadget) = harness();
+        let call = AbilityLuaCall {
+            source_group: Some(GroupId(8)),
+            ..call(&harness, gadget, LuaCallType::AbilityGroupSourceGroup)
+        };
+        let unmarked = call.clone();
+
+        execute(&mut harness.world, call);
+        assert_eq!(harness.log(), ["8 eight 2.5"]);
+
+        let unmarked = AbilityLuaCall {
+            source_group: None,
+            ..unmarked
+        };
+        execute(&mut harness.world, unmarked);
+        assert!(harness.log().is_empty());
     }
 
     #[test]

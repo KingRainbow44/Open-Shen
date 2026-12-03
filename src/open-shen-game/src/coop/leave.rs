@@ -123,6 +123,16 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
     defer(world, move |cx| leave_world(cx, target, home));
 }
 
+/// Official `kickPlayer(KICK_BY_PLAY)` after `checkKickPlayer`, for world-scene's transfer guard.
+pub(crate) fn kick_by_play(world: &mut World, target: Uid) {
+    let owner = world.resource::<WorldState>().owner;
+    if let Err(retcode) = can_kick(world, owner, target) {
+        return debug!("the transfer guard cannot kick {target}: {retcode:?}");
+    }
+
+    kick(world, owner, target, QuitReason::KICK_BY_PLAY);
+}
+
 /// The host asked for single mode with guests here; official `quit_mp_begin_time_`.
 #[derive(Resource, Debug)]
 struct QuitMpPending;

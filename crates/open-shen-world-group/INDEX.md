@@ -17,7 +17,8 @@ and the save parts.
 - `src/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
   `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
   source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
-  controller) or the listed groups (`SpecificGroup`); gallery, challenge and play types reach none.
+  controller), the listed groups (`SpecificGroup`) or the group world-ability tied the ability to
+  (`AbilityGroupSourceGroup`); gallery, challenge and play types reach none.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
   `getActiveGroup`), `find_or_load_group` (overlay groups too, nothing in a home scene; `GROUP_LOAD` runs before it returns
   outside a Lua call; a copy still unloading is finished, its pending will-unload first, and

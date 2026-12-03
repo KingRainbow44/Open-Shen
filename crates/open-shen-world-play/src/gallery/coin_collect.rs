@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SceneGalleryCoinCollectInfo, SceneGalleryInfo, scene_gallery_info};
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
+use open_shen_world_ability::{
+    GroupTarget, attach_ability_groups, detach_ability_groups, with_group_source,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::scene::scene_entity;
@@ -187,9 +189,14 @@ fn change_skill_groups(world: &mut World, gallery: Entity, uid: Uid, change: Gro
         return;
     };
 
+    let held = world.get::<Gallery>(gallery);
+    let source = held.map(|held| held.control_group).unwrap_or_default();
+
     let names = row.ability_name.iter().map(String::as_str);
     match change {
-        GroupChange::Attach => attach_ability_groups(world, player, GroupTarget::Avatars, names),
+        GroupChange::Attach => with_group_source(world, player, source, |world| {
+            attach_ability_groups(world, player, GroupTarget::Avatars, names)
+        }),
         GroupChange::Detach => detach_ability_groups(world, player, GroupTarget::Avatars, names),
     };
 }
@@ -256,7 +263,8 @@ fn settle_detail(world: &World, gallery: Entity, reason: StopReason) -> SettleDe
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::SceneGalleryInfoNotify;
-    use open_shen_world_ability::{AbilityGroups, GroupTarget};
+    use open_shen_types::AbilityHash;
+    use open_shen_world_ability::{AbilityGroups, GroupTarget, ability_source_group};
 
     use super::*;
     use crate::GallerySettled;
@@ -399,6 +407,20 @@ mod tests {
         let skills = harness.world.get::<CoinCollectSkills>(gallery).unwrap();
         assert!(skills.0.is_empty());
         assert!(skill_groups(&harness, OWNER).is_empty());
+    }
+
+    #[test]
+    fn the_skill_groups_take_the_galleries_control_group_as_their_abilities_source() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(choices());
+
+        started(&mut harness, COIN_COLLECT);
+
+        let player = harness.player(OWNER);
+        let avatar = harness.world.get::<ActiveTeam>(player).unwrap().current;
+        let ability = AbilityHash::of(&format!("{}_Ability", COIN_SKILL_GROUPS[0]));
+        let source = ability_source_group(&harness.world, avatar, ability);
+        assert_eq!(source, Some(CONTROL_GROUP));
     }
 
     fn everyone_chooses_the_skill(harness: &mut Harness) {

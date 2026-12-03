@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{DungeonId, LifeState, PointId, Retcode, SceneId, SceneType, Uid, Vec3};
-use open_shen_world_combat::Life;
+use open_shen_types::{DungeonId, PointId, Retcode, SceneId, SceneType, Uid, Vec3};
+use open_shen_world_combat::all_avatars_dead;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_scene::enter::{
     Entering, ScenePresence, TransferDest, TransferReason, begin_transfer,
@@ -15,7 +15,6 @@ use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::{
     despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity,
 };
-use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
 use crate::candidate::{CandidateTeam, check_activity, chosen_avatars};
@@ -711,22 +710,12 @@ fn may_replay(world: &World, instance: &DungeonScene) -> Result<(), Retcode> {
         world
             .resource::<PlayerIndex>()
             .get(*uid)
-            .is_some_and(|member| team_dead(world, member))
+            .is_some_and(|member| all_avatars_dead(world, member))
     });
     if !all_dead {
         return Err(Retcode::DUNGEON_REPLAY_NEED_ALL_PLAYER_DIE);
     }
     Ok(())
-}
-
-pub(crate) fn team_dead(world: &World, player: Entity) -> bool {
-    let field = on_field(world, player);
-    !field.is_empty()
-        && field.iter().all(|avatar| {
-            world
-                .get::<Life>(*avatar)
-                .is_some_and(|life| life.state == LifeState::Dead)
-        })
 }
 
 #[cfg(test)]

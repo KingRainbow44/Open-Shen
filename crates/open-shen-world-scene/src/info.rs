@@ -54,6 +54,8 @@ pub struct InfoHooks {
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
     /// Official `Entity::isMovable`, asked by a non-avatar force sync; one false refuses it.
     pub movable: Vec<fn(&World, Entity) -> bool>,
+    /// Official `processEntityMoveInfo`: one true drops the current avatar's own move.
+    pub dead: Vec<fn(&World, Entity) -> bool>,
     /// Run on each scene's `ScenePlayerLocationNotify` after its players are listed.
     pub scene_locations: Vec<fn(&World, Entity, &mut ScenePlayerLocationNotify)>,
     /// Run before a team change's `SceneTeamUpdateNotify` is built (official `onSceneTeamChange`).

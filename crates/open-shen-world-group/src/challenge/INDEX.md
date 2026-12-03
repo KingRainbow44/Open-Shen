@@ -44,4 +44,4 @@ finish and record notifies, the success, fail and pause events, father and child
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).
 - `team_ability.rs`: A row's `teamAbilityGroupList` on and off the players it is shown to
-  (official `operatePlayerAbilityGroup`).
+  (official `operatePlayerAbilityGroup`), a grant marked with the challenge's group as source.

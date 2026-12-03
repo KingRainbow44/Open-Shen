@@ -5,6 +5,8 @@ mod achievement;
 #[cfg(feature = "feature-activity")]
 pub(crate) mod activity;
 #[cfg(feature = "feature-activity")]
+mod activity_drop;
+#[cfg(feature = "feature-activity")]
 mod activity_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod arena_challenge;
@@ -249,6 +251,9 @@ fn build(r: &mut Registrar) {
         echo_shell::register(r);
         graven_innocence::register(r);
         trial_avatar::register_reward(r);
+        if r.has(open_shen_world_gadget::PLUGIN.name) {
+            activity_drop::register(r);
+        }
         if r.has(open_shen_world_dungeon::PLUGIN.name) {
             activity_dungeon::register(r);
             ley_line::register(r);
