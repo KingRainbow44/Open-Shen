@@ -4097,7 +4097,9 @@ fn the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones() {
     let Some(config) = real_pack() else {
         return;
     };
-    let seeded_7_2 = [15, 18, 19, 21, 23, 24, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40];
+    let seeded_7_2 = [
+        15, 18, 19, 21, 23, 24, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40,
+    ];
     let seeded_drop = |id: u32| DropId(23100000 + 10 * (id - 1));
 
     let resources = ResourcePack::load(&config, &[Area::Craft, Area::Drop]).unwrap();
