@@ -93,8 +93,7 @@ pub struct RegionSearchReads {
     /// The owner's current avatar in its own world.
     pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
     pub is_relogin: fn(&World, Entity) -> bool,
-    /// Official `checkAbilityGroup`'s gate: the avatar's place while the quick-use widget is the
-    /// water sprite and the scene a world scene.
+    /// Official `checkAbilityGroup` gate: avatar position, if water sprite slotted in world scene.
     pub water_sprite_pos: fn(&World, Entity) -> Option<Vec3>,
 }
 
