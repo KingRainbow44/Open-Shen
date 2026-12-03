@@ -8,8 +8,8 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::blossom::{self, BagReward, BlossomReads};
 use open_shen_feature_exploration::events::{
-    AranaraStateChanged, CityActionRequested, CityLevelChanged, DropBundleReward,
-    GrantBlossomBagReward, NotifyOfferingGroup, NotifyTransPointGroup,
+    AbilityChange, AranaraStateChanged, CityActionRequested, CityLevelChanged, DropBundleReward,
+    GrantBlossomBagReward, NotifyOfferingGroup, NotifyTransPointGroup, RegionSearchAbilityGroup,
 };
 use open_shen_feature_exploration::explore::PaidOnce;
 use open_shen_feature_exploration::group_link::{self, GroupLinkReads};
@@ -47,7 +47,7 @@ use open_shen_resources::{
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
 use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_ability::{
-    GroupTarget as AbilityTarget, RegionalPlayVarHooks, attach_ability_groups,
+    AbilityGroups, GroupTarget as AbilityTarget, RegionalPlayVarHooks, attach_ability_groups,
     detach_ability_groups,
 };
 use open_shen_world_combat::props::init::adjust_monster_level;
@@ -132,6 +132,13 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(blossom_reads()));
     r.init_world(|world, _| world.insert_resource(group_link_reads()));
     r.init_world(|world, _| world.insert_resource(region_search_reads()));
+    r.on_intent(region_search_ability_group);
+    #[cfg(feature = "feature-widget")]
+    if r.has(open_shen_feature_widget::PLUGIN.name) {
+        r.init_world(|world, _| {
+            world.resource_mut::<RegionSearchReads>().water_sprite_pos = water_sprite_pos;
+        });
+    }
     r.init_world(|world, _| world.insert_resource(hunting_reads()));
     r.init_world(|world, _| world.insert_resource(CityLevelRead(owner_city_level)));
     #[cfg(feature = "feature-activity")]
@@ -317,6 +324,51 @@ fn region_search_reads() -> RegionSearchReads {
         avatar_pos,
         is_relogin,
         ..RegionSearchReads::default()
+    }
+}
+
+/// Official `checkAbilityGroup`'s gate: `getQuickUseMaterialId`, a `SCENE_WORLD`, the avatar.
+#[cfg(feature = "feature-widget")]
+fn water_sprite_pos(world: &World, player: Entity) -> Option<Vec3> {
+    let material = world
+        .get::<open_shen_feature_widget::slot::WidgetSlots>(player)?
+        .quick_use?;
+    let data = &world.resource::<GameData>().0;
+    let row = data.widget().widgets.get(&material)?;
+    if !open_shen_feature_widget::kind::is_water_sprite(row) {
+        return None;
+    }
+    let kind = world.get::<ScenePresence>(player)?.kind;
+    if kind != SceneKind::BigWorld {
+        return None;
+    }
+
+    world
+        .get::<PlayerLocation>(player)
+        .map(|location| location.pos)
+}
+
+/// Official `addNoneFilterAbilityGroup` and `delNoneFilterAbilityGroup` behind `isHas...`.
+fn region_search_ability_group(world: &mut World, intent: RegionSearchAbilityGroup) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        debug!("{intent:?} names no player of this world, ignored");
+        return;
+    };
+    let held = world.get::<AbilityGroups>(player).is_some_and(|groups| {
+        groups
+            .held(AbilityTarget::Avatars)
+            .contains(&intent.ability_group)
+    });
+
+    let names = [intent.ability_group.as_str()];
+    match intent.change {
+        AbilityChange::Attach if !held => {
+            attach_ability_groups(world, player, AbilityTarget::Avatars, names);
+        }
+        AbilityChange::Detach if held => {
+            detach_ability_groups(world, player, AbilityTarget::Avatars, names);
+        }
+        AbilityChange::Attach | AbilityChange::Detach => {}
     }
 }
 

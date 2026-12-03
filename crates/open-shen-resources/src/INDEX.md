@@ -131,7 +131,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
+  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields (the treasure map
+  detector's `gadgetDuration` too), `captureTagArray`,
   `isEnterCodex`, the bonfire's and miracle ring's `combatDestroyDistance`, the ring's
   `createGadgetId`, the quick hit tree's `hitRadius`,
   `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and
@@ -209,7 +210,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `id`, the master level; its scene, group, point, gallery and trial avatars), `OpActivityBonusRow` (`dungeons`, official's `dungeon_id_bonus_map` entries of a row)
   and `ActivityTables` (with `effigy`, `slab`, `fungus`, `treasure_map`, `winter_camp`, `ley_line`, `reunion` and `exhibition`, the
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
-  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `Server/NewActivityDrop.json` `drops`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the `time_groups`, the
+  `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `Server/NewActivityDrop.json` `drops`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus` rows (`teach_difficult_level`), the `mechanicus_difficulties` (`mechanicus_difficult_level` by dungeon) and `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the `time_groups`, the
   `avatar_selections`, the
   `arena_challenges` and the `arena_challenge_previews`), every file optional.
 - `excel/activity_sale.rs`: `ActivitySaleRow` (`NewActivitySaleExcelConfigData`),
@@ -560,9 +561,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
   from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play
   key and level the watcher rows name.
-- `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level),
+- `excel/region_search.rs`: 069's `RegionSearchRow` (search group, revise level, ability group),
   `RegionSearchCondRow` (regions, conds and their logic, reward, total progress) and
-  `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule), all three files optional.
+  `RegionSearchRegionRow` (oneoff and recycle groups, the recycle rule, center and radius), all
+  three files optional.
 - `excel/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and the
   server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.

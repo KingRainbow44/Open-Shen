@@ -12,6 +12,8 @@ pub struct RegionSearchRow {
     pub search_group_id: u32,
     /// A `ReviseLevelGrowExcelConfigData` id, read at the owner's world level.
     pub revise_level: u32,
+    /// On the players near a started search's region; empty for none.
+    pub ability_group: String,
 }
 
 impl Row for RegionSearchRow {
@@ -68,7 +70,7 @@ pub enum RegionSearchCondType {
 }
 
 /// `RegionSearchRegionExcelConfigData`, a region's fixed and redrawn groups.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RegionSearchRegionRow {
     pub id: u32,
@@ -78,6 +80,9 @@ pub struct RegionSearchRegionRow {
     pub recycle_type: RegionSearchRecycleType,
     /// The recycle progress that redraws the groups under `RECYCLE_PROGRESS`.
     pub recycle_param: u32,
+    /// x, y, z; official refuses a center of fewer than three.
+    pub region_center: Vec<f32>,
+    pub region_radius: f32,
 }
 
 impl Row for RegionSearchRegionRow {
@@ -115,6 +120,7 @@ mod tests {
             (row.id, row.search_group_id, row.revise_level),
             (1001, 100101, 10)
         );
+        assert_eq!(row.ability_group, "AbilityGroup_Activity_Endora");
     }
 
     #[test]
@@ -157,5 +163,7 @@ mod tests {
         assert_eq!(row.recycle_group_list.len(), 2);
         assert_eq!((row.recycle_group_num, row.recycle_param), (1, 8));
         assert_eq!(row.recycle_type, RegionSearchRecycleType::Progress);
+        assert_eq!(row.region_center, [1756.8, 183.8, 21.8]);
+        assert_eq!(row.region_radius, 180.0);
     }
 }

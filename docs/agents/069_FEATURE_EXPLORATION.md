@@ -1380,11 +1380,38 @@ pub fn add_recycle_progress(world: &mut World, owner: Entity, region_id: u32, ad
   scope, holds `PendingChanges` (`RegionSearchPendingBin`, `RegionSearchChangeBin`, `replaces` 0
   for none) so a guest's changes travel home.
 
-Not built (agent picks): the play's `abilityGroup` (official `refreshAbilityGroup`,
-`checkAbilityGroup` and the 3 s timer that adds and removes it on the players in a region), a
-guest's plays while it is a guest (official holds them at once and registers their groups on the
-guest's main world scene; here they wait in `PendingChanges` for its own world), and the stat
-logs. 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` are built on
+- Ability group, official `refreshAbilityGroup` and `checkAbilityGroup`: for each held play whose
+  `RegionSearch` row names an `abilityGroup`, each player of the owner's world whose check holds
+  is asked to take it, and each whose check fails to drop it (`RegionSearchAbilityGroup`, run by
+  the seam on world-ability's none filter; a group already held, or not held, is left alone, as
+  official `isHasAbilityGroupInNoneFilter`). The check: the reads' `water_sprite_pos` (the
+  player's quick-use widget is a `ConfigWidgetToyWaterSprite`, its scene a world scene, and its
+  avatar's place), then over the play's started searches and each one's regions, in id order, a
+  region whose `RegionSearchRegion` `regionCenter` lies within `regionRadius` on the plane. A
+  region without a row, or whose center has fewer than three values, fails the whole check, as
+  official. It runs on the timer and on `RegionSearchChangeRegionNotify` once the region has a
+  play.
+- Timer, official `tryStartTimer` and `onTimer`: a one-shot 3 s wall timer on the owner,
+  restarted at login and on each open while any held play is not finished (`play_finished`; a
+  play without a row counts as not finished). Each firing runs the ability refresh, then restarts
+  by the same rule. Runtime only.
+- A closed play's ability group comes off every player of the world (official
+  `RegionSearchPlay::close`).
+
+```rust
+// RegionSearchReads gains
+pub water_sprite_pos: fn(&World, Entity) -> Option<Vec3>,
+// events.rs
+pub struct RegionSearchAbilityGroup { pub uid: Uid, pub ability_group: String,
+    pub change: AbilityChange }
+```
+
+017's rows gain `RegionSearch.abilityGroup` and `RegionSearchRegion.regionCenter` and
+`regionRadius`; feature-widget gains `kind::is_water_sprite`.
+
+Not built (agent picks): a guest's plays while it is a guest (official holds them at once and
+registers their groups on the guest's main world scene; here they wait in `PendingChanges` for
+its own world), and the stat logs. 062's `FINISH_REGION_SEARCH` and `FINISH_REGION_SEARCH_LOGIC` are built on
 `play_finished` and `search_finished`: the 7.2 pack's Endora conds 5020008 (`FINISH_REGION_SEARCH`
 of play 1001) and 5020003 (`FINISH_REGION_SEARCH_LOGIC` of play 1001, search 10010101) accept
 quests 4142205 and 4142111 through their meet execs.
@@ -1409,7 +1436,17 @@ Tests: `a_region_maps_to_the_plays_of_its_search_groups`,
 `a_play_finishes_once_every_search_of_its_group_has`,
 `an_open_closes_the_play_it_replaces_only_once_it_opens`,
 `a_guests_changes_wait_for_its_own_world`, `region_searches_round_trip`,
-`pending_region_search_changes_round_trip`. The open through a calendar entry, the groups and the
+`pending_region_search_changes_round_trip`,
+`the_ability_group_goes_on_inside_a_started_searchs_region_and_off_outside`,
+`without_the_water_sprite_the_ability_group_comes_off`,
+`a_region_without_a_row_fails_the_ability_check`,
+`only_a_started_searchs_regions_hold_the_ability_group`,
+`the_ability_check_reruns_every_3_s_while_a_play_is_ongoing`,
+`a_finished_play_stops_the_ability_check`,
+`closing_a_play_takes_its_ability_group_off_every_player`,
+`entering_a_region_runs_the_ability_check`,
+`a_login_with_a_held_play_starts_the_ability_check`; feature-widget
+`the_water_sprite_reads_by_its_class`. The open through a calendar entry, the groups and the
 client's map are in-game checks (FEA-173).
 
 ### `group_link` (stage 3), world-owner scope
@@ -2188,7 +2225,7 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present; `HuntingMonster`'s `huntingFinishType` and `associatedMonsterGroupId` blank on every row (079) |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
 | `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
-| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`) read, optional |
+| `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`, `abilityGroup`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`, `regionCenter`, `regionRadius`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)); the optional `Server/FishDrop.json` stands in (018) |
@@ -2534,7 +2571,7 @@ feature each proves:
 - [x] `region_search.rs` follow-ups: `RegionSearchFinished`, `play_finished` and
   `search_finished` for 062's two finish region search conds, the replaced play's close, a
   guest's changes held for its own world, and official's -1 for a rewardless take (FEA-173).
-- [ ] `region_search.rs` remainder: the play's ability group and its 3 s timer.
+- [x] `region_search.rs` remainder: the play's ability group and its 3 s timer (FEA-173).
 - [x] `group_link.rs`: bundles, finished sets, the reward drop, persist, login and settle, the
   `GroupLinkReads` seam and the `grouplink` console command.
 - [x] `group_link.rs` follow-ups: activity kinds registering their own bundles, the reward the bag
@@ -3565,3 +3602,12 @@ None.
   `unlocking_a_city_area_places_its_city_area_refresh_at_once`, seen failing first. Cities 5 to 8
   stay without blossoms, as 7.2's `BlossomOpen` lacks their rows. In-game check under FEA-129,
   not run.
+- [12-03-2026] `feat/feature-exploration-region-search-ability` (FEA-173): the region search
+  play's `abilityGroup`, copied from official `refreshAbilityGroup` and `checkAbilityGroup`. Each
+  player of the owner's world holding the water sprite in its quick-use slot, in a world scene,
+  within a started search region's `regionRadius` (on the plane) takes the group; every other
+  player drops it. The check runs on a one-shot 3 s timer restarted at login and on each open
+  while a play is not finished, and on a region change; a closed play's group comes off every
+  player. 017's rows gain the ability group and the region center and radius; feature-widget
+  gains `is_water_sprite`. Tests written first and seen failing on `todo!()` stubs. In-game check
+  under FEA-173, not run.
