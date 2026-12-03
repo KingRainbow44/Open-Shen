@@ -24,13 +24,13 @@ use open_shen_resources::{
     HideAndSeekTables, IrodoriChessCardEffectRow, IrodoriChessCardEffectType, IrodoriChessCardRow,
     IrodoriChessCardTarget, IrodoriChessGearRow, IrodoriChessMapRow, IrodoriChessTables,
     ItemTables, MatchRow, MechanicusMapPointRow, MonsterTables, MpPlayAbilityGroupRow,
-    MpPlayGroupRow, MpPlayMatchRow, MpPlayScoreRow, NpcTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow, VintageHuntingRow,
-    WeaponTables,
+    MpPlayGroupRow, MpPlayMatchRow, MpPlayReward, MpPlayScoreRow, NpcTables, ResourcePack,
+    SceneRow, SceneTables, Table as ResourceTable, TrialAvatarRow, VintageHuntingMonsterRow,
+    VintageHuntingRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState, MonsterId,
-    PlayerDieType, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, Guid, LifeState,
+    MonsterId, PlayerDieType, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{AvatarDied, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{Group, GroupOrigin, MemberKind};
@@ -61,6 +61,8 @@ pub(crate) const SEAL_POS: Vec3 = Vec3::new(10.0, 0.0, 10.0);
 pub(crate) const SCENE_PLAY: u32 = 2;
 pub(crate) const SCENE_PLAY_ENTRY: u32 = 2;
 /// Entry 2's single prepare; one more than the count period, so the two never fire together.
+/// `SCENE_PLAY`'s reward column per world level, 0 to 2.
+pub(crate) const SCENE_PLAY_DROPS: [u32; 3] = [500, 501, 502];
 pub(crate) const SINGLE_PREPARE: Duration = Duration::from_secs(6);
 /// Scene 3, 60 s, client-interruptible, group 9's point 901 as its revive point.
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
@@ -912,6 +914,13 @@ fn scene_play() -> MpPlayGroupRow {
         center_radius: 250,
         prepare_secs: 20,
         single_prepare_secs: SINGLE_PREPARE.as_secs() as u32,
+        is_direct_to_bag: true,
+        reward_vec: SCENE_PLAY_DROPS
+            .map(|drop_id| MpPlayReward {
+                drop_id: DropId(drop_id),
+                reward_preview: 0,
+            })
+            .to_vec(),
         ability_group_list: vec![1, 2, 3],
         ..MpPlayGroupRow::default()
     }
