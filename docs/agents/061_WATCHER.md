@@ -320,10 +320,8 @@ use client-mode triggers, and the server has no way to recompute them.
   `GatherComp` fires no watcher of that type when the Anemoculus is gathered. Tests: an empty list
   finishes an all-empty watcher with its change notify, a list steps only the watcher whose filled
   params equal it, and other types and server watchers stay put.
-- Not built: `WatcherEventStageNotify` (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic
-  come from the undecompiled parser). Its design, kept for when it is built:
-  `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
-  (agent, verify `onWatcherEventStageNotify`).
+- `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
+  (`COMBAT_MULTICOND_CONFIG_COMMON`), built since in `stage.rs`.
 - The `COMBAT_CONFIG_COMMON` ability grant (official `processAbilityGroupOnAddWatcher` and
   `processAbilityGroupOnDelWatcher`): `params[0]` names the level ability the client watches;
   `params[1]` an ability group and `params[2]` an avatar feature tag (the split recovered from the
@@ -977,8 +975,8 @@ and the index are runtime only. The messages are entered in the crate's own `pro
 Sent: `WatcherAllDataNotify`, `WatcherChangeNotify`, `PushTipsAllDataNotify`,
 `PushTipsChangeNotify`. Handled: `WatcherEventNotify` (`on_notify`), `GetPushTipsRewardReq` with
 its response, `WatcherEventTypeNotify` (`on_notify`). Burst rank 2400: `WatcherAllDataNotify`,
-then `PushTipsAllDataNotify`. Not built: `WatcherEventStageNotify` (client section),
-`PushTipsReadFinishReq` with its response (global watchers and push tips).
+then `PushTipsAllDataNotify`. Built since: `WatcherEventStageNotify` (`stage.rs`) and
+`PushTipsReadFinishReq` with its response (`push_tips.rs`).
 
 ## Data
 

@@ -389,11 +389,12 @@ impl QuestScripts {
   `placed: None` (one summary warning line each); a lookup treats it as absent. On the
   `7.2.0-gacha-next` pack 2,856 of 2,882 files read; the 26 skipped are the random quest
   templates (mains 30000 to 30033, `{QuestNpcID}` ids), which official reads apart
-  (`loadAllRandomQuestScript`) and `random.rs` would fill. 37 of 51,341 points stay unplaced;
-  all 48 rewind avatar points are placed.
+  (`loadAllRandomQuestScript`), and which `random.rs` (built, QST-16) does not read yet. 37 of
+  51,341 points stay unplaced; all 48 rewind avatar points are placed.
 - Not read: `transmit_points_enter_dungeon` (official `getEnterPosFromQuestConfig`, no consumer
   here yet), `finish_action`, `fail_action` and `cancel_action` (official runs them on a parent's
-  end; no consumer yet), and random parents' own script data (`random.rs` is not built).
+  end; no consumer yet), and random parents' own script data (`random.rs` is built but reads no
+  template script).
 
 Consumers, each official 3.4:
 
@@ -1126,8 +1127,8 @@ its permission node).
   on their `BinOutput` conds.
 - Random parent quests. Official 3.4 creates them only from scene encounters
   (`SceneEncounterRandQuest`), with run-time parent and quest ids and templates filtered by
-  entrance filter objects; the roll-on-create design above contradicts it. Default until
-  answered: `random.rs` is not built and `NoRandomEntrance` stays out of the gate.
+  entrance filter objects; the roll-on-create design above contradicts it. Settled by the
+  11-26 answer below: `random.rs` is built (QST-16) and `NoRandomEntrance` stays out of the gate.
 - Answered (human answer 2026-11-26): quest scripts are designed and built now, this plan's
   `scripts.rs` with the game crate's startup reader, point names resolved at load as official
   `rewriteQuestScript` does (Design, "Quest scripts").
