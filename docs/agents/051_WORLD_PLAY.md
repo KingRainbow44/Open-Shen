@@ -421,19 +421,11 @@ next `SceneInitFinished` there, and the GM `open` says so;
 `enableBattle`; the win and lose stop with no state check, as official `stopBattle`). The
 settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
-The play team entity, the born and safe point moves and the direct-to-bag reward are under "Scene
-play battle team entity, born moves and rewards". Not built: the reborn point a revive uses,
-cancelling the owner's match at the clear and the all-avatar-die observer. Joins, their watchers
-and ability groups, the immediate interrupt of a direct battle and the mp-mode observer are under
-"Scene play battle joins", which also says why the combat statistics are not built. The logout
-interrupt's settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and
-the queue drains after the extract (official feeds it before the save); no owned watcher counts an
-interrupt today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene
-play", FEA-384).
-play battle team entity, born moves and rewards", as is the reborn point a revive uses. Not
-built: cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins,
-their watchers and ability groups and the immediate interrupt of a direct battle are under "Scene
-play battle joins", which also says why the combat statistics are not built. The logout interrupt's
+The play team entity, the born and safe point moves, the reborn point a revive uses and the
+direct-to-bag reward are under "Scene play battle team entity, born moves and rewards". Not built:
+cancelling the owner's match at the clear. Joins, their watchers and ability groups, the immediate
+interrupt of a direct battle and the mp-mode and all-avatar-die observers are under "Scene play
+battle joins", which also says why the combat statistics are not built. The logout interrupt's
 settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue
 drains after the extract (official feeds it before the save); no owned watcher counts an interrupt
 today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene play",
@@ -2411,6 +2403,7 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
 // 017: DungeonTables::mp_play_ability_groups (MpPlayAbilityGroupRow) and mp_play_watchers
 // (MpPlayWatcherRow); MpPlayGroupRow::ability_group_list; mp_play_ability_groups_of(play_id)
 // and mp_play_watchers_of(play_id).
+pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied);  // onWorldAvatarDieEvent
 ```
 
 - **Join.** The prepare joins every world player after its info broadcast. From the prepare to
@@ -2453,6 +2446,13 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   the world's mode first, as official `isInMpMode`, and `interrupt` refuses a battle in None or
   Stop, as official. It runs before the gallery stop, as official `setIsInMpMode` raises the
   event before `SceneGalleryComp::onQuitMpMode`.
+- **All avatars dead.** Official `onWorldAvatarDieEvent`, observed from the init to the clear: a
+  world player's avatar dying with the rest of that player's team dead (`AvatarDied` with every
+  field avatar dead, official `Avatar::onDie`'s `isAllAvatarDead`), in any scene of the world,
+  raises `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` on each battle in Init to Start, to the entry's
+  notify groups: `param1` the play type, `param2` the play id, `uid` the dead player (every other
+  battle event carries the owner). The battle itself goes on: failing it is the script's
+  (Oceanid's `action_any_player_die` fails it once every scene player is dead or off the board).
 - The play team entity a halfway join creates is under "Scene play battle team entity, born
   moves and rewards"; its reward goes to every world player at the win, a halfway joiner
   included, and none to a leaver (official `tryGrantReward` walks the world's players).
@@ -2467,7 +2467,10 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`,
   `a_world_turning_single_interrupts_a_running_battle_and_a_multiplayer_one_keeps_it`,
   `a_world_turning_single_leaves_a_cleared_battle_alone`,
-  `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`; resources
+  `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`,
+  `a_wiped_team_tells_a_battle_s_groups_from_the_init_with_the_dead_player_s_uid`,
+  `a_wiped_team_leaves_a_started_battle_running_for_its_groups_to_decide`,
+  `a_wiped_team_tells_a_stopped_battle_nothing`; resources
   `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
   `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first` and the row parse
   tests; game `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`,
@@ -2666,7 +2669,8 @@ scene player at a char amusement play's end, for 062's `onMultistagePlayEnd`).
 `MultistageEnded` comes with the multistage task. 032 routes them to 062.
 
 Consumed, same side: `EnteredScene` (the kinds' `on_player_enter`), `LeftScene`, `MonsterDied`
-(kill-monster seals), `AvatarDied` (the kinds' `on_avatar_died`, a lone starter's seal loss).
+(kill-monster seals), `AvatarDied` (the kinds' `on_avatar_died`, a lone starter's seal loss, a
+scene play battle's all-avatar-die event).
 No `DungeonSettled` stop: official has none.
 
 Through the seam: `StartGallery { uid, gallery_id }` (062 intent) runs `gallery::start` in the
@@ -3361,3 +3365,10 @@ None.
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the bounce
   conjuring co-op leaver's match punish is built (`force_quit_match`, banned from the game seam's
   `bounce_conjuring.rs`). Still open: the scene play battle's reborn point.
+- [12-03-2026] (01:12:00) The scene play battle's all-avatar-die observer on
+  `feat/world-play-all-avatar-die`, against official 3.4
+  `BaseScenePlayBattle::onWorldAvatarDieEvent` and `Avatar::onDie`: a team wipe raises
+  `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` with the dead player's uid to each battle from the init
+  to the start, as "Scene play battle joins" says; the script decides the fail. The doubled "Not
+  built" paragraph under "Scene play battles" is merged. Tests failed first against a `todo!()`
+  stub. In-game check under WLD-413, not run.
