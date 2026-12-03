@@ -1608,6 +1608,9 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `questblock_unlock_marks_the_player_and_normal_clears_it`, `the_gm_quest_block_unlock_lifts_the_quest_block_until_normal`
   - see also: MP-1, MP-2
   - [ ] **In-game:** on an account whose Co-Op Mode says to complete a quest first, type `questblock unlock @<uid>`; the reply says `co-op of <uid> now ignores its blocking quests`, the Co-Op Mode button loses its red badge, and a join request to another player goes through.
+- [x] **ACC-320** `team set <avatar_id...>` replaces the target's current field team with owned avatars in the order given, the first leading, through the Party Setup's `SetUpAvatarTeamReq` checks (safe state, team size, distinct and living avatars); an avatar the target does not own is refused by id.
+  - unit-tested: game `team_guids_follow_the_given_order_and_refuse_an_avatar_not_owned`, `team_takes_set_and_at_least_one_avatar`
+  - [ ] **In-game:** out of combat in the open world, type `team set 10000034 @<uid>` (Noelle); the reply says `set the team of <uid> to 10000034`, the party bar shows Noelle alone and she is on the field. `team set 10000030 10000021 @<uid>` (Zhongli, Amber) shows both, Zhongli on the field.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
   - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
