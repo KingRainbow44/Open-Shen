@@ -465,7 +465,7 @@ pub struct GcgDeckRow {
     pub id: u32,
     pub character_list: Vec<u32>,
     pub card_list: Vec<u32>,
-    /// The 7.2 export's `initHpList`: an Endless Swarm deck's reserve lineup, in entry order.
+    /// The 7.2 export's `initHpList`: the deck's reserve lineup, in entry order.
     #[serde(rename = "initHpList")]
     pub reserve: Vec<GcgDeckReserveRow>,
 }
