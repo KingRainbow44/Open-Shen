@@ -593,7 +593,7 @@ pub enum TicketError {
 ### The 7.2 data gaps
 
 - **Hotfix fields.** The official response carries the resource and data version fields the
-  client compares with its local files. No 7.2 capture is in the references (AstaPS ships 7.0
+  client compares with its local files. No 7.2 recording is in the references (AstaPS ships 7.0
   for the global PC client and 7.1 for Android CN only). With no `[[dispatch.hotfix]]` entry for
   the client's exact version, every hotfix field is left at its default (0 or empty, no
   `res_version_config`). An all-zero entry, which sends the same fields, lets the 7.2 client skip

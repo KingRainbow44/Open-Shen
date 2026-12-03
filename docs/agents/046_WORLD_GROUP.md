@@ -22,7 +22,7 @@
 > Their real init suite lives in server-only Lua (079 "Server group, block and scene Lua"), so
 > some of these NPCs may stand where the official server would only place them under a quest or
 > activity, or at another suite. Expect more NPCs than official, some maybe wrong; a
-> `GroupSuiteNotify` capture per group is what settles each suite. Set the key to `false` to
+> `GroupSuiteNotify` recording per group is what settles each suite. Set the key to `false` to
 > get only the groups a block lists.
 
 ## Scope
@@ -1963,7 +1963,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
    the decision at the top of this plan). The init suite of a `SceneNpcBorn` group no block lists
    (75 in scene 3, 301001007 with Madame Ping among them) still lives in Lua only official holds
    (079); suite 1 when the group's born entries list it stays a guess until a `GroupSuiteNotify`
-   capture settles each group's suite.
+   recording settles each group's suite.
 
 ## Progress
 

@@ -728,8 +728,9 @@ Notes on the exec table (agent):
   exec. 055 has no remove primitive; every removal is this pair.
 - Trial avatars granted by a quest are removed by `trial::remove_by_grant(TrialGrant::Quest
   { main_quest })` when the parent ends, as well as by `REMOVE_TRIAL_AVATAR`.
-- `LOCK_AVATAR_TEAM` records the lock on the parent so finishing, failing or canceling the parent
-  unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official `ParentQuest::setIsLockTeam`).
+- `LOCK_AVATAR_TEAM` and the `_AND_LOCK_TEAM` grants record the lock on the parent so canceling
+  the parent unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official
+  `ParentQuest::setIsLockTeam`, read only by `cancel`); a finish or fail keeps the lock.
 - `SET_GAME_TIME` takes an hour of day; it pushes `SetGameTime { minute_of_day: hour * 60 }`,
   and 032 calls 039's `force_set_game_time`, which never moves backwards.
 - `MODIFY_CLIMATE_AREA` reads three params, as official (fewer is an error): the scene, the
@@ -1978,7 +1979,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     player's own formal avatars (7.2 `MirrorAvatarInfo.copy_from_avatar_type`), or lets the
     player pick, and which `SnapshotKind` a quest mirror carries, are server behaviour. Not
     recovered: no entry, its mains stay blocked;
-    `079#post-34-quest-talk-and-watcher-server-types` records the capture that would settle it.
+    `079#post-34-quest-talk-and-watcher-server-types` names the recording that would settle it.
   - `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`: no use in the 7.2 data. Not built.
   - `UNLOCK_MIRROR_AVATAR_TEAM` (1,106 uses in 183 mains: 833 fail execs, 773 of them in a
     fail list that also holds `ROLLBACK_QUEST`, and 273 finish execs; never a param): only 12 of
@@ -2125,7 +2126,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - Client evidence cannot settle them: an exec runs only on the server (official
     `Quest::execAction`), so the 7.2 client holds the type names and its handling of the
     resulting notifies, not the effect. Its code was not examined on either branch; the 079
-    capture settles all three.
+    recording settles all three.
   - 058's "Lent avatars" now notes the cross-main release against its pop at parent end.
 - [11-22-2026] (20:25:09) Quest chests, designed then built on `fix/world-scene-quest-entity-miss`
   (the human's live finding: 38003 asked for chest 70211021 with `chest_drop_id` 1010500 by the
@@ -2174,7 +2175,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     on the `DUNGEON_BIGWORLD_MIRROR` dungeons 1222, 1314, 1344, 1345 and 1349, `ALLOW` on 1246,
     1322 and some plot and challenge dungeons. What it controls is unread; it is the likeliest
     place a dungeon lends its mirror team, since no exec does.
-  - Result: none of the three recovered, no code changed, their mains stay blocked. The capture
+  - Result: none of the three recovered, no code changed, their mains stay blocked. The recording
     that decides them is the 21:43:22 line of
     `079#post-34-quest-talk-and-watcher-server-types`.
 - [11-22-2026] (21:43:58) Human answer for `ACTIVITY_END`: a schedule missing from the operator
@@ -2205,7 +2206,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `QuestHandler::onAddQuestContentProgressReq` do. The repeated requests show the button stayed
     live, so the finish handler never ran or its trigger did nothing.
   - The room `MISS` of 37902's lyre gadget is not the cause: the page reads no entity, the build
-    behind both captures predates 040's lobby room fix, and 38303 runs in scene 3, which has no
+    behind both gate traces predates 040's lobby room fix, and 38303 runs in scene 3, which has no
     rooms, and stuck the same way. The earlier check that the page getters saw no calls proves
     nothing, since the handlers read the page's fields directly.
   - Runtime check needed, on the 7.2 client at the 37903 or 38303 page before the first click:
@@ -2226,7 +2227,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   (`[3_352000004:734.661,268.536,13724.780,0.000,10.000,0.000]`, whose id after the scene is not
   pinned to a table) or a bare name (`Q7508301`), and nothing says whether it creates the vehicle
   or seats the player in one the quest made. Recovery needs the 7.2 client's handler or 079's
-  capture of a quest that runs it (75083, 40206).
+  recording of a quest that runs it (75083, 40206).
 - [11-23-2026] (04:56:02) From 072's `feat/feature-widget-rest`:
   `QuestTrigger::CaptureSucc { monster_id, material_id }` (official `CaptureSuccEvent`) moves
   `CAPTURE_SUCC`, `CAPTURE_USE_MATERIAL_LIST` and `CAPTURE_USE_CAPTURETAG_LIST` (official
@@ -2532,7 +2533,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `UNLOCK_AVATAR_TEAM_V2` stays as its precedent: 40 of the 45 mains using it lock no team at
     all. `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` write value 2 (6001 and 6002), which the
     3.4 flag sibling cannot hold; `SET_MAP_LAYER_UNLOCK_STATE` has no 7.2 message the protocol
-    names yet. The 079 capture still decides them.
+    names yet. The 079 recording still decides them.
   - Tests: one per cond in its file (holds, fails, short params), the accepts on an item change,
     a global var write and a quest start in `trigger.rs`, resources' post quest index, and a
     real-pack test that evaluates every talk begin cond of the three most used recovered kinds on
@@ -2791,7 +2792,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     quests blocked"), so it stays; whether it should turn opt-in (001 principle 3), unblocking
     the 396 mains, is an open question below.
   - Not recovered, as before: `UNLOCK_MIRROR_AVATAR_TEAM` and `DEL_SCENE_TEMP_RES` (seen on
-    600713; the 11-22 and 11-20 entries' two readings, the 079 capture decides), and the rest
+    600713; the 11-22 and 11-20 entries' two readings, the 079 recording decides), and the rest
     above, whose systems no plan builds or whose readings earlier entries list.
   - Tests: each exec's write, value 2 and notify; the batch's order, its uneven and bad lists
     writing nothing. The exec table test covers the two new entries. In-game: under QST-217,
@@ -3765,3 +3766,29 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   which no 7.2 quest row uses, so the server holds no mist state and sends the list empty (079
   "Post-3.4 quest, talk and watcher server types", 12-02). The uint32 at 11 has no reader in the
   7.2 client and stays unmapped.
+- [12-03-2026] Design, `fix/player-quest-lock-team-release` (QST-68): the parent's team lock flag,
+  official 3.4 `ParentQuest::setIsLockTeam`.
+  - `ParentQuest.lock_team` (official `is_lock_team_`, in no bin): set by `LOCK_AVATAR_TEAM` and
+    `LOCK_AVATAR_TEAM_V2` whatever the lock returns, and by the `_AND_LOCK_TEAM` grants (V2 too)
+    once their lock holds; `UNLOCK_AVATAR_TEAM` (and V2) clears it.
+  - Only official `ParentQuest::cancel` reads it: a cancel of a live parent holding the flag runs
+    player-core's `lock::unlock` after its event and before the parent update, the official order
+    (`fail` too sends its event first). `finish` and `fail` never read it, so a finished
+    or failed parent keeps the lock until an unlock exec or a relog, as official; the older note
+    that a finish or fail also releases it is corrected above.
+  - Tests in `exec/trial.rs`: `cancelling_the_locking_parent_releases_the_team`,
+    `cancelling_the_parent_of_a_grant_and_lock_releases_the_team`,
+    `a_finished_or_failed_parent_keeps_its_team_lock`,
+    `cancelling_another_parent_keeps_the_team_lock`,
+    `a_cancel_after_the_quest_unlocked_leaves_a_later_lock_alone`. In-game check under QST-68.
+- [12-03-2026] Built as designed above on `fix/player-quest-lock-team-release` (QST-68):
+  `ParentQuest.lock_team`, set and cleared by the team lock execs in `exec/trial.rs` (the mirror
+  lock's shared grant path leaves it alone), and `drop_parent`'s cancel branch releasing the lock.
+  The two cancel tests were seen failing before the release existed. In-game check under QST-68,
+  not run.
+- [12-03-2026] Review fixes on `fix/player-quest-lock-team-release`: `drop_parent` raises the
+  event, releases the lock, then sends `FinishedParentQuestUpdateNotify`, as official `cancel` and
+  `fail`; no unit test can see that order, as the unlock sends no packet itself. New tests, each
+  seen failing against a wrong mark: `a_refused_lock_avatar_team_still_marks_the_parent`,
+  `the_batch_grant_marks_the_parent_only_once_every_grant_holds`,
+  `every_v2_locking_exec_marks_the_parent`. CMB-143's relog check is unticked, as its code changed.

@@ -87,7 +87,8 @@ and info hooks, and the moderation callout.
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
   its live fight props and life state, in `AvatarInfo` with world-ability's
-  `equip_affix_list` (official `EquipComp::toClient`), and the same life state alone for
+  `equip_affix_list` (official `EquipComp::toClient`) and world-combat's satiation props
+  (`fill_info_props`), and the same life state alone for
   player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
   avatar's level from `AvatarCore`, for world-combat's damage recompute. On player-core's
@@ -262,7 +263,10 @@ and info hooks, and the moderation callout.
   hook, as a logout or going home despawns the player first), and world-ability's
   `RegionalPlayVarHooks` filled with `set_var` and `add_var`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
-  sends `PlayerDeathZoneNotify` when the zone stood in changes; `HuntingReads` (the
+  sends `PlayerDeathZoneNotify` when the zone stood in changes, and runs the death zone play
+  each check (`death_zone_play::on_check`, its erosion level SGV set on the team); every scene
+  entry runs that walk at once, then `on_change_polygon` on a changed zone and `resume` in a
+  world or room scene; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
   feeds from `MonsterDied`, `Gathered`, `ChallengeFinished` and quest gadget `GadgetInteracted`
   (`finishes_clue`). `DropBundleReward` lands a reward the bag refused, under its reason, as official
@@ -685,9 +689,9 @@ and info hooks, and the moderation callout.
   `WorldPlayerReviveReq` handler (official `rebornTeam`: a held quest `PendingRewindMove`, taken
   first, revives at its pose when it names the current scene (official
   `findRebornPositionRotation`), else world-scene's `revive_destination` over
-  the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
-  transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
-  `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
+  the world owner's unlocked points from player-core's `is_point_unlocked`, the death zone
+  play's `on_reborn_team`, then a `Revival` transfer), world-combat's
+  `ReviveHooks::set_current` (the entry revive's swap, through `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
 - `roguelike.rs`: With feature-activity and world-dungeon, the roguelike runs:

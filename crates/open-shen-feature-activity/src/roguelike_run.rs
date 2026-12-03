@@ -601,7 +601,7 @@ fn stage_bin(detail: &mut RoguelikeDetailBin, stage_id: u32) -> &mut RoguelikeSt
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::item;
+    use open_shen_player_core::item::{self, Cost, RoguelikeCoin};
     use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify};
     use open_shen_resources::{
@@ -615,13 +615,15 @@ mod tests {
     use crate::dungeon_context::entered;
     use crate::ids::ActivityCondId;
     use crate::record::CondState;
-    use crate::roguelike::{check_coin_c, equip_runes, open_stage};
+    use crate::roguelike::{check_coin, equip_runes, open_stage};
     use crate::testing::*;
 
     const ROGUELIKE: u32 = 2008;
     const STORY_QUEST: u32 = 4_002_017;
     const UNLOCKED_RUNE: u32 = 110;
     const PICK_COND: u32 = 2_008_001;
+    const COIN_A: ItemId = ItemId(132);
+    const COIN_B: ItemId = ItemId(133);
     const COIN_C: ItemId = ItemId(134);
 
     fn pack() -> ResourcePack {
@@ -1122,7 +1124,7 @@ mod tests {
         }];
 
         let checked = item::check_grant(&mut harness.world, player, &coins, reason);
-        let spend = check_coin_c(&harness.world, player, 1);
+        let spend = check_coin(&harness.world, player, RoguelikeCoin::C, 1);
 
         assert_eq!(
             checked.map_err(|code| code.0),
@@ -1131,6 +1133,108 @@ mod tests {
         assert_eq!(spend, Err(Retcode::ACTIVITY_CLOSE));
         assert_eq!(item::room_for(&harness.world, player, COIN_C), 0);
         assert_eq!(harness.count(COIN_C), 0);
+    }
+
+    fn coin_counts(harness: &Harness) -> (u32, u32) {
+        (harness.count(COIN_A), harness.count(COIN_B))
+    }
+
+    #[test]
+    fn grants_of_coins_a_and_b_add_to_the_open_roguelike_and_notify_its_coins() {
+        let (mut harness, _) = harness();
+        let player = harness.player;
+        let reason = ActionReasonType::QUEST_REWARD.into();
+        let coins = [
+            ItemCount {
+                item: COIN_A,
+                count: 30,
+            },
+            ItemCount {
+                item: COIN_B,
+                count: 40,
+            },
+        ];
+        let checked = item::check_grant(&mut harness.world, player, &coins, reason);
+        harness.sent();
+
+        item::grant(&mut harness.world, player, &coins, reason);
+
+        let activity = ActivityId(ROGUELIKE);
+        let detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let detail = detail.unwrap_or_default();
+        let notified = harness.sent_of::<ActivityCoinInfoNotify>();
+        let last = &notified[notified.len() - 1].activity_coin_map;
+        assert_eq!(checked, Ok(()));
+        assert_eq!((detail.coin_a, detail.coin_b), (30, 40));
+        assert_eq!(coin_counts(&harness), (30, 40));
+        assert_eq!(
+            item::room_for(&harness.world, player, COIN_B),
+            u32::MAX - 40
+        );
+        assert_eq!(notified.len(), 2);
+        assert_eq!(
+            (last.get(&COIN_A.0), last.get(&COIN_B.0)),
+            (Some(&30), Some(&40))
+        );
+    }
+
+    #[test]
+    fn coins_a_and_b_are_checked_short_and_paid_from_the_open_roguelike() {
+        let (mut harness, _) = harness();
+        let player = harness.player;
+        let reason = ActionReasonType::QUEST_REWARD;
+        let line = |item, count| ItemCount { item, count };
+        item::grant(
+            &mut harness.world,
+            player,
+            &[line(COIN_A, 30), line(COIN_B, 40)],
+            reason.into(),
+        );
+        let short = |harness: &Harness, item, count| {
+            let cost = Cost(vec![line(item, count)]);
+            let checked = item::check_cost(&harness.world, harness.player, &cost, reason);
+            checked.map(|_| ()).map_err(|code| code.0)
+        };
+        let short_a = short(&harness, COIN_A, 35);
+        let enough_b = short(&harness, COIN_B, 35);
+        let short_b = short(&harness, COIN_B, 41);
+        let cost = Cost(vec![line(COIN_A, 10), line(COIN_B, 15)]);
+        let token = item::check_cost(&harness.world, player, &cost, reason).unwrap();
+        harness.sent();
+
+        item::pay(&mut harness.world, token);
+
+        assert_eq!(short_a, Err(Retcode::ROGUELIKE_COIN_A_NOT_ENOUGH.0));
+        assert_eq!(enough_b, Ok(()));
+        assert_eq!(short_b, Err(Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH.0));
+        assert_eq!(coin_counts(&harness), (20, 25));
+        assert_eq!(harness.sent_of::<ActivityCoinInfoNotify>().len(), 2);
+    }
+
+    #[test]
+    fn coins_a_and_b_are_refused_closed_while_no_roguelike_is_open() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let reason = ActionReasonType::QUEST_REWARD;
+        let closed = Err(Retcode::ACTIVITY_CLOSE.0);
+        for (item, coin) in [(COIN_A, RoguelikeCoin::A), (COIN_B, RoguelikeCoin::B)] {
+            let coins = vec![ItemCount { item, count: 30 }];
+            let checked = item::check_grant(&mut harness.world, player, &coins, reason.into());
+            let cost = Cost(coins.clone());
+            let spend = item::check_cost(&harness.world, player, &cost, reason).map(|_| ());
+
+            let report = item::grant(&mut harness.world, player, &coins, reason.into());
+
+            assert_eq!(checked.map_err(|code| code.0), closed);
+            assert_eq!(spend.map_err(|code| code.0), closed);
+            assert_eq!(
+                check_coin(&harness.world, player, coin, 1),
+                Err(Retcode::ACTIVITY_CLOSE)
+            );
+            assert_eq!(report.lost, coins);
+            assert_eq!(item::room_for(&harness.world, player, item), 0);
+            assert_eq!(harness.count(item), 0);
+        }
     }
 
     #[test]

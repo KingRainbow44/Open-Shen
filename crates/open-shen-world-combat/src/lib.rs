@@ -3,6 +3,7 @@
 pub mod buff;
 mod chair;
 pub mod config;
+pub mod creature_buff;
 pub mod debt;
 mod drown;
 pub mod element;
@@ -13,6 +14,7 @@ mod evt;
 pub mod fall;
 mod forward;
 pub mod guard;
+pub mod healed;
 pub mod hit;
 pub mod hp;
 pub mod invoke;
@@ -48,6 +50,7 @@ pub use buff::{
     del_avatar_buff, del_team_buff_id, record_modifier_added, server_buff_list,
 };
 pub use config::CombatConfig;
+pub use creature_buff::{CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff};
 pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
     set_hp_debt_limit, split_heal,
@@ -67,6 +70,7 @@ pub use events::{
 pub use fall::FallingDamageRatio;
 pub use forward::AiSyncAlerts;
 pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
+pub use healed::{being_healed_entry, notify_being_healed};
 pub use hit::{
     AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitSource,
     HitSourceFn, HitVerdict, NoDamage, ShieldAbsorbed, validate_hit,
@@ -100,7 +104,9 @@ pub use revive::{
     AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
     take_all_died_entry, team_death,
 };
-pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
+pub use satiation::{
+    Satiation, SatiationParams, add_satiation, fill_info_props, reset_satiation, satiation_full,
+};
 pub use share_cd::{
     ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
     clear_share_cd, update_share_cd,
@@ -148,6 +154,7 @@ fn build(r: &mut Registrar) {
     forward::register(r);
     r.on_event(buff::on_team_changed);
     r.on_event(buff::on_left_scene);
+    r.on_event(creature_buff::on_clock_rewound);
     r.on_event(kill::on_avatar_out_of_bounds);
     r.on_event(mist_trial::on_reaction);
     r.on_event(revive::on_scene_init_finished);
@@ -208,6 +215,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
+    hooks.entity.push(creature_buff::fill_entity_info);
     hooks.entity.push(invoke::anchor_info);
     hooks.avatar_enter.push(buff::fill_enter_info);
     hooks.team_avatar.push(buff::fill_team_avatar);

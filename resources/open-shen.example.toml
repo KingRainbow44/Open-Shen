@@ -122,6 +122,7 @@ min_count = 1
 check_hit_sender = false
 recompute_damage = false
 abyss_kill_limbo_monster = true
+creature_buffs = false
 
 [game.ability]
 max_instanced_modifier_id = 2000

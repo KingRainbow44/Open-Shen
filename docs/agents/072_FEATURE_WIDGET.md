@@ -1624,7 +1624,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   rider, whose `Predicated` (the boat's `_ABILITY_Skiff_AvatarIn_Mark`, set by the seated team
   buff 600201) attaches `UNIQUE_Skiff_Normal_HealFromItem` to the boat. Its `HealHP` (half the
   boat's max HP) arrives as an action invoke at local id 32827 on the boat, run by the server
-  (`healHPHandler` on any creature), which sends the HP update. The capture shows the client
+  (`healHPHandler` on any creature), which sends the HP update. The gate trace shows the client
   sending all of it; our server ran the invoke on the copy of the ability 7.2 dumps under
   `Temp/GadgetAbilities`, whose types and keys are obfuscated, so the heal was an unknown action
   relayed only. 044's loader now keeps the plain copy of a name in both dumps (044, 11-26 entry).

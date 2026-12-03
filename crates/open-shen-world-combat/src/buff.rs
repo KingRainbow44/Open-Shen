@@ -33,7 +33,7 @@ pub enum BuffTime {
 }
 
 impl BuffTime {
-    fn is_expired(self, now_ms: u64) -> bool {
+    pub(crate) fn is_expired(self, now_ms: u64) -> bool {
         matches!(self, Self::Until(at) if now_ms >= at)
     }
 
@@ -113,14 +113,14 @@ impl TeamBuffs {
 
 /// The row fields the add rules read; copied so the pack is not borrowed across writes.
 #[derive(Clone, Copy, Debug)]
-struct Rule {
-    time_s: f32,
-    group: u32,
-    stack: BuffStackType,
+pub(crate) struct Rule {
+    pub(crate) time_s: f32,
+    pub(crate) group: u32,
+    pub(crate) stack: BuffStackType,
 }
 
 impl Rule {
-    fn of(row: &BuffRow) -> Self {
+    pub(crate) fn of(row: &BuffRow) -> Self {
         Self {
             time_s: row.time_s,
             group: row.group_id,
@@ -129,7 +129,7 @@ impl Rule {
     }
 
     /// Official `Buff::start`: below 0 is permanent, else the given time or `(int)(1000 * time)`.
-    fn start(self, duration_ms: u32, now_ms: u64) -> BuffTime {
+    pub(crate) fn start(self, duration_ms: u32, now_ms: u64) -> BuffTime {
         if self.time_s < 0.0 {
             return BuffTime::Permanent;
         }
@@ -159,7 +159,7 @@ fn group_of(world: &World, buff: BuffId) -> u32 {
     data.item().buffs.get(buff.0).map_or(0, |row| row.group_id)
 }
 
-fn type_code(world: &World, buff: BuffId) -> u32 {
+pub(crate) fn type_code(world: &World, buff: BuffId) -> u32 {
     let data = &world.resource::<GameData>().0;
     data.item()
         .buffs
@@ -318,7 +318,7 @@ fn extend_team(world: &mut World, player: Entity, buff: BuffId, time: BuffTime, 
 }
 
 /// The held expiry plus the new buff's duration; `None` for a paused or permanent one.
-fn extended(held: BuffTime, time: BuffTime, now: u64) -> Option<BuffTime> {
+pub(crate) fn extended(held: BuffTime, time: BuffTime, now: u64) -> Option<BuffTime> {
     let (BuffTime::Until(held_at), BuffTime::Until(at)) = (held, time) else {
         return None;
     };

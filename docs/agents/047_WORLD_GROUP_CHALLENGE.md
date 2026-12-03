@@ -718,7 +718,7 @@ each proves:
   fail or pause event for: `CLIENT` (the activities' client stops) or `EXIT_VIEW` (`clear` on the
   last viewer leaving). The names are known (`NONE`, `SCRIPT` = 1, `EXIT_VIEW`, `CLIENT`), the
   order of the last two is not. Built as if `EXIT_VIEW` raises its events (the view-exit fail
-  keeps raising `CHALLENGE_FAIL`); settle with the 3.4 server binary's enum, or a capture of a
+  keeps raising `CHALLENGE_FAIL`); settle with the 3.4 server binary's enum, or a recording of a
   walk-out fail and whether the group's fail trigger runs.
 
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's

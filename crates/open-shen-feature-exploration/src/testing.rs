@@ -30,11 +30,11 @@ use open_shen_resources::{
     AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
     CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, CityTotalRewardRow, ConstValueRow,
-    ConstValues, CountRange, DeathZoneConfig, DonationRow, DropEntry, DropRow, DropTables,
-    EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow, GadgetChainRow,
-    GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow, GroupLinksBundleRow,
-    HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty, HuntingFinishType,
-    HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
+    ConstValues, CountRange, DeathRegionLevelRow, DeathZoneConfig, DonationRow, DropEntry, DropRow,
+    DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
+    GadgetChainRow, GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow,
+    GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
+    HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
     HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
     InvestigationRow, InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, ItemUse,
     ItemUseOp, LogicType, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
@@ -1203,7 +1203,7 @@ fn region_search_reads() -> RegionSearchReads {
     }
 }
 
-/// An open zone over one group and a closed one over none, after 7.2's Sumeru death zones.
+/// An open level 3 zone over one group and a closed one over none, after 7.2's Sumeru zones.
 pub(crate) const OPEN_ZONE: u32 = 330101;
 pub(crate) const CLOSED_ZONE: u32 = 330111;
 pub(crate) const ZONE_GROUP: GroupId = GroupId(133301142);
@@ -1212,6 +1212,7 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
     let open = DeathZoneConfig {
         id: OPEN_ZONE,
         is_default_open: true,
+        level: 3,
         group_list: vec![ZONE_GROUP],
         ..DeathZoneConfig::default()
     };
@@ -1220,6 +1221,19 @@ fn death_zone_tables(tables: &mut ExplorationTables) {
         ..DeathZoneConfig::default()
     };
     tables.death_zones = Table::from_rows("death zones", vec![open, closed]).unwrap();
+
+    let outside = DeathRegionLevelRow {
+        death_zone_level: 0,
+        base_erosion: 0.0,
+        erosion_rate: -30.0,
+    };
+    let level_3 = DeathRegionLevelRow {
+        death_zone_level: 3,
+        base_erosion: 40.0,
+        erosion_rate: 1.0,
+    };
+    let levels = vec![outside, level_3];
+    tables.death_region_levels = Table::from_rows("death region levels", levels).unwrap();
 }
 
 pub(crate) const MICHIAE_SCENE: SceneId = SceneId(7);
@@ -1282,7 +1296,10 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
     let death_zone = RegionalPlayConfig {
         var_list: vec![
             var(DeathZoneBaseErosion, 0.0),
-            var(DeathZoneExtraErosion, 0.0),
+            RegionalPlayVar {
+                is_can_be_reset_after_respawn: true,
+                ..var(DeathZoneExtraErosion, 0.0)
+            },
         ],
         ..play(RegionalPlayType::DeathZone, 0, "DeathZone_AbilityGroup")
     };
@@ -2033,6 +2050,15 @@ impl Harness {
     pub fn drop_region_search_regions(&mut self) {
         let mut tables = exploration_tables(false);
         tables.region_search_regions = Table::default();
+        let mut pack = test_pack(false);
+        pack.set_exploration(tables);
+        self.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    /// A later pack without the death region level rows.
+    pub fn drop_death_region_levels(&mut self) {
+        let mut tables = exploration_tables(false);
+        tables.death_region_levels = Table::default();
         let mut pack = test_pack(false);
         pack.set_exploration(tables);
         self.world.insert_resource(GameData(Arc::new(pack)));

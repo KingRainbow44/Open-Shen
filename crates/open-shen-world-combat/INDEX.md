@@ -28,9 +28,16 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   current avatar; a sit-down emits `AvatarSatDown`, then the sit-down and stand-up go to the
   whole scene, sender included. Leaving
   the scene frees the chair (`InfoHooks::avatar_left`).
-- `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
+- `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` and
+  `creature_buffs` switches.
+- `src/creature_buff.rs`: Server buffs on monsters and gadgets, official `CreatureBuffComp`, off
+  unless `creature_buffs` is set: `CreatureBuffs` (stack types, group delete, own uids and
+  modifier ids), `add_creature_buff` (none out of any scene), `del_creature_buff`, wall clock
+  expiry (stamps moved back on `WallClockRewound`) and the appear info's `server_buff_list` (by
+  ascending buff id).
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
-  `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
+  `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts` (returns
+  its `DebtHeal`).
 - `src/drown.rs`: The `SceneEntityDrownReq` handler, official `onSceneEntityDrownReq`: a monster
   `kill`ed under `SubDrawn` (die type `DRAWN`), one without HP sent straight to the death
   pipeline (`CreatureDied` under `SubDrawn`), bosses (`KillHooks::monster_is_boss`), avatars and
@@ -72,6 +79,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   or shape is not finite, with the scene's next op index (`MassiveOpIndex`, from 0) at `op_idx`.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
+- `src/healed.rs`: official `notifyClientBeingHealed`: `being_healed_entry` builds the
+  `BEING_HEALED_NTF` entry, `notify_being_healed` sends it `TO_ALL` to the target's viewers.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
@@ -169,13 +178,14 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   avatars the entry revive touched, told on `SceneInitFinished` after the burst, each its HP then
   an `AvatarLifeStateChangeNotify`), `ReviveAfterDie` with
   `mark_revive_after_die`, and `after_die_animation` (official `procAfterAvatarDie` up to its
-  choice, `OthersAlive` naming the first living field avatar).
+  choice, `OthersAlive` naming the first living field avatar; a revive in place sends its heal
+  entry).
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
   `AvatarSatiationDataNotify`; `AvatarSatiationFull` for an add ending penalised or above the
   bound), `reset_satiation`, `start_decay_on_entry` (the
   `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
-  writes a satiation back once it has decayed.
+  writes a satiation back once it has decayed, `fill_info_props` (the stored pair in `AvatarInfo`).
 - `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
   (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
   `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, `clear_share_cd` (7.2's

@@ -709,18 +709,20 @@ pub(crate) fn on_set_reliquary(
   built: its pool is server data. The watchers finish once per activity record, so they renew
   only with a new 5269 schedule: the pack's calendar (`Server/ActivitySchedule.json`) lists 5269
   under the current season's own schedule id (5269013), so each season takes its own entry and
-  opens a fresh record. Known gap: that fresh record also drops the detail's kept
-  clears, so past seasons' clears and the unlock value built on them do not survive a new
-  calendar entry; carrying the clears across a schedule is not built.
+  opens a fresh record. That fresh record starts with an empty detail, so the clears live in the
+  per-player `feature-activity/ley-line-clears` part ("Types"): past seasons' clears, the unlock
+  value built on them and the profile survive a new calendar entry, as official keeps them.
 
   ```rust
   fn cleared(config: &WatcherConfig, clear: &(u32, u32)) -> Option<Step>; // (difficulty, cost_time_s)
   pub fn claim_paid(world: &mut World, player: Entity, resin: u32);
   ```
-- Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY`, the
-  `SocialDetail` fields 37 to 39, co-op (the team builder, 21181), friend records, the artifact
-  claim and the other requests. Their replies are not paired (open question 2), so no plain
-  refusal can be answered either; they stay unanswered.
+- Not built in round 1: the watcher `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (built in
+  wave 2, "Watchers (wave 2)"), the `SocialDetail` fields 37 to 39 (built in round 3, "Friend
+  profile (round 3)"), co-op (the team builder, 21181), friend records, the artifact claim (built
+  in the claim round) and the other requests. Still not built: co-op, friend records and the
+  requests whose replies are not paired (open question 2), so no plain refusal can be answered
+  either; they stay unanswered.
 
 ### Tests
 
@@ -900,7 +902,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    handler and sender semantics, recorded in the protocol's `names.toml` with their evidence.
 2. Which reply answers which request: the 21 requests and 29 handlers do not pair by cmd id.
    Round 1 pairs 20391 with 28510 on its handler's evidence alone (see "Protocol mapping"); the
-   rest needs the reply handlers' callers or a capture. Round 6: the replies 1139, 8502, 25898,
+   rest needs the reply handlers' callers or a recording. Round 6: the replies 1139, 8502, 25898,
    26896 and 29523 carry only a retcode and their handlers only show a non-zero one
    (0x15291E240, 0x1529193A0, 0x1529185A0, 0x15291CF50, 0x15291D790), so none of them can be
    paired statically; the exit dialog's 158 and 6042 (question 14) are among the requests they
@@ -1271,3 +1273,10 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   between no longer drops them with the record (the fallback read is gone), and only a new record
   marks the part for the save. Test seen failing first (an old detail, a handover, a relog: the
   unlock value 0).
+- [12-03-2026] (02:05:00) Follow-up check on `feat/feature-activity-ley-line-finish-watcher`: the
+  three items left open by round 1 and wave 2 were already on main, so nothing new is built. The
+  finish watcher is reported from `fight_won` (wave 2), `SocialDetail` 37 to 39 are filled from
+  the kept clears through the brief (round 3, republished after a won fight), and the kept clears
+  survive a new 5269 calendar entry in the per-player part (endgame batch). The stale "Known gap"
+  and "Not built in round 1" lines now say so; the FUT-12 handover check now expects the friend's
+  page to hide last season's clear, as the 7.2 client does while 39 is not the current season.

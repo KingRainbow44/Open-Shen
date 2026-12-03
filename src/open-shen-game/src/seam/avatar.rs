@@ -16,7 +16,8 @@ use open_shen_proto::game::{
 use open_shen_types::{EntityId, LifeState, SceneId};
 use open_shen_world_ability::{equip_affix_list, notify_affix_cooldowns};
 use open_shen_world_combat::{
-    DamageHooks, FightProps, Life, saved_view, set_hp_ratio, zero_energy,
+    DamageHooks, FightProps, Life, Satiation, fill_info_props, saved_view, set_hp_ratio,
+    zero_energy,
 };
 use open_shen_world_scene::enter::{Entering, SameScene};
 use open_shen_world_scene::events::EnteredScene;
@@ -177,6 +178,9 @@ fn avatar_life_state(world: &World, avatar: Entity) -> Option<LifeState> {
 /// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.
 fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     info.equip_affix_list = equip_affix_list(world, avatar);
+    if let Some(satiation) = world.get::<Satiation>(avatar) {
+        fill_info_props(satiation, &mut info.prop_map);
+    }
     if let Some((props, life)) = saved_view(world, avatar) {
         info.fight_prop_map = props.appear_map();
         info.life_state = life.code();

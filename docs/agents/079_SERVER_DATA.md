@@ -22,7 +22,7 @@ truely "server-side-only" resources problem.
 
 The hub for resources the server needs that neither the supplied pack nor the 7.2 client holds,
 because only the official server ever had them. Each entry says what is missing, who needs it, and
-which packets a recording of real play would have to capture to rebuild it, field by field. A
+which packets a recording of real play would have to hold to rebuild it, field by field. A
 future recovery tool reads this file as its spec.
 
 ## What belongs here
@@ -80,7 +80,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-21-2026] (13:24:58) A dated line under the gadget controllers entry records the overlay in
   the 7.2.0-next pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
 - [11-21-2026] (15:10:12) A dated line under the challenge settle entry records the
-  `isSuccessWhenNotSettled` best guess (047) and the capture that would settle it.
+  `isSuccessWhenNotSettled` best guess (047) and the recording that would settle it.
 - [11-21-2026] (23:12:36) The scene climate areas entry (017, 039 and 053,
   `feat/script-scene-tips-level-tags`).
 - [11-22-2026] (00:09:02) The gadget play configs entry (051 and 053,
@@ -109,7 +109,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   on its 7.2 command id.
 - [11-22-2026] (10:40:55) The death zone and regional play configs entry (053 and 069,
   `feat/script-death-zones-bindings`).
-- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the capture that
+- [11-22-2026] (11:57:52) A dated line under the post-3.4 quest types entry: the recording that
   would recover `LOCK_MIRROR_AVATAR_TEAM` (059, `feat/player-quest-mirror-avatar-team`).
 - [11-22-2026] (12:08:41) The fleur fair dungeon params and section execs entry, and a dated
   line under the tower defense controller scripts entry for the Irodori chess modules (051, 053
@@ -689,7 +689,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   design therefore needs at least 3 cells at width 40 (range 120 or more); every other non-nearby
   seed row is 4 cells (80/20, 1000/250, 4000/1000). A disappear of a 70950007 gadget recorded
   while walking away from it gives the official value (`fix/world-gadget-lightlock-bullets`).
-- [11-22-2026] Agent pick until that capture: `LittleRemote` seeded at range 160, width 40 (4
+- [11-22-2026] Agent pick until that recording: `LittleRemote` seeded at range 160, width 40 (4
   cells), in the game's seed and the pack overlay (040, `fix/world-gadget-lightlock-bullets`).
 - `[11-30-2026]` 040 (`feat/world-gather-drops-misc`): recorded official appears and disappears
   give `VISION_LEVEL_HALF_REMOTE` range 400 and grid width 100. `VisionLevel::HalfRemote` takes
@@ -1078,7 +1078,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   config the client never receives.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `gather_gadget.item_id`, revisiting a
   picked point; `GadgetInteractRsp` (down, 20297) on pick-up; `PlayerGameTimeNotify` (down, 2518)
-  and the capture clock for elapsed time.
+  and the recording clock for elapsed time.
 - **Derivation:** match each observed respawn gap (picking a point to seeing it appear again) to
   one of the four periods, keyed by the gather row's save type, using only rows that carry one
   (159 of the 763 7.2 rows); that gives the save type's slot. The `config_id`s of gather gadgets
@@ -1282,7 +1282,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `QuestListUpdateNotify` (down, 24303) runs after each finish (equal `accept_time` marks
   co-accepted steps), `QuestProgressUpdateNotify` (down, 4955), `QuestDelNotify` (down, 21564) on
   each fail path, and the closing `NpcTalkReq` (up, 28616) or `AddQuestContentProgressReq` (up,
-  6284). 080's "Capture" has the moments and the derivation; its task C1 writes the per-main
+  6284). 080's "Recording" has the moments and the derivation; its task C1 writes the per-main
   recording list here.
 - [11-22-2026] plan 058: hand-authored rows not yet seen in game are now `source: Inferred`;
   `Curated` keeps rows seen working in game or confirmed by the maintainer (human). Of main
@@ -1306,7 +1306,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `startQuestId`, 27 of them in the 7.2.0 quest table) has an accept row, so unlocking a line
   spends the key and accepts nothing (official accepts it through
   `QUEST_COND_PERSONAL_LINE_UNLOCK`, param the line id). The cond and its line follow from the
-  client's `startQuestId` link, so the rows are offline `Inferred` overlay rows, not a capture;
+  client's `startQuestId` link, so the rows are offline `Inferred` overlay rows, not a recording;
   a recording turns them `Curated`: the `UnlockPersonalLineRsp` (down, 27915) and the
   `QuestListUpdateNotify` (down, 24303) carrying the start step right after it.
 - [11-23-2026] plan 062: fungus plot quest 4008206 (dungeon 8111) has no `beginExec` in any
@@ -1532,8 +1532,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   as for B13: the `QuestListUpdateNotify` (down, 24303) run after the step before the set
   finishes shows whether the whole set and the step after it are accepted in it.
 - [11-28-2026] plan 080 (human answer 2026-11-28): a row rebuilt from a recording is now
-  `source: Captured`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
-  read `Captured`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
+  `source: Recorded`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
+  read `Recorded`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
 - [11-29-2026] plan 059 (L29 note): 400809 (main 4008) finishes on `FINISH_PLOT` 400809,
   `TEAM_DEAD` and `LEAVE_SCENE_RANGE` with no `finishCondComb` in the 7.2 data or the seed, and
   official 3.4 has no row for it, so it reads AND and a team wipe alone moves only its counter.
@@ -1545,7 +1545,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   have none, so those mains stay `NoAcceptData`.
 - [11-30-2026] WLD-334: 7221001's `Official` begin exec refreshes group 133217160 to suite 2, the
   suite whose quest start trigger starts gallery 9001 for 7221003, so that check no longer waits.
-- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Captured`
+- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Recorded`
   (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). 328 are for steps
   that had none, in 237 mains, 219 of which now have a row on every step (`NoAcceptData` mains
   1,529 to 1,310); 309 replace a seeded or rule row in 95 mains whose 7.2 step set official 3.4
@@ -1555,7 +1555,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   forced playthrough it had; 54 mains keep their old rows (080, Progress). Three of the rowless
   steps finished on an item giving nothing opens take rule R9's begin exec too (7519801, 7727503,
   7727603).
-- [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Captured` rows, recoverable
+- [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Recorded` rows, recoverable
   per main as for B3:
   - 1,519 steps in 1,310 mains with no row (WQ 1,055, EQ 142, LQ 81, AQ 30, IQ 2), each step in
     `docs/wiki/missing-resources/quest-accept.md`. 119 of the EQ mains belong to an activity the
@@ -2379,7 +2379,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** one `GachaInfo` per banner is a full `GachaBanner` row. The pool is every item
   id ever pulled on that banner together with the up lists; pity and rate rules come from the
   pull index at which each five-star and four-star arrives; token drops come from
-  `token_item_list` by rarity and repeat. The banner row takes one capture per banner window;
+  `token_item_list` by rarity and repeat. The banner row takes one recording per banner window;
   the pool and rules take thousands of pulls. Guarantee rule ids (official `gacha_rule_id`) are
   not on the wire, yet they decide which pity counters carry over: give one rule the same id on
   every banner row that shares its counter (both character event rows, every rerun of a banner
@@ -2402,7 +2402,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `803`), `22` (Wanderlust Invocation, permanent schedule `893`) and `19` (the 1.0 Venti banner, an
   operator calendar entry), their `GachaPool` rows, two `GachaProbRule` rows from its `weights5` and
   `weights4`, and `GachaTokenDrop` rows from its starglitter and stardust amounts (063,
-  `feat/feature-gacha-permanent-banners`). A capture of `GetGachaInfoRsp` and `DoGachaRsp` on the
+  `feat/feature-gacha-permanent-banners`). A recording of `GetGachaInfoRsp` and `DoGachaRsp` on the
   official server still replaces them.
 - [11-22-2026] (22:29:26) Written by a script, not official: 188 event banner rows, one per
   prefab, with their pools (Grasscutter `Banners.tsj` rows `A018` to `A108`; AstaPS
@@ -2414,7 +2414,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   gives each.
 - [11-22-2026] (22:30:13) Avatars in `GachaPool` rows and `GachaBanner` up and display lists
   are their `MATERIAL_AVATAR` card ids (`1036` for Chongyun), as official 3.4 `doGacha` adds the
-  pool item and sends it in `gacha_item`; a capture's `gacha_item.item_id` is the pool row's id as
+  pool item and sends it in `gacha_item`; a recording's `gacha_item.item_id` is the pool row's id as
   it stands (063, `fix/feature-gacha-avatar-item-ids`).
 - [11-22-2026] (22:47:23) Format 2.7 reshapes the overlay to the official 3.4 config model,
   Inferred where official held the rows in its database: `GachaProbRuleConfig` from the published
@@ -2431,7 +2431,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `304` to `306` (and `308` before them) for prefabs no source names. Their windows, the four-star
   up lists of `304` and `305` and the order of each phase's two character banners come from one
   `GetGachaInfoRsp` per official window (063, `feat/feature-gacha-all-banners`).
-- [11-23-2026] (15:29:44) `title_textmap` needs no capture: every banner title is a key of the 7.2
+- [11-23-2026] (15:29:44) `title_textmap` needs no recording: every banner title is a key of the 7.2
   client's `ManualTextMapConfigData`, and each row's key is checked against it (063).
 - [11-23-2026] (15:30:14) Prefabs are client data too: Vesna's is `A307` and Vodyanitsa's `A308`.
   Mitya's and the six five-star weapons' are still to be found in the 7.2 client (063).
@@ -2608,7 +2608,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** server config for the AI opponent; no 7.2 client table holds a tree, a
   protected priority or a think time.
 - **Packets:** `GCGMessagePackNotify` (down, 24089) against each post-3.4 NPC opponent, with the
-  capture clock between the AI's turn starting and its operation. Its opening and fallen-character
+  recording clock between the AI's turn starting and its operation. Its opening and fallen-character
   choices, kept hand cards and dice, and which card it plays or skips with which dice, give the
   deck's tree among the seven official files, its protected priorities and the card AI fields.
 - **Derivation:** the AI's chosen operation per board state, over many turns, picks the official
@@ -3076,7 +3076,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `TribalChapterUpdateNotify` (down, 20150): accepting a tribal chapter's first quest, finishing
     its last, reaching its adventure rank, and opening the next chapter of a tribe.
 - **Derivation:** per row, the state against the account's quest chapter states, adventure rank
-  and tribe progress at login gives the rule; `start_time` against the capture time says whether
+  and tribe progress at login gives the rule; `start_time` against the recording time says whether
   it is an unlock time. One recording per state seen, on accounts at different tribe progress.
 - **Recoverable:** partial (rows never seen in a state stay a guess).
 - **Recorded:** `[11-21-2026]` plan 058, `feat/player-quest-tribal-chapters`.
@@ -4944,7 +4944,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     win, and `GetHuntingV2OfferRsp` (down, 22591) before and after it (`cur_week_finished_count`,
     `next_refresh_time`).
 - **Derivation:** the start notify's monster config id against `HuntingV2Monster.id` gives the
-  row picked for each difficulty; the fail time minus the capture time gives the limit against
+  row picked for each difficulty; the fail time minus the recording time gives the limit against
   `limitTime`; the appear notify gives the spawn point, level and affixes per difficulty; the hint
   items per bundle and difficulty give the reward (one win of each of the 36 rows); the board's
   count and refresh time across a week give the cap and the refresh. The region groups' scripts
@@ -5129,7 +5129,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   copy, and no client file carries the decrypt side.
 - **Packets:** `PlayerLoginRsp` (down) with `is_sc_open` and `sc_info`, and the next `PingReq`
   (up) carrying `sc_data`, both at a normal login.
-- **Derivation:** none from packets alone: a captured `sc_info` and `sc_data` pair is ciphertext
+- **Derivation:** none from packets alone: a recorded `sc_info` and `sc_data` pair is ciphertext
   under the table, so it can check a recovered table but not yield one.
 - **Recoverable:** unknown: settled only if the 7.2 client's report cipher turns out to be a
   standard cipher under a fixed key, from which the server table would follow.

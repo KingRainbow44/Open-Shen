@@ -242,6 +242,7 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
         time_vars: saved.time_vars_secs.into_iter().collect(),
         inference_words,
         inference_conclusions: saved.inference_conclusions.into_iter().collect(),
+        lock_team: false,
     })
 }
 

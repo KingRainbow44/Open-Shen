@@ -538,8 +538,9 @@ with `warn!`. The messages are entered in the crate's own `proto/schema.lock` (0
   (internal); `daily::on_event` and `rand_task::on_finished` called by 032 routes.
 - Intents (new, executed by 032 unless noted): `SetGadgetState` (048),
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups { uid, task_id }` (046's
-  `register_daily_task_groups`, `unregister_daily_task_groups`), `SpawnRandTask` (blocked, no
-  executor in 046), and `TransferToScenePoint` (the talk exec's transfer, in 059's `intent.rs`).
+  `register_daily_task_groups`, `unregister_daily_task_groups`), and `TransferToScenePoint`
+  (the talk exec's transfer, in 059's `intent.rs`). No `SpawnRandTask`: official has no caller
+  besides the encounter and GM (Design above).
 
 ## Packets
 
@@ -1354,7 +1355,7 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
     `UNLOCK_EVENTS_ITEM` (a 4001 or 4004 table 3.4 lacks), `CHANGE_WEAPON_MODE` (weapon 11428,
     0 or 1; no server weapon mode), `FINISH_ANECDOTE` (44, no anecdote system). The 7.2 client
     holds no code naming them (its string table has none; the enum lives only in metadata), so
-    079's capture decides them. `quest-report` now lists recovered talk execs per main.
+    079's recording decides them. `quest-report` now lists recovered talk execs per main.
   - Tests seen failing on `todo!()` stubs first. In-game (QST-227, QST-257), not run.
 - [11-26-2026] (02:38:00) Commission map marks on `fix/player-quest-commission-map-markers`
   (CHECKLIST L12-7, QST-113): the handbook listed the day's commissions but the map showed no
@@ -1623,3 +1624,5 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   `checkPictureValid`: chapters list and unlock their `CoopCGExcelConfigData` pictures, saved as
   `CoopChapterBin.cgs`; a point finish shows its pictures. Tests seen failing first. Not run in
   game.
+- [12-03-2026] (01:56:24) `SpawnRandTask` is dropped from the intents (032's 12-03 entry): official
+  3.4 spawns random tasks only from the scene encounter and GM, both in the seam's `rand_task.rs`.

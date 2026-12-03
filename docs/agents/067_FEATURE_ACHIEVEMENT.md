@@ -705,10 +705,9 @@ each proves:
     holds under QST-183 to QST-198, where their state lives (all ticked there but QST-186's
     category reward; the waypoint and book items no longer wait on player-watcher or player-core;
     none was run in this task). The list now names the catalogue features.
-- [11-30-2026] (03:05:00) QST-241 on `feat/quest-post34-conds-objectives`, design and build. An
-  agent reading of the data (079 "Codex capture and fish counts"): neither list moves on a hand
-  catch or a kill of a capture count animal, and field 3 moves on kills of kill count entries;
-  the data holds no net capture or fish catch. Built: `Codex::captured`
+- [11-30-2026] (03:05:00) QST-241 on `feat/quest-post34-conds-objectives`, design and build. Still
+  missing (079 "Codex capture and fish counts"): which list the 7.2 server counts a net capture
+  and a fish catch in. Built: `Codex::captured`
   (save field 7, official `monster_captured_num_map_`) counts every capture widget catch through
   the new `CodexInput::AnimalNetted`, whether or not the widget enters the codex (official
   `PlayerSceneComp::onCaptureSuccEvent`, the unlock staying `AnimalCaptured`'s); a fish catch is

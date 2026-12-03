@@ -31,7 +31,8 @@ authorities read.
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
   player location), `AddServerBuff` and `RemoveServerBuff` on an avatar target through
   world-combat's `add_avatar_buff`, `del_avatar_buff` and, for a held team buff,
-  `del_team_buff_id` (`buff.rs`), `AddClimateMeter`, `ResetClimateMeter` and
+  `del_team_buff_id`, and on a monster or gadget through `add_creature_buff` and
+  `del_creature_buff` (`buff.rs`), `AddClimateMeter`, `ResetClimateMeter` and
   `ChangeEnviroWeather` over world-scene's climate meter and weather areas (`climate.rs`),
   `ChangeTag` into the target's `EntityTags`, with an `EntityTagChangeNotify` to its whole scene
   on every change (none off any scene) and the tags in `SceneEntityInfo`'s `tag_list` (`tag.rs`),
@@ -64,7 +65,8 @@ authorities read.
   `EliteShieldMixin` and `GlobalMainShieldMixin`, which absorb such a hit by official
   `tryCostEliteShield` and write `costShieldRatioName`, then, once the hit's mixins all resolve
   it, emit world-combat's `ShieldAbsorbed` and heal the hit creature by `amountByGetDamage` of the
-  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first), and an avatar's
+  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first; a global main shield's then sends
+  world-combat's heal entry), and an avatar's
   `GlobalSubShieldMixin`, which hands the hit to the team entity's main shield of its modifier);
   `ByTargetForwardAndSelfPosition` reads the hit's entity angle. The hit keeps the client number
   when a listed damage mixin holds an unread key or predicate (`ByHitBoxType`), an attacker holds

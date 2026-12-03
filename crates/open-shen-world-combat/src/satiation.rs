@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{AvatarPropNotify, AvatarSatiationData, AvatarSatiationDataNotify};
+use open_shen_proto::game::{
+    AvatarPropNotify, AvatarSatiationData, AvatarSatiationDataNotify, PropValue, prop_value,
+};
 use open_shen_resources::ConstValues;
 use tracing::debug;
 
@@ -249,21 +251,38 @@ fn settle(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `notifySatiation`: both props in hundredths, as `appendHundredIntPropValue`.
+/// Official `notifySatiation`.
 fn notify_props(world: &mut World, avatar: Entity, satiation: &Satiation) {
     let Some((guid, uid)) = avatar_owner(world, avatar) else {
         return;
     };
-    let prop_map = BTreeMap::from([
-        (PROP_SATIATION_VAL, hundredths(satiation.value)),
-        (PROP_SATIATION_PENALTY_TIME, hundredths(satiation.penalty_s)),
-    ]);
     let notify = AvatarPropNotify {
-        prop_map,
+        prop_map: BTreeMap::from(props_of(satiation)),
         avatar_guid: guid,
         ..AvatarPropNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `getAvatarPropMap`'s pair for `AvatarInfo`: the stored values, not refreshed.
+pub fn fill_info_props(satiation: &Satiation, prop_map: &mut BTreeMap<u32, PropValue>) {
+    for (prop, value) in props_of(satiation) {
+        let prop_value = PropValue {
+            r#type: prop,
+            val: value,
+            value: Some(prop_value::Value::Ival(value)),
+            ..PropValue::default()
+        };
+        prop_map.insert(prop, prop_value);
+    }
+}
+
+/// Both props in hundredths, as `appendHundredIntPropValue`.
+fn props_of(satiation: &Satiation) -> [(u32, i64); 2] {
+    [
+        (PROP_SATIATION_VAL, hundredths(satiation.value)),
+        (PROP_SATIATION_PENALTY_TIME, hundredths(satiation.penalty_s)),
+    ]
 }
 
 fn hundredths(value: f32) -> i64 {
@@ -362,6 +381,27 @@ mod tests {
         };
         refresh(&mut fresh, 900.0, &PARAMS);
         assert_eq!(fresh, at(50.0, 0.0, 900.0));
+    }
+
+    #[test]
+    fn the_avatar_info_carries_the_stored_satiation_in_hundredths() {
+        let mut prop_map = BTreeMap::from([(4001, PropValue::default())]);
+
+        fill_info_props(&at(42.5, 12.25, 0.0), &mut prop_map);
+
+        let props: Vec<_> = prop_map
+            .iter()
+            .map(|(id, value)| (*id, value.r#type, value.val, value.value.clone()))
+            .collect();
+        let ival = |value| Some(prop_value::Value::Ival(value));
+        assert_eq!(
+            props,
+            [
+                (1003, 1003, 4250, ival(4250)),
+                (1004, 1004, 1225, ival(1225)),
+                (4001, 0, 0, None),
+            ]
+        );
     }
 
     #[test]

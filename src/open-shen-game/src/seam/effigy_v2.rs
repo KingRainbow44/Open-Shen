@@ -20,9 +20,8 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::team::entities::team_entity;
 use tracing::debug;
-
-use super::mist_trial::team_entity;
 
 const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::EffigyChallengeV2,

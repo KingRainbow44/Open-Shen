@@ -264,7 +264,7 @@ Rules on top of that contract (agent):
 
 1. Each step's function is private and pure in the owning crate,
    `fn upgrade_v<n>(bytes: &[u8]) -> Result<Vec<u8>, PartError>`. Every step gets a unit test on a
-   payload captured at the old version.
+   payload saved at the old version.
 2. A stored version above `schema` refuses the login (`MigrateError::Newer`, 021); the player gets
    031's login-failed retcode and nothing is written, so a downgrade never destroys a save.
 3. A failing step refuses the login the same way and logs `error!` with uid, tag and versions.
@@ -565,7 +565,7 @@ tables (017); otherwise none.
 
 Migration step convention, in each owning crate (example for the first crate that bumps):
 
-- `upgrade_v1_turns_a_captured_v1_payload_into_the_v2_shape`
+- `upgrade_v1_turns_a_saved_v1_payload_into_the_v2_shape`
 
 Offline ops (game binary, plain functions extracted per testing.md):
 

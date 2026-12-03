@@ -110,7 +110,7 @@ pub fn clear_hp_debt_limit(world: &mut World, avatar: Entity) {
     }
 }
 
-/// `HealHP` on an avatar, debt first; no `BEING_HEALED_NTF` yet, base has no payload type for it.
+/// `HealHP` on an avatar, debt first; the caller sends the `BEING_HEALED_NTF` entry.
 pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: bool) -> DebtHeal {
     let none = DebtHeal::default();
     if world.get::<Avatar>(avatar).is_none() || !is_alive(world, avatar) || !amount.is_finite() {

@@ -1041,12 +1041,12 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
 - [x] Rows for the prefabs the 7.2 client ships past every source (`302`, `304` to `306`, `308`),
   inferred from their art; the calendar's open banners unchanged.
 - [x] Banner titles: every row's `titleTextmap` checked against the 7.2 client's
-  `ManualTextMapConfigData`, so no title needs a capture.
+  `ManualTextMapConfigData`, so no title needs a recording.
 - [x] Vesna's banner: prefab `A307`, her art and Vodyanitsa's four-stars, title `A0250`.
 - [ ] Mitya and the six five-star weapons without a row: in the 7.2 client, open a test row on
   each prefab from `GachaShowPanel_A309` (and `UI_Tab_GachaShowPanel_A309`) up until one fails to
   load, note whose art each carries, the four-stars and, on a weapon panel, the two five-stars;
-  then add their rows. Client data, no capture. Blocked: needs the 7.2 client rendering each
+  then add their rows. Client data, no recording. Blocked: needs the 7.2 client rendering each
   panel (FEA-7).
 - [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows. Blocked:
   the four-stars show only in the panel art (11-24-2026 12:00:00 entry, FEA-8).
@@ -1067,7 +1067,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
 - [x] Pack repository: `tool/scripts/gacha_hk4e.py` reshapes the 7.2.0 overlay, format 2.7 with
   the new overlay keys, merged only after the server change above.
 - [x] Epitomized Path on weapon event rows: the pack repository's `GachaWishConfig` row (one Fate
-  Point in 7.2, two in 3.4); 079's capture of `wish_max_progress` replaces it.
+  Point in 7.2, two in 3.4); 079's recording of `wish_max_progress` replaces it.
 - [x] The 400 record's own totals and daily count (official keeps one; 400 shares the 301 record
   here) and the `GachaRestrictConfigData` restrictions, which the design answers as always false
   today; design both against `player_gacha_comp.cpp` first.
@@ -1255,7 +1255,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
   run's title. Not built: four-star up lists for `304` and `305` (not identified). In-game checks
   are unticked on the crate's `INDEX.md`.
 - [11-23-2026] (15:29:44) Banner titles after the 3.2 rows: the 7.2 text map is client data and
-  ships in the excel dump, so no capture is needed. Every row's `titleTextmap` is a key of the 7.2
+  ships in the excel dump, so no recording is needed. Every row's `titleTextmap` is a key of the 7.2
   `ManualTextMapConfigData` (the rows already carry the character-keyed `A0{n}` titles, Skirk's
   `UI_GACHA_SHOW_PANEL_A0236_TITLE` among them), and each coloured title matches its five-star's
   element. The pack repository's overlay README says where the keys come from. In-game check

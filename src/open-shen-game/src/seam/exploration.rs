@@ -21,7 +21,7 @@ use open_shen_feature_exploration::region_search;
 use open_shen_feature_exploration::region_search::RegionSearchReads;
 use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
 use open_shen_feature_exploration::{
-    CityId, aranara, city, death_zone, explore, regional_play, request, routine,
+    CityId, aranara, city, death_zone, death_zone_play, explore, regional_play, request, routine,
 };
 use open_shen_lua::{BossChestConfig, GroupScript, ScriptEvent};
 use open_shen_player_core::dungeon_records::{
@@ -45,6 +45,7 @@ use open_shen_resources::{
     ExplorationTables, HuntingPointType, InvestigationMonsterRow, RegionalPlayVarType,
 };
 use open_shen_types::{ConfigId, EntityId, GadgetId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_world_ability::values::set_server_global_value;
 use open_shen_world_ability::{
     GroupTarget as AbilityTarget, RegionalPlayVarHooks, attach_ability_groups,
     detach_ability_groups,
@@ -85,6 +86,7 @@ use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::{SceneRoot, scene_entity};
 use open_shen_world_scene::tags::active_scene_tags;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::entities::team_entity;
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
 use open_shen_world_scene::weather::{PlayerWeather, next_check};
 use open_shen_world_scene::world::WorldState;
@@ -357,17 +359,44 @@ fn death_zones_on_scene_init_finished(world: &mut World, event: &SceneInitFinish
     send(world, Recipient::Player(event.uid), notify);
 }
 
-/// Official `PlayerRegionalPlayComp::onEnterScene`: the scene's bound play starts.
+/// Official `PlayerRegionalPlayComp::onEnterScene`: the zone check, the bound play, the resume.
 fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
+
+    let last = world
+        .get::<PolygonCheck>(player)
+        .map_or(0, |check| check.zone);
+    let pos = world.get::<PlayerLocation>(player).map(|at| at.pos);
+    let zone = pos.map_or(last, |pos| {
+        recheck_polygon(world, player, event.scene_id, pos, pos)
+    });
+    if zone != last {
+        notify_death_zone(world, player, zone);
+    }
 
     let attach = |world: &mut World, groups: PlayGroups| {
         let names = groups.names.iter().map(String::as_str);
         attach_ability_groups(world, player, ability_target(groups.holder), names);
     };
     regional_play::enter_scene(world, player, event.scene_id, attach);
+
+    let kind = world.get::<ScenePresence>(player).map(|at| at.kind);
+    if !matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
+        return;
+    }
+
+    if zone != last {
+        let detach = |world: &mut World, groups: PlayGroups| {
+            let names = groups.names.iter().map(String::as_str);
+            detach_ability_groups(world, player, ability_target(groups.holder), names);
+        };
+        let level = death_zone_play::on_change_polygon(world, player, zone, attach, detach);
+        set_erosion_level(world, player, event.scene_id, level);
+    }
+    let level = death_zone_play::resume(world, player, zone, attach);
+    set_erosion_level(world, player, event.scene_id, level);
 }
 
 /// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
@@ -452,23 +481,18 @@ fn check_polygon(world: &mut World, fired: Fired) {
         .get::<PolygonCheck>(player)
         .copied()
         .unwrap_or_default();
-    let Some(moved) = next_check(last.pos, pos) else {
-        return;
+    let zone = match next_check(last.pos, pos) {
+        Some(moved) => recheck_polygon(world, player, scene, moved, pos),
+        None => last.zone,
     };
 
-    let data = world.resource::<GameData>().0.clone();
-    let polygons = data.scene().common_polygons.get(&scene);
-    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
-    let zone = death_zone::zone_of_polygon(world, polygon);
-    let check = PolygonCheck {
-        pos: Some(moved),
-        zone,
-    };
-    world.entity_mut(player).insert(check);
-    if zone == last.zone {
-        return;
+    if zone != last.zone {
+        notify_death_zone(world, player, zone);
     }
+    run_death_zone_play(world, player, scene, zone);
+}
 
+fn notify_death_zone(world: &mut World, player: Entity, zone: u32) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
@@ -477,6 +501,72 @@ fn check_polygon(world: &mut World, fired: Fired) {
         ..PlayerDeathZoneNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+fn recheck_polygon(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    moved: Vec3,
+    pos: Vec3,
+) -> u32 {
+    let zone = zone_at(world, scene, pos);
+    let check = PolygonCheck {
+        pos: Some(moved),
+        zone,
+    };
+    world.entity_mut(player).insert(check);
+    zone
+}
+
+fn zone_at(world: &World, scene: SceneId, pos: Vec3) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let polygons = data.scene().common_polygons.get(&scene);
+    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
+    death_zone::zone_of_polygon(world, polygon)
+}
+
+/// Official `DeathZoneRegionalPlay`'s one second timer rides the polygon check's.
+fn run_death_zone_play(world: &mut World, player: Entity, scene: SceneId, zone: u32) {
+    let attach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        attach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    let detach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        detach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    let level = death_zone_play::on_check(world, player, zone, attach, detach);
+    set_erosion_level(world, player, scene, level);
+}
+
+/// Official `PlayerAvatarComp::rebornTeam` runs `onRebornTeam` before the revive transfer.
+pub(super) fn death_zone_on_reborn_team(world: &mut World, player: Entity) {
+    let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene_id) else {
+        return;
+    };
+    let detach = |world: &mut World, groups: PlayGroups| {
+        let names = groups.names.iter().map(String::as_str);
+        detach_ability_groups(world, player, ability_target(groups.holder), names);
+    };
+    let level = death_zone_play::on_reborn_team(world, player, detach);
+    set_erosion_level(world, player, scene, level);
+}
+
+fn set_erosion_level(world: &mut World, player: Entity, scene: SceneId, level: Option<f32>) {
+    let Some(level) = level else {
+        return;
+    };
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let team = scene_entity(world, scene).and_then(|scene| team_entity(world, uid, scene));
+    let Some(team) = team else {
+        debug!("{uid} has no team entity for the death zone erosion level");
+        return;
+    };
+    set_server_global_value(world, team, death_zone_play::EROSION_LEVEL_SGV, level);
 }
 
 /// On the owner once told their own world's commissions, routines and blossoms.
@@ -1660,12 +1750,13 @@ mod tests {
         WorldOwnerDailyTaskNotify,
     };
     use open_shen_resources::{
-        AbilityTables, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow, DropTables,
-        DungeonTables, ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
-        HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
-        MonsterTables, QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig,
-        RegionalPlayConfigs, RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table,
-        WatcherTables, WeaponTables, WorldAreaAction,
+        AbilityTables, AreaPolygon, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow,
+        CommonPolygon, CommonPolygons, DeathZoneConfig, DropTables, DungeonTables,
+        ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow, HuntingClueGatherRow,
+        HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow, MonsterTables, PolygonKind,
+        QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig, RegionalPlayConfigs,
+        RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table, WatcherTables, WeaponTables,
+        WorldAreaAction,
     };
     use open_shen_types::{SceneType, UnixMillis, Vec2};
     use open_shen_world_gadget::kill_monster;
@@ -2903,5 +2994,80 @@ suites = {
             .map(|notify| (notify.play_name, notify.is_enabled))
             .collect();
         assert_eq!(ended, [("MichiaeMatsuri".to_owned(), false)]);
+    }
+
+    const DEATH_ZONE: u32 = 330101;
+
+    /// The fixture pack with a death zone over the big world's corner round the origin.
+    fn death_zone_pack() -> ResourcePack {
+        let zone = DeathZoneConfig {
+            id: DEATH_ZONE,
+            polygon_list: vec![DEATH_ZONE],
+            ..DeathZoneConfig::default()
+        };
+        let corners = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
+        let polygon = CommonPolygon {
+            id: DEATH_ZONE,
+            kind: PolygonKind::DeathZone,
+            shape: AreaPolygon {
+                road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),
+            },
+            heights: None,
+        };
+        let polygons = CommonPolygons {
+            polygons: vec![polygon],
+        };
+
+        let mut pack = crate::runtime::testing::fixture_pack();
+        pack.set_exploration(ExplorationTables {
+            death_zones: Table::from_rows("death zones", vec![zone]).unwrap(),
+            ..ExplorationTables::default()
+        });
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![scene_row(SceneType::World)]).unwrap(),
+            common_polygons: [(BIG_WORLD, polygons)].into(),
+            ..SceneTables::default()
+        });
+        pack
+    }
+
+    fn zones_told(world: &mut World) -> Vec<u32> {
+        let sent = crate::coop::testing::sent(world).into_iter();
+        let notifies = sent.filter_map(|(_, packet)| PlayerDeathZoneNotify::try_from(packet).ok());
+        notifies.map(|notify| notify.cur_death_zone_id).collect()
+    }
+
+    #[test]
+    fn a_scene_entry_tells_the_zone_it_lands_in_at_once_and_only_on_a_change() {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_gadget::PLUGIN);
+        registrar.add(open_shen_feature_exploration::PLUGIN);
+        registrar.add(crate::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let mut world = crate::coop::testing::world(&registry, OWNER);
+        world.insert_resource(GameData(Arc::new(death_zone_pack())));
+        let player =
+            crate::coop::testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
+        crate::coop::testing::sent(&mut world);
+        let entered = SceneInitFinished {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+
+        regional_plays_on_scene_init_finished(&mut world, &entered);
+        let inside = zones_told(&mut world);
+        regional_plays_on_scene_init_finished(&mut world, &entered);
+        let again = zones_told(&mut world);
+        let away = PlayerLocation {
+            pos: Vec3::new(50.0, 0.0, 50.0),
+            ..PlayerLocation::default()
+        };
+        world.entity_mut(player).insert(away);
+        regional_plays_on_scene_init_finished(&mut world, &entered);
+        let outside = zones_told(&mut world);
+
+        assert_eq!(inside, [DEATH_ZONE]);
+        assert!(again.is_empty());
+        assert_eq!(outside, [0]);
     }
 }

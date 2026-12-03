@@ -135,7 +135,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   (`RefreshGroupSuite { uid, scene_id, group_id, suite: QuestSuite }`, `NotifyGroupLua { uid,
   scene_id, group_id, event: QuestLuaEvent }` and the rest listed under mechanism 2).
 - 060 player-quest tasks: `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`,
-  `SpawnRandTask`, `SetGadgetState`.
+  `SetGadgetState`.
 - 061 player-watcher: `add_raw(world, player, u32, delta)` (the ability mixin's bare row id),
   `report(world, player, WatcherTriggerType, param, delta)`.
 - 067 feature-achievement: `record(world, player, CodexInput::MonsterKilled { .. })`.
@@ -472,8 +472,9 @@ Each item: intent, who pushes it, what the executor calls.
   `enter::begin_transfer` to `DummyPoint` or `Pos` with `TransferReason::TalkExec`, own world only.
 - `SetGadgetState { uid, group_id, config_id, state }` (060): `find_group`, `member`, then 048's
   `set_state`.
-- `SpawnRandTask` (060): not built; official's only other spawn is GM `RANDTASK TRYCREATE`, the
-  console `randtask`, which calls the seam's `rand_task::create_by_gm` directly (QST-128).
+- No `SpawnRandTask` intent: official 3.4 creates a random task only in the scene encounter's
+  check and through GM `RANDTASK TRYCREATE` (no quest, script or other caller), and both are the
+  seam's `rand_task.rs` (the console `randtask` calls `rand_task::create_by_gm`; QST-128).
 - `HealAvatar { avatar: Guid, amount: HealAmount }` (054): player-core, features;
   `heal(world, avatar, amount, HpReason::AddItem)`.
 - `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff` (054): player-core,
@@ -2183,3 +2184,8 @@ None.
   the list is empty. `ToTheMoonRemoveObstacleReq` has no 7.2 id and stays unhandled. Test
   `an_added_obstacle_echoes_its_query_with_no_dynamic_nodes` failed on `todo!()` first. In-game
   check under WLD-412, not run.
+- [12-03-2026] (01:56:24) On `feat/world-dungeon-live-quest-entrances`: the `SpawnRandTask` gap is
+  closed without code. Official 3.4 creates a random task only from `SceneEncounterRandTask`'s
+  check and `tryCreateRandTaskByGm`; no quest exec, script call or other component reaches
+  either, so player-quest has nothing to push. Both are built in the seam's `rand_task.rs`
+  (QST-128). The intent is dropped from Depends on and the Design's intents, and from 060.

@@ -1608,7 +1608,7 @@ its permission node).
 - [11-22-2026] (21:47:45) From 080_QUEST_ACCEPT_AUDIT: the accept rows' shape audited. 98% of
   the `FanSeed` rows are the seed's order chain; of the 118 mains with a row on every step, 1014,
   1015 and 2009 never finish (a hidden step finished by a talk that needs a step the chain
-  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the capture moments,
+  finished first), and 1013 and 1016 wait on them. 080 holds the rules, the `Curated` row format, the recording moments,
   the planned `shape.rs` check with `quest-report --shape`, and the batches; 079's quest accept
   entry has a dated line.
 - [11-22-2026] (21:52:40) Agent pick, banked for the human (orchestrator's assumption, not a
@@ -1880,7 +1880,7 @@ its permission node).
   second window the 7.2 client opens for 11's bool (009 entry of the same time), since the notice
   dialog works out its Adventure Rank line itself.
 - [11-28-2026] (18:13:18) From 080 (human answer 2026-11-28): accept rows rebuilt from a recording of the official
-  server take the new `OverlaySource::Captured`; no quest rule reads it, and an older server
+  server take the new `OverlaySource::Recorded`; no quest rule reads it, and an older server
   refuses a pack carrying it.
 - [12-02-2026] (13:20:15) `feat/player-quest-table-readers`: three tables official 3.4 reads and
   main did not. Design, each from official 3.4:

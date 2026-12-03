@@ -84,10 +84,12 @@ crates/open-shen-world-combat/src/
   element.rs          ElementAura, AuraEntry, ReactionType, ReactionReport, record_reaction,
                       ElementReactionTriggered
   buff.rs             BuffId, ServerBuffUid, ServerBuffs, TeamBuffs, add_avatar_buff, add_team_buff
+  creature_buff.rs    CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff
   satiation.rs        Satiation, SatiationParams, add_satiation, satiation_full, reset_satiation
   share_cd.rs         ShareCdId, ShareCharge, ShareCooldowns, check_share_cd, update_share_cd
   debt.rs             HpDebtLimit, HpDebtChange, split_heal, change_hp_debts, set_hp_debt_limit,
                       clear_hp_debt_limit, heal_paying_debts
+  healed.rs           being_healed_entry, notify_being_healed: official notifyClientBeingHealed
   statistic.rs        DungeonFightStatistic: a scene's hit, kill and skill sums (050's design)
 ```
 
@@ -103,7 +105,7 @@ registers in its `init_world`:
 | 0 | `None` | none: 039 drops an unrouted `Never` argument | `Drop` |
 | 1 | `EvtBeingHit` | `hit::on_being_hit` (below) | `Forward { about: defender }`, or `Drop` |
 | 4 | `SetAttackTarget` | `invoke::on_set_attack_target`: `AttackTarget(EntityId)` on a monster (world-gadget does not send it yet) | `Forward { about: None }` |
-| 16 | `BeingHealedNtf` | none: official's `default` (wrong type), which 039 already is | `Drop` |
+| 16 | `BeingHealedNtf` | none: official's `default` (wrong type), which 039 already is; the server sends its own (`healed.rs`) | `Drop` |
 | 17 | `SkillAnchorPositionNtf` | `invoke::on_skill_anchor`: a finite `SkillAnchor(Vec3)` on the entity | `Drop` (stored, never forwarded) |
 
 Rows 4 and 17 follow official 3.4 `onCombatInvocationsNotify`. Row 4 caches `attack_target_id` on
@@ -707,10 +709,70 @@ Rules, all official 3.4:
   row on its owner's team (`add_team_buff`), a row of no type is `WrongBuffType` and a missing
   row `UnknownBuff`. Official puts an avatar row on the current avatar; here the caller names the
   avatar (agent pick: the seam's `AddServerBuff` intent carries one). The `AddServerBuff`
-  ability action keeps calling `add_avatar_buff`, as official `addServerBuffHandler` goes to
-  `BuffComp::addBuff`, which refuses a team row.
-- Not built: `CreatureBuffComp` (monster and gadget buffs, `is_creature_buff`) and 044's two
-  calls above; nothing produces those inputs yet.
+  ability action on an avatar keeps calling `add_avatar_buff`, as official
+  `addServerBuffHandler` goes to `BuffComp::addBuff`, which refuses a team row; on a monster or
+  gadget it goes to `add_creature_buff` (below).
+- 044 calls `record_modifier_added` (`META_MODIFIER_CHANGE`). Its `buff_modifier_id` check is not
+  built: see the creature buffs below.
+
+### Creature buffs (`creature_buff.rs`)
+
+Official `CreatureBuffComp`, which every 3.4 creature holds and none enables: its `is_enable_` is
+set nowhere, so each call returns at once. Built the same way behind `[game.combat]
+creature_buffs`, off by default, so the default stays official:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CreatureBuff {
+    pub uid: ServerBuffUid,
+    pub id: BuffId,
+    pub group: u32,
+    pub time: BuffTime,          // on the wall clock, never paused
+    pub modifier_id: u32,
+}
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct CreatureBuffs { last_uid: u32, buffs: Vec<CreatureBuff> }   // on a monster or gadget
+
+/// Official `CreatureBuffComp::addBuff`; `duration_ms` 0 takes the row's `time`.
+pub fn add_creature_buff(world: &mut World, creature: Entity, buff: BuffId, duration_ms: u32)
+    -> Result<(), CombatError>;
+/// Official `CreatureBuffComp::delBuff`.
+pub fn del_creature_buff(world: &mut World, creature: Entity, buff: BuffId);
+```
+
+Rules, all official 3.4 except where marked:
+
+- With the switch off, `add_creature_buff` is `CombatError::CreatureBuffsOff` and nothing is
+  held. With it on, a creature out of any scene (no `InScene`, official no scene or
+  `has_entered_scene_` unset) takes nothing, then only a missing row is refused (`UnknownBuff`);
+  the row's type is not checked, so an avatar or team row goes on a creature too.
+- The time, the three stack types and the group delete follow `addBuff` as for an avatar buff
+  (`CreatureBuffs::add`, `remove` and `sweep` are plain functions over the list), with the
+  creature's own uid counter (`last_server_buff_uid_`, from 1), the smallest modifier id no other
+  buff of the creature holds, and the wall clock (`TimeUtils::getNow`), so a creature buff never
+  pauses.
+- Expiry: official sweeps every 200 ms while the creature holds a buff (`onMsTimer`); here a wall
+  clock timer at each expiry runs the same sweep, as the avatar buffs do on the game clock. A
+  lowered admin offset (`WallClockRewound`) moves the stamps back with their timers, so a buff
+  keeps the time it had left, and sweeps what that leaves due.
+- No `ServerBuffChangeNotify` (`is_creature_buff`, `entity_id_list`) is sent: official sends it
+  with `notifySelf`, whose `getPlayer` is null for a monster or scene gadget. The buffs reach
+  clients only in the appear info's own `server_buff_list` (`SceneEntityInfo` field 23, official
+  `Creature::toClient`), each with its uid, id, row type and modifier id, by ascending buff id
+  (official `buff_mmap_`), in add order within one id.
+- Leaving a scene deletes every buff (`onLevelScene`); here the creature's entity, and its
+  `CreatureBuffs` with it, go when it leaves.
+- The `AddServerBuff` and `RemoveServerBuff` actions (045) on a monster or gadget target go to
+  `add_creature_buff` and `del_creature_buff`; any other non-avatar target only logs. Agent pick:
+  official's handlers stop at any non-avatar target with "avatar_ptr is null", which the switch
+  off reproduces. `RemoveServerBuff`'s `is_team_buff` is ignored on a creature, as no team holds
+  its buffs.
+- Not built: official `metaHandlerModifierChange` checks a server buff modifier's id against
+  `getInstancedModifierIdByBuffUid` (the avatar's `buff_modifier_id`, or the creature's while
+  enabled) and refuses a server buff modifier on a non-avatar while disabled. 044 checks
+  neither: the refusal would also reach 7.2's `SERVER` modifier source, which 3.4 lacks (044's
+  11-28 entries), so both wait for what that source carries.
 
 ### Satiation (`satiation.rs`)
 
@@ -754,6 +816,10 @@ the end of the decay that refreshes the satiation in place; without it a decayed
 stay above zero until the next meal and the tag would be encoded again on every snapshot.
 Official `FullSatiationEvent` is `AvatarSatiationFull` (`events.rs`), which the game seam feeds to
 061's `FullSatiationTeamAvatarNum` watcher. Not built: the two props in the login `AvatarInfo`.
+stay above zero until the next meal and the tag would be encoded again on every snapshot. `AvatarInfo` carries both
+props as official `getAvatarPropMap`: the stored value and penalty, not refreshed, in hundredths
+(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`). Not built: the
+`FullSatiationEvent` watcher event.
 
 ### Share cooldowns (`share_cd.rs`)
 
@@ -847,15 +913,52 @@ pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: b
      debt reason notify (`REDUCE_ABILITY`, or `PAY_FINISH` at 0), then `CUR_HP_PAID_DEBTS = 0`
      and its update.
   2. When `healed > 0`: the `CUR_HP` update.
-  3. Not built: official sends `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry
-     (`EvtBeingHealedNotify { target_id, source_id, heal_amount: repaid + healed, heal_tag }`,
-     `FORWARD_TYPE_TO_ALL`) when either is above 0, but `CombatData` has no typed payload for
-     argument 16 and `heal_paying_debts` takes no heal tag.
-  4. When `healed > 0`: `EntityFightPropChangeReasonNotify { prop_type: CUR_HP, prop_delta:
+  3. When `healed > 0`: `EntityFightPropChangeReasonNotify { prop_type: CUR_HP, prop_delta:
      healed, reason: ABILITY, or NONE when `mute` (the action's `muteHealEffect`),
      change_hp_reason: ADD_ABILITY }`, and 042's `AvatarHpChanged`.
 - `SwitchHealToHPDebtsMixin` (045) runs before `heal_paying_debts`: a matching mixin turns the
   heal into `change_hp_debts(+heal * ratio)` and no HP is healed.
+- `heal_paying_debts` returns `DebtHeal`, and 045's `HealHP` then sends the heal entry
+  (`healed.rs`) with `real_heal_amount = repaid + healed`.
+
+### Heal numbers (`healed.rs`)
+
+Official 3.4 `AbilityComp::notifyClientBeingHealed`, called by `healHPHandler` after
+`changeCurHp`, by `reviveDeadAvatarHandler` for each avatar it revives, by
+`AbilityGlobalMainShieldMixin::onBeingHit` after its absorb heal and by `procAfterAvatarDie` after
+a revive after die. No item, elite shield or GM heal sends it:
+
+```rust
+pub fn being_healed_entry(source: Option<EntityId>, target: EntityId, amount: f32, real: f32)
+    -> CombatInvokeEntry;
+pub fn notify_being_healed(world: &mut World, source: Option<Entity>, target: Entity,
+    amount: f32, real: f32);
+```
+
+- The entry is `CombatInvokeEntry { combat_data: BeingHealedNtf(EvtBeingHealedNotify {
+  source_id, target_id, heal_amount, real_heal_amount }), forward_type: TO_ALL }`: `source_id`
+  is the ability's caster (0 when it has no id, which official only logs), `heal_amount` the
+  amount `calcHealHpAmount` asked for, `real_heal_amount` what the target took of it. Official
+  3.4 has no debt; here the real heal is the debt repaid plus the HP healed (agent), so an
+  overheal reports only the missing HP and a repayment counts.
+- Recipients are official `getForwardSendPlayerUidVec(TO_ALL)` about the target: its viewers.
+  Official queues the entry into the receiver's next `CombatInvocationsNotify`; here it goes out
+  at once, after the heal's prop notifies, in the order official's flush gives.
+- 045's actions send it only with the invoking player (`ExecCtx.sender`, official
+  `from_player_ptr`), so a server hook's heal sends nothing. A heal the action skips (dead target, `lock_heal`, Starlight's full
+  HP without debt guard, `SwitchHealToHPDebtsMixin`) sends nothing; one that ran sends it even at
+  a real heal of 0.
+- 045's global main shield absorb heal (`damage.rs`, under `recompute_damage`) sends it after
+  the heal it ran, with the shield's caster as source, only for a defender with an original
+  player (official `findOriginalPlayer`). An absorb heal of 0 sends no entry (official sends
+  0/0).
+- `after_die_animation` sends it after a `ReviveAfterDie` revive: source the marking ability's
+  owner (0 when none, as official's `getReviveSourceEntityId`), the marked HP asked, the HP after
+  minus before as real.
+- `heal_tag` stays empty and the 7.2 bool at 13 (a mute flag by its 7.1 name) has no base field:
+  client recovery. The 7.2 floats at 9 and 12 are mapped by their offsets to official 3.4's
+  declaration order (`real_heal_amount` before `source_id`, `heal_amount` after); a swap would
+  show the asked amount as the real one.
 
 ### Item use checks
 
@@ -936,7 +1039,10 @@ Sent:
 - `EvtAvatarLockChairRsp`.
 - HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
   `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, in `heal_paying_debts`' order (debt, paid
-  debt, debt reason, paid debt reset, HP, HP reason). The `BEING_HEALED_NTF` entry is not built.
+  debt, debt reason, paid debt reset, HP, HP reason).
+- After an ability heal, a `ReviveDeadAvatar` revive, a global main shield absorb heal or a
+  revive after die: `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry to the target's
+  viewers (`healed.rs`).
 
 Ordering the client sees for one `CombatInvocationsNotify` from a peer: forwarded combat entries
 (including the hit), then `EntityFightPropUpdateNotify`, then `LifeStateChangeNotify` when the hit
@@ -1041,6 +1147,16 @@ Unit tests:
   `the_pending_modifier_set_survives_a_relog`,
   `a_running_buff_time_is_encoded_again_on_every_snapshot`; in `buff.rs`:
   `a_team_copy_stays_pending_across_a_trip_off_the_field`.
+- `creature_buff.rs`: `an_added_buff_takes_the_next_uid_and_the_smallest_free_modifier_id`,
+  `a_refreshed_buff_replaces_the_held_one_and_a_group_mate_goes`,
+  `an_extended_buff_keeps_its_uid_and_a_stacked_one_is_held_twice`,
+  `a_sweep_drops_only_the_expired_buffs`, `a_creature_buff_expires_on_the_wall_clock`,
+  `creature_buffs_take_any_row_type_and_refuse_an_unknown_one`,
+  `creature_buffs_are_off_by_default_as_official`, `a_deleted_creature_buff_leaves_the_others`,
+  `the_appear_info_lists_the_creatures_buffs_without_a_notify`,
+  `the_appear_info_lists_the_buffs_by_ascending_id`, `a_creature_out_of_any_scene_takes_no_buff`,
+  `a_creature_buff_keeps_the_time_it_had_left_across_a_rewind`,
+  `a_creature_buff_due_at_a_rewind_still_goes`.
 - `satiation.rs`: `satiation_decays_at_point_three_per_second_after_the_penalty`,
   `going_over_the_bound_adds_the_thirty_second_penalty`,
   `added_satiation_uses_max_hp_floored_at_one`, `full_means_a_penalty_or_the_bound_reached`,
@@ -1062,6 +1178,16 @@ Unit tests:
   `a_repaying_heal_sends_debt_paid_reason_reset_then_hp_and_its_reason`,
   `a_dead_locked_or_full_avatar_without_debt_is_not_healed`; with field 8:
   `cur_hp_debts_round_trips_in_the_avatar_combat_state`.
+- `healed.rs`: `a_heal_without_debt_reports_what_it_asked_and_what_hp_took`,
+  `a_heal_paying_a_debt_counts_the_repayment_as_real`,
+  `an_overheal_reports_only_the_missing_hp_as_real`, `a_caster_with_no_id_is_source_zero`,
+  `the_entry_goes_to_the_targets_viewers_only`; 045's `hp.rs`:
+  `a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers`,
+  `an_avatar_heal_reports_what_the_debt_and_hp_took`, `a_skipped_heal_sends_no_entry`; 045's
+  `revive.rs`: `revive_dead_avatar_sends_each_revived_avatar_its_heal`; 045's `damage.rs`:
+  `only_a_team_main_shield_absorb_heal_sends_its_heal_entry`; `revive.rs`:
+  `the_die_animation_end_sends_the_revive_its_heal_entry`; proto-v72
+  `v72_being_healed_payload_takes_the_dump_numbering`.
 - `fall.rs`: `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`,
   `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`,
   `landing_hard_takes_the_rate_of_max_hp`, `every_land_speed_entry_hurts_with_no_repeat_check`,
@@ -1080,8 +1206,10 @@ proves:
 - `stamina.rs`: CMB-44.
 - `fall.rs`: CMB-46, CMB-47.
 - `buff.rs`: CMB-62.
+- `creature_buff.rs`: CMB-175.
 - `satiation.rs`: CMB-66.
 - `debt.rs`: CMB-67.
+- `healed.rs`: CMB-174.
 - `invoke.rs`: CMB-79.
 - `persist.rs`: CMB-68.
 
@@ -1170,6 +1298,8 @@ proves:
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
   world-ability's skill start cost (`Skill::onSkillStart`) and the console's GM stamina change,
   both with `false`. world-ability's local `change_avatar_stamina` helper then calls this one.
+- [x] `healed.rs`: tests, then the base and 7.2 payload mapping, `being_healed_entry`,
+  `notify_being_healed` and 045's `HealHP` and `ReviveDeadAvatar` calls (CMB-174).
 
 ## Open questions
 
@@ -1911,3 +2041,35 @@ None.
   for a revivable no-hurt death. The existing flow already matches, so nothing changes here; to
   make the check runnable, 034 adds the console's `hp <percent>` (ACC-302), and CMB-134's check
   now names it.
+- [12-02-2026] (18:53:34) CMB-174 on `feat/world-combat-being-healed-notify`, build-first sprint:
+  the heal entry official `notifyClientBeingHealed` sends. Base maps argument 16 to
+  `EvtBeingHealedNotify` and 7.2 maps the message (cmd 1642) from the dump's field layout;
+  `healed.rs` builds and sends the entry, 045's `HealHP` sends it after every heal it runs
+  (through `heal_paying_debts`, which now returns its `DebtHeal`, or `change_hp`) and
+  `ReviveDeadAvatar` after each revive, both only with an invoking player. The real heal counts
+  a debt repayment (agent). Left: `heal_tag` and the 7.2 mute bool, client recovery; the 7.2
+  float order is read from the dump's offsets, so the in-game check settles it.
+- [12-02-2026] (20:01:01) CMB-174 review fixes: official also sends the heal entry from
+  `AbilityGlobalMainShieldMixin::onBeingHit` and `procAfterAvatarDie`, so 045's global main shield
+  absorb heal and `after_die_animation`'s revive after die now send it; `notify_being_healed`
+  takes an optional source. The 7.2 golden uses a distinct source, target and floats, so a swap of
+  either pair fails it.
+- [12-03-2026] (00:40:00) CMB-175 on `feat/world-combat-creature-buffs`, build-first sprint:
+  `creature_buff.rs` (official `CreatureBuffComp`: add with the three stack types and the group
+  delete, delete, wall clock expiry, the appear info's `server_buff_list`) behind the new
+  `[game.combat] creature_buffs` switch, off by default because official 3.4 never enables the
+  comp. 045's `AddServerBuff` and `RemoveServerBuff` actions route a monster or gadget target to
+  it (world-ability `buff_holder`). Design in "Creature buffs" above; the modifier id check of
+  `metaHandlerModifierChange` stays unbuilt. Not run in-game.
+- [12-03-2026] Design, `fix/player-quest-lock-team-release` (CMB-143): the login `AvatarInfo`
+  satiation props, official 3.4 `Avatar::getAvatarPropMap`, which appends `PROP_SATIATION_VAL`
+  (1003) and `PROP_SATIATION_PENALTY_TIME` (1004) from the stored `satiation_val_` and
+  `satiation_penalty_time_` with `appendHundredIntPropValue` (`ival` and `val` both
+  `(int)(100 * value)`), without a refresh. `satiation.rs` gains
+  `fill_info_props(&Satiation, &mut prop_map)`, which `notify_props` shares the pair with; the
+  seam's `world_avatar_fields` calls it for an avatar holding a `Satiation`, so every
+  `AvatarInfo` (the login `AvatarDataNotify` included) shows the stored values instead of 0.
+  Test: `the_avatar_info_carries_the_stored_satiation_in_hundredths`. In-game check under CMB-143.
+- [12-03-2026] Built as designed above on `fix/player-quest-lock-team-release` (CMB-143):
+  `fill_info_props` in `satiation.rs`, called by the seam's `world_avatar_fields` before the saved
+  view; the test was seen failing on a `todo!()` stub first. In-game check under CMB-143, not run.
