@@ -401,6 +401,16 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Custom(group_link),
         },
+        #[cfg(feature = "feature-exploration")]
+        CommandSpec {
+            name: "areaexplore",
+            aliases: &[],
+            usage: AREA_EXPLORE_USAGE,
+            summary: "set the explore points or percent of a level 1 area of the player's scene",
+            node: Some("command.areaexplore"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(area_explore),
+        },
         #[cfg(feature = "feature-widget")]
         CommandSpec {
             name: "widget",
@@ -875,6 +885,36 @@ fn group_link(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
     } else {
         Err(format!("bundle {bundle} refused"))
     }
+}
+
+#[cfg(feature = "feature-exploration")]
+const AREA_EXPLORE_USAGE: &str = "areaexplore <area_id> <points>|<percent>%";
+
+/// Official GM `AREA_EXPLORE`; the client reads the points when a panel asks for them.
+#[cfg(feature = "feature-exploration")]
+fn area_explore(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let (area, to) = area_explore_arg(args)?;
+    let points = open_shen_feature_exploration::explore::set_points_by_gm(world, player, area, to)
+        .map_err(|error| error.to_string())?;
+    Ok(vec![format!("area {area} set to {points} explore points")])
+}
+
+#[cfg(feature = "feature-exploration")]
+fn area_explore_arg(
+    args: &[String],
+) -> Result<(u32, open_shen_feature_exploration::explore::GmExplore), String> {
+    use open_shen_feature_exploration::explore::GmExplore;
+
+    let usage = || format!("usage: {AREA_EXPLORE_USAGE}");
+    let [area, amount] = args else {
+        return Err(usage());
+    };
+    let area = area.parse().map_err(|_| usage())?;
+    let to = match amount.strip_suffix('%') {
+        Some(percent) => GmExplore::Percent(percent.parse().map_err(|_| usage())?),
+        None => GmExplore::Points(amount.parse().map_err(|_| usage())?),
+    };
+    Ok((area, to))
 }
 
 #[cfg(feature = "feature-gacha")]
@@ -3389,6 +3429,21 @@ mod tests {
         assert_eq!(parse("WEEK 268 256"), Ok(GcgOp::Week(vec![268, 256])));
         let usage = Err(format!("usage: {GCG_USAGE}"));
         for refused in ["", "week", "guests 268", "week x", "week 268 -1"] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[cfg(feature = "feature-exploration")]
+    #[test]
+    fn areaexplore_takes_an_area_and_points_or_a_percent() {
+        use open_shen_feature_exploration::explore::GmExplore;
+
+        let parse = |line: &str| area_explore_arg(&super::super::args::tokenize(line).unwrap());
+
+        assert_eq!(parse("32 120"), Ok((32, GmExplore::Points(120))));
+        assert_eq!(parse("32 10%"), Ok((32, GmExplore::Percent(10))));
+        let usage = Err(format!("usage: {AREA_EXPLORE_USAGE}"));
+        for refused in ["", "32", "32 x", "32 %", "32 10%%", "x 10", "32 10 1"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
