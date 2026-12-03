@@ -56,8 +56,8 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
 - `src/wish.rs`: `DoGachaReq`: checks in official order (the random moves on first; no single
   pull on the newbie banner), rolls, every pull's grant planned and its bag room checked
   (`ITEM_EXCEED_LIMIT` before paying), pay, grants with duplicate conversion (unlocked
-  constellations, those held in the bag and those earlier pulls gave count toward six) and token
-  items, the records (a wish-2 pull counts on its own record and on the shared pity record),
+  constellations, those held in the bag and those earlier pulls gave count toward six; every
+  card change item a transfer item) and token items, the records (a wish-2 pull counts on its own record and on the shared pity record),
   the append intent under the banner's own type (a wish-2 pull as 400, as official logs it), the
   `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save request; a
   refusal still carries the moved-on random, a locked wish state a bare 141. With `GachaRules`'

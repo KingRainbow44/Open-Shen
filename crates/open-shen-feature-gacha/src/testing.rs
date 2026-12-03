@@ -14,13 +14,13 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
-    GachaBannerRow, GachaItemType, GachaNewbieCost, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
-    GachaRadianceRow, GachaRestrictRow, GachaRuleRow, GachaTables, GachaTokenDropRow, GachaType,
-    GachaUpRow, GachaWishRow, GuaranteeKind, GuaranteeReset, ItemLimitKey, ItemLimitRefresh,
-    ItemLimits, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MultiTable,
-    OpenStateRow, OutputLimit, QualityType, ResourcePack, Table, TokenOutcome, WeaponRow,
-    WeaponTables,
+    AvatarCardChangeRow, AvatarCardRepeat, AvatarRow, AvatarSkillDepotRow, AvatarTables,
+    AvatarTalentRow, ConstValueRow, ConstValues, GachaBannerRow, GachaItemType, GachaNewbieCost,
+    GachaPoolRow, GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRestrictRow, GachaRuleRow,
+    GachaTables, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind,
+    GuaranteeReset, ItemLimitKey, ItemLimitRefresh, ItemLimits, ItemTables, ItemUse, ItemUseOp,
+    MaterialRow, MaterialType, MultiTable, OpenStateRow, OutputLimit, QualityType, ResourcePack,
+    Table, TokenOutcome, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemLimitType, ItemType, SkillDepotId, Uid, UnixMillis,
@@ -556,6 +556,45 @@ pub(crate) fn card_pack() -> ResourcePack {
     tables.rules = Table::from_rows("rules", rules.collect()).unwrap();
 
     let mut pack = test_pack();
+    pack.set_gacha(tables);
+    pack
+}
+
+/// `test_pack` with official 3.4's card change rows for `PROMO` and `FOUR`, and its avatar
+/// token drops, which are empty.
+pub(crate) fn card_change_pack() -> ResourcePack {
+    let repeat = |min, max, transfer_items| AvatarCardRepeat {
+        repeat_count_min: min,
+        repeat_count_max: max,
+        transfer_items,
+    };
+    let row = |avatar: ItemId, glitter: u32| {
+        let line = |item, count| ItemCount { item, count };
+        let below_six = vec![line(constellation(avatar), 1), line(STARGLITTER, glitter)];
+        let maxed = vec![line(STARGLITTER, glitter * 5 / 2)];
+        AvatarCardChangeRow {
+            avatar_id: AvatarId(avatar.0),
+            repeat_transfer_list: vec![
+                repeat(1, 1, below_six.clone()),
+                repeat(2, 6, below_six),
+                repeat(7, 7, maxed),
+            ],
+        }
+    };
+    let rows = vec![row(PROMO, 10), row(FOUR, 2)];
+
+    let mut tables = gacha_tables();
+    let tokens = tables
+        .token_drops
+        .iter()
+        .filter(|row| !row.item_type.is_avatar());
+    tables.token_drops = Table::from_rows("tokens", tokens.cloned().collect()).unwrap();
+
+    let mut pack = test_pack();
+    pack.set_avatar(AvatarTables {
+        card_changes: Table::from_rows("card changes", rows).unwrap(),
+        ..avatar_tables()
+    });
     pack.set_gacha(tables);
     pack
 }

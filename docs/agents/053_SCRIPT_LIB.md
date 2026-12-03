@@ -1983,16 +1983,15 @@ Four names over 062's expedition kind and the scene owner. Each matches official
 |---|---|---|---|
 | `ExpeditionChallengeEnterRegion` | `(is_puzzle_finished)` | the frame's group, its owner (official `Group::getOwnerPlayer`, the scene owner here), `opening_expedition`, `enter_region` | 0; -1 without the group, the owner or an opening expedition |
 | `FinishExpeditionChallenge` | `()` | the same lookups, `finish_challenge` | 0; -1 as above or when the finish is refused |
-| `UnlockFloatSignal` | `(group_id, config_id)` | nothing: official `SummerTimeActivity::unlockFloatSignal` orders signals by a server-only `relative_order` (`079#summer-time-float-signal-order`) | -1 |
+| `UnlockFloatSignal` | `(group_id, config_id)` | the scene owner (official `Group::getOwnerPlayer`), then 062's `summer_time::unlock_float_signal` (official `SummerTimeActivity::unlockFloatSignal`, ordered by official 3.4's `relative_order`) | 0; -1 without the owner or when 062 refuses |
 | `TreasureSeelieCollectOrbsNotify` | `(current_num, total_num)` | the scene owner (official `Scene::getOwnPlayer`), then a `debug!` line: official sends it `TreasureSeelieCollectOrbsNotify` | nothing (official `void`); only logs without the owner |
 
 - The expedition calls read the group from the frame (`ScriptContext::getGroupPtr`): a frame with
   no group, or one not loaded, is -1. A challenge already finished, or a group no challenge
   row names, is still 0 for `ExpeditionChallengeEnterRegion`, as official only logs there.
 - `UnlockFloatSignal` is official's `NEW_ACTIVITY_SUMMER_TIME` (1600, activity 2005, scene 4)
-  play, not `SUMMER_TIME_2_8`. Without `relative_order` the next signal, the zone ordering and
-  the all-unlocked check cannot be computed, so it answers official's failure value and records
-  nothing (skipped, 079).
+  play, not `SUMMER_TIME_2_8`. On a pack without `relative_order` (7.2 data alone) every signal
+  is refused, so it answers official's failure value and records nothing (062).
 - `ExpeditionChallengeEnterRegionNotify` has a base command but no 7.2 id: the server sends it
   and the 7.2 gate drops it with its warning until the id is recovered (009).
   `TreasureSeelieCollectOrbsNotify` and `ExpeditionChallengeFinishedNotify` have no base command
@@ -4494,3 +4493,7 @@ the feature each proves:
   `qualify_info_map` from `findMpPlayRewardConfig`. Test
   `the_general_reward_gadget_pays_each_player_the_column_of_their_own_world_level`, seen failing
   first.
+- [12-03-2026] (b263, `feat/player-avatar-duplicate-conversion`, FEA-268) `UnlockFloatSignal`
+  runs 062's `unlock_float_signal` on the scene owner and answers 0, or -1 on a refusal; test
+  `unlock_float_signal_answers_through_the_owner_s_summer_time` replaces
+  `unlock_float_signal_answers_minus_one`.

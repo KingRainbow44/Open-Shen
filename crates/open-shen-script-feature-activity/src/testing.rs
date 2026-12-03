@@ -30,10 +30,10 @@ use open_shen_resources::{
     MaterialRow, MonsterRow, MonsterTables, NewActivityActionType, NewActivityCondType,
     NewActivityRow, NewActivityType, NpcTables, PlayerExhibitionRow, QuestTables, ResourcePack,
     RewardRow, SceneRow, SceneTables, SlabCampRow, SlabConditionRow, SlabConditionType,
-    SlabOneoffDungeonRow, SlabTables, Table as ResourceTable, TreasureMapBonusRegionRow,
-    TreasureMapRegionRow, TreasureMapRow, TreasureMapTables, TreasureSeelieRegionRow, TypeName,
-    VintagePresentRow, WatcherTables, WeaponRow, WeaponTables, WinterCampBattleRow,
-    WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
+    SlabOneoffDungeonRow, SlabTables, SummerTimeFloatSignalRow, Table as ResourceTable,
+    TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
+    TreasureSeelieRegionRow, TypeName, VintagePresentRow, WatcherTables, WeaponRow, WeaponTables,
+    WinterCampBattleRow, WinterCampDropGroup, WinterCampExploreRow, WinterCampTables,
 };
 use open_shen_script::{GadgetCall, call_gadget};
 use open_shen_types::{
@@ -64,6 +64,8 @@ use open_shen_world_scene::team::entities::TeamEntity;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const SUMMER: u32 = 2014;
+/// A `SUMMER_TIME` whose one float signal is group 7's config 71001.
+pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SCHEDULE: u32 = 2_014_001;
 /// An `EXPEDITION` whose day 1 challenge, id 1, is on group 7.
 pub(crate) const EXPEDITION: u32 = 5017;
@@ -321,6 +323,14 @@ fn activities() -> ActivityTables {
         ..TreasureSeelieRegionRow::default()
     };
     let regions = vec![region(1, 5, GroupId(99)), region(2, SEELIE_DAY, GROUP)];
+    let signal = SummerTimeFloatSignalRow {
+        id: 1,
+        group_id: GROUP,
+        config_id: ConfigId(71_001),
+        mist_zone_id: 1,
+        is_transfer_anchor: false,
+        relative_order: 1,
+    };
     let kind = |activity_id, activity_type| NewActivityRow {
         activity_id,
         activity_type: TypeName::Known(activity_type),
@@ -329,6 +339,7 @@ fn activities() -> ActivityTables {
     let activities = vec![
         summer,
         kind(EFFIGY, NewActivityType::Effigy),
+        kind(SUMMER_TIME, NewActivityType::SummerTime),
         kind(SLAB, NewActivityType::ChannelerSlab),
         kind(EXPEDITION, NewActivityType::Expedition),
         kind(MIST_TRIAL, NewActivityType::Misttrial),
@@ -410,6 +421,7 @@ fn activities() -> ActivityTables {
         mist_trial_levels: ResourceTable::from_rows("mist trial levels", vec![level]).unwrap(),
         push_tips: ResourceTable::from_rows("push tips", vec![tip]).unwrap(),
         treasure_seelie_regions: ResourceTable::from_rows("regions", regions).unwrap(),
+        summer_time_float_signals: ResourceTable::from_rows("signals", vec![signal]).unwrap(),
         vintage_presents: ResourceTable::from_rows("presents", presents()).unwrap(),
         luminance_stages: ResourceTable::from_rows("stages", stages()).unwrap(),
         effigy: effigy_tables(),

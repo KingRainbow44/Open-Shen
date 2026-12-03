@@ -50,10 +50,10 @@ with primogems, which the client does through the shop (`064_FEATURE_SHOP`).
   Entity, &[ItemCount], ActionReason) -> GrantReport`, `item::check_grant(&World, Entity,
   &[ItemCount]) -> Result<(), Retcode>` (bag room, `ITEM_EXCEED_LIMIT`), `ActionReason::GACHA`.
 - 056_PLAYER_AVATAR: `avatar::by_id`, `avatar::obtain(.., ActionReason::GACHA)` for an avatar not
-  yet owned, and for duplicates `avatar::duplicate_item(&ResourcePack, AvatarId, talents: u32)
-  -> Option<ItemCount>` (056's rule: the constellation item below six constellations, one
-  Masterless Stella Fortuna, item 104300, for a five-star at six or more, `None` for a four-star at
-  six or more) with `avatar::talent_count(&World, Entity) -> u32`. An avatar id passed to
+  yet owned, and for duplicates `avatar::duplicate_items(&ResourcePack, AvatarId, talents: u32)
+  -> Vec<ItemCount>` (056's rule: one Masterless Stella Fortuna, item 104300, for a five-star at
+  six or more, then the card change row's items for the repeat; without the table the
+  constellation item below six constellations) with `avatar::talent_count(&World, Entity) -> u32`. An avatar id passed to
   `item::grant` is unknown to 055, so avatars never go through `grant`.
 - 036_MULTI_SERVICES: the calendar's `CalendarEntry` of kind `CalendarKind::GachaBanner` (`id`
   the banner schedule id, `ref_id` the `GachaBanner` row, `begin`, `end`, `conditions`, `payload`
@@ -502,10 +502,13 @@ handler:
 3. Apply: `pay`; then for each pull in order: for an avatar, the pool item resolves to its card
    and avatar (below), then `avatar::by_id` decides. Not owned:
    `avatar::obtain`, and `is_gacha_item_new` is set. Owned: `item::grant` of
-   `avatar::duplicate_item(pack, id, talent_count)`, shown as the transfer item: the
-   constellation item, for a five-star at six constellations or more one Masterless Stella
-   Fortuna (item 104300) instead, and for a four-star at six or more nothing, leaving only its
-   token items (056's rule, from `CONST_VALUE_RARE_GROWTH_PARAM`). For a weapon,
+   `avatar::duplicate_items(pack, id, talent_count)`, each a transfer item, as official lists
+   every item of the card change row (056): on a pack with official 3.4's
+   `Server/AvatarCardChange.json`, the constellation item and its starglitter below six, at six
+   or more the Masterless Stella Fortuna (item 104300) for a five-star, then the row's
+   starglitter; without the table, the constellation item below six, the Stella Fortuna for a
+   five-star at six or more, and for a four-star at six or more nothing, leaving only its token
+   items (056's 7.2 rule, from `CONST_VALUE_RARE_GROWTH_PARAM`). For a weapon,
    `grant` of the weapon. Token items (starglitter, stardust) are this crate's: they come from
    `GachaTokenDrop` by item type and outcome (`New` for a weapon or a new avatar, `Duplicate`
    below six constellations, `Maxed` at six or more: the first row by id whose `outcome` matches
@@ -1338,3 +1341,13 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
   prose, the Epitomized Path task and the 11-23 (15:26:06) entry said `wishMaxProgress` 2, but the
   pack row and FEA-23's ticked check use 1. They now say 1 in 7.2 and 2 in official 3.4, and
   FEA-23's partial tag names the one-point row.
+- [12-03-2026] (b263, `feat/player-avatar-duplicate-conversion`, FEA-19) A duplicate's transfer
+  items are 056's `duplicate_items`, one `GachaTransferItem` each, so on a pack carrying official
+  3.4's card change table the starglitter rides with the constellation item or Stella Fortuna,
+  as official's `doGacha` lists the card's `AddItemContextHolder` transfers. Official 3.4's
+  avatar token drops (29000001, 29000002) are empty, so `7.2.0-wave96`'s
+  `Server/GachaTokenDrop.json` drops its four avatar rows. Tests
+  `a_duplicate_on_a_card_change_pack_lists_its_row_s_items_as_transfer_items`,
+  `a_maxed_five_star_on_a_card_change_pack_lists_the_stella_fortuna_then_its_starglitter` and
+  `a_maxed_four_star_on_a_card_change_pack_lists_only_its_starglitter`, seen failing first on
+  the stub. FEA-19's three ticked duplicate checks unticked, as the code behind them changed.

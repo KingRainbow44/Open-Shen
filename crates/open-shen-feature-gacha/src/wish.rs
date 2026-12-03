@@ -245,7 +245,7 @@ struct PullGrant {
     new_avatar: Option<AvatarId>,
     /// The pulled weapon or material.
     item: Option<ItemCount>,
-    transfer: Option<ItemCount>,
+    transfer: Vec<ItemCount>,
     tokens: Vec<ItemCount>,
     outcome: TokenOutcome,
 }
@@ -255,7 +255,7 @@ impl PullGrant {
         Self {
             new_avatar: None,
             item: None,
-            transfer: None,
+            transfer: Vec::new(),
             tokens: Vec::new(),
             outcome,
         }
@@ -263,7 +263,8 @@ impl PullGrant {
 
     fn lines(&self) -> impl Iterator<Item = ItemCount> + '_ {
         let tokens = self.tokens.iter().copied();
-        self.item.into_iter().chain(self.transfer).chain(tokens)
+        let transfer = self.transfer.iter().copied();
+        self.item.into_iter().chain(transfer).chain(tokens)
     }
 }
 
@@ -323,9 +324,9 @@ fn plan_avatar(
         };
     }
 
-    let transfer = avatar::duplicate_item(data, avatar_id, *count);
+    let transfer = avatar::duplicate_items(data, avatar_id, *count);
     let constellation = avatar::constellation_item(data.avatar(), avatar_id);
-    let below_six = transfer.is_some() && transfer.map(|line| line.item) == constellation;
+    let below_six = transfer.iter().any(|line| Some(line.item) == constellation);
     *count += u32::from(below_six);
     let outcome = if below_six {
         TokenOutcome::Duplicate
@@ -378,7 +379,7 @@ fn apply_grant(
     let lines: Vec<ItemCount> = grant
         .item
         .into_iter()
-        .chain(grant.transfer)
+        .chain(grant.transfer.iter().copied())
         .chain(tokens.iter().copied())
         .collect();
     let granted = if lines.is_empty() {
@@ -395,7 +396,7 @@ fn apply_grant(
         obtained.any(|obtained| obtained.item_id == item && obtained.new)
     };
 
-    let transfer_items = grant.transfer.map(|line| GachaTransferItem {
+    let transfer_items = grant.transfer.iter().map(|&line| GachaTransferItem {
         item: Some(param(line)),
         is_transfer_item_new: is_new(line.item),
         ..GachaTransferItem::default()
@@ -406,7 +407,7 @@ fn apply_grant(
     };
     GachaItem {
         gacha_item: Some(param(gacha_item)),
-        transfer_items: transfer_items.into_iter().collect(),
+        transfer_items: transfer_items.collect(),
         token_item_list: tokens.into_iter().map(param).collect(),
         is_gacha_item_new: grant.outcome == TokenOutcome::New
             && (pulled.item_type.is_avatar() || is_new(pulled.item)),
@@ -834,6 +835,49 @@ mod tests {
         assert!(pulled.transfer_items.is_empty());
         assert_eq!(tokens(pulled), [(STARGLITTER.0, 5)]);
         assert_eq!(harness.count(STARGLITTER), 5);
+    }
+
+    #[test]
+    fn a_duplicate_on_a_card_change_pack_lists_its_row_s_items_as_transfer_items() {
+        let mut harness = Harness::over(card_change_pack(), &[entry(SCHEDULE, SURE_PROMO)]);
+        harness.own(PROMO, 2);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        let pulled = &rsp.gacha_item_list[0];
+        let below_six = [(constellation(PROMO).0, 1), (STARGLITTER.0, 10)];
+        assert_eq!(transfer(pulled), below_six);
+        assert!(tokens(pulled).is_empty());
+        assert_eq!(harness.count(constellation(PROMO)), 1);
+        assert_eq!(harness.count(STARGLITTER), 10);
+    }
+
+    #[test]
+    fn a_maxed_five_star_on_a_card_change_pack_lists_the_stella_fortuna_then_its_starglitter() {
+        let mut harness = Harness::over(card_change_pack(), &[entry(SCHEDULE, SURE_PROMO)]);
+        harness.own(PROMO, 6);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        let pulled = &rsp.gacha_item_list[0];
+        assert_eq!(transfer(pulled), [(STELLA.0, 1), (STARGLITTER.0, 25)]);
+        assert!(tokens(pulled).is_empty());
+        assert_eq!(harness.count(STARGLITTER), 25);
+    }
+
+    #[test]
+    fn a_maxed_four_star_on_a_card_change_pack_lists_only_its_starglitter() {
+        let mut harness = Harness::over(card_change_pack(), &[entry(SCHEDULE, SURE_FOUR)]);
+        harness.own(FOUR, 6);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        let pulled = &rsp.gacha_item_list[0];
+        assert_eq!(transfer(pulled), [(STARGLITTER.0, 5)]);
+        assert!(tokens(pulled).is_empty());
     }
 
     #[test]

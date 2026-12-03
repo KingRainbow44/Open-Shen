@@ -116,9 +116,10 @@ the avatar save part and the avatar login notifies.
   avatars the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
   current team of three or fewer outside co-op, `is_in_team` set), the initial weapon
-  granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
-  the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
-  granted for a duplicate with `AddNoGachaAvatarCardNotify`; `gain_from_card`, the
+  granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_items` (the Masterless Stella Fortuna for a
+  five-star at six by `CONST_VALUE_RARE_GROWTH_PARAM`, then the card change row's items for the
+  repeat, its rarity's row for an avatar without one; without the table the constellation
+  material below six) granted for a duplicate with `AddNoGachaAvatarCardNotify`; `gain_from_card`, the
   `ITEM_USE_GAIN_AVATAR` card (initial level raised, the card's `AddNoGachaAvatarCardNotify`);
   `add_talent_material`, the 7.2 `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL` (the avatar's
   constellation item).

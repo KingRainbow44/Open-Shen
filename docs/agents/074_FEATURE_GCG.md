@@ -3774,3 +3774,9 @@ proves:
   player. Test `starting_a_duel_while_one_is_active_gives_the_old_one_up_with_its_create` seen
   failing first. GCG-21's relog check unticked, as the code behind it changed; a second check
   added. Both not run.
+- [12-03-2026] Card copy limit fallback on `feat/player-avatar-duplicate-conversion`
+  (`079#card-game-card-count-limits`): every official 3.4 `CardLimit` row follows character card
+  1, action card 2, so `items.rs`'s `copy_limit` applies that rule as an equal fallback to a card
+  with no row: 1 when `GcgTables::characters` holds it, 2 when `cards` does; a card in neither
+  stays uncapped. Test `a_card_newer_than_the_limit_rows_takes_one_copy_as_a_character_and_two_as_an_action`,
+  written with the code, not seen failing first. In-game check under PLT-279, not run.

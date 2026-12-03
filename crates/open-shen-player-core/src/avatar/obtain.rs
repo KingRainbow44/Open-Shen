@@ -23,7 +23,7 @@ pub enum ObtainOutcome {
     Created {
         guid: Guid,
     },
-    /// A duplicate; empty for a four-star avatar at six constellations.
+    /// A duplicate; empty when neither the card change table nor 7.2's rule gives anything.
     Converted {
         items: Vec<ItemCount>,
     },
@@ -255,33 +255,103 @@ pub fn constellation_count(world: &World, player: Entity, avatar_id: AvatarId) -
     unlocked.saturating_add(held)
 }
 
-/// A duplicate's transfer item, recovered from 7.2 data: the Stella Fortuna for a five-star at six.
-pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Option<ItemCount> {
-    let tables = pack.avatar();
-    let param: Vec<u32> = pack
-        .item()
-        .const_values
-        .get(RARE_GROWTH_PARAM)?
-        .iter()
-        .map(|value| value.parse().unwrap_or(0))
+/// Official 3.4's card change award for the repeat this copy makes, then 7.2's Stella Fortuna rule.
+pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Vec<ItemCount> {
+    let growth = RareGrowth::read(pack);
+    let mut items: Vec<ItemCount> = growth
+        .as_ref()
+        .and_then(|growth| growth.stella_fortuna(pack.avatar(), avatar_id, talents))
+        .into_iter()
         .collect();
-    let &[stars, _, item, _, threshold, ..] = param.as_slice() else {
-        return None;
-    };
-    if talents < threshold {
-        let item = constellation_item(tables, avatar_id)?;
-        return Some(ItemCount { item, count: 1 });
+
+    // 056's count stands in for official's stored repeat count, so this copy is one past it.
+    let repeat = talents.saturating_add(1);
+    match card_change_award(pack.avatar(), avatar_id, repeat) {
+        Some(award) => items.extend(award),
+        None => items.extend(growth.and_then(|growth| {
+            let below = talents < growth.constellations;
+            let item = constellation_item(pack.avatar(), avatar_id).filter(|_| below)?;
+            Some(ItemCount { item, count: 1 })
+        })),
     }
 
-    let quality = tables.avatars.get(avatar_id)?.quality_type;
-    let five_star = matches!(quality, QualityType::Orange | QualityType::OrangeSp);
-    (five_star && stars == 5 && item != 0).then_some(ItemCount {
-        item: ItemId(item),
-        count: 1,
-    })
+    items
 }
 
-/// Grants the transfer item, then tells the client the card turned into it.
+/// `CONST_VALUE_RARE_GROWTH_PARAM`, 7.2's `[5, 225, 104300, 7016, 6]`; 225 and 7016 unread.
+struct RareGrowth {
+    stars: u32,
+    item: ItemId,
+    constellations: u32,
+}
+
+impl RareGrowth {
+    fn read(pack: &ResourcePack) -> Option<Self> {
+        let param: Vec<u32> = pack
+            .item()
+            .const_values
+            .get(RARE_GROWTH_PARAM)?
+            .iter()
+            .map(|value| value.parse().unwrap_or(0))
+            .collect();
+        let &[stars, _, item, _, constellations, ..] = param.as_slice() else {
+            return None;
+        };
+        Some(Self {
+            stars,
+            item: ItemId(item),
+            constellations,
+        })
+    }
+
+    /// The item's tutorial: a five-star character already at six constellations gives one.
+    fn stella_fortuna(
+        &self,
+        tables: &AvatarTables,
+        avatar_id: AvatarId,
+        talents: u32,
+    ) -> Option<ItemCount> {
+        let maxed = talents >= self.constellations && self.stars == 5 && self.item.0 != 0;
+        let five_star = is_five_star(tables, avatar_id)?;
+        (maxed && five_star).then_some(ItemCount {
+            item: self.item,
+            count: 1,
+        })
+    }
+}
+
+fn is_five_star(tables: &AvatarTables, avatar_id: AvatarId) -> Option<bool> {
+    let quality = tables.avatars.get(avatar_id)?.quality_type;
+    Some(matches!(
+        quality,
+        QualityType::Orange | QualityType::OrangeSp
+    ))
+}
+
+/// The avatar's row, else the lowest row of its rarity with that avatar's item swapped for its own.
+fn card_change_award(
+    tables: &AvatarTables,
+    avatar_id: AvatarId,
+    repeat: u32,
+) -> Option<Vec<ItemCount>> {
+    if let Some(row) = tables.card_changes.get(avatar_id) {
+        return row.repeat_award(repeat).map(<[ItemCount]>::to_vec);
+    }
+
+    let five_star = is_five_star(tables, avatar_id)?;
+    let mut rows = tables.card_changes.iter();
+    let template = rows.find(|row| is_five_star(tables, row.avatar_id) == Some(five_star))?;
+    let theirs = constellation_item(tables, template.avatar_id)?;
+    let ours = constellation_item(tables, avatar_id)?;
+    let swap = |line: &ItemCount| ItemCount {
+        item: if line.item == theirs { ours } else { line.item },
+        ..*line
+    };
+
+    Some(template.repeat_award(repeat)?.iter().map(swap).collect())
+}
+
+/// Grants the transfer items, then tells the client the card turned into them.
 fn convert_duplicate(
     world: &mut World,
     player: Entity,
@@ -291,9 +361,7 @@ fn convert_duplicate(
 ) -> ObtainOutcome {
     let data = world.resource::<GameData>().0.clone();
     let constellations = constellation_count(world, player, avatar_id);
-    let items: Vec<ItemCount> = duplicate_item(&data, avatar_id, constellations)
-        .into_iter()
-        .collect();
+    let items = duplicate_items(&data, avatar_id, constellations);
     let report = grant(world, player, &items, reason.into());
 
     let transfer_item_list = report
@@ -755,12 +823,160 @@ mod tests {
             ..Default::default()
         });
 
-        assert_eq!(duplicate_item(&pack, OTHER_AVATAR, 6), None);
+        assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 6), []);
         let constellation = ItemCount {
             item: CONSTELLATION,
             count: 1,
         };
-        assert_eq!(duplicate_item(&pack, OTHER_AVATAR, 5), Some(constellation));
+        assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 5), [constellation]);
+    }
+
+    mod card_change {
+        use open_shen_resources::{
+            AvatarCardChangeRow, AvatarCardRepeat, AvatarRow, AvatarSkillDepotRow, AvatarTalentRow,
+            ConstValueRow, ConstValues, ItemTables, QualityType, Table,
+        };
+        use open_shen_types::SkillDepotId;
+
+        use super::*;
+
+        const AYAKA: AvatarId = AvatarId(10_000_002);
+        const LISA: AvatarId = AvatarId(10_000_006);
+        const AYAKA_CONSTELLATION: ItemId = ItemId(1102);
+        const LISA_CONSTELLATION: ItemId = ItemId(1106);
+        const STARGLITTER: ItemId = ItemId(221);
+
+        fn line(item: ItemId, count: u32) -> ItemCount {
+            ItemCount { item, count }
+        }
+
+        fn repeat(min: u32, max: u32, transfer_items: Vec<ItemCount>) -> AvatarCardRepeat {
+            AvatarCardRepeat {
+                repeat_count_min: min,
+                repeat_count_max: max,
+                transfer_items,
+            }
+        }
+
+        /// Official 3.4's shape: 1, then 2 to 6 for the constellation item, 7 for starglitter.
+        fn row(avatar_id: AvatarId, constellation: ItemId, glitter: u32) -> AvatarCardChangeRow {
+            let below_six = vec![line(constellation, 1), line(STARGLITTER, glitter)];
+            let maxed = vec![line(STARGLITTER, glitter * 5 / 2)];
+            AvatarCardChangeRow {
+                avatar_id,
+                repeat_transfer_list: vec![
+                    repeat(1, 1, below_six.clone()),
+                    repeat(2, 6, below_six),
+                    repeat(7, 7, maxed),
+                ],
+            }
+        }
+
+        /// `OTHER_AVATAR` of `quality`, Ayaka five-star and Lisa four-star, each its own item.
+        fn pack(quality: QualityType, rows: Vec<AvatarCardChangeRow>) -> ResourcePack {
+            let avatars = [
+                (OTHER_AVATAR, quality, CONSTELLATION),
+                (AYAKA, QualityType::Orange, AYAKA_CONSTELLATION),
+                (LISA, QualityType::Purple, LISA_CONSTELLATION),
+            ];
+            let depot = |id: AvatarId| SkillDepotId(id.0 % 1000);
+            let avatar_rows = avatars.map(|(id, quality_type, _)| AvatarRow {
+                id,
+                quality_type,
+                skill_depot_id: depot(id),
+                ..Default::default()
+            });
+            let depots = avatars.map(|(id, _, _)| AvatarSkillDepotRow {
+                id: depot(id),
+                talents: vec![id.0 % 1000],
+                ..Default::default()
+            });
+            let talents = avatars.map(|(id, _, item)| AvatarTalentRow {
+                talent_id: id.0 % 1000,
+                main_cost_item_id: item,
+                main_cost_item_count: 1,
+                ..Default::default()
+            });
+            let rare_growth = ConstValueRow {
+                name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
+                value: ["5", "225", "104300", "7016", "6"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            };
+
+            let mut pack = ResourcePack::for_tests("7.2.0");
+            pack.set_avatar(AvatarTables {
+                avatars: Table::from_rows("avatars", avatar_rows.into()).unwrap(),
+                skill_depots: Table::from_rows("depots", depots.into()).unwrap(),
+                talents: Table::from_rows("talents", talents.into()).unwrap(),
+                card_changes: Table::from_rows("card changes", rows).unwrap(),
+                ..Default::default()
+            });
+            pack.set_item(ItemTables {
+                const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
+                ..Default::default()
+            });
+            pack
+        }
+
+        #[test]
+        fn a_row_gives_its_items_for_the_repeat_this_copy_makes() {
+            let row = row(OTHER_AVATAR, CONSTELLATION, 10);
+            let pack = pack(QualityType::Orange, vec![row]);
+
+            let below_six = [line(CONSTELLATION, 1), line(STARGLITTER, 10)];
+            assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 0), below_six);
+            assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 5), below_six);
+        }
+
+        #[test]
+        fn a_five_star_at_six_gets_the_stella_fortuna_before_its_row_s_starglitter() {
+            let row = row(OTHER_AVATAR, CONSTELLATION, 10);
+            let pack = pack(QualityType::Orange, vec![row]);
+
+            let maxed = [line(STELLA, 1), line(STARGLITTER, 25)];
+            assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 6), maxed);
+            assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 30), maxed);
+        }
+
+        #[test]
+        fn a_four_star_at_six_gets_only_its_row_s_starglitter() {
+            let row = row(OTHER_AVATAR, CONSTELLATION, 2);
+            let pack = pack(QualityType::Purple, vec![row]);
+
+            assert_eq!(
+                duplicate_items(&pack, OTHER_AVATAR, 6),
+                [line(STARGLITTER, 5)]
+            );
+        }
+
+        #[test]
+        fn an_avatar_without_a_row_takes_its_rarity_s_lowest_row_with_its_own_item() {
+            let rows = vec![
+                row(AYAKA, AYAKA_CONSTELLATION, 10),
+                row(LISA, LISA_CONSTELLATION, 2),
+            ];
+            let five_star = pack(QualityType::OrangeSp, rows.clone());
+            let four_star = pack(QualityType::Purple, rows);
+
+            let five = [line(CONSTELLATION, 1), line(STARGLITTER, 10)];
+            assert_eq!(duplicate_items(&five_star, OTHER_AVATAR, 2), five);
+            let four = [line(CONSTELLATION, 1), line(STARGLITTER, 2)];
+            assert_eq!(duplicate_items(&four_star, OTHER_AVATAR, 2), four);
+            let maxed = [line(STELLA, 1), line(STARGLITTER, 25)];
+            assert_eq!(duplicate_items(&five_star, OTHER_AVATAR, 6), maxed);
+        }
+
+        #[test]
+        fn an_avatar_with_no_row_of_its_rarity_keeps_the_7_2_rule() {
+            let pack = pack(QualityType::Orange, vec![row(LISA, LISA_CONSTELLATION, 2)]);
+
+            assert_eq!(
+                duplicate_items(&pack, OTHER_AVATAR, 2),
+                [line(CONSTELLATION, 1)]
+            );
+            assert_eq!(duplicate_items(&pack, OTHER_AVATAR, 6), [line(STELLA, 1)]);
+        }
     }
 
     #[test]

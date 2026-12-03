@@ -652,7 +652,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   login, all unregistered at settle. The sprint boat races (official `onMarkedChallengeEvent`):
   `sprint_boat_marked` keeps a race's gather count, scores a won race, raises its
   `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers and keeps the best; the detail lists every
-  race with the content closed flag and close time. Signals and stages are not built.
+  race with the content closed flag and close time. `unlock_float_signal` (official
+  `unlockFloatSignal`): disables the earlier signals of the zone by `relative_order` (an anchor
+  its whole zone), keeps the last and next signal in the save; the notifies and stages are not
+  built.
 - `src/sumo.rs`: The `SUMO` kind (official `SumoActivity` without its teams, dungeons and
   galleries): the schedule's stages laid out closed at start, `open_stage` for the
   `OPEN_SUMO_STAGE` exec, a record opened before the kind laid out at login with its met opens,
