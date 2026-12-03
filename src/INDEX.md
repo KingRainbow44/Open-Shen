@@ -28,6 +28,8 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
   records, the slot cache and pushes to a player's game.
 - `open-shen-node/`: The region's node server: the server registry and command table, the online
   and home maps, login arbitration, kick routing.
+- `open-shen-replay/`: The packet replay tool: a recorded client session replayed through sdk,
+  dispatch and gate, the replies compared with the recorded ones per check.
 - `open-shen-sdk/`: The sdk server: accounts, password logins, session, combo and authkey tokens,
   runtime settings and the registration page.
 - `open-shen/`: The published facade crate: the logic crates and servers behind Cargo features,
