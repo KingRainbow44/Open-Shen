@@ -9434,6 +9434,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
   - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
     - FAIL 2026-12-03 C-6: the server sends weather area 3137 with rain once, then area 3363 sunny three times within 8 s; no rain shows at the spot.
+    - waiting: client recovery (live read of the 7.2 client's weather area and climate after the notify: the gate log shows the player got only `SceneAreaWeatherNotify` 3137 rain, as official `notifyCurrentWeather` sends it; the 3363 lines went to another uid in scene 7)
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
   - unit-tested: player-quest `set_game_time_takes_fractional_hours`, `set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one`
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the set hour and the clock in the time menu shows it.
@@ -16314,6 +16315,8 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - plan: 031
   - unit-tested: game `a_tree_file_parses_breadth_first_into_halves`, `a_tree_that_is_not_full_is_refused`, `a_child_that_is_not_its_parents_half_is_refused`, `an_odd_parent_gives_its_right_child_the_larger_half`, `an_offset_or_size_that_is_not_hex_is_refused`, `a_node_that_repeats_an_earlier_segment_is_refused`, `a_dir_without_trees_is_refused`, `a_tree_file_is_named_by_its_module_number`, `a_matching_crc_asks_for_nothing`, `a_mismatch_asks_for_both_halves_of_its_node`, `a_mismatched_leaf_or_unknown_segment_asks_for_nothing`, `entries_with_a_retcode_or_an_unknown_module_are_skipped`, `the_walk_stops_once_the_list_passes_99_segments`, `login_sends_every_trees_root`, `without_trees_login_sends_nothing_and_requests_are_ignored`, `requests_past_the_twenty_first_since_login_are_dropped`; proto-v72 `v72_segment_crc_messages_carry_the_module_and_size`
   - [ ] **In-game:** put `[["0", "1000", "x"]]` in `trees/1.json`, set `[game.segment_crc] dir = "trees"`, restart the game server and log in; the gate trace shows `CheckSegmentCRCNotify` (5951) and the client's `CheckSegmentCRCReq` (8753) naming module 1, offset 0 and size 0x1000 (or a non-zero retcode for a module the 7.2 client does not know); with a zero retcode the game log shows `segment crc mismatch` for it, and play goes on.
+    - FAIL 2026-12-03 A-8: the 7.2 client got `CheckSegmentCRCNotify` (module 1, offset 0, size 4096) at login, sent no `CheckSegmentCRCReq` and crashed within six seconds, three logins out of three.
+    - waiting: client recovery (live trace: the 7.2 handler copies each segment's module, offset and size into a native call behind a pointer filled at run time, so which module ids 7.2 accepts, and why module 1 crashes, cannot be read statically; keep `dir` unset until then)
 
 ### 14.2 Keys and crypto
 Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.
