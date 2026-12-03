@@ -80,6 +80,7 @@ const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelCo
 const INSTABLE_SPRAY_GACHA_OVERLAY: &str = "Server/InstableSprayGacha.json";
 const INSTABLE_SPRAY_LEVEL_EXCEL: &str = "ExcelBinOutput/InstableSprayLevelExcelConfigData.json";
 const MECHANICUS_DIFFICULTY_EXCEL: &str = "ExcelBinOutput/MechanicusDifficultyExcelConfigData.json";
+const MECHANICUS_EXCEL: &str = "ExcelBinOutput/MechanicusExcelConfigData.json";
 const MECHANICUS_MAP_POINT_EXCEL: &str = "ExcelBinOutput/MechanicusMapPointExcelConfigData.json";
 const EXPEDITION_CHALLENGE_EXCEL: &str = "ExcelBinOutput/ExpeditionChallengeExcelConfigData.json";
 const EXPEDITION_PATH_EXCEL: &str = "ExcelBinOutput/ExpeditionPathExcelConfigData.json";
@@ -667,6 +668,23 @@ impl Row for MechanicusDifficultyRow {
 
     fn key(&self) -> u32 {
         self.level
+    }
+}
+
+/// `MechanicusExcelConfigData`; `teach_difficult_level` 0 means the mechanicus has no teach level.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MechanicusRow {
+    #[serde(rename = "mechanicusID")]
+    pub mechanicus_id: u32,
+    pub teach_difficult_level: u32,
+}
+
+impl Row for MechanicusRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.mechanicus_id
     }
 }
 
@@ -1387,6 +1405,7 @@ pub struct ActivityTables {
     /// Empty when the pack has no `Server/InstableSprayGacha.json`.
     pub instable_spray_gacha: Table<InstableSprayGachaRow>,
     pub instable_spray_levels: Table<InstableSprayLevelRow>,
+    pub mechanicus: Table<MechanicusRow>,
     pub mechanicus_difficulties: Table<MechanicusDifficultyRow>,
     pub mechanicus_map_points: Table<MechanicusMapPointRow>,
     pub expedition_challenges: Table<ExpeditionChallengeRow>,
@@ -1540,6 +1559,7 @@ impl ActivityTables {
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
             instable_spray_gacha: table(pack, INSTABLE_SPRAY_GACHA_OVERLAY, &mut errors),
             instable_spray_levels: table(pack, INSTABLE_SPRAY_LEVEL_EXCEL, &mut errors),
+            mechanicus: table(pack, MECHANICUS_EXCEL, &mut errors),
             mechanicus_difficulties: table(pack, MECHANICUS_DIFFICULTY_EXCEL, &mut errors),
             mechanicus_map_points: table(pack, MECHANICUS_MAP_POINT_EXCEL, &mut errors),
             expedition_challenges: table(pack, EXPEDITION_CHALLENGE_EXCEL, &mut errors),
@@ -1651,6 +1671,7 @@ impl ActivityTables {
             self.instable_spray_buffs.len(),
             self.instable_spray_gacha.len(),
             self.instable_spray_levels.len(),
+            self.mechanicus.len(),
             self.mechanicus_difficulties.len(),
             self.mechanicus_map_points.len(),
             self.expedition_challenges.len(),
@@ -1808,6 +1829,20 @@ mod tests {
         let levels = [7003, 7009, 7000, 7001].map(|id| tables.mechanicus_difficult_level(id));
 
         assert_eq!(levels, [3, 3, 9999, 0]);
+    }
+
+    #[test]
+    fn a_mechanicus_row_reads_its_upper_case_id_and_teach_level() {
+        let json = r#"[{"matchPlayerLimit": 2, "mechanicusID": 1, "openMapList": [1, 2],
+            "teachDifficultLevel": 9999, "ticketItemID": 200004}, {"mechanicusID": 2}]"#;
+        let rows: Vec<MechanicusRow> = serde_json::from_str(json).unwrap();
+
+        let read: Vec<(u32, u32)> = rows
+            .iter()
+            .map(|row| (row.mechanicus_id, row.teach_difficult_level))
+            .collect();
+
+        assert_eq!(read, [(1, 9999), (2, 0)]);
     }
 
     #[test]
