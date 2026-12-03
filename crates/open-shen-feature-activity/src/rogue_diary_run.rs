@@ -208,6 +208,34 @@ pub fn on_dungeon_loaded(
     dungeon_id: DungeonId,
 ) -> Result<(), Retcode> {
     let mut diary = Diary::open(world, player)?;
+    let loaded = load(world, player, &mut diary, dungeon_id);
+    if loaded.is_err() {
+        clear_all(world, player, &mut diary);
+    }
+
+    loaded
+}
+
+/// Official `onPostEnterScene`'s refusals all end in `clearAll`: buffs, runtime and progress.
+fn clear_all(world: &mut World, player: Entity, diary: &mut Diary) {
+    let had_runtime = world
+        .entity_mut(player)
+        .take::<RogueDiaryRuntime>()
+        .is_some();
+    let progress = diary.detail.progress.take();
+    if let Some(progress) = progress.filter(|_| had_runtime) {
+        let cards = progress.chosen_cards;
+        change_buffs(world, player, &cards, AbilityGroupChange::Detach);
+    }
+    diary.save(world, player);
+}
+
+fn load(
+    world: &mut World,
+    player: Entity,
+    diary: &mut Diary,
+    dungeon_id: DungeonId,
+) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let progress = diary.detail.progress.as_mut().ok_or(Retcode::FAIL)?;
     if !progress.is_have_enter_dungeon || world.get::<RogueDiaryRuntime>(player).is_some() {
@@ -238,8 +266,6 @@ pub fn on_dungeon_loaded(
         return Err(Retcode::FAIL);
     };
     if progress.is_round_fight_finished && progress.is_round_repair_finished {
-        diary.detail.progress = None;
-        diary.save(world, player);
         return Err(Retcode::FAIL);
     }
 
@@ -2559,7 +2585,7 @@ mod tests {
     }
 
     #[test]
-    fn loading_another_dungeon_than_the_progresss_is_refused() {
+    fn loading_another_dungeon_than_the_progresss_is_refused_and_drops_the_run() {
         let mut harness = started(1);
         let player = harness.player;
         let drawn = progress(&harness).optional_cards;
@@ -2568,6 +2594,8 @@ mod tests {
         let loaded = on_dungeon_loaded(&mut harness.world, player, DungeonId(NEXT_DUNGEON));
 
         assert_eq!(loaded, Err(Retcode::FAIL));
+        let detail = read_detail::<RogueDiaryDetailBin>(&harness.world, player, ActivityId(DIARY));
+        assert!(detail.unwrap().progress.is_none());
         assert!(harness.world.get::<RogueDiaryRuntime>(player).is_none());
         assert!(events(&mut harness).is_empty());
     }
