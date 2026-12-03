@@ -591,7 +591,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the 7.2 client lacks `EffigyChallengeV2ChooseSkillReq`, `ExpeditionChallengeEnterRegionNotify` and a brick breaker start: it never sends 5980, 009 12-01 second pass): FEA-246 (test), PRO-160 (test), PRO-182 (test), FEA-374
 - [ ] prerequisite (nothing on main sends `DigActivityMarkPointChangeNotify`): PRO-183
 - [ ] prerequisite (no 7.2 client starts a coin collect play, the only starter of a transfer guard: its requests have no command id, 009 12-03): WLD-426 (test), MP-7 (test)
-- [ ] prerequisite (the 7.2 `BartenderCompleteOrderReq`, 1054, carries no materials and its 7.2 handling is unknown; the 7.2 client lacks `StartBuoyantCombatGalleryReq`, 009 12-01 batch A): FEA-285 (test)
+- [ ] prerequisite (the 7.2 client lacks `BartenderCompleteOrderReq` as a command, 1054 being the quest check request, 009 12-03; and `StartBuoyantCombatGalleryReq`, 009 12-01 batch A): FEA-285 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterChessDungeonReq` and the chess play requests and notifies as commands, 009 12-01): FEA-345 (test), WLD-388 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterIrodoriChessDungeonReq` and `IrodoriChessEquipCardReq` as commands, 009 12-01): WLD-389 (test), FEA-358 (test)
 - [ ] prerequisite (the 7.2 client lacks `EnterRoguelikeDungeonNotify`, `RoguelikeCardGachaNotify`, `RoguelikeEffectDataNotify`, `StartRogueDiaryPlayReq` and every message holding `RogueDiaryAvatar`, 009 12-01): FEA-283 (test), PRO-178 (test)
@@ -684,10 +684,8 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)
 
-- [ ] client recovery (IDA: the producer of a refused post-3.4 content: the request that names the little one): QST-59 (test)
 - [ ] client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
 - [ ] client recovery (IDA: the real 7.2 stop reminder notify): PRO-45
-- [ ] client recovery (IDA: the request that records a quest check result): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
@@ -803,6 +801,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Quest accept data", the sub quests' exclusive NPC and place lists): QST-297 (test)
+- [ ] server data (079 "Quest check rolls"): QST-59 (test), QST-286 (test)
 - [ ] server data (079 "Random tasks and encounter quests", the steps' exclusive and shared NPC lists): QST-297 (test)
 - [ ] server data (079 "Scene climate areas": official shapes and ids for the fitted areas, and the areas of every scene the pack lacks): WLD-86
 - [ ] server data (079 "Scene open areas"): WLD-415
