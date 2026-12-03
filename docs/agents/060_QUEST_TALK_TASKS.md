@@ -125,7 +125,7 @@ Talk exec table (same shape as 059's, `TalkExecHandler { kind, provenance, run }
 | `SET_DAILY_TASK_VAR`, `INC_..`, `DEC_..` | 6, 1, 0 | daily task var write | M5+ |
 | `NOTIFY_GROUP_LUA_TALK_FINISH` | 47 | added after 3.4: recovered per 059's rule (7.2 rows carry one param, a group id or a comma list of them; sibling `NOTIFY_GROUP_LUA`), else blocked | recovery |
 | `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE` | 15, 2 | added after 3.4: recovered per 059's rule (`UNLOCK_EVENTS_ITEM` rows carry two ids, a group of 4001 or 4004 then an entry; `CHANGE_WEAPON_MODE` an id and 0 or 1), else blocked | recovery |
-| `FINISH_ANECDOTE` | 44 | added after 3.4: an anecdote id; blocked (no anecdotes) | recovery |
+| `FINISH_ANECDOTE` | 44 | added after 3.4: an anecdote id, set to state 3 and sent in `AnecdoteInfoUpdateNotify` (`anecdote.rs`) | recovery |
 | `CHANGE_OPENSTATE` | 2 | added after 3.4, recovered: open state, then 0 or 1, set as quest exec `SET_OPEN_STATE` | M5 |
 
 A talk with an exec that has no entry, official or recovered, blocks the main quest that owns it
@@ -549,11 +549,12 @@ adds to `met_npcs`), `BargainOfferPriceReq`, `GetBargainDataReq`, `GetAllActivat
 `ItemGivingReq`, `TakeBackGivingItemReq`, `DailyTaskFilterCityReq`, `StartCoopPointReq`,
 `SaveMainCoopReq`, `FinishMainCoopReq`, `CancelCoopTaskReq`, `UnlockCoopChapterReq`,
 `TakeCoopRewardReq`, `SaveCoopDialogReq`, `SetCoopChapterViewedReq`, `UnlockPersonalLineReq`,
-`RedeemLegendaryKeyReq`, `PersonalLineAllDataReq`. Sent: the burst messages; `NpcTalkRsp`;
+`RedeemLegendaryKeyReq`, `PersonalLineAllDataReq`, `AnecdoteGetDataReq`. Sent: the burst messages; `NpcTalkRsp`;
 `ServerCondMeetQuestListUpdateNotify`; `BargainStartNotify`, `BargainTerminateNotify`;
 `GivingRecordChangeNotify`; `DailyTaskProgressNotify`, `DailyTaskScoreRewardNotify`;
 `MainCoopUpdateNotify`, `CoopPointUpdateNotify`, `CoopChapterUpdateNotify`,
-`CoopProgressUpdateNotify`, `MainCoopFailNotify`; `PersonalLineNewUnlockNotify`.
+`CoopProgressUpdateNotify`, `MainCoopFailNotify`; `PersonalLineNewUnlockNotify`;
+`AnecdoteInfoUpdateNotify`.
 
 Orderings: `NpcTalkRsp` after the quest notifies its execs caused (a talk that finishes a quest
 shows `QuestListUpdateNotify` first); `ItemGivingRsp` after the item removal notifies and the
@@ -575,6 +576,7 @@ quest notifies; `DailyTaskProgressNotify` before the reward's item notifies.
 | `Server/CoopPointEnd.json` (the point excel's server-only `endQuestList`, `endMainCoop`) | 3.4 data, imported into the pack | optional; 301 of the 415 points, the 114 newer ones have none (`079#coop-point-ends-and-quest-coop-points`) |
 | `PersonalLineExcelConfigData` | animegamedata2 | present, 49 rows; two scrambled keys unused |
 | legendary key constant | `ConstValueExcelConfigData` | row name unknown: gap |
+| `AnecdoteExcelConfigData`, `AnecdoteAreaExcelConfigData` | 7.2 client | present, 161 and 8 rows; only the id (scrambled `EPKOBMEGGPJ`) and `areaId` are read; which anecdotes open and when is server data (`079#anecdote-states-and-refresh`) |
 
 ## Tests
 
@@ -1638,3 +1640,16 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   state. Nothing more is buildable here: the state machine and refresh are server-only
   (`079#anecdote-states-and-refresh`), and the messages carrying them are not in base or v72
   (client recovery). In-game check under QST-102, not run.
+- [12-03-2026] QST-301 and PRO-324 on `feat/player-quest-anecdotes`: `anecdote.rs` answers
+  `AnecdoteGetDataReq` with every `AnecdoteExcelConfigData` row at state 2 (`AnecdoteState::Open`)
+  or, once `FINISH_ANECDOTE` has run, at 3 with a finish count of 1, every
+  `AnecdoteAreaExcelConfigData` area unlocked, and an empty wish and reward (the 7.2 client throws
+  on a missing wish). `FINISH_ANECDOTE` sends the one finished anecdote in
+  `AnecdoteInfoUpdateNotify`, which the 7.2 client merges by id. The 2 and 3 are the states the
+  7.2 talk begin conds wait for (an anecdote's opening talks at 2, its closing ones at 3 after its
+  finish), and the 7.2 client skips an info at 0. Opening every row is an agent fallback, not
+  official: the refresh that picks the open anecdotes is server data
+  (`079#anecdote-states-and-refresh`). `AnecdoteFinishNotify` and `AnecdoteDelNotify` are mapped
+  but not sent: official's use of them is unknown. Talk begin conds stay client-checked. Tests:
+  `anecdote.rs`, `finish_anecdote_tells_the_client_the_anecdote_finished`. In-game checks under
+  QST-301, not run.

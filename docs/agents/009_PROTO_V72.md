@@ -8033,3 +8033,15 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     `parent_quest_id` 8, the check id 2, a value 3, a result bool 13, a repeated uint32 10),
     notify 20814 (`parent_quest_id` 1, the records 6), a record (the check id 2, a value 8, the
     result 4, a uint32 5), and `ParentQuest` field 7 holding the parent's records.
+- [12-03-2026] `feat/player-quest-anecdotes` (PRO-324), static read of the 7.2 client: base gains
+  the anecdote messages under the Base gaps rule (060 handles them), with commands 2092 to 2096:
+  `AnecdoteGetDataReq` (29625, empty), `AnecdoteGetDataRsp` (20976: retcode 10, infos 7, area 2,
+  reward 8, wish 14), `AnecdoteInfoUpdateNotify` (7200, infos 2), `AnecdoteFinishNotify` (28396,
+  entries 13) and `AnecdoteDelNotify` (3545, ids 14, reason 3), with `AnecdoteInfo` (id 13, state
+  9, finish count 6), `AnecdoteAreaInfo` (list 9), `AnecdoteFinishInfo` (id 11, bool 13) and
+  `AnecdoteDeleteReason`, all named by Starlight-Protocol's 7.0 dump and AstaPS's opcode table.
+  The ids are the classes' cmd id getters; the numbers their parsers' tags. `AnecdoteWishInfo`'s
+  two uint32s (6, 14) are split NPC and time by Starlight-Protocol's 7.0 order, a guess
+  (`names.toml`); `AnecdoteRewardInfo` maps only its list at 1, its four uint32s and two bools
+  stay unmapped. The anecdote request, finish and wish ids AstaPS lists (3169, 562 and the rest)
+  are left out: no plan handles them.

@@ -2907,6 +2907,9 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     );
     assert_eq!(quest.personal_lines.len(), 49);
     assert_eq!(quest.res_collections.len(), 187);
+    assert_eq!(quest.anecdotes.len(), 161);
+    assert!(quest.anecdotes.get(100001).is_some());
+    assert_eq!(quest.anecdote_areas.len(), 8);
     assert_eq!(quest.mains_of_res_collection(1001).len(), 12);
     assert_eq!(quest.mains_of_res_collection(1001)[0], MainQuestId(306));
     let pre_open = quest.chapters.get(ChapterId(2009)).unwrap();
