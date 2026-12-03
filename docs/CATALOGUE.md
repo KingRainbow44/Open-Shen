@@ -791,7 +791,9 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     the guest's peer (no `EntityAuthorityChangeNotify` moves it away while the guest operates),
     and the guest keeps steering it throughout.
 - [x] **ACC-308** Selector chests (official `internalUseItem`): `UseItemReq.option_idx` picks one
-  entry of param 0's comma list, 1-based (0 takes the first). `ITEM_USE_CHEST_SELECT_ITEM` (the
+  entry of param 0's comma list, 1-based (0 takes the first); the 7.2 client leaves it unset and
+  sends its pick as the first entry of `option_idx_list`, which `UseItemRsp` echoes.
+  `ITEM_USE_CHEST_SELECT_ITEM` (the
   7.2 `item:count` chests, such as 115013) grants the picked item, its count times the uses;
   `ITEM_USE_ADD_SELECT_ITEM` (116002) grants one of the picked item whatever the count;
   `ITEM_USE_GRANT_SELECT_REWARD` (such as 116004) grants the picked reward once,
@@ -805,10 +807,12 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `a_reward_selector_grants_its_chosen_reward_and_refuses_one_without_a_row`,
     `a_reward_selector_grants_once_per_request_and_a_once_reward_never_again`,
     `a_reward_selector_is_refused_at_check_time_by_the_used_item_reward_limit`; resources
-    `selector_chests_read_their_ops_and_keep_their_option_lists`
+    `selector_chests_read_their_ops_and_keep_their_option_lists`; game
+    `the_pick_comes_from_the_7_2_list_when_option_idx_is_unset`; proto-v72
+    `v72_use_item_req_carries_the_option_list_at_1`, `v72_use_item_rsp_carries_the_option_list_at_1`
   - [ ] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
     chest leaves the bag, one item 104122 lands in it, and `UseItemRsp` carries retcode 0 and the
-    picked `option_idx`.
+    picked option in both `option_idx` and `option_idx_list`.
     - FAIL 2026-12-03 C-7: the 7.2 `UseItemReq` carries the pick in field 1 (packed `[2]`), which the server leaves undecoded; it grants 104112 (the first option) and `UseItemRsp` has no `option_idx`.
 - [x] **ACC-309** A stamina limit item (`ITEM_USE_ADD_PERSIST_STAMINA`, 7.2's 106000) raises the
   stamina limit by its param times the used count, never past the extra limit, and reports the
