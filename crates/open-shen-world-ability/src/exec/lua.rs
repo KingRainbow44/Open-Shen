@@ -2,12 +2,13 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, LuaCallType};
-use open_shen_types::{AbilityHash, EntityId, GadgetId, Uid};
+use open_shen_types::{AbilityHash, EntityId, GadgetId, GroupId, Uid};
 use open_shen_world_combat::{KillHooks, original_player};
 use open_shen_world_scene::entity::ConfigRef;
 use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
+use crate::group::ability_source_group;
 use crate::instance::Abilities;
 use crate::values::scene_and_id;
 
@@ -23,8 +24,9 @@ pub struct AbilityLuaCall {
     pub source_id: EntityId,
     /// None when the target is off the scene, official 0.
     pub target_id: Option<EntityId>,
-    /// The invoke's ability, which `AbilityGroupSourceGroup` finds its group by.
     pub ability: Option<AbilityHash>,
+    /// The marked group that gave the source this ability, which `AbilityGroupSourceGroup` runs.
+    pub source_group: Option<GroupId>,
     pub function: String,
     /// All three evaluated when `param_num` is non-zero, else 0; only `param_num` reach the call.
     pub params: [f32; 3],
@@ -105,6 +107,7 @@ fn lua_call(
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability))
         .map(|instance| instance.config.hash);
+    let source_group = ability.and_then(|ability| ability_source_group(world, src, ability));
 
     Ok(Some(AbilityLuaCall {
         call_type: config.lua_call_type,
@@ -113,6 +116,7 @@ fn lua_call(
         source_id: EntityId::from_raw(source_id),
         target_id: scene_and_id(world, ctx.target).map(|(_, id)| EntityId::from_raw(id)),
         ability,
+        source_group,
         function: config.func_name.clone(),
         params,
         param_num: config.param_num,
@@ -257,6 +261,7 @@ mod tests {
             source_id: entity_id(&stage, monster),
             target_id: Some(entity_id(&stage, avatar)),
             ability: Some(TESTED),
+            source_group: None,
             function: "OnMoonField".to_owned(),
             params: [6.0, 2.0, 3.0],
             param_num: 2,
