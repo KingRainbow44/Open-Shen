@@ -1900,6 +1900,10 @@ pub fn on_reborn_team(world: &mut World, player: Entity,
   or a changed var, as official sets it from `onVarChanged`. The seam sends
   `PlayerDeathZoneNotify` for a changed zone before it runs the play, as official
   `onChangePolygon` does.
+- `on_change_polygon`: `on_check` without the extra tick, for a scene entry whose zone changed
+  (official `onEnterScene` runs `updatePolygon`, so `onChangePolygon`, before the resume). It
+  starts the play in an open zone with its base, takes a held play's base in region and ends a
+  held play worn off outside; the extra waits for the next one second check.
 - `resume`, official `tryResumeDeathZone`: on entering a world or room scene (the seam checks the
   kind and reads the zone at the entry position) with no play held, the play starts when the
   extra is away from its `initValue` or the zone is open (`checkCanCreateRegionalPlay`). In
@@ -1923,6 +1927,8 @@ Tests: `an_open_zone_starts_the_play_and_a_closed_one_or_none_does_not`,
 `the_tick_that_wears_the_extra_off_outside_ends_the_play`,
 `a_zone_closed_under_the_player_ends_the_play_once_worn_off`,
 `leftover_extra_erosion_resumes_the_play_outside_until_it_wears_off`,
+`an_entry_into_an_open_zone_starts_the_play_with_its_base_before_the_resume`,
+`an_entry_moving_a_held_play_into_the_zone_leaves_the_extra_to_the_timer`,
 `nothing_resumes_without_leftover_extra_or_with_the_play_held`,
 `entering_an_open_zone_resumes_the_play_in_region`,
 `without_level_0s_row_the_play_ends_outside_and_does_not_resume`,
@@ -1971,14 +1977,18 @@ pub fn zone_of_group(world: &World, group: GroupId) -> Option<u32>;
   scene's common polygons (official `getPolygonIdByPos`: the first polygon holding the
   position, its height border applied), and when `zone_of_polygon` (official
   `findDeathZoneIdByPolygonId`, 0 for none) differs from the player's last zone, sends
-  `PlayerDeathZoneNotify { cur_death_zone_id }` (22687). The zone stood in is runtime only;
-  official also sends it in the login burst (`notifyAllData`), not built.
+  `PlayerDeathZoneNotify { cur_death_zone_id }` (22687). Every scene entry, a same-scene
+  transfer included, runs the same check at once at the entry position (official
+  `onEnterScene`'s `updatePolygon`), so the notify and the death zone play's start come with the
+  entry, not a second later. The zone stood in is runtime only; official also sends it in the
+  login burst (`notifyAllData`), not built.
 
 Tests: `each_death_zone_polygon_becomes_a_closed_zone_at_level_0`,
 `a_group_inside_one_polygon_joins_it_and_one_in_none_or_two_stays_unmatched`,
 `the_height_border_keeps_a_group_out`, `polygon_at_reads_the_first_polygon_holding_the_position`,
 `zone_of_polygon_reads_the_polygon_lists_and_0_for_none`,
-`matched_configs_replace_the_packs_empty_overlay`; 046's
+`matched_configs_replace_the_packs_empty_overlay`; the seam's
+`a_scene_entry_tells_the_zone_it_lands_in_at_once_and_only_on_a_change`; 046's
 `death_zone_listeners_are_the_groups_with_a_zone_switch_trigger`; 017's
 `common_polygons_read_each_polygon_with_its_height_border`. The walking notify and the closed
 zones are in-game checks (seam `INDEX.md`).
@@ -3544,6 +3554,10 @@ None.
   entry inside an open zone resumes in region as official; on a pack without level 0's erosion
   row a held play ends outside and leftover extra no longer resumes it on every entry. Tests
   written first and seen failing.
+- [12-03-2026] Same branch, second review: a scene entry checks the zone at once
+  (`onEnterScene`'s `updatePolygon`), sending `PlayerDeathZoneNotify` and running
+  `on_change_polygon` on a change before the resume; the test zone sits at level 3 (base 40), so
+  a start or resume that skips the base fails. Tests written first and seen failing.
 - [12-02-2026] (23:51:45) `feat/feature-exploration-blossom-city-conds` (FEA-129): the activity
   and `UNLOCK_ANY_AREA_IN_CITY` conds were already built (the "Not built" line was stale, now
   rewritten under `blossom`). New: an area unlock reruns the blossom refresh at once, so a city's
