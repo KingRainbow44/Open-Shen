@@ -2,16 +2,19 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_resources::{ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, ResourcePack, drop};
+use open_shen_resources::{
+    ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, ResourcePack, drop, reward,
+};
 use open_shen_types::{
-    DropId, GadgetId, Guid, ItemCount, ItemId, ItemLimitType, ItemType, LifeState,
+    DropId, GadgetId, Guid, ItemCount, ItemId, ItemLimitType, ItemType, LifeState, RewardId,
 };
 use tracing::warn;
 
 use super::cooldown::{in_cooldown, start};
 use super::pay::{Cost, CostToken, check_cost, owned_equipment, pay};
 use super::{
-    ActionReason, ItemStacks, check_grant, check_loose, classify, grant, roll_drop, stack_limit,
+    ActionReason, ItemStacks, check_and_record_reward, check_grant, check_loose, classify, grant,
+    roll_drop, stack_limit,
 };
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::{ChainNotify, chain_level, set_chain_level};
@@ -99,6 +102,7 @@ pub fn claim_use_op(world: &mut World, op: ItemUseOp) {
 pub struct UsePlan {
     item: ItemId,
     count: u32,
+    option_idx: u32,
     cost: CostToken,
     targets: Vec<Guid>,
 }
@@ -112,9 +116,12 @@ impl UsePlan {
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
 /// Not built: an unknown target, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 11] = [
+const BUILT_OPS: [ItemUseOp; 14] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
+    ItemUseOp::ChestSelectItem,
+    ItemUseOp::AddSelectItem,
+    ItemUseOp::GrantSelectReward,
     ItemUseOp::MakeGadget,
     ItemUseOp::AddElemEnergy,
     ItemUseOp::AddAllEnergy,
@@ -126,12 +133,13 @@ const BUILT_OPS: [ItemUseOp; 11] = [
     ItemUseOp::AddAvatarExtraProperty,
 ];
 
-/// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
+/// Official `checkUseItem`; `option_idx` is the selector chest's pick, 1-based.
 pub fn check_use(
     world: &mut World,
     player: Entity,
     guid: Guid,
     count: u32,
+    option_idx: u32,
     targets: &UseTargets,
 ) -> Result<UsePlan, Retcode> {
     if count == 0 {
@@ -177,13 +185,14 @@ pub fn check_use(
     let chosen = use_targets(row.use_target, targets)?;
     let chosen = filter_satiated(row, chosen)?;
     for item_use in &row.item_use {
-        check_op(world, player, &data, item_use, count, targets)?;
+        check_op(world, player, &data, item_use, count, option_idx, targets)?;
     }
 
     let targets = chosen.iter().map(|target| target.guid).collect();
     Ok(UsePlan {
         item,
         count,
+        option_idx,
         cost,
         targets,
     })
@@ -246,19 +255,30 @@ fn check_op(
     data: &ResourcePack,
     item_use: &ItemUse,
     count: u32,
+    option_idx: u32,
     targets: &UseTargets,
 ) -> Result<(), Retcode> {
     match item_use.use_op {
         ItemUseOp::AddItem => {
             let line = added_item(item_use, count).ok_or(Retcode::FAIL)?;
-            let reason = ActionReason {
-                is_show_check_add_item_exceed_limit_notify: false,
-                ..ActionReason::limited(ActionReasonType::NONE, use_limit(item_use.use_op))
-            };
-            match check_grant(world, player, &[line], reason) {
+            match check_added(world, player, item_use.use_op, line) {
                 Err(Retcode::RESIN_EXCEED_LIMIT) => Err(Retcode::RESIN_GAIN_FAILED),
                 checked => checked,
             }
+        }
+        ItemUseOp::ChestSelectItem => {
+            let line = selected_item(item_use, option_idx, count).ok_or(Retcode::FAIL)?;
+            check_added(world, player, item_use.use_op, line)
+        }
+        ItemUseOp::AddSelectItem => {
+            let line = selected_single(item_use, option_idx).ok_or(Retcode::FAIL)?;
+            check_added(world, player, item_use.use_op, line)
+        }
+        ItemUseOp::GrantSelectReward => {
+            let reward_id = selected_id(item_use, option_idx).ok_or(Retcode::FAIL)?;
+            let items = reward::items(data, RewardId(reward_id)).map_err(|_| Retcode::FAIL)?;
+            let reason = ActionReason::limited(ActionReasonType::NONE, use_limit(item_use.use_op));
+            check_grant(world, player, &items, reason)
         }
         ItemUseOp::OpenRandomChest => {
             let drop = chest_drop(item_use).ok_or(Retcode::FAIL)?;
@@ -279,6 +299,21 @@ fn check_op(
         | ItemUseOp::UnlockFurnitureSuite => check_unlock(data, item_use),
         _ => Ok(()),
     }
+}
+
+/// Official `checkAddItem` with reason `NONE` and the exceed notify cleared.
+fn check_added(
+    world: &mut World,
+    player: Entity,
+    op: ItemUseOp,
+    line: ItemCount,
+) -> Result<(), Retcode> {
+    let reason = ActionReason {
+        is_show_check_add_item_exceed_limit_notify: false,
+        ..ActionReason::limited(ActionReasonType::NONE, use_limit(op))
+    };
+
+    check_grant(world, player, &[line], reason)
 }
 
 /// Official `checkItemUseConfig` for the craft and suite unlocks: param 0 names a row of its table.
@@ -321,6 +356,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     let UsePlan {
         item,
         count,
+        option_idx,
         cost,
         targets,
     } = plan;
@@ -335,12 +371,21 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     for item_use in &row.item_use {
         match item_use.use_op {
             ItemUseOp::AddItem => {
-                if let Some(line) = added_item(item_use, count) {
-                    let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
-                    grant(world, player, &[line], reason);
-                }
+                let line = added_item(item_use, count);
+                grant_added(world, player, item_use.use_op, line);
             }
             ItemUseOp::OpenRandomChest => open_chest(world, player, item_use, count),
+            ItemUseOp::ChestSelectItem => {
+                let line = selected_item(item_use, option_idx, count);
+                grant_added(world, player, item_use.use_op, line);
+            }
+            ItemUseOp::AddSelectItem => {
+                let line = selected_single(item_use, option_idx);
+                grant_added(world, player, item_use.use_op, line);
+            }
+            ItemUseOp::GrantSelectReward => {
+                grant_selected_reward(world, player, item_use, option_idx)
+            }
             ItemUseOp::MakeGadget => effects.extend(made_gadget(item_use)),
             ItemUseOp::AddElemEnergy => effects.extend(elem_energy(item_use, count)),
             ItemUseOp::AddAllEnergy => {
@@ -385,6 +430,62 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     effects
 }
 
+/// Official `addItem` under the op's limit; `None` failed its check, so never gets here.
+fn grant_added(world: &mut World, player: Entity, op: ItemUseOp, line: Option<ItemCount>) {
+    if let Some(line) = line {
+        let reason = ActionReason::limited(REASON, use_limit(op));
+        grant(world, player, &[line], reason);
+    }
+}
+
+/// Official `grantReward` under the use item reward limit; its check already passed.
+fn grant_selected_reward(world: &mut World, player: Entity, item_use: &ItemUse, option_idx: u32) {
+    let Some(reward_id) = selected_id(item_use, option_idx).map(RewardId) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Ok(items) = reward::items(&data, reward_id) else {
+        return;
+    };
+
+    let reason = ActionReason::limited(REASON, use_limit(item_use.use_op));
+    if check_and_record_reward(world, player, reward_id, reason.item_limit) {
+        grant(world, player, &items, reason);
+    }
+}
+
+/// Official `getUseConfigSelectId`: param 0 is `"11,12,13"`; option 0 and 1 both pick the first.
+fn selected_id(item_use: &ItemUse, option_idx: u32) -> Option<u32> {
+    let id = option_entry(item_use, option_idx)?.parse().ok()?;
+    (id != 0).then_some(id)
+}
+
+/// Official `getUseConfigSelectIdAndCount` on `"104112:1,104122:1"`, the count times the uses.
+fn selected_item(item_use: &ItemUse, option_idx: u32, count: u32) -> Option<ItemCount> {
+    let (item, each) = option_entry(item_use, option_idx)?.split_once(':')?;
+    let item: u32 = item.parse().ok()?;
+    let each: u32 = each.parse().ok()?;
+    if item == 0 || each == 0 {
+        return None;
+    }
+
+    Some(ItemCount {
+        item: ItemId(item),
+        count: each.saturating_mul(count),
+    })
+}
+
+fn option_entry(item_use: &ItemUse, option_idx: u32) -> Option<&str> {
+    let index = option_idx.saturating_sub(1) as usize;
+    item_use.use_param.first()?.split(',').nth(index)
+}
+
+/// `ITEM_USE_ADD_SELECT_ITEM` grants one whatever the used count, as official does.
+fn selected_single(item_use: &ItemUse, option_idx: u32) -> Option<ItemCount> {
+    let item = ItemId(selected_id(item_use, option_idx)?);
+    Some(ItemCount { item, count: 1 })
+}
+
 fn open_chest(world: &mut World, player: Entity, item_use: &ItemUse, count: u32) {
     let Some(drop) = chest_drop(item_use) else {
         return;
@@ -412,7 +513,10 @@ fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
 /// Official `internalUseItem`'s limit per op that grants; a chest's roll counts apart.
 fn use_limit(op: ItemUseOp) -> ItemLimitType {
     match op {
-        ItemUseOp::AddItem => ItemLimitType::USE_ITEM,
+        ItemUseOp::AddItem | ItemUseOp::ChestSelectItem | ItemUseOp::AddSelectItem => {
+            ItemLimitType::USE_ITEM
+        }
+        ItemUseOp::GrantSelectReward => ItemLimitType::USE_ITEM_REWARD,
         ItemUseOp::OpenRandomChest => ItemLimitType::RANDOM_CHEST,
         _ => ItemLimitType::NONE,
     }
@@ -513,9 +617,10 @@ mod tests {
     use crate::avatar::{AvatarExtraProps, by_guid};
     use crate::basic::testing::{
         BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, EXTRA_PROP,
-        EXTRA_PROP_ITEM, FORGE_FORMULA, FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM, Harness,
-        ITEM_CHAIN, LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE,
-        STRAY_RECIPE, STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
+        EXTRA_PROP_ITEM, FINE_ORE, FORGE_FORMULA, FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM,
+        Harness, ITEM_CHAIN, ITEM_SELECTOR, LOOT_CHEST, ORE, ORE_SELECTOR, REVIVE_DISH,
+        REWARD_SELECTOR, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE, STRAY_RECIPE,
+        STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
@@ -560,8 +665,35 @@ mod tests {
     ) -> Result<Vec<ItemEffect>, Retcode> {
         let player = harness.player;
         let guid = guid_of(harness, item);
-        let plan = check_use(&mut harness.world, player, guid, count, targets)?;
+        let plan = check_use(&mut harness.world, player, guid, count, 0, targets)?;
         Ok(consume(&mut harness.world, plan))
+    }
+
+    fn pick(
+        harness: &mut Harness,
+        item: ItemId,
+        count: u32,
+        option_idx: u32,
+    ) -> Result<Vec<ItemEffect>, Retcode> {
+        let player = harness.player;
+        let guid = guid_of(harness, item);
+        let targets = UseTargets::default();
+        let plan = check_use(
+            &mut harness.world,
+            player,
+            guid,
+            count,
+            option_idx,
+            &targets,
+        )?;
+        Ok(consume(&mut harness.world, plan))
+    }
+
+    fn option_list(param: &str) -> ItemUse {
+        ItemUse {
+            use_op: ItemUseOp::ChestSelectItem,
+            use_param: vec![param.to_owned(), String::new()],
+        }
     }
 
     const ALIVE: UseTarget = UseTarget {
@@ -686,6 +818,7 @@ mod tests {
             player,
             Guid(42),
             1,
+            0,
             &UseTargets::default(),
         );
         assert_eq!(nothing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
@@ -703,7 +836,14 @@ mod tests {
         );
         let guid = blade.obtained[0].guid.unwrap();
 
-        let refused = check_use(&mut harness.world, player, guid, 1, &UseTargets::default());
+        let refused = check_use(
+            &mut harness.world,
+            player,
+            guid,
+            1,
+            0,
+            &UseTargets::default(),
+        );
         assert_eq!(refused.unwrap_err(), Retcode::ITEM_NOT_USABLE);
     }
 
@@ -934,6 +1074,93 @@ mod tests {
         let full = try_use(&mut harness, FRAGILE_RESIN, 1);
         assert_eq!(full.unwrap_err(), Retcode::RESIN_GAIN_FAILED);
         assert_eq!(count(&harness.world, harness.player, FRAGILE_RESIN), 1);
+    }
+
+    #[test]
+    fn an_option_picks_its_entry_one_based_and_0_picks_the_first() {
+        let ids = option_list("11435,12435,14435");
+        assert_eq!(selected_id(&ids, 1), Some(11435));
+        assert_eq!(selected_id(&ids, 3), Some(14435));
+        assert_eq!(selected_id(&ids, 0), Some(11435));
+
+        let chest = option_list("104112:1,104122:3");
+        let picked = selected_item(&chest, 2, 4);
+        let line = ItemCount {
+            item: ItemId(104122),
+            count: 12,
+        };
+        assert_eq!(picked, Some(line));
+    }
+
+    #[test]
+    fn an_option_past_the_list_or_an_entry_of_the_wrong_form_picks_nothing() {
+        assert_eq!(selected_id(&option_list("11435,12435"), 3), None);
+        assert_eq!(selected_id(&option_list("11435,x"), 2), None);
+        assert_eq!(selected_id(&option_list(""), 1), None);
+        assert_eq!(selected_item(&option_list("104112:1"), 2, 1), None);
+        assert_eq!(selected_item(&option_list("104112"), 1, 1), None);
+        assert_eq!(selected_item(&option_list("104112:0"), 1, 1), None);
+        assert_eq!(selected_item(&option_list("0:1"), 1, 1), None);
+        assert_eq!(selected_item(&option_list("104112:1:2"), 1, 1), None);
+    }
+
+    #[test]
+    fn a_selector_chest_grants_its_chosen_item_times_the_count() {
+        let mut harness = holding(&[(ORE_SELECTOR, 5)]);
+        pick(&mut harness, ORE_SELECTOR, 3, 1).unwrap();
+        pick(&mut harness, ORE_SELECTOR, 1, 2).unwrap();
+
+        let world = &harness.world;
+        assert_eq!(count(world, harness.player, ORE), 6);
+        assert_eq!(count(world, harness.player, FINE_ORE), 1);
+        assert_eq!(count(world, harness.player, ORE_SELECTOR), 1);
+    }
+
+    #[test]
+    fn a_selector_chest_refuses_an_option_out_of_range_or_naming_no_item_and_keeps_the_chest() {
+        let mut harness = holding(&[(ORE_SELECTOR, 1)]);
+        assert_eq!(
+            pick(&mut harness, ORE_SELECTOR, 1, 4).unwrap_err(),
+            Retcode::FAIL
+        );
+        assert_eq!(
+            pick(&mut harness, ORE_SELECTOR, 1, 3).unwrap_err(),
+            Retcode::FAIL
+        );
+        assert_eq!(count(&harness.world, harness.player, ORE_SELECTOR), 1);
+    }
+
+    #[test]
+    fn an_item_selector_grants_one_of_its_pick_whatever_the_count() {
+        let mut harness = holding(&[(ITEM_SELECTOR, 2)]);
+        pick(&mut harness, ITEM_SELECTOR, 2, 2).unwrap();
+
+        assert_eq!(count(&harness.world, harness.player, FINE_ORE), 1);
+        assert_eq!(count(&harness.world, harness.player, ITEM_SELECTOR), 0);
+    }
+
+    #[test]
+    fn a_reward_selector_grants_its_chosen_reward_and_refuses_one_without_a_row() {
+        let mut harness = holding(&[(REWARD_SELECTOR, 2)]);
+        pick(&mut harness, REWARD_SELECTOR, 1, 1).unwrap();
+        assert_eq!(count(&harness.world, harness.player, ItemId(202)), 1000);
+
+        let missing = pick(&mut harness, REWARD_SELECTOR, 1, 3);
+        assert_eq!(missing.unwrap_err(), Retcode::FAIL);
+        assert_eq!(count(&harness.world, harness.player, REWARD_SELECTOR), 1);
+    }
+
+    #[test]
+    fn selections_count_as_a_used_item_and_a_reward_as_a_used_item_reward() {
+        assert_eq!(
+            use_limit(ItemUseOp::ChestSelectItem),
+            ItemLimitType::USE_ITEM
+        );
+        assert_eq!(use_limit(ItemUseOp::AddSelectItem), ItemLimitType::USE_ITEM);
+        assert_eq!(
+            use_limit(ItemUseOp::GrantSelectReward),
+            ItemLimitType::USE_ITEM_REWARD
+        );
     }
 
     #[test]

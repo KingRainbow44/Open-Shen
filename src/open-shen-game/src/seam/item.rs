@@ -169,7 +169,14 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         ..Default::default()
     };
     let targets = use_targets(world, ctx.player, Guid(req.target_guid));
-    let plan = match check_use(world, ctx.player, Guid(req.guid), req.count, &targets) {
+    let plan = match check_use(
+        world,
+        ctx.player,
+        Guid(req.guid),
+        req.count,
+        req.option_idx,
+        &targets,
+    ) {
         Ok(plan) => plan,
         Err(retcode) => {
             rsp.retcode = retcode.0;
