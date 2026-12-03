@@ -144,6 +144,9 @@ pub struct ReunionV2ScheduleRow {
     /// Agent reading: the same scrambled key as the gift breakpoint rows' group.
     #[serde(rename = "PMKOMMIJFBD")]
     pub gift_reward_group_id: u32,
+    /// Agent reading: the V2 area rows the page lists; the locale task's 18 is 3 x 6 goals.
+    #[serde(rename = "FPPOPKMBDGK")]
+    pub area_ids: Vec<u32>,
 }
 
 impl Row for ReunionV2ScheduleRow {
@@ -349,6 +352,15 @@ mod tests {
             (row.gift_watcher_group_id, row.gift_reward_group_id),
             (10001, 10003)
         );
+    }
+
+    #[test]
+    fn a_7_2_v2_schedule_row_reads_its_locales() {
+        let json = r#"{"EHALPDHMKBF": 10002, "FPPOPKMBDGK": [15, 16, 17], "id": 1}"#;
+
+        let row: ReunionV2ScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.area_ids, vec![15, 16, 17]);
     }
 
     #[test]
