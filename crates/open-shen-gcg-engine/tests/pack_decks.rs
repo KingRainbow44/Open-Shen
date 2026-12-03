@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use open_shen_gcg_engine::ai::{self, AiTree, AiTrees};
 use open_shen_gcg_engine::{
     CardCatalog, CardGuid, CardId, CardKind, Controller, DeckId, DeckList, Duel, DuelMode,
-    DuelSetup, DuelTime, FirstHand, Operation, RuleId, SeatKind, SeatSetup,
+    DuelSetup, DuelTime, FirstHand, Operation, ReserveCard, RuleId, SeatKind, SeatSetup,
+    SetupError,
 };
 use open_shen_resources::{GcgTables, PackDir, ResourcesConfig};
 
@@ -142,6 +143,13 @@ const NPC_GUEST_GAMES: [u32; 60] = [
 const WAVE15_PLAYABLE_CARDS: [u32; 9] = [
     333030, 333029, 321032, 321033, 321034, 302206, 302211, 302214, 302215,
 ];
+/// The 7.2 decks with reserve entries outside the Endless Swarm and puzzle stages.
+const RESERVE_DECKS: [u32; 21] = [
+    100, 101, 102, 202, 206, 207, 211, 11101, 12105, 12302, 12307, 13101, 13102, 14001, 14004,
+    14101, 14104, 14204, 15302, 20001, 20004,
+];
+/// Reserve cards whose skill script the pack lacks (`Char_Skill_32022`, `Char_Skill_36032`).
+const UNSCRIPTED_RESERVE: [(u32, u32); 3] = [(12302, 3603), (12307, 3603), (14101, 3202)];
 const T0: DuelTime = DuelTime(0);
 const ROUNDS: u32 = 4;
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -508,4 +516,63 @@ fn each_easy_one_deck_holding_equipment_plays_some() {
         assert!(equipped > 0, "game {game} deck {deck:?}");
     }
     assert!(decks > 0, "no scripted ai_easy_1 deck holds equipment");
+}
+
+#[test]
+fn every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_its_skills() {
+    let Some((catalog, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    let mut unplayable = Vec::new();
+    for deck in RESERVE_DECKS {
+        let row = tables.decks.get(deck).unwrap();
+        let reserve: Vec<ReserveCard> = row
+            .reserve
+            .iter()
+            .filter(|entry| entry.id != 0)
+            .map(|entry| ReserveCard {
+                id: CardId(entry.id),
+                cond_count: entry.cond_count,
+            })
+            .collect();
+        assert!(!reserve.is_empty(), "deck {deck}");
+        let characters = reserve.iter().map(|card| card.id).collect();
+        let lineup = DeckList {
+            characters,
+            cards: Vec::new(),
+        };
+        for card in catalog.unplayable(&lineup) {
+            unplayable.push((deck, card.0));
+        }
+        for card in &reserve {
+            let def = catalog.character(card.id);
+            let def = def.unwrap_or_else(|| panic!("deck {deck}: no character {:?}", card.id));
+            for skill in &def.skills {
+                assert!(catalog.skill(*skill).is_some(), "deck {deck}: {skill:?}");
+            }
+        }
+
+        let enemy = catalog.deck(DeckId(deck)).unwrap().clone();
+        let ai = SeatSetup {
+            reserve,
+            ..seat(SeatKind::Fixed, enemy)
+        };
+        let duel = DuelSetup {
+            rule: RuleId(1),
+            first: FirstHand::Random,
+            seats: [seat(SeatKind::Built, starter()), ai],
+            timers: None,
+            mode: DuelMode::default(),
+            last_round: None,
+        };
+        let refused = Duel::new(&catalog, duel, 1).err();
+        let unknown = matches!(refused, Some(SetupError::UnknownCard(..)));
+        assert!(!unknown, "deck {deck}: {refused:?}");
+    }
+    assert_eq!(
+        unplayable, UNSCRIPTED_RESERVE,
+        "(deck, reserve card) pairs that cannot run"
+    );
 }

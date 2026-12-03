@@ -75,6 +75,16 @@ impl Duel {
         !self.seats[who.index()].intentions.is_empty()
     }
 
+    /// Whether `who` plays recorded intentions; a reserve card on stage has none, so a tree plays.
+    pub(crate) fn plays_intentions(&self, who: Controller) -> bool {
+        let starting = &self.seats[who.index()].starting_characters;
+
+        self.is_monster(who)
+            && self
+                .active(who)
+                .is_none_or(|active| starting.contains(&active))
+    }
+
     /// Official `genOperation(false)` as `who`'s turn opens: characters living since the roll.
     pub(crate) fn plan_newcomers(&mut self, who: Controller) {
         if !self.is_monster(who) {

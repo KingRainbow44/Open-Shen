@@ -5159,6 +5159,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds rows for the world and
   tutorial PvE games 11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
   50101. The PvE activity levels still have none.
+- [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds 55 rows for 11 world and
+  tutorial PvE games (11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
+  50101). The PvE activity levels still have none.
+- [12-03-2026] GCG-16: a reserve card that joins a monster side (game 15302's deck holds two) has
+  no starting slot, so no row can name its intentions; a row keyed by its reserve entry (the
+  `GCGMsgAddCards` of the joining card gives its guid) would settle it. Until then the seat
+  plays its deck's tree while such a card is active (074 "Endless Swarm duel rules").
 
 ### Hide and seek end transfer positions
 

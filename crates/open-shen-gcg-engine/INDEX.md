@@ -85,7 +85,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   characters' skills after both rolls (`PveIntentionInfo`), a character living since then given
   its row as its side's turn opens, and a used intended skill, or the rest of a defeated or
   attack-blocked character, taken off (`PveIntentionChange`); the monster seat (a seat with a
-  plan), whose attacks and switches pay no dice.
+  plan), whose attacks and switches pay no dice and whose tree plays while a reserve card is
+  its active one.
 - `src/lib.rs`: Re-exports only.
 - `src/modifier.rs`: `Modifier`s in play: damage element and amount revisions with `HitRevision`
   (being-hit ones only on a hit from the other side), element shells, skill, card and switch cost
@@ -133,8 +134,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/proto.rs`: The generated store messages and the schema lock test.
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their
-  `CharacterDefeated` triggers, a reserve card taking a defeated character's place, the win check
-  and the die queue.
+  `CharacterDefeated` triggers, `isRemoveAfterDie` characters leaving the zone, reserve cards
+  joining as new characters (after the die select when an active one fell), the win check and
+  the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
 - `src/script.rs`: The `Server/Gcg/Skill/` script schema: `SkillScript` (with the declared keys
   it reads), `Duration`, `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `ReviseScope`,

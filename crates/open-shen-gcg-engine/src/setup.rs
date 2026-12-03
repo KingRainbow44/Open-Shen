@@ -35,11 +35,11 @@ pub struct SeatSetup {
     pub hp_override: Vec<u32>,
     /// A PvE monster side's recorded intentions; empty for every other seat.
     pub intentions: Vec<PlannedIntention>,
-    /// An Endless Swarm side's reserve lineup; empty for every other seat.
+    /// An AI deck's reserve lineup, its waiting zone; empty for a seat with no deck.
     pub reserve: Vec<ReserveCard>,
 }
 
-/// An Endless Swarm reserve entry, official `GCGWaitingCharacterInfo`; each enters once, in order.
+/// A reserve entry, official `GCGWaitingCharacterInfo`; each enters once, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReserveCard {
     pub id: CardId,
