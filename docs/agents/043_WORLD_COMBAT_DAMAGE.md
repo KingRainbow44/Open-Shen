@@ -221,7 +221,8 @@ as a deadline on the wall clock (official `PlayerUnixTimer`), read when a lock c
   avatar holds it, locked for three seconds.
 - `EvtAvatarSitDownNotify` (official `onEvtAvatarSitDownNotify`) seats the current avatar on its
   chair id with no deadline, in co-op or not, then goes to the whole scene. Its watcher
-  `triggerSitDown` is not built (061 routes `SIT_DOWN_IN_POINT` elsewhere).
+  `triggerSitDown` emits `AvatarSatDown` (`events.rs`), which the game seam feeds to 061's
+  `SitDownInPoint` watcher (`src/open-shen-game/src/seam/watcher.rs`).
 - `EvtAvatarStandUpNotify` (official `onEvtAvatarStandUpNotify`) clears the chair, then goes to
   the whole scene. Both notifies are dropped without a scene or a current avatar, as official.
 - An avatar leaving the scene drops its chair (039's `InfoHooks::avatar_left`, official
@@ -750,8 +751,9 @@ order, so the clock may not be loaded yet). The save writes the value and penalt
 the save time, as official `Avatar::toBin`, which also writes the refreshed value back. A save
 here cannot write, so `add_satiation` and `start_decay_on_entry` set a game clock timer 1 s past
 the end of the decay that refreshes the satiation in place; without it a decayed satiation would
-stay above zero until the next meal and the tag would be encoded again on every snapshot. Not built: the two props in the login `AvatarInfo` and the
-`FullSatiationEvent` watcher event.
+stay above zero until the next meal and the tag would be encoded again on every snapshot.
+Official `FullSatiationEvent` is `AvatarSatiationFull` (`events.rs`), which the game seam feeds to
+061's `FullSatiationTeamAvatarNum` watcher. Not built: the two props in the login `AvatarInfo`.
 
 ### Share cooldowns (`share_cd.rs`)
 
@@ -997,7 +999,8 @@ Unit tests:
   attacker and defender props, attack config and the client's number; not built),
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
   `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
-  `a_true_damage_hit_is_its_damage_extra`, `an_elemental_hit_keeps_the_client_damage`,
+  `a_true_damage_hit_is_its_damage_extra`,
+  `only_an_overdose_or_a_reaction_tag_keeps_the_client_damage`,
   `a_clamp_received_caps_at_its_hp_ratio`, `the_origin_owner_walk_gives_up_past_ten_owners`,
   `a_bullet_wane_scales_the_normal_hit_before_defense`.
 - `kill.rs`: `kill_ignores_invincible_and_lock_hp`, `kill_spares_a_godmode_avatar`,

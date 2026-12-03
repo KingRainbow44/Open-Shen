@@ -328,7 +328,8 @@ player side owns (056).
    malformed 0, official `evaluateParam`), the sums per (ability name, special) turn a listed
    special into `(1 + ratios) * (value + deltas)`, and a special the config does not list is left
    alone. The other half, `AbilityOverrideExcelConfigMgr::getParamOverrideValue` (7.2's
-   `AbilityOverrideExcelConfigData`), is not built: it needs an excel loader in resources. The
+   `AbilityOverrideExcelConfigData`), is resources' `SpecialOverrides`
+   (`crates/open-shen-resources/src/excel/ability.rs`), added in `grant.rs` after the talents. The
    result goes only into the server map: of each new instance (official `ActorAbility::init`
    calls `refreshServerTalentOverrideMap`), and of every held instance on a talent change (agent
    pick: official refreshes held instances only on the client's `ReInitOverrideMap`, which

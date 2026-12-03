@@ -89,10 +89,10 @@ crates/open-shen-world-ability/src/exec/
   mixins/stamina.rs
 ```
 
-Planned, not built: `predicate.rs` and `talent.rs` in resources; `target.rs`, `lua.rs`,
-`predicates.rs`, `talent.rs`, the other S1 action files (`energy.rs`, `buff.rs`,
-`elem_ball.rs`, `tag.rs`, `weather.rs`) and mixin files (`shield.rs`, `combat.rs`,
-`energy.rs`, `debt.rs`) in `exec/`.
+Planned then, since built in another shape: resources has `binout/ability/predicate.rs` and
+`binout/talent.rs`; `exec/` has `lua.rs` and `predicates.rs` (targets resolve there, talents in
+`grant.rs`), and the S1 actions and mixins live by area in `exec/actions/` and `exec/mixins/`
+(the crate's `INDEX.md` lists each file).
 
 ### Config types (`open-shen-resources`)
 
