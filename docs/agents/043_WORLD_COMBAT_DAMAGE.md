@@ -433,6 +433,9 @@ any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, wi
    only in `postEnterScene` after an entry with the whole team dead (`is_all_die_enter_scene`),
    through `start_die_invincible` (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms). The satiation
    reset waits on `satiation.rs`. `AllAvatarsDead` is not built: no official step emits it.
+   Instead `AvatarDied::team_wiped` carries official `WorldAvatarDieEvent`'s `isAllAvatarDead`,
+   taken right after this death (`all_avatars_dead`: no field avatar alive, any other life state
+   counting as dead), so `all_avatar_die` marks only its last death.
    Switching to the next avatar is the client's `AvatarDieAnimationEndReq`, handled by the seam
    with 041 and 057.
 
@@ -1009,8 +1012,8 @@ Published (world-side subscribers register directly; player-side ones through 03
 - `CreatureDied { entity, scene, killer: Option<Uid>, killer_entity: Option<Entity>, reason:
   HpReason, attack_tag: Option<String> }` (048, 049 subscribe; the seam routes the avatar case
   to watchers).
-- `AvatarDied { uid, avatar: Guid, die_type, scene: Entity, killer: Option<Entity> }` (046
-  `AVATAR_DIE`, 047 `DownLess` and `DieLess`). `AllAvatarsDead` (050, 051) is not built, since
+- `AvatarDied { uid, avatar: Guid, die_type, scene: Entity, killer: Option<Entity>,
+  team_wiped }` (046 `AVATAR_DIE`, 047 `DownLess` and `DieLess`, 051's team-wipe observers). `AllAvatarsDead` (050, 051) is not built, since
   no official step emits it.
 - `AvatarBeaten { uid, scene: Entity, avatar: Guid, attacker: Option<Entity> }`: an accepted hit
   on an avatar (047 `BeatenLess`).
@@ -2091,3 +2094,7 @@ None.
   true for a monster with no excel row (official takes the boss branch then, for the drown
   request too), and world-gadget names an abyss death's `BornPos` as `MonsterDied::pos` (049).
   Tests seen failing first. In-game check under CMB-176, not run.
+- [12-03-2026] `feat/world-play-all-avatar-die`, review fixes: `AvatarDied::team_wiped` is
+  official `isAllAvatarDead` at each death, so a drown or abyss wipe of several avatars reports
+  the wipe once; `all_avatars_dead` counts every life state but alive as dead, as official.
+  Tests failed first against `todo!()` stubs.

@@ -1416,6 +1416,7 @@ impl Harness {
             scene: self.scene(),
             killer: None,
             ability: None,
+            team_wiped: true,
         }
     }
 
