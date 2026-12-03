@@ -23,9 +23,7 @@ use open_shen_world_combat::{
     adjust_monster_level, del_team_buff_id, init_gadget_props, kill,
 };
 use open_shen_world_scene::aoi::Visibility;
-use open_shen_world_scene::authority::{
-    AuthorityLocked, AuthorityRule, force_authority, unlock_authority,
-};
+use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::{Entering, SameScene, ScenePresence};
 use open_shen_world_scene::entity::{
     BornPos, EntityKind, SpawnId, SpawnSpec, Transform, spawn_entities,
@@ -33,7 +31,6 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
-use open_shen_world_scene::peer::peer_of;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
@@ -46,7 +43,7 @@ use crate::gadget::{
     vision_level,
 };
 use crate::monster::level::owner_world_level;
-use crate::operate::Operator;
+use crate::operate::{Operator, settle_authority};
 use crate::vehicle_save::forget_saved;
 
 /// Official `enterVehicle` refuses every other slot.
@@ -537,10 +534,7 @@ fn within_enter_distance(world: &World, avatar: Entity, vehicle: Entity) -> bool
 
 /// Official slot 0: the driver takes the authority, locked while seated, and hears the stamina.
 fn drive(world: &mut World, vehicle: Entity, uid: Uid, id: EntityId) {
-    if let Some(peer) = peer_of(world, uid) {
-        force_authority(world, vehicle, peer);
-        world.entity_mut(vehicle).insert(AuthorityLocked);
-    }
+    settle_authority(world, vehicle);
 
     let now = scene_now_ms(world, vehicle).unwrap_or(0);
     let last_cost = world
@@ -1011,7 +1005,7 @@ fn exit_for(
         .leave(uid)
         .ok_or(Retcode::NOT_IN_VEHICLE)?;
     if slot == DRIVER_SEAT {
-        unlock_authority(world, vehicle);
+        settle_authority(world, vehicle);
     }
     take_team_buff(world, vehicle, uid);
     let in_scene = world
@@ -1283,9 +1277,10 @@ mod tests {
     use open_shen_types::{AvatarId, PeerId};
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
-    use open_shen_world_scene::authority::Authority;
+    use open_shen_world_scene::authority::{Authority, AuthorityLocked};
     use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+    use open_shen_world_scene::peer::peer_of;
 
     use super::*;
     use crate::operate::set_operator;

@@ -744,7 +744,10 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     added to the entity and stops when it is removed, with no request and no seat. The player
     whose `AbilityMetaModifierChange` added it becomes the entity's operator, one entity per
     player; the modifier's removal, the operator's leaving the scene or the world, and the
-    entity's despawn end it. A modifier no player added names no operator.
+    entity's despawn end it. A modifier no player added names no operator. Only the client
+    holding the entity's authority runs the mixin, so the operator takes that authority, locked
+    while it operates, as official 3.4 does for a vehicle's driver. A seated driver outranks the
+    operator and holds the lock itself; each end of either hands it to the other or unlocks it.
   - plan: 045 ("Human-dragon phlogiston ball pick")
   - crates: resources (`MixinKind`, `PickPhlogistonBallParams`), world-ability
     (`AppliedModifier::added_by`), world-gadget (`phlogiston_ball.rs`, `operate.rs`, `vehicle.rs`)
@@ -757,6 +760,15 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `operating_a_second_entity_stops_operating_the_first`,
     `removing_the_modifier_ends_the_operating`, `a_modifier_no_player_added_names_no_operator`,
     `the_operator_leaving_ends_its_operating_and_no_one_elses`,
+    `the_operator_holds_its_entitys_authority_locked_until_the_modifier_goes`,
+    `a_player_taking_over_takes_the_locked_authority`,
+    `operating_another_entity_unlocks_the_first`,
+    `the_operator_leaving_unlocks_its_entitys_authority`,
+    `a_driver_boarding_an_operated_vehicle_takes_the_lock_and_hands_it_back_on_exit`,
+    `the_driver_keeps_the_lock_through_an_operators_start_and_end`,
+    `the_driver_leaving_the_world_hands_the_lock_to_the_operator`,
+    `the_operator_leaving_the_world_leaves_the_lock_on_the_driver`,
+    `an_entity_whose_authority_cannot_move_is_operated_unlocked`,
     `a_pick_stops_at_the_vehicle_phlogiston_limit`,
     `a_second_pick_of_the_same_ball_is_refused_and_refills_nothing`,
     `a_pick_naming_no_phlogiston_ball_of_the_sender_changes_nothing`,
@@ -768,6 +780,10 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     "driving or operating no saurian" line.
     - waiting: server data (079 "Human-dragon phlogiston ball pick": which value the pick refills
       and by how much)
+  - [ ] **In-game:** in co-op, the guest operates a collaboration saurian while the host stands
+    beside it, then the host walks out of its sight and back; the saurian's authority stays on
+    the guest's peer (no `EntityAuthorityChangeNotify` moves it away while the guest operates),
+    and the guest keeps steering it throughout.
 - [x] **ACC-308** Selector chests (official `internalUseItem`): `UseItemReq.option_idx` picks one
   entry of param 0's comma list, 1-based (0 takes the first). `ITEM_USE_CHEST_SELECT_ITEM` (the
   7.2 `item:count` chests, such as 115013) grants the picked item, its count times the uses;

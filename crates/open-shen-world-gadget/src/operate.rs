@@ -6,9 +6,11 @@ use open_shen_types::Uid;
 use open_shen_world_ability::{
     ExecCtx, ExecError, InstancedModifierId, MixinHooks, MixinSlot, ModifierScope, Modifiers,
 };
+use open_shen_world_scene::authority::{AuthorityLocked, force_authority, unlock_authority};
+use open_shen_world_scene::peer::peer_of;
 use tracing::debug;
 
-use crate::vehicle::tell_phlogiston;
+use crate::vehicle::{DRIVER_SEAT, Vehicle, tell_phlogiston};
 
 /// The player operating this entity; the 7.2 client operates one entity at a time.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,17 +54,40 @@ fn stop(world: &mut World, ctx: &ExecCtx, _: &ConfigMixin, _: MixinSlot) -> Resu
         .is_some_and(|operator| Some(operator.modifier) == ctx.modifier);
 
     if ours {
-        world.entity_mut(ctx.entity).remove::<Operator>();
+        release(world, ctx.entity);
     }
 
     Ok(())
 }
 
-/// The operator works `entity` and nothing else, told the phlogiston of a vehicle holding some.
+/// The operator works `entity` alone, holding its authority under no driver; hears phlogiston.
 pub(crate) fn set_operator(world: &mut World, entity: Entity, operator: Operator) {
     stop_operating(world, operator.uid);
     world.entity_mut(entity).insert(operator);
+    settle_authority(world, entity);
     tell_phlogiston(world, entity, operator.uid);
+}
+
+/// Locks on the driver (3.4's seat rule), else the operator: the 7.2 mixin runs on the authority.
+pub(crate) fn settle_authority(world: &mut World, entity: Entity) {
+    let driver = world
+        .get::<Vehicle>(entity)
+        .and_then(|held| held.seats.get(&DRIVER_SEAT))
+        .map(|rider| rider.uid);
+    let operator = world.get::<Operator>(entity).map(|operator| operator.uid);
+    let holder = driver.or(operator).and_then(|uid| peer_of(world, uid));
+
+    unlock_authority(world, entity);
+    if let Some(peer) = holder
+        && force_authority(world, entity, peer)
+    {
+        world.entity_mut(entity).insert(AuthorityLocked);
+    }
+}
+
+fn release(world: &mut World, entity: Entity) {
+    world.entity_mut(entity).remove::<Operator>();
+    settle_authority(world, entity);
 }
 
 /// The entity `uid` operates.
@@ -75,7 +100,7 @@ pub fn operating(world: &World, uid: Uid) -> Option<Entity> {
 
 fn stop_operating(world: &mut World, uid: Uid) {
     if let Some(entity) = operating(world, uid) {
-        world.entity_mut(entity).remove::<Operator>();
+        release(world, entity);
     }
 }
 
@@ -91,15 +116,18 @@ mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::{AbilityInvokeArgument, VehiclePhlogistonNotify};
     use open_shen_resources::{ConfigTypeName, MixinKind, MixinParams};
-    use open_shen_types::{AbilityHash, UnixMillis, Vec3};
+    use open_shen_types::{AbilityHash, AvatarId, PeerId, UnixMillis, Vec3};
     use open_shen_world_ability::{
         AppliedModifier, DEFAULT_OVERRIDE, InstancedAbilityId, InstancedModifierId, MixinFn,
         MixinSource, ModifierScope, apply_modifier,
     };
+    use open_shen_world_scene::authority::{Authority, AuthorityRule};
+    use open_shen_world_scene::enter::leave_world;
+    use open_shen_world_scene::team::current_avatar;
 
     use super::*;
     use crate::testing::{GUEST, Harness, OPERATE, OWNER, SKIFF, phlogiston_pack};
-    use crate::vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};
+    use crate::vehicle::{VehicleSpawn, create_player_vehicle, enter, exit};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const HELD: f32 = 12.5;
@@ -200,8 +228,46 @@ mod tests {
             self.harness.settle();
         }
 
+        fn drive(&mut self, vehicle: Entity, uid: Uid) {
+            let player = self.harness.player(uid);
+
+            enter(&mut self.harness.world, vehicle, player, DRIVER_SEAT).unwrap();
+            self.harness.settle();
+        }
+
+        fn get_out(&mut self, vehicle: Entity, uid: Uid) {
+            exit(&mut self.harness.world, vehicle, uid).unwrap();
+            self.harness.settle();
+        }
+
+        /// Through the real `player_leaving` hooks; the harness avatar needs an `Avatar` first.
+        fn leave_world(&mut self, uid: Uid) {
+            let player = self.harness.player(uid);
+            let world = &mut self.harness.world;
+            let avatar = current_avatar(world, player).unwrap();
+            let real = Avatar {
+                avatar_id: AvatarId(10_000_007),
+            };
+
+            world.entity_mut(avatar).insert(real);
+            leave_world(world, player);
+            self.harness.tick();
+        }
+
         fn operator(&self, entity: Entity) -> Option<Uid> {
             self.harness.world.get::<Operator>(entity).map(|it| it.uid)
+        }
+
+        fn authority(&self, entity: Entity) -> Option<PeerId> {
+            self.harness.world.get::<Authority>(entity).map(|it| it.0)
+        }
+
+        fn locked(&self, entity: Entity) -> bool {
+            self.harness.world.get::<AuthorityLocked>(entity).is_some()
+        }
+
+        fn peer(&self, uid: Uid) -> Option<PeerId> {
+            peer_of(&self.harness.world, uid)
         }
 
         fn phlogiston_told(&mut self) -> Vec<(Recipient, f32)> {
@@ -293,5 +359,124 @@ mod tests {
 
         assert_eq!(stage.operator(theirs), None);
         assert_eq!(stage.operator(ours), Some(OWNER));
+    }
+
+    #[test]
+    fn the_operator_holds_its_entitys_authority_locked_until_the_modifier_goes() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+        assert_eq!(stage.authority(saurian), stage.peer(GUEST));
+        assert!(stage.locked(saurian));
+
+        stage.remove(saurian, OPERATE.1);
+        assert!(!stage.locked(saurian));
+    }
+
+    #[test]
+    fn a_player_taking_over_takes_the_locked_authority() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+
+        stage.add(saurian, TAKEN_OVER, Some(OWNER));
+
+        assert_eq!(stage.authority(saurian), stage.peer(OWNER));
+        assert!(stage.locked(saurian));
+    }
+
+    #[test]
+    fn operating_another_entity_unlocks_the_first() {
+        let mut stage = Stage::new();
+        let first = stage.saurian(OWNER);
+        let second = stage.saurian(GUEST);
+        stage.add(first, OPERATE.1, Some(GUEST));
+
+        stage.add(second, OPERATE.1, Some(GUEST));
+
+        assert!(!stage.locked(first));
+        assert!(stage.locked(second));
+    }
+
+    #[test]
+    fn the_operator_leaving_unlocks_its_entitys_authority() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+
+        stage.leave_world(GUEST);
+
+        assert_eq!(stage.operator(saurian), None);
+        assert!(!stage.locked(saurian));
+    }
+
+    #[test]
+    fn a_driver_boarding_an_operated_vehicle_takes_the_lock_and_hands_it_back_on_exit() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+
+        stage.drive(saurian, OWNER);
+        assert_eq!(stage.authority(saurian), stage.peer(OWNER));
+        assert!(stage.locked(saurian));
+
+        stage.get_out(saurian, OWNER);
+        assert_eq!(stage.authority(saurian), stage.peer(GUEST));
+        assert!(stage.locked(saurian));
+    }
+
+    #[test]
+    fn the_driver_keeps_the_lock_through_an_operators_start_and_end() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.drive(saurian, OWNER);
+
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+        assert_eq!(stage.authority(saurian), stage.peer(OWNER));
+        assert!(stage.locked(saurian));
+
+        stage.remove(saurian, OPERATE.1);
+        assert_eq!(stage.authority(saurian), stage.peer(OWNER));
+        assert!(stage.locked(saurian));
+    }
+
+    #[test]
+    fn the_driver_leaving_the_world_hands_the_lock_to_the_operator() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.drive(saurian, GUEST);
+        stage.add(saurian, OPERATE.1, Some(OWNER));
+
+        stage.leave_world(GUEST);
+
+        assert_eq!(stage.authority(saurian), stage.peer(OWNER));
+        assert!(stage.locked(saurian));
+    }
+
+    #[test]
+    fn the_operator_leaving_the_world_leaves_the_lock_on_the_driver() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        stage.drive(saurian, OWNER);
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+
+        stage.leave_world(GUEST);
+
+        assert_eq!(stage.authority(saurian), stage.peer(OWNER));
+        assert!(stage.locked(saurian));
+    }
+
+    #[test]
+    fn an_entity_whose_authority_cannot_move_is_operated_unlocked() {
+        let mut stage = Stage::new();
+        let saurian = stage.saurian(OWNER);
+        let world = &mut stage.harness.world;
+        world.entity_mut(saurian).insert(AuthorityRule::Host);
+
+        stage.add(saurian, OPERATE.1, Some(GUEST));
+
+        assert_eq!(stage.operator(saurian), Some(GUEST));
+        assert!(!stage.locked(saurian));
     }
 }

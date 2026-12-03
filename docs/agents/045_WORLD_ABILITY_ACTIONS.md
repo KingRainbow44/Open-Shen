@@ -868,6 +868,13 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
   - `on_removed`: the entity loses its `Operator`.
   - The operator's `player_leaving` hook (a scene change, a logout, leaving co-op) clears it; a
     despawned entity takes its `Operator` with it.
+  - Authority: the operator holds the entity's authority, locked while it operates, as official
+    3.4 gives a vehicle's driver seat (`enterVehicle`'s `onAuthorityChangedToPlayer`,
+    `canChangeAuthority` false while seated). Only the authority client runs the mixin, so a
+    re-pick moving it elsewhere would leave nobody operating. The lock is derived, as official's
+    `canChangeAuthority` reads the seat: a seated driver holds it (the driver seat outranks the
+    operator), else the operator, else it is unlocked. Each boarding, exit, start and end of the
+    operating re-derives it, and only a move `force_authority` accepts is locked.
   - `operating(world, uid)` finds the entity a player operates.
 - ACC-305's `VehiclePhlogistonNotify` goes to the driver and to the operator, once each. ACC-306's
   pick refills the vehicle the sender drives, else the one it operates.
@@ -3808,3 +3815,22 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   `the_buff_holder_follows_the_targets_kind`,
   `add_server_buff_on_a_monster_holds_it_only_with_creature_buffs_on`,
   `remove_server_buff_takes_the_buff_off_a_gadget_even_as_a_team_buff`, each seen failing first.
+- [12-03-2026] (02:10:00) Operated entity authority on `fix/world-play-seal-end-raise-now`
+  (ACC-305, ACC-306): the operator now takes the entity's authority, locked while it operates, and
+  every end of the operating unlocks it ("Operated entities"), as official 3.4's driver seat
+  does. Before, nothing kept the authority on the operator, so a view or stale re-pick could move
+  it to a client that never runs `OperateEntityMixin`. Tests
+  `the_operator_holds_its_entitys_authority_locked_until_the_modifier_goes`,
+  `a_player_taking_over_takes_the_locked_authority`,
+  `operating_another_entity_unlocks_the_first`,
+  `the_operator_leaving_unlocks_its_entitys_authority`, each seen failing first. Not run in game.
+- [12-03-2026] (02:50:00) Driver and operator share the lock on `fix/world-play-seal-end-raise-now`
+  (ACC-306): the authority lock is re-derived from the driver seat and the `Operator` after each
+  boarding, exit, start and end of the operating ("Operated entities"), so neither side's end
+  drops the other's lock, and a lock is only set when the move was accepted. Tests
+  `a_driver_boarding_an_operated_vehicle_takes_the_lock_and_hands_it_back_on_exit`,
+  `the_driver_keeps_the_lock_through_an_operators_start_and_end`,
+  `the_driver_leaving_the_world_hands_the_lock_to_the_operator`,
+  `the_operator_leaving_the_world_leaves_the_lock_on_the_driver`,
+  `an_entity_whose_authority_cannot_move_is_operated_unlocked`, each seen failing first; the
+  operator leaving test now goes through the real `player_leaving` hooks. Not run in game.
