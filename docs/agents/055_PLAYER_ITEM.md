@@ -1207,8 +1207,9 @@ Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: 
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
 then `grant`), and the world effects `ADD_ELEM_ENERGY` (`[element, same, other]`, blank is 0),
 `ADD_ALL_ENERGY`, `ADD_CUR_STAMINA`, `ADD_PERSIST_STAMINA` (param 0 stamina times the count onto
-the limit, never past the extra limit, reason `PROP_CHANGE_ITEM`; official
-`addPersistStaminaLimit`), `ADD_CUR_HP` (the HP times the count, on the targets),
+the limit, never past the extra limit, reason `PROP_CHANGE_ITEM`, the prop sent even unchanged
+and the reason only on a change; official `addPersistStaminaLimit`), `ADD_CUR_HP` (the HP times
+the count, on the targets),
 `RELIVE_AVATAR` (the targets), `ADD_SERVER_BUFF` (`[buff, seconds]`, not times the count; a team
 buff for `CUR_TEAM`, else an avatar buff on each target; buff 0 adds nothing), and the selector
 chests: `CHEST_SELECT_ITEM` (the picked `item:count`, the count times the uses) and
@@ -2636,3 +2637,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `add_stamina_limit` now takes the reason (`CITY_LEVELUP` for the city, `ITEM` here). Tests
   `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count` and the resources
   `a_stamina_limit_material_reads_its_persist_stamina_op`, seen failing first. Not run in game.
+- [12-03-2026] (01:03:00) Selector chest and stamina limit review fixes: `add_stamina_limit` now
+  sends `PlayerPropNotify` even at the extra limit, and the reason only on a change, as official
+  `addPersistStaminaLimit` and `notifyPlayerPropChange` do. Tests
+  `add_stamina_limit_at_the_extra_limit_still_sends_the_prop_but_no_reason`,
+  `a_reward_selector_grants_once_per_request_and_a_once_reward_never_again` and
+  `a_reward_selector_is_refused_at_check_time_by_the_used_item_reward_limit` (replacing the
+  `use_limit` mirror), seen failing first. Official `getUseConfigSelectId` splits with
+  auto-trim on; whether it drops empty entries is not in the 3.4 source, so `option_entry`
+  keeps them. Not run in game.

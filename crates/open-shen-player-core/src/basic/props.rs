@@ -486,7 +486,7 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
 
 const STAMINA_HUNDREDTHS: i64 = 100;
 
-/// Official `addPersistStaminaLimit`: raises the stamina limit, never past the extra limit.
+/// Official `addPersistStaminaLimit`: capped at the extra limit, the prop sent even unchanged.
 pub fn add_stamina_limit(
     world: &mut World,
     player: Entity,
@@ -495,18 +495,17 @@ pub fn add_stamina_limit(
 ) {
     let max = i64::from(world.resource::<StaminaRules>().max.0);
     let old = prop(world, player, PlayerProp::MaxStamina);
-    let wanted = old.saturating_add(i64::from(add.0)).min(max);
-    if wanted <= old {
-        return;
-    }
-    set_prop(world, player, PlayerProp::MaxStamina, wanted);
+    let wanted = old.saturating_add(i64::from(add.0)).min(max).max(old);
+    set_prop_and_notify(world, player, PlayerProp::MaxStamina, wanted);
+
     let new = prop(world, player, PlayerProp::MaxStamina);
-    if new <= old {
+    if new == old {
         return;
     }
     // The prop is in hundredths but official reports the change in shown stamina.
     let (old, new) = (old / STAMINA_HUNDREDTHS, new / STAMINA_HUNDREDTHS);
     queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
+    flush_prop_notifies(world, player);
 }
 
 /// Sent after the round's `PlayerPropNotify`; official sends a prop before its reason.
@@ -978,6 +977,7 @@ mod tests {
             [
                 MessageKind::PlayerPropNotify,
                 MessageKind::PlayerPropChangeReasonNotify,
+                MessageKind::PlayerPropNotify,
                 MessageKind::PlayerPropChangeReasonNotify,
             ]
         );
@@ -988,6 +988,34 @@ mod tests {
                 (200.0, 240.0, PropChangeReason::CITY_LEVELUP),
             ]
         );
+    }
+
+    #[test]
+    fn add_stamina_limit_at_the_extra_limit_still_sends_the_prop_but_no_reason() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::MaxStamina, 24_000);
+        harness.settle();
+        harness.sent();
+
+        add_stamina_limit(
+            &mut harness.world,
+            player,
+            StaminaValue(1_000),
+            PropChangeReason::ITEM,
+        );
+        harness.settle();
+
+        let sent = harness.sent();
+        let max_stamina = PlayerProp::MaxStamina.id();
+        assert_eq!(
+            prop_notifies(&sent),
+            [BTreeMap::from([(
+                max_stamina,
+                prop_value(PlayerProp::MaxStamina, 24_000)
+            )])]
+        );
+        assert!(reasons(sent).is_empty());
     }
 
     #[test]

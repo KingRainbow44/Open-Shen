@@ -790,12 +790,16 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     picked `option_idx`.
 - [x] **ACC-309** A stamina limit item (`ITEM_USE_ADD_PERSIST_STAMINA`, 7.2's 106000) raises the
   stamina limit by its param times the used count, never past the extra limit, and reports the
-  change with reason `PROP_CHANGE_ITEM` (official `addPersistStaminaLimit`).
-  - unit-tested: player-core `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count`;
+  change with reason `PROP_CHANGE_ITEM` (official `addPersistStaminaLimit`). At the extra limit
+  it still sends the unchanged prop, with no reason notify.
+  - unit-tested: player-core `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count`,
+    `add_stamina_limit_at_the_extra_limit_still_sends_the_prop_but_no_reason`;
     resources `a_stamina_limit_material_reads_its_persist_stamina_op`
   - [ ] **In-game:** below the extra stamina limit, run `give 106000 1` and use it from the bag;
     it leaves the bag, `PlayerPropNotify` raises prop 10010 (`MAX_STAMINA`) by 2000 and the
     stamina wheel grows by 20.
+  - [ ] **In-game:** at the extra stamina limit, use 106000 from the bag; it leaves the bag,
+    `PlayerPropNotify` carries prop 10010 unchanged and no `PlayerPropChangeReasonNotify` follows.
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.
