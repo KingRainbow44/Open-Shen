@@ -8839,7 +8839,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
     - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
   - [ ] **In-game:** with a step holding a daily NPC (`isDaily`) its share config does not place running, take a step of another main listing that NPC; it waits until the first ends.
     - blocked: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists); client recovery (the pack's scene NPC born files)
-  - [ ] **In-game:** with a step holding an exclusive NPC running, accept a fixed quest of another main whose step lists that NPC and open it in the quest log; the client sends `GetQuestLackingResourceReq` for the waiting step, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
+  - [ ] **In-game:** with a step holding an exclusive NPC running, open in the quest log a fixed quest of another main, not yet accepted, whose step lists that NPC; the client sends `GetQuestLackingResourceReq` for it, the reply lists the NPC with the holding step in `lacked_npc_map`, and the tracker shows the lacking hint.
     - waiting: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)
   - [ ] **In-game:** with a step holding an exclusive NPC running, accept a fixed quest of another main whose step lists that NPC; its `QuestListUpdateNotify` quest carries the NPC with the holding step in `lacking_resource_info`, the quest log shows the lacking hint without sending `GetQuestLackingResourceReq`, and once the holder ends the step starts and is sent without the lists.
     - waiting: server data (079 "Quest accept data": the sub quests' exclusive NPC and place lists)

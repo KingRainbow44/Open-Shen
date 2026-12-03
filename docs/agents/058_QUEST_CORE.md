@@ -2076,7 +2076,7 @@ its permission node).
     `Occupancy::npc_holder` (another main, daily or near, as `is_npc_occupied`, which becomes
     `npc_holder(..).is_some()`) and `Occupancy::place_holder` (another main). `Occupancy::lacking`
     is the pure walk over a `StepNpcs`; `occupancy::lacking` reads the row and the player's holds.
-  - The handler sits in `handlers.rs`. Tests: `lacking` as a plain function (free resources give
+  - The handler sits in `occupancy.rs`. Tests: `lacking` as a plain function (free resources give
     nothing, a held NPC and a held place are listed with their holder, the same main lists
     nothing, shared before exclusive); the handler through the harness (a waiting step lists the
     holder, an unknown quest is -1 echoing its id). The send is an in-game check under QST-297.
