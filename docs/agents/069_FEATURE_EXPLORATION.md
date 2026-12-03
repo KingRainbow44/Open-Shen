@@ -421,7 +421,9 @@ The cap is the highest `OfferingVersion.levelLimit`, else the last level row; a 
 as reached. `PlayerOfferingReq { offering_id }`: a continuous offering levels while the items
 last (none at all still succeeds); otherwise the next `OfferingLevelUp` row's
 `consumeItemConfigVec` is paid for one level, and an `isAutoTakeReward` level grants its reward in
-the reply. A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
+the reply. A successful offer also resends `PlayerOfferingDataNotify` with every offering (official
+`notifyAllData`): the 7.2 client's reply handlers read only the retcode and its offering panel
+redraws from that notify, unlike official 3.4, which sent the reply alone. A level up runs `NOTIFY_GROUP` (`NotifyOfferingGroup`, `EVENT_OFFERING_LEVELUP` with
 the offering and level), rechecks `CondKind::OfferingLevel`, then emits `OfferingLevelChanged {
 uid, offering_id, level }` (official `OfferingLevelupEvent`), reported as `TRIGGER_OFFERING_LEVEL`
 (level reached or passed; dropped until player-watcher has the leaf). `TakeOfferingLevelRewardReq`:

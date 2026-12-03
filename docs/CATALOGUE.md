@@ -11570,11 +11570,17 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
 Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-exploration (`owner.rs`), game (`seam/exploration.rs`). Plans: 069, 053. Milestone: M8.
 
 - [x] **FEA-140** Offering trees (Frostbearing Tree, Sacred Sakura, ...): every offering starts at its first level (`PlayerOfferingDataNotify`, rank 4400); `PlayerOfferingReq` pays and raises one level (continuously while items last), stops at the version cap, refuses a closed offering or too few items; a guest may not offer.
-  - unit-tested: feature-exploration `login_starts_every_offering_at_its_first_level_under_the_highest_cap`, `login_flags_a_raised_version_cap_as_new`, `a_closed_offering_is_refused_as_not_open`, `offering_pays_and_raises_one_level`, `too_few_items_are_refused_and_nothing_moves`, `the_version_cap_stops_offerings`, `a_continuous_offering_climbs_while_the_items_last`, `a_continuous_offering_with_nothing_to_give_succeeds_without_a_level`, `a_player_in_a_coop_world_may_offer_only_where_the_host_may`, `a_guest_may_not_offer_even_where_the_host_may`, `the_login_notify_lists_every_offering`, `the_offering_level_cond_reads_the_offering_record`
+  - unit-tested: feature-exploration `login_starts_every_offering_at_its_first_level_under_the_highest_cap`, `login_flags_a_raised_version_cap_as_new`, `a_closed_offering_is_refused_as_not_open`, `offering_pays_and_raises_one_level`, `a_paid_offering_resends_every_offerings_data_and_a_refusal_none`, `too_few_items_are_refused_and_nothing_moves`, `the_version_cap_stops_offerings`, `a_continuous_offering_climbs_while_the_items_last`, `a_continuous_offering_with_nothing_to_give_succeeds_without_a_level`, `a_player_in_a_coop_world_may_offer_only_where_the_host_may`, `a_guest_may_not_offer_even_where_the_host_may`, `the_login_notify_lists_every_offering`, `the_offering_level_cond_reads_the_offering_record`
   - [x] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
     Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
     Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward can
     be claimed from the offering menu, one time only.
+  - [ ] **In-game:** with the offering panel of the Frostbearing Tree (offering 1) open, offer
+    twice; after each offer the panel shows the new level and the item count still needed without
+    closing it.
+    - FAIL 2026-12-03 B-8: the panel stayed at level 2 and "60 / 10" after replies with levels 3
+      and 4 (the Fountain of Lucine likewise until reopened). Fixed for rerun: a successful offer
+      now resends `PlayerOfferingDataNotify`, which the 7.2 client's panel redraws from.
 - [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [ ] **In-game:** on a fresh account with `openstate 2000 1`, `tp -2465.5 448.8 -4422.1 3` and
