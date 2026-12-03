@@ -1336,7 +1336,7 @@ impl Duel {
     /// `owner`'s characters from the active one on, in switch order.
     fn switch_order_from_active(&self, owner: Controller) -> Vec<CardGuid> {
         let field = &self.fields[owner.index()];
-        let start = field.active.unwrap_or(0);
+        let start = field.active.or(field.vacated).unwrap_or(0);
         let count = field.characters.len();
 
         (0..count)
@@ -1577,7 +1577,7 @@ impl Duel {
     /// Each living character gets the floor share, the remainder one each from the active on.
     fn equalize_hp(&mut self, owner: Controller) {
         let field = &self.fields[owner.index()];
-        let start = field.active.unwrap_or(0);
+        let start = field.active.or(field.vacated).unwrap_or(0);
         let count = field.characters.len();
         let living: Vec<CardGuid> = (0..count)
             .map(|offset| field.characters[(start + offset) % count])
@@ -6436,6 +6436,35 @@ mod tests {
         );
 
         assert_eq!(hp(&duel, &own), [5, 6, 0]);
+    }
+
+    #[test]
+    fn equalize_hp_shares_the_remainder_from_a_removed_actives_slot_on() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        set_hp(&mut duel, own[0], 10);
+        set_hp(&mut duel, own[1], 1);
+        set_hp(&mut duel, own[2], 0);
+        duel.fields[0].active = None;
+        duel.fields[0].vacated = Some(1);
+
+        duel.equalize_hp(Controller::A);
+
+        assert_eq!(hp(&duel, &own), [5, 6, 0]);
+    }
+
+    #[test]
+    fn the_switch_order_starts_at_a_removed_actives_slot() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let own = duel.field(Controller::A).characters.clone();
+        duel.fields[0].active = None;
+        duel.fields[0].vacated = Some(1);
+
+        let order = duel.switch_order_from_active(Controller::A);
+
+        assert_eq!(order, [own[1], own[2], own[0]]);
     }
 
     #[test]
