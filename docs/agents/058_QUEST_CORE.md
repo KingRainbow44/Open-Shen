@@ -2022,20 +2022,20 @@ its permission node).
     `triggerPostQuest`: every unfinished quest whose `sharedNpcList` names one of the started
     quest's exclusive NPCs is removed (official reason 5, which triggers its post quests and
     tells the client) and accepted again, then the cond-meet check reads them. Stricter than
-    official, which has no guard: a quest never rolls itself back, and within one drain a start
-    and the restarts it causes roll back each sharer at most once (`ops::claim_rollbacks`), so a
-    self or mutual share ends instead of looping. `triggerPostQuest`
-    queues `NotifyOccupied` with the ended quest's exclusive NPCs and places right after
-    `UnregisterResource`; it resends `QuestListUpdateNotify` for every unstarted quest of the
-    three static indexes naming them, in official order (places, then each NPC's exclusive and
-    shared quests). `npc_spots` (official `getNpcConfigPostion`): the step's share config entry
-    for the NPC when it has one, even with no placed point; otherwise a daily NPC's born
-    positions.
+    official, which has no guard: each restart carries the chain of starts that led to it, and a
+    start skips a sharer already in its own chain (`ops::claim_rollbacks`), so a self or mutual
+    share ends instead of looping, while two loop-free chains meeting on one quest still roll it
+    back twice, as official. `triggerPostQuest` queues `NotifyOccupied` with the ended quest's
+    exclusive NPCs and places right after `UnregisterResource`; it resends
+    `QuestListUpdateNotify` for every unstarted quest of the three static indexes naming them, in
+    official order (places, then each NPC's exclusive and shared quests). `npc_spots` (official
+    `getNpcConfigPostion`): the step's share config entry for the NPC when it has one, even with
+    no placed point; otherwise a daily NPC's born positions.
   - Tests: the place gate and the notify list as plain functions, the born fallback as a plain
-    function, the shared rollback with its self and mutual guards, the load's hold reset, a fixed
-    step waiting on a held NPC or place and the notify through the harness; resources tests for
-    the row columns, the overlay fill, the indexes and the born entries. In-game checks under
-    QST-297.
+    function, the shared rollback with its self and mutual guards and two converging chains,
+    the load's hold reset, a fixed step waiting on a held NPC or place and the notify through the
+    harness; resources tests for the row columns, the overlay fill, the indexes and the born
+    entries. In-game checks under QST-297.
   - A load drops any earlier holds, then holds every unfinished quest's NPCs and places again
     (official `emplaceQuest`), so a relog keeps a fixed step's hold; random steps are never saved.
   - Data: the 7.2 quest data holds none of the four columns, so every fixed list reads empty

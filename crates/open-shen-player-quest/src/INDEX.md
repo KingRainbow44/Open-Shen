@@ -393,7 +393,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
   once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`,
-  `claim_rollbacks` (each sharer rolled back once per originating start in a drain), `is_queued`,
+  `claim_rollbacks` (a start skips the sharers in its own restart chain), `is_queued`,
   `is_accept_queued`, `is_remove_queued`, the official `QuestOperator` queue and guard, with
   official's 1,000,000 op drain cap (cleared and logged past it, where official asserts) and a
   warning once a drain passes 10,000.
