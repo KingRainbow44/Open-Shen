@@ -94,11 +94,11 @@ pub(crate) fn plan(
             };
             let mut setup = fixed(list);
             setup.intentions = planned_intentions(data.tables, game_id);
+            setup.reserve = reserve(data.tables, deck);
             if request.ai_hp_bonus > 0 {
                 setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
             }
             if endless_swarm {
-                setup.reserve = reserve(data.tables, deck);
                 last_round = stage_rounds(data.tables, game_id);
             }
             let ai = (Seat::Ai { deck }, SeatShow::default(), setup);
@@ -312,7 +312,7 @@ fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
     deck.characters.iter().map(hp).collect()
 }
 
-/// The deck row's reserve entries, padding dropped; each enters once, as official.
+/// The deck row's reserve, padding dropped; official `initCardGroup` fills it for any deck.
 fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
     let Some(row) = tables.decks.get(deck.0) else {
         return Vec::new();
@@ -374,6 +374,7 @@ mod tests {
     use crate::config::OperationTimers;
 
     const ENEMY: u32 = 7;
+    const ENEMY_WITHOUT_RESERVE: u32 = 8;
     const GUIDE_GAME: u32 = 21;
     const PRACTICE_GAME: u32 = 22;
     const REINFORCEMENTS_GAME: u32 = 23;
@@ -406,7 +407,12 @@ mod tests {
             ..GcgGameRow::default()
         };
         let mut tables = CardCatalog::for_tests().tables();
-        tables.decks = Table::from_rows("decks", vec![enemy]).unwrap();
+        let without_reserve = GcgDeckRow {
+            id: ENEMY_WITHOUT_RESERVE,
+            reserve: Vec::new(),
+            ..enemy.clone()
+        };
+        tables.decks = Table::from_rows("decks", vec![enemy, without_reserve]).unwrap();
         let guide = GcgGameRow {
             mode_type: GcgFestivalMode::Paimon,
             is_ignore_dice_phase: true,
@@ -636,7 +642,38 @@ mod tests {
     }
 
     #[test]
-    fn an_endless_swarm_ai_seat_takes_its_deck_s_reserve_and_its_stage_s_rounds() {
+    fn every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type() {
+        let puzzle = CreateGcgDuelReq {
+            business_type: 17,
+            ..request(1101, vec![player(1)])
+        };
+
+        let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
+        let puzzle = planned(&puzzle, &GcgConfig::default()).unwrap();
+
+        let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
+            id: CardId(id),
+            cond_count,
+        });
+        assert_eq!(plain.setup.seats[1].reserve, expected);
+        assert_eq!(puzzle.setup.seats[1].reserve, expected);
+        assert_eq!(plain.setup.seats[0].reserve, []);
+    }
+
+    #[test]
+    fn an_ai_deck_without_reserve_entries_has_no_reserve() {
+        let request = CreateGcgDuelReq {
+            ai_deck: ENEMY_WITHOUT_RESERVE,
+            ..request(1101, vec![player(1)])
+        };
+
+        let planned = planned(&request, &GcgConfig::default()).unwrap();
+
+        assert_eq!(planned.setup.seats[1].reserve, []);
+    }
+
+    #[test]
+    fn only_an_endless_swarm_duel_takes_its_stage_s_rounds() {
         let swarm = CreateGcgDuelReq {
             business_type: 16,
             ..request(1101, vec![player(1)])
@@ -645,14 +682,7 @@ mod tests {
         let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
         let swarm = planned(&swarm, &GcgConfig::default()).unwrap();
 
-        let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
-            id: CardId(id),
-            cond_count,
-        });
-        assert_eq!(swarm.setup.seats[1].reserve, expected);
         assert_eq!(swarm.setup.last_round, Some(4));
-        assert_eq!(swarm.setup.seats[0].reserve, []);
-        assert_eq!(plain.setup.seats[1].reserve, []);
         assert_eq!(plain.setup.last_round, None);
     }
 
