@@ -15224,7 +15224,7 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** in a duel, draw a Food event card and open its details, then open your characters' details; the card shows the Food tag and each character its element, weapon and faction tags, the same before and after a relog and back to duel.
 - [x] **GCG-97** A defeated character's `GCGMsgCharDie` names its controller with the card, as official `GCGMsgCharDie::toClient` fills it.
   - unit-tested: multi `a_char_die_names_the_defeated_characters_controller`; gcg-engine `a_defeated_active_character_forces_a_die_select_before_anything_else`, `a_character_defeated_revive_cannot_save_the_last_character`
-  - [ ] **In-game:** in a duel, defeat an opposing character, then let the NPC defeat one of yours; each defeated card greys out on its own side, and only the side that lost a character is asked to pick the next one.
+  - [x] **In-game:** in a duel, defeat an opposing character, then let the NPC defeat one of yours; each defeated card greys out on its own side, and only the side that lost a character is asked to pick the next one.
 - [x] **GCG-98** A switch an effect makes (Overloaded, a card or skill that switches characters) goes out as `GCGMsgSelectOnStageByEffect` with the skill running it, as official `setOnStageBySkill`; a player's, the opening's and a defeat's choice stay `GCGMsgSelectOnStage`.
   - unit-tested: gcg-engine `an_effect_switch_names_the_skill_running_it`; multi `a_switch_by_effect_carries_its_skill_its_side_and_the_card`
   - [x] **In-game:** in a duel, trigger Overloaded on the opposing active character; their next character switches in on the table and the duel goes on, with no relog and back to duel.
@@ -15387,7 +15387,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [x] **In-game:** challenge a tavern NPC and, on your turn with the dice for it, use a Normal
     Attack, then an Elemental Skill, then switch characters; each is sent and resolves instead of
     "This character cannot use this Skill now", "Prerequisite(s) not met" or a dim switch button.
-  - [ ] **In-game:** in a tavern card duel, on your turn with the dice for it, play an event card
+  - [x] **In-game:** in a tavern card duel, on your turn with the dice for it, play an event card
     from your hand; it is sent and resolves instead of being refused.
   - [x] **In-game:** in a tavern card duel, tune a hand card onto a die; the tuning target shows
     your active character's element instead of a no-entry sign, and the dice column changes.
@@ -15438,7 +15438,7 @@ Crates: gcg-engine. Plans: 076. Milestone: M8.
   - [x] **In-game:** with no `[multi.gcg.operation_timers]`, challenge a world card game NPC (rule 2); no countdown shows and nothing times out.
 - [x] **GCG-55** Statuses, combat statuses and summons with usages and round durations show their counts, which drop as they are used or each End phase, and leave at 0.
   - unit-tested: gcg-engine `a_created_cards_duration_counts_down_each_round_and_removes_it_at_zero`, `a_created_card_with_no_usage_left_leaves_play_at_once`
-  - [ ] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
+  - [x] **In-game:** use a skill or card that adds a status lasting rounds; the status shows its round count, which drops each End phase, and it leaves after its last round.
   - [ ] **In-game:** use a skill that creates a status on your active character, then let its usages run out; the status appears on that character and disappears when its count reaches 0.
 - [x] **GCG-56** A prepared skill spends its side's next turn by itself; a reroll granted in Main opens the reroll screen for the same side and returns to Main.
   - unit-tested: gcg-engine `a_prepared_skill_spends_its_sides_next_turn_and_its_card_leaves`, `a_character_that_cannot_attack_loses_its_preparation_and_acts`, `reroll_opens_a_reroll_phase_once_the_operation_resolves_then_main_resumes`
@@ -15471,7 +15471,7 @@ Crates: gcg-engine (`builtin.rs`, `reaction.rs`, `damage.rs`, `effect.rs`). Plan
 
 - [x] **GCG-59** Rule 2's reaction skills (101 to 117) and the cards they create run as engine built-ins, so a rule 2 level starts.
   - unit-tested: gcg-engine `every_reaction_of_the_rule_runs_and_the_duel_starts`, `the_test_packs_rules_1_and_2_run_every_reaction`, `builtins_load_only_for_the_skills_a_row_names`, `a_pack_script_replaces_the_builtin_of_the_same_name`
-  - [ ] **In-game:** start a tavern card duel on a rule 2 level; the table loads and round 1 starts instead of the challenge panel staying up with 12114.
+  - [x] **In-game:** start a tavern card duel on a rule 2 level; the table loads and round 1 starts instead of the challenge panel staying up with 12114.
 - [x] **GCG-60** Melt and Vaporize add 2 to the hit.
   - unit-tested: gcg-engine `melt_and_vaporize_add_two_to_the_hit_either_way_round`
   - [ ] **In-game:** in a duel, hit a Cryo-affected character with Pyro (or Hydro with Pyro); the client shows Melt (Vaporize) and the hit deals 2 more.
@@ -15672,7 +15672,7 @@ Crates: gcg-engine (`catalog.rs`, `script.rs`, `effect.rs`, `modifier.rs`, `trig
   - [x] **In-game:** type `gcg week 279 @<uid>` (alone, it unlocks at once), challenge weekly guest 279 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 283 @<uid>` (alone, it unlocks at once), challenge weekly guest 283 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [x] **In-game:** type `gcg week 286 @<uid>` (alone, it unlocks at once), challenge weekly guest 286 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
-  - [ ] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
+  - [x] **In-game:** type `gcg week 294 @<uid>` (alone, it unlocks at once), challenge weekly guest 294 and play to the end; the table loads, the guest plays its cards and the duel settles without stalling.
   - [ ] **In-game:** with the invitation board open (GCG-41's first check) and three Match Invitation Letters (107020), start Kachina's, Xilonen's and Citlali's character invitation duels and play each to the end; the table loads, the opponent's Nightsoul characters enter Nightsoul's Blessing and use their Techniques, and the duel settles without stalling.
   - [ ] **In-game:** `give` Xilonen, build a deck holding her with a Hydro and a Pyro character and duel an NPC guest; she starts with Source Sample: Geo at 1 stack and the Hydro and Pyro Samples, her Elemental Skill attaches Combat Blading Gear and Nightsoul's Blessing with 1 point and is then greyed out, her Normal Attack deals Geo and fills the points to 2, at the next Round Start the opponent gains Take Extra Geo, Hydro and Pyro DMG and the Gear and Blessing leave, and High-Speed Leap draws three cards.
     - FAIL 2026-11-26 L15-3: after Ocelotlicue Point! or High-Speed Leap draws, the 7.2 client froze the table at the state before the skill until a relog and back to duel; the Technique button showed only after that relog. Fixed for rerun.
@@ -18361,11 +18361,11 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
   - partial: `GCGOperationReq.redirect_uid` recovered (2), nothing reads it; `GCGMsgNoDamageSkillResult`'s target (4) and element (3) mapped; `GCGMsgSkillResult`'s `before_hp` (5), `last_hp` (10) and `flag` (9), `GCGLimitsInfo`'s `limit_type` (4) and `limit_value` (13) and `Discover.is_can_refresh` (2) mapped (009 progress 11-28-2026); `allow_controller_map` and `card_limits_change_map` have no 7.2 field (009 progress 11-27-2026) / `GCGMsgSkillResult`'s `src_card_guid`, `result_seq` and `from_result_seq` and the same three of the no damage result are unmapped
   - unit-tested: proto-v72 `v72_gcg_no_damage_skill_result_names_its_target_at_4_and_its_element_at_3`, `v72_gcg_skill_result_puts_the_hp_before_at_5_the_hp_after_at_10_and_the_flag_at_9`, `v72_gcg_limits_info_puts_the_limit_type_at_4_and_its_value_at_13`, `v72_gcg_discover_offer_says_whether_it_can_refresh_at_2`
   - waiting: client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields)
-  - [ ] **In-game:** in a duel, hit the opposing active character with a skill that leaves it alive, then open the duel history; the entry shows its HP before and after the hit (7.2: `GCGMsgSkillResult` with `before_hp` at 5 and `last_hp` at 10).
-  - [ ] **In-game:** in a duel, defeat the opposing active character with a skill, then open the duel history; the entry marks the character defeated (7.2: `last_hp` 0 at 10).
+  - [x] **In-game:** in a duel, hit the opposing active character with a skill that leaves it alive, then open the duel history; the entry shows its HP before and after the hit (7.2: `GCGMsgSkillResult` with `before_hp` at 5 and `last_hp` at 10).
+  - [x] **In-game:** in a duel, defeat the opposing active character with a skill, then open the duel history; the entry marks the character defeated (7.2: `last_hp` 0 at 10).
   - [ ] **In-game:** with an opponent's active character under Cryo, use a skill that attaches Pyro without damage, then open the duel history; the entry names the opponent's character and Pyro (7.2: `GCGMsgNoDamageSkillResult` 1663 with the target at 4 and the element at 3).
   - see also: GCG-26
-  - [ ] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
+  - [x] **In-game:** play a duel to its first Action Phase; the table follows each phase, from `GCGMsgPhaseChange` with the new phase at 8, the old at 11 and the allowed sides at 9.
   - [x] **In-game:** use Chiori's Fluttering Hasode; the client shows the three offered dolls to pick from, from `GCGMsgPhaseChange`'s detail at 14 (discover at 6, guids at 4).
   - [x] **In-game:** in a duel, confirm the redraw, then the starting character; the gate trace shows each `GCGOperationReq` on 21496 with its op seq at 15 and a `GCGOperationRsp` on 27313 echoing it, and the table moves on without a 15 s wait.
   - [x] **In-game:** mid-duel, leave the table and decline the return prompt; the gate trace shows `GCGBackToDuelReq` on 1562 with `is_back` at 10 and its reply on 25883 (retcode at 1).
@@ -18373,7 +18373,7 @@ Crates: proto, feature-gcg, gcg-engine, multi. Plans: 009, 074, 076. Milestone: 
 - [x] **PRO-150** Duel board updates carry the controller update, card moves and card faces: `GCGMsgUpdateController` (1662, allowed sides at 15), `GCGMsgMoveCard` (from zone 10, to zone 4) and `GCGCard.face_type` at 6. Behaviour: GCG-86.
   - unit-tested: proto-v72 `v72_gcg_update_controller_lists_the_allowed_sides_at_15`, `v72_gcg_move_card_reads_its_from_zone_at_10_and_its_to_zone_at_4`, `v72_gcg_new_card_reads_the_card_face_at_6`
   - [x] **In-game:** in a world NPC duel, switch two cards and press Confirm on Switch Hand; the two leave the hand for the deck, from `GCGMsgMoveCard`'s zones at 10 (from) and 4 (to), and the active character choice stays open after the AI picks, from `GCGMsgUpdateController` at 1662 listing the allowed sides at 15.
-  - [ ] **In-game:** wear a golden card face, then start a duel with that card in the deck; the card shows the golden face when drawn, from `GCGCard.face_type` at 6.
+  - [x] **In-game:** wear a golden card face, then start a duel with that card in the deck; the card shows the golden face when drawn, from `GCGCard.face_type` at 6.
 - [x] **PRO-144** Settling and growth decode: `GCGSettleNotify` (2722, winner 6, business type 8, reason 9, win 10, rewards 14, finished challenges 3, forbidden 12, game id 15) and `GCGGrowthLevelTakeRewardReq` (5850, level 13) answered on 25925.
   - unit-tested: proto-v72 `v72_gcg_settle_notify_reads_the_game_id_at_15_and_the_challenge_lists_at_3_and_12`, `v72_gcg_growth_level_take_reward_reads_the_level_at_13_and_answers_on_25925`
   - [x] **In-game:** win a world card game duel; the gate trace shows `GCGSettleNotify` sent on 2722 with the winner at 6, the business type at 8, the reason at 9 and the win at 10, and the client shows the victory screen with the rewards from 14.
