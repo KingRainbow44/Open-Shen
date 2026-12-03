@@ -230,8 +230,9 @@ Reborn point: while a gallery with a revive point is `Started`, it sets the scen
 `ReviveOverride { pos, rot, slot: ReviveSlot::AfterLastValid }` from that point (on entering
 `Started` and on `SetGalleryRevivePoint`) and removes it in `stop`, so a team death revives there
 unless a no-hurt death keeps the last valid position (official `findRebornPositionRotation` asks
-`SceneGalleryComp::findGalleryRebornPosRot` after the last valid position). Scene play battles,
-when designed, set their reborn points with the same slot.
+`SceneGalleryComp::findGalleryRebornPosRot` after the last valid position). A scene play
+battle's reborn point is asked first, through 041's `NearestReborn` (under "Scene play battle
+team entity, born moves and rewards").
 
 ### Progress and score (`gallery/progress.rs`)
 
@@ -421,8 +422,8 @@ next `SceneInitFinished` there, and the GM `open` says so;
 settle reaches 061's `MP_PLAY_*` kinds through `seam/watcher.rs`.
 
 The play team entity, the born and safe point moves and the direct-to-bag reward are under "Scene
-play battle team entity, born moves and rewards". Not built: the reborn point a revive uses,
-cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins,
+play battle team entity, born moves and rewards", as is the reborn point a revive uses. Not
+built: cancelling the owner's match at the clear and the all-avatar-die and mp-mode observers. Joins,
 their watchers and ability groups and the immediate interrupt of a direct battle are under "Scene
 play battle joins", which also says why the combat statistics are not built. The logout interrupt's
 settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue
@@ -2456,7 +2457,9 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
 Official 3.4 `BaseScenePlayBattle::createPlayTeamEntity`, `onBattlePrestart`, `onPlayerJoin`,
 `onBattleClear`, `onBattleInit`'s `transferPlayersToBornPos`, `onPlayerCountTimer`,
 `forcePlayerBackBornPos`, `interruptBattle` and `tryGrantReward`, with `Scene::addPlayTeamEntity`,
-`notifyPlayTeamEntity`, `notifyAllPlayTeamEntity`, `delPlayTeamEntity` and `PlayTeamEntity`.
+`notifyPlayTeamEntity`, `notifyAllPlayTeamEntity`, `delPlayTeamEntity` and `PlayTeamEntity`;
+the reborn point is `BaseScenePlayBattle::findRebornPosRot` with
+`PlayerScenePlayComp::findNearestRebornPosRot`, as `findRebornPositionRotation` asks it.
 
 ```rust
 // world-scene team/entities.rs
@@ -2475,6 +2478,9 @@ pub struct PlayRecord { /* ... */ pub source_schedule: u32 }
 pub fn direct_rewards(row: &MpPlayGroupRow, levels: &[(Uid, u32)]) -> Vec<(Uid, DropId)>;
 pub fn born_movers(forced: bool, players: &[(Uid, Option<f32>)]) -> Vec<Uid>;
 pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError>;
+fn refresh_reborn(world, scene);           // at the prepare, the stop and the clear
+// world-scene enter/points.rs, read by revive_destination
+#[derive(Component)] pub struct NearestReborn(pub Vec<(Vec3, Vec3)>);   // on the scene
 ```
 
 - **Team entity.** With a non-zero team gadget (`SetScenePlayBattlePlayTeamEntityGadgetId`) the
@@ -2516,9 +2522,17 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   opened.
 - **GM.** `sceneplay battle <id> win` and `lose` need a running battle (Init to Start), so a
   repeat cannot grant the reward again; official GM stops with no state check.
-- **Reborn: not built.** Official `findNearestRebornPosRot` revives a player at the nearest
-  reborn point of a battle in Prepare to Start; the revive path takes one scene-wide override
-  only (galleries'), so it waits on a per-player one.
+- **Reborn.** Official `findRebornPositionRotation`, past the last valid position, asks the
+  scene owner's scene plays before the scene's gallery: each open play's battle in Prepare,
+  Ready, Prestart or Start offers its entry's reborn point (`rebornGroupId`'s script point
+  `rebornConfigId`) when it runs in the player's scene, and the one nearest the player's
+  position wins (a tie keeps the first, play id order here). The battles sit on the owner's main
+  world scene, so the scene holds the candidates: `refresh_reborn` writes them to 041's
+  `NearestReborn` on that scene after the prepare, the stop and the clear, and removes it when no
+  battle offers one. `revive_destination` reads it after the no-hurt last valid position and
+  before the `AfterLastValid` override. Every player reviving in the scene takes it, joined or
+  not, as official; a player who left the world is no longer in it. The mp play's reborn point,
+  asked before the scene play's, is not built.
 - Tests: world-play
   `direct_rewards_take_each_player_s_world_level_column_and_skip_one_past_the_columns`,
   `a_win_grants_each_world_player_its_own_column_into_the_result_and_a_loss_grants_nothing`,
@@ -2530,7 +2544,11 @@ pub fn force_back_to_born(world, scene, play_id, player) -> Result<(), PlayError
   `born_movers_are_everyone_when_forced_else_those_eighty_metres_out_or_away`,
   `a_single_player_enable_turns_the_world_to_co_op_and_moves_the_owner_to_the_born_point`,
   `a_forced_born_move_skips_a_disconnected_player`,
-  `an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point`; world-ability
+  `an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point`,
+  `a_battle_s_reborn_point_holds_from_the_prepare_until_the_stop`,
+  `an_interrupt_in_the_prepare_takes_the_reborn_point_with_the_clear`; world-scene
+  `a_scene_play_reborn_point_comes_after_the_last_valid_position_and_before_an_after_one`,
+  `of_two_equally_near_scene_play_reborn_points_the_first_listed_wins`; world-ability
   `a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move`; game
   `a_gm_win_needs_a_running_battle_so_a_second_one_is_refused`,
   `a_battle_reward_is_cut_to_the_stack_and_counted_under_the_source_schedule_s_limit`. The pull back,
@@ -2817,8 +2835,8 @@ feature each proves:
 - [x] Joins, their mp play watchers and ability groups, as designed under "Scene play battle
   joins" (WLD-413); the combat statistics stay unbuilt there, as official 3.4 never reads them.
 - [x] The scene play battle's team entity, born and safe point moves and per-player rewards, as
-  designed under "Scene play battle team entity, born moves and rewards" (WLD-420); the reborn
-  point is not built there.
+  designed under "Scene play battle team entity, born moves and rewards" (WLD-420), the reborn
+  point a revive uses included.
 
 ## Open questions
 
@@ -3301,3 +3319,8 @@ None.
   activity's schedule (`ScenePlaySourceBin.param`) and the limit reads its activity from the
   calendar, a pack without activity tables gives no limit, and an owner in a domain at the
   interrupt returns to the safe point on quitting it. Tests failed first. Not run in game.
+- [12-03-2026] (04:20:00) WLD-420's reborn point on `feat/world-play-reborn-point`, as designed
+  under "Scene play battle team entity, born moves and rewards": 041's `NearestReborn` on the
+  battle's scene, written at the prepare, the stop and the clear, read by `revive_destination`
+  between the last valid position and the gallery's override. Tests failed first against `todo!()`
+  stubs. Not run in game.
