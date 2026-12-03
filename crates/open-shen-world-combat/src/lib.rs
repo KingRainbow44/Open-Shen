@@ -13,6 +13,7 @@ mod evt;
 pub mod fall;
 mod forward;
 pub mod guard;
+pub mod healed;
 pub mod hit;
 pub mod hp;
 pub mod invoke;
@@ -67,6 +68,7 @@ pub use events::{
 pub use fall::FallingDamageRatio;
 pub use forward::AiSyncAlerts;
 pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
+pub use healed::{being_healed_entry, notify_being_healed};
 pub use hit::{
     AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, CreatureHurt, DropHit, HitSource,
     HitSourceFn, HitVerdict, NoDamage, ShieldAbsorbed, validate_hit,

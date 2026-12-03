@@ -10,15 +10,14 @@ use open_shen_resources::{
 };
 use open_shen_types::{AbilityHash, ElementType, EntityId, FightProp, LifeState};
 use open_shen_world_combat::{
-    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, HpChange, HpGuards,
-    HpReason, Life, MixinHook, ShieldAbsorbed, change_hp,
+    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, HitSource, HpGuards, Life,
+    MixinHook, ShieldAbsorbed, notify_being_healed, original_player,
 };
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
-use crate::exec::actions::{HpDebtHooks, top_owner};
+use crate::exec::actions::{land_heal, top_owner};
 use crate::exec::lua::LuaCallHooks;
-use crate::exec::mixins::debt::switch_heal;
 use crate::exec::mixins::{
     MixinSlot, MixinSource, MixinState, MixinStates, hook_ctx, hook_eval, mixin_slots,
     modifier_config, set_state, slot_config, slot_ctx,
@@ -619,6 +618,8 @@ struct PendingAbsorb {
     event: ShieldAbsorbed,
     caster: Entity,
     heal: f32,
+    /// Official sends the heal entry from a global main shield only, never an elite one.
+    global_main: bool,
 }
 
 /// Official `onBeingHit` of an elite or global main shield; the count and heal wait.
@@ -652,6 +653,7 @@ fn shield_hit(
         event,
         caster: ctx.caster,
         heal,
+        global_main: mixin.kind == MixinKind::GlobalMainShield,
     })
 }
 
@@ -731,6 +733,7 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
         event,
         caster,
         heal,
+        global_main,
     } = absorb;
     let defender = event.defender;
     emit(world, event);
@@ -745,20 +748,12 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
         return;
     }
 
-    let avatar = world.get::<Avatar>(defender).is_some();
-    if avatar && switch_heal(world, defender, heal, "") {
+    let Some(real) = land_heal(world, caster, defender, heal, "", false) else {
         return;
-    }
-    let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
-    if let Some(heal_paying) = heal_paying.filter(|_| avatar) {
-        heal_paying(world, defender, heal, false);
-        return;
-    }
-    let change = HpChange {
-        source: Some(caster),
-        ..HpChange::new(heal, HpReason::AddAbility)
     };
-    change_hp(world, defender, change);
+    if global_main && original_player(world, defender).is_some() {
+        notify_being_healed(world, Some(caster), defender, heal, real);
+    }
 }
 
 /// Applies official `tryCostEliteShield` to the hit and the shield.
@@ -836,7 +831,10 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
     use std::sync::Arc;
 
-    use open_shen_proto::game::{HitCollision, ModifierSource};
+    use open_shen_proto::game::combat_invoke_entry::CombatData;
+    use open_shen_proto::game::{
+        CombatInvocationsNotify, EvtBeingHealedNotify, HitCollision, ModifierSource,
+    };
     use open_shen_resources::{
         AbilityTables, ActionKind, ActionTarget, AttackProperty, BulletWane, ClampDamageParams,
         ConfigTypeName, ConstValueRow, ConstValues, DamageClampType, DamageWane, DefaultAbilities,
@@ -848,8 +846,8 @@ mod tests {
     use open_shen_world_combat::hp::HpReason;
     use open_shen_world_combat::props::init::CreatureLevel;
     use open_shen_world_combat::{
-        AcceptedHit, DamageProps, FightProps, KillHooks, Layer, PileSlot, change_hp_debts,
-        server_damage,
+        AcceptedHit, DamageProps, FightProps, HpChange, KillHooks, Layer, PileSlot, change_hp,
+        change_hp_debts, server_damage,
     };
     use open_shen_world_scene::entity::EntityKind;
 
@@ -1810,6 +1808,49 @@ mod tests {
 
             close(stage.hp(avatar), healed);
         }
+    }
+
+    fn heal_entries(stage: &mut Stage) -> Vec<EvtBeingHealedNotify> {
+        let sent = stage.harness.sent::<CombatInvocationsNotify>();
+        sent.into_iter()
+            .flat_map(|(_, notify)| notify.invoke_list)
+            .filter_map(|entry| match entry.combat_data {
+                CombatData::BeingHealedNtf(healed) => Some(healed),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_a_team_main_shield_absorb_heal_sends_its_heal_entry() {
+        let mut elite_stage = stage();
+        let avatar = elite_stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        elite_stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        wound(&mut elite_stage, avatar, 500.0);
+        heal_entries(&mut elite_stage);
+
+        hit_on(&mut elite_stage, avatar);
+
+        close(elite_stage.hp(avatar), 510.0);
+        assert_eq!(heal_entries(&mut elite_stage), []);
+
+        let mut stage = stage();
+        let team = team_shielded(&mut stage, shield_params(360.0, 0.1));
+        let avatar = stage.avatar;
+        wound(&mut stage, avatar, 995.0);
+        heal_entries(&mut stage);
+
+        hit_on(&mut stage, avatar);
+
+        let ids = (
+            stage.harness.entity_id(team),
+            stage.harness.entity_id(avatar),
+        );
+        let [healed] = <[_; 1]>::try_from(heal_entries(&mut stage)).expect("one entry");
+        assert_eq!((healed.source_id, healed.target_id), ids);
+        close(healed.heal_amount, 10.0);
+        close(healed.real_heal_amount, 5.0);
     }
 
     #[test]
