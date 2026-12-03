@@ -6313,16 +6313,19 @@ recovery.
 - Rows (`excel/rogue_diary.rs`): the room row gains `normalTideId`, `hardTideId` and
   `challengeId`; the round gains `hpCorrection` (official `getRogueDungeonHpCorrection`: a round
   of the dungeon's rounds, else 0); `RogueDiaryBuffDataExcelConfigData` (`id`, `effectType`, the
-  server column `abilityGroup`, `079#rogue-diary-card-abilities`); `RogueDiaryPreviewExcelConfigData`
+  server column `abilityGroup`, from official 3.4's rows, `079#rogue-diary-card-abilities`);
+  `RogueDiaryPreviewExcelConfigData`
   (`activityId`, `worldSceneId`, `roomSceneId`).
 - Entry (`enter_dungeon`, now given the player's scene): official `checkCanEnterRogueDiaryDungeon`
   first refuses an activity with no preview row and a scene other than its world or room scene
   (`FAIL`), then the checks above. It returns a `DungeonStart` on the progress's dungeon with
   `ActivityDungeon::RogueDiary { stage_id }` (official `RogueDiaryDungeonContext`; its
-  `is_enter_by_resume` is the resume's, not built). Co-op and a transfer are refused by the seam's
-  `enter_activity_dungeon`.
+  `is_enter_by_resume` is the resume's, not built). Official refuses co-op (`MP_IN_MP_MODE`, 1202)
+  before the scene check, so the entry's handler must refuse it before calling `enter_dungeon`;
+  a transfer is refused by the seam's `enter_activity_dungeon`.
 - Load (`on_dungeon_loaded`, now given the scene's dungeon): another dungeon than the progress's
-  is `FAIL`. After the step, a round fought but not repaired raises
+  is `FAIL`. After the step, a round both fought and repaired is `FAIL` and drops the progress
+  (official `loadRogueDungeon`'s -1, then `clearAll`); a round fought but not repaired raises
   `EVENT_ROGUE_CREAGE_REPAIR_GADGET` and an unfought round `EVENT_ROGUE_CREAGE_FIGHT_GADGET`, then
   the held cards' buffs attach.
 - Group events (`RaiseRogueDiaryEvent`, official `triggerGroupEvent`): on the current room's
@@ -6339,13 +6342,14 @@ recovery.
   buff row is `ROGUE_DIARY_BUFF_EFFECT_ABILITY` with a group the pack holds, team groups on the
   team filter and avatar groups on the none filter (world-ability's `GroupTarget::Avatars`).
   They attach on load and after a finished repair (whose old cards detach first), and detach on
-  the settle and on leaving.
+  the settle and on leaving, also once the activity or its content has closed (official
+  `onLeaveScene`'s `clearBuff`).
 - Room monster lists (official `fillRogueDiaryRoomInfo`): each room with its row and a main world
   scene pool of its id carries its id, boss flag and monsters, in config id order, one per monster
   id and per non-zero describe id, at the display dungeon's `levelRevise` plus the pool level. The
   display dungeon is the next one in a dungeon's last room (not the stage's) once its cards are
   drawn or its repair is done; without its row the list is empty. The pools come from
-  `PoolMonsters`, which the seam fills at world init from world-group's `MonsterPools`.
+  `PoolMonsters`, which the game's world preset builds once from world-group's `MonsterPools`.
 - Seam (`seam/rogue_diary.rs`): `EnteredScene` into a diary scene runs the load, any `LeftScene`
   and a logout run the leave (a no-op without a loaded run), and the two intents' executors raise
   the event on the group in the player's scene or change the ability groups.
@@ -10541,6 +10545,11 @@ most need an operator calendar entry, set through admin:
   `EnterChessDungeonReq`, the slab loop's `finishChallengeId` pack seed, and its first pass and
   score rewards with `last_difficulty_id` and the start's score check are built or in the live pack;
   their tasks are ticked.
+- [12-03-2026] (07:30:00) Review fixes on `feat/feature-activity-rogue-diary-scene` (FEA-283):
+  leaving takes the card buffs off even once the diary closed, a reload of a round both fought
+  and repaired is refused and drops the progress, the world preset builds `PoolMonsters` once,
+  and the card ability groups come from official 3.4's rows in the pack (079 "Rogue diary card
+  abilities" filled). The new load and leave tests failed first.
 - [12-03-2026] (03:51:38) Rogue diary scene side on `feat/feature-activity-rogue-diary-scene`
   (FEA-283 part 3, build-first sprint), as that section says: the room tides, round hp
   correction, buff and preview rows, the entry's scene check and `RogueDiaryDungeonContext`, the

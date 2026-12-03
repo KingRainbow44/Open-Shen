@@ -637,7 +637,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Mist trial exhibition server keys": a limited event that never reruns): FEA-253 (the rows of mist trials after 3.4)
 - [ ] server data (079 "Mist trial level execs": a limited event that never reruns): FEA-250
 - [ ] server data (079 "Ranked match level scores": a limited event that never reruns): QST-145 (test)
-- [ ] server data (079 "Rogue diary card abilities": each card's ability group): FEA-283 (test)
 - [ ] server data (079 "Security channel decrypt tables": a server white-box key no packet carries): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua": the Electrohercules battle and Aster camp groups, a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
