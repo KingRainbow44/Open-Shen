@@ -212,7 +212,7 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     }
 }
 
-/// The call's place on its curve, else on the pack's scene route, else the caller's avatar.
+/// The call's place on its curve, else the caller's avatar; a scene route of the id is no curve.
 fn call_place(
     world: &World,
     player: Entity,
@@ -220,20 +220,11 @@ fn call_place(
     state: &SnezhnayaTrainState,
 ) -> Option<Vec3> {
     let data = &world.resource::<GameData>().0;
-    let curve = data
+    let place = data
         .gadget()
         .snezhnaya_trains
-        .path_in(scene_id, state.route_id);
-    let points = match curve {
-        Some(curve) => Some(curve.to_vec()),
-        None => data
-            .scene()
-            .routes
-            .get(scene_id, state.route_id)
-            .map(|route| route.points.iter().map(|point| point.pos).collect()),
-    };
-    let place =
-        points.and_then(|points| place_on(&points, state.point_index, state.route_progress));
+        .path_in(scene_id, state.route_id)
+        .and_then(|points| place_on(points, state.point_index, state.route_progress));
     if place.is_some() {
         return place;
     }
@@ -559,10 +550,10 @@ mod tests {
     }
 
     #[test]
-    fn a_call_brings_the_player_train_to_the_route_place_with_its_state_in_the_appear() {
+    fn a_call_brings_the_player_train_onto_its_curve_with_its_state_in_the_appear() {
         let mut harness = entered();
 
-        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.5)));
+        call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 0, 0.5)));
 
         let trains = trains(&mut harness);
         let [(train, held)] = trains.as_slice() else {
@@ -572,17 +563,17 @@ mod tests {
         let gadget = harness.world.get::<crate::Gadget>(train).unwrap();
         assert_eq!(gadget.gadget_id, PLAYER_TRAIN);
         let at = harness.world.get::<Transform>(train).unwrap().pos;
-        assert_eq!(at, Vec3::new(160.0, 0.0, 150.0));
+        assert_eq!(at, Vec3::new(150.0, 0.0, 160.0));
         assert_eq!(held.caller, Some(OWNER));
         assert!(!held.state.is_started);
         assert_eq!(appeared_state(&mut harness, train), Some(held.state));
     }
 
     #[test]
-    fn a_call_on_a_route_the_pack_lacks_brings_the_train_to_the_caller() {
+    fn a_call_on_a_scene_route_with_no_curve_brings_the_train_to_the_caller() {
         let mut harness = entered();
 
-        call(&mut harness, OWNER, Some(requested(4242, 0, 0.5)));
+        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.5)));
 
         let trains = trains(&mut harness);
         let [(train, _)] = trains.as_slice() else {
@@ -614,10 +605,10 @@ mod tests {
         let scene = harness.big_world();
         harness.add_guest();
         harness.enter(GUEST, scene, FAR);
-        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.0)));
+        call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 0, 0.0)));
         harness.sent::<SnezhnayaTrainStateNotify>();
 
-        call(&mut harness, OWNER, Some(requested(ALONG_X, 0, 0.75)));
+        call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 0, 0.75)));
 
         let trains = trains(&mut harness);
         let [(train, held)] = trains.as_slice() else {
@@ -625,7 +616,7 @@ mod tests {
         };
         assert_eq!(held.state.route_progress, 0.75);
         let at = harness.world.get::<Transform>(*train).unwrap().pos;
-        assert_eq!(at, Vec3::new(165.0, 0.0, 150.0));
+        assert_eq!(at, Vec3::new(150.0, 0.0, 165.0));
         let sent = harness.sent::<SnezhnayaTrainStateNotify>();
         let [(Recipient::Players(viewers), notify)] = &sent[..] else {
             panic!("one notify to the train's viewers: {sent:?}");

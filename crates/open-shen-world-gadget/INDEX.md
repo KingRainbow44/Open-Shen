@@ -406,7 +406,7 @@ monster weapons and the monster death pipeline.
   (`[game.world] station_train_state`), the `SnezhnayaTrainCallReq` handler (emits
   world-ability's `PlayerTrainCalled` with its state unless the call is refused) and the
   `PlayerTrainCalled` answer: the caller's train spawned at the call point (on the pack's train
-  curve, else its scene route, else at the caller) or moved there, server position included, with
+  curve, else at the caller) or moved there, server position included, with
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
