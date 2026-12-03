@@ -199,6 +199,8 @@ pub(crate) const BLOSSOM_LOCKED_LEVEL: u32 = 40;
 pub(crate) const BLOSSOM_EVENT: u32 = 3;
 pub(crate) const EVENT_ACTIVITY: u32 = 2005;
 pub(crate) const EVENT_COND: u32 = 2005011;
+/// `CITY`'s exp blossom once any of its level 1 areas is unlocked.
+pub(crate) const BLOSSOM_AREA: u32 = 4;
 /// The wealth blossom's only initial camp, in section 1; it moves to `CAMP_NEXT` in section 2.
 pub(crate) const CAMP_FIRST: u32 = 101;
 pub(crate) const CAMP_NEXT: u32 = 102;
@@ -764,6 +766,13 @@ fn blossom_tables(tables: &mut ExplorationTables) {
                 param: vec![EVENT_ACTIVITY, EVENT_COND],
             }],
             ..blossom_refresh(BLOSSOM_EVENT, BlossomRefreshType::Exp, 1)
+        },
+        BlossomRefreshRow {
+            refresh_cond_vec: vec![BlossomRefreshCond {
+                kind: BlossomRefreshCondType::UnlockAnyAreaInCity,
+                param: vec![CITY],
+            }],
+            ..blossom_refresh(BLOSSOM_AREA, BlossomRefreshType::Exp, 1)
         },
     ];
     let open = BlossomOpenRow {
