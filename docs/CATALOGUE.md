@@ -5740,6 +5740,17 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     sail (and dash) more than 400 m away from the boarding point; boat and seated avatar stay
     drawn the whole way, with no `SceneEntityDisappearNotify` for the boat in the log, and on
     getting off the avatar stands where the boat is.
+- [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
+  (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
+  (official `processVehicleExtraMove`).
+  - plan: 048; crates: world-gadget (`riders.rs`)
+  - unit-tested: world-gadget `a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind`
+  - see also: WLD-400, WLD-292
+  - [ ] **In-game:** with the gate trace on, ride a Waverider until the client sends its move in
+    `MOTION_DESTROY_VEHICLE`; the boat leaves dead, the avatar stands where it was, and the log
+    shows the boat's death with reason `SubKillSelf`.
+    - waiting: client recovery (IDA: when the 7.2 client sends a vehicle move in
+      `MOTION_DESTROY_VEHICLE`)
 - [x] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
   - partial: on recorded slots, the enter distance (`VehicleLimits.enter_m`, slot 0 of

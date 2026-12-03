@@ -371,7 +371,8 @@ monster weapons and the monster death pipeline.
   `getRewardPointLatestReservedTimeForPlayer` over `CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG`),
   read by the game's co-op kick check and `quit_mp_valid_time`.
 - `src/riders.rs`: `carry_riders`, the `ENTITY_MOVE` route after world-scene's that moves each
-  rider of a vehicle with the vehicle's applied move (official `processVehicleExtraMove`).
+  rider of a vehicle with the vehicle's applied move, or kills the vehicle (`SubKillSelf`) on a
+  `MOTION_DESTROY_VEHICLE` one (official `processVehicleExtraMove`).
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
   `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;

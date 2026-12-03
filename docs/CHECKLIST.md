@@ -696,6 +696,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the request that records a quest check result): QST-59 (test), QST-286 (test)
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
+- [ ] client recovery (IDA: when the 7.2 client sends a vehicle move in `MOTION_DESTROY_VEHICLE`): WLD-421 (test)
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
 - [ ] client recovery (IDA: what widget 220133 is; no 7.2 widget config holds it): QST-59 (test)

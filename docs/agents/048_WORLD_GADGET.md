@@ -1655,9 +1655,11 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   `SceneHandler::processVehicleExtraMove` runs each rider's current avatar's `setMotionInfo` with
   the vehicle's `MotionInfo` (039 drops a refused move, so no later route sees it). The seated
   avatar, the player location and the sight centre follow the vehicle; official has no other
-  rule keeping a vehicle in its rider's view. Not built: the same function's
-  `MOTION_DESTROY_VEHICLE`, which kills the vehicle (`CHANGE_HP_SUB_KILL_SELF`). Test
-  (`riders.rs`): `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`.
+  rule keeping a vehicle in its rider's view. A move in `MOTION_DESTROY_VEHICLE` carries no rider
+  and kills the vehicle instead (the same function's other branch, `subCurHpToZero` with
+  `CHANGE_HP_SUB_KILL_SELF` and no killer); its leave takes the riders off (`exit_all`). Tests
+  (`riders.rs`): `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`,
+  `a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind` (WLD-421).
 - Killed: a vehicle with an owner still in the world, dying through its HP (042's
   `CreatureDied`, subscribed before the gadget death pipeline), raises `VehicleKilled { owner,
   vehicle_type, attacker }` (official `onDie`): the killer's top owner through the gadget owners,
@@ -4172,3 +4174,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the team entity's `SGV_PlayerTeam_Phlogiston`, not prop 10054 (055's dated entry), so the 2073
   point's phlogiston now shows on the bar through the game seam's mirror (ACC-305). WLD-416's
   in-game check no longer waits on client recovery.
+- [12-03-2026] (02:38:56) `fix/world-gadget-entity-death-gaps` (WLD-421): an applied vehicle
+  move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP (`SubKillSelf`, no killer) and
+  carries no rider, as official `processVehicleExtraMove`. Test seen failing first: world-gadget
+  `a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind`. In-game check under
+  WLD-421, not run.

@@ -1,9 +1,11 @@
-//! Vehicle riders moving with their vehicle.
+//! Vehicle riders moving with their vehicle, and the move that destroys it.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::CombatInvokeEntry;
+use open_shen_proto::game::MotionState;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_types::{EntityId, Uid};
+use open_shen_world_combat::{HpReason, kill};
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
 use open_shen_world_scene::movement::carry_rider;
@@ -24,6 +26,15 @@ pub(crate) fn carry_riders(
         return keep;
     };
 
+    let destroyed = info
+        .motion_info
+        .as_ref()
+        .is_some_and(|motion| motion.state == MotionState::DESTROY_VEHICLE);
+    if destroyed && world.get::<Vehicle>(vehicle).is_some() {
+        kill(world, vehicle, HpReason::SubKillSelf, None);
+        return keep;
+    }
+
     let riders: Vec<Uid> = world
         .get::<Vehicle>(vehicle)
         .map(|held| held.seats.values().map(|rider| rider.uid).collect())
@@ -38,11 +49,13 @@ pub(crate) fn carry_riders(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        CombatInvocationsNotify, EntityMoveInfo, ForwardType, MotionInfo, MotionState,
+        CombatInvocationsNotify, EntityMoveInfo, ForwardType, MotionInfo,
         SceneEntityDisappearNotify, VehicleInteractReq, VehicleInteractType,
     };
     use open_shen_types::Vec3;
+    use open_shen_world_combat::CreatureDied;
     use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::ids::InScene;
 
     use super::*;
     use crate::testing::{Harness, OWNER, SKIFF};
@@ -51,11 +64,20 @@ mod tests {
     const BOARDED_AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
     fn sail(harness: &Harness, vehicle: Entity, pos: Vec3) -> CombatInvocationsNotify {
+        sail_as(harness, vehicle, pos, MotionState::SKIFF_NORMAL)
+    }
+
+    fn sail_as(
+        harness: &Harness,
+        vehicle: Entity,
+        pos: Vec3,
+        state: MotionState,
+    ) -> CombatInvocationsNotify {
         let info = EntityMoveInfo {
             entity_id: harness.entity_id(vehicle).raw(),
             motion_info: Some(MotionInfo {
                 pos: Some(to_vector(pos)),
-                state: MotionState::SKIFF_NORMAL,
+                state,
                 ..MotionInfo::default()
             }),
             ..EntityMoveInfo::default()
@@ -100,5 +122,44 @@ mod tests {
         assert_eq!(harness.sent::<SceneEntityDisappearNotify>(), []);
         assert_eq!(harness.world.get::<Transform>(skiff).unwrap().pos, far);
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+    }
+
+    #[test]
+    fn a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, BOARDED_AT);
+        let spawn = VehicleSpawn {
+            scene,
+            owner: OWNER,
+            gadget_id: SKIFF,
+            pos: BOARDED_AT,
+            rot: Vec3::ZERO,
+        };
+        let skiff = create_player_vehicle(&mut harness.world, spawn).unwrap();
+        harness.give_hp(skiff, 1_000.0);
+        let board = VehicleInteractReq {
+            entity_id: harness.entity_id(skiff).raw(),
+            interact_type: VehicleInteractType::IN,
+            ..VehicleInteractReq::default()
+        };
+        harness.notify(OWNER, board);
+
+        let ahead = Vec3::new(160.0, 0.0, 150.0);
+        let destroyed = sail_as(&harness, skiff, ahead, MotionState::DESTROY_VEHICLE);
+        harness.notify(OWNER, destroyed);
+        harness.settle();
+
+        let died: Vec<(Entity, HpReason)> = harness
+            .events::<CreatureDied>()
+            .into_iter()
+            .map(|died| (died.entity, died.reason))
+            .collect();
+        assert_eq!(died, [(skiff, HpReason::SubKillSelf)]);
+        assert!(harness.world.get::<InScene>(skiff).is_none());
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            BOARDED_AT
+        );
     }
 }
