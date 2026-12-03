@@ -2837,7 +2837,10 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
 - [x] **WLD-423** The area play panel follows the climate (official `PlayerSceneComp`'s area play
   type): entering a climate area or the meter taking a climate type sends `AreaPlayInfoNotify`
   with `AREA_PLAY_TYPE_CLIMATE`, the meter falling back to `Normal` sends `AREA_PLAY_TYPE_NONE`,
-  and the saved type goes out in the login burst.
+  and the saved type goes out in the login burst. A regional play taking its region (or starting
+  over no panel) sends `AREA_PLAY_TYPE_REGIONAL_PLAY` with `detail_play_type` the last play's type
+  (2500 Michiae Matsuri, 2600 the light stone, 3000 the death zone), and the last play ending
+  sends `AREA_PLAY_TYPE_NONE` (official `onRegionalPlayStatusChange`).
   - unit-tested: world-scene `a_climate_area_sets_the_climate_play_even_when_held`,
     `a_climate_type_sets_the_climate_play_and_normal_clears_only_a_held_one`,
     `the_codes_follow_the_official_area_play_types`,
@@ -2849,9 +2852,15 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `an_ability_filling_a_trans_meter_emits_its_type_moves_before_the_full_meter`,
     `walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter`,
     `with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,
-    `with_the_meter_on_a_spawn_keeps_a_saved_climate_play`, `presence_round_trips_the_area_play`
-  - partial: the climate area and climate type listeners / official `onRegionalPlayStatusChange`
-    (the regional play type and its `detail_play_type`)
+    `with_the_meter_on_a_spawn_keeps_a_saved_climate_play`, `presence_round_trips_the_area_play`,
+    `an_enabled_regional_play_takes_the_panel_in_region_or_over_none`,
+    `only_the_last_regional_play_ending_clears_its_panel`,
+    `the_regional_play_panel_carries_the_last_play_type`; feature-exploration
+    `entering_and_leaving_a_play_reports_its_status_in_region`,
+    `the_last_play_type_outlives_the_play_and_is_0_before_any`,
+    `resuming_outside_reports_out_of_region_and_leaves_the_last_play`
+  - partial: the climate area and climate type listeners, the regional play status and its
+    `detail_play_type`
   - [ ] **In-game:** with `climate_meter = true`, walk from Dragonspine's foot into its cold; the
     gate trace shows `AreaPlayInfoNotify` with `area_play_type` 1 on entering, and the client
     shows its climate play panel.
@@ -2865,6 +2874,11 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `PlayerEnterSceneNotify`.
   - [ ] **In-game:** relog in Dragonspine's cold with `climate_meter = true`, then relog with it
     `false`; the second login burst carries `AreaPlayInfoNotify` with `area_play_type` 0.
+  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the gate trace shows
+    `AreaPlayInfoNotify` with `area_play_type` 2 and `detail_play_type` 2500 before the
+    `MichiaeMatsuri` `RegionalPlayInfoNotify`. Relog there: the login burst carries the same
+    pair. Teleport back to Teyvat (scene 3): `area_play_type` 0 comes before the play's
+    `is_enabled` false notify. Note whether the client shows or drops a regional panel.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.

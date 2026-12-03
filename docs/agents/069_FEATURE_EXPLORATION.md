@@ -1683,6 +1683,9 @@ pub fn add_var(world: &mut World, player: Entity, var: RegionalPlayVarType, amou
     -> Result<(), VarRefused>;
 pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
     -> Result<(), LevelRefused>;
+pub fn last_play_type(world: &World, player: Entity) -> u32;
+#[derive(Resource)] pub struct RegionalPlayHooks { pub status: fn(&mut World, Entity, PlayStatus) }
+pub struct PlayStatus { pub play_type, pub enabled: bool, pub in_region: bool, pub is_last: bool }
 ```
 
 - `enter_scene`, official `onEnterScene`: the play bound to the scene starts, unless the player
@@ -1736,6 +1739,17 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   path. 045's `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` reach `add_var` and
   `set_var` through world-ability's `RegionalPlayVarHooks`, which the seam fills.
 
+- The status, official `RegionalPlayStatusChangeEvent`: `enable` reports the play enabled with
+  its region side (in region for a scene play; the death zone's resume says which), `disable` and
+  `leave_scene` report it disabled, and the death zone play reports each flip of its side while
+  held (`onIsInRegionChange`). `is_last` compares the play with the last play after the change.
+  The report goes at once through the `RegionalPlayHooks` resource the seam inserts (039's area
+  play), so it lands before the play's notify as official; without the resource nothing goes
+  out. As official `enable` and `onIsInRegionChange`, a play becomes the last play only in its
+  region, so a death zone play resumed outside leaves the last play as it was.
+- `last_play_type`, official `getLastPlayType`: the saved last play's wire type (2500, 2600, 3000,
+  4100, 6700), held or not, 0 without one; 039's `detail_play_type` reads it.
+
 Not built:
 
 - The death zone play's stop-adding switch (`setStopAddExtraErosion`); the play itself is built
@@ -1760,6 +1774,9 @@ Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
 `the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`,
 `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`,
 `a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`,
+`entering_and_leaving_a_play_reports_its_status_in_region`,
+`the_last_play_type_outlives_the_play_and_is_0_before_any`,
+`resuming_outside_reports_out_of_region_and_leaves_the_last_play` (`death_zone_play.rs`),
 `the_newer_plays_store_their_vars_in_range_and_sync_them`,
 `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`,
 `regional_plays_save_the_own_vars_and_the_last_play_only`; 017's

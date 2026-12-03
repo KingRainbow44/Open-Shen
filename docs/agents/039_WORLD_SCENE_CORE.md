@@ -1391,9 +1391,16 @@ pub fn rates(world: &World) -> &ClimateConfig;
   repeated one included, sends `AreaPlayInfoNotify` (official `notifyAreaPlayData`) to the player,
   and the login burst sends it at `RANK_SCENE` (official `notifyAllData`). With `climate_meter`
   off no climate event can clear a saved `Climate`, so a spawn drops it to `None` first
-  (`drop_saved_climate`). Not built: official
-  `onRegionalPlayStatusChange` (the `RegionalPlay` type and its `detail_play_type`, from the
-  regional play's last play type), so `detail_play_type` is always 0 here.
+  (`drop_saved_climate`).
+- Official `onRegionalPlayStatusChange` (`on_regional_play_status`): 069's plays report each
+  enable, disable and region change through its `RegionalPlayHooks`, which 032 points here with a
+  `RegionalPlayStatus { enabled, in_region, is_last }`. An enabled play sets `RegionalPlay` when
+  in its region, or over `None` when outside it; a disabled play clears `RegionalPlay` to `None`
+  only when it is the player's last play; each set sends the notify. `notify_area_play` fills
+  `detail_play_type` under `RegionalPlay` from a `LastRegionalPlayType(fn(&World, Entity) ->
+  u32)` resource, 069's `last_play_type` (official `getLastPlayType`: the last play's type, 2500,
+  2600 or 3000 in 3.4, even once it ended; 0 without the resource). The 3.4 order puts the area
+  notify before the play's own `RegionalPlayInfoNotify`; the hook keeps it.
 
 Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `entering_another_type_scales_the_meter_and_takes_the_type`,
@@ -1418,7 +1425,10 @@ Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `a_climate_type_change_stores_the_play_and_notifies_the_player`,
 `a_climate_area_of_no_type_leaves_the_play_unsent`,
 `with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,
-`with_the_meter_on_a_spawn_keeps_a_saved_climate_play`; `persist.rs`:
+`with_the_meter_on_a_spawn_keeps_a_saved_climate_play`,
+`an_enabled_regional_play_takes_the_panel_in_region_or_over_none`,
+`only_the_last_regional_play_ending_clears_its_panel`,
+`the_regional_play_panel_carries_the_last_play_type`; `persist.rs`:
 `presence_round_trips_the_area_play`. The props, the buffs, the timer and the area play notify
 are in-game checks (`docs/CATALOGUE.md`).
 
@@ -2095,8 +2105,8 @@ the feature each proves:
   `modify_climate_area` with a ratio of 0, as official `MODIFY_CLIMATE_AREA` does.
 - [x] The area play type as designed under "Climate meter": `ClimateTypeChanged`, the area type
   on `ClimateAreaChanged`, `area_play.rs` with its save field, 032's routes and login notify.
-- [ ] Official `onRegionalPlayStatusChange`: the `RegionalPlay` area play type and its
-  `detail_play_type`, once the regional play emits a status change with its last play type.
+- [x] Official `onRegionalPlayStatusChange`: the `RegionalPlay` area play type and its
+  `detail_play_type`, from 069's status hook and last play type (Progress 12-03-2026).
 
 ## Open questions
 
@@ -3069,3 +3079,10 @@ the feature each proves:
 - [12-03-2026] (06:01:24) Review fixes to the area play type: `ClimateTypeChanged` now precedes
   `ClimateMeterFull`, so the area play notifies go out before a trans move as official; with
   `climate_meter` off a spawn drops a saved `Climate`. Tests seen failing first, then passing.
+- [12-03-2026] `feat/feature-exploration-regional-play-timers` (WLD-423): official
+  `onRegionalPlayStatusChange` and the `detail_play_type` of `notifyAreaPlayData`, as designed
+  under "Climate meter": 069's plays report their status through `RegionalPlayHooks`, 032 routes
+  it to `on_regional_play_status`, and `LastRegionalPlayType` reads 069's `last_play_type`. The
+  world-scene tests were written against `todo!()` stubs, but the run that showed 069's new tests
+  failing stopped before reaching them, so they were not seen failing. In-game check under
+  WLD-423, not run.
