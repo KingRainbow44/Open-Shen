@@ -3652,3 +3652,6 @@ None.
   pressure max pair for the total. The regional play and Michiae tests were written first and
   seen failing on `todo!()` stubs; the resources tests for the new fields were written with them.
   In-game checks under FEA-176 and FEA-204, not run.
+- [12-03-2026] (08:32:09) Review fix: a death zone resumed outside its region reports its status
+  once, as `resume` marks the player outside before `enable`; before, the following notify saw a
+  side flip and reported it again. Test updated and seen failing first.

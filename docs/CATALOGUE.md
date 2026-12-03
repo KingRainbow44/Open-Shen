@@ -2916,9 +2916,10 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
     `false`; the second login burst carries `AreaPlayInfoNotify` with `area_play_type` 0.
   - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); the gate trace shows
     `AreaPlayInfoNotify` with `area_play_type` 2 and `detail_play_type` 2500 before the
-    `MichiaeMatsuri` `RegionalPlayInfoNotify`. Relog there: the login burst carries the same
-    pair. Teleport back to Teyvat (scene 3): `area_play_type` 0 comes before the play's
-    `is_enabled` false notify. Note whether the client shows or drops a regional panel.
+    `MichiaeMatsuri` `RegionalPlayInfoNotify`. Relog there: logout ends the play, so the login
+    burst carries `area_play_type` 0 and the pair comes back after `SceneInitFinished`. Teleport
+    back to Teyvat (scene 3): `area_play_type` 0 comes before the play's `is_enabled` false
+    notify. Note whether the client shows or drops a regional panel.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.

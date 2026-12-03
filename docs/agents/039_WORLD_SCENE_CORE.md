@@ -3117,6 +3117,11 @@ the feature each proves:
   world-scene tests were written against `todo!()` stubs, but the run that showed 069's new tests
   failing stopped before reaching them, so they were not seen failing. In-game check under
   WLD-423, not run.
+- [12-03-2026] (08:32:09) Review fix to WLD-423: official logout leaves the scene before the
+  save (`PlayerSceneComp::onLogout` runs `leaveCurScene`, whose `onLeaveScene` disables every
+  play), so the last play's `onRegionalPlayStatusChange` clears the panel there too. The code
+  stays; the in-game check's relog now expects `area_play_type` 0 in the login burst and the
+  pair again after `SceneInitFinished`.
 - [12-03-2026] (07:08:31) `fix/world-gadget-zero-landing-ride`: step 5's speed check now reads
   step 4's kept x and z (`check_and_drag` takes the position), as official `checkMoveSpeed` gets
   the landing's rewritten vector; before, a landing at zero far from the origin was dragged back
