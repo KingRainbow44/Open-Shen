@@ -5839,8 +5839,9 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   already drew (the whole list once those run out). A resumed level keeps its rooms; one saved
   without any builds them. A temporary leave puts each elite, normal or boss room in `BATTLE`
   back to `NONE` (official `clearWhenTempLeave`). The effect params that move a spring before
-  the boss or force stores, and every gadget (doors, operators, guards, traps, breakages, balls,
-  screens, blast buckets), are not built.
+  the boss or force stores are not built; the doors and operators are in "Roguelike spring heal
+  and room gadgets", and the guards, traps, breakages, balls, screens and blast buckets are not
+  built.
 - Entry (game seam `roguelike.rs`, `EnteredScene`): each loaded room's group hears
   `EVENT_ROGUE_CELL_CONSTRUCT` (param1 the room, param2 its type), then
   `EnterRoguelikeDungeonNotify` goes out with the copies' guids, rooms, explored rooms, the
@@ -5878,8 +5879,7 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   (`AVATAR_NOT_ALIVE`), none twice (`DUPLICATE_AVATAR`). The listed copies field with the
   current one leading, the waiting ones that came on leave the backstage list and the fielded
   ones that left join its end. The card SGVs official sets after it are not built. The spring's
-  ban and recovery (official `banSpring`, a curse's `DISABLE_SPRING_CELL`) only move its operator
-  gadget, not built.
+  ban and heal are in "Roguelike spring heal and room gadgets".
 - Give-up (`give_up`, official `giveUpRoguelikeDungeon`): inside the running level it asks the
   seam to settle the level failed; a left run, or one between two levels, ends at once with its
   settle info (the request's stage, the level), its coins flushed and the runtime cleared.
@@ -5891,8 +5891,8 @@ pub fn take_first_pass_reward(world: &mut World, player: Entity, stage_id: u32)
   `ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN`; it pays `firstPassRewardId` under
   `ROGUE_TAKE_FIRST_PASS_REWARD` and limit 2200 and marks the stage. Its request has no 7.2
   command id.
-- Not built: the spring ban and every room gadget. The cards, curses and trap disable are built
-  in "Roguelike cards and curses".
+- The cards, curses and trap disable are built in "Roguelike cards and curses", the spring ban,
+  heal and room gadgets in "Roguelike spring heal and room gadgets".
 - Tests: resources `the_cell_tables_read_their_7_2_rows_and_recovered_columns`; feature-activity
   `roguelike_cell.rs` (15), `roguelike_run.rs` give-up and resume (8), `roguelike.rs` first pass
   reward (2); script-feature-activity
@@ -5990,8 +5990,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   (`RoguelikeRuneRecordUpdateNotify`); the rune free percent skips a trigger's use; the resource
   bonus raises coin A (`RoguelikeResourceBonusPropUpdateNotify`); clear cards clear one weighted
   curse or all (`ClearRoguelikeCurseNotify`); the no-heal curse marks a fielded copy (else a
-  waiting one) and sets its value on fielded copies. The gadget kinds (spring ban, traps, guards,
-  gadget counts), the mist clear notify and `ADD_TALENT` are not built.
+  waiting one) and sets its value on fielded copies. The gadget kinds (traps, guards, gadget
+  counts; the spring ban is in "Roguelike spring heal and room gadgets"), the mist clear notify and `ADD_TALENT` are not built.
 - Level entry (game seam): `EnterRoguelikeDungeonNotify` gains the mist flag, resource bonus and
   refresh cost; the team values (static sums and the saved live dynamic ones) and no-heal values
   are set, then `RoguelikeEffectDataNotify` (a dynamic card's extra param the live value plus its
@@ -6023,6 +6023,85 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   `DoRoguelikeDungeonCardGachaRsp` (29382), the one roguelike reply the 7.2 client reads (agent
   pick, not built; whether its page is the card pick needs an in-game check). Withdrawn 12-03:
   29382 is the quest reply `QuestMutualContinueRsp` (009 12-03), so no builder sends a draw on it.
+
+### Roguelike spring heal and room gadgets (agent, FEA-283, build-first sprint)
+
+Read against official 3.4 `RogueLikeDungeonRuntimeMgr` (`healOnstageAvatars`,
+`buildCellEntities`, `afterChangeCellState`, `banSpring`, `recoverSpring`,
+`getCellGadgetStateByCellState`), `RoguelikeMiscMgr`'s effect cell params,
+`onRogueHealAvatarsReq` and `RogueFinishWithoutUsingSpringCellWatcher`.
+
+```rust
+// roguelike_cell.rs
+pub struct SpringHeal { pub copies: Vec<Guid>, pub ratio: f32, pub state: CellStateEvent }
+pub fn heal_spring(world: &mut World, player: Entity, dungeon_id: u32, cell_id: u32)
+    -> Result<SpringHeal, Retcode>;
+// roguelike_gadget.rs
+pub struct RoguelikeRoomsChanged { pub uid: Uid }  // Event
+pub struct RoomGadget { pub cell_id: u32, pub kind: RogueGadgetType,
+    pub dir: Option<RogueGadgetDir>, pub gadget_id: u32, pub pos: Vec3, pub rot: Vec3,
+    pub state: u32, pub operator: Option<RoomOperator> }
+pub struct RoomOperator { pub cell_config_id: u32, pub cell_id: u32, pub cell_type: u32,
+    pub cell_state: u32 }
+pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget>;
+```
+
+- Spring ban: a held curse or card whose effect is `ROGUELIKE_EFFECT_DISABLE_SPRING_CELL`
+  (curse group 1, cleared at the next level) bans springs while held, rebuilt from the run's
+  picks like the other effect sums (official sets `is_ban_spring` on the add and clears it on the
+  curse's clear).
+- Heal (`heal_spring`, official `onRogueHealAvatarsReq` then `healOnstageAvatars`): no opening
+  roguelike `ACTIVITY_CLOSE`, the player outside the level `ROGUELIKE_NOT_IN_ROGUE_DUNGEON`, no
+  running level or another dungeon `FAIL`, springs banned `ROGUELIKE_SPRINT_IS_BANNED` (10049),
+  then a room of the level that is a spring and not `FINISH`, else `FAIL`. It returns the
+  copies, onstage then backstage, less those the no-heal curse marked, the room's `FINISH`
+  event, and the share of max HP, and saves `is_used_spring` (field 38, cleared with the
+  runtime). Official's ratio comes from `getRogueRecoverCellHpRatio`, inlined in the 3.4 build;
+  it is read here as `CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS` slot 0 (100 in the 7.2 data) over
+  100 (agent pick). The game seam's `heal_spring_room` revives a dead copy at that share and
+  heals a living one by it (`CHANGE_HP_REASON_ADD_ROGUELIKE_SPRING`, 109), then raises the
+  state change and applies the `FINISH`. `RogueHealAvatarsReq` has no command id in the base or
+  the 7.2 schema, so nothing calls it yet (q368, built on the assumed answer).
+- Watcher: the stage pass that reports `ROGUE_FINISH_WITH_AVATAR_NUM_LESS_THAN` also reports
+  `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (061), stage p0 passed with `is_used_spring` unset.
+- Rows (017, `excel/roguelike.rs`): the 7.2 client's `RogueGadgetExcelConfigData` (gadget id,
+  type and each room state's gadget state; scrambled columns recovered against official 3.4's
+  `RogueDungeonGadgetData`, whose values the 7.2 rows repeat), `RogueGadgetRotConfigData` (a
+  side's door yaw: up 90, down 270, left 0, right 180) and the cell rows' `cellCenterPos`,
+  `doorOffset`, `doorDeltaY` and `mapCoordinate`. `neighbour` is official `findCellAjdMap`: an
+  adjacent room one step right (`x` up), left, up (`y` down) or down on the map grid.
+- Room gadgets (`room_gadgets`, official `buildCellEntities`): init, boss and chest rooms get
+  none. Every other built room gets a door on each side at its centre moved `doorOffset` (right
+  `z` up, left `z` down, up `x` down, down `x` up) and raised `doorDeltaY`, turned by the side's
+  yaw: a side with no room gets a shut door turned a further 180, a side whose room is not built
+  none, a side toward the init room an open one; else an elite or normal room's door is shut in
+  `BATTLE` or `SUCCESS`, open in any later state, and in `NONE` shut unless the room beyond is
+  finished; a store or spring's door is open once the room is finished, else shut unless the
+  room beyond is (official `isCellFinish`: a combat room at `FINISH`, any other at `SUCCESS` or
+  later). Operators stand at the centre: a spring's reveal and switch, a normal or elite room's
+  operator, a store's; each takes official `getCellGadgetStateByCellState`'s state through its
+  row, a spring's reveal `OPERATOR_FORBID` while springs are banned and it is not used.
+  Operators carry the room (official `RoguelikeOperatorComp`), which world-gadget's
+  `RoguelikeOperator` sends as `roguelike_gadget_info` (61 in both schemas; the 7.2 schema does
+  not list its inner fields, so they go out at the base numbers).
+- Game seam: each arrival in a level spawns the level's gadgets once (level: the scene's revise
+  level plus one, as official), tagged with their room and side. A room's state change (any
+  `change_cell_state`) and every card pick or curse (`send_applied`, where the ban can start or
+  end) emit `RoguelikeRoomsChanged`; the seam then sets each placed gadget to the state the
+  layout now gives and refreshes the operators' room state. Official instead changes the doors
+  room by room in `afterChangeCellState` (closing a fought room, opening a finished room's doors
+  and its neighbours' doors toward it); the two differ only for a neighbour fought at the same
+  time (agent pick).
+- Not built: the guards (and the guard ban card, `ROGUELIKE_EFFECT_BAN_GUARD`), traps,
+  breakages, blast buckets, screens and balls, whose counts and group ids are server-only
+  weight row columns the pack lacks (079 "Roguelike dungeon weights", 12-03).
+- Tests: feature-activity `roguelike_cell.rs` spring heal (4), `roguelike_run.rs`
+  `a_stage_passed_without_a_spring_moves_the_spring_watcher`, `roguelike_gadget.rs` (3);
+  player-watcher `the_rogue_settle_and_shikigami_kinds_are_leaves_the_roguelike_reports`;
+  resources `the_room_gadget_tables_read_their_7_2_rows_and_recovered_columns`; world-gadget
+  `scene_gadget_info_fills_a_roguelike_operators_room`. Each failed on a `todo!()` stub or the
+  missing report first. The heal and the gadgets are in-game checks under FEA-283.
+- [12-03-2026] built on official 3.4 logic and the assumed answer to q368.
 
 ### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
 
@@ -8311,6 +8390,9 @@ most need an operator calendar entry, set through admin:
 - [ ] The roguelike dungeon and rogue diary kinds past "Roguelike runs and the rogue diary
   start": the roguelike cell runtime and the diary dungeon runtime (its round room pool fields
   wait on client recovery, 017).
+  - [x] The roguelike spring heal and ban, the room doors and operators and the spring watcher's
+    report, as designed under "Roguelike spring heal and room gadgets"; the guards, traps and
+    other weight-row gadgets wait on server data (079 "Roguelike dungeon weights"); tests first.
 - [ ] The treasure map, winter camp and find hilichurl kinds past their reduced state ("Treasure
   map, winter camp and find hilichurl kinds"). The seam for a kind to register its group link
   bundles with 069 is `group_bundle.rs` ("Group link bundles"), which the winter camp stages use.
@@ -10269,3 +10351,10 @@ most need an operator calendar entry, set through admin:
   next daily red point refresh is the second pass through its local time, not a time already
   gone, so the timer stays armed; the daily tests pin literal instants (UTC and UTC+8). The fold
   test failed on the old code first.
+- [12-03-2026] Roguelike spring heal on `feat/feature-activity-roguelike-spring-rooms` (FEA-283,
+  build-first sprint), as "Roguelike spring heal and room gadgets" says: the spring ban from a
+  held curse, the heal function with its seam half, `is_used_spring` and the
+  `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` report (061, QST-181); then the room doors and
+  operators with their states, the ban's forbid state and the operator info. Guards, traps and
+  the other weight-row gadgets wait on server data (079). Built on the assumed answer to q368.
+  Each test failed first. In-game checks under FEA-283 and QST-181, not run.

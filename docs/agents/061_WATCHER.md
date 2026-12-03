@@ -1177,7 +1177,7 @@ achievements) under the feature each proves:
   `FINISH_DAILY_DELIVERY_NUM` is built (FEA-359), `ACTIVITY_SCORE_EXCEED_VALUE` (FEA-363),
   `CHESS_REACH_LEVEL` (FEA-366) and `TREASURE_SEELIE_DONE_REGION` (FEA-365); later sweeps built
   the kinds whose plays landed, and the 24 left wait on a part of their play main lacks (Progress,
-  12-02). Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
+  12-02); `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` is built, so 23 wait (Progress, 12-03). Blocked on those plays, most on their requests' 7.2 command ids or server data (062).
 - [x] M8 wood entries: `OBTAIN_WOOD_TYPE` (refreshable) and `OBTAIN_WOOD_COUNT` as `Leaf` entries
   075 reports on 032's open-world tree drops; tests first.
 - [x] M8 home harvest entries: `HOME_GATHER_COUNT` and `HOME_FIELD_GATHER_COUNT` as `Leaf`
@@ -3067,3 +3067,9 @@ achievements) under the feature each proves:
     `FINISH_CUSTOM_DUNGEON_OFFICIAL` waits with the other custom dungeon kinds on 073.
   - Tests seen failing first on `todo!()` stubs and the missing entries. In-game checks under
     QST-181, not run.
+- [12-03-2026] QST-181 on `feat/feature-activity-roguelike-spring-rooms`:
+  `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL` (75904: p0 1) is a `Leaf` entry. Official
+  `RogueFinishWithoutUsingSpringCellWatcher` adds 1 when stage p0 passes and its run used no
+  spring; 062's level settle reports it beside the avatar count kind, reading the run's
+  `is_used_spring`, which 062's spring heal sets. Tests seen failing first. In-game check under
+  QST-181, not run.
