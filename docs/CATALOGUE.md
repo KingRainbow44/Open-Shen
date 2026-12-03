@@ -882,7 +882,7 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [x] **In-game:** `give 100011 5 @100000005`, then destroy two from the bag's material page; three are left and nothing is added.
   - [x] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, `give 51110 1 @100000005` (a one-star artifact), then destroy it from the bag's artifact page; it leaves the bag and Mora rises by 420.
 - [x] **ACC-124** Expiring materials disappear at their time and return what their delete row gives (`TakeMaterialDeleteReturnReq` 5678, `MaterialDeleteReturnNotify` 25858, `delete_info` in the bag), as official 3.4: count down and delay week batches, a date time stack at once, the earliest batch spent first, returns owed until taken, seed returns never granted.
-  - partial: built on the `Server/MaterialDelete.json` overlay, which ships the official 3.4 server's 98 rows (PLT-285) and rows for 132026, 220139, 108900, 108902, 108903 and 108930 / rows for the other materials newer than 3.4 are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
+  - partial: built on the `Server/MaterialDelete.json` overlay, which ships the official 3.4 server's 98 rows (PLT-285) and rows for 132026, 220139, 108900 to 108904, 108930 and 108966 / rows for the other materials newer than 3.4 are server-side and the 7.2 client holds only the Beyond ones; `MaterialDeleteUpdateNotify` has no 7.2 id and is not sent
   - unit-tested: player-core `returns_round_by_the_round_type_on_the_whole_count`, `a_count_down_batch_expires_its_seconds_after_it_was_obtained`, `a_delay_week_batch_expires_in_the_later_week`, `a_date_time_material_expires_all_at_once`, `spending_takes_the_earliest_batch_first`, `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`, `the_bag_shows_each_batch_and_the_row_s_config`; resources `each_expire_type_reads_its_params`, `rows_official_refuses_fail_the_load`, `the_real_pack_material_delete_rows_load_from_the_seed`
   - waiting: server data (079 "Expiring material delete rows")
   - [ ] **In-game:** add a `Server/MaterialDelete.json` row `{"id": 101001, "expireType": "CountDown", "expireTimeParam": ["120"], "returnItemMap": {"202": 2}}`, restart, grant ten Crystal Chunks (101001); the bag shows them with a two-minute expiry, after two minutes they leave the bag, and the bag's expired items dialog shows the ten chunks and 20 Mora, which taking it grants.
@@ -4679,9 +4679,10 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_gm_drop_tag_leaves_a_boss_chest_alone`; game
     `a_failed_roll_refuses_with_fail_instead_of_opening_empty`,
     `group_droptag_takes_a_group_a_chest_a_tag_and_an_optional_level`
-  - partial: the pack's `Server/ChestDropFix.json` gives 1,039 chests whose script has no drop a
-    drop tag (2,246 entries in 1,854 groups, 1,805 of them in scene 3; the other 1,207 name a chest
-    its group script lacks) / the other chests without a drop
+  - partial: the pack's `Server/ChestDropFix.json` gives 1,176 chests whose script has no drop a
+    drop tag (2,322 entries in 1,903 groups, 1,870 of them in scene 3; of the other 1,146, 1,119
+    name a chest its group script lacks and 27 a group the pack has no script for) / the other
+    chests without a drop
   - waiting: server data (079 "Chest drop fields in group scripts")
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
