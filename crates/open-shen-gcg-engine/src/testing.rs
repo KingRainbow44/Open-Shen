@@ -201,6 +201,7 @@ impl TestCatalog {
             tag_list: Vec::new(),
             choose_target_list: Vec::new(),
             is_can_obtain: true,
+            token_to_show: String::new(),
             tokens: Vec::new(),
         });
 
@@ -271,6 +272,17 @@ impl TestCatalog {
         for row in &mut self.cards {
             if row.id == id {
                 row.tag_list = tags.iter().map(|tag| (*tag).to_owned()).collect();
+            }
+        }
+
+        self
+    }
+
+    /// Replaces the `tokenToShow` of card `id`.
+    pub fn shown_token(mut self, id: u32, token: &str) -> Self {
+        for row in &mut self.cards {
+            if row.id == id {
+                token.clone_into(&mut row.token_to_show);
             }
         }
 
