@@ -75,6 +75,7 @@ fn route_ids<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::
 pub struct SnezhnayaTrainPathRow {
     pub id: u32,
     pub scene_id: SceneId,
+    #[serde(deserialize_with = "curve_points")]
     pub points: Vec<Vec3>,
 }
 
@@ -84,6 +85,24 @@ impl Row for SnezhnayaTrainPathRow {
     fn key(&self) -> u32 {
         self.id
     }
+}
+
+/// `Vec3` takes any key, so a mistyped one would read as a silent 0.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct CurvePoint {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+fn curve_points<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec3>, D::Error> {
+    let points = Vec::<CurvePoint>::deserialize(deserializer)?;
+
+    Ok(points
+        .into_iter()
+        .map(|point| Vec3::new(point.x, point.y, point.z))
+        .collect())
 }
 
 /// All optional: a pack before 7.0 has no train, and only some packs carry its paths.

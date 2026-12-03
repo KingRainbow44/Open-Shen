@@ -951,6 +951,18 @@ fn a_train_curve_with_an_unknown_field_fails_the_load() {
 }
 
 #[test]
+fn a_train_curve_point_with_an_unknown_field_fails_the_load() {
+    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;
+    let changes = [(
+        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+        Some(rows),
+    )];
+    let pack = TempPack::new("train-curve-point-typo", &changes);
+
+    assert!(pack.load_areas(&[Area::Gadget]).is_err());
+}
+
+#[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     let monster = "BinOutput/Monster/ConfigMonster_Fixture.json";
     let gadget = "BinOutput/Gadget/ConfigGadget_Fixture.json";
