@@ -4004,6 +4004,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
+    - FAIL 2026-12-03 B-29: `group setvar` runs 4092 and the debug trigger of suite 3, but 4127 sends no `BeginCameraSceneLookNotify`.
 - [x] **WLD-173** Scene sounds (`ScenePlaySound`, `ScenePlayerSoundNotify`), environment effects
   (`SetEnvironmentEffectState`, `LuaEnvironmentEffectNotify`), interact options
   (`SetPlayerInteractOption`, `LuaSetOptionNotify`), perform operations
@@ -11679,7 +11680,7 @@ Crates: feature-exploration (`offering.rs`, `routine.rs`), script-feature-explor
     the Grand Narukami Shrine; it climbs to level 3, the client gets `GadgetChainLevelChangeNotify`
     with chain 100002 at 2, and after a relog `GadgetChainLevelUpdateNotify` still carries chain
     100002 at 2.
-  - [ ] **In-game:** at `tp 1291 300 -1049 3` (scene 3, Dragonspine) run `quest accept 7014118
+  - [x] **In-game:** at `tp 1291 300 -1049 3` (scene 3, Dragonspine) run `quest accept 7014118
     --force` then `quest finish 7014118`, which moves group 133008191 to suite 3, the only one with
     the group load trigger. With `openstate 1406 1` and `give 107010 70`, offer the Frostbearing
     Tree (offering 1) up to level 8, then `tp 1934 198 -1266 3` and back so the group reloads; its
