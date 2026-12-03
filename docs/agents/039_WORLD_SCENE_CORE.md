@@ -1373,8 +1373,9 @@ pub fn rates(world: &World) -> &ClimateConfig;
   `ScenePresenceCompBin.last_area_play_type` (7), as official `PlayerSceneCompBin` saves it.
   `ClimateAreaChanged` now carries the area type and a meter type change emits
   `ClimateTypeChanged { uid, climate_type }` (official `ChangeClimateTypeEvent` from
-  `changeCurJsonClimateType`), after the area's events as official `updateClimateMeter` orders
-  them. 032 routes both: `on_climate_area_changed` (official `onChangeClimateArea`) sets `Climate`
+  `changeCurJsonClimateType`), after the area's events and before `ClimateMeterFull`, so the
+  area play notifies precede the trans move as in official `updateClimateMeter`; the queued
+  `PlayerPropNotify` goes at the settle's end, after them too. 032 routes both: `on_climate_area_changed` (official `onChangeClimateArea`) sets `Climate`
   for any nonzero area type; `on_climate_type_changed` (official `onChangeClimateType`) sets
   `Climate` for a nonzero type, and type 0 sets `None` only from a held `Climate`. Each set, a
   repeated one included, sends `AreaPlayInfoNotify` (official `notifyAreaPlayData`) to the player,
@@ -1395,7 +1396,10 @@ Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `walking_into_an_area_takes_its_id_and_type_and_emits_a_change`,
 `closing_an_area_rechecks_the_players_of_its_scene`,
 `only_a_move_of_the_meters_type_emits_a_type_change`,
-`draining_the_meter_emits_a_type_change_to_normal`; `area_play.rs`:
+`draining_the_meter_emits_a_type_change_to_normal`,
+`an_ability_filling_a_new_trans_type_emits_that_type_then_normal`,
+`an_ability_filling_a_trans_meter_emits_its_type_moves_before_the_full_meter`,
+`walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter`; `area_play.rs`:
 `a_climate_area_sets_the_climate_play_even_when_held`,
 `a_climate_type_sets_the_climate_play_and_normal_clears_only_a_held_one`,
 `the_codes_follow_the_official_area_play_types`,
@@ -3027,3 +3031,6 @@ the feature each proves:
   `onRegionalPlayStatusChange` (Tasks). The area polygon loader the 11-18 entry names as missing
   is 017's `WorldAreaShapes` since then; the Data section now says where its files come from and
   what an absent folder does. Tests seen failing first, then passing.
+- [12-03-2026] (06:01:24) Review fixes to the area play type: `ClimateTypeChanged` now precedes
+  `ClimateMeterFull`, so the area play notifies go out before a trans move as official. Tests seen
+  failing first, then passing.

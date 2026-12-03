@@ -81,7 +81,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   moves to a nonzero one (official `EnterClimateAreaEvent`), then `ClimateTypeChanged` when the
   meter's type moves (official `ChangeClimateTypeEvent`). A full meter whose type and area type
   are both trans climates (official `isTransClimate`: `TransClimate`, `TsurumiMist`,
-  `TsurumiRegionalMist`) resets and emits `ClimateMeterFull` with official
+  `TsurumiRegionalMist`) resets and emits `ClimateMeterFull`, after the type moves, with official
   `getTransClimateEnterSceneReason`'s reason; `trans_target` picks the unlocked trans point
   nearest on the plane, else the first listed (official `checkTransferPlayerOnTransClimateFull`).
   `ClimateResistHook` (world-ability's resist sum, `ResistQuery`) scales each rise and fade;

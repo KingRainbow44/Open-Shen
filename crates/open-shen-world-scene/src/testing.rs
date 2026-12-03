@@ -149,11 +149,20 @@ pub(crate) struct Harness {
 #[derive(Resource)]
 struct Recorded<E: Send + Sync + 'static>(Vec<E>);
 
+/// Every recorded event's type name, across types, in delivery order.
+#[derive(Resource, Default)]
+struct RecordedOrder(Vec<&'static str>);
+
 fn record<E: Event + Clone>(world: &mut World, event: &E) {
     match world.get_resource_mut::<Recorded<E>>() {
         Some(mut recorded) => recorded.0.push(event.clone()),
         None => world.insert_resource(Recorded(vec![event.clone()])),
     }
+    let name = std::any::type_name::<E>()
+        .rsplit("::")
+        .next()
+        .unwrap_or_default();
+    world.get_resource_or_init::<RecordedOrder>().0.push(name);
 }
 
 const RECORDER: Plugin = Plugin {
@@ -893,6 +902,14 @@ impl Harness {
             &mut self.react,
             SettleLimits::default(),
         );
+    }
+
+    /// Takes the recorded event names, so a test can skip its setup's events.
+    pub fn take_event_order(&mut self) -> Vec<&'static str> {
+        self.world
+            .get_resource_mut::<RecordedOrder>()
+            .map(|mut order| std::mem::take(&mut order.0))
+            .unwrap_or_default()
     }
 
     pub fn events<E: Event + Clone>(&self) -> Vec<E> {
