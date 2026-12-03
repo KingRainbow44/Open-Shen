@@ -238,10 +238,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   (official `LevelTagChangeParam`) reloads the level tag's scene when the tag adds or removes a
   scene tag there, even a skip-loading one, the n-th player to the n-th spot with the jump's
   rotation.
-- `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity`, their spawns and the `team_entity` lookup.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity`, `PlayTeamEntity` (a scene play
-  battle's, never in vision, not `PlayerOwned`; `play_team_entity_info` for its notifies) and
-  their spawns.
+  battle's, never in vision, not `PlayerOwned`; `play_team_entity_info` for its notifies), their
+  spawns and the `team_entity` lookup.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id` (a
   field avatar's new weapon id, official `createAndSetWeaponGadget`), `allowed_avatars`,
   `SingleAvatarMode` and `allowed_avatars_now` (1 per player during hide and seek, what every field
