@@ -16681,7 +16681,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
   - unit-tested: proto-v72 `v72_trans_point_region_notifies_read_the_point_and_the_scene`
   - [x] **In-game:** walk onto a Statue of the Seven and away again (the client sends nothing for a plain waypoint); the gate trace shows `EnterTransPointRegionNotify` on 25959, then `ExitTransPointRegionNotify` on 3410, each with the statue's point id and scene 3.
 - [x] **PRO-29** `QuestTransmitReq` (8227) carries the quest teleport's point at 11 and quest at 12.
-  - unit-tested: proto-v72 `v72_quest_transmit_req_reads_a_captured_request_at_8227`
+  - unit-tested: proto-v72 `v72_quest_transmit_req_reads_a_recorded_request_at_8227`
   - [x] **In-game:** use a quest's teleport button; the gate trace shows `QuestTransmitReq` on 8227 with the point at 11 and the quest at 12.
 - [x] **PRO-30** `WorldPlayerReviveReq` (21369, empty) and `WorldPlayerReviveRsp` (22826) carry the open-world party revive.
   - unit-tested: proto-v72 `v72_world_player_revive_req_is_the_empty_class_at_21369`
@@ -16738,10 +16738,10 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the client sends `MonsterAlertChangeNotify` (1568, client to server as official 3.4's handler takes it) with the hilichurl in `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
     - waiting: client recovery (IDA: when the 7.2 client still sends `MonsterAlertChangeNotify`: hilichurls noticing the avatar sent none on 2026-11-27, and no server log since 11-24 holds one)
 - [x] **PRO-38** `EvtCreateGadgetNotify` (3100) carries a client-fired gadget's entity id at 7, its owners at 2 and 3 and its config at 9.
-  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`
+  - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_recorded_numbering`, `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`
   - [x] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.
 - [x] **PRO-39** `SceneEntityDrownReq` (1724) carries the drowning entity at 4, and `SceneEntityDrownRsp` (21549, picked by elimination) holds an entity id at 10 and `retcode` at 4; the server fills only `retcode`, as official 3.4.
-  - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_captured_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
+  - unit-tested: proto-v72 `v72_scene_entity_drown_req_reads_a_recorded_request_at_1724`, `v72_scene_entity_drown_rsp_is_21549_with_the_entity_at_10`
   - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownReq` on 1724 with the hilichurl's entity id at 4.
   - [x] **In-game:** lure a hilichurl into deep water near Starfell Lake until it drowns; the gate trace shows `SceneEntityDrownRsp` on 21549 back with only `retcode` at 4 and no entity id, as official 3.4 never sets it (a `SUCC` answer is an empty body), and the client logs no unknown command. 21549 is picked by elimination, not read from a client reader: of the six 7.2 commands holding only an entity id and a retcode, 3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
 - [x] **PRO-40** `EntityForceSyncReq` (25153) carries the client-moved entity at 3 and its motion at 10.
@@ -16898,7 +16898,7 @@ Crates: proto, player-core, game (team seam), world-scene. Plans: 009, 056, 057.
   - [ ] **In-game:** take a level 90 avatar past the cap with a Masterless Stella Fortuna; the gate trace shows `AvatarExtraLevelUpgradeReq` on 3595 with `from_level` 90 at 7, the guid at 12 and no unknown field, answered by `AvatarExtraLevelUpgradeRsp` on 5936 with 90 at 8 and 95 at 13, and the character screen shows level 95.
   - [ ] **In-game:** take that level 95 avatar on with the second extra-level material; the gate trace shows `AvatarExtraLevelUpgradeReq` on 3595 with `from_level` 95 at 7, answered on 5936 with 95 at 8 and 100 at 13, and the character screen shows level 100.
 - [x] **PRO-58** The character screen's recommendation requests decode: `GetAvatarRecommendationReq` (9775, ids 8, answered 7342), `GetReliquaryRecommendationReq` (4111, avatar 1, answered 9326) and the batch gameplay recommendation pair (23630, 9239).
-  - unit-tested: proto-v72 `v72_character_screen_recommendations_take_their_7_2_cmd_ids`, `v72_batch_get_gameplay_recommendation_req_decodes_the_training_guide_capture`, `v72_batch_get_gameplay_recommendation_rsp_is_9239_with_the_client_numbering`
+  - unit-tested: proto-v72 `v72_character_screen_recommendations_take_their_7_2_cmd_ids`, `v72_batch_get_gameplay_recommendation_req_decodes_the_recorded_training_guide`, `v72_batch_get_gameplay_recommendation_rsp_is_9239_with_the_client_numbering`
   - [x] **In-game:** open the character screen several times; the gate trace shows `GetAvatarRecommendationReq` on 9775 with the avatar ids at 8, answered on 7342, and `GetReliquaryRecommendationReq` on 4111 with the avatar at 1, answered on 9326, none undecodable.
 - [x] **PRO-59** Expeditions decode: `AvatarExpeditionAllDataReq` (8434), `AvatarExpeditionCallBackReq` (6802, guid 8), `AvatarExpeditionGetRewardReq` (20594, guid 14, `is_claim_all` 4) and `Rsp` (23263, `retcode_list` 5), `AvatarExpeditionStartReq` (5111, `basic_info_list` 14) and `Rsp` (7904, list 10).
   - unit-tested: proto-v72 `v72_expedition_requests_take_the_expedition_page_cmd_ids`, `v72_avatar_expedition_get_reward_rsp_reads_the_retcode_list_at_5`, `v72_avatar_expedition_start_carries_the_basic_info_lists_at_14_and_10`
@@ -17008,7 +17008,7 @@ Crates: proto, feature-social, game (chat), multi. Plans: 009, 066. Milestones: 
   - [x] **In-game:** pick the avatars shown on the profile card and report a player for chat abuse; the gate trace shows `UpdatePlayerShowAvatarListReq` on 21087 with the ids at 4 and the shown flag at 15, `PlayerReportReq` on 27416 with the uid at 5 and the reason at 15, and `GetChatEmojiCollectionReq` on 27745 after login, each with no unknown fields but `UpdatePlayerShowAvatarListReq`'s second flag at 10, which base lacks.
   - [x] **In-game:** open a friend's profile card; the gate trace shows `GetFriendShowAvatarInfoReq` on 5651 with the friend's uid at 8, answered by `GetFriendShowAvatarInfoRsp` on 2283, and the card shows the friend's avatars.
 - [x] **PRO-76** `GetBeyondPlayerSocialInfoReq` (6368, uid 7, param 9) and `Rsp` (24893, param 13) carry the 7.2 client's social lookup sent at each scene init.
-  - unit-tested: proto-v72 `v72_beyond_social_info_decodes_the_captured_6368`
+  - unit-tested: proto-v72 `v72_beyond_social_info_decodes_the_recorded_6368`
   - [x] **In-game:** enter any scene, the duel table included; after `EnterSceneReadyRsp` the gate trace shows `GetBeyondPlayerSocialInfoReq` on 6368 decoded with the uid list at 7 (other players' uids, then 99) and the param at 9, answered by `GetBeyondPlayerSocialInfoRsp` on 24893 with the same param at 13.
 - [x] **PRO-220** Friend requests, blocks and remarks decode on their 7.2 ids: `AddBlacklistRsp` (22850), `AddFriendNotify` (537), `AskAddFriendNotify` (21995), `AskAddFriendRsp` (4237), `DealAddFriendReq` (9350), `DealAddFriendRsp` (7832), `DeleteFriendNotify` (23556), `DeleteFriendRsp` (22275), `GetPlayerBlacklistRsp` (23647), `GetRecentMpPlayerListRsp` (20871), `RemoveBlacklistRsp` (5960), `SetFriendRemarkNameReq` (28252), `SetFriendRemarkNameRsp` (29846). Behaviour: FEA-80, FEA-84.
   - [x] **In-game:** with two accounts, A sends B a friend request, B accepts, A sets a remark name on B, then removes B; the gate trace shows `AskAddFriendNotify` (21995), `DealAddFriendReq` (9350), `AddFriendNotify` (537), `SetFriendRemarkNameReq` (28252) and `DeleteFriendNotify` (23556), none undecodable.
@@ -17064,7 +17064,7 @@ Crates: proto, game (co-op), multi, feature-match. Plans: 009, 033, 037. Milesto
 Crates: proto, player-quest, player-watcher, feature-achievement, game (quest seam). Plans: 009, 058-061, 067. Milestones: M5, M8.
 
 - [x] **PRO-82** The watcher messages decode: `WatcherChangeNotify` (682, new list 4, removed 12), the client's `WatcherEventNotify` (29994) and `WatcherEventTypeNotify` (27620, trigger type 10), with the client-mode trigger types in `client_codes.toml`.
-  - unit-tested: proto-v72 `v72_watcher_change_notify_reads_the_new_list_at_4_and_the_removed_list_at_12`, `v72_watcher_event_type_notify_reads_a_captured_notify_at_27620`
+  - unit-tested: proto-v72 `v72_watcher_change_notify_reads_the_new_list_at_4_and_the_removed_list_at_12`, `v72_watcher_event_type_notify_reads_a_recorded_notify_at_27620`
   - [x] **In-game:** make progress on an achievement the client counts, such as a climb; the gate trace shows `WatcherEventTypeNotify` on 27620 with the trigger type at 10.
   - [ ] **In-game:** finish quest 35725 (it enables global watcher row 1026, `ENTER_AIRFLOW`) and ride an airflow without relogging; the gate trace shows `WatcherChangeNotify` on 682 with 1026 at 4, then the client's `WatcherEventNotify` on 29994 for 1026.
 - [x] **PRO-83** Quest item givings and bargains decode: `ItemGivingReq` (3192, giving 2, guid map 7, items 10) with `Rsp` (4706), and `BargainOfferPriceReq` (29926, price 11, bargain 15) answered on 3140.
@@ -17639,7 +17639,7 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   `HomeEnterEditModeFinishReq` (7167) with `Rsp` (7570), and `HomeUpdateArrangementInfoReq` (26470)
   with `deploy_furniture_list` 1, `is_set_born_pos` 4, persistent furniture 9 and the mansion's
   stairs at 8 and doors at 10.
-  - unit-tested: proto-v72 `v72_home_get_arrangement_info_req_is_28756_with_the_packed_scenes_at_3`, `v72_home_enter_edit_mode_finish_req_is_7167`, `v72_home_update_arrangement_info_req_reads_the_captured_mansion_save`, `v72_home_block_arrangement_reads_the_persistent_furniture_at_9`, `v72_home_scene_arrangement_reads_the_stairs_at_8_and_the_doors_at_10`
+  - unit-tested: proto-v72 `v72_home_get_arrangement_info_req_is_28756_with_the_packed_scenes_at_3`, `v72_home_enter_edit_mode_finish_req_is_7167`, `v72_home_update_arrangement_info_req_reads_the_recorded_mansion_save`, `v72_home_block_arrangement_reads_the_persistent_furniture_at_9`, `v72_home_scene_arrangement_reads_the_stairs_at_8_and_the_doors_at_10`
   - [x] **In-game:** in the realm, open home edit mode; the gate trace shows `HomeGetArrangementInfoReq` on 28756 with the scene ids packed at 3, answered on 8885, and the edit mode opens.
   - [x] **In-game:** enter the home's edit mode, move a furniture piece and save; the gate trace shows `HomeEnterEditModeFinishReq` on 7167 answered by `HomeEnterEditModeFinishRsp` on 7570, and the save is accepted instead of refused as not in edit mode.
   - [x] **In-game:** in the realm's edit mode, place a piece and save; the gate trace shows `HomeUpdateArrangementInfoReq` on 26470 with the piece in the block's `deploy_furniture_list` at 1 and `is_set_born_pos` at 4, with no unknown field left there.
@@ -17689,10 +17689,10 @@ Crates: proto, world-home, feature-home, game (home seam). Plans: 009, 052, 075.
   - [ ] **In-game:** close a read push tip and exchange wood at the realm depot; the gate trace shows `PushTipsReadFinishReq` on 23199 with the tip at 3 and `HomeExchangeWoodReq` on 25790 with the wood at 2 and the materials at 13.
   - [x] **In-game:** in your realm, ask Tubby to Create Furnishing and open the Convert Wood tab; every wood type is listed with its icon (no single "?" card), and converting one sends `HomeExchangeWoodReq` and the bag gains the wood.
 - [x] **PRO-155** Taking the realm currency has a 7.2 command: `HomeResourceTakeHomeCoinReq` (3464, empty) and `HomeResourceTakeHomeCoinRsp` (1322: `home_coin` 9, `retcode` 11). Behaviour: HOM-38.
-  - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_9_and_retcode_at_11`
+  - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_recorded_empty_bodies`, `v72_home_resource_take_home_coin_rsp_reads_the_coin_at_9_and_retcode_at_11`
   - [x] **In-game:** in your realm with realm currency stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeHomeCoinReq` on 3464 decoded, never undecodable, answered by `HomeResourceTakeHomeCoinRsp` on 1322 with the emptied jar at 9, the stored amount drops to 0 and the bag gains the currency.
 - [x] **PRO-156** Taking the companion trust has a 7.2 command: `HomeResourceTakeFetterExpReq` (1980, empty) and `HomeResourceTakeFetterExpRsp` (3653: `fetter_exp` 10, `retcode` 3). Behaviour: HOM-39.
-  - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_captured_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_10_and_retcode_at_3`
+  - unit-tested: proto-v72 `v72_home_resource_take_requests_are_the_recorded_empty_bodies`, `v72_home_resource_take_fetter_exp_rsp_reads_the_exp_at_10_and_retcode_at_3`
   - [x] **In-game:** in your realm with companionship exp stored, take it from Tubby's Trust Rank page; the gate trace shows `HomeResourceTakeFetterExpReq` on 1980 decoded, never undecodable, answered by `HomeResourceTakeFetterExpRsp` on 3653 with the emptied store at 10, and the stored exp drops to 0.
 - [x] **PRO-157** Changing the realm music has a 7.2 command: `HomeChangeBgmReq`. Behaviour: HOM-34.
   - [x] **In-game:** in your realm, pick another tune on the realm music page; the gate trace shows `HomeChangeBgmReq` decoded, never undecodable, and the music changes.
