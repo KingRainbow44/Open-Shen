@@ -15,22 +15,22 @@ still has to see; the JSON the command writes lists them per step.
 
 | Era | Mains | Reach the end | Stall | Touchpoints |
 |-----|-------|---------------|-------|-------------|
-| 3.4 | 1996 | 1758 | 238 | 12383 |
-| later | 2511 | 2105 | 406 | 15279 |
+| 3.4 | 1996 | 1837 | 159 | 12855 |
+| later | 2511 | 2113 | 398 | 15312 |
 
 ## Stalls by reason
 
 | Reason | 3.4 | Later |
 |--------|-----|-------|
 | AcceptNeverHolds | 4 | 5 |
-| ContentNeverHolds | 17 | 40 |
-| Cycle | 145 | 58 |
+| ContentNeverHolds | 15 | 40 |
+| Cycle | 66 | 56 |
 | ExclusiveTalks | 0 | 35 |
-| GivingNeverOpened | 0 | 17 |
+| GivingNeverOpened | 0 | 10 |
 | GlobalVarNeverSet | 0 | 14 |
 | NoAcceptRow | 0 | 45 |
-| NoFinishParent | 29 | 83 |
-| Spent | 24 | 51 |
+| NoFinishParent | 29 | 84 |
+| Spent | 26 | 51 |
 | TalkMissing | 2 | 14 |
 | TalkNeverBegins | 17 | 44 |
 
@@ -40,16 +40,15 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 
 | Kind | 3.4 | Later |
 |------|-----|-------|
-| Lua notify | 1993 | 2673 |
+| Lua notify | 2061 | 2676 |
 | QUEST_COND_ACTIVITY_COND | 29 | 1 |
 | QUEST_COND_ACTIVITY_END | 2 | 0 |
 | QUEST_COND_ARANARA_COLLECTION_STATE_EQ | 15 | 0 |
 | QUEST_COND_DAILY_TASK_START | 1046 | 190 |
 | QUEST_COND_DAILY_TASK_VAR_EQ | 3 | 0 |
 | QUEST_COND_HISTORY_GOT_ANY_ITEM | 1 | 0 |
-| QUEST_COND_ITEM_GIVING_FINISHED | 56 | 2 |
-| QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT | 52 | 0 |
-| QUEST_COND_MAIN_COOP_START | 3 | 0 |
+| QUEST_COND_ITEM_GIVING_FINISHED | 58 | 2 |
+| QUEST_COND_MAIN_COOP_ENTER_SAVE_POINT | 56 | 0 |
 | QUEST_COND_PACK_HAVE_ITEM | 24 | 0 |
 | QUEST_COND_PLAYER_ENTER_REGION | 33 | 0 |
 | QUEST_COND_QUEST_VAR_EQUAL | 87 | 0 |
@@ -65,9 +64,9 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_CALL_PLAYER_TRAIN_IN_RANGE | 0 | 2 |
 | QUEST_CONTENT_CAPTURE_USE_MATERIAL_LIST | 1 | 0 |
 | QUEST_CONTENT_CITY_LEVEL_UP | 1 | 0 |
-| QUEST_CONTENT_CLEAR_GROUP_MONSTER | 16 | 17 |
+| QUEST_CONTENT_CLEAR_GROUP_MONSTER | 18 | 17 |
 | QUEST_CONTENT_DESTROY_GADGET | 0 | 3 |
-| QUEST_CONTENT_ENTER_DUNGEON | 73 | 168 |
+| QUEST_CONTENT_ENTER_DUNGEON | 74 | 168 |
 | QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_HOME_WORLD | 0 | 2 |
 | QUEST_CONTENT_ENTER_MY_WORLD | 34 | 39 |
@@ -80,13 +79,13 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_FAIL_DUNGEON | 0 | 3 |
 | QUEST_CONTENT_FINISH_ANY_FOOD_COOK | 0 | 7 |
 | QUEST_CONTENT_FINISH_DUNGEON | 13 | 7 |
-| QUEST_CONTENT_FINISH_ITEM_GIVING | 310 | 95 |
+| QUEST_CONTENT_FINISH_ITEM_GIVING | 319 | 107 |
 | QUEST_CONTENT_FISHING_SUCC | 2 | 1 |
-| QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 441 |
-| QUEST_CONTENT_GAME_TIME_TICK | 310 | 341 |
+| QUEST_CONTENT_GADGET_STATE_CHANGE | 272 | 442 |
+| QUEST_CONTENT_GAME_TIME_TICK | 323 | 341 |
 | QUEST_CONTENT_GCG_GUIDE_PROGRESS | 0 | 4 |
 | QUEST_CONTENT_GCG_LEVEL_WIN | 10 | 7 |
-| QUEST_CONTENT_INTERACT_GADGET | 125 | 22 |
+| QUEST_CONTENT_INTERACT_GADGET | 141 | 22 |
 | QUEST_CONTENT_IRODORI_FINISH_FLOWER_COMBINATION | 4 | 0 |
 | QUEST_CONTENT_IRODORI_POETRY_FINISH_FILL_POETRY | 3 | 0 |
 | QUEST_CONTENT_IRODORI_POETRY_REACH_MIN_PROGRESS | 3 | 0 |
@@ -96,15 +95,15 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_LEAVE_SCENE | 24 | 72 |
 | QUEST_CONTENT_LEAVE_SCENE_RANGE | 9 | 61 |
 | QUEST_CONTENT_LEAVE_VEHICLE | 0 | 2 |
-| QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 7 | 0 |
-| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 100 | 157 |
+| QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT | 21 | 0 |
+| QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT | 329 | 163 |
 | QUEST_CONTENT_MONSTER_DIE | 3 | 3 |
-| QUEST_CONTENT_OBTAIN_ITEM | 267 | 55 |
+| QUEST_CONTENT_OBTAIN_ITEM | 271 | 55 |
 | QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE | 1 | 0 |
 | QUEST_CONTENT_OBTAIN_VARIOUS_ITEM | 1 | 1 |
 | QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL | 0 | 12 |
 | QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE | 13 | 279 |
-| QUEST_CONTENT_QUEST_VAR_EQUAL | 35 | 64 |
+| QUEST_CONTENT_QUEST_VAR_EQUAL | 38 | 64 |
 | QUEST_CONTENT_QUEST_VAR_GREATER | 3 | 1 |
 | QUEST_CONTENT_SCENERY_STATE_EQUAL | 0 | 3 |
 | QUEST_CONTENT_SCENE_LEVEL_TAG_EQ | 14 | 1 |
@@ -116,8 +115,8 @@ The 7.2 message, the server handler and the official 3.4 mapping of each kind ar
 | QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT | 0 | 5 |
 | QUEST_CONTENT_UNLOCK_TRANS_POINT | 28 | 24 |
 | QUEST_CONTENT_USE_ITEM | 3 | 2 |
-| plot | 1805 | 3267 |
-| talk | 5395 | 7016 |
+| plot | 1883 | 3270 |
+| talk | 5427 | 7024 |
 
 ## Global vars group Lua writes
 
@@ -200,91 +199,12 @@ No exec writes these; the 7.2 client's `QuestGlobalVarConfigData` names the grou
 | 11103 | Insights of Drifting Dreams | 1110317 | TalkNeverBegins talk 1110302 |
 | 11201 |  | 1120126 | TalkNeverBegins talk 1120124 |
 | 12029 | Friendship in Writing | 1202911 | Cycle |
-| 19001 | Sister Victoria's Vexation | 1900102 | Cycle |
-| 19003 | The Church's Affairs | 1900302 | Cycle |
-| 19004 | The First Chilibrew Ingredient | 1900402 | Cycle |
-| 19005 | Knight and Deaconess, Ready for Battle! | 1900502 | Cycle |
-| 19006 | The Second Chilibrew Ingredient | 1900602 | Cycle |
-| 19007 | Ulterior Motive...? | 1900702 | Cycle |
-| 19008 | Healing Is My Job | 1900802 | Cycle |
-| 19009 | A Very Special Beverage | 1900902 | Cycle |
-| 19012 | A Mysterious Order | 1901202 | Cycle |
-| 19013 | Bottleneck Breaking | 1901302 | Cycle |
-| 19014 | Sleep Alone Can't Wait | 1901408 | Cycle |
-| 19015 | Operation Substitution | 1901503 | Cycle |
-| 19016 | Shuumatsuban Suspicions | 1901603 | Cycle |
-| 19017 | Countryside Wandering | 1901702 | Cycle |
-| 19019 | What Shall We Do? | 1901902 | Cycle |
-| 19020 | Special Training | 1902002 | Cycle |
-| 19023 | The Exorcist's Path | 1902305 | Cycle |
-| 19024 | Popsicles and Their Curious Uses | 1902401 | Cycle |
-| 19025 | For A Child's Smile | 1902510 | Cycle |
-| 19026 | Secret Identity | 1902602 | Cycle |
-| 19027 | A Friend's Path | 1902703 | Cycle |
-| 19028 | Ordinary Memorial | 1902802 | Cycle |
-| 19032 | Independent Actions | 1903205 | Cycle |
-| 19034 | The Bottom of Things | 1903402 | Cycle |
-| 19036 | The Missing Person | 1903606 | Cycle |
-| 19037 | After the Curtain Falls | 1903702 | Cycle |
-| 19039 | The Missing Thing | 1903901 | Cycle |
-| 19042 | Something... Other Than Adventure? | 1904202 | Cycle |
-| 19043 | What Is This, a Day Trip? | 1904302 | Cycle |
-| 19044 | Treacherous Thermadon | 1904402 | Cycle |
-| 19045 | Expansive Eya | 1904502 | Cycle |
+| 19043 | What Is This, a Day Trip? | 1904305 | Spent Lua notify 1330039211 |
+| 19045 | Expansive Eya | 1904508 | Spent Lua notify 2200360011 |
 | 19046 |  | 1904601 | AcceptNeverHolds `QUEST_COND_QUEST_GLOBAL_VAR_EQUAL` |
-| 19047 | First Glimpse of Meaning | 1904701 | Cycle |
-| 19050 | A Special Guest | 1905002 | Cycle |
-| 19051 | Life on the High Seas | 1905102 | Cycle |
-| 19052 | Beneath the Surface | 1905218 | Cycle |
-| 19053 | Guili Plains Treasure Hunt | 1905302 | Cycle |
-| 19054 | Qingce Village Treasure Hunt | 1905402 | Cycle |
-| 19055 | The Missing Thing | 1905501 | Cycle |
-| 19056 | Report back | 1905602 | Cycle |
-| 19057 | Heizou Talks Fraud | 1905707 | Cycle |
-| 19060 | Long-Sealed Mystery | 1906002 | Cycle |
-| 19061 | Maid-in-Training | 1906103 | Cycle |
-| 19062 | The Art of Hospitality | 1906204 | Cycle |
-| 19064 | Noelle's Strength | 1906402 | Cycle |
-| 19065 | Live Practice | 1906513 | Cycle |
-| 19066 | Strength Training | 1906612 | Cycle |
-| 19067 | Fleeting Leisure | 1906702 | Cycle |
 | 19068 | Gift and Intent | 1906802 | Cycle |
-| 19069 | Gift and Intent | 1906902 | Cycle |
-| 19082 | Journey to Liyue | 1908202 | Cycle |
-| 19083 | While the Millelith Stands Guard | 1908302 | Cycle |
-| 19084 | A Knight's Journey Through Liyue | 1908401 | Cycle |
-| 19085 | Adventurer's Entrance Exam | 1908502 | Cycle |
-| 19086 | Adventurer's Entrance Exam | 1908603 | Cycle |
-| 19087 | Adventurer's Entrance Exam | 1908701 | Cycle |
 | 19088 |  | 1908802 | NoFinishParent |
 | 19089 |  | 1908903 | NoFinishParent |
-| 19090 | Noelle Rides Out | 1909003 | Cycle |
-| 19091 | Substitute Acting Grand Master Noelle | 1909101 | Cycle |
-| 19092 | Noelle the Intelligence Operative | 1909202 | Cycle |
-| 19101 | The Cat's Tail's Bartender | 1910102 | Cycle |
-| 19102 | To Catch a Kitten | 1910202 | Cycle |
-| 19103 | A Special Base Drink | 1910302 | Cycle |
-| 19104 | The Shadow Over Dadaupa | 1910408 | Cycle |
-| 19105 | Samachurl Herbal Soup | 1910502 | Cycle |
-| 19106 | Special Cocktailing Condiments | 1910602 | Cycle |
-| 19107 | Exchanging Pointers | 1910702 | Cycle |
-| 19114 | Start Spreadin' the News | 1911408 | Cycle |
-| 19115 | Small-Scale Changes | 1911501 | Cycle |
-| 19116 | Under the Same Shade | 1911602 | Cycle |
-| 19117 | Ninken by the Shore | 1911702 | Cycle |
-| 19118 | Bits and Bobs for Cats and Dogs | 1911805 | Cycle |
-| 19119 | A Trip for Two in Ritou | 1911902 | Cycle |
-| 19121 | Unforeseen Circumstances | 1912112 | Cycle |
-| 19131 | The Jade Chamber Once More | 1913102 | Cycle |
-| 19132 | Business as Usual | 1913209 | ContentNeverHolds `QUEST_CONTENT_QUEST_STATE_EQUAL` |
-| 19133 | Exchanging Intelligence | 1913302 | Cycle |
-| 19134 | Auction Games | 1913402 | Cycle |
-| 19135 | Liyue Millennial | 1913502 | Cycle |
-| 19136 | Starting From Zero | 1913602 | Cycle |
-| 19137 | Endless Smoke | 1913702 | Cycle |
-| 19138 | Time Off! | 1913803 | Cycle |
-| 19146 | In the Aftermath | 1914613 | ContentNeverHolds `QUEST_CONTENT_QUEST_STATE_EQUAL` |
-| 19148 | Temporary Escape | 1914804 | Cycle |
 | 20000 | Qingce Village Time Trial Challenge | 2000007 | Cycle |
 | 20016 | Food Delivery | 2001603 | TalkNeverBegins talk 2001611 |
 | 20020 | Adventurer Exam: The Art of Adventure | 2002026 | Spent talk 2002010 |
