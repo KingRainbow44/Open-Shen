@@ -7,7 +7,7 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 use super::facts::WorldFacts;
-use super::presets::{check_can_take_field, check_change_current, current_avatar};
+use super::presets::{check_can_take_field, check_change_current, current_avatar, refresh_active};
 use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
 use crate::avatar;
 use crate::event::{PlayerEventKind, emit_player};
@@ -77,7 +77,7 @@ pub fn set_mp_team(
         lead: current,
     };
     world.entity_mut(player).insert(team);
-    write_active(world, player);
+    refresh_active(world, player);
     Ok(())
 }
 
@@ -847,6 +847,26 @@ mod tests {
         assert_eq!(unlisted, Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM));
         assert_eq!(repeated, Err(Retcode::DUPLICATE_AVATAR));
         assert!(harness.world.get::<MpTeam>(player).is_none());
+    }
+
+    #[test]
+    fn a_co_op_team_moving_the_lead_starts_the_switch_cooldown() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+
+        set_mp_team(world, player, &[lumine, other], lumine, 2, |_| true).unwrap();
+        assert!(world.get::<LastAvatarChange>(player).is_none());
+        set_mp_team(world, player, &[lumine, traveler], traveler, 2, |_| true).unwrap();
+        let back = set_mp_team(world, player, &[lumine, traveler], lumine, 2, |_| true);
+
+        assert_eq!(
+            harness.world.get::<LastAvatarChange>(player),
+            Some(&LastAvatarChange(NOW))
+        );
+        assert_eq!(back, Err(Retcode::AVATAR_IN_CD));
     }
 
     #[test]

@@ -329,7 +329,7 @@ fn edit_preset(
 }
 
 /// Rewrites `ActiveTeam` and starts the cooldown when the current avatar moved.
-fn refresh_active(world: &mut World, player: Entity) {
+pub(super) fn refresh_active(world: &mut World, player: Entity) {
     let before = current_avatar(world, player);
     write_active(world, player);
     if current_avatar(world, player) != before {
