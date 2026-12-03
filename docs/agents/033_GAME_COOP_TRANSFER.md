@@ -634,12 +634,13 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   below, as official `onChangeWorldToSingleModeReq` answers them all (`judge::quit_mp`):
   - Alone: official `internalQuitMpMode`, refused while a guest is still arriving
     (`isMpToSingleValid`). `set_mode(Single)`, `WorldDataNotify` with the flag at 0 to the
-    world, 051's `on_quit_mp_mode` stopping every gallery of the host's scene (official
-    `SceneGalleryComp::onQuitMpMode`), `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and
-    `ClientReconnectNotify { QUIT_MP }` to the host, then `BackMyWorldRsp`. Nothing closes the
-    session: the client reconnects, its session close holds the host (031), and the login
-    rebinds into the now single-player world, whose burst carries the flag at 0 (`leave.rs`
-    covers that relogin).
+    world, 051's `on_quit_mp_mode` interrupting every running scene play battle (official
+    `BaseScenePlayBattle::onWorldMpModeChangeEvent`) and stopping every gallery of the host's
+    scene (official `SceneGalleryComp::onQuitMpMode`),
+    `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and `ClientReconnectNotify { QUIT_MP }` to
+    the host, then `BackMyWorldRsp`. Nothing closes the session: the client reconnects, its
+    session close holds the host (031), and the login rebinds into the now single-player world,
+    whose burst carries the flag at 0 (`leave.rs` covers that relogin).
   - With guests: official `checkKickAllPlayer` (`can_kick` per guest, the first refusal wins),
     then each guest is kicked as by `SceneKickPlayerReq` with `KICK_BY_HOST_LOGOUT` (the reason
     official `kickAllPlayer` passes) and the world keeps a pending quit (official

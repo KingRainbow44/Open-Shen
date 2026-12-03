@@ -197,6 +197,8 @@ fn quit_now(world: &mut World, host: Uid) {
     notify_mp_mode(world, Recipient::World { except: None });
     open_shen_world_gadget::play::on_quit_mp_mode(world);
     #[cfg(feature = "world-play")]
+    open_shen_world_play::scene_play::on_quit_mp_mode(world);
+    #[cfg(feature = "world-play")]
     open_shen_world_play::gallery::on_quit_mp_mode(world, host);
 
     let host = Recipient::Player(host);
