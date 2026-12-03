@@ -639,19 +639,46 @@ Recovered from the 7.2 client by static analysis (009, 11-27-2026 15:18:19 entry
 - The client reads both from the server: a frame whose `total_chunks_count` is not 0 has its body
   parsed as one fixed message class instead of the cmd id's, and one whose `decompressed_len` is
   not 0 is decoded with a shared-dictionary decoder of the Oodle Network TCP shape into a buffer
-  of that size. The chunk reassembly behind the first was not followed, so outbound chunking
-  waits on it.
+  of that size. The chunk reassembly behind the first is recovered below (12-03-2026).
+
+Recovered from the 7.2 client by static analysis (12-03-2026): how it reads a chunked server
+message.
+
+- **A chunk frame** is an ordinary frame (`0x4567`, cmd id, head, body, `0x89AB`, under the
+  session key) whose head carries `total_chunks_count` (10) non-zero. The frame reader
+  (0x14A44D6F0) then parses the body as the fixed chunk class (`PFAJAKFPHGJ`), whose one field
+  is `bytes` at 1, instead of the cmd id's class. Compression still applies first: a chunk frame
+  whose head has `decompressed_len` set is decoded before that parse.
+- **Every chunk frame needs `total_chunks_count` set.** The session's receive path
+  (0x147E04260) hands a frame to the reassembler only while its head's count is non-zero; a later
+  part with 0 there is parsed as a whole message of its cmd id.
+- **Order** (the per-session reassembler `GKJAMJKBEBG`, 0x1482ACCC0): with nothing pending, a
+  part must carry `chunk_id` (9) 0; it opens the assembly with the head's count as the total, its
+  frame cmd id, its bytes and 1 as the next expected id. Each later part must carry exactly the
+  next `chunk_id` (0, 1, 2 and so on, no gaps or repeats) and the same frame cmd id; only the
+  first part's count is read. Any other part reports client error 4010 and drops the assembly.
+  The opening part never completes it, so a count of 1 never delivers: a chunked message has 2
+  parts or more.
+- **Reassembly** (0x1482AC710): when the next expected id reaches the total, the parts' bytes are
+  joined in order into one buffer of their summed length, which goes back through the same frame
+  reader with the session key's XOR skipped (the reassembler's callback is the session's
+  `BIGOAENHFEK`, its bool argument set). So the joined bytes are a whole plain frame of their
+  own: `0x4567`, the real message's cmd id, its head and body, `0x89AB`. That inner frame's head
+  may compress its body like any frame. The outer frames' cmd id only has to match between
+  parts; the inner message's own cmd id is the natural value.
+- **Split size:** the client sets none. The gate picks the part size so that each chunk frame
+  stays under the KCP message limit (005); no cap on the joined size is read.
 
 M1 ships without either on the way out:
 
 - No Rust Oodle decoder exists, and Oodle is proprietary; none of the reference servers decode
   compressed client frames, and AstaPS logs in with the 7.2 client without doing so.
-- Until the reassembly rule is recovered the gate never compresses or chunks outbound frames
+- Until outbound chunking is built the gate never compresses or chunks outbound frames
   (`decompressed_len = 0`, `total_chunks_count = 0`), and drops inbound compressed or chunked
   frames with a counter (step 5), which stays at 0 with the 7.2 client.
 - An outbound message over the KCP limit (297 840 bytes with the default config, 005) cannot be
-  sent until chunking is implemented from the recovered rule. The largest-message log shows how
-  close the M1 login burst comes.
+  sent until chunking is implemented from the recovered rule above. The largest-message log shows
+  how close the M1 login burst comes.
 
 ### Protocol operations (`proto_ops.rs`)
 
@@ -1032,10 +1059,11 @@ under the feature each proves:
   `session/mod.rs`.
 - [x] Recover from the 7.2 client whether it chunks or compresses its own frames, and record how
   under Compressed and chunked frames: it does neither, so no inbound reassembly is built.
-- [ ] Recover the client's chunk reassembly (what the fixed chunk class carries, how `chunk_id`
-  orders the parts and the size that triggers a split), then implement outbound chunking with
-  golden tests from recorded frames. M1 ships without it (Compressed and chunked frames).
-  Blocked: client recovery of the reassembly, and no recorded chunked server frame exists.
+- [ ] Implement outbound chunking from the recovered reassembly (Compressed and chunked frames,
+  12-03-2026): a message whose frame would pass the KCP limit is framed whole and unencrypted,
+  split into 2 or more parts, each sent as a chunk frame (`chunk_id` from 0, the part count in
+  `total_chunks_count` on every part, the body `bytes` at 1), with golden tests built from that
+  rule. M1 ships without it. Client recovery is done; this waits on build only.
 - [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions
@@ -1200,3 +1228,8 @@ under the feature each proves:
   `cmd_frequency.rs`'s four window tests, `config.rs`'s
   `a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused` and `inbound.rs`'s
   `a_command_past_its_discard_rate_is_dropped_and_the_session_kept`.
+- [12-03-2026] (07:30:00) `docs/client-recovery-r104`, static, docs only: the 7.2 client's chunk
+  reassembly is recovered and recorded under Compressed and chunked frames (the chunk class with
+  `bytes` at 1, `chunk_id` from 0 in order under one cmd id, the count on every part, the joined
+  bytes read again as a whole plain frame, error 4010 otherwise). The outbound chunking task now
+  waits on build only; no code changed.

@@ -5450,6 +5450,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Also the server's tally: whether the Moon and Star reactions count toward the
   Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets (QST-240, 082 open question
   33). Packets: the act's target progress the server sends after a Moon or Star reaction.
+- [12-03-2026] 082 "The select and claim requests": also missing, what the server offers
+  between acts and how each choice moves the run: the reward avatars offered after a won act
+  (the run's `avatar_guid_list` at 11) and what a refresh draws, the events the event page lists
+  and what an event detail decides, the cards each draw offers (the run's card block at 6), what
+  a card, a draw again and a skip cost and change, and the state the run moves to after each.
+  Packets: each request with its reply and the 312 and 7853 (`CARD_COST`, `CHANCE_EFFECT`) that
+  follow it: the reward avatar pick (up, 666; down, 23922) and refresh (up, 614; down, 8572),
+  event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick
+  (up, 26711; down, 1524, and 29415), draw again (up, 3156; down, 7019), the card skip (up,
+  22557; down, 29717) and the chance effect results (down, 3590).
 
 ### Stygian Onslaught bosses and rewards
 
