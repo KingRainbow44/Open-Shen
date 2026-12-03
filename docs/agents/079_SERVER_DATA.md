@@ -1532,8 +1532,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   as for B13: the `QuestListUpdateNotify` (down, 24303) run after the step before the set
   finishes shows whether the whole set and the step after it are accepted in it.
 - [11-28-2026] plan 080 (human answer 2026-11-28): a row rebuilt from a recording is now
-  `source: Captured`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
-  read `Captured`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
+  `source: Recorded`, not `Curated`. Where the lines above say a recording turns a row `Curated`,
+  read `Recorded`; `Curated` keeps rows seen working in game or confirmed by the maintainer.
 - [11-29-2026] plan 059 (L29 note): 400809 (main 4008) finishes on `FINISH_PLOT` 400809,
   `TEAM_DEAD` and `LEAVE_SCENE_RANGE` with no `finishCondComb` in the 7.2 data or the seed, and
   official 3.4 has no row for it, so it reads AND and a team wipe alone moves only its counter.
@@ -1545,7 +1545,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   have none, so those mains stay `NoAcceptData`.
 - [11-30-2026] WLD-334: 7221001's `Official` begin exec refreshes group 133217160 to suite 2, the
   suite whose quest start trigger starts gallery 9001 for 7221003, so that check no longer waits.
-- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Captured`
+- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Recorded`
   (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). 328 are for steps
   that had none, in 237 mains, 219 of which now have a row on every step (`NoAcceptData` mains
   1,529 to 1,310); 309 replace a seeded or rule row in 95 mains whose 7.2 step set official 3.4
@@ -1555,7 +1555,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   forced playthrough it had; 54 mains keep their old rows (080, Progress). Three of the rowless
   steps finished on an item giving nothing opens take rule R9's begin exec too (7519801, 7727503,
   7727603).
-- [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Captured` rows, recoverable
+- [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Recorded` rows, recoverable
   per main as for B3:
   - 1,519 steps in 1,310 mains with no row (WQ 1,055, EQ 142, LQ 81, AQ 30, IQ 2), each step in
     `docs/wiki/missing-resources/quest-accept.md`. 119 of the EQ mains belong to an activity the

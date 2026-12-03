@@ -1101,7 +1101,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   holding the ability gadget name); none proves a base field, so `room_id`, `camp_type`,
   `camp_id`, `is_peer_id_from_player`, `guid`, `sight_group_with_owner`,
   `is_true_life_time_by_owner` and the rest stay unmapped. Golden test
-  `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, seen failing first. Gap
+  `v72_evt_create_gadget_notify_is_3100_with_the_recorded_numbering`, seen failing first. Gap
   summary: 1151 base fields absent, 578 commands without a cmd id.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): 7.2 cmd ids
   the 079 sweep met unmapped: `ReliquaryDecomposeReq`, `TeamMoonPhaseChangeNotify` (named in the 7.2

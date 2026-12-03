@@ -15,8 +15,9 @@ pub enum OverlaySource {
     Inferred,
     /// A server-only overlay row the pack ships as extracted data.
     Extracted,
-    /// Rebuilt from a recording of the official server.
-    Captured,
+    /// Rebuilt from a recording of the official server; older packs write `Captured`.
+    #[serde(alias = "Captured")]
+    Recorded,
 }
 
 /// The server-only fields of one sub quest, which the client data never carries.
@@ -198,7 +199,7 @@ mod tests {
         let rows: Vec<QuestAcceptRow> = serde_json::from_str(
             r#"[{"subId": 1, "source": "Official"}, {"subId": 2, "source": "FanSeed"},
                 {"subId": 3, "source": "Curated"}, {"subId": 4, "source": "Inferred"},
-                {"subId": 5, "source": "Extracted"}, {"subId": 6, "source": "Captured"}]"#,
+                {"subId": 5, "source": "Extracted"}, {"subId": 6, "source": "Recorded"}]"#,
         )
         .unwrap();
 
@@ -209,9 +210,17 @@ mod tests {
             OverlaySource::Curated,
             OverlaySource::Inferred,
             OverlaySource::Extracted,
-            OverlaySource::Captured,
+            OverlaySource::Recorded,
         ];
         assert_eq!(sources, expected);
+    }
+
+    #[test]
+    fn an_older_pack_s_label_spelling_reads_as_recorded() {
+        let rows: Vec<QuestAcceptRow> =
+            serde_json::from_str(r#"[{"subId": 1, "source": "Captured"}]"#).unwrap();
+
+        assert_eq!(rows[0].source, OverlaySource::Recorded);
     }
 
     #[test]
@@ -224,9 +233,9 @@ mod tests {
     #[test]
     fn an_unknown_source_label_is_refused_by_name() {
         let parsed =
-            serde_json::from_str::<Vec<QuestAcceptRow>>(r#"[{"subId": 1, "source": "Recorded"}]"#);
+            serde_json::from_str::<Vec<QuestAcceptRow>>(r#"[{"subId": 1, "source": "Guessed"}]"#);
 
         let message = parsed.unwrap_err().to_string();
-        assert!(message.contains("unknown variant `Recorded`"), "{message}");
+        assert!(message.contains("unknown variant `Guessed`"), "{message}");
     }
 }
