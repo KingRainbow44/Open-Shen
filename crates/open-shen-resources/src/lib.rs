@@ -122,9 +122,9 @@ pub use excel::activity::{
     LuminanceStageRow, MechanicusDifficultyRow, MechanicusMapPointRow, MechanicusRow,
     MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
     ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
-    SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
-    VintageDecoRow, VintageHuntingMonsterRow, VintageHuntingRow, VintagePresentRow,
-    VintageTraderDemand,
+    SummerTimeRaceRow, TreasureHuntV4RegionRow, TreasureSeelieRegionRow, VintageBargainRow,
+    VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingMonsterRow, VintageHuntingRow,
+    VintagePresentRow, VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::activity_time_group::ActivityTimeGroupRow;

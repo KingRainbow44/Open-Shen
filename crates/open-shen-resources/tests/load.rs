@@ -26,10 +26,10 @@ use open_shen_resources::{
     monster_base_props, read_rows,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
-    GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId, MonsterId, NpcId,
-    PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, TalkId, UnixMillis,
-    Vec3, WeaponType,
+    AbilityHash, AvatarId, ChapterId, ConfigId, DropId, DungeonId, ElementType, EquipType,
+    FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId,
+    MonsterId, NpcId, PointId, QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
+    TalkId, UnixMillis, Vec3, WeaponType,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -5331,7 +5331,7 @@ fn the_real_pack_vintage_presents_and_luminance_stages_match_the_7_2_data() {
 }
 
 #[test]
-fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() {
+fn the_real_pack_treasure_regions_and_float_signals_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
     };
@@ -5344,6 +5344,14 @@ fn the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data() 
         (region.schedule_id, region.open_day, region.chest_group_id),
         (5091001, 1, GroupId(133315072))
     );
+    let hunt = &tables.treasure_hunt_v4_regions;
+    assert_eq!(hunt.len(), 6);
+    let last = hunt.get(6).unwrap();
+    assert_eq!(
+        (last.open_day, last.chest_group_id),
+        (6, GroupId(133412190))
+    );
+    assert_eq!(last.chest_config_id_list, [ConfigId(190019)]);
     let signals = &tables.summer_time_float_signals;
     assert_eq!(signals.len(), 60);
     assert_eq!(signals.get(1).unwrap().group_id, GroupId(144004071));

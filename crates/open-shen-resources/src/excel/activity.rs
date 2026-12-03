@@ -75,6 +75,7 @@ const SCORE_LIMIT_EXCEL: &str = "ExcelBinOutput/NewActivityScoreLimitExcelConfig
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/NewActivityPushTipsConfigData.json";
 const TREASURE_SEELIE_REGION_EXCEL: &str =
     "ExcelBinOutput/TreasureSeelieRegionExcelConfigData.json";
+const TREASURE_HUNT_V4_REGION_EXCEL: &str = "ExcelBinOutput/TreasureHuntV4ExcelCongfigData.json";
 const COIN_COLLECT_LEVEL_EXCEL: &str = "ExcelBinOutput/CoinCollectExcelConfigData.json";
 const COIN_COLLECT_SKILL_EXCEL: &str = "ExcelBinOutput/CoinCollectSkillExcelConfigData.json";
 const INSTABLE_SPRAY_BUFF_EXCEL: &str = "ExcelBinOutput/InstableSprayBuffExcelConfigData.json";
@@ -298,6 +299,7 @@ new_activity_enum! {
         GcgPve = 3705 => "NEW_ACTIVITY_GCG_PVE",
         GcgPveInfinite = 3803 => "NEW_ACTIVITY_GCG_PVE_INFINITE",
         GcgPvePuzzle = 4003 => "NEW_ACTIVITY_GCG_PVE_PUZZLE",
+        TreasureHuntV4 = 4302 => "NEW_ACTIVITY_TREASURE_HUNT_V4",
         GcgAutoBattleCard = 5201 => "NEW_ACTIVITY_GCG_AUTO_BATTLE_CARD",
         LeyLineChallenge = 5701 => "NEW_ACTIVITY_LEY_LINE_CHALLENGE",
     }
@@ -561,6 +563,28 @@ pub struct TreasureSeelieRegionRow {
 }
 
 impl Row for TreasureSeelieRegionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `TreasureHuntV4ExcelCongfigData` (7.2's spelling); no schedule column, one V4 activity.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TreasureHuntV4RegionRow {
+    pub id: u32,
+    pub open_day: u32,
+    /// Scrambled in 7.2; read by its slot in the treasure seelie row's shape (062).
+    #[serde(alias = "KCIFJKDMCMF")]
+    pub chest_group_id: GroupId,
+    /// Scrambled in 7.2; read by its slot in the treasure seelie row's shape (062).
+    #[serde(alias = "NAPIHAHBOPC")]
+    pub chest_config_id_list: Vec<ConfigId>,
+}
+
+impl Row for TreasureHuntV4RegionRow {
     type Key = u32;
 
     fn key(&self) -> u32 {
@@ -1441,6 +1465,7 @@ pub struct ActivityTables {
     pub score_limits: Table<ScoreLimitRow>,
     pub push_tips: Table<ActivityPushTipsRow>,
     pub treasure_seelie_regions: Table<TreasureSeelieRegionRow>,
+    pub treasure_hunt_v4_regions: Table<TreasureHuntV4RegionRow>,
     /// Read by 051's coin collect gallery.
     pub coin_collect_levels: Table<CoinCollectLevelRow>,
     /// Read by 051's coin collect gallery binding.
@@ -1608,6 +1633,7 @@ impl ActivityTables {
             score_limits: table(pack, SCORE_LIMIT_EXCEL, &mut errors),
             push_tips: table(pack, PUSH_TIPS_EXCEL, &mut errors),
             treasure_seelie_regions: table(pack, TREASURE_SEELIE_REGION_EXCEL, &mut errors),
+            treasure_hunt_v4_regions: table(pack, TREASURE_HUNT_V4_REGION_EXCEL, &mut errors),
             coin_collect_levels: table(pack, COIN_COLLECT_LEVEL_EXCEL, &mut errors),
             coin_collect_skills: table(pack, COIN_COLLECT_SKILL_EXCEL, &mut errors),
             instable_spray_buffs: table(pack, INSTABLE_SPRAY_BUFF_EXCEL, &mut errors),
@@ -1723,6 +1749,7 @@ impl ActivityTables {
             self.score_limits.len(),
             self.push_tips.len(),
             self.treasure_seelie_regions.len(),
+            self.treasure_hunt_v4_regions.len(),
             self.coin_collect_levels.len(),
             self.coin_collect_skills.len(),
             self.instable_spray_buffs.len(),
@@ -2102,6 +2129,18 @@ mod tests {
         let chests = [72017, 72028, 72034].map(ConfigId);
         assert_eq!(row.chest_config_id_list, chests);
         assert_eq!((row.id, row.schedule_id, row.open_day), (1, 5091001, 1));
+    }
+
+    #[test]
+    fn a_treasure_hunt_v4_region_reads_its_scrambled_group_and_chests() {
+        let json = r#"{"BLKLKAKAKPG": 713017, "KCIFJKDMCMF": 133403713,
+            "NAPIHAHBOPC": [713030, 713007], "galleryId": 68004, "id": 1, "openDay": 1}"#;
+
+        let row: TreasureHuntV4RegionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.chest_group_id, GroupId(133403713));
+        assert_eq!(row.chest_config_id_list, [713030, 713007].map(ConfigId));
+        assert_eq!((row.id, row.open_day), (1, 1));
     }
 
     #[test]
