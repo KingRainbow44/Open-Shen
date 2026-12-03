@@ -520,6 +520,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   so 419 have no block entry, up from 417. Still missing: 133403169, 133403174 and 133611645, the
   419, and the new groups' triggers, regions and variables
   (`docs/wave80-unblocks`).
+- [12-03-2026] 070's half (DUN-117): the groups of schedule 125's floor 9 to 12 chambers (scenes
+  33881 to 33886 and 33905 to 33910) have no triggers, so no challenge starts and no
+  `TowerMirrorTeamSetUp` brings the second team; the corridor chambers' groups (floor 5, scene
+  33401) do. Packets: as above, for one run through a spire chamber's two halves.
 
 ### Common Lua module bodies
 
