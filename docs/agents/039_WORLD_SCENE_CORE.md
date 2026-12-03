@@ -868,8 +868,9 @@ rider's current avatar in `scene` takes the vehicle's motion through step 4's ke
 (`landing_pos`: a `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps the avatar's own) and
 steps 5 and 6 as the rider's own current avatar move (the speed check under the rider's samples,
 then `Transform`, `Motion`, `PlayerLocation`, last valid and quest ranges), as official calls
-`setMotionInfo` on the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
-and nothing forwarded. A fight, none or landing motion is step 1's for the rider's avatar, and
+`setMotionInfo` on the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's
+move passed step 4) and nothing forwarded. A fight, none or landing motion is step 1's for the
+rider's avatar, and
 any other motion with no position moves nothing. The sight centre is the current avatar's
 position, so the rider's view and load anchor follow the vehicle; the 7.2 client sends no move
 for a seated avatar, so without this the rider's view stays at the boarding point and misses its
