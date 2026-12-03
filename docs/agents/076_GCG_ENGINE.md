@@ -4116,12 +4116,18 @@ proves; 037 (duel play) and 074 (player side) have their own:
   a client recovery item (009 Tasks). Tests seen failing first. In-game checks under GCG-65, not
   run.
 - [12-02-2026] GCG-103 on `feat/gcg-engine-pve-infinite-puzzle-rules`: Endless Swarm rules (074
-  "Endless Swarm and puzzle stages"). `SeatSetup::reserve` (`Reserve`: cards and repeats, `None`
-  without end): a defeated character of a side with a reserve card left turns into it in place
-  once its `CharacterDefeated` triggers are collected (full HP, no energy, aura, attachments,
-  round or match skill uses; one `CardHenshin`, agent pick), so an active one stays active, and
-  a side loses only once every character is defeated and its reserve spent.
-  `DuelSetup::last_round` ends the duel with `RoundLimit` after that round's End Phase (the rule
-  limit lowered to `last_round + 1`). `DuelStats::defeated_cards` lists each side's defeated
-  cards in order. Both setup fields ride in `DuelSetupBin` (10) and `SeatSetupBin` (9, 10).
-  Tests seen failing first. In-game checks under GCG-103, not run.
+  "Endless Swarm and puzzle stages"). `SeatSetup::reserve` (`ReserveCard`: id and `cond_count`,
+  official `GCGWaitingCharacterInfo`): each entry enters once, in order, when its side has
+  `cond_count` or fewer living characters (official `processWaitingCharacter`), turning the
+  just-defeated character into it in place once its `CharacterDefeated` triggers are collected
+  (full HP, no energy, aura, attachments, round or match skill uses; agent pick, official adds a
+  new card). The entry sends `CardHenshin`, an HP change from 0 (`EffectRevive`, as a revive) and
+  `WaitingListChange` with the entered count; it places the mode's character statuses as a
+  revive does and the `ActiveOrChosen` statuses held for a fallen active one, and fires the
+  card's `AddCharacter` triggers (official `triggerAllNewAddCharacters`). An active one stays
+  active, and a side loses only once every character is defeated and its reserve spent.
+  `FieldView::reserve` feeds the duel's `waiting_list`. `DuelSetup::last_round` ends the duel
+  with `RoundLimit` after that round's End Phase (the rule limit lowered to `last_round + 1`
+  when that is lower). `DuelStats::defeated_cards` lists each side's defeated cards in order.
+  Both setup fields ride in `DuelSetupBin` (10) and `SeatSetupBin` (9, `ReserveCardBin`). Tests
+  written with the code. In-game checks under GCG-103, not run.
