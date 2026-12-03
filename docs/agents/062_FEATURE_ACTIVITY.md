@@ -7161,11 +7161,30 @@ All `on_request`, so notifies precede the response (020).
   `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); 122 goes through the
   slab kind, 134 (coin C) through the roguelike kind, the rest through player-core's
   `ActivityCoins` counter (activity token spend task below). The 7.2 rows lack `isNotConsumeItem`; official 3.4
-  sets it on exactly the rows without a cost, so a row with neither cost list is free (client
-  recovery would settle whether the 7.2 client still holds the column). The 7.2 rows'
+  sets it on exactly the rows without a cost, so a row with neither cost list is free. The 7.2
+  client holds no such column either (client recovery below). The 7.2 rows'
   `trialAvatarIdList` and a scrambled list on schedules 6010001 to 6016001 have no 3.4 reader.
   Official's load checks against other tables (the cond belongs to the activity, the watchers
   are its own, each reward holds one avatar card) are not run.
+- Client recovery (static read of the 7.2 client, 12-02 r100):
+  - `isNotConsumeItem` is server-only. The client's row (`AMFPCJKDGHF`) holds six lists, two ids,
+    the text hash and one bool, the layout of the 2.8 client's row whose one bool is `isBlocked`;
+    official 3.4's server row has both bools. A row without a cost reads 0 from the client's
+    cost lookup (0x14BD68530), so a free row needs no flag on the client either.
+  - The pick pages check the cost before sending, against the token count the client holds.
+    The shared pick page (0x147EAF080) compares its held count with the row's cost and shows a
+    "not enough" tip instead of the confirm dialog that sends `ActivitySelectAvatarCardReq`; its
+    count comes from the client's virtual item lookup (0x148450A90), which reads 122 from
+    activity type 1502's `ActivityInfo.activity_coin_map` (7.2 field 1208, which
+    `ActivityCoinInfoNotify` replaces, 0x14ED517C0), 130 from 2002's, 137 to 139 from 2402's and
+    190 from 6303's, and every other id (115, 127, 128, 134, 151, 152) from the held items. The
+    Channeler Slab page (0x152F4F5D0) reads 122 from type 1502's map itself. One page
+    (0x152F6F5B0) sends a one-reward row's pick with no check.
+  - So, outside that one page, a pick priced in 122, 130, 137, 139 or 190 is only sent once the
+    owning activity's info carries the token in its `activity_coin_map`. 137, 139 and 190 sit on
+    player-core's `ActivityCoins`, which shows in no activity's info yet, so the client refuses
+    those picks before sending. What fills the held count of the other ids is unread. The
+    server's own cost check stays, as official.
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
@@ -10077,6 +10096,13 @@ most need an operator calendar entry, set through admin:
   official `subVirtualItem`); a priced pick still maps any cost refusal to 609. A grant of 134
   stays refused with `FAIL` until an add path reaches the kind. The roguelike pick test ran
   against `todo!()` stubs first.
+- [12-02-2026] (23:00:55) Client recovery (r100, FEA-339): the 7.2 client holds no
+  `isNotConsumeItem`, and its pick pages refuse to send a priced pick while the token count
+  they read is short of the row's cost: for 122, 130, 137 to 139 and 190 the owning activity's
+  `activity_coin_map`, for other ids the held items ("Handlers", avatar selection). The
+  free-row reading stands; the FEA-339 Lantern Rite check now waits on activity infos carrying
+  190, and its coin C check on what fills the held count of 134, both outside this docs-only
+  change.
 - [12-02-2026] (23:02:00) On `feat/feature-activity-roguelike-coin-c-grants`: item 134 grants
   through player-core's new `RoguelikeCoinGrant`, which the roguelike kind installs over its
   `RoguelikeDetailBin` coin C (Tasks, "Roguelike coin C grants"): `check_grant` answers
