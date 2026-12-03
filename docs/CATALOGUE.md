@@ -14776,9 +14776,10 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
 - [x] **GCG-20** Every duel kind loads the one card game dungeon (2162) at point 0 with the right table art.
   - unit-tested: feature-gcg `a_duel_kind_without_a_recovered_dungeon_loads_2162`, `every_duel_kind_plays_in_the_one_card_game_dungeon_the_7_2_const_lists`
   - [ ] **In-game:** start one duel of each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table art.
-- [x] **GCG-21** A start whose checks pass gives up an active duel first (official `startSingleGame`); one still being created refuses it; a refused start keeps the active duel.
-  - unit-tested: feature-gcg `starting_a_duel_while_one_is_active_gives_the_old_one_up_first`, `a_duel_while_another_is_still_being_created_is_refused`, `a_refused_start_keeps_the_active_duel`
-  - [x] **In-game:** relog in the middle of a world NPC duel, leave the duel table without going back, then challenge another world NPC; the new duel table loads, and after another relog the first duel is not offered again.
+- [x] **GCG-21** A start whose checks pass gives up an active duel first (official `startSingleGame`), the create sent only once multi answered the give up; one still being created refuses it; a refused start keeps the active duel.
+  - unit-tested: feature-gcg `starting_a_duel_while_one_is_active_gives_the_old_one_up_with_its_create`, `a_duel_while_another_is_still_being_created_is_refused`, `a_refused_start_keeps_the_active_duel`
+  - [ ] **In-game:** relog in the middle of a world NPC duel, leave the duel table without going back, then challenge another world NPC; the new duel table loads, and after another relog the first duel is not offered again.
+  - [ ] **In-game:** leave a world NPC duel unfinished, then challenge another NPC at a card game table; the new duel table loads every time, never refused as already in a duel. Repeat a few times.
 - [x] **GCG-22** A deck or rule the engine cannot run is refused at the start with its retcode (12111 for a seat's unplayable cards, 12114 for an unknown game or a refused catalog).
   - unit-tested: feature-gcg `an_unplayable_deck_reply_answers_the_start_with_its_retcode`; multi `a_refused_player_deck_is_the_deck_retcode_and_an_npc_deck_the_games`, `game_zero_is_the_default_pvp_game_and_an_unknown_game_is_refused`; gcg-engine `a_deck_with_an_unplayable_card_is_refused_at_setup`, `a_rule_enabling_an_unwritten_reaction_is_refused_at_setup`
   - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
