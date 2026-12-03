@@ -6679,4 +6679,4 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   window, plus a level up past it.
 - **Recoverable:** partial: the ids and exact levels are not on the wire, and the times only to
   the second a notify arrives.
-- **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-399).
+- **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-400).

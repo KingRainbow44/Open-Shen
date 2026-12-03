@@ -7556,7 +7556,7 @@ Rules (official 3.4):
   schedule or activity id.
 - Departure: official `onDailyRefresh` notifies the ids twice when a record opens at the reset
   (once from the refresh, once after it); here once, as the 7.2 client has no command id for it.
-- Red points (`red_point.rs`, FEA-399; official `refreshRedPoint`, `checkAndNotifyRedPointChange`,
+- Red points (`red_point.rs`, FEA-400; official `refreshRedPoint`, `checkAndNotifyRedPointChange`,
   `trySetUpRedPointTimer` and `checkRedPointOnPlayerLevelup` over `DbRedPointConfigMgr`): the ops
   table `t_red_point_config` comes from the optional `Server/RedPointConfig.json`
   (`RedPointConfigRow { id, red_point_type, content_id, player_level, trigger_time, expire_time,
@@ -10165,7 +10165,7 @@ most need an operator calendar entry, set through admin:
   rereads the detail after its payment and the first pass reward writes it before its grant, so
   a coin A payment or a coin B grant is no longer undone; coin B pays through `pay` with its
   notify. The new tests failed on the old code first.
-- [12-03-2026] (03:10:00) On `feat/world-dungeon-revive-refresh`: the ops red points (FEA-399)
+- [12-03-2026] (03:10:00) On `feat/world-dungeon-revive-refresh`: the ops red points (FEA-400)
   are built: `RedPointConfigRow` from the optional `Server/RedPointConfig.json` with official's
   load checks, and `red_point.rs` sending `UpdateRedPointNotify` on the timer, the daily refresh
   and a level up. Agent picks: the daily second counts in the region's time zone, and a daily
