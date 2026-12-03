@@ -205,7 +205,7 @@ pub fn upgrade_shikigami(
 ) -> Result<u32, Retcode> {
     let (activity, schedule) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
-    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    let detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
@@ -227,13 +227,9 @@ pub fn upgrade_shikigami(
         return Err(Retcode::FAIL);
     }
 
-    pay_shikigami(
-        world,
-        player,
-        &mut detail,
-        row.cost_item_id,
-        row.cost_item_count,
-    )?;
+    pay_shikigami(world, player, row.cost_item_id, row.cost_item_count)?;
+    // The coin spend wrote the detail; the copy from before it would undo the payment.
+    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     detail.shikigami.insert(group_id, level);
     write_detail(world, player, activity, &detail);
 
@@ -297,22 +293,13 @@ fn unlock_cond_met(detail: &RoguelikeDetailBin, day: u32, cond: &ShikigamiUnlock
     }
 }
 
-/// Official `checkSubItem` and `subItem`: coin B is the activity's own, anything else an item.
+/// Official `checkSubItem` and `subItem` of the level's cost.
 fn pay_shikigami(
     world: &mut World,
     player: Entity,
-    detail: &mut RoguelikeDetailBin,
     item_id: u32,
     count: u32,
 ) -> Result<(), Retcode> {
-    if item_id == COIN_B {
-        if detail.coin_b < count {
-            return Err(Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH);
-        }
-        detail.coin_b -= count;
-        return Ok(());
-    }
-
     let cost = Cost(vec![ItemCount {
         item: ItemId(item_id),
         count,
@@ -547,6 +534,7 @@ mod tests {
     use open_shen_player_core::avatar::mirror::{self, MirrorAvatar};
     use open_shen_player_core::basic::guid::next_guid;
     use open_shen_player_watcher::{WatcherId, WatcherKind};
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
@@ -753,6 +741,10 @@ mod tests {
     }
 
     fn shikigami_pack() -> ResourcePack {
+        shikigami_pack_costing(COIN_B)
+    }
+
+    fn shikigami_pack_costing(cost_item_id: u32) -> ResourcePack {
         let cond = |cond_type, param: &str| ShikigamiUnlockCond {
             cond_type,
             param: param.into(),
@@ -761,7 +753,7 @@ mod tests {
             sequence_id,
             group_id,
             level,
-            cost_item_id: COIN_B,
+            cost_item_id,
             cost_item_count: 100,
             unlock_cond,
         };
@@ -817,7 +809,10 @@ mod tests {
         );
         edit_detail(&mut harness, |detail| detail.coin_b = 150);
         assert_eq!(upgrade(&mut harness, 1, 1), Ok(1));
-        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+        let sent = harness.sent();
+        let of = |kind| sent.iter().filter(|packet| packet.kind() == kind).count();
+        assert_eq!(of(MessageKind::ActivityInfoNotify), 1);
+        assert_eq!(of(MessageKind::ActivityCoinInfoNotify), 1);
 
         let detail = roguelike_detail(&harness);
         let levels: Vec<(u32, u32)> = detail
@@ -830,6 +825,20 @@ mod tests {
         assert_eq!(
             held,
             BTreeMap::from([(COIN_A, 0), (COIN_B, 50), (COIN_C, 0)])
+        );
+    }
+
+    #[test]
+    fn a_shikigami_upgrade_costing_coin_a_pays_it() {
+        let mut harness = Harness::open_in(ROGUELIKE, shikigami_pack_costing(COIN_A));
+        edit_detail(&mut harness, |detail| detail.coin_a = 150);
+
+        assert_eq!(upgrade(&mut harness, 1, 1), Ok(1));
+
+        let held = coins(&harness.world, harness.player, ActivityId(ROGUELIKE));
+        assert_eq!(
+            held,
+            BTreeMap::from([(COIN_A, 50), (COIN_B, 0), (COIN_C, 0)])
         );
     }
 
