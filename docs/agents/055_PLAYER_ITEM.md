@@ -1221,9 +1221,13 @@ more `satiationParams` then fills the targets' satiation (official `afterUseItem
 player's game time, `cdTime` seconds; one `ItemCdGroupTimeNotify` with the group at once, and all
 live ones in the login burst).
 
-Not built: official `tryAddAvatarToTeamAfterUseReviveItem`, which after a used item with
-`UseItemReq.is_enter_mp_dungeon_team` and a `target_guid` puts the revived avatar in the
-multiplayer dungeon team; the dish still revives and the flag is ignored.
+After a used item with a `RELIVE_AVATAR` op, `UseItemReq.is_enter_mp_dungeon_team` and a
+`target_guid`, the seam runs official `tryAddAvatarToTeamAfterUseReviveItem`: nothing when the
+avatar is already in the player's co-op share or `checkIsInSafeStateForChangeTeam` refuses (a
+dungeon included); else player-core's `revived_share` builds the share (room left: appended and
+made the lead; full: the revived, the current avatar, then the old order up to the share, led by
+the current avatar when kept) and `set_mp_team` writes it, which refuses outside co-op. The share
+is the player's `getAllowAvatarNum`, capped at the team size.
 
 Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 
@@ -2658,3 +2662,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `use_limit` mirror), seen failing first. Official `getUseConfigSelectId` splits with
   auto-trim on; whether it drops empty entries is not in the 3.4 source, so `option_entry`
   keeps them. Not run in game.
+- [12-03-2026] (02:10:00) ACC-310 on `feat/game-mp-apply-host-in-match`: official
+  `tryAddAvatarToTeamAfterUseReviveItem` built as written above, the pure share and lead in
+  `team::active::revived_share`, the glue in the game seam's `team.rs` behind `UseItemReq`. Tests,
+  seen failing on a `todo!()` stub: `a_share_with_room_takes_the_revived_avatar_as_its_lead`,
+  `a_full_share_puts_the_revived_first_then_the_current_and_keeps_the_current_lead`,
+  `a_full_share_without_a_current_avatar_fills_from_the_old_order`. Which 7.2 screen sends the
+  flag is client recovery.

@@ -97,7 +97,8 @@ and the world chat channel.
   `quit_mp` and `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and
   its `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub
   quest refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its
-  id), `blocking_quests` (those started sub quests, which the home entry refuses on too);
+  id), `blocking_quests` (those started sub quests, which the home entry refuses on too),
+  `in_match` (official `isInMatch`, the host's `REASON_HOST_IN_MATCH` here and in the home apply);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `ChangeWorldToSingleModeReq` (both through `can_back`; in a home,
   `home.rs`'s quit; a refusal carries `quit_mp_valid_time`) and `SceneKickPlayerReq` handlers,

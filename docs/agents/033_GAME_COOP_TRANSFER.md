@@ -290,7 +290,8 @@ Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, t
    no player in the host's world, the host included, blocks the applicant, and the applicant
    card's `blacklist_uid_list` holds none of them (`REASON_PLAYER_IN_BLACKLIST`); host in its own
    big world's main scene (`REASON_SCENE_CANNOT_ENTER`); players plus reserved slots below 4
-   (`REASON_MAX_PLAYER`); host not in a match (`REASON_HOST_IN_MATCH`, not built). A refusal
+   (`REASON_MAX_PLAYER`); host not in a match, its `MatchState` idle as the home apply reads it
+   (`REASON_HOST_IN_MATCH`, official `PlayerMatchComp::isInMatch`). A refusal
    never reaches the host: the applicant gets its `PlayerApplyEnterMpRsp` 0, then the result
    notify with `is_agreed` false and the reason.
 2. By the host's `MpSettingType`: `NO_ENTER` refuses with `REASON_PLAYER_CANNOT_ENTER_MP`;
@@ -1226,6 +1227,7 @@ Unit tests:
   `applying_to_a_player_you_block_is_refused_after_the_open_state_check`,
   `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`,
   `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
+  `a_host_in_a_match_refuses_with_host_in_match_before_its_setting`,
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
   `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_after_the_window_asks_the_host_again`,
@@ -2527,3 +2529,8 @@ the feature each proves:
   (`fix/world-group-owner-and-mp-held`): it reads only the world's flag, so a held (disconnected)
   guest counts no more than any other player; world-dungeon's `is_host_in_mp` now reads
   `WorldState.mode` too. In-game: DUN-45.
+- [12-03-2026] (02:05:00) MP-73 on `feat/game-mp-apply-host-in-match`: `judge::host_judges`
+  refuses a host in a match with `REASON_HOST_IN_MATCH` after the slot check and before the co-op
+  setting, as official `onPlayerApplyEnterMpNotify`. `judge::in_match` (a `MatchState` that is not
+  idle) is now shared with the home apply's owner check. Test, seen failing on a `todo!()` stub:
+  `a_host_in_a_match_refuses_with_host_in_match_before_its_setting`.

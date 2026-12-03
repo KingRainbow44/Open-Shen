@@ -579,6 +579,11 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - unit-tested: player-core `a_revive_item_needs_a_dead_target`, `a_revive_dish_relives_then_buffs_its_dead_target`, `a_revive_dish_is_refused_for_the_current_avatar_or_a_dead_team`
   - [x] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
   - [x] **In-game:** let an avatar fall (godmode off @<uid>, spawn monster 21010101 1 60 @<uid>, killall @<uid> once it falls), eat a Teyvat Fried Egg on it from the bag; its HP reads exactly 100.
+- [x] **ACC-310** A revive dish used with `UseItemReq.is_enter_mp_dungeon_team` puts the revived avatar in the player's co-op team (official `tryAddAvatarToTeamAfterUseReviveItem`): appended and made current when the share has room, else the share restarts with it, then the current avatar, then the old order up to the share; nothing changes in a dungeon, outside co-op, when it is already in the share or when the player is not in a safe state to change the team.
+  - plan: 055
+  - unit-tested: player-core `a_share_with_room_takes_the_revived_avatar_as_its_lead`, `a_full_share_puts_the_revived_first_then_the_current_and_keeps_the_current_lead`, `a_full_share_without_a_current_avatar_fills_from_the_old_order`
+  - [ ] **In-game:** in a co-op world with two 7.2 clients, let an avatar of A's share fall, open the domain co-op team picker on A and revive it with a Teyvat Fried Egg from there; the server log shows `UseItemReq` with `is_enter_mp_dungeon_team` true and the revived avatar back in A's share, which A's team bar shows.
+    - waiting: client recovery (static: which 7.2 screen sends `is_enter_mp_dungeon_team`; the domain team picker is a guess)
 - [x] **ACC-110** Stamina dishes restore stamina once and start their cooldown; energy dishes give their element's avatar the full amount and the others less.
   - unit-tested: player-core `a_stamina_dish_gives_its_stamina_once_then_waits_out_its_cooldown`, `an_energy_dish_names_its_element_and_both_amounts`
   - [x] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034); the wheel rises by 40 and the dish shows a five minute cooldown.
@@ -15347,6 +15352,10 @@ Crates: game (`coop/apply.rs`, `coop/judge.rs`, `coop/admit.rs`, `coop/chat.rs`,
   - see also: ACC-68, ACC-69
   - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
   - [x] **In-game:** with B's co-op setting on "no entry", A presses Request to Join on B's card; A's client shows the refusal and B sees no popup.
+- [x] **MP-73** A host in a match (queued, starting, hosting or at a confirm prompt) refuses a Request to Join with `REASON_HOST_IN_MATCH`, after the full-world check and before its co-op setting, as official `onPlayerApplyEnterMpNotify`; the home apply's owner check reads the same match state.
+  - plan: 033
+  - unit-tested: game `a_host_in_a_match_refuses_with_host_in_match_before_its_setting`
+  - [ ] **In-game:** with two 7.2 clients, B starts a co-op domain match from a domain entrance and stays queued; A presses Request to Join on B's card; A's client shows the refusal, B sees no popup, and the server log shows `PlayerApplyEnterMpResultNotify` with reason `HOST_IN_MATCH` to A.
 - [x] **MP-13** An accepted guest is saved, its gate session re-pointed and its player loaded into the host's world task, the same way on one game server or across two; the guest's client accepts the second `PlayerLoginRsp` and lands next to the host.
   - unit-tested: game `a_guest_moves_within_one_server_through_the_same_steps`, `a_guest_moves_across_servers_through_the_same_steps`, `a_transfer_waits_for_the_save_acknowledgement`, `an_unacknowledged_transfer_closes_with_transfer_failed`, `a_host_target_arrives_at_the_hosts_position`, `an_allowed_guest_joins_the_hosts_world_as_a_guest`, `a_join_naming_the_player_itself_fails_and_leaves_it_in_place`, `a_dead_avatar_joining_itself_is_refused_as_dead_first`
   - see also: ACC-250
