@@ -2051,7 +2051,11 @@ mod tests {
         let both = vec![(OWNER.0, SEAL_GADGET.0), (GUEST.0, SEAL_GADGET.0)];
         let lines = team_lines(&mut harness);
         assert_eq!(lines.first(), Some(&vec![(GUEST.0, SEAL_GADGET.0)]));
-        assert_eq!(lines.last(), Some(&both), "the guest's entry burst lists both");
+        assert_eq!(
+            lines.last(),
+            Some(&both),
+            "the guest's entry burst lists both"
+        );
     }
 
     #[test]
