@@ -689,15 +689,11 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 client's numbers for `GCG_COST_SKIRK_SPECIAL_ENERGY` and its two tokens; the 7.1 client's 20, 30 and 31 are sent): GCG-81 (test)
-- [ ] client recovery (IDA: the overridden area level's untraced readers, 045): CMB-33 (test)
 - [ ] client recovery (IDA: the producer of a refused post-3.4 content: the request that names the little one): QST-59 (test)
 - [ ] client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
 - [ ] client recovery (IDA: the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (IDA: the request that records a quest check result): QST-59 (test), QST-286 (test)
-- [ ] client recovery (IDA: what 7.2 `KillSelf`'s `KKIEMHEJMHG` means; read as a drop ban): WLD-422 (test)
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
-- [ ] client recovery (IDA: when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
-- [ ] client recovery (IDA: when the 7.2 client sends a vehicle move in `MOTION_DESTROY_VEHICLE`): WLD-421 (test)
 - [ ] client recovery (IDA: the Wonderland play messages main lacks, with those plays): QST-145 (test)
 - [ ] client recovery (IDA: whether the 7.2 client reads `time_var_map` off a parent update): PRO-165 (test)
 - [ ] client recovery (IDA: what widget 220133 is; no 7.2 widget config holds it): QST-59 (test)
@@ -728,10 +724,12 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: whether it boards a saurian through the vehicle interact world-gadget hears): QST-59 (test), QST-286 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none, 045): CMB-109 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
-- [ ] client recovery (static read of the 7.2 client: the `EvtBeingHealedNotify` float order at 9 and 12, read from the dump's offsets, its `heal_tag` and its bool at 13): CMB-174 (test)
-- [ ] client recovery (static read of the 7.2 client: whether a vehicle landing carries x and z at 0): WLD-400 (test)
-- [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
-- [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
+- [ ] client recovery (a runtime read of the 7.2 client: which of `EvtBeingHealedNotify`'s floats at 9 and 12 the heal number shows; its heal tag and its bool at 13 are read, 043 12-03): CMB-174 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the motion state a vehicle landing sends, 20 or 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84, and whether its x and z are 0, 048 12-03): WLD-400 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03): WLD-421 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick, 045 12-03): ACC-305 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03): ACC-305
+- [ ] client recovery (a runtime read of the 7.2 client: the overridden area level's readers left untraced, the reaction level coefficient's owner rule and the area level refresh's listeners, 045 12-03): CMB-33 (test)
 - [ ] client recovery (the scene NPC born files, which the live pack lacks: the 7.2 client's `BinOutput/Scene/SceneNpcBorn`, each entry's NPC, room and position, read for a daily NPC's born positions): QST-297 (test)
 - [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
@@ -789,6 +787,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
 - [ ] server data (079 "Imaginarium Theater acts and scenes", with the avatars and cards a run offers between acts, which keep 312 sending the pick states as `READY_ENTER_FIGHT`): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
+- [ ] server data (079 "Kill-self creature flag"): WLD-422 (test)
 - [ ] server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table, and the initial tags and change cooldowns of the 23 series the live pack carries): WLD-99
 - [ ] server data (079 "Match punish daily recover"): FEA-216, PRO-110
 - [ ] server data (079 "Monster drop tags"): WLD-315

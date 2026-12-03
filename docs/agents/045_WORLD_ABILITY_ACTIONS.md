@@ -3879,3 +3879,20 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
 `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`.
 - [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: the three S1
   actions left are built in world-gadget `system_value.rs`; the task is ticked.
+- [12-03-2026] (17:10:00) CMB-33 and ACC-305 on `fix/world-combat-client-recovery`, static read of
+  the 7.2 client, docs only.
+  - CMB-33, more readers traced. The level getter 0x14D646260 takes the entity's own level only
+    when its caller asks; otherwise, outside a dungeon, it answers the scene's area level
+    (0x14D625FF0, the override list's last entry), with a special case for client entity type
+    42. The reaction level coefficient 0x14D654830 (attacker, defender) asks for the attacker's
+    own level only when the attacker resolves to an owner (0x14D646810) and the defender is not
+    of client entity type 10, 20, 48 or 78; otherwise it takes the area level. Its callers are
+    the `SetSystemValueToOverrideMap` body (11-28), the Aggravate bonus 0x14D645440
+    (`OverdoseElectric`, added to the hit's damage) and four config loaders. Still untraced: the
+    owner rule of 0x14D646810, the refresh 0x14D625E90's listeners and 0x148A44820, so the hit
+    keeps the client's number (CMB-133) and CMB-33 stays on a runtime read.
+  - ACC-305: not settled. The 7.2 ability configs load from binary data whose class names are
+    not in the 7.2 client's tables, and the version dump holds no string literals, so the
+    `ChangePhlogistonMixin` and `ChangePhlogiston` classes cannot be found statically. Whether
+    `Add` mode's tick runs on the server, and which bar a saurian's `Auto` spend lowers, stay on
+    a runtime read.

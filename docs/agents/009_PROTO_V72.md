@@ -7985,3 +7985,9 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   - `ItemLimitType`: the 7.2 client's enum keeps every 3.4 code, and adds `ITEM_LIMIT_SILONG`
     4400, `ITEM_LIMIT_OFFERING_PARI_LEVEL` 3602, `ITEM_LIMIT_FIRMAMENTMNEMO_OFFERING_REWARD` 6506
     and `ITEM_LIMIT_ALTAR_OFFERING_REWARD` 7012 (069 has the offerings).
+- [12-03-2026] (17:10:00) `fix/world-combat-client-recovery`, static read of the 7.2 client:
+  - `EvtBeingHealedNotify` (1642): the string at 2 is the heal tag (a heal tag check reads it),
+    the bool at 13, when set, skips the healed entity's own event and keeps the caster's; the
+    float order at 9 and 12 is not visible statically (043).
+  - `MonsterAlertChangeNotify` (1568): the 7.2 client builds none; only its own methods and the
+    command registry refer to its type (049).

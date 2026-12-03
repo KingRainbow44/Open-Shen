@@ -2098,3 +2098,15 @@ None.
   official `isAllAvatarDead` at each death, so a drown or abyss wipe of several avatars reports
   the wipe once; `all_avatars_dead` counts every life state but alive as dead, as official.
   Tests failed first against `todo!()` stubs.
+- [12-03-2026] (17:10:00) CMB-174 on `fix/world-combat-client-recovery`, static read of the 7.2
+  client, docs only. The 1642 class's parser (0x14B4B2E70) reads the string at 2 (offset 0x18),
+  the uint32s at 4 (0x2C) and 8 (0x20), the floats at 9 (0x24) and 12 (0x30) and the bool at 13
+  (0x28). Its handler (0x15086E8E0) posts two local events: unless the bool at 13 is set, one to
+  the healed entity (event type 0x15, class `HHAGCFNPPIG`), then always one about the entity at
+  4 (event type 0x43, `GGNBCMGLDHM`, which also carries the entity at 8), so the uint32 at 4 is
+  the caster as mapped. The bool at 13 mutes the healed entity's event; we leave it false, so
+  both run. The string is the heal tag: the ability predicate 0x14A5C7270 matches the healed
+  event's string against a heal tag check's list. Both floats reach both events unchanged in
+  the same slots, and no reader of those slots is reachable statically (their getters have no
+  direct callers), so the float order still needs a runtime read. Not changed: the entry sends
+  no heal tag; sending `HealHP`'s `heal_tag` would let the client's heal tag checks match.

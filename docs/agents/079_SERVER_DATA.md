@@ -6782,3 +6782,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** an exec row `{activityId, openDay, type, param: [stageId]}` per stage.
 - **Recoverable:** guess only (each row's `openDay`).
 - **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-instable-spray` (FEA-401).
+
+### Kill-self creature flag
+
+- **Plans:** `049_WORLD_MONSTER_NPC.md` (WLD-422), `045_WORLD_ABILITY_ACTIONS.md` (`KillSelf`).
+- **Missing:** what the 7.2 `KillSelf` bool `KKIEMHEJMHG` does. 7.2 sets it on the creature kills
+  (animals and monsters fleeing, elite affixes) where 3.4 set `banDrop`; it is built as a drop
+  ban, which keeps 3.4's no-drop outcome.
+- **Why server-side:** the 7.2 client's `KillSelf` class reads none of its bans; only the server
+  acts on them.
+- **Packets:** after a creature ends itself through a `KillSelf` holding the flag (the Magbeast
+  gecko fleeing, `ConfigAbility_Monster_Magbeast_Gecko`): its `LifeStateChangeNotify` (down) and
+  any drop `SceneEntityAppearNotify` (down) that follows it.
+- **Derivation:** no drop after such a kill confirms the ban; a drop means the flag is something
+  else and the ban falls back to `FEFHBHCKEPE` alone.
+- **Recoverable:** full.
+- **Recorded:** `[12-03-2026]` plan 049, `fix/world-combat-client-recovery` (WLD-422).
