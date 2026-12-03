@@ -819,15 +819,18 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
 - Ability group source (CMB-177), official `markAbilityGroupSource` with
   `tryRegisterAbilitySourceGroupId` and `getAvatarAbilitySourceGroupId` /
   `getTeamAbilitySourceGroupId`. A mark lasts for the attaches of one step, as official's lasts up
-  to the `tryRefreshAbilityGroup` that ends the step; a group attached under it ties each of its
-  `targetAbilities` (by name hash) to the source group, in the avatar map for the none and avatar
-  filters and in the team map for the team filter. The first tie of an ability wins (official
+  to the `tryRefreshAbilityGroup` that ends the step, and a mark made while one is live is refused
+  with a warning (official "duplicate mark"), so the live one stays and still ties what the inner
+  step attaches. Official's inner refresh ends the live mark early; here it lasts the whole outer
+  step (agent). A group attached under a mark ties each of its `targetAbilities` (by name hash)
+  to the source group, in the avatar map for the none and avatar filters and in the team map for
+  the team filter. The first tie of an ability wins (official
   logs a second source and keeps the first); a detach unties the group's abilities whether marked
   or not; a source group id 0 ties nothing (official `getCurAbilityGroupSourceGroupId` 0). The
   maps live on `AbilityGroups`, runtime only.
 
   ```rust
-  /// Official `markAbilityGroupSource` up to its refresh: what `run` attaches is tied to `source`.
+  /// Official `markAbilityGroupSource`: `run`'s attaches tie to `source`; a live mark is kept.
   pub fn with_group_source<R>(world: &mut World, player: Entity, source: GroupId,
       run: impl FnOnce(&mut World) -> R) -> R;
   /// An avatar reads its player's avatar map, a team entity its owner's team map.
@@ -835,8 +838,10 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
       -> Option<GroupId>;
   ```
 
-  Marked steps, as official: a gallery's start lists and a selectable attach (051, the row's
-  `controlGroupId`, official `ABILITY_GROUP_SOURCE_GALLERY`), and a challenge's team groups on
+  Marked steps, as official: a gallery's start lists, a selectable attach, the coin collect
+  skill groups (official `addCoinCollectAbilityGroupToPlayer`) and the effigy V2 host group
+  (official `EffigyChallengeV2Gallery::addHostAbilityGroup`) (051, the row's `controlGroupId`,
+  official `ABILITY_GROUP_SOURCE_GALLERY`), and a challenge's team groups on
   grant (050, the challenge's group, `ABILITY_GROUP_SOURCE_CHALLENGE`). The reader is
   `LuaCallType::AbilityGroupSourceGroup`: `ServerLuaCall` resolves it into
   `AbilityLuaCall.source_group` from the source entity and the invoke's ability, and the script
@@ -2184,3 +2189,11 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `a_challenges_team_groups_take_its_group_as_their_abilities_source`,
   `an_ability_group_source_group_call_loads_and_runs_the_marked_group`. In-game check under
   CMB-177, not run.
+- [12-03-2026] (09:30:00) CMB-177 review fixes on `feat/feature-social-chat-ban`: a mark made
+  while one is live keeps the live one, as official's "duplicate mark" refusal; the coin collect
+  skill groups and the effigy V2 host group now mark the gallery's control group, as official.
+  Tests: `a_mark_inside_a_live_mark_keeps_the_outer_source`, seen failing before the fix,
+  `the_skill_groups_take_the_galleries_control_group_as_their_abilities_source`, and
+  `an_ability_group_source_trigger_event_notifies_the_group_its_ability_is_tied_to` for the
+  trigger event path, which was built already. The effigy V2 mark is one call in the seam, wiring
+  with no test of its own.
