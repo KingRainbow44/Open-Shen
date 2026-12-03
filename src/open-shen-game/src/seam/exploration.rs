@@ -369,10 +369,14 @@ fn regional_plays_on_scene_init_finished(world: &mut World, event: &SceneInitFin
     regional_play::enter_scene(world, player, event.scene_id, attach);
 
     let kind = world.get::<ScenePresence>(player).map(|at| at.kind);
-    if matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
-        let level = death_zone_play::resume(world, player, attach);
-        set_erosion_level(world, player, event.scene_id, level);
+    if !matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
+        return;
     }
+
+    let pos = world.get::<PlayerLocation>(player).map(|at| at.pos);
+    let zone = pos.map_or(0, |pos| zone_at(world, event.scene_id, pos));
+    let level = death_zone_play::resume(world, player, zone, attach);
+    set_erosion_level(world, player, event.scene_id, level);
 }
 
 /// Official `PlayerRegionalPlayComp::onLeaveScene`; a same-scene transfer leaves nothing.
@@ -486,17 +490,20 @@ fn recheck_polygon(
     moved: Vec3,
     pos: Vec3,
 ) -> u32 {
-    let data = world.resource::<GameData>().0.clone();
-    let polygons = data.scene().common_polygons.get(&scene);
-    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
-    let zone = death_zone::zone_of_polygon(world, polygon);
-
+    let zone = zone_at(world, scene, pos);
     let check = PolygonCheck {
         pos: Some(moved),
         zone,
     };
     world.entity_mut(player).insert(check);
     zone
+}
+
+fn zone_at(world: &World, scene: SceneId, pos: Vec3) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let polygons = data.scene().common_polygons.get(&scene);
+    let polygon = polygons.map_or(0, |polygons| death_zone::polygon_at(polygons, pos));
+    death_zone::zone_of_polygon(world, polygon)
 }
 
 /// Official `DeathZoneRegionalPlay`'s one second timer rides the polygon check's.

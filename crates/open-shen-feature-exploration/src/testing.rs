@@ -2039,6 +2039,15 @@ impl Harness {
         self.world.insert_resource(GameData(Arc::new(pack)));
     }
 
+    /// A later pack without the death region level rows.
+    pub fn drop_death_region_levels(&mut self) {
+        let mut tables = exploration_tables(false);
+        tables.death_region_levels = Table::default();
+        let mut pack = test_pack(false);
+        pack.set_exploration(tables);
+        self.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
     /// A guest with an empty save in the owner's world.
     pub fn add_guest(&mut self, uid: Uid) -> Entity {
         let save = SaveEnvelope::default();

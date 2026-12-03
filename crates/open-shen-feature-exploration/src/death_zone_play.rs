@@ -40,6 +40,8 @@ pub struct PlayState {
     pub in_region: bool,
     pub extra: f32,
     pub init_extra: f32,
+    /// Level 0's row is there to wear the extra off outside.
+    pub wears_off: bool,
 }
 
 /// Official `onChangePolygon` and `tryStartDeathZone`: a held play ends once worn off outside.
@@ -53,8 +55,9 @@ pub fn step(state: PlayState) -> Step {
 }
 
 impl PlayState {
+    /// Without level 0's row nothing wears the extra off, so it counts as worn off.
     fn worn_off(&self) -> bool {
-        (self.init_extra - self.extra).abs() <= f32::EPSILON
+        !self.wears_off || (self.init_extra - self.extra).abs() <= f32::EPSILON
     }
 }
 
@@ -102,13 +105,14 @@ pub fn on_check(
 ) -> Option<f32> {
     let data = world.resource::<GameData>().0.clone();
     let (play, init_extra) = death_zone_play(&data)?;
-    let in_region = zone != 0 && owner_has_open(world, zone);
+    let in_region = in_open_zone(world, zone);
     let before = erosion_vars(world, player);
     let state = PlayState {
         held: regional_play::is_held(world, player, play),
         in_region,
         extra: before.1,
         init_extra,
+        wears_off: wears_off(&data),
     };
 
     let limit = erosion_const(&data, 0);
@@ -146,30 +150,34 @@ pub fn on_check(
     level
 }
 
-/// Official `tryResumeDeathZone` on entering a world or room scene: leftover extra wears off.
+/// Official `tryResumeDeathZone` on entering a world or room scene at `zone`'s position.
 pub fn resume(
     world: &mut World,
     player: Entity,
+    zone: u32,
     attach: impl FnOnce(&mut World, PlayGroups),
 ) -> Option<f32> {
     let data = world.resource::<GameData>().0.clone();
     let (play, init_extra) = death_zone_play(&data)?;
-    let (base, extra) = erosion_vars(world, player);
     let state = PlayState {
         held: regional_play::is_held(world, player, play),
-        in_region: false,
-        extra,
+        in_region: in_open_zone(world, zone),
+        extra: erosion_vars(world, player).1,
         init_extra,
+        wears_off: wears_off(&data),
     };
-    if state.held || state.worn_off() {
+    if state.held || (!state.in_region && state.worn_off()) {
         return None;
     }
 
     regional_play::enable(world, player, play, attach);
-    world.entity_mut(player).insert(Outside);
-    regional_play::send_info(world, player, play);
+    if state.in_region {
+        update_base(world, player, zone, erosion_const(&data, 0));
+    }
+    notify(world, player, play, state.in_region);
 
-    erosion_level(false, base, extra, erosion_const(&data, 1))
+    let (base, extra) = erosion_vars(world, player);
+    erosion_level(state.in_region, base, extra, erosion_const(&data, 1))
 }
 
 /// Official `onRebornTeam`: a var flagged `isCanBeResetAfterRespawn` goes back to 0.
@@ -200,6 +208,7 @@ pub fn on_reborn_team(
         in_region,
         extra,
         init_extra,
+        wears_off: wears_off(&data),
     };
     sync(world, player, play, state, detach);
 
@@ -210,6 +219,11 @@ pub fn on_reborn_team(
 fn death_zone_play(data: &ResourcePack) -> Option<(&RegionalPlayConfig, f32)> {
     let (play, extra) = data.exploration().regional_plays.of_var(EXTRA)?;
     (play.play_type == RegionalPlayType::DeathZone).then_some((play, extra.init_value))
+}
+
+fn wears_off(data: &ResourcePack) -> bool {
+    let levels = &data.exploration().death_region_levels;
+    levels.get(OUTSIDE_LEVEL).is_some()
 }
 
 /// `CONST_VALUE_DEATH_ZONE_PARAM`: slot 0 the erosion limit, slot 1 the erosion per level.
@@ -226,15 +240,19 @@ fn sync(
     state: PlayState,
     detach: impl FnOnce(&mut World, PlayGroups),
 ) {
-    match state.in_region {
-        true => world.entity_mut(player).remove::<Outside>(),
-        false => world.entity_mut(player).insert(Outside),
-    };
-    regional_play::send_info(world, player, play);
+    notify(world, player, play, state.in_region);
 
     if step(state) == Step::End {
         end(world, player, play, detach);
     }
+}
+
+fn notify(world: &mut World, player: Entity, play: &RegionalPlayConfig, in_region: bool) {
+    match in_region {
+        true => world.entity_mut(player).remove::<Outside>(),
+        false => world.entity_mut(player).insert(Outside),
+    };
+    regional_play::send_info(world, player, play);
 }
 
 fn end(
@@ -254,7 +272,11 @@ fn erosion_vars(world: &World, player: Entity) -> (f32, f32) {
 }
 
 /// Official `checkSpecialIsInRegion`: the scene owner's map holds the zone open.
-fn owner_has_open(world: &World, zone: u32) -> bool {
+fn in_open_zone(world: &World, zone: u32) -> bool {
+    if zone == 0 {
+        return false;
+    }
+
     let owner = world.resource::<WorldOwner>().uid;
     let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
         return false;
@@ -331,9 +353,11 @@ mod tests {
         (level, groups(attached, detached))
     }
 
-    fn resumed(harness: &mut Harness) -> (Option<f32>, Vec<bool>) {
+    fn resumed(harness: &mut Harness, zone: u32) -> (Option<f32>, Vec<bool>) {
         let mut attached = false;
-        let level = resume(&mut harness.world, harness.player, |_, _| attached = true);
+        let level = resume(&mut harness.world, harness.player, zone, |_, _| {
+            attached = true;
+        });
         (level, groups(attached, false))
     }
 
@@ -374,6 +398,7 @@ mod tests {
             in_region,
             extra,
             init_extra: 0.0,
+            wears_off: true,
         }
     }
 
@@ -531,7 +556,7 @@ mod tests {
         regional_play::leave_scene(&mut harness.world, harness.player, |_, _| {});
         harness.sent();
 
-        let resumed = resumed(&mut harness);
+        let resumed = resumed(&mut harness, 0);
         let worn_off = check(&mut harness, 0);
 
         assert_eq!(resumed, (Some(2.0), vec![true]));
@@ -546,13 +571,40 @@ mod tests {
     fn nothing_resumes_without_leftover_extra_or_with_the_play_held() {
         let mut harness = Harness::new();
 
-        let fresh = resumed(&mut harness);
+        let fresh = resumed(&mut harness, 0);
         in_zone_with_extra(&mut harness, 20.0);
-        let held = resumed(&mut harness);
+        let held = resumed(&mut harness, 0);
 
         assert_eq!(fresh, (None, Vec::new()));
         assert_eq!(held, (None, Vec::new()));
         assert!(enabled_in_region(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn entering_an_open_zone_resumes_the_play_in_region() {
+        let mut harness = Harness::new();
+
+        let closed = resumed(&mut harness, CLOSED_ZONE);
+        let open = resumed(&mut harness, OPEN_ZONE);
+
+        assert_eq!(closed, (None, Vec::new()));
+        assert_eq!(open, (Some(0.0), vec![true]));
+        assert_eq!(enabled_in_region(&mut harness), [(true, true)]);
+    }
+
+    #[test]
+    fn without_level_0s_row_the_play_ends_outside_and_does_not_resume() {
+        let mut harness = Harness::new();
+        in_zone_with_extra(&mut harness, 20.0);
+        harness.drop_death_region_levels();
+
+        let outside = check(&mut harness, 0);
+        let entry = resumed(&mut harness, 0);
+
+        assert_eq!(outside, (None, vec![false]));
+        assert_eq!(entry, (None, Vec::new()));
+        assert_eq!(extra(&harness), 20.0);
+        assert_eq!(enabled_in_region(&mut harness), [(false, false)]);
     }
 
     #[test]
