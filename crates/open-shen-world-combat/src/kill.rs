@@ -116,7 +116,7 @@ pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
     /// The official `EntityType` code of the gadget's excel `type`.
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
-    /// The monster's excel `type` is `MONSTER_BOSS`; unset, no monster is one.
+    /// The monster's excel `type` is `MONSTER_BOSS` or it has none; unset, no monster is one.
     pub monster_is_boss: Option<fn(&World, Entity) -> bool>,
 }
 

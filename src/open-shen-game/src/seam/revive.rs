@@ -262,11 +262,11 @@ fn field_on_entry(world: &mut World, player: Entity, avatar: Entity) {
     }
 }
 
-/// World-combat's `KillHooks::monster_is_boss`, for the drown request and the abyss kill.
+/// World-combat's `KillHooks::monster_is_boss`; official spares one with no excel row too.
 fn is_boss(world: &World, monster: Entity) -> bool {
     world
         .get::<Monster>(monster)
-        .is_some_and(|monster| monster.kind == MonsterKind::Boss)
+        .is_none_or(|monster| monster.kind == MonsterKind::Boss)
 }
 
 /// Official `postEnterScene`'s `dieInvincible` after an entry that found the team all dead.
@@ -306,6 +306,14 @@ mod tests {
     use crate::seam::facts::tests::{
         ANEMO, ELECTRO, HYDRO, PYRO, PYRO_TWO, obtained, resonance_pack, send_request,
     };
+
+    #[test]
+    fn a_monster_with_no_excel_row_is_spared_like_a_boss() {
+        let mut world = World::new();
+        let monster = world.spawn_empty().id();
+
+        assert!(is_boss(&world, monster));
+    }
 
     fn downed_guest(mode: WorldMode) -> (World, Entity) {
         let registry = testing::registry();
