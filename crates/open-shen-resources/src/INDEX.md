@@ -106,7 +106,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
 - `binout/scene_npc_born.rs`: `NpcBornGroups`, the suites each group's born NPC entries list
-  (`_groupId`, `suiteIdList`; entries without a group skipped) from
+  (`_groupId`, `suiteIdList`; entries without a group skipped) and every entry as an `NpcBorn`
+  (NPC, room, position) from
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,

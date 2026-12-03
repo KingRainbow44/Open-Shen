@@ -79,7 +79,7 @@ pub use binout::global_combat::{
 };
 pub use binout::level_entity::LevelEntity;
 pub use binout::quest::{QuestShowType, SubQuestRow};
-pub use binout::scene_npc_born::NpcBornGroups;
+pub use binout::scene_npc_born::{NpcBorn, NpcBornGroups};
 pub use binout::scene_point::{
     FishpondPoint, ScenePoint, ScenePointKind, ScenePoints, TransPointType, dungeon_entrances,
 };

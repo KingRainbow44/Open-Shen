@@ -406,7 +406,10 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
         .iter()
         .map(|(group, suites)| (GroupId(*group), suites.iter().copied().collect()))
         .collect();
-    NpcBornGroups { suites }
+    NpcBornGroups {
+        suites,
+        ..NpcBornGroups::default()
+    }
 }
 
 fn ability_groups() -> AbilityGroupTable {
