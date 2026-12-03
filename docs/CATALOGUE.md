@@ -7297,7 +7297,10 @@ Crates: world-play (`scene_play.rs`), script-world-play (`scene_play.rs`), featu
     `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`,
     `a_wiped_team_tells_a_battle_s_groups_from_the_init_with_the_dead_player_s_uid`,
     `a_wiped_team_leaves_a_started_battle_running_for_its_groups_to_decide`,
-    `a_wiped_team_tells_a_stopped_battle_nothing`; resources
+    `a_wiped_team_tells_a_stopped_battle_nothing`,
+    `a_death_before_the_team_s_last_tells_a_battle_nothing`; world-combat
+    `a_team_wipe_marks_only_its_last_death_as_the_wipe`,
+    `a_field_avatar_in_any_state_but_alive_counts_as_dead`; resources
     `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
     `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first`,
     `an_mp_play_group_row_reads_its_ability_group_indices`,

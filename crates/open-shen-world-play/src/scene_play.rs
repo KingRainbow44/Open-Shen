@@ -45,7 +45,6 @@ use tracing::debug;
 use crate::error::PlayError;
 use crate::events::{ScenePlayBattleSettled, ScenePlayBattleToggled, SettledPlayer};
 use crate::gallery::ability::GroupChange;
-use crate::team::all_dead;
 
 /// Official `player_count_timer_ptr_`, started at the init and kept until the clear.
 const COUNT_PERIOD: Duration = Duration::from_secs(5);
@@ -940,10 +939,7 @@ pub fn on_quit_mp_mode(world: &mut World) {
 
 /// Official `onWorldAvatarDieEvent`, observed from the init: a team wipe goes to the play's groups.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return;
-    };
-    if !all_dead(world, player) {
+    if !event.team_wiped {
         return;
     }
 
@@ -1723,6 +1719,20 @@ mod tests {
         on_avatar_died(&mut harness.world, &died);
 
         assert_eq!(state(&harness), BattleState::Stop);
+        assert!(play_lines(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_death_before_the_team_s_last_tells_a_battle_nothing() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+
+        let died = AvatarDied {
+            team_wiped: false,
+            ..harness.kill_team(OWNER)
+        };
+        on_avatar_died(&mut harness.world, &died);
+
         assert!(play_lines(&mut harness).is_empty());
     }
 

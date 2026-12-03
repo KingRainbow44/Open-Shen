@@ -247,7 +247,6 @@ seek, Irodori chess and mechanicus kinds.
   hook, so the end notify reaches its viewers before the disappear; a despawn past
   `despawn_entities` still loses at once, `SealWatch`), and `on_clock_rewound` (a live rewind
   moves every battle's stamps back).
-- `src/team.rs`: `all_dead`, every field avatar of a player dead.
 - `src/testing.rs`: The test world: scene 3 with control group 9 (gallery, seal, multistage,
   back to revive point, scene play battle, will unload and end stage request event probes, a
   seal gadget, three foundation gadgets outside its suite, revive point 901), a second world scene, fourteen gallery rows (a

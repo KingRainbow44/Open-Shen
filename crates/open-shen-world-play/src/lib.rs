@@ -7,7 +7,6 @@ mod handlers;
 pub mod multistage;
 pub mod scene_play;
 pub mod seal;
-mod team;
 
 #[cfg(test)]
 mod testing;

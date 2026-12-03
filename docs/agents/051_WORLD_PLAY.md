@@ -2447,8 +2447,9 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied);  // onWorld
   Stop, as official. It runs before the gallery stop, as official `setIsInMpMode` raises the
   event before `SceneGalleryComp::onQuitMpMode`.
 - **All avatars dead.** Official `onWorldAvatarDieEvent`, observed from the init to the clear: a
-  world player's avatar dying with the rest of that player's team dead (`AvatarDied` with every
-  field avatar dead, official `Avatar::onDie`'s `isAllAvatarDead`), in any scene of the world,
+  world player's avatar dying with the rest of that player's team dead (`AvatarDied::team_wiped`,
+  official `Avatar::onDie`'s `isAllAvatarDead`, so a wipe of several avatars raises it once), in
+  any scene of the world,
   raises `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` on each battle in Init to Start, to the entry's
   notify groups: `param1` the play type, `param2` the play id, `uid` the dead player (every other
   battle event carries the owner). The battle itself goes on: failing it is the script's
@@ -2470,7 +2471,8 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied);  // onWorld
   `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`,
   `a_wiped_team_tells_a_battle_s_groups_from_the_init_with_the_dead_player_s_uid`,
   `a_wiped_team_leaves_a_started_battle_running_for_its_groups_to_decide`,
-  `a_wiped_team_tells_a_stopped_battle_nothing`; resources
+  `a_wiped_team_tells_a_stopped_battle_nothing`,
+  `a_death_before_the_team_s_last_tells_a_battle_nothing`; resources
   `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
   `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first` and the row parse
   tests; game `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`,
@@ -3372,3 +3374,8 @@ None.
   to the start, as "Scene play battle joins" says; the script decides the fail. The doubled "Not
   built" paragraph under "Scene play battles" is merged. Tests failed first against a `todo!()`
   stub. In-game check under WLD-413, not run.
+- [12-03-2026] Review fixes on `feat/world-play-all-avatar-die`: the all-avatar-die observer
+  and the seal's lone team death read 043's `AvatarDied::team_wiped`, so a drown or abyss wipe
+  of several avatars raises `EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE` once, as official; the
+  galleries' team check is 043's `all_avatars_dead` (any life state but alive is dead) and
+  `team.rs` is gone. Tests failed first. In-game check under WLD-413, not run.
