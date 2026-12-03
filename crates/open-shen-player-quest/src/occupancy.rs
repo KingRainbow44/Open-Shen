@@ -311,6 +311,8 @@ pub(crate) fn hold(world: &mut World, player: Entity, quest: QuestId, main: Main
 
 /// Official `emplaceQuest` at load: every unfinished quest holds its NPCs and places again.
 pub(crate) fn hold_unfinished(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<HeldNpcs>();
+
     let running: Vec<(QuestId, MainQuestId)> = world
         .get::<QuestBook>(player)
         .into_iter()
@@ -785,6 +787,32 @@ mod tests {
             quest: HOLDER_QUEST,
         });
         assert_eq!(state(&harness, SHARER_QUEST), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_load_drops_earlier_holds_and_holds_each_unfinished_quest_again() {
+        let mut harness = Harness::new();
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+        let player = harness.player;
+        let stale = Held {
+            main: MainQuestId(1),
+            npcs: Vec::new(),
+            places: vec![5],
+        };
+        let mut held = harness.world.get_mut::<HeldNpcs>(player).unwrap();
+        held.occupancy
+            .register(QuestId(1), MainQuestId(1), &[], &[5]);
+        held.held.insert(QuestId(1), stale);
+
+        hold_unfinished(&mut harness.world, player);
+
+        let held = harness.world.get::<HeldNpcs>(player).unwrap();
+        assert_eq!(
+            held.held.keys().copied().collect::<Vec<_>>(),
+            [HOLDER_QUEST]
+        );
+        assert!(!held.occupancy.is_place_occupied(5, MainQuestId(2)));
+        assert!(held.occupancy.is_place_occupied(HELD_PLACE, MainQuestId(2)));
     }
 
     #[test]
