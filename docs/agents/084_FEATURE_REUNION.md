@@ -74,8 +74,11 @@ The v72 mapping already carries every 3.4 message the dump names (009). From the
 | ? / 29513 | `GetReunionPrivilegeInfoReq` / `Rsp` | rsp mapped; the dump has no req id (AstaPS names 8481), so no handler |
 | ? / 26008 | `TakeReunionFirstGiftRewardReq` / `Rsp` | rsp mapped, req id unrecovered |
 | ? / 23774 | `TakeReunionVideoRewardRsp` (`LAHGBMAKKOG`) | new: video info at 1, retcode 13 |
-| ? / 6777 | `PKEFEAJJNDO`: two uint32 lists, the gifts info at 6, retcode 10 | new, unnamed |
-| 7964 | `POFNEIOFPLI`: the gifts info at 2 | new notify, unnamed |
+| 28556 / 6777 | Reunion Gifts task claim (`JDGJLPBECOC`): the task's watcher id at 9 (agent reading) | new, unmapped |
+| 3350 / 6777 | Reunion Gifts breakpoint claim (`CGFFFDFNLFN`): `ReunionV2WPReward` ids at 7 | new, unmapped |
+| 6777 | the gifts claims' reply (`PKEFEAJJNDO`): retcode 10, the gifts info at 6, two uint32 lists (5, 12) the client never reads | new, unmapped |
+| 7964 | the gifts notify (`POFNEIOFPLI`): the gifts info at 2, replacing the brief's | new, unmapped |
+| 6352 / 7064? | V2 sign-in claim of every claimable day (`BHIBKJOLMDO`): the days at 5; 7064 (`GDIHMGEDJJM`: retcode 5, the sign-in info at 11, uint32 lists 9 and 15) is its reply by shape only | new, unmapped |
 | ? / 29902 | `OMKKKEIOINF`: `MPOLMKMGLCP` at 9, retcode 5 | new, unnamed |
 
 7.2's `ReunionPrivilegeInfo` is `{4 [] {3, 1, 11 uint32}, 7, 10, 2 uint32}`, all obfuscated;
@@ -186,6 +189,33 @@ Not built: `ReunionV2WPWatcher` (the Reunion Gifts tasks, their own level, absen
 from `CONST_VALUE_REUNION_WP_PARAM`), and the V2 area, quest, role and Beyond tables, which only
 the page reads.
 
+### Reunion Gifts
+
+Read statically from the 7.2 client's reunion module and gifts page (12-02-2026). The gifts info
+(`FHOEEHMDHGC`) is the brief's field 955, the notify's 2 and the claims reply's 6:
+
+| Field | Type | Client use |
+|---|---|---|
+| 2 | uint32 | not traced |
+| 4 | uint32 | the score: a breakpoint row is reached when its `score` is at most this |
+| 6, 12 | repeated `{1 uint32, 2 uint32}` | not traced |
+| 7 | uint32 | the group: the page lists the `ReunionV2WPReward` rows whose group column (`PMKOMMIJFBD`) equals it |
+| 8 | repeated `ReunionWatcherInfo` | the tasks, looked up by `watcher_id` (6) |
+| 10 | bool | activated: false hides the rows and refuses every claim on the page |
+| 11 | repeated uint32 | the taken breakpoint row ids |
+
+The page offers a breakpoint when field 10 is set, the row's score is at most field 4 and its id
+is not in field 11; one claim sends that row's id in 3350, "claim all" every such id in one 3350.
+A task's button sends 28556 with one id, which the module's own gifts task lookup by
+`watcher_id` also takes (agent reading: the task's watcher id). The reply 6777 replaces the
+brief's gifts info on retcode 0; 9002 only refreshes the page and any other retcode toasts. 7964
+replaces it unprompted. 6777 is the only reply the module reads with the gifts info in it, so
+both claims are taken to share it (agent reading).
+
+Proto mapping a builder needs (none on v72 yet): base messages for the four, with 7.2 ids 28556,
+3350, 6777 and 7964 and the field numbers above; the gifts info as its own message; field 955 of
+`ReunionBriefInfo`.
+
 ### Pack row fix
 
 The 7.2 client's schedule row 1005 has its sign-in and mission ids swapped against official
@@ -205,7 +235,8 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
 1. Which table set the 7.2 Reunion page reads (3.4 or V2), and the V2 schedule's columns.
    Assumed: the 3.4 set, the one official 3.4's server reads. Needs the client's table readers.
 2. The 7.2 request ids of `TakeReunionFirstGiftRewardReq`, `GetReunionPrivilegeInfoReq`, the
-   video and gifts claims and the 29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields.
+   video claim and the 29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields
+   other than the gifts info. The gifts claims, reply, notify and info are recovered ("Reunion Gifts", 12-02-2026).
    Assumed: none sent; the first gift, video, gifts and banner are not built.
 3. The order of `CONST_VALUE_REUNION_PARAM`'s two 14s. Assumed: lost time, then duration.
 
@@ -246,3 +277,7 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   evidence named, and the settle drops every `ReunionV2` watcher the player holds through
   player-watcher's new `delete_kind` (test seen failing first on `todo!()`). The V2 watcher row
   no longer refuses unknown columns, like the other client excel rows.
+- [12-02-2026] (22:20:00) `docs/client-recovery-r103`: the Reunion Gifts messages read from the
+  7.2 client ("Reunion Gifts", the messages table; open question 2 narrowed to the first gift,
+  privilege info, video and 29902). The 7.2 sign-in page also sends 6352 for every claimable day at
+  once. Nothing built; FUT-13's blocker reworded.
