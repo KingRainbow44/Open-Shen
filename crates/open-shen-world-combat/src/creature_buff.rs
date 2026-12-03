@@ -5,6 +5,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{SceneEntityInfo, ServerBuff};
 use open_shen_resources::BuffStackType;
+use open_shen_world_scene::ids::InScene;
 use tracing::debug;
 
 use crate::buff::{BuffId, BuffTime, Rule, ServerBuffUid, extended, type_code};
@@ -119,14 +120,17 @@ pub fn add_creature_buff(
     if !world.resource::<CombatConfig>().creature_buffs {
         return Err(CombatError::CreatureBuffsOff);
     }
+    if world.get::<InScene>(creature).is_none() {
+        debug!("{creature} is in no scene, so buff {} is not added", buff.0);
+        return Ok(());
+    }
+
     let data = &world.resource::<GameData>().0;
     let row = data.item().buffs.get(buff.0);
     let rule = Rule::of(row.ok_or(CombatError::UnknownBuff(buff))?);
     let now = world.resource::<WallClock>().now().0;
 
-    let Ok(mut entity) = world.get_entity_mut(creature) else {
-        return Ok(());
-    };
+    let mut entity = world.entity_mut(creature);
     let mut buffs = entity.entry::<CreatureBuffs>().or_default().into_mut();
     let time = buffs.add(buff, rule, duration_ms, now);
 
@@ -189,7 +193,8 @@ pub(crate) fn fill_entity_info(world: &World, entity: Entity, info: &mut SceneEn
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{EntityCategory, UnixMillis};
+    use open_shen_world_scene::entity::EntityKind;
 
     use super::*;
     use crate::buff::testing::{
@@ -390,6 +395,16 @@ mod tests {
             .map(|buff| (buff.server_buff_uid, buff.server_buff_id))
             .collect();
         assert_eq!(listed, [(2, HEAL.0), (1, SHIELD.0)]);
+    }
+
+    #[test]
+    fn a_creature_out_of_any_scene_takes_no_buff() {
+        let (mut scene, _) = stage(true);
+        let gadget = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
+
+        add_creature_buff(&mut scene.world, gadget, HEAL, 0).unwrap();
+
+        assert_eq!(ids(&scene, gadget), []);
     }
 
     fn rewind(scene: &mut Scene, to: UnixMillis) {
