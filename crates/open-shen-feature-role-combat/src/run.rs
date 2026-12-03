@@ -361,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pick_states_go_out_as_ready_enter_fight_until_their_requests_are_paired() {
+    fn the_pick_states_stay_ready_enter_fight_while_nothing_is_offered() {
         let wire = RunState::ALL.map(RunState::wire);
 
         let expected = [
