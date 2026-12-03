@@ -677,9 +677,15 @@ impl Harness {
         let avatar =
             spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
-        self.world
-            .entity_mut(avatar)
-            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        // Without `Avatar`, leaving the scene despawns it as a plain entity.
+        let marker = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        self.world.entity_mut(avatar).insert((
+            marker,
+            OnField { slot: 0, weapon_id },
+            CurrentAvatar,
+        ));
         activate_view(&mut self.world, player, None);
         avatar
     }
@@ -836,5 +842,25 @@ impl Harness {
         )
         .unwrap();
         (world, owner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_owner_logs_out_after_entering_with_an_avatar() {
+        let mut harness = Harness::new(Setup::default());
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let avatar = harness.avatar(OWNER, scene, Vec3::ZERO);
+
+        harness
+            .registry
+            .extract_player(&mut harness.world, OWNER)
+            .unwrap();
+
+        assert!(harness.world.get::<OnField>(avatar).is_none());
     }
 }
