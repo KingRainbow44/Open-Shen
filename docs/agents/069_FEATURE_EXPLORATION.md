@@ -559,6 +559,21 @@ QST-145), built on the assumed answer: `MULTI_AREA_EXPLORE_PERCENT` shows the li
 percent, the two level 1 kinds finish once any listed area alone reaches their percent. The same
 reads are their refreshes, installed at world init.
 
+Official GM `AREA_EXPLORE <area_id> <explore_point>` (`Area::gmSetExplorePoint`), behind 034's admin
+`areaexplore <area_id> <points>|<percent>%`:
+
+```rust
+pub enum GmExplore { Points(u32), Percent(u32) }
+pub enum GmExploreError { NotHere(u32), NoTotal(u32), NoRecords }
+pub fn set_points_by_gm(world: &mut World, player: Entity, area_id: u32, to: GmExplore)
+    -> Result<u32, GmExploreError>;
+```
+
+As official, the area must be a level 1 area of the player's current scene, and the points are
+overwritten with no event count, watcher or notify; the client sees them at its next
+`GetAreaExplorePointReq`. Not official: a percent sets the area's `totalExp` times it, rounded up,
+so testers need not know the total. The records are the world owner's (`records_owner`).
+
 The other official adds, built as official 3.4:
 
 - Waypoint (`Area::onTransferPointUnlocked` on player-core's `PointUnlocked`, the world owner's
@@ -3752,3 +3767,8 @@ None.
   none fixed, so the fixed first row is gone; test seen failing first. Still open
   (`079#natlan-bounty-fights-and-rewards`, `079#natlan-donation-rules`): the draw's weights and
   which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds which count (both hold 3).
+- [12-03-2026] On `feat/game-console-gcg-deck`: `explore::set_points_by_gm` behind 034's admin
+  `areaexplore` (ACC-312), so an offering gated on an area's exploration percent can be tested
+  without exploring. Tests `a_percent_is_rounded_up_to_whole_points_of_the_total`,
+  `a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only`, seen failing on
+  `todo!()` stubs first. In-game check under ACC-312, not run.

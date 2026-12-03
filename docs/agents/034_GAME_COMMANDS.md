@@ -253,6 +253,7 @@ pub enum CommandError {
 | `avatar` | | `avatar add <avatar_id>` | `command.avatar` | Online | custom | 056 |
 | `weather` | | `weather sunny\|cloudy\|rain\|thunderstorm\|snow\|mist\|desert [forecasts] \| weather clear` | `command.weather` | Online | custom | 039, 049 |
 | `grouplink` | | `grouplink register <bundle_id> <activity_id> \| grouplink unregister <bundle_id> [force] \| grouplink activate\|finish <bundle_id> \| grouplink clear` | `command.grouplink` | Online | custom | 069 (with `feature-exploration`) |
+| `areaexplore` | | `areaexplore <area_id> <points>\|<percent>%` | `command.areaexplore` | Online | custom | 069 (with `feature-exploration`) |
 | `actdungeon` | | `actdungeon effigy <challenge_id> <difficulty> [condition_id...] \| actdungeon effigy2 <level_id> <difficulty> [skill_no] \| actdungeon slab <dungeon_index> <difficulty> [condition_id...] \| actdungeon chess <map_id> \| actdungeon fungus <dungeon_id> \| actdungeon fungusplot <dungeon_id> <fungus_id...>` | `command.actdungeon` | Online | custom | 062, 032 |
 | `fungus` | | `fungus capture <fungus_id> \| cultivate <cultivate_id> <step>` | `command.fungus` | Online | custom | 062 |
 | `fungustrain` | | `fungustrain select <fungus_id,...> [<backup_id,...>] \| fungustrain backup <fungus_id> \| fungustrain clear <dungeon_id>` | `command.fungustrain` | Online | custom | 062, 051 (with `world-play`) |
@@ -462,6 +463,12 @@ lacks and makes the deck current, refused with 074's `GmDeckError` (3304 closed,
 character count, an unknown or repeated id, a copy past the limit, a talent without its
 character, too few fillers). It answers `deck <slot> set and active (valid), <n> cards given:
 <card ids>`. Testers use it in place of the client's deck builder before a card or guest duel.
+
+`areaexplore <area_id> <points>|<percent>%` (with `feature-exploration`) is official GM
+`AREA_EXPLORE` through 069's `explore::set_points_by_gm`: a level 1 area of the target's current
+scene gets that many explore points, or that percent of its total rounded up (ours), answered as
+`area <id> set to <n> explore points`. Testers use it for an offering or reputation step gated on
+an area's exploration percent.
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
@@ -1767,3 +1774,7 @@ None.
   [action_card_id...]` over 074's `gm_deck::set_deck` (ACC-311), so the card duel checks skip the
   client's deck builder. Argument test `gcg_deck_takes_comma_separated_characters_then_action_cards`,
   written with the parser, not seen failing first. In-game check under ACC-311, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: the custom `areaexplore <area_id>
+  <points>|<percent>%` over 069's `explore::set_points_by_gm` (ACC-312). Argument test
+  `areaexplore_takes_an_area_and_points_or_a_percent`, written with the parser, not seen failing
+  first. In-game check under ACC-312, not run.

@@ -1595,6 +1595,11 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `gcg_deck_takes_comma_separated_characters_then_action_cards`; feature-gcg `the_named_cards_come_first_then_owned_fillers_then_the_lowest_ids`, `fillers_skip_events_talents_and_cards_without_a_deck_card_row`, `a_named_talent_with_its_character_is_kept_and_without_it_refused`, `a_deck_with_the_wrong_characters_or_too_many_cards_is_refused`, `too_few_legal_fillers_refuse_the_deck`, `writing_makes_the_deck_current_and_gives_only_the_missing_copies`
   - see also: GCG-68, GCG-80, GCG-81
   - [ ] **In-game:** with the deck system open (3304), type `gcg deck 1101,1301,1501 311101 @<uid>`; the reply says `deck <slot> set and active (valid), ...` with 30 card ids starting 311101, and without a relog the Invokation decks page shows that slot as the active deck holding characters 1101, 1301 and 1501 and those cards, marked complete. Then `gcg week 294 @<uid>` and a duel with weekly guest 294 seats that deck.
+- [x] **ACC-312** `areaexplore <area_id> <points>|<percent>%` sets the explore points of a level 1 area of the target's current scene (official GM `AREA_EXPLORE`), a percent being of the area's total, rounded up; an area of another scene is refused.
+  - plan: 069
+  - unit-tested: game `areaexplore_takes_an_area_and_points_or_a_percent`; feature-exploration `a_percent_is_rounded_up_to_whole_points_of_the_total`, `a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only`
+  - see also: FEA-143
+  - [ ] **In-game:** stand on Paha Isle by waypoint 1708 and type `areaexplore 70 10% @<uid>` (area 70, waypoint 1708's level 1 area); the reply says `area 70 set to 239 explore points`, and opening offering 10's panel (gadget 73065005) shows the exploration progress at 10% or more with Construct no longer greyed.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
