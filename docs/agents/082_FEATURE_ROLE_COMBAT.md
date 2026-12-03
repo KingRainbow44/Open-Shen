@@ -67,10 +67,10 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 163 | `GDCFHAKONGE` | 8 `combat_detail` (`JAPEBHGGEMD`) | combat detail notify |
 | 210 | `LONCPPPKIEF` | 12 retcode | reply |
 | 231 | `IGGJFNFIJGK` | 6 uint32, 7 uint64 | |
-| 300 | `OCNLCOOICGL` | 5 retcode, 6 []uint32, 12 []uint32 | reply |
+| 300 | `OCNLCOOICGL` | 5 retcode, 6 []uint32, 12 []uint32 | star reward claim reply (29629, 12-03) |
 | 312 | `AHIBKDBKPHJ` | 13 `DEOJOFKEACJ` | **the data notify** (below) |
 | 1375 | `OBBOGNIJBJO` | 8 retcode | act team reply (24372) |
-| 1524 | `KFLALPNHNOJ` | 4 `BACBOCKIJAI` (card), 6 retcode | card reply |
+| 1524 | `KFLALPNHNOJ` | 4 `BACBOCKIJAI` (card), 6 retcode | card pick reply (26711, 12-03) |
 | 1681 | `GPODGEIMNFC` | 10 retcode, 12 []`PDJNNEDIOFJ` | friend list with `role_combat_round`, `role_combat_difficulty_id`, `role_combat_star_count` |
 | 1914 | `GEOGJHAGJNJ` | 14 retcode | reply |
 | 3330 | `PEMADOPCNDP` | 5 retcode | reply |
@@ -80,34 +80,34 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 5533 | `MGFNENECEBL` | 1 retcode | cast pick reply (5537) |
 | 6617 | `PLMPFJKHEDA` | 3 retcode, 13 map<uint32,float> | reply |
 | 6723 | `KPNLNFGAAOC` | 3 []`HOCEGPJFANH` | |
-| 7019 | `HFMADOMKMEM` | 1 retcode | reply |
+| 7019 | `HFMADOMKMEM` | 1 retcode | card draw again reply (3156, 12-03) |
 | 7142 | `ANMHACGGGFK` | 15 retcode, 177 `red_point`, 549 `is_show_brief_card_event_case`, 945 `is_show_animation`, 960 `bgm_id`, 1198 `is_show_detail_build` | personal setting reply |
-| 7148 | `AMLBKINONLL` | 2 retcode, 3/5/11/14 []uint32 | |
+| 7148 | `AMLBKINONLL` | 2 retcode, 3/5/11/14 []uint32 | reward claim reply (5824, 12-03) |
 | 7265 | `GANGGJFIPNI` | 11 retcode | reply |
 | 7303 | `KLMPPAGHMFD` | 1 retcode, 15 `DEOJOFKEACJ` | reply carrying the whole run |
 | 7481 | `LBKPJOIBGDM` | 6 retcode | reply |
 | 7853 | `BKEFDMBIKBO` | 2 coin change reason, 11 uint32 (unread by the handler), 12 uint32 (the coin token) | coin change notify |
 | 8280 | `JFLJDPIFDDI` | 14 retcode | reply |
 | 8467 | `MDCMODCENDP` | 10 retcode, 14 []uint32 | reply |
-| 8572 | `HJLODKMIAIJ` | 14 retcode | reply |
+| 8572 | `HJLODKMIAIJ` | 14 retcode | reward avatar refresh reply (614 likely, 12-03) |
 | 8665 | `HGKHGDPGPNP` | 3 uint64, 10 retcode | reply |
 | 8922 | `OKJEHNJLENB` | 8 retcode | reply |
 | 9294 | `PMHNJCAEGFL` | 6 [] {11 []`Uint32Pair`, 7 `FriendBrief`}, 11 retcode | rent record reply |
 | 9452 | `OOOANFBLBOE` | 11 retcode | reply |
-| 9870 | `JCHNEKGOGIN` | 3/4/8/14 []uint32, 12 retcode | |
+| 9870 | `JCHNEKGOGIN` | 3/4/8/14 []uint32, 12 retcode | one-off reward claim reply (26127, 12-03) |
 | 20120 | `JLIFGIDPJLM` | 7 []level (`CPDAPFOIFLG`), 8 []uint32, 10 `difficulty_id`, 11 uint32 (medal count extra), 13 retcode | run-end summary for the surrender page; the shared lock pairs it with 20463; Open Shen sends it for 20463 and 8423 |
 | 20617 | `MLNOGCFDKNE` | 14 retcode | reply |
 | 21192 | `NHFNNNLMHIL` | 10 retcode | reply |
 | 21673 | `ODJEFJCNHKD` | 11 retcode | stage quit reply (23111) |
 | 22012 | `LFDCONNGIED` | 12 retcode | reply |
 | 23274 | `KKDLDGEFIDL` | 11 retcode, 15 [] {12 []rent avatar, 3 `FriendBrief`, 15 `reason` RENT_SUCC/RENT_LIMIT/RENT_REPEATED} | friend rent reply |
-| 23922 | `PEJBBHFHJOG` | 10 `avatar_guid`, 14 retcode | reply |
+| 23922 | `PEJBBHFHJOG` | 10 `avatar_guid`, 14 retcode | reward avatar pick reply (666, 12-03) |
 | 24313 | `DJNFKOPFAAB` | 3 retcode | reply |
 | 24383 | `MMLIMGFENME` | 2 `monthly_detail_list`, 14 retcode | record handbook reply |
 | 24569 | `MFNGLCGDCFN` | 1 []`FriendBrief`, 13 [] {6 uid, 7 `timestamp`, 3, 13}, 14 retcode | help record reply |
 | 25787 | `DMGIMALBKKA` | 4 `DNEGNBJNIHA` (also field 2 of the settle info) | round or act result notify |
 | 25789 | `LGMCKNIPBMH` | 3 []`AvatarInfo`, 6 map<uint32,float>, 12 retcode | avatar detail reply (likely) |
-| 26084 | `IGGJACEAIJH` | 1 retcode | reply |
+| 26084 | `IGGJACEAIJH` | 1 retcode | event detail reply (6253, 12-03) |
 | 27094 | `FDCPNPFAJEG` | 14 {two invite sides, a chat channel `ROLE_COMBAT_TAROT_EXCHANGE1`/`2`} | tarot exchange notify |
 | 28299 | `MPFDEMPACFH` | 2 retcode | reply |
 | 28678 | `BECKHNJMHAF` | 4 retcode, 14 [] {1 uid, 7 retcode} | reply |
@@ -115,8 +115,8 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 | 28867 | `MKGEEABCKKJ` | 11 `combat_detail`, 12 retcode, 15 `DEOJOFKEACJ` | reply carrying run and detail |
 | 29226 | `MGONJEPAPGN` | 4, 15 uint32, 12 `invite_deadline_time` | tarot exchange invite notify |
 | 29415 | `KELMEPMAOPG` | 12 `BACBOCKIJAI` | card notify |
-| 29439 | `IJANIHDMFAJ` | 11 retcode | reply |
-| 29717 | `OGMOCLALEHB` | 11 retcode | reply |
+| 29439 | `IJANIHDMFAJ` | 11 retcode | event select reply (25191, 12-03) |
+| 29717 | `OGMOCLALEHB` | 11 retcode | card page reply (22557 likely, 12-03) |
 | 29855 | `LIBNJMKAMEB` | 5 []`Uint32Pair`, 10 bool, 12 uint32 | |
 | 29943 | `OHHIEAPEOIO` | 1 []uint32, 3 bool, 9 retcode, 10 []`ShowAvatarInfo` | |
 | 29996 | `IEKILPFBBDA` | 4 `uid`, 11 `is_agree` | tarot exchange answer notify |
@@ -127,25 +127,25 @@ elsewhere in 7.2, which holds within one version; unnamed fields show only numbe
 |---|---|---|---|
 | 215 | `OBKCADAFJHD` | 5 uint32 | |
 | 614, 2689, 2740, 3156, 4559, 4666, 5469, 6204, 6924, 7683, 8022, 8423, 20463, 21938, 22053, 22557, 23111, 25643, 25906, 27539, 28667, 29278, 29804 | (23 types) | empty | data, record, reward and reset requests; which is which is open |
-| 666 | `DKIPDHGGDBG` | 12 uint32 | |
+| 666 | `DKIPDHGGDBG` | 12 `index` | reward avatar pick (12-03) |
 | 1291 | `GIPIOAAPGGP` | 9 uint32 | |
-| 1421 | `KNFDKGDINLK` | 3 []uint32 | |
+| 1421 | `KNFDKGDINLK` | 3 []uint32 | sent by the help perform page, not a reward claim (12-03) |
 | 3438 | `EPOJOANFGEE` | 1 []uint32 | |
 | 4700 | `GAPIANNMLFN` | 1 `is_agree` | tarot exchange answer |
 | 5150 | `HNAJFFEPMNK` | 13 uint32 | |
 | 5260 | `KANFGFMEPKG` | 4 bool, 11 [] {14 `avatar_id_list`, 9 uint32} | |
 | 5537 | `NBDPFMMKDJG` | 8 `difficulty_id`, 12 [] {5 `avatar_id`, 2 `trial_config_id`, 11 `rent_avatar_id`, 4 bool} | **the cast pick** (below) |
-| 5824 | `BMIDFHLCLOF` | 6 []uint32, 12 []uint32 | |
-| 6253 | `HDFGCLBLINA` | 1 uint32, 11 `index` | |
+| 5824 | `BMIDFHLCLOF` | 6 []uint32, 12 []uint32 | reward claim (12-03) |
+| 6253 | `HDFGCLBLINA` | 1 uint32, 11 `index` | event detail (12-03) |
 | 6462 | `KKLKJBPIHEI` | 26 `is_show_brief_card_event_case`, 675 `bgm_id`, 1439 `red_point`, 1705 `is_show_animation`, 1867 `is_show_detail_build` | personal setting |
 | 8230 | `NEDFACDHGAM` | 2 uint32 | |
 | 23205 | `NENOMAGIJLH` | 5 uint32 | |
 | 24372 | `HMLLDLCDGJD` | 7 []uint32 | the act team (below) |
-| 25191 | `ECBLAJNNLOP` | 10 bool | |
-| 26127 | `FIOGJPDMEJC` | 7 []uint32, 15 []uint32 | |
-| 26711 | `NEHJNLHLONM` | 2 `index` | |
+| 25191 | `ECBLAJNNLOP` | 10 bool | event select (12-03) |
+| 26127 | `FIOGJPDMEJC` | 7 []uint32, 15 []uint32 | one-off reward claim (12-03) |
+| 26711 | `NEHJNLHLONM` | 2 `index` | card pick (12-03) |
 | 26752 | `APIGMAFAIEL` | 1 bool | |
-| 29629 | `KCGKBGLGPJJ` | 10 []uint32 | |
+| 29629 | `KCGKBGLGPJJ` | 10 []uint32 | star reward claim (12-03) |
 | 29957 | `NDALLKBJNAK` | 15 bool | |
 
 The 7.2 binary also writes field 8 of 5537, which one copy of the obfuscated layouts lacks:
@@ -255,8 +255,9 @@ support character): every Theater character is a mirror of a source, like the to
   27539 (`JCPMHHLKHNH`, through a table helper's confirm), `btnAwayStage` 4666 while the run's
   bool at 555 is set and 29278 otherwise (`BDBJOKIDEBL`; the apply stores 555 at the module's
   0x1FB, 0x149D8045A). `btnNextStage` and `btnBackToRest` share `BEIBAFNCCPE` (0x14BD75D80):
-  with a next act picked on the page (0x284) both send 666 with it at 12; without one, next opens
-  a dialog and back to rest sends 29278. The page also counts down to a deadline (0x278) and,
+  with a reward avatar picked on the page (its index at 0x284; 12-03-2026, see "The select and
+  claim requests") both send 666 with it at 12; without one, next opens a dialog and back to rest
+  sends 29278. The page also counts down to a deadline (0x278) and,
   when it runs out, sends 29278 once by itself (`UpdateView`, 0x14BD77520). The page is not the
   only sender: the Theater module's 29278 sender (0x149D828D0) has 18 call sites, so 29278 is the
   client's general way out of an act. Among them: the generic dungeon exit dialog (0x148B9ACE0)
@@ -290,6 +291,61 @@ Other 7.2 values the build needs: watcher triggers 4706 to 4714 and 6001
 (`TRIGGER_ROLE_COMBAT_*`), quest conds 128, 130, 133, 143 and 147 (`QUEST_COND_*ROLE_COMBAT*`),
 item limits 4700, 4705 and 5605, action reasons 117, 118 and 131, dungeons 149 to 151 (scenes
 48001 to 48003, type `DUNGEON_ROLE_COMBAT`, single player only).
+
+### The select and claim requests
+
+Client recovery, 12-03-2026 (static, the 7.2 client; open questions 2 and 6). Each sender was
+matched to its request type by the pool handle it allocates, which the type's own clone method
+also references; each reply's fields by its parser's tags and the instance offsets its handler
+reads; each notify by the 7.2 notify enum (`BAAMJHPNAGA`), which names every Theater member.
+
+**The between-acts flow.** The event page walks the run between acts through a flow whose stage
+enum (`PCNCNFFLPNL`) is `None`, `ShowGameState`, `SelectRewardAvatar`, `SelectEvent`,
+`EventDetail`, `SelectCard` and `SelectCardSkipped`, each `Free`, `WaitingRsp` or `Performing`
+(`ICHIBIPMCBF`). A sender sets its stage to `WaitingRsp` through the flow's setter (0x15087DEC0)
+before it sends, and refuses to send while the stage is not free; only its reply frees it. So
+every request below waits on its reply, and an unanswered one leaves the event page stuck.
+
+| Step (UI) | Request | Reply | What the reply does |
+|---|---|---|---|
+| Reward avatar pick: the act end page's next or back to rest with an avatar picked | 666 `DKIPDHGGDBG`, `index` uint32 at 12 (sender 0x149D73DF0) | 23922 `PEJBBHFHJOG`: `avatar_guid` uint64 at 10, retcode at 14 (handler 0x149D783B0) | frees the page's lock; non-zero shows the retcode; else posts 1792 `RoleCombatSelectRewardAvatar` with the guid |
+| Reward avatar refresh: the act end page's `btnRefreshAvatar` | 614 `LLDKAHBMNEM`, empty (0x149D85460) | 8572 `HJLODKMIAIJ`: retcode at 14 (0x149D785C0), likely | posts 1793 `RoleCombatRefreshRewardAvatar` |
+| Event select (`SelectEvent`, also sent from `None`) | 25191 `ECBLAJNNLOP`, bool at 10 (0x149D77030, through 0x15087E040 and 0x15087DF70) | 29439 `IJANIHDMFAJ`: retcode at 11 (0x149D75070) | frees `None` and `SelectEvent`; on 0 queues the flow's next step |
+| Event detail (`MonoRoleCombatEventSubPage_EventDetail`, 0x14770C730) | 6253 `HDFGCLBLINA`: uint32 at 1 (the detail entry's 0x30, 0 unless its flag is set), `index` at 11 (the module's 0x1B0, else the entry's 0x34) (0x149D739D0) | 26084 `IGGJACEAIJH`: retcode at 1 (0x149D782D0, flow step 0x15087E4C0) | on 0 moves to `SelectCard`, or, with the module's 0x1B0 at -1 and the run in `READY_SELECT_CARD`, to `SelectCardSkipped` then `SelectEvent`; may post 1815 `RoleCombatFlipAvatar` |
+| Card pick (`MonoRoleCombatEventSubPage_SelectCard`, `BtnConfirmSelect`, 0x14CB85A70) | 26711 `NEHJNLHLONM`, `index` uint32 at 2: the picked entry's place in the page's list (0x149D84100) | 1524 `KFLALPNHNOJ`: card at 4, retcode at 6 (0x149D72770, flow step 0x15087ED20) | on 0 in `SelectCard` shows the card taken and returns to `SelectEvent` |
+| Draw again (same page, `BtnDrawAgain`, 0x14CB85BC0) | 3156 `NPKBKDFGLDC`, empty (0x149D852C0) | 7019 `HFMADOMKMEM`: retcode at 1 (0x149D73700) | frees `SelectCard`; on 0 posts 1783 `RoleCombatSelectCardRefresh` and 1781 `RoleCombatCardEventRefresh` |
+| The card page's other request (flow helper 0x15087F1F0; its button is bound through a delegate, not traced) | 22557 `PJAIKLPOIBD`, empty (0x149D82740) | 29717 `OGMOCLALEHB`: retcode at 11 (0x149D79940, flow step 0x15087F270), likely | frees `SelectCard`; on 0 returns to `SelectEvent` |
+
+The card (`BACBOCKIJAI`, parser tags): 1 []uint32, 3 uint32, 6 bool, 7 uint64, 8 uint32 (a kind:
+1524's step treats 2 and 3 apart), 10 uint64, 11 bool, 12 uint32. 29415 (`KELMEPMAOPG`, the
+card at 12) hands a card to the flow on its own (0x15087EB20). Which binding of the card page
+sends 26711 and which 3156 follows the order of `BindViewCallbacks` (0x14CB85690), which binds
+`BtnConfirmSelect` first and `BtnDrawAgain` second, against the order of the two methods in the
+class's method table.
+
+**What `READY_SELECT_AVATAR` offers.** The act end page lists the module's uint64 list at 0x58,
+which the apply (0x149D7F5A0) rebuilds from the run's only uint64 list, `avatar_guid_list` at
+11, and keeps the picked index at 0x284 (`JCAAEALNDID`). With a pick, next or back to rest takes
+the page's lock and sends 666 with the index; 23922 frees the lock, and on its 1792 the page
+opens the next-act dialog after next or sends 29278 after back to rest. Without a pick, next
+opens the dialog and back to rest sends 29278 at once, so a player may skip the pick. On 1793 the
+page drops its pick and redraws from the module's list, so a refreshed offer has to reach the
+client in a 312 before 8572. 614 is paired with 8572 by the notify's name and the button only.
+
+**The rewards claim.** `MonoRoleCombatRewardDialog` has three tabs; each tab's claim button
+(`JIAKHDGFHIL`) collects its claimable rows (status 1) that the module does not list as taken and
+sends one request; the dialog refreshes on any of 1811 to 1813.
+
+| Tab class | Request | Reply | Taken list |
+|---|---|---|---|
+| `HEGEGJLBCBI` | 29629 `KCGKBGLGPJJ`: the row ids at 10 (0x149D83EF0) | 300 `OCNLCOOICGL`: retcode at 5, the taken ids at 6, a list at 12 the handler does not read (0x149D76930) | module 0xA0; posts 1813 `RoleCombatStarRewardTaken` |
+| `LIIKOELKMAB` | 5824 `BMIDFHLCLOF`: at 12 the row ids not in the module's 0x40, at 6 the second id of each row that carries one, not in 0xC0 (0x149D83A50) | 7148 `AMLBKINONLL`: retcode at 2, lists at 3, 5, 11 and 14 (0x149D79E30) | module 0x40 and 0xC0; posts 1811 `RoleCombatRewardTaken` |
+| `KELKHMCHHJG` | 26127 `FIOGJPDMEJC`: lists at 7 and 15 (0x149D76040) | 9870 `JCHNEKGOGIN`: retcode at 12, lists at 3, 4, 8 and 14 (0x149D7A580) | module 0x70 and 0xD8; posts 1812 `RoleCombatOneOffRewardTaken` |
+
+The tabs pair with their replies through the taken lists: each tab tests its rows against the
+module list its reply's handler fills. Which reply list fills which module list in 7148 and 9870
+is not traced. 1421, the old claim candidate, is sent by `MonoRoleCombatHelpPerformPage`
+(0x148F01B30), not by the reward dialog; 8467 stays unpaired.
 
 ### Reaching the enter page
 
@@ -1330,6 +1386,26 @@ goldens in `v72/tests/golden.rs`.
 | `RoleCombatOpenPageRsp.combat_detail`, `RoleCombatScheduleDetail` (L29-3) | 28867 at 11, `JAPEBHGGEMD` | `schedule_id` 1, `end_time` 15 | parser 0x14795C400 (tag 90), parser 0x14C002D00 (tags 8, 120) |
 | `RoleCombatTrialAvatarPreviewReq`, `Rsp` (L30-1) | 29957 `NDALLKBJNAK`, 25789 `LGMCKNIPBMH` | `flag` 15, `retcode` 12, `avatar_info_list` 3 | cmd id getters 0x1495D3730 and 0x14B674E00, parser 0x14B674CB0 (tags 96, 26), a 7.2 client's `78 01` |
 | `RoleCombatGetRentCountReq`, `Rsp` (L30-1) | 21938 `FACJNDGEOLE`, 3785 `EBONLPEGDNB` | empty, `rent_count` 10, `retcode` 14 | cmd id getters 0x15377D7F0 and 0x152A69400, parser 0x152A69420 (tags 80, 112) |
+
+To map (12-03-2026, "The select and claim requests"): none of these has a base message yet, so
+each needs one in the base schema, a `names.toml` entry with its evidence and `overrides.json`
+entries for its cmd id and fields, with a golden test each. Names are proposals; the cast pick
+already holds `RoleCombatSelectAvatarReq`.
+
+| Proposed base | 7.2 cmd, type | Fields (7.2 number) |
+|---|---|---|
+| `RoleCombatSelectRewardAvatarReq`, `Rsp` | 666 `DKIPDHGGDBG`, 23922 `PEJBBHFHJOG` | `index` 12; `avatar_guid` 10 (uint64), `retcode` 14 |
+| `RoleCombatRefreshRewardAvatarReq`, `Rsp` (likely pair) | 614 `LLDKAHBMNEM`, 8572 `HJLODKMIAIJ` | empty; `retcode` 14 |
+| `RoleCombatSelectEventReq`, `Rsp` | 25191 `ECBLAJNNLOP`, 29439 `IJANIHDMFAJ` | a bool at 10 (meaning open); `retcode` 11 |
+| `RoleCombatEventDetailReq`, `Rsp` | 6253 `HDFGCLBLINA`, 26084 `IGGJACEAIJH` | a uint32 at 1, `index` 11; `retcode` 1 |
+| `RoleCombatSelectCardReq`, `Rsp` | 26711 `NEHJNLHLONM`, 1524 `KFLALPNHNOJ` | `index` 2; `card` 4, `retcode` 6 |
+| `RoleCombatCardNotify` | 29415 `KELMEPMAOPG` | `card` 12 |
+| `RoleCombatCard` | `BACBOCKIJAI` | 1 []uint32, 3 uint32, 6 bool, 7 uint64, 8 uint32, 10 uint64, 11 bool, 12 uint32 (names open) |
+| `RoleCombatRedrawCardReq`, `Rsp` | 3156 `NPKBKDFGLDC`, 7019 `HFMADOMKMEM` | empty; `retcode` 1 |
+| `RoleCombatSkipCardReq`, `Rsp` (likely pair) | 22557 `PJAIKLPOIBD`, 29717 `OGMOCLALEHB` | empty; `retcode` 11 |
+| `RoleCombatTakeStarRewardReq`, `Rsp` | 29629 `KCGKBGLGPJJ`, 300 `OCNLCOOICGL` | `id_list` 10; `retcode` 5, `taken_id_list` 6, 12 []uint32 |
+| `RoleCombatTakeRewardReq`, `Rsp` | 5824 `BMIDFHLCLOF`, 7148 `AMLBKINONLL` | 12 and 6 []uint32; `retcode` 2, 3, 5, 11 and 14 []uint32 |
+| `RoleCombatTakeOneOffRewardReq`, `Rsp` | 26127 `FIOGJPDMEJC`, 9870 `JCHNEKGOGIN` | 7 and 15 []uint32; `retcode` 12, 3, 4, 8 and 14 []uint32 |
 | `RoleCombatData` (L31-2) | `DEOJOFKEACJ` | `cur_round` 7 | parser 0x149825840 (tag 56), apply 0x149D7F5A0 |
 | `RoleCombatData` (q362) | `DEOJOFKEACJ` | `won_round_count` 1 | parser 0x149825840, apply 0x149D7F5A0 (open question 4) |
 | `RoleCombatScheduleDetailNotify` (q362) | 163 `GDCFHAKONGE` | `combat_detail` 8 (`JAPEBHGGEMD`) | the maintainer-supplied 7.2 version dump |
@@ -1401,7 +1477,7 @@ From L31-2: after the cast pick the event page reads "Currently battling in Act 
 opponents on a pack whose `Server/RoleCombatAct.json` has the run's act 1, and after a won act
 reads act 2.
 
-From q362 (blocked: client recovery, the select-avatar and card requests): the cast pick sends 7853
+From q362 (waiting: build, the select-avatar and card requests recovered 12-03-2026 but not mapped or handled): the cast pick sends 7853
 `INIT`, 312 in `READY_ENTER_FIGHT` (the run's `READY_SELECT_CARD`, sent so until its request is
 paired) and 163; arriving in an act sends 312 in `READY_ENTER_FIGHT`; a won act sends 312 in
 `READY_ENTER_FIGHT` (the run's `READY_SELECT_AVATAR`) with field 1 one higher, then 163; the last
@@ -1421,6 +1497,12 @@ Events entry, and none goes out while 4700 is closed.
    29278 needs no reply (its senders set no lock), and the replies to 20463, 4559, 4666, 25643,
    614, 666 and 27539 are still unpaired. 7303's notify is `RoleCombatBackTrackPreview` (1796),
    which makes it the likely answer to 27539, and 20120 the likely answer to 20463 (question 10).
+   Answered in part (12-03-2026, static, see "The select and claim requests"): 666 and 23922
+   (reward avatar pick), 25191 and 29439 (event select), 6253 and 26084 (event detail), 26711
+   and 1524 (card pick), 3156 and 7019 (draw again), 29629 and 300, 5824 and 7148, 26127 and
+   9870 (the three reward claims) pair through the event page's flow stages, the pages' own
+   locks, the notifies each reply posts and the taken lists each tab tests; 614 and 8572, 22557
+   and 29717 are likely pairs. Still unpaired: 4559, 4666, 25643 and 27539.
 3. Assumed (q264): at login and on every run change. Whether official also sends it on opening
    the page is still open.
 4. The meaning of `DEOJOFKEACJ` fields 1, 7, 8, 15, 446 and 555. Field 1 has two readings:
@@ -1483,6 +1565,13 @@ Events entry, and none goes out while 4700 is closed.
    the season detail's 14 and 8467's 14, so 1421 and 8467 are the likely rewards claim pair;
    3438's field shares its token with the detail's 1483. The select-avatar and card requests
    stay unpaired, so neither is built, nor the claim (its reward rows are not read).
+   Answered for the requests (12-03-2026, static, see "The select and claim requests"): from
+   `READY_SELECT_AVATAR` the act end page sends 666 (the picked index of the run's
+   `avatar_guid_list`, answered by 23922) or skips the pick; from `READY_SELECT_CARD` the event
+   page runs event select (25191, 29439), event detail (6253, 26084) and the card pick (26711,
+   1524, or draw again 3156 and 7019). 1421 is the help perform page's, not a claim; the claims
+   are 29629, 5824 and 26127. Which state each answer moves the run to stays server behaviour
+   the client does not hold (question 9), and every one of these requests waits on its reply.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -1736,6 +1825,10 @@ Events entry, and none goes out while 4700 is closed.
 
 ## Follow-ups
 
+- Map the requests under "Protocol mapping"'s to-map table, then build the between-acts flow on
+  them: the reward avatar pick and its refresh, event select and detail, the card pick, draw
+  again and the three reward claims (each request waits on its reply). What the server offers
+  between acts is server data (079 "Imaginarium Theater acts and scenes", 12-03-2026 line).
 - Round 4 built the three follow-ups of round 3 (moving past act 1 with the act's coin, the act
   team as mirrors, the co-op refusal).
 - The follow-up after round 4 mapped and fills the run's fields 10 (act list) and 14 (current
@@ -2006,3 +2099,9 @@ Events entry, and none goes out while 4700 is closed.
   state); the run's field 1 is its act less one, with no save field of its own; 163 waits on
   4700 like 28867 and also follows a surrender; open questions 4, 6 and 30 reworded. Tests seen
   failing first. In-game: FUT-11's login burst check unticked (it now carries 163); not run.
+- [12-03-2026] (07:00:00) Client recovery on `docs/client-recovery-r104`, static, docs only:
+  the select-avatar, card and rewards claim requests and their replies (see "The select and
+  claim requests"), open questions 2 and 6 answered for the pairs, 1421 dropped as the claim
+  candidate, and the act end page's 0x284 reread as the picked reward avatar. The pairs to map
+  are listed under "Protocol mapping"; the protocol repository is not changed. Nothing built; no
+  in-game check added.

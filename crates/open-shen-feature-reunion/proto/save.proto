@@ -20,6 +20,14 @@ message ActiveBin {
   PrivilegeBin privilege = 8;
   bool gifts = 9;
   repeated uint32 v2_finished = 10;
+  GiftClaimsBin gift_claims = 11;
+}
+
+message GiftClaimsBin {
+  // Claimed completions by gift task.
+  map<uint32, uint32> completions = 1;
+  uint32 score = 2;
+  repeated uint32 taken_rewards = 3;
 }
 
 message SignInBin {

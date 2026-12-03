@@ -384,12 +384,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   positions and conflict distance the caller supplies) and `waiting_order`, the order in which
   unstarted `Waiting` steps take a freed exclusive NPC or place (official
   `internalUnregisterResource`); `StepNpcs` and `npc_list` (a random step's filled lists),
-  `same_series`, `start_queue`, and the wiring on `HeldNpcs`: `npcs_free` (the start gate),
-  `hold`, `frees_npcs`, `release_on_rollback` and `release` (the `UnregisterResource` op, which
-  queues the freed steps' starts at the queue's front).
+  `quest_npcs` (a random or fixed step's lists), `same_series`, `start_queue`, and the wiring on
+  `HeldNpcs`: `resources_free` (the start gate), `hold`, `hold_unfinished` (at load),
+  `frees_resources`, `release_on_rollback`, `release` (the `UnregisterResource` op, which queues
+  the freed steps' starts at the queue's front), `rollback_shared` (official
+  `tryRollbackSharedQuests`) and `notify_occupied` (the `NotifyOccupied` op); a daily NPC the
+  share config does not place reads its scene born positions.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
-  once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`, `is_queued`,
+  once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`,
+  `claim_rollbacks` (a start skips the sharers in its own restart chain), `is_queued`,
   `is_accept_queued`, `is_remove_queued`, the official `QuestOperator` queue and guard, with
   official's 1,000,000 op drain cap (cleared and logged past it, where official asserts) and a
   warning once a drain passes 10,000.

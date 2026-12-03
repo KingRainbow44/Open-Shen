@@ -39,6 +39,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let data = tables(world);
     let book = from_bin(bin, data.quest())?;
     world.entity_mut(root).insert((book, QuestOps::default()));
+    crate::occupancy::hold_unfinished(world, root);
     Ok(())
 }
 

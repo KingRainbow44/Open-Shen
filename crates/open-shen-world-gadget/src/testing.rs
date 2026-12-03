@@ -31,9 +31,9 @@ use open_shen_resources::{
     WorldLevelRow,
 };
 use open_shen_types::{
-    AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
-    ItemCount, ItemId, ItemLimitType, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType,
-    Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
+    GroupId, Guid, ItemCount, ItemId, ItemLimitType, ItemType, LifeState, MonsterId, NpcId,
+    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_ability::{InstancedModifierId, ModifierScope};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
@@ -281,6 +281,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::interact::EnvAnimalCaught>);
+        r.on_event(record::<crate::trifle::TriflePicked>);
         r.on_event(record::<crate::reward::GeneralRewardTaken>);
         r.on_event(record::<crate::reward::GeneralRewardDestroyed>);
         r.on_event(record::<crate::view::SceneryViewed>);
@@ -1579,9 +1580,15 @@ impl Harness {
         };
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet).unwrap()[0];
         let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(uid.0 as u16)).unwrap();
-        self.world
-            .entity_mut(avatar)
-            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        // Without `Avatar`, leaving the scene despawns it as a plain entity.
+        let marker = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        self.world.entity_mut(avatar).insert((
+            marker,
+            OnField { slot: 0, weapon_id },
+            CurrentAvatar,
+        ));
         activate_view(&mut self.world, player, None);
         set_anchor(&mut self.world, player, scene, pos);
         self.tick();

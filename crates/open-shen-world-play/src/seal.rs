@@ -26,7 +26,6 @@ use open_shen_world_scene::team::current_avatar;
 
 use crate::error::PlayError;
 use crate::events::SealBattleEnded;
-use crate::team::all_dead;
 
 /// Lua `SealBattleType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -260,11 +259,8 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
 
 /// Official `TeamDeadEvent`: a loss only while the starter is alone in the scene.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
-        return;
-    };
     let alone = players_in_scene(world, event.scene).len() <= 1;
-    if !alone || !all_dead(world, player) {
+    if !alone || !event.team_wiped {
         return;
     }
 

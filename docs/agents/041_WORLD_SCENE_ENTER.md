@@ -1515,7 +1515,7 @@ feature each proves:
 - [12-03-2026] On `feat/world-scene-home-row-four` (WLD-77): row 4 in a home world. Official
   `HomeWorld::notifyWorldData` sends each entering player `notifyPlayerWorldSceneInfoList` of its
   own `PlayerWorld`. Design: `OwnWorldTags(BTreeMap<SceneId, Vec<SceneTagOp>>)` on the player,
-  saved in `ScenePresenceCompBin.own_world_tag_ops` (field 7): taken from `OwnedWorld` (without a
+  saved in `ScenePresenceCompBin.own_world_tag_ops` (field 8): taken from `OwnedWorld` (without a
   transient dungeon's ops) when the player has one, else the loaded copy, and the presence part
   is dirtied by an `OwnedWorld` change too. `own_scene_info_list(world, player)` builds the list
   from `default_main_scene`, the player's `SceneUnlockFacts` and `own_world_tags` (its

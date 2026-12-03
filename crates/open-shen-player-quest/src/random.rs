@@ -523,6 +523,7 @@ pub(crate) fn step_npcs_of(
     Some(StepNpcs {
         exclusive: npc_list(&step.exclusive_npc_list, contents)?,
         shared: npc_list(&step.shared_npc_list, contents)?,
+        places: Vec::new(),
         priority: step.exclusive_npc_priority,
     })
 }

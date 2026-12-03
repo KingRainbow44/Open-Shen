@@ -184,7 +184,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
 }
 
 /// Official `PlayerItemComp::notifyDropHint`: to the gatherer alone, not every viewer.
-fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
+pub(crate) fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemCount]) {
     let Some(transform) = world.get::<Transform>(gadget) else {
         return;
     };

@@ -558,7 +558,7 @@ pub(crate) fn on_player_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `onWorldPlayerChangeEvent` on leaving: its uid values go, then it exits each play.
+/// Official `onWorldPlayerChangeEvent` on leaving; the owner leaving also loses each play.
 pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
@@ -571,6 +571,13 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
         }
         if let Some(hooks) = hooks {
             (hooks.exit)(world, uid, mp_play_id);
+        }
+    }
+
+    // Official destroys the world with its owner (`PlayerWorld::onLogout`); ours stays loaded.
+    if uid == world.resource::<WorldState>().owner {
+        for (gadget, _) in started_plays(world) {
+            finish(world, gadget, Outcome::Lost);
         }
     }
 }
@@ -1041,6 +1048,18 @@ mod tests {
         let battles = &harness.world.resource::<Battles>().0;
         assert_eq!(battles, &["start 33", "exit 2 33", "join 2 33"]);
         assert_eq!(values_left, values(&[(OWNER, "Fire", 7)]));
+    }
+
+    #[test]
+    fn a_guest_leaving_keeps_the_started_play_and_the_owner_leaving_loses_it() {
+        let (mut harness, gadget) = started();
+        harness.add_guest();
+
+        harness.log_out_saved(GUEST);
+        assert!(play(&harness.world, gadget).unwrap().is_started());
+        harness.log_out_saved(OWNER);
+
+        assert!(!play(&harness.world, gadget).unwrap().is_started());
     }
 
     #[test]

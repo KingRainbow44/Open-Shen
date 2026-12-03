@@ -74,11 +74,11 @@ The v72 mapping already carries every 3.4 message the dump names (009). From the
 | ? / 29513 | `GetReunionPrivilegeInfoReq` / `Rsp` | rsp mapped; the dump has no req id (AstaPS names 8481), so no handler |
 | ? / 26008 | `TakeReunionFirstGiftRewardReq` / `Rsp` | rsp mapped, req id unrecovered |
 | ? / 23774 | `TakeReunionVideoRewardRsp` (`LAHGBMAKKOG`) | new: video info at 1, retcode 13 |
-| 28556 / 6777 | Reunion Gifts task claim (`JDGJLPBECOC`): the task's watcher id at 9 (agent reading) | new, unmapped |
-| 3350 / 6777 | Reunion Gifts breakpoint claim (`CGFFFDFNLFN`): `ReunionV2WPReward` ids at 7 | new, unmapped |
-| 6777 | the gifts claims' reply (`PKEFEAJJNDO`): retcode 10, the gifts info at 6, two uint32 lists (5, 12) the client never reads | new, unmapped |
-| 7964 | the gifts notify (`POFNEIOFPLI`): the gifts info at 2, replacing the brief's | new, unmapped |
-| 6352 / 7064? | V2 sign-in claim of every claimable day (`BHIBKJOLMDO`): the days at 5; 7064 (`GDIHMGEDJJM`: retcode 5, the sign-in info at 11, uint32 lists 9 and 15) is its reply by shape only | new, unmapped |
+| 28556 / 6777 | `TakeReunionGiftsWatcherReq` (`JDGJLPBECOC`): the task's watcher id at 9 (agent reading) | mapped |
+| 3350 / 6777 | `TakeReunionGiftsRewardReq` (`CGFFFDFNLFN`): `ReunionV2WPReward` ids at 7 | mapped |
+| 6777 | `TakeReunionGiftsRsp` (`PKEFEAJJNDO`), both gifts claims' reply: retcode 10, the gifts info at 6; two uint32 lists (5, 12), not traced | mapped, the lists unmapped and unverified |
+| 7964 | `ReunionGiftsNotify` (`POFNEIOFPLI`): the gifts info at 2, replacing the brief's | mapped |
+| 6352 / 7064? | `TakeAllReunionSignInRewardReq` (`BHIBKJOLMDO`), the sign-in claim of every claimable day: the days at 5; `TakeAllReunionSignInRewardRsp` (`GDIHMGEDJJM` on 7064: retcode 5, the sign-in info at 11, uint32 lists 9 and 15) is its reply by shape only | mapped, the lists unmapped and unverified |
 | ? / 29902 | `OMKKKEIOINF`: `MPOLMKMGLCP` at 9, retcode 5 | new, unnamed |
 
 7.2's `ReunionPrivilegeInfo` is `{4 [] {3, 1, 11 uint32}, 7, 10, 2 uint32}`, all obfuscated;
@@ -117,7 +117,8 @@ checks pass, so it is built with the `feature-reunion` cargo feature only.
   (official `sendReunionActivateNotify`: empty unless one is activated). Also the daily refresh
   (`ReunionDailyRefreshNotify`), the settle timer (armed again when a clock set back makes it
   fire early), `WatcherProgressed` for `Reunion` watchers (`UpdateReunionWatcherNotify`), and
-  six request handlers. A step that changes nothing is not written back, so the save stays clean.
+  six request handlers, three more for the gifts and the sign-in ("Reunion Gifts claims"). A
+  step that changes nothing is not written back, so the save stays clean.
 - `config.rs` also has `v2_watcher_set`: the V2 schedule's watcher group (see "V2 watchers"),
   and `GiftRules`, `gift_watcher_set`, `gift_target`, `v2_watcher_type_code` and
   `gift_finish_code` (see "Reunion Gifts"); `record.rs` has `gifts_eligible` and `Active::v2_finish_report`.
@@ -228,9 +229,7 @@ Agent picks, as no official server has the gifts:
   locale task's 18 completions are those three rows' six goals each. Only an area watcher those
   rows list counts toward it (`gift_finish_code`); every group 10002 area watcher stays held, as
   the only rows of several explore and unlock kinds (QST-145).
-- A finished task sends nothing and no breakpoint is claimable: the gifts info's notify (7964),
-  the claim (rsp 6777, request id unrecovered) and the brief's gifts field are unmapped
-  (open question 2).
+- A task's progress and its claims reach the client as "Reunion Gifts claims" below says.
 - A reunion activated by a build without the gifts keeps them off for its whole run; the next
   activation decides again.
 - Rolling back to a build without `WatcherKind::ReunionV2Gift` fails to load a watcher save that
@@ -259,9 +258,46 @@ brief's gifts info on retcode 0; 9002 only refreshes the page and any other retc
 replaces it unprompted. 6777 is the only reply the module reads with the gifts info in it, so
 both claims are taken to share it (agent reading).
 
-Proto mapping a builder needs (none on v72 yet): base messages for the four, with 7.2 ids 28556,
-3350, 6777 and 7964 and the field numbers above; the gifts info as its own message; field 955 of
-`ReunionBriefInfo`.
+Mapped on v72 under Open Shen names (`names.toml`, all guessed): `ReunionGiftsInfo` (`cur_score`
+4, `reward_group_id` 7, `watcher_list` 8, `is_activated` 10, `taken_reward_id_list` 11; 2, 6 and 12
+unmapped and unverified), `ReunionBriefInfo.gifts_info` 955, `TakeReunionGiftsWatcherReq`,
+`TakeReunionGiftsRewardReq`, `TakeReunionGiftsRsp`, `ReunionGiftsNotify` and the sign-in claim
+of every day, `TakeAllReunionSignInRewardReq` / `Rsp`.
+
+### Reunion Gifts claims
+
+Built as official 3.4 runs the mission watchers and breakpoints, with the gifts' rows:
+
+- `record.rs`: `Active::gift_claims` (`GiftClaims`: the completions claimed per task, the EXP,
+  the taken breakpoint row ids), saved in `ActiveBin.gift_claims`. `claim_gift_task` (3.4
+  `takeMissionWatcherReward`): gifts off 9002, a task outside the schedule's group or a row with
+  no step (`progress` 0) `NOT_FOUND_CONFIG`, every completion claimed 9005, none new since the
+  last claim 9006, else the new completions times the row's EXP join the score. `gift_rewards`
+  then `take_gift_rewards` (3.4 `takeMissionReward`, one row per id): gifts off 9002, no id
+  `FAIL`, a row outside the schedule's breakpoint group `NOT_FOUND_CONFIG`, a taken or repeated
+  id 9007, a score below the row's 9008; any refusal refuses the whole claim.
+  `sign_in_rewards_all`: each day as `sign_in_rewards`, a repeated day 9004, no day `FAIL`.
+- `handlers.rs`: `gifts_info` (`None` while the gifts are off): the EXP, the schedule's
+  breakpoint group, one `ReunionWatcherInfo` per task (`cur_progress` the watcher's, capped at
+  `total_progress`, the task's whole run; `is_taken_reward` once every completion is claimed),
+  `is_activated`, the taken rows. It fills the brief's 955. 28556 and 3350 answer on 6777 with
+  the gifts info on success; the breakpoints pay under `ACTION_REASON_REUNION_WP_REWARD` (1193,
+  the 7.2 dump's reason). Each gift task completion while the reunion runs sends 7964 once,
+  from the login burst on (`GiftsHeard`, seeded there); the login's own watcher steps send none.
+  6352 claims its days at once and answers on 7064 with the sign-in info.
+
+Agent picks:
+
+- A task's EXP is paid by its claim, as a 3.4 watcher's score is, not as it finishes; a claim
+  takes every completion since the last one.
+- The gift claims share the 3.4 reunion retcodes (9002, 9005 to 9008); the 7.2 ones are
+  unrecovered.
+- Both claims refuse whole: one bad breakpoint or day pays nothing.
+- 7064 as 6352's reply is a pairing by shape (084 "Messages").
+
+Unit tests: `record.rs` (the task claim, the breakpoint claim, the sign-in of every day),
+`config.rs` (a task's completions), `handlers.rs` (7964 once per completion) and the save part.
+The notify, the replies and the brief field are in-game checks.
 
 ### Pack row fix
 
@@ -284,7 +320,8 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
 2. The 7.2 request ids of `TakeReunionFirstGiftRewardReq`, `GetReunionPrivilegeInfoReq`, the
    video claim and the 29902 request; the 7.2 field numbers of `ReunionPrivilegeInfo` and the brief's new fields
    other than the gifts info. The gifts claims, reply, notify and info are recovered ("Reunion Gifts", 12-02-2026).
-   Assumed: none sent; the first gift, video, gifts and banner are not built.
+   Assumed: none sent; the first gift, video and banner are not built. The gifts are built
+   ("Reunion Gifts claims").
 3. The order of `CONST_VALUE_REUNION_PARAM`'s two 14s. Assumed: lost time, then duration.
 4. Whether official counts V2 goals met before the activation toward the Reunion Gifts.
    Assumed: yes, as an already met watcher finishes when added. A recording of an activation on
@@ -345,3 +382,17 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   swapped score and count columns or an uncounted locale filter. Tests seen failing first on
   `todo!()` stubs (`gift_finish_code`, `Active::v2_finish_report`) and the locale row test before
   its key was read. New in-game check under FEA-399 for the battle pass resin missions, not run.
+- [12-03-2026] (06:30:00) `feat/feature-reunion-gifts-messages`: the Reunion Gifts messages
+  mapped on v72 (28556, 3350, 6777, 7964, the brief's 955) with the sign-in claim of every day
+  (6352, 7064 by shape), and their claims, notify and brief field built ("Reunion Gifts claims";
+  agent picks listed there), on the assumed answer to open question 1 for the rest. Tests seen
+  failing first on `todo!()` stubs (`sign_in_rewards_all`, `claim_gift_task`, `gift_rewards`,
+  `take_gift_rewards`) and the save part before `GiftClaimsBin` was written. In-game checks under
+  FUT-13, not run.
+- [12-03-2026] (07:00:00) Review fixes on `feat/feature-reunion-gifts-messages`: a gift task row
+  with no step is refused (`NOT_FOUND_CONFIG`) instead of paying every completion, 7964 goes once
+  per completion from the login burst on (`gift_completions`, `GiftsHeard`), and the unmapped
+  gifts info, 6777 and 7064 fields are called unverified. The 7.2 dump names none of them, so
+  they stay unmapped. Tests seen failing first on `todo!()` stubs (`gift_completions`,
+  `GiftsHeard::advance`) and on the stepless task row. New in-game check under FUT-13 for a
+  partial task claim, not run.

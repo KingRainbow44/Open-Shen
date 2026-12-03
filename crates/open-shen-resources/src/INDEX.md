@@ -106,7 +106,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`gainItems`, zero id or count lines dropped), which the accept overlay fills only while the
   binout carries none.
 - `binout/scene_npc_born.rs`: `NpcBornGroups`, the suites each group's born NPC entries list
-  (`_groupId`, `suiteIdList`; entries without a group skipped) from
+  (`_groupId`, `suiteIdList`; entries without a group skipped) and every entry as an `NpcBorn`
+  (NPC, room, position) from
   `BinOutput/Scene/SceneNpcBorn/scene<N>_npcborn.json`, read into `SceneTables::npc_born` when
   present.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
@@ -438,7 +439,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RaiseFishRow` (the 7.2 pond types and the fish types each takes, obfuscated keys) and
   `FishpondConfig`, each pond's `maxFishCount` and `fishBornPosList` (`HomeCommonPos`, the 7.2
   position named `eulerAngles`) from the optional `BinOutput/HomeFurniture/Fishpond/Fishpond.json`
-  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount` from the optional
+  (pack format 2.11); `FishtankConfig`, each tank's `maxFishCount`, `waterHeight`, `fishScale`,
+  `initialPose` and `fishBornPosMap` (born points by level) from the optional
   `BinOutput/HomeFurniture/Fishtank/Fishtank.json`; `transfer_offsets`, each `TeleportPoint`
   piece's `TransferOffset` (offset and yaw) from `HomeWorldExtraFurnitureExcelConfigData`
   (official `rewriteExtraExcelConfig`);
@@ -884,7 +886,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   rows), the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs, finish execs (appended after
   the binout's own), gain items (`{"itemId",
-  "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
+  "count"}`), the exclusive and shared NPC, exclusive place lists and priority (written only
+  onto a sub quest listing none) and the finish and fail combs the 7.2 binout leaves
+  `LOGIC_NONE`; `seededFrom` is
   accepted and ignored; a repeated `subId` or an unknown key fails the load.
 - `server/quest_coop_point.rs`: `index_quest_points`, the optional `Server/QuestCoopPoint.json`
   (`subId`, `coopPointList`: the quest excel's server-only coop points) read as

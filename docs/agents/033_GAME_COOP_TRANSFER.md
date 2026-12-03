@@ -295,14 +295,17 @@ Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, t
    `PlayerMatchComp::isInMatch`). A refusal
    never reaches the host: the applicant gets its `PlayerApplyEnterMpRsp` 0, then the result
    notify with `is_agreed` false and the reason.
-2. By the host's `MpSettingType`: `NO_ENTER` refuses with `REASON_PLAYER_CANNOT_ENTER_MP`;
-   `ENTER_FREELY` refuses with `REASON_ALLOW_ENTER_PLAYER_FULL` when players plus reserved slots
-   reach 4 (official `isAllowEnterPlayerFull`; official's `REASON_MAX_PLAYER` is a server-wide
-   online count, not built), else accepts (`AllowedGuests` entry, reply `ACCEPTED`); `ENTER_AFTER_APPLY` records
-   the apply in `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply
-   `QUEUED`). A repeat apply from the same guest while one is pending, which the guest's own
-   applying window allows only after 10 s, replaces the pending one and sends the host the notify
-   again, as official, which keeps no pending apply and so asks the host on every apply.
+2. By the host's `MpSettingType`: `ENTER_FREELY` refuses with `REASON_ALLOW_ENTER_PLAYER_FULL`
+   when players plus reserved slots reach 4 (official `isAllowEnterPlayerFull`; official's
+   `REASON_MAX_PLAYER` is a server-wide online count, not built), else accepts (`AllowedGuests`
+   entry, reply `ACCEPTED`); every other setting, `NO_ENTER` included, records the apply in
+   `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply `QUEUED`), as
+   official `onPlayerApplyEnterMpNotify` hands anything but `ENTER_FREELY` to `onBeApplied`. No
+   setting refuses on the host: official sends `REASON_PLAYER_CANNOT_ENTER_MP` only from the
+   applicant's `onPlayerApplyEnterMpResultNotify`. A repeat apply from the same guest while one
+   is pending, which the guest's own applying window allows only after 10 s, replaces the pending
+   one and sends the host the notify again, as official, which keeps no pending apply and so asks
+   the host on every apply.
 
 ```rust
 #[derive(Resource, Default)]
@@ -337,14 +340,14 @@ the outcome when the host's prompt runs out.
 
 Back on A, `R.game.{id}.mp.apply_result`: on the guest's world, end the apply (remove `Applying`
 if still there), as `onPlayerApplyEnterMpResultNotify` handles a result whether or not the
-apply window is still open; if agreed, check the guest is still eligible (step 1 of the guest
-checks minus the in-flight check) and turn the notify into a refusal with
-`REASON_SCENE_CANNOT_ENTER` if not, as `onPlayerApplyEnterMpResultNotify` does; send
-`PlayerApplyEnterMpResultNotify { target_uid, target_nickname, is_agreed, reason }`; if still
-agreed, `leave_world(cx, guest, Transfer(player_uid = host))`. Official starts the transfer only
-on the `JoinPlayerSceneReq { target_uid }` the guest's client sends after the agreed notify
-(`onJoinPlayerSceneReq`); here it starts at once, and that request is only answered
-`JoinPlayerSceneRsp` with retcode 0, with no second transfer.
+apply window is still open; on every result, agreed or refused, turn the notify into a refusal
+with `REASON_PLAYER_CANNOT_ENTER_MP` when the guest is mid-transfer (`is_entering`, official
+`getDestScene`), its co-op is unavailable (`mp_mode_available`) or it is already in co-op
+(`in_mp_mode`), as `onPlayerApplyEnterMpResultNotify` does, and check nothing else, so an agreed
+guest in an ordinary domain keeps its result; send `PlayerApplyEnterMpResultNotify { target_uid,
+target_nickname, is_agreed, reason }`. As official, the result only notifies: the
+`JoinPlayerSceneReq { target_uid }` the guest's client sends after an agreed notify
+(`onJoinPlayerSceneReq`) moves it.
 
 Times, in `[game.coop]`:
 
@@ -1231,17 +1234,20 @@ Unit tests:
   `applying_to_a_player_you_block_is_refused_after_the_self_check`,
   `applying_to_a_player_you_block_is_refused_after_the_open_state_check`,
   `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`,
-  `no_enter_refuses_enter_freely_accepts_and_after_apply_asks`,
+  `enter_freely_accepts_and_every_other_setting_asks_the_host`,
   `a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting`,
   `a_host_above_the_cards_world_level_refuses_after_the_scene_and_before_the_match`,
   `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`.
 - `apply.rs` (two worlds, in-process broker, paused time):
-  `an_apply_reaches_the_host_as_an_apply_notify`, `a_repeat_apply_after_the_window_asks_the_host_again`,
+  `an_apply_reaches_the_host_as_an_apply_notify`, `a_no_enter_host_is_asked_like_an_after_apply_one`,
+  `a_repeat_apply_after_the_window_asks_the_host_again`,
   `an_unanswered_apply_expires_with_system_judge`, `an_agreed_guests_join_request_is_answered_then_moves_it`,
   `a_result_after_the_applying_window_still_reaches_the_guest`,
   `the_applying_window_blocks_a_second_apply_for_ten_seconds`,
   `a_pending_host_is_refused_like_an_absent_one`,
   `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`,
+  `a_declined_result_for_a_guest_already_in_co_op_says_it_cannot_enter_mp`,
+  `only_a_transfer_unavailable_mp_mode_or_co_op_stops_an_applicants_result`,
   `an_apply_forwards_the_applicants_blacklist_on_its_card`,
   `an_agreed_result_admits_a_guest_who_blocked_the_host_after_applying`.
 - `admit.rs`: `coop_reason_maps_joins_to_team_join_and_returns_to_team_back`,
@@ -2547,3 +2553,19 @@ the feature each proves:
   seen failing first: `a_full_world_refuses_only_an_enter_freely_host_with_allow_enter_player_full`,
   `a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting`,
   `a_host_above_the_cards_world_level_refuses_after_the_scene_and_before_the_match`.
+- [12-03-2026] (06:10:00) MP-12 on `feat/game-coop-apply-no-enter`: `judge::host_judges` asks
+  a `NO_ENTER` host like an `ENTER_AFTER_APPLY` one instead of refusing with
+  `REASON_PLAYER_CANNOT_ENTER_MP`, as official `onPlayerApplyEnterMpNotify` sends every setting
+  but `ENTER_FREELY` to `onBeApplied` and the host's notify. Tests seen failing first:
+  `enter_freely_accepts_and_every_other_setting_asks_the_host`,
+  `a_no_enter_host_refuses_a_blocked_applicant_with_blacklist`,
+  `a_no_enter_host_is_asked_like_an_after_apply_one`. MP-12's in-game check reworded, unticked.
+- [12-03-2026] (07:30:00) MP-10 on `feat/game-coop-apply-no-enter`: the applicant's
+  `apply_result` checks every result, agreed or refused, with official
+  `onPlayerApplyEnterMpResultNotify`'s three conditions only (mid-transfer, co-op unavailable,
+  already in co-op) and refuses with `REASON_PLAYER_CANNOT_ENTER_MP`, where it rechecked only an
+  agreed result with `guest_can_still_join` and `REASON_SCENE_CANNOT_ENTER`. The matched recheck
+  keeps `guest_can_still_join`; home applies are untouched. Tests seen failing first:
+  `only_a_transfer_unavailable_mp_mode_or_co_op_stops_an_applicants_result`,
+  `a_declined_result_for_a_guest_already_in_co_op_says_it_cannot_enter_mp`,
+  `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`.

@@ -406,7 +406,10 @@ fn npc_born_groups(groups: &[(u32, &[u32])]) -> NpcBornGroups {
         .iter()
         .map(|(group, suites)| (GroupId(*group), suites.iter().copied().collect()))
         .collect();
-    NpcBornGroups { suites }
+    NpcBornGroups {
+        suites,
+        ..NpcBornGroups::default()
+    }
 }
 
 fn ability_groups() -> AbilityGroupTable {
@@ -681,13 +684,15 @@ impl Harness {
         avatar
     }
 
-    /// The player's active team of living avatars, the first one current.
+    /// The player's active team of living avatars on the field, the first one current.
     pub fn team(&mut self, uid: Uid, avatars: &[Entity]) {
-        for (avatar_id, avatar) in (1..).zip(avatars) {
-            let avatar_id = AvatarId(avatar_id);
+        for (slot, avatar) in (0..).zip(avatars) {
+            let avatar_id = AvatarId(u32::from(slot) + 1);
+            let weapon_id = EntityId::new(EntityCategory::Weapon, avatar_id.0).unwrap();
+            let field = OnField { slot, weapon_id };
             self.world
                 .entity_mut(*avatar)
-                .insert((Avatar { avatar_id }, Life::ALIVE));
+                .insert((Avatar { avatar_id }, Life::ALIVE, field));
         }
         let team = ActiveTeam {
             avatars: avatars.to_vec(),

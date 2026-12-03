@@ -79,6 +79,13 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             occupancy::release(world, player, quest);
             Ok(())
         }
+        QuestOp::NotifyOccupied {
+            ref npcs,
+            ref places,
+        } => {
+            occupancy::notify_occupied(world, player, npcs, places);
+            Ok(())
+        }
     };
     if let Err(error) = result {
         debug!("quest op {op:?} refused: {error}");
@@ -257,8 +264,8 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         debug!("quest {quest} waits for its chapter's level");
         return Ok(());
     }
-    if !occupancy::npcs_free(world, player, quest, main) {
-        debug!("quest {quest} waits for an occupied NPC");
+    if !occupancy::resources_free(world, player, quest, main) {
+        debug!("quest {quest} waits for an occupied NPC or place");
         return Ok(());
     }
 
@@ -298,6 +305,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         .and_then(|book| book.quest(quest))
         .is_some_and(|live| live.state == QuestState::Unfinished);
     if unfinished {
+        occupancy::rollback_shared(world, player, quest);
         trigger_post(world, player, quest);
     }
     Ok(())
@@ -384,8 +392,17 @@ fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
     }
 
     // Queued after the accepts, so a sibling step takes the freed NPC before another parent.
-    if occupancy::frees_npcs(world, player, quest) {
-        push(world, player, QuestOp::UnregisterResource { quest });
+    if occupancy::frees_resources(world, player, quest) {
+        let lists = occupancy::quest_npcs(world, player, quest).unwrap_or_default();
+        let notify = QuestOp::NotifyOccupied {
+            npcs: lists.exclusive,
+            places: lists.places,
+        };
+        push_all(
+            world,
+            player,
+            [QuestOp::UnregisterResource { quest }, notify],
+        );
     }
 }
 

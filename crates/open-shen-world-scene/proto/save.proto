@@ -17,8 +17,10 @@ message ScenePresenceCompBin {
   bool resume_at_prev = 5;
   // Room locks asked for while a guest, by scene id; applied once back in the own world.
   map<uint32, bool> pending_room_locks = 6;
+  // Official `PlayerSceneCompBin.last_area_play_type`, an `AreaPlayType`.
+  uint32 last_area_play_type = 7;
   // The own big world's tag ops, ascending `scene_id`; kept as loaded while a guest.
-  repeated OwnSceneTagOpsBin own_world_tag_ops = 7;
+  repeated OwnSceneTagOpsBin own_world_tag_ops = 8;
 }
 
 message OwnSceneTagOpsBin {

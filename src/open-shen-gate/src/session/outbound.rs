@@ -6,13 +6,13 @@ use std::time::Instant;
 use metrics::counter;
 use open_shen_crypto::XorPad;
 use open_shen_proto::game::{CombatInvocationsNotify, PacketHead};
-use open_shen_proto::{CmdId, Message, MessageKind, Packet, Version};
+use open_shen_proto::{CmdId, MessageKind, Packet, Version};
 use open_shen_types::{ClientSeq, CloseReason, UnixMillis};
 use tracing::{debug, warn};
 
 use crate::metrics::{self as gate_metrics, Direction, DropReason, RAW_INVOKE_DROPPED};
+use crate::session::chunk::plain_frames;
 use crate::session::cipher::{Cipher, OutboundKey};
-use crate::session::frame::write_frame;
 use crate::session::{DriverCmd, Flush, SessionCore, SessionError};
 use crate::table::SessionHandle;
 use crate::throttle::Throttle;
@@ -151,15 +151,23 @@ impl<'s> Outbound<'s> {
             Cow::Borrowed(body)
         };
 
-        let message = seal_frame(&self.session.cipher, cmd_id, &body, client_seq, key);
-        gate_metrics::count_frame(Direction::Outbound, version.name());
+        let max = self.session.shared.max_message_bytes;
+        let messages = seal_frames(&self.session.cipher, cmd_id, &body, client_seq, key, max);
+        if messages.len() > 1 {
+            let (cmd_id, len, parts) = (cmd_id.0, body.len(), messages.len());
+            debug!("cmd_id {cmd_id} body of {len} bytes sent in {parts} chunks");
+        }
+
         let conv = self.session.handle.conv;
-        let command = DriverCmd::Send {
-            conv,
-            message,
-            flush,
-        };
-        self.session.queued.push(command);
+        for message in messages {
+            gate_metrics::count_frame(Direction::Outbound, version.name());
+            let command = DriverCmd::Send {
+                conv,
+                message,
+                flush,
+            };
+            self.session.queued.push(command);
+        }
 
         client_seq
     }
@@ -226,22 +234,26 @@ fn left_out_arguments(packet: &Packet, version: Version) -> Vec<&'static str> {
 /// The `argument` label for a value the base enum lacks.
 pub(crate) const UNKNOWN: &str = "unknown";
 
-fn seal_frame(
+/// One sealed frame, or its sealed chunk frames when it would pass `max_message_bytes`.
+fn seal_frames(
     cipher: &Cipher,
     cmd_id: CmdId,
     body: &[u8],
     client_seq: ClientSeq,
     key: OutboundKey,
-) -> Vec<u8> {
+    max_message_bytes: usize,
+) -> Vec<Vec<u8>> {
     let head = PacketHead {
         client_sequence_id: client_seq.0,
         sent_ms: UnixMillis::now().0,
         ..Default::default()
     };
-    let mut frame = Vec::new();
-    write_frame(cmd_id, &head.encode_to_vec(), body, &mut frame);
-    cipher.seal(&mut frame, key);
-    frame
+    let mut frames = plain_frames(cmd_id, &head, body, max_message_bytes);
+    for frame in &mut frames {
+        cipher.seal(frame, key);
+    }
+
+    frames
 }
 
 #[cfg(test)]
@@ -251,6 +263,7 @@ mod tests {
         CombatInvocationsNotify, CombatInvokeEntry, CombatTypeArgument, PacketHead, PingRsp,
     };
     use open_shen_proto::{Message, MessageKind};
+    use open_shen_protobuf::Reader;
     use open_shen_transport::tunnel::FrameFlags;
     use open_shen_types::UnixMillis;
     use tokio::sync::mpsc;
@@ -260,6 +273,7 @@ mod tests {
     use crate::metrics::testing::Counters;
     use crate::session::DriverCmd;
     use crate::session::cipher::InboundKey;
+    use crate::session::frame::Frame;
     use crate::session::testing::{core, region_pad, shared};
 
     fn detected() -> (SessionCore, mpsc::Receiver<DriverCmd>) {
@@ -454,6 +468,35 @@ mod tests {
         let mut cipher = Cipher::new(region_pad());
         let frame = cipher.open(&mut message, &LimitsConfig::default()).unwrap();
         assert_eq!((frame.cmd_id, frame.body), (CmdId(9), &[0x08, 0x01][..]));
+    }
+
+    #[tokio::test]
+    async fn a_message_past_the_kcp_limit_is_queued_as_sealed_chunk_frames() {
+        let (mut core, mut commands) = detected();
+        let max = core.shared.max_message_bytes;
+        let body: Vec<u8> = (0..=255).cycle().take(max).collect();
+        Outbound::new(&mut core)
+            .send_encoded(CmdId(9), &body, ClientSeq(3), Flush::Now)
+            .unwrap();
+        core.flush_queued().await.unwrap();
+
+        let mut joined = Vec::new();
+        let mut count = 0;
+        while let Ok(DriverCmd::Send { mut message, .. }) = commands.try_recv() {
+            assert!(message.len() <= max);
+            let mut cipher = Cipher::new(region_pad());
+            let frame = cipher.open(&mut message, &LimitsConfig::default()).unwrap();
+            let head = PacketHead::decode(frame.head).unwrap();
+            assert_eq!((frame.cmd_id, head.chunk_id), (CmdId(9), count));
+            let mut chunk = Reader::new(frame.body);
+            chunk.read_tag().unwrap();
+            joined.extend_from_slice(chunk.read_bytes().unwrap());
+            count += 1;
+        }
+
+        assert_eq!(count, 2);
+        let inner = Frame::parse(&joined, &LimitsConfig::default()).unwrap();
+        assert_eq!((inner.cmd_id, inner.body), (CmdId(9), &body[..]));
     }
 
     #[tokio::test]

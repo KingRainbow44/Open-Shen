@@ -1565,6 +1565,17 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step of 3,501 of the 4,507 mains. 1,158 sub quests in 1,006 mains still have none.
 - [12-01-2026] QST-87: the pack holds accept data for 33,100 of the 34,249 sub quests, on every
   step of 3,510 of the 4,507 mains. 1,149 sub quests in 997 mains still have none.
+- [12-03-2026] (`feat/player-quest-shared-rollback`, QST-297) Also missing: each sub quest's
+  `exclusiveNpcList`, `sharedNpcList`, `exclusivePlaceList` and `exclusiveNpcPriority`, which
+  official reads from its quest excel for the exclusive NPC and place occupancy,
+  `tryRollbackSharedQuests` and `notifyOccupiedQuest`; the 7.2 quest data carries none.
+  `Server/QuestAccept.json` rows read all four, written onto a sub quest whose own lists are
+  empty. Without them every list reads empty, so no fixed quest holds an NPC or place and none
+  waits: the neutral fallback. Official 3.4 data holds the lists, so they are seeded into the pack
+  from 3.4 and need no recording. A quest newer than 3.4 keeps the fallback until a recording
+  settles it: `QuestListUpdateNotify` (down, 24303) of a step waiting on another main's step
+  names the NPCs and places it lacks (`lacked_npc_list`, `lacked_place_list`), and the quest it
+  waits on. Recoverable: yes (3.4), partial past it (the waits a recording shows).
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -5450,6 +5461,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] Also the server's tally: whether the Moon and Star reactions count toward the
   Electro-Charged, Bloom, Crystallize, Superconduct and Swirl targets (QST-240, 082 open question
   33). Packets: the act's target progress the server sends after a Moon or Star reaction.
+- [12-03-2026] 082 "The select and claim requests": also missing, what the server offers
+  between acts and how each choice moves the run: the reward avatars offered after a won act
+  (the run's `avatar_guid_list` at 11) and what a refresh draws, the events the event page lists
+  and what an event detail decides, the cards each draw offers (the run's card block at 6), what
+  a card, a draw again and a skip cost and change, and the state the run moves to after each.
+  Packets: each request with its reply and the 312 and 7853 (`CARD_COST`, `CHANCE_EFFECT`) that
+  follow it: the reward avatar pick (up, 666; down, 23922) and refresh (up, 614; down, 8572),
+  event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick
+  (up, 26711; down, 1524, and 29415), draw again (up, 3156; down, 7019), the card skip (up,
+  22557; down, 29717) and the chance effect results (down, 3590).
 
 ### Stygian Onslaught bosses and rewards
 

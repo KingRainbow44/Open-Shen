@@ -117,8 +117,8 @@ Where this list and the sketches below disagree, this list is what the code does
   and `onConditionMeet`'s every-`isMeet` check fails after the goal's `setMeet`. The group Lua
   wins it with `StopChallenge(..., 1)` on its goal trigger; the avoid trigger at its limit fails
   it.
-- Not built, as they need inputs or plans not on main: the shield type (043) and `ElementTrial`
-  (refused by official too).
+- Not built: `ElementTrial` (refused by official too). The shield type reads 043's
+  `ShieldAbsorbed` (DUN-79, 11-30 entry).
 
 ### Module layout
 
@@ -264,8 +264,9 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
 - `KillMonster`: the named config id dying is `Met`.
 - `KillFast`: a kill later than `window` after the previous one (or the start) is `Broken`.
 - `TimeInc` (display role, applied by the challenge): each kill adds `per_kill` to the `InTime`.
-- `Survive`: `Broken` when the dying avatar's own player has no living avatar left (official
-  `isAllAvatarDead`), so in co-op one player's wipe breaks it.
+- `Survive`: `Broken` when the dying avatar's own player has no living field avatar left
+  (official `isAllAvatarDead`, 043's `all_avatars_dead`: any life state but alive counts as
+  dead), so in co-op one player's wipe breaks it.
 - `CountLess` kinds: each matching input counts; `Broken` when `count > max`. `DieLess` counts
   `AvatarDied`, `FrozenLess` counts `AvatarFrozen`.
 - `DownLess` (official `ChallengeCondDownLess`): param 0 the limit; starts `Meet`, each
@@ -1284,3 +1285,9 @@ each proves:
   `StopChallenge(context, 666, 1)` on the goal trigger's event. No code change; two challenge
   tests pin it, and the composition table and `Trigger` rule above now name the first condition
   (param 6, padded 0) as the avoid trigger and the second (param 7, padded 1) as the goal.
+- [12-03-2026] (06:48:14) On `fix/world-group-survive-all-dead`: the `Survive` condition's
+  all-dead check counted only `LifeState::Dead` over the active team; it now calls 043's
+  `all_avatars_dead` over the field avatars, as official `onAvatarDie` calls `isAllAvatarDead`
+  (every life state but alive is dead). The world-group test harness's `team` puts each member
+  on the field in slot order. Test
+  `a_survive_challenge_counts_an_avatar_neither_alive_nor_dead_as_dead`, seen failing first.

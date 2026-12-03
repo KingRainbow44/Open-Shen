@@ -52,7 +52,8 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   `arrangement::apply`); the scene point side `check_point_update`, `apply_point_update` and
   `point_info_notify` (`HomeScenePointFishFarmingInfoNotify`); the fish monsters (`FishPond`,
   `pick_born`, `place_fish`, `spawn_scene_fish` from `spawn::respawn`, one pond's refresh after
-  an update).
+  an update); the tank fish (`TankFish`, `pick_tank_born`, `tank_fish`, and `tank_fish_info`, the
+  entity info hook sending their pose and `FishtankFishInfo`).
 - `src/frames.rs`: `HomePictureFrames`, `sync_frames` (deployed `CoopPictureFrame` pieces),
   `update_frame` (the seam's picture check run before the set), `frame_list`;
   `HomeCustomFurniture`, `sync_custom` (deployed
