@@ -163,7 +163,7 @@ pub(crate) const KNOWN_SUITE: u32 = 31;
 pub(crate) const ORE_SELECTOR: ItemId = ItemId(900_015);
 /// Made up: one `ORE` or `FINE_ORE`, as 7.2's 116002 picks one weapon.
 pub(crate) const ITEM_SELECTOR: ItemId = ItemId(900_016);
-/// Made up: `PROMOTE_REWARD`, `ONCE_REWARD` or `MISSING_REWARD`, as 7.2's 116004 picks one of three.
+/// Made up: picks `PROMOTE_REWARD`, `ONCE_REWARD` or `MISSING_REWARD`, as 7.2's 116004 does.
 pub(crate) const REWARD_SELECTOR: ItemId = ItemId(900_017);
 /// The 7.2 106000: `ITEM_USE_ADD_PERSIST_STAMINA` 20 on the current team, here up to 5 at once.
 pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
