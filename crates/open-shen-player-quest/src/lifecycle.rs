@@ -7,6 +7,7 @@ use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::{open_state, profile};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_player_core::team::lock;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestTables,
@@ -626,11 +627,17 @@ fn drop_parent(
     if before == ParentQuestState::None {
         parent.state = state;
     }
+    // Official `ParentQuest::cancel` alone reads the flag; `finish` and `fail` keep the lock.
+    let releases_team =
+        before == ParentQuestState::None && state == ParentQuestState::Canceled && parent.lock_team;
 
     match before {
         ParentQuestState::None => {
             notify::send_parent_update(world, player, main);
             emit_parent_state(world, player, main, state);
+            if releases_team {
+                lock::unlock(world, player);
+            }
         }
         ParentQuestState::Finished if state == ParentQuestState::Canceled => {
             notify::send_cancel_finished(world, player, main);

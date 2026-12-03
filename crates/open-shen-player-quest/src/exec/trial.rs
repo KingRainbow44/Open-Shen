@@ -11,7 +11,7 @@ use open_shen_types::{AvatarId, Guid, QuestId, Retcode};
 use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
-use crate::state::{ParentQuestState, QuestState};
+use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{api, tables};
 
 /// Official `GRANT_TRIAL_AVATAR`.
@@ -54,12 +54,26 @@ fn lock_avatar_ids_from(cx: &mut ExecCx, exec: &QuestExec, first: usize) -> Resu
         .map(AvatarId)
         .collect();
 
-    lock::lock_avatar_ids(cx.world, cx.player, &avatar_ids).map_err(refused)
+    let locked = lock::lock_avatar_ids(cx.world, cx.player, &avatar_ids);
+    // Official marks the parent whether or not the lock took.
+    mark_parent_lock(cx, true);
+    locked.map_err(refused)
+}
+
+/// Official `ParentQuest::setIsLockTeam`, which only a cancel of the parent reads back.
+fn mark_parent_lock(cx: &mut ExecCx, lock_team: bool) {
+    let Some(mut book) = cx.world.get_mut::<QuestBook>(cx.player) else {
+        return;
+    };
+    if let Some(parent) = book.parents.get_mut(&cx.main) {
+        parent.lock_team = lock_team;
+    }
 }
 
 /// Official `unlockTeamAvatarByQuest`; no lock held is no error.
 pub(super) fn unlock_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
     lock::unlock(cx.world, cx.player);
+    mark_parent_lock(cx, false);
     Ok(())
 }
 
@@ -76,7 +90,9 @@ fn grant_and_lock_from(cx: &mut ExecCx, exec: &QuestExec, first: usize) -> Resul
     let mode = grant_mode(exec, first + 1)?;
 
     let guid = grant_for_lock(cx, trial_id, mode)?;
-    lock::lock_guids(cx.world, cx.player, &[guid]).map_err(refused)
+    lock::lock_guids(cx.world, cx.player, &[guid]).map_err(refused)?;
+    mark_parent_lock(cx, true);
+    Ok(())
 }
 
 /// Official `setUpTrialAvatarVecInTeamAndLockTeam`: one grant refused takes the others back.
@@ -95,7 +111,9 @@ fn batch_grant_and_lock_from(
     let trial_ids = ExecParams::of(exec).list(first, &[','])?;
     let mode = grant_mode(exec, first + 1)?;
 
-    grant_all_and_lock(cx, trial_ids.into_iter().map(TrialId), mode)
+    grant_all_and_lock(cx, trial_ids.into_iter().map(TrialId), mode)?;
+    mark_parent_lock(cx, true);
+    Ok(())
 }
 
 pub(super) fn grant_all_and_lock(
@@ -300,6 +318,70 @@ mod tests {
         run_exec(&mut harness, QUEST, MAIN, unlock_avatar_team, &[]).unwrap();
 
         assert_eq!(held, trial_guids(&harness));
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    fn lock_under_main(harness: &mut Harness) {
+        run_exec(harness, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
+        run_exec(harness, QUEST, MAIN, lock_avatar_team, &["10000021"]).unwrap();
+    }
+
+    #[test]
+    fn cancelling_the_locking_parent_releases_the_team() {
+        let mut harness = Harness::with_live_quest();
+        lock_under_main(&mut harness);
+
+        harness.push(QuestOp::CancelParent { main: MAIN });
+
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_finished_or_failed_parent_keeps_its_team_lock() {
+        let mut finished = Harness::with_live_quest();
+        let mut failed = Harness::with_live_quest();
+        lock_under_main(&mut finished);
+        lock_under_main(&mut failed);
+
+        finished.push(QuestOp::FinishParent { main: MAIN });
+        failed.push(QuestOp::FailParent { main: MAIN });
+
+        assert!(lock::is_locked(&finished.world, finished.player));
+        assert!(lock::is_locked(&failed.world, failed.player));
+    }
+
+    #[test]
+    fn cancelling_another_parent_keeps_the_team_lock() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(accept(REWIND));
+        lock_under_main(&mut harness);
+
+        harness.push(QuestOp::CancelParent { main: REWIND_MAIN });
+
+        assert!(lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_cancel_after_the_quest_unlocked_leaves_a_later_lock_alone() {
+        let mut harness = Harness::with_live_quest();
+        lock_under_main(&mut harness);
+        run_exec(&mut harness, QUEST, MAIN, unlock_avatar_team, &[]).unwrap();
+        let guids = trial_guids(&harness);
+        lock::lock_guids(&mut harness.world, harness.player, &guids).unwrap();
+
+        harness.push(QuestOp::CancelParent { main: MAIN });
+
+        assert!(lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn cancelling_the_parent_of_a_grant_and_lock_releases_the_team() {
+        let mut harness = Harness::with_live_quest();
+        let grant = grant_trial_avatar_and_lock_team;
+        run_exec(&mut harness, QUEST, MAIN, grant, &["1"]).unwrap();
+
+        harness.push(QuestOp::CancelParent { main: MAIN });
+
         assert!(!lock::is_locked(&harness.world, harness.player));
     }
 
