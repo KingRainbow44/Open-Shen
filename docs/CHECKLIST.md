@@ -685,7 +685,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
 - [ ] client recovery (IDA: that the duel load copies `GCGPlayerField` 623 into the refresh count; only its read and the refresh step are checked): PRO-319 (test)
 - [ ] client recovery (IDA: which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
-- [ ] client recovery (IDA: which of 7.2 `KillSelf`'s hidden bools `KKIEMHEJMHG` and `PAMDEOCFNAE` is `banDrop`; built on `KKIEMHEJMHG`): WLD-422 (test)
 - [ ] client recovery (IDA: the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)
@@ -695,6 +694,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: the readers of `GCGMsgSkillResult`'s and `GCGMsgNoDamageSkillResult`'s seq and source fields): PRO-143
 - [ ] client recovery (IDA: the real 7.2 stop reminder notify): PRO-45
 - [ ] client recovery (IDA: the request that records a quest check result): QST-59 (test), QST-286 (test)
+- [ ] client recovery (IDA: what 7.2 `KillSelf`'s `KKIEMHEJMHG` means; read as a drop ban): WLD-422 (test)
 - [ ] client recovery (IDA: what makes the 7.2 client give a monster its named top bar; live trace 11-28: no server field or entity flag separates them; live trace 11-28 20:35: a client-side boss flag set before monster ready decides it, not the per-group override table): WLD-300
 - [ ] client recovery (IDA: when the 7.2 client sends `MonsterAlertChangeNotify`): PRO-37 (test)
 - [ ] client recovery (IDA: when the 7.2 client sends a vehicle move in `MOTION_DESTROY_VEHICLE`): WLD-421 (test)

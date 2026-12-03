@@ -3810,9 +3810,25 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   `remove_server_buff_takes_the_buff_off_a_gadget_even_as_a_team_buff`, each seen failing first.
 
 [12-03-2026] (02:39:06) `KillSelf` `banDrop` on `fix/world-gadget-entity-death-gaps` (WLD-422):
-`KillSelfParams.ban_drop` reads 7.2's hidden key `KKIEMHEJMHG`. 3.4 always sets `banDrop` and
-`banExp` together, on the same actions 7.2 sets `KKIEMHEJMHG` and `PAMDEOCFNAE` on, so the pair is
-told apart by a guess: `KKIEMHEJMHG` is the one 7.2 also sets alone beside `banHPPercentageDrop`,
-a drop ban (official reads no `banExp`). The executor passes it on `HpChange.ban_drop`, through a
-timer's payload above the type's code when the action waits. Client recovery would settle the key.
+`KillSelfParams.ban_drop` reads official `banDrop`, 7.2's `FEFHBHCKEPE` (client recovery: the
+`KillSelf`-only bools are `banDrop` `FEFHBHCKEPE`, `banExp` `HGOINIMHFCJ`, `banHPPercentageDrop`
+`IEBEJGAKPIA` and `hideEntity`). `KKIEMHEJMHG` and `PAMDEOCFNAE` are post-4.0 fields shared with
+`Summon`, meaning unknown; 7.2 sets them on the creature kills (animals and monsters fleeing,
+elite affixes) where 3.4 set `banDrop` and `banExp`. Agent pick: `KillSelfParams.creature_ban_drop`
+reads `KKIEMHEJMHG` and bans the drops as `banDrop` does, so those kills keep 3.4's no-drop
+outcome; its meaning waits on client recovery (WLD-422). The executor passes either on
+`HpChange.ban_drop`, through a timer's payload above the type's code when the action waits.
 Test seen failing first: resources `kill_self_reads_its_delay_type_and_ban_drop`.
+
+[12-03-2026] (03:37:20) `KillSelf` review fixes on `fix/world-gadget-entity-death-gaps` (WLD-266,
+WLD-422): `killSelfType` defaults to `Normal` when absent (official data constructor sets 1; the
+enum keeps `None` for deaths that are no kill-self), so `ANY_MONSTER_DIE` gets `param2` 1.
+`banHPPercentageDrop` (alias `IEBEJGAKPIA`) rides `HpChange.ban_hp_percentage_drop` and
+`HpRatioChanged` to 049's HP drops, which roll none on that change (official
+`is_ban_hp_percetage_drop`). A waiting kill-self keeps both bans in its timer's payload. Tests
+seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
+`kill_self_reads_the_7_2_creature_kill_bool_apart_from_ban_drop`,
+`a_kill_self_without_a_type_is_normal_and_an_explicit_none_stays_none`; world-gadget
+`a_timer_payload_keeps_the_type_and_both_bans`,
+`a_creature_ban_drop_kill_self_names_no_drop_either`,
+`a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`.

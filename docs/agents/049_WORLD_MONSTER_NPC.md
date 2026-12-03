@@ -479,7 +479,8 @@ not built; `MonsterDied`,
 the drops (`dropDie` runs before the branch) and the summons in step 5 still run. Official bans a
 kill-self's drops through the action's own `banDrop` flag (`is_ban_drop` into
 `is_ban_all_drop_`): `CreatureDied.ban_drop` carries it, and such a death's `MonsterDied` names no
-`drop`, `drop_tag` or `kill_drop` (WLD-422; 7.2's key for it is a guess, 045).
+`drop`, `drop_tag` or `kill_drop` (WLD-422; 7.2's `FEFHBHCKEPE`, with `KKIEMHEJMHG` read as
+one, 045).
 
 HP threshold drops (`hp_drop.rs`, M3): on `HpRatioChanged`, each `hp_drops` entry whose percent
 is crossed for the first time (bit in `fired_hp_drops`) emits `MonsterHpDropped { scene, pos,
@@ -490,7 +491,10 @@ code, source_eid }` when `percent / 10` changes, each percent whole and truncate
 percents come from the `old_hp`, `cur_hp` and `max_hp` that change's own `HpRatioChanged`
 carries, as official: old `(int)(old_hp * 100 / max_hp)`, new `(int)(cur_hp * 100 / max_hp)`,
 in f32, nothing raised when `max_hp` is zero. No per-monster state; subscribers run after a whole
-hit batch, so `FightProps` would hold only the last hit.
+hit batch, so `FightProps` would hold only the last hit. A change with
+`HpChange.ban_hp_percentage_drop` (a kill-self's `banHPPercentageDrop`, official
+`is_ban_hp_percetage_drop`) rolls no HP drop and leaves the watermark, as `dropChangeHp` returns
+first; `HpRatioChanged` carries the flag (WLD-422).
 
 ### Environment animals and capture (`env_animal.rs`)
 
@@ -1857,3 +1861,9 @@ feature each proves:
   `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`,
   `a_ban_drop_kill_self_after_its_duration_still_bans_the_drop`,
   `a_ban_drop_kill_self_names_no_drop_for_the_dying_gadget`. In-game check under WLD-422, not run.
+- [12-03-2026] (03:37:20) Kill-self review fixes (WLD-422): `KKIEMHEJMHG` bans the die drops as
+  `banDrop` (`FEFHBHCKEPE`) does, an agent pick (045); a change with `ban_hp_percentage_drop` rolls
+  no HP drop. Tests: world-gadget `a_ban_drop_kill_self_spares_no_drop_without_the_ban`,
+  `a_ban_hp_percentage_drop_kill_self_rolls_no_hp_threshold_drop`,
+  `a_kill_self_without_the_hp_ban_rolls_every_remaining_hp_threshold_drop`. In-game check under
+  WLD-422, not run.
