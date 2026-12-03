@@ -171,7 +171,7 @@ pub(crate) fn fill_entity_info(world: &World, entity: Entity, info: &mut SceneEn
     let Some(buffs) = world.get::<CreatureBuffs>(entity) else {
         return;
     };
-    info.server_buff_list = buffs
+    let mut list: Vec<ServerBuff> = buffs
         .iter()
         .map(|buff| ServerBuff {
             server_buff_uid: buff.uid.0,
@@ -181,6 +181,10 @@ pub(crate) fn fill_entity_info(world: &World, entity: Entity, info: &mut SceneEn
             ..ServerBuff::default()
         })
         .collect();
+    // Official walks a multimap by buff id; the sort is stable, so one id keeps its add order.
+    list.sort_by_key(|buff| buff.server_buff_id);
+
+    info.server_buff_list = list;
 }
 
 #[cfg(test)]
@@ -369,6 +373,23 @@ mod tests {
         };
         assert_eq!(info.server_buff_list, [buff]);
         assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn the_appear_info_lists_the_buffs_by_ascending_id() {
+        let (mut scene, gadget) = stage(true);
+        add_creature_buff(&mut scene.world, gadget, SHIELD, 0).unwrap();
+        add_creature_buff(&mut scene.world, gadget, HEAL, 0).unwrap();
+
+        let mut info = SceneEntityInfo::default();
+        fill_entity_info(&scene.world, gadget, &mut info);
+
+        let listed: Vec<_> = info
+            .server_buff_list
+            .iter()
+            .map(|buff| (buff.server_buff_uid, buff.server_buff_id))
+            .collect();
+        assert_eq!(listed, [(2, HEAL.0), (1, SHIELD.0)]);
     }
 
     fn rewind(scene: &mut Scene, to: UnixMillis) {
