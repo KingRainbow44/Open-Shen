@@ -812,6 +812,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   each a `dropTag` the `ChestDrop` table holds: one on a chest whose script has no drop gives it
   that tag, and one naming a chest its group script lacks, or a group with no script, does
   nothing. No entry overrides a script drop. The other chests without a drop still answer `FAIL`.
+- [12-03-2026] WLD-224: the live pack's `Server/ChestDropFix.json` holds 2,320 entries and gives
+  1,175 chests whose script has no drop a drop tag. The other chests without a drop remain.
 
 ### Monster drop tags
 
@@ -3341,6 +3343,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   3.4's `photoGroupVarName` `Act_GI_Photo_MonsterClear`, so the photo variable is no longer
   missing. The post-3.4 bundles without a default and the 37 rewards without a drop remain
   (`docs/wave76-unblocks`).
+- [12-03-2026] FEA-171, FEA-172: the live pack's `Server/GroupLinksBundleDefault.json` holds 219
+  bundle defaults, 163 of them active. The other bundles' defaults and the 37 rewards without a
+  drop remain.
 
 ### Expedition content duration
 
@@ -4222,6 +4227,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   and talent domain 4691 their base scores (389 dungeons).
 - [12-02-2026] DUN-41: the pack's `Server/StrengthenBasePoint.json` also gives Abyss chamber 3666,
   talent domain 4457 and artifact domain 4705 their base scores (392 dungeons).
+- [12-03-2026] DUN-41: the live pack's `Server/StrengthenBasePoint.json` also gives 152, 162,
+  2017, 3668, 3690, 3691, 4513, 4694, 4706 and 4718 their base scores (401 dungeons, 32 of them
+  newer than 3.4).
 
 ### Encounter point amounts
 
@@ -4655,6 +4663,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   19058, 19093, 19180 and 19184. 17 newer mains (19073, 19079, 19080, 19094 to 19096, 19098,
   19151, 19154, 19155, 19170 to 19173, 19182, 19185 and 19187) are mapped in part and keep none.
   Still missing: the `coopPointList` of every newer hangout but those four (`docs/wave77-unblocks`).
+- [12-03-2026] QST-232: the live pack's `Server/CoopPointEnd.json` holds a row for 78 of the 114
+  points newer than 3.4 (52 with an `endQuestList`, 26 end points with an `endMainCoop`). Still
+  missing: the ends of the other 36, in chapters 101501, 107401, 107601, 108101 and 108301.
 
 ### Avatar rename mails
 
@@ -4907,6 +4918,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `Inferred`.
 - [11-30-2026] ACC-124: the overlay also holds 108900 and 108902 (`CountDown`, 86400 s), both
   `Inferred`.
+- [12-03-2026] ACC-124: the live pack's overlay also holds 108901, 108904 and 108966 (`CountDown`,
+  86400 s), so its rows newer than 3.4 are 108900 to 108904, 108930, 108966, 132026 and 220139.
 
 ### Access card upgrades
 
