@@ -131,7 +131,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AvatarTables.open_configs`.
 - `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
   material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
-  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields, `captureTagArray`,
+  `WidgetOccupyTag`s, the kind fields, the detector and `cameraID` fields (the treasure map
+  detector's `gadgetDuration` too), `captureTagArray`,
   `isEnterCodex`, the bonfire's and miracle ring's `combatDestroyDistance`, the ring's
   `createGadgetId`, the quick hit tree's `hitRadius`,
   `hitRadiusTolerance` and `hitNumLimit`, the light stone's level arrays, open levels and

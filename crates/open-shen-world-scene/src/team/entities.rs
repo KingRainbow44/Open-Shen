@@ -19,7 +19,7 @@ pub struct TeamEntity {
     pub owner: Uid,
 }
 
-/// Official `PlayTeamEntity`: a scene play battle's entity per player, never in anyone's view.
+/// Official `PlayTeamEntity`: a scene play battle's or treasure detector's, never in any view.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayTeamEntity {
     pub owner: Uid,
