@@ -554,8 +554,11 @@ transfer sends rows 11 to 14 only (above). Row 4 follows official
 `fillPlayerWorldSceneInfoListNotify`: every `SCENE_WORLD` row of the scene table, ascending, locked
 unless it is the world's main scene (official `PlayerWorld::init` unlocks scene 3) or in the
 owner's `SceneUnlockFacts.unlocked_scenes`, tags from `active_scene_tags`. Official `HomeWorld::notifyWorldData` also
-sends row 4 in a home world, with the visitor's own big-world list; that is not built, since the
-home world task needs the visitor's scene unlocks from its big world (033 and 052 seam). `SceneAreaWeatherNotify`, AstaPS's row
+sends row 4 in a home world, with the visitor's own big-world list (`getMyPlayerWorld`); the home
+builds it from the visitor: `default_main_scene` unlocked, its own `SceneUnlockFacts`, and its own
+big world's tag ops from `own_world_tags`: its `OwnedWorld` where it has one (a home owner),
+else `OwnWorldTags`, which the Player-scope presence save carries (written the same way). A home
+sends no `LevelTagDataNotify`, as official. `SceneAreaWeatherNotify`, AstaPS's row
 between 10 and 11, goes at `EnterSceneDoneReq` instead, where official `notifyCurrentWeather`
 sends it. The 7.2 `SceneDataNotify` has no scene id field, so AstaPS's `scene_id` is not sent.
 AstaPS sends two team counter notifies (`TeamMoonPhaseChangeNotify`,
@@ -1509,3 +1512,16 @@ feature each proves:
 - [12-03-2026] (04:20:00) WLD-420 on `feat/world-play-reborn-point` (051): `NearestReborn` on the
   scene, read by `revive_destination` between the last valid position and the `AfterLastValid`
   override; the nearest point wins. Not run in-game.
+- [12-03-2026] On `feat/world-scene-home-row-four` (WLD-77): row 4 in a home world. Official
+  `HomeWorld::notifyWorldData` sends each entering player `notifyPlayerWorldSceneInfoList` of its
+  own `PlayerWorld`. Design: `OwnWorldTags(BTreeMap<SceneId, Vec<SceneTagOp>>)` on the player,
+  saved in `ScenePresenceCompBin.own_world_tag_ops` (field 8): taken from `OwnedWorld` (without a
+  transient dungeon's ops) when the player has one, else the loaded copy, and the presence part
+  is dirtied by an `OwnedWorld` change too. `own_scene_info_list(world, player)` builds the list
+  from `default_main_scene`, the player's `SceneUnlockFacts` and `own_world_tags` (its
+  `OwnedWorld` when it has one, else `OwnWorldTags`); the burst sends
+  it in a home world where the big world sends `world_scene_info_list`. Tests seen failing first:
+  world-scene `a_home_world_entry_sends_the_visitor_its_own_big_world_scene_list`,
+  `presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons`,
+  `presence_keeps_the_loaded_own_world_tags_while_a_guest`,
+  `a_home_owner_gets_the_tags_of_its_owned_world`. In-game: one WLD-77 check, unticked.

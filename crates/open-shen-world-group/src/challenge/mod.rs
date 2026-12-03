@@ -24,8 +24,8 @@ use open_shen_resources::{AbilityState, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
-    CombatLimits, CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, Life,
-    LifeStateChanged, ShieldAbsorbed,
+    CombatLimits, CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged,
+    LifeStateChanged, ShieldAbsorbed, all_avatars_dead,
 };
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
@@ -520,7 +520,7 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
         {
             held.viewers.insert(uid);
         }
-        team_ability::change(world, &challenge, &[uid], Change::Grant);
+        team_ability::change(world, group, &challenge, &[uid], Change::Grant);
     }
     record::notify_records(world, group, uid, None);
 }
@@ -640,13 +640,7 @@ fn on_avatar_died(world: &mut World, avatar: Entity) {
     let Some((player, uid)) = owner_of(world, avatar) else {
         return;
     };
-    let all_dead = world.get::<ActiveTeam>(player).is_some_and(|team| {
-        team.avatars.iter().all(|avatar| {
-            world
-                .get::<Life>(*avatar)
-                .is_some_and(|life| life.state == LifeState::Dead)
-        })
-    });
+    let all_dead = all_avatars_dead(world, player);
     for group in groups_watching(world, uid) {
         let indices = all_indices(world, group);
         for_conds(world, group, &indices, |cond, _| {
@@ -743,7 +737,7 @@ pub(crate) fn finish(
         notify.strengthen_point_data_map = strengthen_advice(world, scene, owner);
     }
     let viewers = group_viewers(world, group);
-    team_ability::change(world, &challenge, &viewers, Change::Take);
+    team_ability::change(world, group, &challenge, &viewers, Change::Take);
     if !viewers.is_empty() {
         let settle = ChallengeSettle {
             scene,
@@ -847,7 +841,7 @@ fn settle_unsettled_child(
         .and_then(|mut slots| slots.challenges.remove(&child));
     if let Some(dropped) = dropped {
         let viewers = group_viewers(world, group);
-        team_ability::change(world, &dropped, &viewers, Change::Take);
+        team_ability::change(world, group, &dropped, &viewers, Change::Take);
     }
 }
 
@@ -912,7 +906,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         };
         emit(world, started);
     }
-    team_ability::change(world, &challenge, &shown, Change::Grant);
+    team_ability::change(world, group, &challenge, &shown, Change::Grant);
     for_conds(world, group, &[index], |cond, _| cond.on_begin());
 }
 
@@ -965,7 +959,7 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
         })
         .unwrap_or_default();
     for challenge in shown {
-        team_ability::change(world, &challenge, &[uid], Change::Take);
+        team_ability::change(world, group, &challenge, &[uid], Change::Take);
         let index = challenge.index;
         let notify = DungeonChallengeFinishNotify {
             challenge_index: index.0,
@@ -1399,7 +1393,7 @@ mod tests {
     };
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
-    use open_shen_world_combat::{ReactionReport, ReactionType, record_reaction};
+    use open_shen_world_combat::{Life, ReactionReport, ReactionType, record_reaction};
     use open_shen_world_scene::scene::SceneRoot;
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
@@ -1408,7 +1402,7 @@ mod tests {
     use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
     use crate::load::{UnloadReason, unload_group};
-    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TestOwner};
+    use crate::testing::{Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner};
 
     const GUEST: Uid = Uid(2);
     const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -2272,6 +2266,19 @@ function action_tagged(context, evt) return 0 end
     }
 
     #[test]
+    fn a_survive_challenge_counts_an_avatar_neither_alive_nor_dead_as_dead() {
+        let mut world = world();
+        let bench = world.bench(OWNER);
+        world.harness.team(OWNER, &[world.avatar, bench]);
+        world.harness.world.get_mut::<Life>(bench).unwrap().state = LifeState::Revive;
+        world.begin(1, 9, &[60, 5]).unwrap();
+
+        world.die(world.avatar);
+        assert!(!world.running(1));
+        assert_eq!(world.harness.log(), ["7 lost 1 9"]);
+    }
+
+    #[test]
     fn each_death_counts_toward_die_less_and_one_past_its_limit_fails() {
         let mut world = world();
         let bench = world.bench(OWNER);
@@ -2894,6 +2901,22 @@ function action_tagged(context, evt) return 0 end
         world.harness.settle();
 
         assert!(team_groups(&world, OWNER).is_empty());
+    }
+
+    #[test]
+    fn a_challenges_team_groups_take_its_group_as_their_abilities_source() {
+        use open_shen_types::AbilityHash;
+        use open_shen_world_ability::ability_source_group;
+        use open_shen_world_scene::team::entities::TeamEntity;
+
+        let mut world = world();
+        world.begin(1, 15, &[7, 2]).unwrap();
+        let team = TeamEntity { owner: OWNER };
+        let team = world.harness.world.spawn(team).id();
+
+        let ability = AbilityHash::of(TEAM_GROUP_ABILITY);
+        let source = ability_source_group(&world.harness.world, team, ability);
+        assert_eq!(source, Some(GroupId(7)));
     }
 
     #[test]

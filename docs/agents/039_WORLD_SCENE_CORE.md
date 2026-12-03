@@ -505,6 +505,8 @@ pub struct InfoHooks {
     pub joined: Vec<fn(&mut World, Entity)>,                                 // 033, 042
     /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,            // 050
+    /// Official `processEntityMoveInfo`: one true drops the current avatar's own move.
+    pub dead: Vec<fn(&World, Entity) -> bool>,                               // 043
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -796,12 +798,24 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
 
 1. Payload not `CombatData::EntityMove`, or no `motion_info`, or no `pos`: `Drop` (official reads
    a missing `motion_info` as `MOTION_NONE`, which moves nothing). A rotation outside official
-   `Vector3::isValidRot` (an axis not finite or outside -1 to 361): `Drop`.
+   `Vector3::isValidRot` (an axis not finite or outside -1 to 361): `Drop`. A `MOTION_FIGHT`,
+   `MOTION_NONE` or `MOTION_LAND_SPEED` entry from the controller (steps 2 and 3) answers
+   `Withhold` before reading a position, wherever it points: official `Entity::setMotionInfo`
+   stores no position and runs no speed check, `entityMoveTo` or broadcast for them. A fight
+   keeps its state, scene time and seq (`setMotionState` keeps no none or landing state), a
+   landing stores neither seq nor scene time because the 7.2 landing carries neither, and the
+   current avatar's last valid timer clears (official `Avatar::setMotionInfo`).
 2. `entity_by_id(scene, entity_id)`; missing: `Drop` at `trace!` (a client keeps sending for an
    entity it has not unloaded yet).
 3. Sender must control it: an avatar must be owned by the sender (`owner_of`); anything else
    must have `Authority` equal to the sender's peer. Otherwise `Drop`, throttled `debug!`.
-4. Position finite and `SceneLayout::contains` (official `SceneScriptConfig::isPosValid`, so a
+   A move of the sender's current avatar while it is dead: `Drop`, before step 1's fight, none
+   or landing answer (official `processEntityMoveInfo`, "avatar is not alive"; other entities'
+   moves still pass). 043 answers through `InfoHooks::dead`.
+4. An avatar's `MOTION_FALL_ON_GROUND` with x and z both below `f32::EPSILON` takes the
+   avatar's current x and z first (official `Entity::setMotionInfo`, `landing_pos`), so the
+   checks below, step 5's speed check included, and step 6 see that position. Position finite
+   and `SceneLayout::contains` (official `SceneScriptConfig::isPosValid`, so a
    fall to `die_y` or below fails too); otherwise `MoveRejection::OutOfBounds` and `Drop`, the
    move not applied. For the sender's own avatar emit `AvatarOutOfBounds { uid }` first: official
    `Scene::entityMoveTo` calls `Avatar::checkPosition`, which runs
@@ -813,12 +827,12 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
    dungeon revive already set alive. A monster's failed move emits `MonsterOutOfBounds { monster
    }`, during a transfer too: official `Monster::checkPosition` kills a living monster under
    `SubAbyss` (`subCurHpToZero`) and only logs a `MONSTER_BOSS` (`logAbnormalDie`). 043 answers
-   it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). A `MOTION_FIGHT` or `MOTION_NONE`
-   move emits nothing for a monster: official `Entity::setMotionInfo` never reaches
-   `entityMoveTo` for them. `EntityForceSyncReq` and `FORCE_SET_POS_INFO` emit it the same way
-   for a monster (official `forceSetMotionInfo` and the force set pos branch both reach
-   `entityMoveTo`), and a force sync to a non-finite position emits it as one out of bounds,
-   `AvatarOutOfBounds` included (official `isPosValid` checks `Vector3::isValid` first).
+   it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). A fight, none or landing move never
+   gets here (step 1), so neither `checkPosition` runs for it. `EntityForceSyncReq` and
+   `FORCE_SET_POS_INFO` emit `MonsterOutOfBounds` the same way for a monster (official
+   `forceSetMotionInfo` and the force set pos branch both reach `entityMoveTo`), and a force
+   sync to a non-finite position emits it as one out of bounds, `AvatarOutOfBounds` included
+   (official `isPosValid` checks `Vector3::isValid` first).
    Official `onEntityForceSyncReq` asks no control for a movable non-avatar, so any player in
    the scene can force-sync a monster out of the bounds and kill it; the default here does the
    same, and `[game.world] strict_force_sync` limits it to the monster's controller (040).
@@ -844,22 +858,26 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
    so the first one comes more than a second after arming (official, confirmed against
    `Avatar::setMotionInfo`); any other state clears it (`LastValidTimer` on the player, runtime
    only); then check the player's `QuestSceneRanges` (below).
-7. `MOTION_NOTIFY` and `MOTION_FIGHT` return `Drop` after applying: they update the server copy
-   but are not forwarded (agent, following AstaPS's 7.2 handler); everything else forwards about
+7. `MOTION_NOTIFY` returns `Withhold` after applying: it updates the server copy but is not
+   forwarded (official `setMotionInfo`, and AstaPS's 7.2 handler); everything else forwards about
    the entity.
 
 `carry_rider(world, scene, rider, info)` is official `SceneHandler::processVehicleExtraMove`'s
 per-rider step, which 048 runs for each seated rider once a vehicle's move is applied: the
-rider's current avatar in `scene` takes the vehicle's motion through steps 5 and 6 as the
-rider's own current avatar move (the speed check under the rider's samples, then `Transform`,
-`Motion`, `PlayerLocation`, last valid and quest ranges), as official calls `setMotionInfo` on
-the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
-and nothing forwarded. A motion with no position (a 7.2 landing) moves nothing. The sight centre
-is the current avatar's position, so the rider's view and load anchor follow the vehicle; the
-7.2 client sends no move for a seated avatar, so without this the rider's view stays at the
-boarding point and misses its own vehicle (L16-4). Tests: `movement.rs`
+rider's current avatar in `scene` takes the vehicle's motion through step 4's kept x and z
+(`landing_pos`: a `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps the avatar's own) and
+steps 5 and 6 as the rider's own current avatar move (the speed check under the rider's samples,
+then `Transform`, `Motion`, `PlayerLocation`, last valid and quest ranges), as official calls
+`setMotionInfo` on the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
+and nothing forwarded. A fight, none or landing motion is step 1's for the rider's avatar, and
+any other motion with no position moves nothing. The sight centre is the current avatar's
+position, so the rider's view and load anchor follow the vehicle; the 7.2 client sends no move
+for a seated avatar, so without this the rider's view stays at the boarding point and misses its
+own vehicle (L16-4). Tests: `movement.rs`
 `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
-`a_vehicle_landing_without_a_position_leaves_its_rider_in_place`.
+`a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
+`a_vehicle_fight_move_leaves_its_rider_in_place`,
+`a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1760,11 +1778,11 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `WeatherChanged { scene: Entity }`: a forecast refresh on the hour or an entry moved a World
   scene area's climate; world-gadget runs `on_weather_change` (049).
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
-- `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
-  kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
-  it is).
-- `MonsterOutOfBounds { monster: Entity }`: a monster's move (not a fight or none one), force
-  sync or forced position failed `check_move`; 043 kills it under `SubAbyss` unless it is dead,
+- `AvatarOutOfBounds { uid }`: an own avatar's move (not a fight, none or landing move) failed
+  `contains` outside a transfer; 043 kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again
+  (a dead team is left as it is).
+- `MonsterOutOfBounds { monster: Entity }`: a monster's move (not a fight, none or landing
+  move), force sync or forced position failed `check_move`; 043 kills it under `SubAbyss` unless it is dead,
   a boss or without an excel row.
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
@@ -1926,6 +1944,9 @@ Unit tests:
   `an_own_avatar_move_out_of_bounds_or_into_the_void_reports_it_and_stays_put`,
   `an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing`,
   `motion_notify_moves_are_applied_but_not_forwarded`,
+  `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`,
+  `a_dead_current_avatars_moves_are_dropped`,
+  `an_avatar_landing_at_zero_x_and_z_keeps_its_current_x_and_z`,
   `a_current_avatar_move_updates_player_location`,
   `a_sync_transform_moves_an_entity_the_sender_controls`,
   `leaving_a_quest_scene_range_emits_once_and_drops_it`,
@@ -3068,6 +3089,16 @@ the feature each proves:
   `isPosValid`), and official `onEntityForceSyncReq` was checked for a control rule: it has none,
   so the default stays open and `strict_force_sync` keeps the stricter one. Tests seen failing
   first, plus guards for in-bounds moves and gadgets. In-game check under CMB-176, not run.
+- [12-03-2026] `fix/world-scene-avatar-bounds-motion`, the avatar half of movement step 4 matches
+  the monster one: an own avatar's fight or none move out of the bounds emits no
+  `AvatarOutOfBounds`, as official `Entity::setMotionInfo` reaches no `Avatar::checkPosition`
+  for it. Review fix: a fight, none or landing move, in the bounds or out, is withheld without
+  storing a position, a speed check or a forward (step 1), for a rider's carried move too; a
+  fight keeps its state and the current avatar's last valid timer clears. Tests seen failing
+  first. CMB-40's in-game check unticked, a second one added; neither run. Round 2: a dead
+  current avatar's moves drop (step 3) and an avatar landing at x and z below `f32::EPSILON`
+  keeps its current x and z (step 4), both as official; tests seen failing first. A co-op
+  dash attack check added under WLD-47, not run.
 - [12-03-2026] (03:38:25) The area play type (official `PlayerSceneComp`'s `onChangeClimateArea`,
   `onChangeClimateType` and `notifyAreaPlayData`), as designed under "Climate meter": a meter type
   change emits `ClimateTypeChanged` (a full trans meter's reset adds a move to `Normal`),
@@ -3086,3 +3117,9 @@ the feature each proves:
   world-scene tests were written against `todo!()` stubs, but the run that showed 069's new tests
   failing stopped before reaching them, so they were not seen failing. In-game check under
   WLD-423, not run.
+- [12-03-2026] (07:08:31) `fix/world-gadget-zero-landing-ride`: step 5's speed check now reads
+  step 4's kept x and z (`check_and_drag` takes the position), as official `checkMoveSpeed` gets
+  the landing's rewritten vector; before, a landing at zero far from the origin was dragged back
+  with enforcement on. `carry_rider` applies the same rule to a rider's avatar (official
+  `processVehicleExtraMove` runs the avatar's `setMotionInfo`), and `landing_pos` is public for
+  048's ride check. Tests seen failing first. In-game check added under WLD-400, not run.

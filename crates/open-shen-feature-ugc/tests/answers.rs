@@ -3,24 +3,39 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind, WatcherStatus};
 use open_shen_proto::game::{
-    BackPlayCustomDungeonOfficialReq, BackPlayCustomDungeonOfficialRsp, ChangeCustomDungeonRoomReq,
-    ChangeCustomDungeonRoomRsp, CheckUgcDungeonFeatureSwitchReq, CheckUgcDungeonFeatureSwitchRsp,
-    CheckUgcStateReq, CheckUgcStateRsp, CheckUgcUpdateReq, CheckUgcUpdateRsp, CustomDungeonRoom,
-    DelUgcReq, DelUgcRsp, EnterCustomDungeonReq, EnterCustomDungeonRsp, EnterCustomDungeonType,
-    EnterUgcDungeonType, ExitCustomDungeonTryReq, ExitCustomDungeonTryRsp, GetCustomDungeonReq,
-    GetCustomDungeonRsp, GetRecommendCustomDungeonReq, GetRecommendCustomDungeonRsp,
-    GetStoreCustomDungeonReq, GetStoreCustomDungeonRsp, GetUgcBriefInfoReq, GetUgcBriefInfoRsp,
-    GetUgcDungeonBriefListReq, GetUgcDungeonBriefListRsp, GetUgcDungeonBriefType, GetUgcReq,
-    GetUgcRsp, LikeCustomDungeonReq, LikeCustomDungeonRsp, OutStuckCustomDungeonReq,
-    OutStuckCustomDungeonRsp, PublishCustomDungeonReq, PublishCustomDungeonRsp, PublishUgcReq,
-    PublishUgcRsp, RecordUsage, RemoveCustomDungeonReq, RemoveCustomDungeonRsp,
-    ReplayCustomDungeonReq, ReplayCustomDungeonRsp, SaveCustomDungeonRoomReq,
-    SaveCustomDungeonRoomRsp, SaveUgcReq, SaveUgcRsp, SearchCustomDungeonReq,
+    AddNewUgcDungeonReq, AddNewUgcDungeonRsp, BackPlayCustomDungeonOfficialReq,
+    BackPlayCustomDungeonOfficialRsp, ChangeCustomDungeonRoomReq, ChangeCustomDungeonRoomRsp,
+    ChangePublishedUgcDungeonSettingReq, ChangePublishedUgcDungeonSettingRsp,
+    ChangeUgcDungeonEditRoomReq, ChangeUgcDungeonEditRoomRsp, CheckUgcDungeonFeatureSwitchReq,
+    CheckUgcDungeonFeatureSwitchRsp, CheckUgcStateReq, CheckUgcStateRsp, CheckUgcUpdateReq,
+    CheckUgcUpdateRsp, CustomDungeonRoom, DelUgcDungeonReq, DelUgcDungeonRsp, DelUgcReq, DelUgcRsp,
+    EditUgcDungeonReq, EditUgcDungeonRsp, EnterCustomDungeonReq, EnterCustomDungeonRsp,
+    EnterCustomDungeonType, EnterUgcDungeonReq, EnterUgcDungeonRsp, EnterUgcDungeonType,
+    ExitCustomDungeonTryReq, ExitCustomDungeonTryRsp, GetCustomDungeonReq, GetCustomDungeonRsp,
+    GetRecommendCustomDungeonReq, GetRecommendCustomDungeonRsp, GetStoreCustomDungeonReq,
+    GetStoreCustomDungeonRsp, GetUgcBriefInfoReq, GetUgcBriefInfoRsp, GetUgcDungeonBriefListReq,
+    GetUgcDungeonBriefListRsp, GetUgcDungeonBriefType, GetUgcReq, GetUgcRsp, LikeCustomDungeonReq,
+    LikeCustomDungeonRsp, LikeUgcDungeonReq, LikeUgcDungeonRsp, OutStuckCustomDungeonReq,
+    OutStuckCustomDungeonRsp, PublishCustomDungeonReq, PublishCustomDungeonRsp,
+    PublishUgcDungeonReq, PublishUgcDungeonRsp, PublishUgcReq, PublishUgcRsp, RecordUsage,
+    RemoveCustomDungeonReq, RemoveCustomDungeonRsp, ReplayCustomDungeonReq, ReplayCustomDungeonRsp,
+    RestartUgcDungeonReq, RestartUgcDungeonRsp, SaveCustomDungeonRoomReq, SaveCustomDungeonRoomRsp,
+    SaveUgcDungeonDataReq, SaveUgcDungeonDataRsp, SaveUgcDungeonDeploymentReq,
+    SaveUgcDungeonDeploymentRsp, SaveUgcReq, SaveUgcRsp, SearchCustomDungeonReq,
     SearchCustomDungeonRsp, StoreCustomDungeonReq, StoreCustomDungeonRsp, TryCustomDungeonReq,
-    TryCustomDungeonRsp, UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp,
+    TryCustomDungeonRsp, UgcDungeonBackToEditReq, UgcDungeonBackToEditRsp,
+    UgcDungeonCandidateTeamCreateReq, UgcDungeonCandidateTeamCreateRsp, UgcDungeonExitStuckReq,
+    UgcDungeonExitStuckRsp, UgcDungeonImportReq, UgcDungeonImportRsp,
     UgcDungeonOpStarredDungeonReq, UgcDungeonOpStarredDungeonRsp, UgcDungeonOpStarredRoomReq,
-    UgcDungeonOpStarredRoomRsp, UgcDungeonStarredDungeonAndRoomNotify, UgcItemInfo, UgcNotify,
-    UgcPlayerBuyItemInShopReq, UgcPlayerBuyItemInShopRsp, UgcType, WatcherEventTypeNotify,
+    UgcDungeonOpStarredRoomRsp, UgcDungeonStarredDungeonAndRoomNotify,
+    UgcDungeonSwitchRoomInviteReplyReq, UgcDungeonSwitchRoomInviteReplyRsp,
+    UgcDungeonSwitchRoomReq, UgcDungeonSwitchRoomRsp, UgcGetShopGadgetInfoReq,
+    UgcGetShopGadgetInfoRsp, UgcItemInfo, UgcNotify, UgcPlayerAssembleBuffReq,
+    UgcPlayerAssembleBuffRsp, UgcPlayerBuyItemInShopReq, UgcPlayerBuyItemInShopRsp,
+    UgcPlayerBuyTowerReq, UgcPlayerBuyTowerRsp, UgcPlayerOpenChestReq, UgcPlayerOpenChestRsp,
+    UgcPlayerTowerLevelUpReq, UgcPlayerTowerLevelUpRsp, UgcPlayerTowerRemoveReq,
+    UgcPlayerTowerRemoveRsp, UgcSetUpAvatarTeamReq, UgcSetUpAvatarTeamRsp, UgcType,
+    WatcherEventTypeNotify,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{
@@ -336,6 +351,136 @@ fn every_custom_dungeon_write_answers_not_open_and_echoes_its_ids() {
         unstuck.retcode,
     ];
     assert_eq!(plain, [closed; 7]);
+}
+
+#[test]
+fn every_ugc_dungeon_editor_write_answers_edit_closed_and_echoes_its_ids() {
+    let closed = Retcode::UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN.0;
+
+    let entered: EnterUgcDungeonRsp = answer(EnterUgcDungeonReq {
+        room_id: 3,
+        dungeon_guid: DUNGEON_GUID,
+        dungeon_id: 9,
+        enter_type: EnterUgcDungeonType::PLAY,
+        ..EnterUgcDungeonReq::default()
+    });
+    let added: AddNewUgcDungeonRsp = answer(AddNewUgcDungeonReq {
+        dungeon_id: 9,
+        ..AddNewUgcDungeonReq::default()
+    });
+    let deleted: DelUgcDungeonRsp = answer(DelUgcDungeonReq {
+        guid: DUNGEON_GUID,
+        ..DelUgcDungeonReq::default()
+    });
+    let room: ChangeUgcDungeonEditRoomRsp = answer(ChangeUgcDungeonEditRoomReq {
+        guid: DUNGEON_GUID,
+        room_id: 4,
+        ..ChangeUgcDungeonEditRoomReq::default()
+    });
+    let shop: UgcGetShopGadgetInfoRsp = answer(UgcGetShopGadgetInfoReq {
+        group_id: 6,
+        shop_guid: 5,
+        ..UgcGetShopGadgetInfoReq::default()
+    });
+    let tower: UgcPlayerBuyTowerRsp = answer(UgcPlayerBuyTowerReq {
+        target_tower_id: 7,
+        target_tower_state: 1,
+        group_id: 6,
+        tower_guid: 8,
+        ..UgcPlayerBuyTowerReq::default()
+    });
+    let buff: UgcPlayerAssembleBuffRsp = answer(UgcPlayerAssembleBuffReq {
+        buff_id_list: vec![11],
+        ..UgcPlayerAssembleBuffReq::default()
+    });
+    let chest: UgcPlayerOpenChestRsp = answer(UgcPlayerOpenChestReq {
+        chest_guid: 12,
+        group_id: 6,
+        ..UgcPlayerOpenChestReq::default()
+    });
+    let level: UgcPlayerTowerLevelUpRsp = answer(UgcPlayerTowerLevelUpReq {
+        target_level_config_id: 2,
+        entity_id: 13,
+        ..UgcPlayerTowerLevelUpReq::default()
+    });
+    let removed: UgcPlayerTowerRemoveRsp = answer(UgcPlayerTowerRemoveReq {
+        entity_id: 13,
+        ..UgcPlayerTowerRemoveReq::default()
+    });
+    let published: PublishUgcDungeonRsp = answer(PublishUgcDungeonReq {
+        guid: DUNGEON_GUID,
+        ..PublishUgcDungeonReq::default()
+    });
+    let setting: ChangePublishedUgcDungeonSettingRsp =
+        answer(ChangePublishedUgcDungeonSettingReq {
+            guid: DUNGEON_GUID,
+            is_allow_import: true,
+            ..ChangePublishedUgcDungeonSettingReq::default()
+        });
+
+    let saved: SaveUgcDungeonDataRsp = answer(SaveUgcDungeonDataReq::default());
+    let edited: EditUgcDungeonRsp = answer(EditUgcDungeonReq::default());
+    let deployed: SaveUgcDungeonDeploymentRsp = answer(SaveUgcDungeonDeploymentReq::default());
+    let unstuck: UgcDungeonExitStuckRsp = answer(UgcDungeonExitStuckReq::default());
+    let switched: UgcDungeonSwitchRoomRsp = answer(UgcDungeonSwitchRoomReq::default());
+    let replied: UgcDungeonSwitchRoomInviteReplyRsp =
+        answer(UgcDungeonSwitchRoomInviteReplyReq::default());
+    let restarted: RestartUgcDungeonRsp = answer(RestartUgcDungeonReq::default());
+    let back: UgcDungeonBackToEditRsp = answer(UgcDungeonBackToEditReq::default());
+    let team: UgcSetUpAvatarTeamRsp = answer(UgcSetUpAvatarTeamReq::default());
+    let imported: UgcDungeonImportRsp = answer(UgcDungeonImportReq::default());
+    let liked: LikeUgcDungeonRsp = answer(LikeUgcDungeonReq::default());
+
+    assert_eq!(
+        (entered.retcode, entered.enter_type),
+        (closed, EnterUgcDungeonType::PLAY)
+    );
+    assert_eq!((added.retcode, added.guid), (closed, 0));
+    assert_eq!((deleted.retcode, deleted.guid), (closed, DUNGEON_GUID));
+    assert_eq!(
+        (room.retcode, room.guid, room.room_id),
+        (closed, DUNGEON_GUID, 4)
+    );
+    assert_eq!(
+        (shop.retcode, shop.shop_guid, shop.group_id),
+        (closed, 5, 6)
+    );
+    assert_eq!(shop.shop_pack_info, None);
+    assert_eq!(
+        (tower.retcode, tower.group_id, tower.tower_guid),
+        (closed, 6, 8)
+    );
+    assert_eq!((tower.target_tower_id, tower.target_tower_state), (0, 0));
+    assert_eq!(buff.retcode, closed);
+    assert!(buff.buff_id_list.is_empty());
+    assert_eq!(
+        (chest.retcode, chest.chest_guid, chest.group_id),
+        (closed, 12, 6)
+    );
+    assert_eq!(
+        (level.retcode, level.entity_id, level.target_level_config_id),
+        (closed, 13, 0)
+    );
+    assert_eq!((removed.retcode, removed.entity_id), (closed, 13));
+    assert_eq!((published.retcode, published.guid), (closed, DUNGEON_GUID));
+    assert_eq!(
+        (setting.retcode, setting.guid, setting.is_allow_import),
+        (closed, DUNGEON_GUID, false)
+    );
+    let plain = [
+        saved.retcode,
+        edited.retcode,
+        deployed.retcode,
+        unstuck.retcode,
+        switched.retcode,
+        replied.retcode,
+        restarted.retcode,
+        back.retcode,
+        team.retcode,
+        imported.retcode,
+        liked.retcode,
+    ];
+    assert_eq!(plain, [closed; 11]);
 }
 
 #[test]

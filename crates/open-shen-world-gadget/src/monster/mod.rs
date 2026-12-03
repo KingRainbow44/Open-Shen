@@ -114,6 +114,10 @@ pub struct Monster {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct KillScore(pub u32);
 
+/// The script's nonzero `climate_area_id`, an activity drop subject of its death.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClimateArea(pub u32);
+
 /// The script's `ban_excel_drop`, official `is_ban_txt_drop_`: no kill drop, no HP drops.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BanExcelDrop;
@@ -296,6 +300,10 @@ pub(crate) fn spawn_monster_as(
     }
     if script.is_some_and(|script| script.ban_excel_drop) {
         world.entity_mut(monster).insert(BanExcelDrop);
+    }
+    let climate_area = script.map_or(0, |script| script.climate_area_id);
+    if climate_area != 0 {
+        world.entity_mut(monster).insert(ClimateArea(climate_area));
     }
     let mp = level::mp_scale(world);
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
@@ -655,6 +663,7 @@ mod tests {
             kill_score: 0,
             guest_ban_drop: 0,
             ban_excel_drop: false,
+            climate_area_id: 0,
         }
     }
 

@@ -19,7 +19,8 @@ game's chat commands talk through.
 - `src/call.rs`: The multi intent `SocialCall` with `SocialRequest` (`ShowAvatars` among them),
   `Deal`, `BriefPurpose`, `ChatBody`; the answers `SocialReply`, `FriendRecord`, `BriefEntry`,
   `RecentChat`, `SocialPush`; `on_social_reply` and `on_social_push`, which the game calls.
-- `src/chat.rs`: `PrivateChatReq` (the contact's lines stay here: echo, `PrivateChatRsp`, then
+- `src/chat.rs`: `PrivateChatReq` (a player under a chat ban gets 798 with its end first; the
+  contact's lines stay here: echo, `PrivateChatRsp`, then
   `ContactMessage`; a player's go to multi, echoed with multi's sequence before the response;
   local friend checks and common's `check_chat_text`, the official 80 characters with no control
   character or emoji), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last

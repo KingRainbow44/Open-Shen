@@ -66,7 +66,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   guide, break and quest levels unchecked), unmapped on 7.2.
   An ask or back with no duel is refused at once; a back is forwarded, and a decline gives the
   duel up, forgets it and is answered at once, as official. A start whose checks pass gives an
-  active duel up first (official `startSingleGame`); one still being created refuses it. A
+  active duel up first (official `startSingleGame`), riding on its create; one still being created refuses it. A
   forwarded ask is answered by multi's reply, a forwarded back by the game with multi's retcode
   (`on_back_reply` sets state). `start_pve`, the 7.2 PvE activity start the game seam calls with the opening activity's
   schedule (`pve::plan_start`, then created like a level start, recording no level to restart);
@@ -77,7 +77,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GCG_FESTIVAL_MODE_NOT_OPEN`; `invite_game`, the game an invite naming an open mode plays (no
   pick mode); Automatic Artistry's
   game is the `PVE_ABC` one, as its row names no mode.
-- `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `CreateInviteDuel` (both seats),
+- `src/intent.rs`: `CreateDuel` (with the `DuelProfile` and the give up it waits on), `CreateInviteDuel` (both seats and the give ups it waits on),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the
   verify code, executed by the game against multi), `ForwardPickCall` (a two-player draft seat's
@@ -91,8 +91,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   then `GCGInviteBattleNotify` to the guest with the confirm end
   `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
   (official `inviteApply`: open state, ban with its end, the invite checked within its expiry plus
-  2 s and cleared; an accept runs `startInviteDuel`'s enter checks and pushes
-  `CreateInviteDuel`), then `GCGApplyInviteBattleNotify` to the host.
+  2 s and cleared; an accept runs `startInviteDuel`'s enter checks, drops both players' active
+  duels, host first, as `startMultiGame` and pushes `CreateInviteDuel` with their give ups), then
+  `GCGApplyInviteBattleNotify` to the host. Enter checks are `duel::multi_enter_deck`: a duel
+  being created or a non-player scene refuses, an active duel does not.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
   `GcgTables::card_limits` as official `addCard`, refused at the limit), faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,

@@ -13,8 +13,8 @@ use open_shen_resources::{
     WeatherRow,
 };
 use open_shen_types::{
-    EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
-    SceneType, Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId,
+    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, PlayerActionMarked, raise};
@@ -496,9 +496,15 @@ impl Harness {
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];
 
         let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
-        self.world
-            .entity_mut(avatar)
-            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        // Without `Avatar`, leaving the scene despawns it as a plain entity.
+        let marker = Avatar {
+            avatar_id: AvatarId(10000007),
+        };
+        self.world.entity_mut(avatar).insert((
+            marker,
+            OnField { slot: 0, weapon_id },
+            CurrentAvatar,
+        ));
 
         avatar
     }
@@ -577,5 +583,24 @@ impl Harness {
             &mut self.react,
             SettleLimits::default(),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_owner_logs_out_after_entering_with_an_avatar() {
+        let mut harness = Harness::new(&[]);
+        harness.enter_owner();
+        let avatar = harness.avatar(Vec3::ZERO);
+
+        harness
+            .registry
+            .extract_player(&mut harness.world, OWNER)
+            .unwrap();
+
+        assert!(harness.world.get::<OnField>(avatar).is_none());
     }
 }

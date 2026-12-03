@@ -5751,6 +5751,13 @@ the diary start is reachable only on the base schema.
   level's dungeon, entered from inside the settled level through world-dungeon's `enter_from`
   (the player leaves the old instance first; its quits lead out, not back to the level left) and
   keeping the stage's return point; a passed stage just leaves.
+- Watcher counts (061 Progress 12-03): the entry keeps the team's distinct current elements
+  (official `avatar_element_count`); a monster dying in an unsettled level of the run counts
+  (official `kill_monster_num`, `ROGUE_KILL_MONSTER_NUM` per kill), an avatar dying there marks
+  the run (`is_avatar_dead`), and each won or lost level settle records whether its normal,
+  elite and boss rooms all finished (`level_finish_all_challenge_map`). The run's last settle or
+  give up reports the kill count, and a pass the settle event's kinds; the runtime clear drops
+  them all.
 - `TriggerRoguelikeRuneReq` needs the player in the run's level; a chosen rune with uses left
   loses one, at 0 `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH`, else `FAIL`; the reply always echoes the rune
   and its uses left.
@@ -8288,9 +8295,10 @@ most need an operator calendar entry, set through admin:
   - [x] Cultivation and renaming by request with the cultivate unlock exec, as designed under
     "Fungus cultivation and renaming"; tests first. Reached once their command ids are
     recovered from the 7.2 client.
-  - [ ] The training runtime, round settle and snapshots; stubbed until their command ids are
-    recovered from the 7.2 client (client recovery under "Fungus fighter"). Of their messages
-    only `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id.
+  - [x] The training runtime, round settle and snapshots. Built: `fungus_training.rs` and the
+    game seam's `seam/fungus_training.rs` (FEA-267, Progress 12-01). Of their messages only
+    `EnterFungusFighterTrainingDungeonRsp` (8054) has a 7.2 id (client recovery under "Fungus
+    fighter").
 - [x] `treasure_seelie.rs`, `channeller_slab.rs` and `summer_time.rs`, three `KINDS` entries, as
   designed under "Treasure seelie regions, slab camps and summer time groups"; 017's region,
   camp, chapter and float signal fields; tests first.
@@ -8383,15 +8391,19 @@ most need an operator calendar entry, set through admin:
     ids (PRO-175).
 - [x] `chess.rs`, a `KINDS` entry, 017's chess rows and 034's `chess` and `actdungeon chess`, as
   designed under "Chess"; tests first (FEA-345).
-  - [ ] The chess play's settle, exp, coin and punish window, with 051's type 5 play
+  - [x] The chess play's settle, exp, coin and punish window, with 051's type 5 play
     (`079#tower-defense-controller-scripts`); `EnterChessDungeonReq` once its 7.2 command id is
-    recovered (009).
+    recovered (009). Built: `chess.rs` (`on_dungeon_settle`, `deal_punish`, exp and coins on
+    gain), world-play's `multistage/chess.rs`, and the game seam's `EnterChessDungeonReq` in
+    `seam/activity_dungeon.rs`, which 7.2 maps.
 - [x] `effigy.rs` and `slab_loop.rs`, a `KINDS` entry for the effigy, 047's settle hook and 061's
   two leaves, as designed under "Effigy and slab loop settles"; 017's score rows; tests first
   (FEA-367, FEA-368).
-  - [ ] The slab loop settle against a real pack: the pack seed of its difficulty rows'
-    `finishChallengeId` from official 3.4 rows.
-  - [ ] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
+  - [x] The slab loop settle against a real pack: the pack seed of its difficulty rows'
+    `finishChallengeId` from official 3.4 rows. The live pack's difficulty rows all carry it.
+  - [x] First pass and score rewards, `last_difficulty_id` and the start's score above 0 check.
+    Built: `slab_loop.rs` (the two takes, `last_difficulty`), `channeller_slab.rs`'s detail and
+    `start_slab_loop`'s score check in `dungeon_context.rs`.
 - [x] `bounce_conjuring.rs`, as designed under "Bounce conjuring chapters" (FEA-281); coins and
   exhibition cards are not built.
 - [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
@@ -10269,3 +10281,8 @@ most need an operator calendar entry, set through admin:
   next daily red point refresh is the second pass through its local time, not a time already
   gone, so the timer stays armed; the daily tests pin literal instants (UTC and UTC+8). The fold
   test failed on the old code first.
+- [12-03-2026] (02:08:07) Stale lines on `docs/stale-plan-and-blocker-lines`, docs only: the fungus
+  training runtime, the chess play's settle, exp, coin and punish window with
+  `EnterChessDungeonReq`, the slab loop's `finishChallengeId` pack seed, and its first pass and
+  score rewards with `last_difficulty_id` and the start's score check are built or in the live pack;
+  their tasks are ticked.

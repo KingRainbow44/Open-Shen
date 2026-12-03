@@ -1663,7 +1663,8 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
 - Riders: an `ENTITY_MOVE` route after 039's and `on_vehicle_move` (`riders::carry_riders`)
   passes a vehicle's applied move to every seated rider through 039's `carry_rider`, as official
   `SceneHandler::processVehicleExtraMove` runs each rider's current avatar's `setMotionInfo` with
-  the vehicle's `MotionInfo` (039 drops a refused move, so no later route sees it). The seated
+  the vehicle's `MotionInfo` (039 drops a refused move, so no later route sees it), a landing
+  at x and z below `f32::EPSILON` keeping the avatar's x and z as official. The seated
   avatar, the player location and the sight centre follow the vehicle; official has no other
   rule keeping a vehicle in its rider's view. A move in `MOTION_DESTROY_VEHICLE` carries no rider
   and kills the vehicle instead (the same function's other branch, `subCurHpToZero` with
@@ -1730,9 +1731,9 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   passes `VehicleLimits.ride_m` gets the rider off. The vehicle's own moves carry the avatar onto
   the vehicle, so only the avatar's own moves can trip it. Official checks a move the speed check
   refused too; here 039 drops such a move first (speed checks are off by default). Official
-  `setMotionInfo` runs no check on a `NONE`, `FIGHT` or `LAND_SPEED` move, and checks the
-  avatar's current position for a `FALL_ON_GROUND` move whose x and z are 0; here those moves are
-  skipped, as 039 has already applied the zero position. A vehicle whose config lists no `seats`
+  `setMotionInfo` runs no check on a `NONE`, `FIGHT` or `LAND_SPEED` move, and checks a
+  `FALL_ON_GROUND` move whose x and z are below `f32::EPSILON` (signed) at the avatar's kept x and
+  z; here 039's `landing_pos` gives the same position. A vehicle whose config lists no `seats`
   (the 7.2 client's remote-control vehicles; 3.4 had none) is never checked, so it cannot be
   stricter than official. The exit's `VehicleInteractRsp` carries `interact_reason`
   `SPEED_CHECK`, as 7.2 official tags its forced exits.
@@ -4222,3 +4223,12 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   gacha activity gather target (official `GachaActivity::onTrifleEvent`, its only observer). Test
   `picking_up_a_trifle_or_a_fake_one_tells_the_picker_its_item`, seen failing first. In-game check
   under FEA-346, not run (blocked as that feature's other target check).
+- [12-03-2026] (07:08:31) `fix/world-gadget-zero-landing-ride` (WLD-294, WLD-400): the ride check
+  runs on a `FALL_ON_GROUND` at x and z below `f32::EPSILON` too, at the avatar's kept x and z
+  (039's `landing_pos`), as official `checkVehicleDistance` gets `setMotionInfo`'s rewritten
+  position; before, the move was skipped. A carried rider's avatar keeps its x and z on such a
+  vehicle landing (039's `carry_rider`). Test
+  `a_fight_or_none_move_or_a_landing_at_zero_never_trips_the_ride_distance` is now
+  `a_fight_or_none_move_never_trips_the_ride_distance`;
+  `a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z` seen failing first.
+  In-game check under WLD-400, not run.

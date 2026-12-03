@@ -1510,7 +1510,9 @@ feature each proves:
   - [x] The `PlayerEventKind` variants `FetterLevelUp`, `CostumeChanged`, `ExpeditionStarted`
     and `ExpeditionFinished`. `CostumeObtained` and `FlycloakObtained` are not added: nothing
     reads them.
-  - [ ] The platform-exclusive glider rules (079#platform-exclusive-gliders).
+  - [x] The platform-exclusive glider rules (079#platform-exclusive-gliders). Built:
+    `flycloak_usable` and `take_off_exclusive_flycloaks` in `avatar/fashion.rs`, over
+    `AvatarTables::exclusive_object_can_use` (ACC-285).
 - [x] `trial.rs`: tests, then grants and removal. Built:
   `crates/open-shen-player-core/src/avatar/trial.rs`.
 - [x] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
@@ -2651,3 +2653,5 @@ feature each proves:
   inherent proud skills and the team talents lent to it (`extra_configs`, `extra_levels_of`), and
   a promotion that moves them sends `ProudSkillExtraLevelNotify` (057, ACC-298). In-game checks
   under ACC-307 and ACC-298, not run.
+- [12-03-2026] (02:08:07) Stale line on `docs/stale-plan-and-blocker-lines`, docs only: the
+  platform-exclusive glider rules are built in `avatar/fashion.rs` (ACC-285); the task is ticked.

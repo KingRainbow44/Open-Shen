@@ -123,6 +123,14 @@ pub struct WorldFullKick {
 
 impl Event for WorldFullKick {}
 
+/// Official `SceneTransferGuardComp::kickNotGuardPlayer`; the game kicks with `KICK_BY_PLAY`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TransferGuardKick {
+    pub uid: Uid,
+}
+
+impl Event for TransferGuardKick {}
+
 /// A player's climate meter, type, area or area type moved; the game writes its props and buffs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClimateChanged {

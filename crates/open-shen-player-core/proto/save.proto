@@ -32,6 +32,8 @@ message BasicCompBin {
   fixed64 cur_login_time_ms = 19;
   // Official `last_grant_benefit_year_`: the calendar year the birthday mail last went out.
   uint32 birthday_benefit_year = 20;
+  // Official `chat_block_end_time_`, Unix seconds; 0 or past is no ban.
+  uint32 chat_block_end_time = 21;
 }
 
 message ContentAuditBin {

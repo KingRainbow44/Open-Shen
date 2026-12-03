@@ -816,10 +816,45 @@ pub fn detach_ability_groups<'a>(world: &mut World, player: Entity, target: Grou
   the set names). Tests (`group.rs`): an avatar group reaches only the avatars of its id, a later
   avatar of that id and one that enters a scene; a held or unknown pair is refused; detaching
   removes only that id's abilities; a name in both filters gives its abilities once.
-- Not built: `targetTalents` (dynamic talents; only `AbilityGroup_Activity_EnergyDisk` and
-  `AbilityGroup_Activity_Rogue_V2` carry them in 7.2), official's guid and feature tag
-  filters, and `markAbilityGroupSource` (the source group id official hands to
-  `AbilityGroupSourceGroup`; no 7.2 caller here reads it).
+- Ability group source (CMB-177), official `markAbilityGroupSource` with
+  `tryRegisterAbilitySourceGroupId` and `getAvatarAbilitySourceGroupId` /
+  `getTeamAbilitySourceGroupId`. A mark lasts for the attaches of one step, as official's lasts up
+  to the `tryRefreshAbilityGroup` that ends the step, and a mark made while one is live is refused
+  with a warning (official "duplicate mark"), so the live one stays and still ties what the inner
+  step attaches. Official's inner refresh ends the live mark early; here it lasts the whole outer
+  step (agent). A group attached under a mark ties each of its `targetAbilities` (by name hash)
+  to the source group, in the avatar map for the none and avatar filters and in the team map for
+  the team filter. The first tie of an ability wins (official
+  logs a second source and keeps the first); a detach unties the group's abilities whether marked
+  or not; a source group id 0 ties nothing (official `getCurAbilityGroupSourceGroupId` 0). The
+  maps live on `AbilityGroups`, runtime only.
+
+  ```rust
+  /// Official `markAbilityGroupSource`: `run`'s attaches tie to `source`; a live mark is kept.
+  pub fn with_group_source<R>(world: &mut World, player: Entity, source: GroupId,
+      run: impl FnOnce(&mut World) -> R) -> R;
+  /// An avatar reads its player's avatar map, a team entity its owner's team map.
+  pub fn ability_source_group(world: &World, entity: Entity, ability: AbilityHash)
+      -> Option<GroupId>;
+  ```
+
+  Marked steps, as official: a gallery's start lists, a selectable attach, the coin collect
+  skill groups (official `addCoinCollectAbilityGroupToPlayer`) and the effigy V2 host group
+  (official `EffigyChallengeV2Gallery::addHostAbilityGroup`) (051, the row's `controlGroupId`,
+  official `ABILITY_GROUP_SOURCE_GALLERY`), and a challenge's team groups on
+  grant (050, the challenge's group, `ABILITY_GROUP_SOURCE_CHALLENGE`). The reader is
+  `LuaCallType::AbilityGroupSourceGroup`: `ServerLuaCall` resolves it into
+  `AbilityLuaCall.source_group` from the source entity and the invoke's ability, and the script
+  side runs the function in that group, loading it as official `Scene::findGroup`; world-group's
+  `ServerLuaTriggerEvent` raises its `EVENT_LUA_NOTIFY` there the same way.
+- Not built, with no caller here: `targetTalents` (official `TalentComp::addDynamicTalent`, a
+  talent built from the group's talent name; only `AbilityGroup_Activity_EnergyDisk` and
+  `AbilityGroup_Activity_Rogue_V2` carry them in 7.2, both raising a skill level, and this
+  server's talents are only the owned constellations), and the guid filter (official
+  `addGuidFilterAbilityGroup`, called only by the team chain gallery's host groups and the
+  Dragonspine activity, neither built). The feature tag filter's only 3.4 caller, the watchers'
+  `COMBAT_CONFIG_COMMON` group, is built in player-watcher over `GrantedAbilities` (its
+  `client.rs`), so the filter itself is not needed.
 - Tests (`group.rs`): `attaching_an_avatar_group_adds_its_abilities_to_every_avatar_of_the_player`,
   `attaching_a_team_group_adds_its_abilities_to_the_team_entity`,
   `an_unknown_or_held_group_is_refused`, `detaching_removes_the_abilities_and_notifies_only_the_owner`,
@@ -2139,3 +2174,26 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   scene entity. Team entities and avatars already in the scene keep their lists, since their
   client would need the change sent; every caller adds before anyone arrives, as official's
   `tryAddLevelConfigBeforeNotify` does.
+- [12-03-2026] (06:45:00) CMB-177 on `feat/feature-social-chat-ban`: official
+  `markAbilityGroupSource` is built as `with_group_source` and `ability_source_group` (group.rs):
+  a marked attach ties its groups' abilities to the source group per target, a detach unties them.
+  Gallery start and selectable attaches mark the row's control group (world-play), a challenge's
+  team groups mark its group (world-group), and `AbilityGroupSourceGroup` lua calls and trigger
+  events run in the tied group (`AbilityLuaCall.source_group`). `targetTalents` and the guid
+  filter stay unbuilt with no caller here; the feature tag filter's only caller is player-watcher's
+  own grant. Tests seen failing on `todo!()` stubs first:
+  `a_marked_attach_ties_its_abilities_to_the_source_group_per_target`,
+  `the_mark_ends_with_its_calls_and_a_detach_unties_the_abilities`,
+  `an_avatar_filter_group_ties_its_abilities_too`,
+  `the_galleries_groups_take_its_control_group_as_their_abilities_source`,
+  `a_challenges_team_groups_take_its_group_as_their_abilities_source`,
+  `an_ability_group_source_group_call_loads_and_runs_the_marked_group`. In-game check under
+  CMB-177, not run.
+- [12-03-2026] (09:30:00) CMB-177 review fixes on `feat/feature-social-chat-ban`: a mark made
+  while one is live keeps the live one, as official's "duplicate mark" refusal; the coin collect
+  skill groups and the effigy V2 host group now mark the gallery's control group, as official.
+  Tests: `a_mark_inside_a_live_mark_keeps_the_outer_source`, seen failing before the fix,
+  `the_skill_groups_take_the_galleries_control_group_as_their_abilities_source`, and
+  `an_ability_group_source_trigger_event_notifies_the_group_its_ability_is_tied_to` for the
+  trigger event path, which was built already. The effigy V2 mark is one call in the seam, wiring
+  with no test of its own.

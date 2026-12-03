@@ -973,3 +973,6 @@ each proves:
 - [11-30-2026] `feat/proto-v72-gaps` (WLD-360): the eye point notify's region config and group ids
   reach the 7.2 client at 13 and 14, an agent guess (009, same date, 079 "Eye point region ids").
   No in-game check: the 7.2 client reads neither.
+- [12-03-2026] (02:08:57) `docs/stale-plan-and-blocker-lines`, docs only: the live pack's
+  `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40, the
+  seed's `LittleRemote` value, so it is no longer an open agent pick (079 vision entry, WLD-62).

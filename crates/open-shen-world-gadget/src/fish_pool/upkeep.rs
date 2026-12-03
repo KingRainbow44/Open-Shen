@@ -284,6 +284,7 @@ fn spawn_fish(
         kill_score: 0,
         guest_ban_drop: 0,
         ban_excel_drop: false,
+        climate_area_id: 0,
     };
     let spawn = MonsterSpawn {
         entity: Some(fish),

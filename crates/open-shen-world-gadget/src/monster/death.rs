@@ -26,7 +26,7 @@ use crate::item_limit::death_drop;
 use crate::monster::hate::{engaged_players, in_monster_scene};
 use crate::monster::summon::on_summon_died;
 use crate::monster::{
-    BanExcelDrop, KillScore, Monster, MonsterKind, leaving_with, summons_alive_by,
+    BanExcelDrop, ClimateArea, KillScore, Monster, MonsterKind, leaving_with, summons_alive_by,
 };
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
@@ -50,6 +50,8 @@ pub struct MonsterDied {
     pub script_drop_owners: Vec<Uid>,
     /// Who rolls `kill_drop`, as `script_drop_owners`.
     pub kill_drop_owners: Vec<Uid>,
+    /// Who rolls the scene owner's activity drops, as `script_drop_owners`; none on a ban drop.
+    pub activity_drop_owners: Vec<Uid>,
     pub kind: MonsterKind,
     /// The script's `drop_id`.
     pub drop: Option<DropId>,
@@ -62,6 +64,8 @@ pub struct MonsterDied {
     pub kill_drop: Option<DropId>,
     /// The script's `kill_score`, 0 without one.
     pub kill_score: u32,
+    /// The script's `climate_area_id`, 0 without one.
+    pub climate_area: u32,
 }
 
 impl Event for MonsterDied {}
@@ -155,6 +159,16 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         GuestBanDrop::MONSTER_DIE_EXCEL,
         owners.clone(),
     );
+    let activity_drop_owners = if ban_drop {
+        Vec::new()
+    } else {
+        drop_players(
+            world,
+            monster,
+            GuestBanDrop::MONSTER_DIE_ACTIVITY,
+            owners.clone(),
+        )
+    };
     let data = world.resource::<GameData>().0.clone();
     let value = |key: &str| dynamic_value(world, monster, key_hash(key));
     let (drop_tag, drop_limit) = death_drop(data.monster(), &state, value);
@@ -180,6 +194,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         owners,
         script_drop_owners,
         kill_drop_owners,
+        activity_drop_owners,
         kind: state.kind,
         drop,
         drop_tag,
@@ -187,6 +202,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
         level: state.level,
         kill_drop,
         kill_score: world.get::<KillScore>(monster).map_or(0, |score| score.0),
+        climate_area: world.get::<ClimateArea>(monster).map_or(0, |area| area.0),
     };
     crate::boss_chest::on_boss_died(world, monster, died.level, &died.owners);
     emit(world, died);
@@ -1109,6 +1125,53 @@ mod tests {
                 (vec![OWNER], vec![OWNER]),
             ]
         );
+    }
+
+    #[test]
+    fn the_activity_bit_keeps_the_activity_drop_to_the_world_owner() {
+        let mut owners = Vec::new();
+        for ban in [0, 2, 8] {
+            let (mut harness, monster) = banned(ban);
+            harness.add_guest();
+            let scene = harness.big_world();
+            let guest_avatar = harness.enter(GUEST, scene, AT);
+            let alert = MonsterAlert(BTreeSet::from([guest_avatar]));
+            harness.world.entity_mut(monster).insert(alert);
+
+            kill_monster(&mut harness.world, monster, Some(OWNER));
+            harness.settle();
+
+            let died = harness.events::<MonsterDied>().remove(0);
+            owners.push(died.activity_drop_owners);
+        }
+
+        let both = vec![OWNER, GUEST];
+        assert_eq!(owners, [both.clone(), both, vec![OWNER]]);
+    }
+
+    #[test]
+    fn a_dying_monster_names_its_script_climate_area_or_zero() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, climate_area_id = 1, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 2, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        for config in [1, 2] {
+            let monster = harness.monster(group, config).unwrap();
+            kill_monster(&mut harness.world, monster, Some(OWNER));
+        }
+        harness.settle();
+
+        let died = harness.events::<MonsterDied>();
+        let areas: Vec<_> = died.iter().map(|died| died.climate_area).collect();
+        assert_eq!(areas, [1, 0]);
     }
 
     #[test]

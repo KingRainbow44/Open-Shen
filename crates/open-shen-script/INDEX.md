@@ -12,7 +12,8 @@ unbound name.
 
 - `src/ability_lua.rs`: The `AbilityLuaCall` executor (official `Scene::handleAbilityLuaCall`):
   `Gadget` and `OwnerGadget` calls on the captured gadget's controller, `FromGroup`,
-  `OwnerFromGroup` and `SpecificGroup` calls on group functions, with the float params, the
+  `OwnerFromGroup`, `SpecificGroup` and `AbilityGroupSourceGroup` (the call's `source_group`) calls
+  on group functions, with the float params, the
   invoking uid and the source and target ids; other call types run nothing.
 - `src/bind.rs`: `bind`, `Ret` (`()` for a `void` function), `OrZero`, `bind_function`
   (catalogue and double-binding checks), the call path through `host` and `current_frame`, the

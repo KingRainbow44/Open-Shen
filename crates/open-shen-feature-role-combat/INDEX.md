@@ -13,8 +13,14 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_role_combat`.
 - `proto/save.proto`: Save messages `RoleCombatCompBin`, `RunBin`, `CastBin`; pinned by
   `proto/schema.lock`.
+- `src/between.rs`: the between-acts requests, each answered: the reward avatar pick (666),
+  event select (25191), event detail (6253) and card pick (26711) refused with nothing offered,
+  the refresh (614) and draw again (3156) with no refresh count, the card skip (22557) taken in
+  `READY_SELECT_CARD`; none moves the run.
 - `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
   one character at most once across sources.
+- `src/claim.rs`: the three reward claims (29629, 5824, 26127), each answered: refused while 4700
+  is closed or off season, else `ROLE_COMBAT_NOT_RECORD` with nothing granted.
 - `src/fight.rs`: `check_fight_team`, a 24372 act team against the run's cast, `act_dungeon`,
   the run's current act's dungeon from `Server/RoleCombatAct.json` for the game's seam, while the
   open state is on, the run's season runs and the run is in a ready state, `season_over` (no
@@ -46,7 +52,7 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `src/persist.rs`: The `feature-role-combat/run` save part.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/run.rs`: `RunState` (the 7.2 run state and its wire values, the two pick states sent as
-  `READY_ENTER_FIGHT` until their requests are paired), `Fight` (the unsaved act
+  `READY_ENTER_FIGHT` until the run offers something to pick), `Fight` (the unsaved act
   fight: entering, under way), `Run` (with its current act, act team, rolled `levels` and the
   unsaved reaction `targets`),
   `Run::start`, `Run::rolled_level`,

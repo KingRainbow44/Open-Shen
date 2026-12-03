@@ -1387,25 +1387,23 @@ goldens in `v72/tests/golden.rs`.
 | `RoleCombatTrialAvatarPreviewReq`, `Rsp` (L30-1) | 29957 `NDALLKBJNAK`, 25789 `LGMCKNIPBMH` | `flag` 15, `retcode` 12, `avatar_info_list` 3 | cmd id getters 0x1495D3730 and 0x14B674E00, parser 0x14B674CB0 (tags 96, 26), a 7.2 client's `78 01` |
 | `RoleCombatGetRentCountReq`, `Rsp` (L30-1) | 21938 `FACJNDGEOLE`, 3785 `EBONLPEGDNB` | empty, `rent_count` 10, `retcode` 14 | cmd id getters 0x15377D7F0 and 0x152A69400, parser 0x152A69420 (tags 80, 112) |
 
-To map (12-03-2026, "The select and claim requests"): none of these has a base message yet, so
-each needs one in the base schema, a `names.toml` entry with its evidence and `overrides.json`
-entries for its cmd id and fields, with a golden test each. Names are proposals; the cast pick
-already holds `RoleCombatSelectAvatarReq`.
+Mapped 12-03-2026 from "The select and claim requests" (base commands 2028 to 2048, a golden
+each); the cast pick already holds `RoleCombatSelectAvatarReq`.
 
-| Proposed base | 7.2 cmd, type | Fields (7.2 number) |
+| Base | 7.2 cmd, type | Fields (7.2 number) |
 |---|---|---|
 | `RoleCombatSelectRewardAvatarReq`, `Rsp` | 666 `DKIPDHGGDBG`, 23922 `PEJBBHFHJOG` | `index` 12; `avatar_guid` 10 (uint64), `retcode` 14 |
 | `RoleCombatRefreshRewardAvatarReq`, `Rsp` (likely pair) | 614 `LLDKAHBMNEM`, 8572 `HJLODKMIAIJ` | empty; `retcode` 14 |
-| `RoleCombatSelectEventReq`, `Rsp` | 25191 `ECBLAJNNLOP`, 29439 `IJANIHDMFAJ` | a bool at 10 (meaning open); `retcode` 11 |
-| `RoleCombatEventDetailReq`, `Rsp` | 6253 `HDFGCLBLINA`, 26084 `IGGJACEAIJH` | a uint32 at 1, `index` 11; `retcode` 1 |
+| `RoleCombatSelectEventReq`, `Rsp` | 25191 `ECBLAJNNLOP`, 29439 `IJANIHDMFAJ` | `flag` 10 (meaning open); `retcode` 11 |
+| `RoleCombatEventDetailReq`, `Rsp` | 6253 `HDFGCLBLINA`, 26084 `IGGJACEAIJH` | `param` 1, `index` 11; `retcode` 1 |
 | `RoleCombatSelectCardReq`, `Rsp` | 26711 `NEHJNLHLONM`, 1524 `KFLALPNHNOJ` | `index` 2; `card` 4, `retcode` 6 |
 | `RoleCombatCardNotify` | 29415 `KELMEPMAOPG` | `card` 12 |
-| `RoleCombatCard` | `BACBOCKIJAI` | 1 []uint32, 3 uint32, 6 bool, 7 uint64, 8 uint32, 10 uint64, 11 bool, 12 uint32 (names open) |
+| `RoleCombatCard` | `BACBOCKIJAI` | `kind` 8; unmapped: 1 []uint32, 3 uint32, 6 bool, 7 uint64, 10 uint64, 11 bool, 12 uint32 |
 | `RoleCombatRedrawCardReq`, `Rsp` | 3156 `NPKBKDFGLDC`, 7019 `HFMADOMKMEM` | empty; `retcode` 1 |
 | `RoleCombatSkipCardReq`, `Rsp` (likely pair) | 22557 `PJAIKLPOIBD`, 29717 `OGMOCLALEHB` | empty; `retcode` 11 |
-| `RoleCombatTakeStarRewardReq`, `Rsp` | 29629 `KCGKBGLGPJJ`, 300 `OCNLCOOICGL` | `id_list` 10; `retcode` 5, `taken_id_list` 6, 12 []uint32 |
-| `RoleCombatTakeRewardReq`, `Rsp` | 5824 `BMIDFHLCLOF`, 7148 `AMLBKINONLL` | 12 and 6 []uint32; `retcode` 2, 3, 5, 11 and 14 []uint32 |
-| `RoleCombatTakeOneOffRewardReq`, `Rsp` | 26127 `FIOGJPDMEJC`, 9870 `JCHNEKGOGIN` | 7 and 15 []uint32; `retcode` 12, 3, 4, 8 and 14 []uint32 |
+| `RoleCombatTakeStarRewardReq`, `Rsp` | 29629 `KCGKBGLGPJJ`, 300 `OCNLCOOICGL` | `id_list` 10; `retcode` 5, `taken_id_list` 6; unmapped: 12 []uint32 |
+| `RoleCombatTakeRewardReq`, `Rsp` | 5824 `BMIDFHLCLOF`, 7148 `AMLBKINONLL` | `id_list` 12, `extra_id_list` 6; `retcode` 2; unmapped: 3, 5, 11 and 14 []uint32 |
+| `RoleCombatTakeOneOffRewardReq`, `Rsp` | 26127 `FIOGJPDMEJC`, 9870 `JCHNEKGOGIN` | `id_list` 7, `extra_id_list` 15 (the same 7.2 fields as 5824's); `retcode` 12; unmapped: 3, 4, 8 and 14 []uint32 |
 | `RoleCombatData` (L31-2) | `DEOJOFKEACJ` | `cur_round` 7 | parser 0x149825840 (tag 56), apply 0x149D7F5A0 |
 | `RoleCombatData` (q362) | `DEOJOFKEACJ` | `won_round_count` 1 | parser 0x149825840, apply 0x149D7F5A0 (open question 4) |
 | `RoleCombatScheduleDetailNotify` (q362) | 163 `GDCFHAKONGE` | `combat_detail` 8 (`JAPEBHGGEMD`) | the maintainer-supplied 7.2 version dump |
@@ -1572,6 +1570,8 @@ Events entry, and none goes out while 4700 is closed.
    1524, or draw again 3156 and 7019). 1421 is the help perform page's, not a claim; the claims
    are 29629, 5824 and 26127. Which state each answer moves the run to stays server behaviour
    the client does not hold (question 9), and every one of these requests waits on its reply.
+   Built 12-03-2026 (see "Between acts and the reward claims"): each is answered and none moves
+   the run.
 7. Answered (q266): a new crate, `crates/open-shen-feature-role-combat`.
 8. The cast size per difficulty: `RoleCombatDifficulty`'s `NHPLFGCGNEI` (4, 8, 12, 16, 22) reads as
    the cast count, `MOOOLJHAFPJ` (3, 6, 8, 10) as the act count; neither is confirmed from the
@@ -2099,9 +2099,59 @@ Events entry, and none goes out while 4700 is closed.
   state); the run's field 1 is its act less one, with no save field of its own; 163 waits on
   4700 like 28867 and also follows a surrender; open questions 4, 6 and 30 reworded. Tests seen
   failing first. In-game: FUT-11's login burst check unticked (it now carries 163); not run.
+- [12-03-2026] (06:45:00) Between acts and the reward claims on
+  `feat/feature-role-combat-between-acts`: protocol maps the twelve pairs of "The select and
+  claim requests" (base commands 2028 to 2048, goldens), and every one of their requests is
+  answered (see "Between acts and the reward claims"). Built on the assumed answer for open
+  question 9: no step moves the run, and 312 keeps sending the pick states as
+  `READY_ENTER_FIGHT`. Tests first, seen failing on `todo!()`. In-game: FUT-11's between-acts
+  and reward claim checks, not run.
 - [12-03-2026] (07:00:00) Client recovery on `docs/client-recovery-r104`, static, docs only:
   the select-avatar, card and rewards claim requests and their replies (see "The select and
   claim requests"), open questions 2 and 6 answered for the pairs, 1421 dropped as the claim
   candidate, and the act end page's 0x284 reread as the picked reward avatar. The pairs to map
   are listed under "Protocol mapping"; the protocol repository is not changed. Nothing built; no
   in-game check added.
+- [12-03-2026] (07:30:00) Review fixes on `feat/feature-role-combat-between-acts`: 25191 and
+  6253 answer `FAIL` while no card is offered, since a `SUCC` moves the client on to an empty
+  card page (r104's skip branch needs `READY_SELECT_CARD`, which 312 never sends); both claims'
+  second list is `extra_id_list`, the same 7.2 field. Tests seen failing first. In-game: FUT-11's
+  between-acts check reworded, not run.
+
+## Between acts and the reward claims
+
+Built 12-03-2026 from "The select and claim requests". Every request the event page's flow, the
+act end page and the reward dialog send waits on its reply, so each one is answered, refused
+when it cannot be honoured.
+
+`src/between.rs`, one request handler each:
+
+| Request | Answer |
+|---|---|
+| 666 reward avatar pick | 23922 `FAIL`, no guid: nothing is offered (079) |
+| 614 reward avatar refresh | 8572 `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH` in `READY_SELECT_AVATAR`, else `FAIL` |
+| 25191 event select, 6253 event detail | 29439, 26084 `FAIL`: on `SUCC` the client moves on to the card page, empty with no card offered (079) |
+| 22557 card skip | 29717 `SUCC` in `READY_SELECT_CARD`, else `FAIL` |
+| 26711 card pick | 1524 `FAIL`, no card: nothing is offered (079) |
+| 3156 draw again | 7019 `ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH` in `READY_SELECT_CARD`, else `FAIL` |
+
+No step changes the run or sends 312: the offers (the run's fields 6 and 11), the refresh and
+redraw counts and the state each step leads to are server data (079 "Imaginarium Theater acts
+and scenes", 12-03 line) and open question 9. 29415 is mapped but never sent, as no card is
+offered. Agent pick: 312 keeps sending `READY_SELECT_AVATAR` and `READY_SELECT_CARD` as
+`READY_ENTER_FIGHT`; an offer-less pick state would put the client's pages on a pick with
+nothing in it.
+
+`src/claim.rs`: 29629, 5824 and 26127 are answered by 300, 7148 and 9870 with
+`OPEN_STATE_NOT_OPEN` while 4700 is closed, `ROLE_COMBAT_SCHEDULE_NOT_MEET` off season, else
+`ROLE_COMBAT_NOT_RECORD` with no taken ids: which row ids each tab sends, what makes a row
+claimable and which reply list fills which of the client's taken lists are not recovered, so
+nothing is granted and no reward table is loaded. Client recovery: the reward dialog's row
+status source and 7148's and 9870's lists.
+
+Tests (feature-role-combat): `every_between_acts_request_is_refused_without_a_run`,
+`the_card_steps_answer_in_ready_select_card_and_leave_the_run_as_it_was`,
+`the_reward_avatar_steps_answer_in_ready_select_avatar_with_nothing_offered`,
+`every_claim_is_answered_with_nothing_recorded_in_an_open_season`,
+`every_claim_is_refused_while_closed_or_off_season`. In-game: FUT-11's between-acts and reward
+claim checks.

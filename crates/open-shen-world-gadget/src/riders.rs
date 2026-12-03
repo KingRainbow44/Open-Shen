@@ -12,7 +12,7 @@ use open_shen_world_scene::movement::carry_rider;
 
 use crate::vehicle::Vehicle;
 
-/// `ENTITY_MOVE` after world-scene's, which dropped the move unless it applied it.
+/// `ENTITY_MOVE` after world-scene's, which drops a move it rejects.
 pub(crate) fn carry_riders(
     world: &mut World,
     ctx: &InvokeCtx,
