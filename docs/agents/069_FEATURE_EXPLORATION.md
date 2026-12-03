@@ -881,9 +881,8 @@ pub fn on_left_scene(world: &mut World, player: Entity)
 - Resources: `HuntingV2Monster` (id, bundle `KDCPEOJMFPD`, difficulty, level, `limitTime`,
   `reviseLevelId`, affixes `DBHGLFOFDIE`), `HuntingV2MonsterBundle` (id, `monsterId`, affixes
   `DBHGLFOFDIE`), and `HuntingV2Region.groupId` and `centerPosList`. `TribalReputation`'s
-  `CADGKKNAGKF` is read as the tribe's bounty reward per difficulty (easy, medium, hard) and
-  `OAOIJDKDCHM` as its donation reward (client recovery, agent: each pays the tribe's own exp
-  item).
+  `CADGKKNAGKF` is the tribe's bounty reward per difficulty (easy, medium, hard) and
+  `OAOIJDKDCHM` its donation reward, as the 7.2 client reads them (Progress 12-03-2026).
 - Difficulty pick (`HuntingV2SelectDifficultyReq`, group and difficulty 0 easy, 1 medium, 2
   hard): own world (`FAIL`), the region whose `groupId` it names (`FAIL`), that region taken
   (`HUNTING_NOT_TAKE_OFFER`), no fight on (`FAIL`, agent), the week's cap not reached
@@ -1268,7 +1267,8 @@ pub fn world_notify(world: &World, owner: Entity) -> WorldAllRoutineTypeNotify;
   `ROUTINE_TYPE_NOT_OPEN` unless they reached the closing offering level. The group unloads
   `delayUnloadTime` later; `WorldRoutineChangeNotify` goes to the world.
 - `RoutineType`'s `refreshNum` and `rewardLimitNum` are scrambled (`AGOEELJPFGM`,
-  `JBCBBJKPJNC`) and both read 5, so their order is an agent pick, read through aliases.
+  `JBCBBJKPJNC`) and both read 5, so their order is an agent pick, read through aliases. The 7.2
+  client cannot tell them apart (Progress 12-03-2026): behaviour only differs once the two values do.
 
 ### `region_search` (stage 3), world-owner scope
 
@@ -2050,10 +2050,10 @@ exist (Tasks). In `init_world`
 this crate registers `CondKind::OfferingLevel` (params: offering id,
 level), `CondKind::CityReputationLevel` (city id, level) and
 `CondKind::TribalReputationFinishNum` (city id, count: `tribal::finish_num(city) >= count`), each
-a plain read of its component. The finish-num reading is recovered: 7.2's one use,
+a plain read of its component. The finish-num reading is the design's: 7.2's one use,
 `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` with params 6 and 1 on open state 5016, reads as city 6
-and one tribe at its last level; what "finished" means is confirmed from the 7.2 client (recovery
-task under Tasks). 054's table names 069 as its registrar.
+and one tribe at its last level. The 7.2 client does not evaluate the cond, so its meaning cannot
+be obtained from the client (Progress 12-03-2026). 054's table names 069 as its registrar.
 
 ### Errors
 
@@ -2221,16 +2221,16 @@ construction order. 031's table lists it. A level up sends the item notifies, th
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
 | `ExploreExcelConfigData`, `DungeonMapAreaExcelConfigData` | explore | present (3 items, 1 dungeon) |
-| `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
+| `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`; the 7.2 client reads neither, so the order cannot be obtained from it; behaviour does not depend on the order until the values differ |
 | `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present; `HuntingMonster`'s `huntingFinishType` and `associatedMonsterGroupId` blank on every row (079) |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
-| `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
+| `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order the 7.2 client cannot settle |
 | `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one play, five conds, five regions); `RegionSearch` (`id`, `searchGroupId`, `reviseLevel`, `abilityGroup`), `RegionSearchCond` (`id`, `groupId`, `regionList`, `cond`, `logicType`, `rewardId`, `totalProgress`) and `RegionSearchRegion` (`id`, the oneoff and recycle group lists, `recycleGroupNum`, `recycleType`, `recycleParam`, `regionCenter`, `regionRadius`) read, optional |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishStock`, `FishBait` | fishing (read by 048's fish pool and the seam) | present (121 fish, 162 pools, 322 stocks, 13 baits); new loaders in 017's gadget tables; `FishRod` and `FishSkill` are the client's (rod looks, QTE skills) and not read; official `FishExcelConfigData.dropIdList` is absent from every 7.2 row ([079](079_SERVER_DATA.md#fish-catch-drops)); the optional `Server/FishDrop.json` stands in (018) |
 | `CONST_VALUE_FISHING` | 048's fish pool | `[10, 10, 30, 50, 1]`, slot order an agent pick (048's "Fish pools") |
-| `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
+| `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); `CADGKKNAGKF` (the bounty rewards by difficulty) and `OAOIJDKDCHM` (the donation reward) are read; `LMDHIMJPCMJ` (the tribe's `TribalQuestChapterGroup` id), `HLJNNCJBMMA` (its map mark key) and `LBDENHFGIFO` (its bounty `RewardPreview` id) only the client reads; `AAJDGNCEFMG` (a second open state per tribe) has no 7.2 client reader (Tasks) |
 | `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6, the tribes at max level a row needs, read as `finish_num`); optional; the claim is built (FEA-315) |
 | `ConstValueExcelConfigData` | reputation, hunting, routine | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3), `CONST_VALUE_HUNTING_REVISE_LEVEL`, `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` (tag 209, two tagged routines) |
 | scene group scripts for the groups above | all | 7.1-era Lua (019), so 7.2-only groups are missing; stages 2 and 3 are built on them and the pack validation reports each group whose script is missing |
@@ -2585,8 +2585,12 @@ feature each proves:
   map on the Open-Shen-Resources branch `feat/pack-reputation-request-names`; the rows read both
   keys meanwhile, and the aranara `type` is already there.
 - [x] Merge `feat/pack-reputation-request-names` into Open-Shen-Resources and re-pin the pack.
-- [ ] `RoutineType`'s `AGOEELJPFGM` and `JBCBBJKPJNC` (`refreshNum`, `rewardLimitNum` by agent
-  pick, both 5) into 018's name map once the 7.2 client confirms their order.
+- [x] `RoutineType`'s `AGOEELJPFGM` and `JBCBBJKPJNC` (`refreshNum`, `rewardLimitNum` by agent
+  pick, both 5): cannot be obtained (7.2 behaviour). The routine page shows `finished_num` over
+  `AGOEELJPFGM` (0x154426840) and the finish tip shows it over `JBCBBJKPJNC` while below it
+  (0x14E520AC0); both texts are textmap strings and nothing else reads either, so the client
+  cannot place the official names. The aliases stay; no 7.2 behaviour differs while both are 5
+  (Progress 12-03-2026).
 - [x] Recover the aranara items' watcher links: official 3.4 has none (its watcher observer only
   sends the catalog's global watcher notify), so nothing is recovered.
 - [x] Recovery (protocol): which of the 7.2 `AddAranaraCollectionNotify` fields 8 and 12 is
@@ -2597,19 +2601,24 @@ feature each proves:
   observer's `CataLogNewFinishedGlobalWatcherNotify` (the catalog table, the finished global
   watchers per catalog type); only the Deshret guide row has sync watchers in 7.2. Built in
   player-watcher's `global.rs` (Progress 11-23 22:11:17).
-- [ ] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
+- [x] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
   decided): `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` are both 3 on every 7.2 row, so
   value matching cannot say which is `requestNum` and which is `requestAcceptNum`. 018 records
-  `LBPGCPBMBBK` as `requestNum`; confirm the order from the 7.2 client's reader for the table.
-- [ ] Recovery: what makes a tribe count for `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (params 6
+  `LBPGCPBMBBK` as `requestNum`. Cannot be obtained (7.2 behaviour): the client reads neither
+  column (Progress 12-03-2026).
+- [x] Recovery: what makes a tribe count for `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (params 6
   and 1 in 7.2). The design reads it as tribes of city `param` at their last level, at least
-  `param2` of them; confirm the params' meaning and "finished" from the 7.2 client.
+  `param2` of them. Cannot be obtained (7.2 behaviour): the client's open state checks evaluate
+  only conds 1 to 3, so the design's reading stands (Progress 12-03-2026).
 - [x] Recovery: the tribal reputation messages (info, data notify, level-up notify, level, explore
   and parent quest claims): names, cmd ids and fields, for the 7.2 schema (009's owner). Mapped
   (Progress 11-25-2026 23:30:00); the info's sub-message at 213, its uint32 at 15 and the hunt
   info's uint32 at 4 stay unread.
-- [ ] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
-  `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. The Natlan
+- [x] Recovery: the unused `TribalReputation` fields (`AAJDGNCEFMG`, `CADGKKNAGKF`, `OAOIJDKDCHM`,
+  `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO`); each is built once recovered. Settled
+  (Progress 12-03-2026): `CADGKKNAGKF` and `OAOIJDKDCHM` are the bounty and donation rewards, as
+  built; `LMDHIMJPCMJ`, `HLJNNCJBMMA` and `LBDENHFGIFO` are client-only lookups; `AAJDGNCEFMG`
+  has no 7.2 client reader, so it cannot be obtained from the client. The Natlan
   `ReputationCityTotalReward` rows' `LLJPGFLHBBJ` and the requests that read and claim them are
   recovered (Progress 11-29-2026 01:30:00).
 - [ ] Recovery: the 7.2 codes of `ITEM_LIMIT_SILONG`, `ITEM_LIMIT_OFFERING_PARI_LEVEL`,
@@ -3611,3 +3620,28 @@ None.
   player. 017's rows gain the ability group and the region center and radius; feature-widget
   gains `is_water_sprite`. Tests written first and seen failing on `todo!()` stubs. In-game check
   under FEA-173, not run.
+- [12-03-2026] `docs/protocol-client-field-recovery-12-03`, static reading of the 7.2
+  client (FEA-315, FEA-352, FEA-353):
+  - `TribalReputation` (row class at 0x30 to 0x9C): the bounty difficulty page (0x1513DB690)
+    looks its tribe up and reads `CADGKKNAGKF[i]` for the page's row `i` (easy, medium, hard) as
+    a `Reward` id, showing its first two items; the donation dialog (0x155B4ADC0) and its list
+    rows (0x1568DBCF0) read `OAOIJDKDCHM` as a `Reward` id and show its count of the tribe's exp
+    item. Both readings were built as agent picks and are now the client's. `LMDHIMJPCMJ` is the
+    tribe's `TribalQuestChapterGroup` id, by which the chapter page finds its tribe (0x14DA7B1F0,
+    0x1520ED2E0); `LBDENHFGIFO` is a `RewardPreview` id the hunting dialog shows (0x14B537F2C);
+    `HLJNNCJBMMA` is the map mark key (11-30). The server needs none of the three. No 7.2 client
+    reader of `AAJDGNCEFMG` (the tribe's `_02` open state) was found among the sites that
+    read the tribe table, so it cannot be obtained from the client.
+  - `OPEN_STATE_TRIBAL_REPUTATION_FINISH_NUM` (cond 7): the client's open state readers
+    (0x1518C08B0 checks conds 1 to 3, 0x150AB9930 describes 0 to 2, 0x14D76C640 lists 1 to 3)
+    never evaluate cond 7. Cannot be obtained (7.2 behaviour); the design's reading stands.
+  - `ReputationLevel`'s `LBPGCPBMBBK` (0x20) and `OOHICIKJAHN` (0x30): the table's only accessors
+    are its getters (0x14A711390, 0x14A711520), and none of their callers reads either column; the
+    request page's limit comes from const value 5011 slot 7 (0x14FA44740, 3 when absent). Cannot be
+    obtained (7.2 behaviour).
+  - `RoutineType`'s `AGOEELJPFGM` (0x20) and `JBCBBJKPJNC` (0x28): the routine page formats
+    `finished_num` with `AGOEELJPFGM` (0x154426840); the finish tip, sent while `finished_num` is
+    below `JBCBBJKPJNC`, formats it with that one (0x14E520AC0). Which is `refreshNum` sits in the
+    textmap strings, not in code, so it cannot be obtained statically.
+  - No code changed: the resource comments on the two reward columns now name the client as the
+    source. The in-game checks lose their client recovery lines; none run.

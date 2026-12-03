@@ -767,14 +767,17 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   `GCGSettleNotify` 188 with `level_id` 7, `score` 13 and `is_new_record` 12, and
   `GCGPlayerField` 623 (12-01-2026 entries). feature-gcg sends 188 (074). 188's numbers and types
   are checked; which uint32 is the score is the export's naming.
-- [ ] Check that the 7.2 client's duel load copies `GCGPlayerField` 623 into the side's property
-  the refresh count step sets (12-01-2026 entry): the reader and the step are checked, the copy
-  is not, so 623 could still be the uint32 at 62 or 1164. Blocked (client recovery): PRO-319.
-- [ ] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
+- [x] Check that the 7.2 client's duel load copies `GCGPlayerField` 623 into the side's property
+  the refresh count step sets (12-01-2026 entry). It does: the duel load (0x14F5BFFD0) copies 623
+  into the side's property at 92 through its setter (0x14D2370B0), the one the refresh count
+  step (0x14C4EDC60) and the discover refresh step (0x14864F490) write; 62 and 1164 go to other
+  properties. Progress 12-03-2026.
+- [x] Recover from the 7.2 client `GCGSettleNotify`'s Automatic Artistry detail
   (`auto_battle_card_activity_settle`): the client reads it at 1843, a class of two uint32 fields
-  at 1 and 3 (12-01-2026 entry; 1 and 3 not re-checked against its own reader), but what the
-  two hold is not read, so base has no message for it yet. Until then the settle carries none
-  (076 "Automatic Artistry (7.2)"). Blocked (client recovery): GCG-65.
+  at 1 and 3 (12-01-2026 entry), but what the two hold cannot be obtained statically (7.2
+  behaviour): the notify keeps the detail through its setter (0x1510217B0) and its getter
+  (0x151021F60) has no native caller, so only the client's scripts read it. Base has no message
+  for it, and the settle carries none (076 "Automatic Artistry (7.2)"). Progress 12-03-2026.
 - [ ] Run the in-game checks (PRO-15 in `docs/CATALOGUE.md`, where their state lives); tick only
   what the screenshots show; record the unknown field report and every blocked gap in this file's
   progress notes.
@@ -7922,3 +7925,14 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     on the network.
   - No change to `v72/`. 062 Progress, 033 Progress and 079 ("Instable spray buff gacha",
     "Gallery transfer points and timeout") record what follows from it.
+- [12-03-2026] (09:48:24) `docs/protocol-client-field-recovery-12-03`, static reading of the 7.2
+  client:
+  - `GCGPlayerField` 623 is the refresh count: the duel load (0x14F5BFFD0) copies it into the
+    side's property at 92 through its setter (0x14D2370B0); the refresh count step (0x14C4EDBB0,
+    0x14C4EDC60) and the discover refresh step (0x14864F490) write the same property, while 1164
+    and 62 go to the properties at 64 and 72. Multi already sends it there; the golden test
+    `v72_gcg_player_field_takes_the_refresh_count_at_623` stands. PRO-319's client recovery line
+    is gone.
+  - `GCGSettleNotify`'s Automatic Artistry detail (1843): the notify's setter (0x1510217B0)
+    stores it and the getter (0x151021F60) has no native caller, so its two uint32s are read by
+    the client's scripts only; their meaning cannot be obtained statically (GCG-65).

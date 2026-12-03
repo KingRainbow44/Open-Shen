@@ -1297,7 +1297,7 @@ Kinds:
 The 7.2 protocol maps the balloon score notify whole (`add_score` 6, `trigger_entity_id` 8,
 recovered from the 7.2 client) and the seek info's `player_score_map` and
 `cur_tide_duration_time` (3); `cur_tide_left_num` and `cur_tide_total_num` are the 7.2 client's
-uint32s at 6 and 14, not told apart yet, so the codec drops them (client recovery).
+uint32s at 6 and 14, which the client's code cannot tell apart, so the codec drops them.
 
 A save (official `onHomeUpdateArrangementInfoReq`) clears the record of every group of the saved
 scene whose root piece's guid changed or which is gone (`groups::moved_groups`, official
@@ -1848,8 +1848,11 @@ In-game checks live in `docs/CATALOGUE.md` (11, Serenitea Pot) under the feature
 - [x] Custom furniture in `frames.rs`.
 - [x] A guest leaving the scene drops out of a running home gallery and is told it stopped
   (official `BaseHomeGallery::onPlayerLeaveScene`); tests first.
-- [ ] `SceneGalleryHomeSeekFurnitureInfo`'s `cur_tide_left_num` and `cur_tide_total_num`: tell the
-  7.2 client's uint32s at 6 and 14 apart (client recovery, HOM-81).
+- [x] `SceneGalleryHomeSeekFurnitureInfo`'s `cur_tide_left_num` and `cur_tide_total_num`: tell the
+  7.2 client's uint32s at 6 and 14 apart. Cannot be obtained statically (7.2 behaviour): the
+  gallery module copies both (0x151F36D60) and their only reader (0x151F53430) passes 6 then 14
+  into one text, whose wording sits in the text map, not in code (Progress 12-03-2026). The
+  codec keeps dropping them (HOM-81).
 - [x] `records.rs`: `HomeGroupRecords` with the stake record, its `world-home/group-record` save
   part, the players' `HomeGroupPlayerInfo` and `UpdateStakeHomePlayRecord` in 053's
   `open-shen-script-world-home`; tests first.
@@ -2598,3 +2601,8 @@ None.
   info hook sends as `FishtankFishInfo` with `initialPose` as the pose; 017's `FishtankConfig`
   reads the whole tank entry. 373604 has a capacity only and spawns no fish (client recovery on
   its in-game check). Tests seen failing on `todo!()` stubs first. In-game: two checks, none run.
+- [12-03-2026] (09:48:24) On `docs/protocol-client-field-recovery-12-03`, HOM-81: the seek
+  info's uint32s at 6 and 14 cannot be told apart from the 7.2 client's code. The gallery module
+  copies both (0x151F36D60); the only reader (0x151F53430) formats one text with 6 as its first
+  argument and 14 as its second, and which of them is the total lives in the text map's wording.
+  The codec keeps dropping both; no code changed.
