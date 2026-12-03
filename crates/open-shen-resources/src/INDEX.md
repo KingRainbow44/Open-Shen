@@ -819,8 +819,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
 - `server/gcg_ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, `GcgSkillAiRow`, the
   optional `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json` and `SkillAi.json` (official
-  3.4's AI columns, the rule's optional `monsterThinkMs`, the card's optional `tokenToShow`); an
-  unknown field fails the load.
+  3.4's AI columns, the rule's optional `monsterThinkMs`); an unknown field fails the load.
 - `server/gcg_card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
