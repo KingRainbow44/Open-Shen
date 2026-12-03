@@ -270,6 +270,7 @@ pub enum CommandError {
 | `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gcg` | | `gcg deck <char_id,char_id,char_id> [action_card_id...]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
+| `gcg` | | `gcg duel const\|week\|world\|boss\|character\|quest <level_id> [config_id]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
@@ -469,6 +470,13 @@ character, too few fillers). It answers `deck <slot> set and active (valid), <n>
 scene gets that many explore points, or that percent of its total rounded up (ours), answered as
 `area <id> set to <n> explore points`. Testers use it for an offering or reputation step gated on
 an area's exploration percent.
+
+`gcg duel const|week|world|boss|character|quest <level_id> [config_id]` (with `feature-gcg`) has
+no official GM twin: 074's `duel::start_by_console` hands the target's handler the
+`GCGStartChallengeByCheckRewardReq` a cat, board or guest would send, so every start check runs
+and a refusal reaches the client as that request's reply. A boss level without a config takes its
+boss (`duel::boss_of_level`). It answers `sent the duel start of level <id> (config <c>); a refusal
+shows on the client`. Testers use it for a boss whose cat they cannot reach.
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
@@ -1778,3 +1786,7 @@ None.
   <points>|<percent>%` over 069's `explore::set_points_by_gm` (ACC-312). Argument test
   `areaexplore_takes_an_area_and_points_or_a_percent`, written with the parser, not seen failing
   first. In-game check under ACC-312, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: the custom `gcg duel <level_type> <level_id>
+  [config_id]` over 074's `duel::start_by_console` (ACC-313). Argument test
+  `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`, written with the parser, not seen
+  failing first. In-game check under ACC-313, not run.

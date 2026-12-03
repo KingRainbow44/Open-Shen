@@ -1600,6 +1600,11 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `areaexplore_takes_an_area_and_points_or_a_percent`; feature-exploration `a_percent_is_rounded_up_to_whole_points_of_the_total`, `a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only`
   - see also: FEA-143
   - [ ] **In-game:** stand on Paha Isle by waypoint 1708 and type `areaexplore 70 10% @<uid>` (area 70, waypoint 1708's level 1 area); the reply says `area 70 set to 239 explore points`, and opening offering 10's panel (gadget 73065005) shows the exploration progress at 10% or more with Construct no longer greyed.
+- [x] **ACC-313** `gcg duel const|week|world|boss|character|quest <level_id> [config_id]` starts a card game duel for the target as its cat, board or guest would (`GCGStartChallengeByCheckRewardReq`), every start check applied and a refusal sent to the client; a boss level without a config takes its boss.
+  - plan: 074
+  - unit-tested: game `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`; feature-gcg `a_boss_level_names_its_boss_by_the_normal_or_hard_level`
+  - see also: GCG-20
+  - [ ] **In-game:** with boss 1's level unlocked (Invokation level 3 or more) and a valid deck (`gcg deck`), type `gcg duel boss 220101 @<uid>`; the reply names the level and its boss, and the duel table of dungeon 2162 loads at point 0 against that boss.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
