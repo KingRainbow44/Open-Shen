@@ -20,6 +20,7 @@ use crate::excel::quest::{
     ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow,
     TribalChapterRow,
 };
+use crate::excel::quest_check::{QuestCheckBonusRow, QuestCheckRow};
 use crate::excel::quest_place::QuestPlaceRow;
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::excel::rand_task::{RandTaskLevelRow, RandTaskTables};
@@ -76,6 +77,8 @@ const HOLY_SOIL_REGION_EXCEL: &str = "ExcelBinOutput/HolySoilMapRegionExcelConfi
 const PLACE_EXCEL: &str = "ExcelBinOutput/QuestPlaceConfigData.json";
 const ABYSS_WAR_LEVEL_EXCEL: &str = "ExcelBinOutput/QuestAbyssWarLevelExcelConfigData.json";
 const RES_COLLECTION_EXCEL: &str = "ExcelBinOutput/QuestResCollectionExcelConfigData.json";
+const CHECK_EXCEL: &str = "ExcelBinOutput/QuestCheckExcelConfigData.json";
+const CHECK_BONUS_EXCEL: &str = "ExcelBinOutput/QuestCheckBonusExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -111,6 +114,9 @@ pub struct QuestTables {
     pub places: Table<QuestPlaceRow>,
     pub abyss_war_levels: Table<AbyssWarLevelRow>,
     pub res_collections: Table<QuestResCollectionRow>,
+    /// Both optional: a pack without them has no quest check.
+    pub checks: Table<QuestCheckRow>,
+    pub check_bonuses: Table<QuestCheckBonusRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -497,6 +503,8 @@ impl QuestTables {
             read_table_as(pack, ABYSS_WAR_LEVEL_EXCEL, Presence::Optional, &mut errors);
         let res_collections =
             read_table_as(pack, RES_COLLECTION_EXCEL, Presence::Optional, &mut errors);
+        let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
+        let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -546,6 +554,8 @@ impl QuestTables {
                 places,
                 abyss_war_levels,
                 res_collections,
+                checks,
+                check_bonuses,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -591,6 +601,8 @@ impl QuestTables {
             self.places.len(),
             self.abyss_war_levels.len(),
             self.res_collections.len(),
+            self.checks.len(),
+            self.check_bonuses.len(),
         ]
     }
 }

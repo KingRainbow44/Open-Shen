@@ -241,6 +241,7 @@ const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigDat
 const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigData.json";
 const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
 const AVATAR_RENAME_EXCEL: &str = "ExcelBinOutput/AvatarRenameExcelConfigData.json";
+const MISC_RENAME_EXCEL: &str = "ExcelBinOutput/MiscRenameExcelConfigData.json";
 const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
 const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
@@ -533,6 +534,8 @@ pub struct AvatarTables {
     pub expeditions: Table<ExpeditionRow>,
     /// Both read optionally: a pack without them renames nobody.
     pub renames: Table<AvatarRenameRow>,
+    /// Optional: the quest renames of things that are not avatars, in the same columns.
+    pub misc_renames: Table<AvatarRenameRow>,
     pub inappropriate_names: Table<AvatarInappropriateNameRow>,
     /// Optional, server-only; without it every object is usable on every platform.
     pub exclusive_rules: Table<ExclusiveRuleRow>,
@@ -1123,6 +1126,7 @@ impl AvatarTables {
             fetters: MultiTable::from_rows(FETTER_EXCELS[0], fetters),
             expeditions: load.read_table(EXPEDITION_EXCEL),
             renames: load.optional_table(AVATAR_RENAME_EXCEL),
+            misc_renames: load.optional_table(MISC_RENAME_EXCEL),
             inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
             exclusive_rules: load.optional_table(EXCLUSIVE_RULE_OVERLAY),
             recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
@@ -1161,6 +1165,7 @@ impl AvatarTables {
             self.fetters.len(),
             self.expeditions.len(),
             self.renames.len(),
+            self.misc_renames.len(),
             self.inappropriate_names.len(),
             self.exclusive_rules.len(),
             self.recommendations.len(),

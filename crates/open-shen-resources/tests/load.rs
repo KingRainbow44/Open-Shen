@@ -2393,6 +2393,34 @@ fn the_real_pack_renames_the_wanderer_by_quest_303202() {
 }
 
 #[test]
+fn the_real_pack_names_the_little_one_by_quest_7500007() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let little_one = resources.avatar().misc_renames.get(2).unwrap();
+    assert_eq!(little_one.rename_quest_id.0, 7_500_007);
+}
+
+#[test]
+fn the_real_pack_checks_19182_against_15_with_one_bonus() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
+
+    let quest = resources.quest();
+    let check = quest.checks.get(1005).unwrap();
+    assert_eq!(check.parent_quest_id.0, 19182);
+    assert_eq!((check.target_point, check.dice_faces), (15, 20));
+    let bonus = quest.check_bonuses.get(check.bonus_list[0]).unwrap();
+    assert_eq!((bonus.point, bonus.cond_list.len()), (5, 1));
+}
+
+#[test]
 fn the_real_pack_ability_tables_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
