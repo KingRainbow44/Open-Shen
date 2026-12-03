@@ -986,7 +986,7 @@ feature each proves:
 - [x] The co-op guest drop ban (`guest_ban.rs`, WLD-408).
 - [x] The official activity drop on death (`activityDropOnMonsterDie`, WLD-425; rows wait on
   079#activity-schedules-and-conditions).
-- [x] Guest ban bit 8 on the activity drop, once activity drops exist.
+- [x] Guest ban bit 8 on the activity drop.
 - [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.
 - [x] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
 - [x] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule; tests first.
