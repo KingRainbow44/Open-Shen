@@ -8,7 +8,8 @@ use open_shen_resources::{
 };
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{
-    EnergyGain, FightProps, HpChange, HpGuards, HpReason, Layer, Life, add_energy, change_hp,
+    DebtHeal, EnergyGain, FightProps, HpChange, HpGuards, HpOutcome, HpReason, Layer, Life,
+    add_energy, change_hp, notify_being_healed,
 };
 use tracing::debug;
 
@@ -53,15 +54,35 @@ pub(super) fn heal_hp(
     }
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
     if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(target).is_some()) {
-        heal_paying(world, target, amount, params.mute_heal_effect);
+        let DebtHeal { repaid, healed } =
+            heal_paying(world, target, amount, params.mute_heal_effect);
+        notify_healed(world, ctx, target, amount, repaid + healed);
         return Ok(());
     }
     let change = HpChange {
         source: Some(caster),
         ..HpChange::new(amount, HpReason::AddAbility)
     };
-    change_hp(world, target, change);
+    let real = match change_hp(world, target, change) {
+        HpOutcome::Changed { real_delta } | HpOutcome::Killed { real_delta } => real_delta,
+        HpOutcome::Unchanged(_) => 0.0,
+    };
+    notify_healed(world, ctx, target, amount, real);
+
     Ok(())
+}
+
+/// Official `notifyClientBeingHealed`, which sends nothing without the invoking player.
+pub(super) fn notify_healed(
+    world: &mut World,
+    ctx: &ExecCtx,
+    target: Entity,
+    amount: f32,
+    real: f32,
+) {
+    if ctx.sender.is_some() {
+        notify_being_healed(world, ctx.caster, target, amount, real);
+    }
 }
 
 /// Starlight's 7.0 guard, which runs before any heal switch.
@@ -240,13 +261,18 @@ fn cur_hp(world: &World, entity: Entity) -> f32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::combat_invoke_entry::CombatData;
+    use open_shen_proto::game::{CombatInvocationsNotify, EvtBeingHealedNotify};
     use open_shen_resources::{
         ActionKind, AttackByEnergyParams, DynamicFloat, HealHpParams, LoseHpParams,
     };
+    use open_shen_types::Uid;
     use open_shen_world_combat::PileSlot;
+    use open_shen_world_scene::ids::InScene;
 
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
+    use crate::testing::OWNER;
 
     const BASE: [(FightProp, f32); 3] = [
         (FightProp::BaseHp, 1000.0),
@@ -350,11 +376,12 @@ mod tests {
     #[derive(Resource, Default)]
     struct DebtHeals(Vec<(Entity, f32, bool)>);
 
-    fn pay_debts(world: &mut World, avatar: Entity, amount: f32, mute: bool) {
+    fn pay_debts(world: &mut World, avatar: Entity, amount: f32, mute: bool) -> DebtHeal {
         world
             .get_resource_or_init::<DebtHeals>()
             .0
             .push((avatar, amount, mute));
+        DebtHeal::default()
     }
 
     #[test]
@@ -389,6 +416,105 @@ mod tests {
         let paid = world.get_resource_or_init::<DebtHeals>().0.clone();
         assert_eq!(paid, [(avatar, 100.0, true)]);
         assert_eq!((stage.hp(avatar), stage.hp(monster)), (100.0, 200.0));
+    }
+
+    /// The one `BEING_HEALED_NTF` sent: its receivers and its source, target, heal and real heal.
+    fn being_healed(stage: &mut Stage) -> Option<(Vec<Uid>, EvtBeingHealedNotify)> {
+        let sent = stage.harness.sent::<CombatInvocationsNotify>();
+        let mut entries = sent.into_iter().flat_map(|(recipient, notify)| {
+            notify
+                .invoke_list
+                .into_iter()
+                .map(move |entry| (recipient.clone(), entry))
+        });
+        let (recipient, entry) = entries.next()?;
+        assert!(entries.next().is_none(), "more than one combat entry");
+        let CombatData::BeingHealedNtf(healed) = entry.combat_data else {
+            panic!("not a being healed entry: {entry:?}");
+        };
+        let Recipient::Players(uids) = recipient else {
+            panic!("sent to {recipient:?}");
+        };
+        Some((uids, healed))
+    }
+
+    fn raw_id(stage: &Stage, entity: Entity) -> u32 {
+        stage.harness.world.get::<InScene>(entity).unwrap().id.raw()
+    }
+
+    #[test]
+    fn a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        wound(&mut stage, monster, 960.0);
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ignore_ability_property: true,
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+        stage.harness.sent::<CombatInvocationsNotify>();
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        let (receivers, healed) = being_healed(&mut stage).expect("one entry");
+        assert_eq!(receivers, [OWNER]);
+        assert_eq!(
+            (healed.source_id, healed.target_id),
+            (raw_id(&stage, avatar), raw_id(&stage, monster))
+        );
+        assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 40.0));
+    }
+
+    #[test]
+    fn an_avatar_heal_reports_what_the_debt_and_hp_took() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        wound(&mut stage, avatar, 950.0);
+        open_shen_world_combat::change_hp_debts(&mut stage.harness.world, avatar, 30.0, "");
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ignore_ability_property: true,
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+        stage.harness.sent::<CombatInvocationsNotify>();
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        let (_, healed) = being_healed(&mut stage).expect("one entry");
+        assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 80.0));
+    }
+
+    #[test]
+    fn a_skipped_heal_sends_no_entry() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        wound(&mut stage, monster, 100.0);
+        stage.harness.world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+        stage.harness.sent::<CombatInvocationsNotify>();
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(being_healed(&mut stage), None);
     }
 
     #[test]

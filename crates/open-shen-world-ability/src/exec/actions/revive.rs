@@ -7,7 +7,7 @@ use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::team::on_field;
 use tracing::debug;
 
-use crate::exec::actions::hp::heal_amount;
+use crate::exec::actions::hp::{heal_amount, notify_healed};
 use crate::exec::actions::values::big_team;
 use crate::exec::{ExecCtx, ExecError};
 
@@ -71,7 +71,12 @@ pub(super) fn revive_dead_avatar(
             .map_or(0.0, FightProps::cur_hp);
         if let Err(error) = revive(world, avatar, ReviveHp::Flat(cur + hp), HpReason::AddRevive) {
             debug!("{avatar}: ReviveDeadAvatar refused, {error}");
+            continue;
         }
+        let revived = world
+            .get::<FightProps>(avatar)
+            .map_or(0.0, FightProps::cur_hp);
+        notify_healed(world, ctx, avatar, hp, revived - cur);
     }
     Ok(())
 }
@@ -97,11 +102,14 @@ fn is_alive(world: &World, avatar: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::CombatInvocationsNotify;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, ReviveDeadParams};
     use open_shen_types::FightProp;
     use open_shen_world_combat::{HpGuards, ReviveAfterDie, kill};
     use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::ids::InScene;
 
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
@@ -233,6 +241,36 @@ mod tests {
 
             assert_eq!(state(&stage, guest), revived, "at {distance}");
         }
+    }
+
+    #[test]
+    fn revive_dead_avatar_sends_each_revived_avatar_its_heal() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        locate(&mut stage, OWNER, Vec3::ZERO);
+        let guest = fallen_guest(&mut stage, Vec3::new(1.0, 0.0, 0.0));
+        let id = stage.ability(avatar, vec![(on_added(1), revive_dead(true, 40.0))], &[]);
+        stage.harness.sent::<CombatInvocationsNotify>();
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        let sent = stage.harness.sent::<CombatInvocationsNotify>();
+        let entries: Vec<_> = sent
+            .into_iter()
+            .flat_map(|(_, notify)| notify.invoke_list)
+            .collect();
+        let [entry] = entries.as_slice() else {
+            panic!("one entry, got {entries:?}");
+        };
+        let CombatData::BeingHealedNtf(healed) = &entry.combat_data else {
+            panic!("not a being healed entry: {entry:?}");
+        };
+        let guest_id = stage.harness.world.get::<InScene>(guest).unwrap().id;
+        assert_eq!(healed.target_id, guest_id.raw());
+        assert_eq!(
+            (healed.heal_amount, healed.real_heal_amount),
+            (500.0, 500.0)
+        );
     }
 
     #[test]
