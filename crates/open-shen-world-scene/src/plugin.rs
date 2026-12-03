@@ -43,6 +43,7 @@ use crate::team::sync_scene_team;
 use crate::time::{
     self, TIME_SYNC_PERIOD, on_change_game_time, on_client_set_game_time, sync_game_time,
 };
+use crate::transfer_guard;
 use crate::unexpected_pos::{UNEXPECTED_POS_PERIOD, on_unexpected_pos_timer};
 use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
@@ -108,6 +109,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, leave_world);
     r.persist(persist::PRESENCE);
     r.persist(persist::OWNED_WORLD);
+    transfer_guard::register(r);
 }
 
 fn init(world: &mut World, init: &WorldInit) {

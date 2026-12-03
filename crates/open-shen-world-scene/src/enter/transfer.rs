@@ -17,6 +17,7 @@ use crate::info::InfoHooks;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::scene::{get_or_spawn_scene, is_retired, scene_entity};
+use crate::transfer_guard::guard_refuses_jump;
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -154,6 +155,10 @@ pub fn begin_transfer(
     reason: TransferReason,
 ) -> Result<TransferStart, Retcode> {
     can_transfer(world, player)?;
+    if guard_refuses_jump(world, player, reason) {
+        return Err(Retcode::CUR_PLAY_CANNOT_TRANSFER);
+    }
+
     let jump = point_jump(world, player, &dest);
     let dest = match resolve(world, player, &dest)? {
         Resolved::Here(dest) => dest,

@@ -40,8 +40,8 @@ use crate::events::{
     ClimateMeterFull, ClimateTypeChanged, CrossWorldTransfer, CutSceneEnded, EnteredScene,
     GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged,
     MonsterOutOfBounds, PointJumpStarted, SceneEnterDone, SceneInitFinished, SceneTagChanged,
-    SceneTeamChanged, SpeedKick, TransPointUnlocked, TransferFinished, WeatherChanged,
-    WorldAreaEntered, WorldFullKick, WorldSceneListSent,
+    SceneTeamChanged, SpeedKick, TransPointUnlocked, TransferFinished, TransferGuardKick,
+    WeatherChanged, WorldAreaEntered, WorldFullKick, WorldSceneListSent,
 };
 use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
@@ -177,6 +177,7 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<MonsterOutOfBounds>);
         r.on_event(record::<SpeedKick>);
         r.on_event(record::<WorldFullKick>);
+        r.on_event(record::<TransferGuardKick>);
         r.on_event(record::<CrossWorldTransfer>);
         r.on_event(record::<EnteredScene>);
         r.on_event(record::<LeftScene>);
