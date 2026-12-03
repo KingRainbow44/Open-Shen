@@ -9,7 +9,7 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_resources::formula::accept_cycle::{StepEvent, cycles};
 use open_shen_resources::{
-    OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    CoopTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
     QuestExecType, QuestTables, ResourcePack, TalkCond, TalkExec, TalkExecType, TalkRow, TypeName,
 };
 use open_shen_types::{EntityId, MainQuestId, QuestId, TalkId, Uid, UnixMillis};
@@ -18,6 +18,7 @@ use crate::PLUGIN;
 use crate::api::{accept, force_accept, parent_state, state};
 use crate::cond::{self, CondCx};
 use crate::content::reach;
+use crate::coop;
 use crate::exec::ExecParams;
 use crate::gate::Gate;
 use crate::ops::AcceptSource;
@@ -581,7 +582,13 @@ impl<'a> Walk<'a> {
         let Some(&first) = entrance.or(self.steps.first()) else {
             return;
         };
-        if force_accept(&mut self.world, self.player, first, Gate::Skip).is_err() {
+        if let Some(point) = entry_point(&self.data.quest().coop, &self.steps, first) {
+            coop::enter_reached_point(&mut self.world, self.player, point);
+            self.settled();
+        }
+        if self.state(first) == QuestState::None
+            && force_accept(&mut self.world, self.player, first, Gate::Skip).is_err()
+        {
             return;
         }
         self.spent.insert(Spent::Accept(first));
@@ -1219,6 +1226,25 @@ impl<'a> Walk<'a> {
     }
 }
 
+/// The main's earliest hangout point upstream of `first`'s; the points before it are other mains'.
+fn entry_point(coop: &CoopTables, steps: &[QuestId], first: QuestId) -> Option<u32> {
+    let listed = |step: &QuestId| coop.quest_points.get(step);
+    let points: BTreeSet<u32> = steps.iter().filter_map(listed).flatten().copied().collect();
+    let mut point = coop
+        .point_of_accept_quest(first)
+        .or_else(|| listed(&first)?.first().copied())?;
+
+    let mut seen = BTreeSet::new();
+    while seen.insert(point) {
+        let Some(&before) = points.iter().find(|&&before| coop.is_edge(before, point)) else {
+            break;
+        };
+        point = before;
+    }
+
+    Some(point)
+}
+
 /// A cond or content kind, for the stall reasons both share.
 #[derive(Clone, Copy)]
 enum Kind {
@@ -1467,7 +1493,8 @@ pub fn render_json(reports: &[ChainReport], execs: &[ExecFinding]) -> String {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
-        AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
+        AcceptData, AvatarTables, CoopChapterRow, CoopPointRow, CoopPointType, CoopTables,
+        ItemTables, LogicType, MainCoopConfig, MainQuestRow, OverlaySource, QuestCond,
         QuestCondType, QuestContent, QuestContentType, QuestExec, QuestGlobalVarRow, SubQuestRow,
         Table, TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
     };
@@ -1483,6 +1510,9 @@ mod tests {
     const GROUP_VAR: u32 = 9001;
     const GROUP: u32 = 133001;
     const GIVING: u32 = 9010201;
+    const COOP_CHAPTER: u32 = 9014;
+    const COOP_START: u32 = 901401;
+    const COOP_MIDDLE: u32 = 901402;
 
     fn step(id: QuestId, conds: Vec<QuestCond>, finish: Vec<QuestContent>) -> SubQuestRow {
         SubQuestRow {
@@ -1559,17 +1589,26 @@ mod tests {
         talks: Vec<TalkRow>,
         global_vars: Vec<QuestGlobalVarRow>,
     ) -> ChainCheck {
+        let mut quests = quests(subs, global_vars);
+        quests.talk = TalkTables::new(Table::from_rows("talks", talks).unwrap());
+
+        check_quests(quests)
+    }
+
+    fn quests(subs: Vec<SubQuestRow>, global_vars: Vec<QuestGlobalVarRow>) -> QuestTables {
         let main = MainQuestRow {
             id: MAIN,
             ..MainQuestRow::default()
         };
-        let mut quests = QuestTables::new(
+        QuestTables::new(
             Table::from_rows("mains", vec![main]).unwrap(),
             Table::from_rows("subs", subs).unwrap(),
             Table::default(),
             Table::from_rows("global vars", global_vars).unwrap(),
-        );
-        quests.talk = TalkTables::new(Table::from_rows("talks", talks).unwrap());
+        )
+    }
+
+    fn check_quests(quests: QuestTables) -> ChainCheck {
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
@@ -1577,6 +1616,95 @@ mod tests {
         pack.set_quest(quests);
 
         ChainCheck::new(Arc::new(pack))
+    }
+
+    /// A hangout chapter: a start point, then a middle point, each step at the point named.
+    fn hangout(start_quest: QuestId, middle_quest: QuestId, at: [u32; 2]) -> CoopTables {
+        let point = |id, point_type, accept_quest, post_point_list| CoopPointRow {
+            id,
+            chapter_id: COOP_CHAPTER,
+            point_type,
+            accept_quest,
+            post_point_list,
+            ..CoopPointRow::default()
+        };
+        let points = vec![
+            point(
+                COOP_START,
+                CoopPointType::Start,
+                start_quest,
+                vec![COOP_MIDDLE],
+            ),
+            point(COOP_MIDDLE, CoopPointType::Middle, middle_quest, Vec::new()),
+        ];
+        let chapter = CoopChapterRow {
+            id: COOP_CHAPTER,
+            begin_time_str: "2021-03-16 00:00:00".to_owned(),
+            ..CoopChapterRow::default()
+        };
+        let config = MainCoopConfig {
+            default_confidence: 1,
+            ..MainCoopConfig::default()
+        };
+
+        CoopTables {
+            chapters: Table::from_rows("coop chapters", vec![chapter]).unwrap(),
+            points: Table::from_rows("coop points", points).unwrap(),
+            configs: BTreeMap::from([(COOP_CHAPTER, config)]),
+            quest_points: BTreeMap::from([(FIRST, vec![at[0]]), (LAST, vec![at[1]])]),
+            ..CoopTables::default()
+        }
+    }
+
+    fn walk_in_hangout(subs: Vec<SubQuestRow>, coop: CoopTables) -> ChainReport {
+        let mut quests = quests(subs, Vec::new());
+        quests.coop = coop;
+
+        check_quests(quests).walk(MAIN)
+    }
+
+    /// Official `canAcceptCoopPointNormalQuest` refuses a point's quest outside a running coop.
+    #[test]
+    fn a_hangout_chain_from_its_start_point_reaches_its_end() {
+        let coop_start = QuestCond {
+            kind: TypeName::Known(QuestCondType::MainCoopStart),
+            params: vec![COOP_CHAPTER.into()],
+            ..QuestCond::default()
+        };
+        let subs = vec![
+            step(FIRST, vec![coop_start], vec![plot(FIRST)]),
+            last(vec![plot(LAST)]),
+        ];
+
+        let report = walk_in_hangout(subs, hangout(FIRST, QuestId(0), [COOP_START; 2]));
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+    }
+
+    #[test]
+    fn a_hangout_chain_from_a_middle_point_s_quest_reaches_its_end() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![plot(LAST)]),
+        ];
+
+        let report = walk_in_hangout(subs, hangout(QuestId(0), FIRST, [COOP_MIDDLE; 2]));
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
+    }
+
+    /// A later point has no edge back, so the main's earliest point is where the coop begins.
+    #[test]
+    fn a_hangout_chain_whose_first_step_sits_at_a_later_point_enters_at_the_earliest() {
+        let subs = vec![
+            step(FIRST, Vec::new(), vec![plot(FIRST)]),
+            last(vec![plot(LAST)]),
+        ];
+        let coop = hangout(LAST, QuestId(0), [COOP_MIDDLE, COOP_START]);
+
+        let report = walk_in_hangout(subs, coop);
+
+        assert_eq!(report.outcome, Outcome::ReachesEnd);
     }
 
     #[test]
