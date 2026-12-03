@@ -41,7 +41,7 @@ impl RunState {
             .unwrap_or_default()
     }
 
-    /// 29804 enters from each: the avatar and card picks have no paired request yet.
+    /// 29804 enters from each: nothing is offered to pick yet (079).
     pub(crate) const fn is_ready(self) -> bool {
         matches!(
             self,
@@ -52,7 +52,7 @@ impl RunState {
     pub(crate) const fn wire(self) -> RoleCombatState {
         match self {
             Self::None => RoleCombatState::NONE,
-            // Unpaired requests leave the pick states, so the client sees the one it can leave.
+            // Nothing is offered to pick yet (079), so the client sees the one it can leave.
             Self::ReadySelectAvatar | Self::ReadySelectCard | Self::ReadyEnterFight => {
                 RoleCombatState::READY_ENTER_FIGHT
             }

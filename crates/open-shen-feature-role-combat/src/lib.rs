@@ -1,5 +1,6 @@
 //! The Imaginarium Theater ("role combat" in the client), player side: seasons, casts, the run.
 
+mod between;
 mod cast;
 mod fight;
 mod handlers;
@@ -56,6 +57,13 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_get_rent_count);
     r.on_request(handlers::on_select_avatar);
     r.on_request(handlers::on_set_fight_team);
+    r.on_request(between::on_select_reward_avatar);
+    r.on_request(between::on_refresh_reward_avatar);
+    r.on_request(between::on_select_event);
+    r.on_request(between::on_event_detail);
+    r.on_request(between::on_select_card);
+    r.on_request(between::on_redraw_card);
+    r.on_request(between::on_skip_card);
     r.on_request_fallback(handlers::on_start_fight);
     r.on_request_fallback(handlers::on_quit_stage);
     r.login_notify(RANK_ROLE_COMBAT, handlers::notify_login);
