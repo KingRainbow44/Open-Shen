@@ -169,8 +169,8 @@ official `onEvtSetAttackTargetNotify`), and `EvtDoSkillSuccNotify` (forward
 vector; about its caster only when the caster is an avatar). `EntityAiSyncNotify` goes to
 every other player in the sender's scene (official `Scene::notifyAllPlayer` excluding the
 sender), and `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify`, through `chair.rs` (below),
-to every player in it, sender included (`notifyAllPlayer` excluding nobody); official's sit-down
-watcher trigger is not built. `EvtAiSyncSkillCdNotify` is never
+to every player in it, sender included (`notifyAllPlayer` excluding nobody); the sit-down also
+feeds 061's `SitDownInPoint` watcher (Chairs, below). `EvtAiSyncSkillCdNotify` is never
 forwarded and only feeds the AI skill CD cache, so it is not handled. Not built, for want of a
 reader: the `is_server_cache` animator parameter and renderer caches, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
 
@@ -815,11 +815,9 @@ here cannot write, so `add_satiation` and `start_decay_on_entry` set a game cloc
 the end of the decay that refreshes the satiation in place; without it a decayed satiation would
 stay above zero until the next meal and the tag would be encoded again on every snapshot.
 Official `FullSatiationEvent` is `AvatarSatiationFull` (`events.rs`), which the game seam feeds to
-061's `FullSatiationTeamAvatarNum` watcher. Not built: the two props in the login `AvatarInfo`.
-stay above zero until the next meal and the tag would be encoded again on every snapshot. `AvatarInfo` carries both
-props as official `getAvatarPropMap`: the stored value and penalty, not refreshed, in hundredths
-(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`). Not built: the
-`FullSatiationEvent` watcher event.
+061's `FullSatiationTeamAvatarNum` watcher. `AvatarInfo` carries both props as official
+`getAvatarPropMap`: the stored value and penalty, not refreshed, in hundredths
+(`fill_info_props`, through the seam's `WorldAvatarView::fill_info`).
 
 ### Share cooldowns (`share_cd.rs`)
 
