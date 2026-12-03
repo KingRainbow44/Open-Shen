@@ -135,8 +135,10 @@ and info hooks, and the moderation callout.
   `refreshCurrentClimateServerBuffs`, also on `EnteredScene`), and the meter restored from the
   props on spawn, all behind `[game.world] climate_meter`. `ClimateMeterFull` moves the player
   to `trans_target` among the area's trans points (unlocks of the world owner, as official
-  `Scene::isPointUnlocked`) through `begin_transfer`. With player-quest, `ClimateAreaChanged`
-  re-runs the `CUR_CLIMATE` accepts (`QuestTrigger::ClimateArea`).
+  `Scene::isPointUnlocked`) through `begin_transfer`. `ClimateAreaChanged` and
+  `ClimateTypeChanged` move 039's area play (`AreaPlayInfoNotify`, also in the login burst). With
+  player-quest, `ClimateAreaChanged` re-runs the `CUR_CLIMATE` accepts
+  (`QuestTrigger::ClimateArea`).
 - `coin_collect.rs`: With world-play and feature-activity, 051's `CoinCollectChoice` reads 062's
   `coin_collect::chosen_skill` for the player; `CoinCollectChooseSkillReq` with the player's place
   (no scene, in a running coin collect gallery, free).

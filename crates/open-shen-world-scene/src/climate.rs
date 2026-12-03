@@ -3,14 +3,16 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ClimateConfig, ClimateSourceType, ClimateTrendType};
-use open_shen_types::{PointId, SceneId, Vec3};
+use open_shen_types::{PointId, SceneId, Uid, Vec3};
 use tracing::warn;
 
 use crate::climate_rates::JsonClimateType;
 use crate::config::WorldSceneConfig;
 use crate::enter::{Entering, ScenePresence, TransferReason};
 use crate::error::SceneError;
-use crate::events::{ClimateAreaChanged, ClimateAreaEntered, ClimateChanged, ClimateMeterFull};
+use crate::events::{
+    ClimateAreaChanged, ClimateAreaEntered, ClimateChanged, ClimateMeterFull, ClimateTypeChanged,
+};
 use crate::location::PlayerLocation;
 use crate::time::ClientTimeLocked;
 use crate::weather::{next_check, players_in, scene_weather_areas, store_weather_areas};
@@ -345,10 +347,19 @@ pub fn change_climate_meter(world: &mut World, player: Entity, climate_type: u32
         .get::<ClimateMeter>(player)
         .cloned()
         .unwrap_or_default();
+    let old_type = meter.climate_type;
     let changed = meter.change(climate_type, delta, ratio, rates(world));
+    let moved_type = meter.climate_type;
     let full = changed && meter.take_trans_full(rates(world));
 
-    store_meter(world, player, scene, meter, changed, full);
+    let meter_full = store_meter(world, player, scene, meter, changed, full);
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    emit_type_changes(world, uid, type_moves(old_type, moved_type, full));
+    if let Some(meter_full) = meter_full {
+        emit(world, meter_full);
+    }
 }
 
 /// Official `resetCurClimateMeter`: drained to Normal, as an ability fade the resists may hold.
@@ -412,6 +423,7 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
         .cloned()
         .unwrap_or_default();
     let prev_type = meter.area_type;
+    let old_type = meter.climate_type;
     let inherit = match cause {
         ClimateCause::Tick => None,
         ClimateCause::AreaChanged {
@@ -445,23 +457,48 @@ pub(crate) fn update_climate(world: &mut World, player: Entity, cause: ClimateCa
         changed |= meter.update_by_area(rates(world), inherit.unwrap_or(0.0), ratio);
     }
 
+    let moved_type = meter.climate_type;
     let full = changed && meter.take_trans_full(rates(world));
 
     let entered = meter.area_type != prev_type && meter.area_type != 0;
-    let climate_type = meter.area_type;
-    store_meter(world, player, scene, meter, changed, full);
+    let area_type = meter.area_type;
+    let meter_full = store_meter(world, player, scene, meter, changed, full);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
     if new_area {
-        emit(world, ClimateAreaChanged { uid });
+        emit(world, ClimateAreaChanged { uid, area_type });
     }
     if entered {
+        let climate_type = area_type;
         emit(world, ClimateAreaEntered { uid, climate_type });
+    }
+    emit_type_changes(world, uid, type_moves(old_type, moved_type, full));
+    if let Some(meter_full) = meter_full {
+        emit(world, meter_full);
     }
 }
 
-/// Stores the meter and emits what a change, and a full trans meter, ask of the game.
+/// Official `changeCurJsonClimateType`'s moves: to the new type, then a full meter's `Normal`.
+fn type_moves(old_type: u32, moved_type: u32, full: bool) -> Vec<u32> {
+    let mut moves = Vec::new();
+    if moved_type != old_type {
+        moves.push(moved_type);
+    }
+    if full {
+        moves.push(JsonClimateType::Normal.code());
+    }
+
+    moves
+}
+
+fn emit_type_changes(world: &mut World, uid: Uid, moves: Vec<u32>) {
+    for climate_type in moves {
+        emit(world, ClimateTypeChanged { uid, climate_type });
+    }
+}
+
+/// Stores the meter and emits a change; a full trans meter's event comes back to go last.
 fn store_meter(
     world: &mut World,
     player: Entity,
@@ -469,27 +506,22 @@ fn store_meter(
     meter: ClimateMeter,
     changed: bool,
     full: bool,
-) {
+) -> Option<ClimateMeterFull> {
     let area_id = meter.area_id;
     let reason = trans_climate_reason(meter.area_type);
     world.entity_mut(player).insert(meter);
     if !changed {
-        return;
+        return None;
     }
-    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
-        return;
-    };
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0)?;
 
     emit(world, ClimateChanged { uid });
-    if full {
-        let meter_full = ClimateMeterFull {
-            uid,
-            scene_id: scene,
-            area_id,
-            reason,
-        };
-        emit(world, meter_full);
-    }
+    full.then_some(ClimateMeterFull {
+        uid,
+        scene_id: scene,
+        area_id,
+        reason,
+    })
 }
 
 #[cfg(test)]
@@ -923,7 +955,48 @@ mod tests {
         harness.settle();
 
         let changes = harness.events::<ClimateAreaChanged>();
-        assert_eq!(changes, [ClimateAreaChanged { uid: harness.owner }]);
+        let change = ClimateAreaChanged {
+            uid: harness.owner,
+            area_type: COLD,
+        };
+        assert_eq!(changes, [change]);
+    }
+
+    #[test]
+    fn only_a_move_of_the_meters_type_emits_a_type_change() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let change = ClimateTypeChanged {
+            uid: harness.owner,
+            climate_type: COLD,
+        };
+        assert_eq!(harness.events::<ClimateTypeChanged>(), [change]);
+    }
+
+    #[test]
+    fn draining_the_meter_emits_a_type_change_to_normal() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        meter_on(&mut harness);
+        harness
+            .world
+            .entity_mut(owner)
+            .insert(meter(COLD, COLD, 40.0));
+
+        reset_climate_meter(&mut harness.world, owner);
+        harness.settle();
+
+        let change = ClimateTypeChanged {
+            uid: harness.owner,
+            climate_type: 0,
+        };
+        assert_eq!(harness.events::<ClimateTypeChanged>(), [change]);
     }
 
     #[test]
@@ -1089,6 +1162,99 @@ mod tests {
         let held = harness.world.get::<ClimateMeter>(owner).unwrap();
         assert_eq!((held.climate_type, held.meter), (0, 0.0));
         assert_eq!(harness.events::<ClimateMeterFull>().len(), 1);
+    }
+
+    #[test]
+    fn an_ability_filling_a_new_trans_type_emits_that_type_then_normal() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        meter_on(&mut harness);
+        let standing = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(0, TRANS, 0.0)
+        };
+        harness.world.entity_mut(owner).insert(standing);
+        let full = rates(&harness.world).length;
+
+        change_climate_meter(&mut harness.world, owner, TRANS, full);
+        harness.settle();
+
+        let types: Vec<_> = harness
+            .events::<ClimateTypeChanged>()
+            .iter()
+            .map(|change| change.climate_type)
+            .collect();
+        assert_eq!(types, [TRANS, 0]);
+    }
+
+    #[test]
+    fn an_ability_filling_a_trans_meter_emits_its_type_moves_before_the_full_meter() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        meter_on(&mut harness);
+        let standing = ClimateMeter {
+            area_id: testing::CLIMATE_AREA,
+            ..meter(0, TRANS, 0.0)
+        };
+        harness.world.entity_mut(owner).insert(standing);
+        let full = rates(&harness.world).length;
+        harness.settle();
+        harness.take_event_order();
+
+        change_climate_meter(&mut harness.world, owner, TRANS, full);
+        harness.settle();
+
+        let order = climate_order(&mut harness);
+        let wanted = [
+            "ClimateChanged",
+            "ClimateTypeChanged",
+            "ClimateTypeChanged",
+            "ClimateMeterFull",
+        ];
+        assert_eq!(order, wanted);
+    }
+
+    #[test]
+    fn walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter() {
+        const TRANS: u32 = 9;
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        modify_climate_area(
+            &mut harness.world,
+            SCENE_3,
+            testing::CLIMATE_AREA,
+            TRANS,
+            0.0,
+        )
+        .unwrap();
+        let nearly_full = meter(TRANS, 0, rates(&harness.world).length - 1.0);
+        harness.world.entity_mut(owner).insert(nearly_full);
+        harness.settle();
+        harness.take_event_order();
+        stand_at(&mut harness, owner, testing::CLIMATE_SPOT);
+
+        update_climate(&mut harness.world, owner, ClimateCause::Tick);
+        harness.settle();
+
+        let order = climate_order(&mut harness);
+        let wanted = [
+            "ClimateChanged",
+            "ClimateAreaChanged",
+            "ClimateAreaEntered",
+            "ClimateTypeChanged",
+            "ClimateMeterFull",
+        ];
+        assert_eq!(order, wanted);
+    }
+
+    fn climate_order(harness: &mut testing::Harness) -> Vec<&'static str> {
+        let order = harness.take_event_order();
+        order
+            .into_iter()
+            .filter(|name| name.starts_with("Climate"))
+            .collect()
     }
 
     #[test]

@@ -2609,7 +2609,10 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
   outside its polygon or scene.
   - unit-tested: world-scene `an_area_of_another_scene_is_refused_only_with_the_check_on`,
     `an_avatar_outside_the_area_polygon_is_refused_only_with_the_check_on`,
-    `an_area_without_a_polygon_is_refused_with_the_check_on`
+    `an_area_without_a_polygon_is_refused_with_the_check_on`; resources
+    `world_area_shapes_read_each_level_one_polygon_by_id`,
+    `a_polygon_contains_a_point_inside_it_and_not_one_outside`,
+    `the_scene_of_a_world_area_file_comes_from_its_name`
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into Liyue;
     the banner shows on crossing and the debug log shows no "from outside it" line.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
@@ -2831,6 +2834,37 @@ Crates: world-scene (`weather.rs`, `climate.rs`, `climate_rates.rs`), game seam 
   - [ ] **In-game:** walk into weather area 6151 of scene 3 (default climate
     `CLIMATE_VOLCANO_OUTSIDE`); the gate trace shows `SceneAreaWeatherNotify` with
     `weather_area_id` 6151 and `climate_type` 8, and the client draws that area's weather.
+- [x] **WLD-423** The area play panel follows the climate (official `PlayerSceneComp`'s area play
+  type): entering a climate area or the meter taking a climate type sends `AreaPlayInfoNotify`
+  with `AREA_PLAY_TYPE_CLIMATE`, the meter falling back to `Normal` sends `AREA_PLAY_TYPE_NONE`,
+  and the saved type goes out in the login burst.
+  - unit-tested: world-scene `a_climate_area_sets_the_climate_play_even_when_held`,
+    `a_climate_type_sets_the_climate_play_and_normal_clears_only_a_held_one`,
+    `the_codes_follow_the_official_area_play_types`,
+    `a_climate_type_change_stores_the_play_and_notifies_the_player`,
+    `a_climate_area_of_no_type_leaves_the_play_unsent`,
+    `only_a_move_of_the_meters_type_emits_a_type_change`,
+    `draining_the_meter_emits_a_type_change_to_normal`,
+    `an_ability_filling_a_new_trans_type_emits_that_type_then_normal`,
+    `an_ability_filling_a_trans_meter_emits_its_type_moves_before_the_full_meter`,
+    `walking_into_a_trans_area_emits_the_area_then_the_type_then_the_full_meter`,
+    `with_the_meter_off_a_spawn_drops_only_a_saved_climate_play`,
+    `with_the_meter_on_a_spawn_keeps_a_saved_climate_play`, `presence_round_trips_the_area_play`
+  - partial: the climate area and climate type listeners / official `onRegionalPlayStatusChange`
+    (the regional play type and its `detail_play_type`)
+  - [ ] **In-game:** with `climate_meter = true`, walk from Dragonspine's foot into its cold; the
+    gate trace shows `AreaPlayInfoNotify` with `area_play_type` 1 on entering, and the client
+    shows its climate play panel.
+  - [ ] **In-game:** with `climate_meter = true`, leave Dragonspine's cold and wait until the
+    meter has drained; the gate trace shows `AreaPlayInfoNotify` with `area_play_type` 0 and the
+    panel goes.
+  - [ ] **In-game:** with `climate_meter = true`, relog while standing in Dragonspine's cold; the
+    login burst carries `AreaPlayInfoNotify` with `area_play_type` 1.
+  - [ ] **In-game:** with `climate_meter = true`, let a trans climate meter fill; the gate trace
+    shows `AreaPlayInfoNotify` with `area_play_type` 1, then 0, both before the move's
+    `PlayerEnterSceneNotify`.
+  - [ ] **In-game:** relog in Dragonspine's cold with `climate_meter = true`, then relog with it
+    `false`; the second login burst carries `AreaPlayInfoNotify` with `area_play_type` 0.
 
 ### 2.12 Game time
 Crates: world-scene (`time.rs`), game seam (`facts.rs`, `routes.rs`). Plans: 039, 054. Milestones: M1, M5, M6.
