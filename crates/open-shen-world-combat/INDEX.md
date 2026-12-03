@@ -30,7 +30,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   the scene frees the chair (`InfoHooks::avatar_left`).
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
-  `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
+  `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts` (returns
+  its `DebtHeal`).
 - `src/drown.rs`: The `SceneEntityDrownReq` handler, official `onSceneEntityDrownReq`: a monster
   `kill`ed under `SubDrawn` (die type `DRAWN`), one without HP sent straight to the death
   pipeline (`CreatureDied` under `SubDrawn`), bosses (`KillHooks::monster_is_boss`), avatars and
@@ -72,6 +73,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   or shape is not finite, with the scene's next op index (`MassiveOpIndex`, from 0) at `op_idx`.
 - `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
+- `src/healed.rs`: official `notifyClientBeingHealed`: `being_healed_entry` builds the
+  `BEING_HEALED_NTF` entry, `notify_being_healed` sends it `TO_ALL` to the target's viewers.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
