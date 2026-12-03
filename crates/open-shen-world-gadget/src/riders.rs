@@ -50,7 +50,7 @@ pub(crate) fn carry_riders(
 mod tests {
     use open_shen_proto::game::{
         CombatInvocationsNotify, EntityMoveInfo, ForwardType, MotionInfo,
-        SceneEntityDisappearNotify, VehicleInteractReq, VehicleInteractType,
+        SceneEntityDisappearNotify, VehicleInteractReq, VehicleInteractRsp, VehicleInteractType,
     };
     use open_shen_types::Vec3;
     use open_shen_world_combat::CreatureDied;
@@ -59,7 +59,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{Harness, OWNER, SKIFF};
-    use crate::vehicle::{VehicleSpawn, create_player_vehicle};
+    use crate::vehicle::{VehicleSpawn, create_player_vehicle, riding};
 
     const BOARDED_AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -144,6 +144,8 @@ mod tests {
             ..VehicleInteractReq::default()
         };
         harness.notify(OWNER, board);
+        assert!(riding(&harness.world, OWNER).is_some());
+        harness.sent::<VehicleInteractRsp>();
 
         let ahead = Vec3::new(160.0, 0.0, 150.0);
         let destroyed = sail_as(&harness, skiff, ahead, MotionState::DESTROY_VEHICLE);
@@ -161,5 +163,12 @@ mod tests {
             harness.world.get::<Transform>(avatar).unwrap().pos,
             BOARDED_AT
         );
+        assert_eq!(riding(&harness.world, OWNER), None);
+        let got_off: Vec<VehicleInteractType> = harness
+            .sent::<VehicleInteractRsp>()
+            .into_iter()
+            .map(|(_, rsp)| rsp.interact_type)
+            .collect();
+        assert_eq!(got_off, [VehicleInteractType::OUT]);
     }
 }

@@ -4179,3 +4179,5 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   carries no rider, as official `processVehicleExtraMove`. Test seen failing first: world-gadget
   `a_destroy_vehicle_move_kills_the_vehicle_and_leaves_its_rider_behind`. In-game check under
   WLD-421, not run.
+- [12-03-2026] (03:37:20) WLD-421 review fix: the destroy test also checks the rider's seat is
+  freed and its `VehicleInteractRsp` `OUT` went out.
