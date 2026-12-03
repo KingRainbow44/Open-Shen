@@ -80,6 +80,8 @@ mod ley_line;
 mod luminance;
 mod matched_play;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
+mod mechanicus;
+#[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod mist_trial;
 mod monster_drop;
 #[cfg(feature = "world-play")]
@@ -280,6 +282,7 @@ fn build(r: &mut Registrar) {
         irodori_master::register(r);
         luminance::register(r);
         matched_play::register_activity(r);
+        mechanicus::register(r);
         mist_trial::register(r);
         ranked_match::register(r);
         vintage::register(r);

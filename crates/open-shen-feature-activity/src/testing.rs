@@ -50,16 +50,16 @@ use open_shen_resources::{
     IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
     IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
     LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow, MultiTable,
-    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
-    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
-    QualityType, QuestTables, RankedMatchTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
-    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
-    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow,
+    MechanicusDifficultyRow, MultiTable, MusicGameBasicRow, MusicInfoRow, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, RankedMatchTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -438,6 +438,11 @@ pub(crate) const CHESS_EXP_TO_NEXT: [u32; 3] = [500, 2000, 1000];
 /// Days 1, 2 and `CHESS_LAST_DAY`'s `expUpLimit`.
 pub(crate) const CHESS_DAY_EXP: [u32; 3] = [1200, 1000, 2000];
 pub(crate) const CHESS_LAST_DAY: u32 = 14;
+/// Both on difficulty level 3, as 7.2's 7003 and 7009.
+pub(crate) const MECHANICUS_DUNGEON: DungeonId = DungeonId(7003);
+pub(crate) const MECHANICUS_LATE_DUNGEON: DungeonId = DungeonId(7009);
+/// On level 9999, the teach level.
+pub(crate) const MECHANICUS_TEACH_DUNGEON: DungeonId = DungeonId(7000);
 /// A `TRIGGER_CHESS_REACH_LEVEL` watcher of the chess: level 2, once.
 pub(crate) const CHESS_LEVEL_WATCHER: u32 = 5_037_901;
 /// The chess's close cond: met on `CHESS_CLOSE_DAY`, before its last schedule day.
@@ -2008,8 +2013,22 @@ pub(crate) fn activity_tables() -> ActivityTables {
         coin_collect_levels: Table::from_rows("coin collect levels", coin_collect_levels())
             .unwrap(),
         ability_groups: Table::from_rows("ability groups", ability_groups()).unwrap(),
+        mechanicus_difficulties: Table::from_rows("difficulties", mechanicus_difficulties())
+            .unwrap(),
         ..ActivityTables::default()
     }
+}
+
+fn mechanicus_difficulties() -> Vec<MechanicusDifficultyRow> {
+    let difficulty = |level, dungeons: &[DungeonId]| MechanicusDifficultyRow {
+        level,
+        dungeon_list: dungeons.iter().map(|dungeon| dungeon.0).collect(),
+    };
+
+    vec![
+        difficulty(3, &[MECHANICUS_DUNGEON, MECHANICUS_LATE_DUNGEON]),
+        difficulty(9999, &[MECHANICUS_TEACH_DUNGEON]),
+    ]
 }
 
 /// `BANNER`'s two named rows among its 7.2-shaped and avatarless ones, out of index order.

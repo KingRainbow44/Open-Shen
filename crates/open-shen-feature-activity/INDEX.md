@@ -146,10 +146,11 @@ activity records, open and per-activity conds, activity watchers and score rewar
   finished maps and teach flag in `ChessDetailBin`, the detail, the content close exec,
   `check_enter_dungeon` for the candidate team, `start_chess` for the console's and
   `EnterChessDungeonReq`'s entry, the GM map and level calls, `opening_level` for 051's chess play
-  and `on_dungeon_settle` (a won map finished); chess exp (item 129) obtained while open, capped
-  by the days' `expUpLimit` so far, levels it up and moves the `CHESS_REACH_LEVEL` watchers;
-  chess coins (item 130) kept as the activity coin, `deal_punish` (the preview's `punishTime`)
-  and `check_match_dungeon` (9187 inside the punish window).
+  and `on_dungeon_settle` (a won map finished, and a won map past the teach one moving the
+  `CHESS_DUNGEON_SUCC_WITH_TOWER_COUNT_LESS_OR_EQUAL` watchers by its towers); chess exp (item
+  129) obtained while open, capped by the days' `expUpLimit` so far, levels it up and moves the
+  `CHESS_REACH_LEVEL` watchers; chess coins (item 130) kept as the activity coin, `deal_punish`
+  (the preview's `punishTime`) and `check_match_dungeon` (9187 inside the punish window).
 - `src/coin_collect.rs`: The `COIN_COLLECT` kind (official `CoinCollectActivity`): each level's
   open flag and skill choice in `CoinCollectDetailBin`, the level open exec and its login catch-up,
   `check_choose` and `choose_skill` for the seam's `CoinCollectChooseSkillReq`, `chosen_skill` and
@@ -476,6 +477,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `final_gallery_settled` (official `onLuminanceStoneChallengeGallerySettleEvent`): a valid final
   gallery settle keeps the best score, reports `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` on a new
   best and resends the record; the detail shows `best_score`.
+- `src/mechanicus.rs`: Official `MechanicusDungeonSettleEvent`'s watchers: `dungeon_settled`
+  (the game seam's, from 051's mechanicus settle) reports `MECHANICUS_KILL_MONSTER` (the play's
+  kills) and, on a win, `MECHANICUS_DIFFICULT_EQ` (the dungeon's difficulty level), neither on
+  the teach level (1000 and up).
 - `src/mist_trial.rs`: Official `MistTrialActivity`: the `MISTTRIAL` kind (the detail of every
   level of the schedule, open by its cond exec (`open_levels`) or else from its `openDay` (079),
   resent at the daily refresh; lends

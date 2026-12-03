@@ -518,6 +518,8 @@ and info hooks, and the moderation callout.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
+- `mechanicus.rs`: With world-play and feature-activity, 051's `MechanicusDungeonSettled` goes to
+  062's `mechanicus::dungeon_settled` for its player (the kill and difficulty watchers).
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
   `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target jumps the
   host's open mp play (`mp_play_battle.rs`), then goes to `scene_play.rs`'s `on_match_succ`, and
