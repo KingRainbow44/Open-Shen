@@ -9,12 +9,12 @@ use crate::forecast::AreaForecast;
 use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::proto::{
-    ClimateAreaBin, LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin,
-    SceneTagOpBin, SceneWeatherAreasBin, WeatherForecastBin,
+    ClimateAreaBin, LocationBin, OwnSceneTagOpsBin, OwnedSceneBin, OwnedWorldCompBin,
+    ScenePresenceCompBin, SceneTagOpBin, SceneWeatherAreasBin, WeatherForecastBin,
 };
 use crate::room_lock::PendingRoomLocks;
 use crate::spring::SpringPool;
-use crate::tags::{SceneTagOp, TagOp, is_transient_dungeon};
+use crate::tags::{OwnWorldTags, SceneTagOp, TagOp, is_transient_dungeon};
 use crate::time::TimeLock;
 use crate::weather::{ClimateType, WeatherAreas, WeatherLock};
 use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
@@ -44,8 +44,11 @@ fn owned_world_changed(cx: &DirtyCx) -> bool {
     changed_on_root::<OwnedWorld>(cx) || changed_on_root::<PlayerLocation>(cx)
 }
 
+/// `OwnedWorld` too, as the presence part carries its tag ops.
 fn presence_changed(cx: &DirtyCx) -> bool {
-    changed_on_root::<SavedPresence>(cx) || changed_on_root::<PendingRoomLocks>(cx)
+    changed_on_root::<SavedPresence>(cx)
+        || changed_on_root::<PendingRoomLocks>(cx)
+        || changed_on_root::<OwnedWorld>(cx)
 }
 
 fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -63,6 +66,15 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         prev_rot: Some(presence.prev_rot.into()),
         resume_at_prev: presence.resume_at_prev,
         pending_room_locks: pending_room_locks.unwrap_or_default(),
+        own_world_tag_ops: own_world_tags(cx)
+            .0
+            .iter()
+            .map(|(scene_id, ops)| OwnSceneTagOpsBin {
+                scene_id: scene_id.0,
+                ops: tag_ops_bin(ops),
+                ..OwnSceneTagOpsBin::default()
+            })
+            .collect(),
         ..ScenePresenceCompBin::default()
     };
     bin.encode(out);
@@ -82,12 +94,20 @@ fn load_presence(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let pending: BTreeMap<_, _> = locks
         .map(|(scene, locked)| (SceneId(scene), locked))
         .collect();
+    let own_tags: BTreeMap<_, _> = bin
+        .own_world_tag_ops
+        .iter()
+        .map(|scene| (SceneId(scene.scene_id), tag_ops_from_bin(&scene.ops)))
+        .collect();
     let root = cx.root();
 
     let mut entity = cx.world().entity_mut(root);
     entity.insert(presence);
     if !pending.is_empty() {
         entity.insert(PendingRoomLocks(pending));
+    }
+    if !own_tags.is_empty() {
+        entity.insert(OwnWorldTags(own_tags));
     }
 
     Ok(())
@@ -242,6 +262,24 @@ fn forecast_from_bin(bin: WeatherForecastBin) -> (WeatherAreaId, AreaForecast) {
     };
 
     (WeatherAreaId(bin.height_area_id), forecast)
+}
+
+/// The owned world's tag ops where the player owns this world, else the copy it was loaded with.
+fn own_world_tags(cx: &SaveCx) -> OwnWorldTags {
+    let root = cx.root();
+    let Some(owned) = root.get::<OwnedWorld>() else {
+        return root.get::<OwnWorldTags>().cloned().unwrap_or_default();
+    };
+
+    let world = cx.world();
+    let scenes = owned.scenes.iter().filter(|(scene_id, scene)| {
+        !scene.tag_ops.is_empty() && !is_transient_dungeon(world, **scene_id)
+    });
+    OwnWorldTags(
+        scenes
+            .map(|(scene_id, scene)| (*scene_id, scene.tag_ops.clone()))
+            .collect(),
+    )
 }
 
 /// `Reload` is never stored: recording it only drops the earlier op.
@@ -442,6 +480,40 @@ mod tests {
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
         assert_eq!(restored.get::<SavedPresence>(), Some(&presence));
+    }
+
+    #[test]
+    fn presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        harness.world.entity_mut(owner).insert(rich_world());
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        let added = SceneTagOp {
+            tag: SceneTagId(1),
+            op: TagOp::Add,
+        };
+        let expected = OwnWorldTags(BTreeMap::from([(SceneId(3), vec![added])]));
+        assert_eq!(restored.get::<OwnWorldTags>(), Some(&expected));
+    }
+
+    #[test]
+    fn presence_keeps_the_loaded_own_world_tags_while_a_guest() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+        let removed = SceneTagOp {
+            tag: SceneTagId(7),
+            op: TagOp::Remove,
+        };
+        let carried = OwnWorldTags(BTreeMap::from([(SceneId(5), vec![removed])]));
+        let mut guest = harness.world.entity_mut(owner);
+        guest.remove::<OwnedWorld>();
+        guest.insert(carried.clone());
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(Uid(1), &envelope);
+        assert_eq!(restored.get::<OwnWorldTags>(), Some(&carried));
     }
 
     #[test]

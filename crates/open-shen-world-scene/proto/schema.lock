@@ -7,6 +7,9 @@ message LocationBin
   field 2 rot open_shen.common.VecBin implicit
   field 3 last_valid_pos open_shen.common.VecBin implicit
   field 4 last_valid_rot open_shen.common.VecBin implicit
+message OwnSceneTagOpsBin
+  field 1 scene_id uint32 implicit
+  field 2 ops SceneTagOpBin repeated
 message OwnedSceneBin
   field 1 scene_id uint32 implicit
   field 2 owner_location LocationBin implicit
@@ -31,6 +34,7 @@ message ScenePresenceCompBin
   field 4 prev_rot open_shen.common.VecBin implicit
   field 5 resume_at_prev bool implicit
   field 6 pending_room_locks map<uint32,bool> repeated
+  field 7 own_world_tag_ops OwnSceneTagOpsBin repeated
 message SceneTagOpBin
   field 1 tag uint32 implicit
   field 2 remove bool implicit

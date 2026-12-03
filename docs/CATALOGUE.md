@@ -2621,12 +2621,16 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     world-scene `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`
   - [ ] **In-game:** WLD-75's sprint and glide check covers this margin; tick both together.
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
-  unlocked, resent on any unlock change; a home world sends none.
+  unlocked, resent on any unlock change; a home world sends none on a change, and on entry sends
+  each player its own big world's list (its unlocks and its own scene tags).
   - unit-tested: world-scene `scene_info_list_reads_is_locked_from_the_unlock_facts`,
     `an_unlock_fact_change_resends_the_scene_list_and_the_force_changes`,
     `a_scene_list_resend_is_handed_on_for_the_owners_home`,
     `the_first_unlock_facts_write_sends_nothing`, `a_home_world_builds_no_scene_list_on_an_unlock`,
-    `unlock_facts_before_the_scene_entry_send_nothing`
+    `unlock_facts_before_the_scene_entry_send_nothing`,
+    `a_home_world_entry_sends_the_visitor_its_own_big_world_scene_list`,
+    `presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons`,
+    `presence_keeps_the_loaded_own_world_tags_while_a_guest`
   - see also: ACC-196
   - [x] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
@@ -2634,6 +2638,10 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
     its scene switch offers world scene 101, whose map opens. Relog; the map still offers it.
+  - [ ] **In-game:** on an account that has unlocked world scene 101, enter the Serenitea Pot; the
+    gate trace shows `PlayerWorldSceneInfoListNotify` (29592) in the entry burst with scene 3 and
+    101 unlocked, then leave the realm and open the map; its scene switch still offers world scene
+    101.
 - [x] **WLD-78** Scene forces (airflows, wind currents) unlock and lock for everyone in the scene at
   once (`SceneForceUnlockNotify`, `SceneForceLockNotify`), from the owner's record in a player scene
   and from the instance in a dungeon or home.
@@ -7572,6 +7580,7 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-38** Life state changes notify the viewers and every scene player (`LifeStateChangeNotify`, `AvatarLifeStateChangeNotify` with server buffs); a revive sets HP before the state, takes at least 1 HP, and a kept revive leaves the HP untouched. An ability revive names its reviver and carries the revived avatar's move seq plus 50, as a death does.
   - unit-tested: world-combat `setting_the_same_life_state_fails_and_sends_nothing`, `death_zeroes_hp_then_notifies_viewers_and_every_scene_player`, `revive_sets_hp_before_the_state_and_notifies_revive`, `a_revive_takes_at_least_one_hp`, `a_kept_revive_leaves_the_dead_hp_and_sends_no_hp_notify`, `damage_kills_an_avatar_a_kept_revive_left_at_zero`, `revive_of_a_living_creature_fails`, `an_ability_revive_names_the_reviver_and_sends_the_last_move_seq_plus_fifty`, `the_die_animation_end_revive_names_its_source_in_the_life_notify`; world-ability `revive_dead_avatar_names_the_casting_avatar_in_the_life_notify`
   - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the dish's HP and can be switched in.
+  - [ ] **In-game:** with Qiqi at constellation 6 in the party, let another party member fall, switch to Qiqi and use her burst; the gate trace shows `AvatarLifeStateChangeNotify` (21416) for the fallen avatar with `life_state` 3, `source_entity_id` Qiqi's entity id and a non-zero `move_reliable_seq`, and the avatar returns to the party and can be switched in.
 - [x] **CMB-39** Die invincibility: for the const window after an all-dead revive entry (player time) the team takes no damage.
   - unit-tested: world-combat `die_invincible_lasts_the_const_window_in_player_time`, `the_die_invincible_window_reads_the_const_table`, `die_invincible_avatars_take_no_damage`
   - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
