@@ -10,6 +10,7 @@ use open_shen_types::{
 };
 
 use crate::content::scene::placed_point;
+use crate::state::ParentQuestState;
 
 /// Official `parent_quest_script_config_map`; filled once by the game, shared by every world.
 #[derive(Resource, Clone, Debug, Default)]
@@ -21,6 +22,10 @@ pub struct ParentQuestScript {
     pub rewind: BTreeMap<QuestId, QuestScript>,
     /// `quest_data`, by sub quest.
     pub quest: BTreeMap<QuestId, QuestScript>,
+    /// `finish_action.SERVER`, ordered as `cancel`.
+    pub finish: Vec<QuestExec>,
+    /// `fail_action.SERVER`, ordered as `cancel`.
+    pub fail: Vec<QuestExec>,
     /// `cancel_action.SERVER`, by exec name as official's `std::map` sorts it, then as listed.
     pub cancel: Vec<QuestExec>,
 }
@@ -110,11 +115,18 @@ impl QuestScripts {
         avatar.point.placed.is_some().then_some(avatar)
     }
 
-    /// Official `ParentQuest::cancel` runs these; empty when the main has no share config.
-    pub fn cancel_execs(&self, main: MainQuestId) -> &[QuestExec] {
-        self.0
-            .get(&main)
-            .map_or(&[], |parent| parent.cancel.as_slice())
+    /// Official `ParentQuest::finish`, `fail` and `cancel` run these; none for a live parent.
+    pub fn end_execs(&self, main: MainQuestId, end: ParentQuestState) -> &[QuestExec] {
+        let Some(parent) = self.0.get(&main) else {
+            return &[];
+        };
+
+        match end {
+            ParentQuestState::None => &[],
+            ParentQuestState::Finished => &parent.finish,
+            ParentQuestState::Failed => &parent.fail,
+            ParentQuestState::Canceled => &parent.cancel,
+        }
     }
 
     fn rewind(&self, main: MainQuestId, quest: QuestId) -> Option<&QuestScript> {

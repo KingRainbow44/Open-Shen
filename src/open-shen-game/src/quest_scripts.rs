@@ -78,6 +78,8 @@ fn read_parent(vm: &mut Vm, main: MainQuestId, path: &str) -> Result<ParentQuest
         Ok(ParentQuestScript {
             rewind: quests(&root, "rewind_data")?,
             quest: quests(&root, "quest_data")?,
+            finish: server_execs(&root, "finish_action")?,
+            fail: server_execs(&root, "fail_action")?,
             cancel: server_execs(&root, "cancel_action")?,
         })
     });
@@ -198,6 +200,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_lua::{SandboxSpec, ScriptCache, VmLimits};
+    use open_shen_player_quest::state::ParentQuestState;
     use open_shen_resources::{PackDir, ResourcesConfig};
     use open_shen_types::Vec3;
     use open_shen_world_scene::scene::DummyPoint;
@@ -213,6 +216,11 @@ mod tests {
         }
         rewind_data["note"] = { quest_var = { 9 } }
         quest_data = {}
+        finish_action = {
+            CLIENT = { },
+            SERVER = { QUEST_EXEC_REFRESH_GROUP_SUITE = { { "3", "133102009,1" } } },
+        }
+        fail_action = { SERVER = { QUEST_EXEC_DEL_PACK_ITEM = { { "100684", "1" } } } }
         cancel_action = {
             CLIENT = { QUEST_EXEC_SET_IS_FLYABLE = { { "1" } } },
             SERVER = {
@@ -339,6 +347,17 @@ mod tests {
         ];
         let expected = expected.map(|(kind, params)| (kind, params.to_owned()));
         assert_eq!(cancel, expected);
+
+        let refresh = QuestExec {
+            kind: TypeName::Known(QuestExecType::RefreshGroupSuite),
+            params: vec!["3".into(), "133102009,1".into()],
+        };
+        assert_eq!(parent.finish, [refresh]);
+        let delete = QuestExec {
+            kind: TypeName::Known(QuestExecType::DelPackItem),
+            params: vec!["100684".into(), "1".into()],
+        };
+        assert_eq!(parent.fail, [delete]);
     }
 
     #[test]
@@ -410,11 +429,20 @@ mod tests {
         let player_pos = Vec3::new(-4.254, -0.4, 46.142);
         assert_eq!(room.point.scene_id, SceneId(1005));
         assert_eq!(room.point.placed.map(|placed| placed.pos), Some(player_pos));
-        let cancel = loaded.cancel_execs(MainQuestId(72701));
+        let cancel = loaded.end_execs(MainQuestId(72701), ParentQuestState::Canceled);
         assert_eq!(
             cancel[0].kind,
             TypeName::Known(QuestExecType::UnregisterDynamicGroup)
         );
         assert_eq!(&*cancel[0].params[0], "133220250");
+        let delete = TypeName::Known(QuestExecType::DelAllSpecificPackItem);
+        let finish = loaded.end_execs(MainQuestId(11112), ParentQuestState::Finished);
+        assert_eq!(
+            (&finish[0].kind, &*finish[0].params[0]),
+            (&delete, "100684")
+        );
+        let fail = loaded.end_execs(MainQuestId(11112), ParentQuestState::Failed);
+        let all = "100683,100685,100682,100684";
+        assert_eq!((&fail[0].kind, &*fail[0].params[0]), (&delete, all));
     }
 }
