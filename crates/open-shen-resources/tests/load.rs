@@ -4367,10 +4367,10 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 
     let drops = resources.drops();
     // The last 16 are the seeded 7.2 strongbox recipes' drops.
-    assert_eq!(drops.drops.len(), 13823 + 1885 + 832 + 16);
+    assert_eq!(drops.drops.len(), 13823 + 1885 + 1251 + 16);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
-    assert_eq!(empty.count(), 1409);
+    assert_eq!(empty.count(), 1464);
     // One of the 50 rows the seed leaves empty, filled from the AstaPS drop snapshot.
     let filled = drops.drops.get(DropId(382000000)).unwrap();
     assert_eq!(
@@ -4381,7 +4381,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
             weight: 10000
         }]
     );
-    assert_eq!(drops.chest_drops.len(), 1771);
+    assert_eq!(drops.chest_drops.len(), 1797);
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
