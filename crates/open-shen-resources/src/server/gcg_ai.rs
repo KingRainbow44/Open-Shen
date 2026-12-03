@@ -25,7 +25,7 @@ impl Row for GcgDeckAiRow {
     }
 }
 
-/// 3.4's `GCGCardExcelConfig` AI columns; 0 and empty mean unset.
+/// 3.4's `GCGCardExcelConfig` AI columns and shown token; 0 and empty mean unset.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct GcgCardAiRow {
@@ -36,6 +36,8 @@ pub struct GcgCardAiRow {
     pub blocking_card_ids: Vec<u32>,
     /// `GCGTagType` values.
     pub target_exclude_tags: Vec<u32>,
+    /// Official `token_to_show`, a `GCGTokenType` value the summon target sort reads.
+    pub token_to_show: u32,
 }
 
 impl Row for GcgCardAiRow {
@@ -118,6 +120,15 @@ mod tests {
         assert_eq!(row.ai_priority_fix, 250);
         assert_eq!((row.min_dice, row.max_dice), (6, 0));
         assert!(row.blocking_card_ids.is_empty() && row.target_exclude_tags.is_empty());
+        assert_eq!(row.token_to_show, 0);
+    }
+
+    #[test]
+    fn a_card_ai_row_reads_its_shown_token() {
+        let row: GcgCardAiRow =
+            serde_json::from_str(r#"{"cardId": 115, "tokenToShow": 8}"#).unwrap();
+
+        assert_eq!(row.token_to_show, 8);
     }
 
     #[test]
