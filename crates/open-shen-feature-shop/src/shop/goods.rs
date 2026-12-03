@@ -22,6 +22,7 @@ pub struct GoodsCtx<'a> {
     pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+    pub treasure_hunt_region_done: &'a dyn Fn(u32) -> bool,
     /// Official `isActivityGoodsDisplaySatisfied`; true outside activity shops.
     pub sheet_shown: bool,
 }
@@ -179,7 +180,7 @@ pub fn bought_now(
     }
 }
 
-/// The quest and trust rank preconditions of official `checkPreconditionSatisfy`; else `None`.
+/// The quest, trust rank and region preconditions of official `checkPreconditionSatisfy`.
 fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
     let list = row
         .precondition_param_list
@@ -187,12 +188,14 @@ fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
         .map_or("", String::as_str);
     let quests = || list.split(',').map(|id| id.trim().parse().map(QuestId));
     let finished = |quest: Result<QuestId, _>| quest.is_ok_and(cx.quest_finished);
+    let region_done = || list.trim().parse().is_ok_and(cx.treasure_hunt_region_done);
     match row.precondition {
         ShopPrecondition::None => Some(true),
         ShopPrecondition::QuestFinish => Some(finished(list.trim().parse().map(QuestId))),
         ShopPrecondition::QuestFinishAll => Some(quests().all(finished)),
         ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
         ShopPrecondition::HomeLevel => Some(cx.home_level >= row.precondition_param),
+        ShopPrecondition::DoneTreasureHuntV4Region => Some(region_done()),
         ShopPrecondition::Other => None,
     }
 }
@@ -205,6 +208,7 @@ mod tests {
     use super::*;
 
     const DONE: QuestId = QuestId(1200608);
+    const DONE_REGION: u32 = 6;
 
     fn at(text: &str) -> UnixMillis {
         LocalTime::parse(text).unwrap().in_zone(TimeZone::default())
@@ -245,6 +249,7 @@ mod tests {
             scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
+            treasure_hunt_region_done: &|region| region == DONE_REGION,
             sheet_shown: true,
         };
         goods_view(row, record.as_ref(), &cx)
@@ -503,6 +508,33 @@ mod tests {
         assert_eq!(reached.visible, Visibility::Buyable);
     }
 
+    fn region_row(region: &str) -> ShopGoodsRow {
+        ShopGoodsRow {
+            precondition: ShopPrecondition::DoneTreasureHuntV4Region,
+            precondition_param: 1,
+            precondition_param_list: vec![region.to_owned(), String::new()],
+            ..row()
+        }
+    }
+
+    #[test]
+    fn a_treasure_hunt_region_precondition_needs_its_named_region_done() {
+        let done = view(&region_row("6"), None, 30, "2026-11-21 12:00:00");
+        let open = view(&region_row("5"), None, 30, "2026-11-21 12:00:00");
+
+        assert_eq!(done.visible, Visibility::Buyable);
+        assert_eq!(open.visible, Visibility::Shown);
+    }
+
+    #[test]
+    fn a_treasure_hunt_region_precondition_naming_no_region_is_never_met() {
+        let blank = view(&region_row(""), None, 30, "2026-11-21 12:00:00");
+        let garbled = view(&region_row("6a"), None, 30, "2026-11-21 12:00:00");
+
+        assert_eq!(blank.visible, Visibility::Shown);
+        assert_eq!(garbled.visible, Visibility::Shown);
+    }
+
     fn pick_one(goods_id: u32) -> ShopGoodsRow {
         ShopGoodsRow {
             goods_id,
@@ -569,6 +601,7 @@ mod tests {
             scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
+            treasure_hunt_region_done: &|_| false,
             sheet_shown: true,
         };
         let unlimited = ShopGoodsRow {

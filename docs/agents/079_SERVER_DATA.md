@@ -6811,3 +6811,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   else and the ban falls back to `FEFHBHCKEPE` alone.
 - **Recoverable:** full.
 - **Recorded:** `[12-03-2026]` plan 049, `fix/world-combat-client-recovery` (WLD-422).
+
+### Anecdote states and refresh
+
+- **Plans:** `060_QUEST_TALK_TASKS.md` (`open-shen-player-quest` `talk.rs`, `exec_state.rs`).
+- **Missing:** which anecdotes a player has open and in which state, and the rule that refreshes
+  them (`CONST_VALUE_ANECDOTE_REFRESH_PARAM`, `AnecdoteConstExcelConfigData` and its wish
+  cooldown name inputs, not the rule). Anecdote talks (talk 6980101 of anecdote 100001, its talk
+  group 510000101, which has no quest row) begin on `QUEST_COND_ANECDOTE_STATE_EQUALS` with a
+  state, and the anecdote's NPCs (9801, 1605) sit in no group: the 7.2 client draws them from the
+  anecdote's state. Today the server keeps only the anecdotes `FINISH_ANECDOTE` finished and sends
+  no anecdote state, so no anecdote talk is offered.
+- **Why server-side:** official 3.4 has no anecdotes; the refresh and the state machine run on
+  the later official server, and the 7.2 client holds only the rows, the constants and the state
+  each talk waits for.
+- **Packets:** `AnecdoteGetDataRsp` (down, unmapped; AstaPS gives 7.2 id 20976) answering
+  `AnecdoteGetDataReq` (up, 29625) at login: `anecdote_info_list` (`id`, `state`,
+  `finish_count`) and the area, reward and wish infos; `AnecdoteInfoUpdateNotify` (down,
+  unmapped; AstaPS 7200) on each refresh and state change; `AnecdoteFinishNotify` (down, unmapped;
+  AstaPS 28396) and `AnecdoteDelNotify` (down, unmapped; AstaPS 3545) when one finishes or goes.
+- **Derivation:** the state values each anecdote passes through, from its update notifies against
+  the talks finished in between (talk 6980102 waits for 100002 at 2 and finishes it, 6980103
+  waits for it at 3); the refresh rule from which anecdotes appear per area and reset day across
+  several accounts and days, set against the refresh constant's slots.
+- **Recoverable:** partial: the states fully; the refresh rule a guess fitted to the recordings.
+- **Recorded:** `[12-03-2026]` plan 060, `feat/game-waiting-builds-a` (QST-102).
