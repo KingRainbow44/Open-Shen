@@ -979,7 +979,8 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `history_since_is_zero_for_zero_days`, `the_compiled_in_page_has_every_placeholder`,
   `an_invalid_authkey_renders_the_expired_page_without_a_dbgate_request`,
   `the_page_asks_the_authkey_regions_dbgate_with_the_uid_and_since` (fake dbgate on the
-  in-process broker), `a_missing_dbgate_answers_503`. Planned, not built:
+  in-process broker), `a_missing_dbgate_answers_503`. Built later, in `gacha_items.rs`, `gacha.rs`
+  and `gacha_details.rs`:
   `item_label_without_a_pack_is_the_id_only`, `item_label_names_an_avatar_and_its_rarity`,
   `item_label_names_a_weapon_by_its_rank_level`,
   `item_label_names_an_avatar_card_as_a_character`, `item_label_falls_back_to_english_names`,

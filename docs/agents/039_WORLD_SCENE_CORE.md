@@ -1029,12 +1029,13 @@ a home) holds its forces in `InstanceForces` on the scene entity instead, moved 
 `unlock_instance_force` and `lock_instance_force` and cleared by `reset_instance_forces`
 ([053's Forces](053_SCRIPT_LIB.md#forces-fnsforcers)).
 
-`GetScenePointReq` and `GetSceneAreaReq` are answered here (official `SceneHandler`), though 057
-owns the records: `belong_uid` must be the sender or a player in this world (official: any online
-player), and for `GetSceneAreaReq` 0 means the sender; otherwise `FAIL`. Official
-`getAllUnlockedPoint` and `getAllUnlockedArea` fill the lists from the records of `belong_uid`.
-057's `SceneProgress` is not built yet, so both answers echo `scene_id` and list nothing (official
-`GetScenePointRsp` never sets `belong_uid` or `is_relogin`), until 057 exposes its records.
+`GetScenePointReq` and `GetSceneAreaReq` (official `SceneHandler`) are answered in 032's
+`src/open-shen-game/src/seam/scene.rs`, since 057 owns the records: `belong_uid` must be the sender
+or a player in this world (official: any online player), and for `GetSceneAreaReq` 0 means the
+sender; otherwise `FAIL`. Official `getAllUnlockedPoint` and `getAllUnlockedArea` fill the lists
+from the records of `belong_uid`: both answers echo `scene_id` and are filled by 057's
+`fill_scene_point_rsp` and `fill_scene_area_rsp` (`crates/open-shen-player-core/src/scene_progress/`);
+official `GetScenePointRsp` never sets `belong_uid` or `is_relogin`.
 
 Ids passed side by side in this crate are newtypes in `ids.rs`: `AreaId(pub u32)`,
 `WeatherAreaId(pub u32)`, `SceneTagId(pub u32)`, `LevelTagId(pub u32)`. Intent payloads from 059
@@ -1361,10 +1362,13 @@ pub fn rates(world: &World) -> &ClimateConfig;
   area's `transPoints` (017) with a point config, the unlocked one nearest on the plane, else the
   first, through `begin_transfer` with `ENTER_REASON_TRANS_CLIMATE` (73),
   `TSURUMI_MIST_CLIMATE` (75) or `TSURUMI_REGIONAL_MIST_CLIMATE` (76) by the area type.
-- Not built: the watcher's
-  `triggerEnterClimateAreaEvent`, `ChangeClimateTypeEvent` and `ChangeClimateAreaEvent`
-  listeners, 045's `AddClimateMeter` and `ResetClimateMeter` (official `changeCurClimateMeter`,
-  `resetCurClimateMeter`) and the resist list (Tasks).
+- Built since: the watcher's `triggerEnterClimateAreaEvent` listener (`EnterClimateArea` in
+  `crates/open-shen-player-watcher/src/table/world.rs`), the `ChangeClimateAreaEvent` quest
+  trigger (`crates/open-shen-player-quest/src/trigger.rs`), 045's `AddClimateMeter` and
+  `ResetClimateMeter` (official `changeCurClimateMeter`, `resetCurClimateMeter`;
+  `crates/open-shen-world-ability/src/exec/actions/climate.rs`) and the resist ratio (045's
+  `ResistClimateMixin` through `ClimateResistHook`). Not built: the `ChangeClimateTypeEvent`
+  listener (official `PlayerSceneComp::onChangeClimateType`, the area play data notify).
 
 Tests (`climate.rs`): `a_meter_rises_by_its_type_speed_and_stops_at_the_length`,
 `entering_another_type_scales_the_meter_and_takes_the_type`,
@@ -2178,7 +2182,8 @@ the feature each proves:
   `SceneTagChanged` and `LevelTagChanged`, `SceneError::ForeignLevelTag` and `LevelTagActive`
   (official refuses an active level tag), the react system resending the scene list and the force
   changes on the owner's `Changed<SceneUnlockFacts>`, and `GetScenePointReq` and
-  `GetSceneAreaReq` answered empty (057's records are not built). Not built: the polygon half of
+  `GetSceneAreaReq` answered empty (057's records are not built; filled since by
+  `crates/open-shen-player-core/src/scene_progress/`). Not built: the polygon half of
   `area_polygon_check` (no 017 loader for `BinOutput/Scene/WorldArea`) and official's city check on
   area entry (no `CityConfigData` row); `SceneEntitiesMovesReq` and `SceneEntityMoveReq`, which
   official 3.4 defines but never handles; a code for 7.2's `CLIMATE_VOLCANO_OUTSIDE`. Report to
