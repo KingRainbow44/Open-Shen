@@ -372,6 +372,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-03-2026] Platform exclusive weapon affixes: the affix grant asks the rule (056,
   `feat/player-avatar-exclusive-weapon-affix`); the death zone entry's plans line names 069's
   built `death_zone.rs` and `regional_play.rs`.
+- [12-03-2026] Filled from official 3.4 data, on `feat/player-avatar-duplicate-conversion`: the
+  duplicate character conversion entry (the card change table) and the summer time float signal
+  order entry (`relativeOrder`); the card game card count limits entry gets its equal fallback.
 
 ## Entries
 
@@ -767,6 +770,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   same domain kind and level band, fills it from the domain's reward preview with equal weights,
   and adds group rows for artifact sets 15027 to 15048. A recorded tree replaces the fallback.
   Dungeon 5116 (a test domain) has a statue cost but statue drop 0 and stays without one.
+- [12-03-2026] WLD-222: pack `7.2.0-wave98` adds the trees and leaves of official 4.0 data the
+  pack lacked (293 drop rows, 107 sub rows), among them chest drops 1050256 to 1050269 and
+  草龙's 461000000 to 461002400, and drop rows 21300018 to 21300034, so trees of types 18 to 34
+  drop their wood (101318 to 101334). 1,464 rows are empty; the 381, 384 and 385 tag rows are
+  empty in official 4.0 too. Boss tag rows naming no drop row fall from 625 to 599. Still
+  missing: the trees newer than official 4.0 data.
 
 ### Chest drop tags
 
@@ -788,6 +797,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: level bands and item sets; the exact drop id is a guess when two
   trees give the same items.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-03-2026] WLD-222: pack `7.2.0-wave98`'s `Server/ChestDrop.json` holds 1,797 rows: official
+  4.0's rows for 灵龛枫丹 and 草龙's 25 level bands join the seed, each naming a drop row the pack
+  holds. Still missing: official rows for the seed's tags and the tags newer than official 4.0
+  data.
 
 ### Chest drop fields in group scripts
 
@@ -1149,6 +1162,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] Recipes 1 to 14 are no longer missing: the pack carries their official 3.4 drop
   ids (23100000 to 23100130 in steps of 10) and the strongbox decomposes on them (055, ACC-264).
   Only recipes 15 to 40 remain.
+- [12-03-2026] Recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 are no longer missing: pack
+  `7.2.0-wave97` gives each its official set in a 3.4-shaped tree on the 3.4 drop numbering (055,
+  ACC-264, `fix/feature-natlan-official-values`). Still missing: recipes 16, 17, 20, 22, 25 to 29
+  and 34.
 
 ### Duplicate character conversion
 
@@ -1164,6 +1181,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   give one row. One duplicate per rarity per repeat count, up to past constellation six.
 - **Recoverable:** full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-03-2026] Filled from official 3.4 and 4.0 data: the pack carries `Server/AvatarCardChange.json`
+  (`[{"avatarId", "repeatTransferList": [{"repeatCountMin", "repeatCountMax", "transferItems"}]}]`),
+  read as `AvatarTables::card_changes` and used by `duplicate_items` as official
+  `findAvatarRepeatAward` (`feat/player-avatar-duplicate-conversion`). Still missing: the rows of
+  characters newer than the table; each takes its rarity's lowest-id row with its own
+  constellation item swapped in, an equal fallback since every official row of a rarity is alike.
 
 ### Quest accept data
 
@@ -1984,6 +2007,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `DailyTaskAction`: `condType`, `condParam`, `type`, `param`), read into
   `DailyTaskTables::finish_execs` and run by 060's finish step and pools
   (`feat/resources-extracted-overlays`). Quest tasks without a row have no cycle limit.
+- [12-03-2026] QST-114, PLT-270: pack `7.2.0-wave98`'s `Server/DailyTaskPool.json` holds 692 rows:
+  official 3.4's 527 with their weights, tags and conds, and 165 tasks newer than 3.4, 160 of them
+  with their own weight (43070, 43170, 43171, 44060 and 44230 keep the fallback 30). Still
+  missing: the newer tasks' tags and conds and those five weights.
 
 ### Challenge settle and counting
 
@@ -2364,6 +2391,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   window, past schedules and the login reward entries.
 - [12-02-2026] A bonus activity window ending at its begin loads as empty, and a row for an id the
   7.2 `BonusActivityExcelConfigData` lacks is dropped with a warning, so neither fails the pack.
+- [12-03-2026] FEA-243: pack `7.2.0-wave98` carries `Server/BonusActivitySchedule.json` with
+  windows for bonus activities 50001 to 50003, read only behind `[game.activity]
+  bonus_activity_windows`; 50004 to 50006 have no row, as the 7.2 `BonusActivityExcelConfigData`
+  lacks them. Still missing: every official sign-in and op activity window, past schedules and
+  the login reward entries.
 
 ### Gacha banners and pools
 
@@ -3406,8 +3438,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
   groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
   answers -1 (`#activity-group-loading-execs`).
-- [12-02-2026] Unobtainable: activity 2005 is a limited event that never reruns; FEA-268 stays
-  `blocked:` with that reason.
+- [12-02-2026] The order needs no recording: official 3.4 data fills it (12-03 line below). Only
+  the two notifies' 7.2 ids stay open, a client recovery.
+- [12-03-2026] Filled from official 3.4 data: the pack's
+  `ActivitySummerTimeFloatSignalExcelConfigData` rows carry `relativeOrder`, read as
+  `SummerTimeFloatSignalRow::relative_order`; `UnlockFloatSignal` now runs official
+  `unlockFloatSignal` and `findNextFloatSignal` (`feat/player-avatar-duplicate-conversion`). Still
+  missing: the 7.2 ids of `SummerTimeFloatSignalUpdateNotify` and
+  `SummerTimeFloatSignalPositionNotify`, so neither is sent.
+
 ### Gallery and activity ability groups
 
 - **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
@@ -4147,6 +4186,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   reaches `[game.craft] escoffier_weekly_cook_cap`, whose default 0 refuses every cook. The cap is
   the count a 14241 reply stands at, with the notify's count beside it; the reset is the week
   start at which that count returns to 0.
+- [12-03-2026] FEA-106: pack `7.2.0-wave98` holds tree 21600016 (dishes 108558 and 108823,
+  weight 5000 each). Still missing: trees 21600017 and 21600018 and the weekly cap.
 
 ### Fish catch drops
 
@@ -4271,6 +4312,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for amounts of the sources recorded and the max; sources never recorded
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
+- [12-03-2026] Partly settled (QST-231, PLT-269, `fix/feature-natlan-official-values`): the
+  daily max is 8000 at every adventure rank, so a stage is 2000 in the notify's own units (the
+  built defaults' 1600 was the same rule at a fifth of the scale); every chest tier pays 1000,
+  half a stage; a `WQ` or `IQ` parent quest pays 1000; and 30 resin moves one stage, the
+  client's printed price, as built. Pack `7.2.0-wave97` ships them in
+  `Server/DailyAttendanceConfig.json`. Still missing: what the other quest types (`AQ`, `LQ` and
+  `EQ` among them) pay, the collected object and event reward sources, the reward row a stage
+  grants and the long-term store's reset date.
 
 ### Gameplay recommendation config
 
@@ -4316,6 +4365,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   artifact main stats per slot (per element for the travelers) and some avatars' weapons. Still
   missing: every skill order, every artifact set and the other avatars' weapons
   (`docs/wave79-unblocks`).
+- [12-03-2026] ACC-177: pack `7.2.0-wave98`'s `Server/GameplayRecommendation.json` gives 51 of its
+  124 rows `weapons` (13 before), each a weapon of the avatar's type at tiers 1 to 3. Still
+  missing: every skill order, every artifact set and the other 73 avatars' weapons.
 
 ### GCG tavern character quests
 
@@ -4427,6 +4479,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   action cards 2), read as `GcgTables::card_limits` and enforced by `items.rs` as official
   `addCard` (`feat/resources-extracted-overlays`). Cards newer than the table carry no row and
   stay uncapped.
+- [12-03-2026] Cards newer than the table take an equal fallback: every official 3.4 row follows
+  character card 1, action card 2, so `copy_limit` caps a card without a row at 1 when it is in
+  `GcgTables::characters` and at 2 when it is in `cards` (`feat/player-avatar-duplicate-conversion`).
+  Still missing: the rows of cards newer than the table.
 
 ### Mist trial level execs
 
@@ -4677,6 +4733,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-03-2026] QST-232: the live pack's `Server/CoopPointEnd.json` holds a row for 78 of the 114
   points newer than 3.4 (52 with an `endQuestList`, 26 end points with an `endMainCoop`). Still
   missing: the ends of the other 36, in chapters 101501, 107401, 107601, 108101 and 108301.
+- [12-03-2026] QST-232, QST-134: pack `7.2.0-wave98`'s `Server/CoopPointEnd.json` adds official
+  4.0's `endQuestList` for 10740110, 10740111, 10760105, 10760108, 10760109 and 10760114 to
+  10760116, so 86 of the 114 points newer than 3.4 have a row. Its `Server/QuestCoopPoint.json`
+  holds 972 rows, and mains 19075, 19152, 19153 and 19158 now keep theirs. Still missing: the
+  ends of the other 28 points (chapters 101501, 107401, 108101 and 108301) and the
+  `coopPointList` of every newer hangout but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and
+  19184.
 
 ### Avatar rename mails
 
@@ -5032,6 +5095,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   133503164, 133504308, 133509323, 133509326 and 133515150), members only: the board gadget
   73003028 and the region's monsters. Still missing: 133501233, 133502086, 133502310, 133509324,
   133509325 and 133517016, and every region group's triggers (`docs/wave80-unblocks`).
+- [12-03-2026] Settled (FEA-352, `fix/feature-natlan-official-values`): the weekly cap is 3, a
+  fight's fail time is its row's `limitTime` (600 s), and a hard win pays the tribe's
+  `CADGKKNAGKF[2]` reward (240 of its exp item and 3 of 105002), all as built. Still missing: the
+  region groups above, what fails a fight on leaving the region or an avatar's death, when the
+  ongoing notify is sent, and which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds the cap.
 
 ### Natlan donation rules
 
@@ -5073,6 +5141,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   donates once, the week's donations stop at the same count (agent), and a donation pays the
   tribe's `OAOIJDKDCHM` reward (client recovery). Still missing: how the rows past the first are
   drawn (their weights, and whether a week may repeat the last one's), the limit's source,
+  `total_accept_request_num` and the uint32 at 11.
+- [12-03-2026] Settled (FEA-353, `fix/feature-natlan-official-values`): the week's limit is 3
+  donations and a donation pays the tribe's `OAOIJDKDCHM` reward (160 of its exp item and 2 of
+  105002), as built; the page's rows are drawn from all of the city's rows with none fixed, now
+  built with an equal draw. Still missing: the draw's weights, whether a week may repeat the last
+  one's rows, which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds the limit,
   `total_accept_request_num` and the uint32 at 11.
 
 ### Gallery transfer points and timeout
@@ -5564,6 +5638,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   event select (up, 25191; down, 29439), event detail (up, 6253; down, 26084), the card pick
   (up, 26711; down, 1524, and 29415), draw again (up, 3156; down, 7019), the card skip (up,
   22557; down, 29717) and the chance effect results (down, 3590).
+- [12-03-2026] FUT-11, QST-240: pack `7.2.0-wave98` holds act group 248001001 in its own scene
+  48001 and that scene's block, so every act group of scenes 48001 to 48003 sits in its scene.
+  No act row is added: still missing every other act's place and level, the coin a run opens
+  with and what a run offers between acts.
 
 ### Stygian Onslaught bosses and rewards
 
@@ -6098,6 +6176,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-30-2026]` plan 062, FEA-358, `feat/feature-activity-fungus-irodori-chess`.
 - [12-02-2026] FEA-358's slot answers, group ids and open days come from official 3.4's rows, so its
   check waits on a pack carrying them, not on server data.
+- [12-03-2026] FEA-358: pack `7.2.0-wave98` carries official 3.4's `flowerList` (eight slots on
+  each of the four group rows), the theme rows' group ids 1 to 4 and the chess levels' `openDays`
+  1 to 4. Nothing in this entry is missing any more.
 
 ### Spice stage opens
 

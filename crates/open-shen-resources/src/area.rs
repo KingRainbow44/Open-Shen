@@ -121,6 +121,7 @@ use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, Wea
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::{Depth, PackDir};
+use crate::server::avatar_card_change::AvatarCardChangeRow;
 use crate::server::challenge_count::{ChallengeCountRow, challenge_counts};
 use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
@@ -241,6 +242,7 @@ const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigDat
 const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigData.json";
 const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
 const AVATAR_RENAME_EXCEL: &str = "ExcelBinOutput/AvatarRenameExcelConfigData.json";
+const AVATAR_CARD_CHANGE_OVERLAY: &str = "Server/AvatarCardChange.json";
 const MISC_RENAME_EXCEL: &str = "ExcelBinOutput/MiscRenameExcelConfigData.json";
 const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
 const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
@@ -541,6 +543,8 @@ pub struct AvatarTables {
     pub exclusive_rules: Table<ExclusiveRuleRow>,
     /// Optional, server-only; without it every recommendation is refused.
     pub recommendations: Table<GameplayRecommendationRow>,
+    /// Optional, server-only; without it a duplicate falls back to 7.2's rule.
+    pub card_changes: Table<AvatarCardChangeRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1130,6 +1134,7 @@ impl AvatarTables {
             inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
             exclusive_rules: load.optional_table(EXCLUSIVE_RULE_OVERLAY),
             recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
+            card_changes: load.optional_table(AVATAR_CARD_CHANGE_OVERLAY),
         };
         load.finish(tables)
     }
@@ -1169,6 +1174,7 @@ impl AvatarTables {
             self.inappropriate_names.len(),
             self.exclusive_rules.len(),
             self.recommendations.len(),
+            self.card_changes.len(),
         ]
     }
 

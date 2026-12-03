@@ -895,10 +895,11 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [x] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
-  - partial: official 3.4's checks in order (open state 1600, recipe, counts, repeats, bag, rank, lock and wear), the recipe's drop rolled `target_count` times, the artifacts taken and the rolled ones given with their guids on 340, for recipes 1 to 14 / the 7.2-only recipes 15 to 40 have no drop and answer `FAIL` with nothing taken
-  - unit-tested: player-core `a_closed_strongbox_answers_open_state_not_open`, `an_unknown_recipe_answers_not_found_config_before_the_count_checks`, `a_zero_target_count_fails`, `a_guid_count_off_the_recipe_times_the_target_fails`, `a_repeated_guid_fails_before_the_bag_is_searched`, `a_guid_outside_the_bag_answers_item_not_exist`, `a_weapon_guid_answers_item_not_exist`, `an_artifact_below_the_recipe_rank_answers_param_error`, `the_bag_and_rank_checks_run_per_guid_in_list_order`, `a_locked_artifact_answers_equip_is_locked_after_the_rank_check`, `a_worn_artifact_fails_as_official_check_sub_item_batch`, `a_recipe_without_a_drop_fails_after_the_lock_check_and_keeps_the_artifacts`, `a_drop_that_rolls_anything_but_artifacts_fails`, `a_drop_as_large_as_the_artifacts_taken_fails`, `a_decompose_takes_the_artifacts_and_gives_the_rolled_ones`; resources `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`, `the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one`
-  - waiting: server data (079 "Strongbox output pools"), recipes 15 to 40
-  - [x] **In-game:** at adventure rank 45, open the Artifact Strongbox, pick recipe 1 (Gladiator's Finale) and three five-star Gladiator's Finale artifacts that are neither locked nor worn, and confirm; the three leave the bag and one new five-star Gladiator's Finale artifact arrives. Then pick a 7.2-only recipe (one past the first 14) with three more five-star artifacts; the client shows no text and keeps the three in their slots, `ReliquaryDecomposeRsp` (340) carries retcode -1 in the gate trace, and the three stay in the bag.
+  - partial: official 3.4's checks in order (open state 1600, recipe, counts, repeats, bag, rank, lock and wear), the recipe's drop rolled `target_count` times, the artifacts taken and the rolled ones given with their guids on 340, for recipes 1 to 14 and the 7.2-only recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 (pack `7.2.0-wave97`: each a 3.4-shaped tree of its set, 66% three and 34% four starting substats, slots equal) / recipes 16, 17, 20, 22, 25 to 29 and 34 have no drop and answer `FAIL` with nothing taken
+  - unit-tested: player-core `a_closed_strongbox_answers_open_state_not_open`, `an_unknown_recipe_answers_not_found_config_before_the_count_checks`, `a_zero_target_count_fails`, `a_guid_count_off_the_recipe_times_the_target_fails`, `a_repeated_guid_fails_before_the_bag_is_searched`, `a_guid_outside_the_bag_answers_item_not_exist`, `a_weapon_guid_answers_item_not_exist`, `an_artifact_below_the_recipe_rank_answers_param_error`, `the_bag_and_rank_checks_run_per_guid_in_list_order`, `a_locked_artifact_answers_equip_is_locked_after_the_rank_check`, `a_worn_artifact_fails_as_official_check_sub_item_batch`, `a_recipe_without_a_drop_fails_after_the_lock_check_and_keeps_the_artifacts`, `a_drop_that_rolls_anything_but_artifacts_fails`, `a_drop_as_large_as_the_artifacts_taken_fails`, `a_decompose_takes_the_artifacts_and_gives_the_rolled_ones`; resources `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`, `the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones`
+  - waiting: server data (079 "Strongbox output pools"), recipes 16, 17, 20, 22, 25 to 29 and 34
+  - [x] **In-game:** at adventure rank 45, open the Artifact Strongbox, pick recipe 1 (Gladiator's Finale) and three five-star Gladiator's Finale artifacts that are neither locked nor worn, and confirm; the three leave the bag and one new five-star Gladiator's Finale artifact arrives. Then pick recipe 16 with three more five-star artifacts; the client shows no text and keeps the three in their slots, `ReliquaryDecomposeRsp` (340) carries retcode -1 in the gate trace, and the three stay in the bag.
+  - [ ] **In-game:** with pack `7.2.0-wave97`, at adventure rank 45, open the Artifact Strongbox, pick recipe 39 and three five-star artifacts that are neither locked nor worn, and confirm; the three leave the bag and one new five-star artifact of the recipe's set (15041) arrives.
 
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.
@@ -908,13 +909,14 @@ Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063.
   - [x] **In-game:** finish the born screen with a fresh account; the traveler holds its starting sword on the field and in the weapon screen.
   - [x] **In-game:** on a fresh account play Act I to 354 with the quest accept overlay's gain items loaded, and finish the talk with Amber (35402); Amber joins the current team as slot 2, and 35404's switch to Amber tutorial is playable.
   - [x] **In-game:** finish main quest 307 with fewer than four in the current team; Kaeya joins the roster and the current team, and the reward popup shows his card. Same for 308 and Lisa.
-- [x] **ACC-127** A duplicate character turns into its constellation material below six constellations (held ones counted), a Masterless Stella Fortuna for a five-star at six and nothing for a four-star at six, with `AddNoGachaAvatarCardNotify`.
-  - unit-tested: player-core `a_duplicate_card_becomes_the_constellation_material`, `a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_no_transfer_item`, `constellation_items_still_held_count_toward_six_constellations`
-  - partial: a rule rebuilt from the 7.2 item tutorial and `CONST_VALUE_RARE_GROWTH_PARAM` stands in / the official conversion table is missing
-  - waiting: server data (079 "Duplicate character conversion")
-  - [x] **In-game:** obtain an avatar through a command, then again; a constellation item appears in the bag and the card screen shows it as the transfer item.
-  - [x] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
-  - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no item is added and the card screen shows no transfer item.
+- [x] **ACC-127** A duplicate character turns into the items of its official card change row (`Server/AvatarCardChange.json`) for the repeat it makes, constellations held and unlocked plus one: its constellation item and starglitter, starglitter alone from the seventh, and a five-star at six also a Masterless Stella Fortuna; a character newer than the table takes its rarity's row with its own constellation item, and a pack without the table keeps the 7.2 rule (constellation material below six, the Stella Fortuna for a five-star at six); with `AddNoGachaAvatarCardNotify`.
+  - unit-tested: player-core `a_duplicate_card_becomes_the_constellation_material`, `a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_no_transfer_item`, `constellation_items_still_held_count_toward_six_constellations`, `a_row_gives_its_items_for_the_repeat_this_copy_makes`, `a_five_star_at_six_gets_the_stella_fortuna_before_its_row_s_starglitter`, `a_four_star_at_six_gets_only_its_row_s_starglitter`, `an_avatar_without_a_row_takes_its_rarity_s_lowest_row_with_its_own_item`, `an_avatar_with_no_row_of_its_rarity_keeps_the_7_2_rule`; resources `a_card_change_row_reads_its_repeat_ranges_and_items`, `a_card_change_row_with_an_unknown_key_is_refused`, `the_repeat_award_picks_the_range_holding_the_repeat`, `a_repeat_past_the_last_range_takes_the_last_items`, `a_repeat_no_range_holds_gets_nothing`, `the_real_pack_card_change_rows_lead_with_each_avatar_s_constellation_item`
+  - partial: the official rows of every character up to 4.0, a rarity's row for later ones / the rows of characters newer than the table; the per-avatar repeat count official stores is derived from constellations
+  - [ ] **In-game:** obtain a five-star avatar through a command, then again; its constellation item and 10 starglitter appear in the bag and the card screen shows them as the transfer items.
+  - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a Masterless Stella Fortuna and 25 starglitter appear in the bag and the Stella Fortuna's tutorial tip shows.
+  - [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; 5 starglitter appear in the bag and the card screen shows them as the transfer item.
+  - [ ] **In-game:** obtain Furina (10000089) through a command, then again; her constellation item and 10 starglitter appear in the bag.
+    - waiting: server data (079 "Duplicate character conversion": the rows of characters newer than the table)
 - [x] **ACC-128** A character card item (`ITEM_USE_GAIN_AVATAR`) grants its character at the card's initial level; a 7.2 talent material item (`ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`) becomes its character's constellation item.
   - unit-tested: player-core `constellation_item_is_the_first_talent_cost_item`
   - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna", `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her constellation item, appears in the bag and 6002 does not.
@@ -1211,7 +1213,7 @@ Crates: player-core (`avatar/rename.rs`, `avatar/recommend.rs`). Plans: 056. Mil
   - [ ] **In-game:** open an avatar's recommended artifact sets and its recommended weapons on the
     character screen; each lists the sets and weapons official recommends for that avatar.
     - waiting: client recovery (IDA: what the set entry's two uint32 lists and two maps and the reliquary responses' 7.2-only pairs of two uint32s at 7 and 9 hold: the 9326 handler caches both per avatar and slot, their page readers are untraced, 009 12-01; 9326's set lists at 2 and 8 are not in base; the weapon entry's availability rule is unread and sent as `NONE`)
-    - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the other avatars' weapons)
+    - waiting: server data (079 "Gameplay recommendation config": the artifact sets and the weapons of the 73 avatars whose row has none)
   - [ ] **In-game:** with a `Server/GameplayRecommendation.json` row listing an avatar's
     `weapons`, open the page that asks 28383's weapon variant (1901, or 989 for an element) for that
     avatar; the page lists the row's weapons in order with their tiers, and an avatar without a row
@@ -4641,8 +4643,8 @@ Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans
     `a_chest_takes_only_its_chest_drop_id_never_the_death_drop_id`,
     `a_chest_drop_id_plans_a_count_of_one_whatever_the_drop_count`; game
     `a_chest_roll_lands_as_official_while_other_rewards_go_to_the_bag`
-  - waiting: server data (079 "Chest drop tags")
-  - waiting: server data (079 "Drop trees")
+  - waiting: server data (079 "Chest drop tags": official rows for the seed's tags and the tags newer than official 4.0 data)
+  - waiting: server data (079 "Drop trees": the trees newer than official 4.0 data)
   - [x] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as `解谜低级蒙德`); it
     plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
@@ -9964,7 +9966,7 @@ Crates: player-quest (`daily.rs`, `daily/refresh.rs`), game (seam `quest.rs`, `q
 - [x] **QST-114** Later refreshes draw from the common pool of `Server/DailyTaskPool.json` in official `generateDailyTask` order: satisfied tasks outside the exclude tags, by weight per sampled pool of a random city, the related tag narrowing, the city's backup list.
   - unit-tested: player-quest `a_refresh_past_the_custom_lists_issues_nothing_without_weights`, `the_common_pool_draws_one_weighted_task_per_sampled_pool_of_a_random_city`, `a_pool_with_no_weighted_task_falls_back_to_the_first_unpicked_backup`, `a_refresh_past_the_custom_lists_draws_the_common_pool`, `the_common_pool_fills_only_the_slots_the_custom_pool_left`, `an_unsatisfied_task_is_never_drawn`, `a_tag_a_picked_task_holds_at_the_same_packed_index_excludes_a_candidate`, `a_passed_related_tag_draw_narrows_a_later_pool_to_the_shared_tag`, `a_failed_related_tag_draw_keeps_the_whole_pool`, `the_none_comb_reads_only_the_first_cond_and_holds_with_none`, `the_and_comb_needs_every_cond`, `the_or_comb_needs_one_typed_cond`, `any_other_comb_never_holds`, `a_refresh_past_the_custom_lists_draws_the_common_pool_of_the_open_city`
   - partial: the draw runs on the pack's `Server/DailyTaskPool.json` rows (weights, tags, satisfied conds) / activity and achievement conds read false; the official columns stay missing
-  - waiting: server data (079 "Daily commission pools")
+  - waiting: server data (079 "Daily commission pools": the tags and conds of the 165 tasks newer than 3.4 and the weights of five)
   - [ ] **In-game:** with `Server/DailyTaskPool.json` in the pack, on the day after the first commissions, open the handbook; its commission tab lists four commissions of one open city and the map shows them.
 - [x] **QST-115** A commission starts: its scene groups register as dynamic groups (WLD-114) with the level's revise level (WLD-375), and its quest tasks are accepted through `DAILY_TASK_START`; the next day's refresh cancels yesterday's quest task and unregisters its groups.
   - unit-tested: player-quest `a_refresh_the_next_day_cancels_the_quest_task_and_unregisters_scene_groups`
@@ -10027,8 +10029,10 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
     earn more, `time reset`, then stay online past the next daily reset and reopen the page; the bar
     is empty again.
 - [x] **QST-231** The encounter point max, stage count, resin release and source amounts come from the optional `Server/DailyAttendanceConfig.json`, else the built-in defaults (1600 max over four stages, 30 resin a stage, 100 or 200 per chest tier, 200 per parent quest).
-  - waiting: server data (079 "Encounter point amounts")
+  - partial: pack `7.2.0-wave97` ships the official amounts (8000 max, 1000 per chest tier and per parent quest, 30 resin a stage) / what parent quests other than `WQ` and `IQ` pay, the collected object and event sources, the stage's reward row and the long-term reset
+  - waiting: server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`, the other sources, the reward row and the long-term reset)
   - [ ] **In-game:** with a `Server/DailyAttendanceConfig.json` setting another daily max, restart and open the commission page; the bar shows the new max.
+  - [ ] **In-game:** on pack `7.2.0-wave97`, open the commission page with the bar empty, then open a common chest and reopen the page; the bar reads a daily max of 8000 in four stages and the chest fills half of the first stage.
 
 ### 9.15 Random tasks
 Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
@@ -10063,7 +10067,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 - [x] **QST-232** A confirmed ending finishes its end point and is counted on the chapter's endings list.
   - partial: the pack's `Server/CoopPointEnd.json` gives the 76 end points 3.4 has their `endMainCoop` (3.4 data), and 14 newer end points of chapters 101501, 107401, 107601 and 108301 theirs / the other end points newer than 3.4 have none, so their endings finish no end point
   - unit-tested: player-quest `finishing_needs_an_end_save_point_reached_from_the_current_point`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`
-  - waiting: server data (079 "Coop point ends and quest coop points"), for the hangouts newer than 3.4
+  - waiting: server data (079 "Coop point ends and quest coop points"), for 28 of the 114 points newer than 3.4
   - [ ] **In-game:** reach a hangout ending and confirm it; the coop finishes, the ending is counted on the chapter and its reward can be taken.
 - [x] **QST-133** Cancelling a hangout's progress (`CancelCoopTaskReq`) sends the coop `INVALID` and cancels its quest series; `FAIL_MAINCOOP` ends the series coop and tells the client its text (`MainCoopFailNotify`).
   - unit-tested: player-quest `a_cancel_refuses_in_official_order_then_clears_the_progress`, `fail_maincoop_without_a_textmap_param_does_nothing`, `fail_maincoop_ends_the_series_coop_and_tells_the_client`, `fail_maincoop_sends_no_chapter_update_for_a_locked_chapter`
@@ -10071,7 +10075,7 @@ Crates: player-quest (`coop.rs`), game (seam `watcher.rs`). Plans: 060. Mileston
 - [x] **QST-134** Points finish by their end quests and the current point follows a quest start (`endQuestList`, `endMainCoop`, the quest's `coopPointList`): a rewind quest starting a point the current one leads to starts that point with the running coop, makes it current and removes the left point's quests (official `processCoopQuestStart`, `tryRemoveCoopPointQuest`), and a quest with coop points is accepted only under one of them (`canAcceptCoopPointNormalQuest`). The move runs as the quest starts, before its post quests are accepted (official `Quest::onStart`); only a main of a coop chapter's quest series with every step mapped keeps its rows (official `checkMainCoopConfig` refuses a partial one, and 3.4 gives no other main coop points), and a save whose current point is behind its running quests moves it forward at login.
   - partial: the point finish by `endQuestList` and `endMainCoop`, the point move on a quest start and the accept rule over the optional `Server/QuestCoopPoint.json` (`subId`, `coopPointList`) / official's per-quest coop snapshots a rewind restores (`main_coop_map`) are not built; the pack's `Server/QuestCoopPoint.json` maps every step of 110 hangout mains (19058, 19093, 19180 and 19184 among those newer than 3.4), while the 17 mains it maps in part keep no coop points, and of the 114 points newer than 3.4 only 44 (chapters 101501, 107401, 107601, 108101 and 108301) have ends
   - unit-tested: player-quest `a_finished_end_quest_finishes_its_point_only_while_current`, `a_point_s_start_quest_moves_the_current_point_along_an_edge`, `a_start_quest_off_the_current_point_s_edges_moves_nothing`, `a_coop_quest_is_accepted_only_under_its_points`, `a_quest_waiting_on_a_point_s_start_quest_is_accepted_under_the_new_point`, `login_moves_a_saved_point_left_behind_to_the_point_its_quests_run_under`; resources `a_row_writes_its_ends_onto_its_point_and_a_point_without_one_stays_empty`, `a_column_the_excel_row_carries_wins_over_the_overlay`, `a_point_the_excel_lacks_or_a_repeated_point_fails`, `an_ending_that_is_not_a_coop_and_save_point_pair_is_refused`, `the_coop_point_end_overlay_gives_the_graph_its_end_quest_and_ending`, `each_row_maps_its_quest_to_its_points`, `a_point_the_excel_lacks_or_a_repeated_quest_fails`, `a_point_s_start_quest_and_its_quests_come_from_the_rows_and_the_quest_points`, `the_quest_coop_point_overlay_gives_each_quest_its_points`, `a_hangout_with_an_unmapped_step_or_any_other_main_loses_its_rows`, `the_hangouts_are_the_mains_of_a_coop_chapter_s_series`
-  - waiting: server data (079 "Coop point ends and quest coop points"), for the hangouts newer than 3.4
+  - waiting: server data (079 "Coop point ends and quest coop points"), for the hangouts newer than 3.4 but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and 19184
   - [ ] **In-game:** start the hangout of chapter 101401 from the co-op story page and play until its quest 1900103 finishes; the start point shows as finished on the co-op story page and stays so over a relog.
   - [ ] **In-game:** on a pack with `Server/QuestCoopPoint.json` (the live pack has one), start the hangout of chapter 101401, finish 1900103 and pick the branch whose quest 1900108 starts; the gate trace shows `CoopPointUpdateNotify` for point 10140102 `STARTED` and `CoopProgressUpdateNotify` with `cur_coop_point` 10140102, and the co-op story page marks 10140102 as the current point.
 - [x] **QST-135** Hangout dialogue saves (`SaveCoopDialogReq`) are answered with both ids and retcode 0 and store nothing, as official 3.4; the 7.2 client adds the dialog to its own saved list on success.
@@ -10710,20 +10714,24 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - waiting: server data (079 "Gacha banners and pools")
   - [x] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
     plays the Capturing Radiance animation for that pull.
-- [x] **FEA-19** Pulls are granted with duplicate conversion: a repeat character gives its constellation item and starglitter, copies count toward six across the ten-pull, the bag and unlocked constellations, and past six a five-star gives Masterless Stella Fortuna (a four-star only token items); a new character reaches the client before the response.
-  - unit-tested: feature-gacha `copies_of_one_avatar_in_a_ten_pull_stop_at_six_constellation_items`, `constellation_items_in_the_bag_count_toward_six`, `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_only_token_items`, `a_new_avatar_reaches_the_client_before_the_response`
-  - partial: a conversion rule rebuilt from the 7.2 client stands in / the official table
-  - waiting: server data (079 "Duplicate character conversion")
-  - [x] **In-game:** pull an avatar already owned; the result screen shows the constellation item
-    and starglitter, and the bag holds them.
+- [x] **FEA-19** Pulls are granted with duplicate conversion: a repeat character gives its card change row's items (ACC-127) as transfer items, its constellation item and starglitter, copies count toward six across the ten-pull, the bag and unlocked constellations, and past six a five-star gives Masterless Stella Fortuna and starglitter (a four-star starglitter alone); a new character reaches the client before the response.
+  - unit-tested: feature-gacha `copies_of_one_avatar_in_a_ten_pull_stop_at_six_constellation_items`, `constellation_items_in_the_bag_count_toward_six`, `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_only_token_items`, `a_new_avatar_reaches_the_client_before_the_response`, `a_duplicate_on_a_card_change_pack_lists_its_row_s_items_as_transfer_items`, `a_maxed_five_star_on_a_card_change_pack_lists_the_stella_fortuna_then_its_starglitter`, `a_maxed_four_star_on_a_card_change_pack_lists_only_its_starglitter`
+  - partial: the official card change rows up to 4.0 / the rows of characters newer than the table (ACC-127)
+  - [ ] **In-game:** pull a five-star avatar already owned below six constellations; the result
+    screen shows its constellation item and 10 starglitter, and the bag holds them.
   - [ ] **In-game:** (PRO-148 batch 33) on a fresh account, pull until a character the account
     lacks comes; the result screen marks it new and plays no flash card, and a later copy of it is
     not marked new. The result page takes the mark from 14 alone (batch 34).
-  - [x] **In-game:** pull a five-star avatar already at six constellations; the result screen shows
-    the Masterless Stella Fortuna and the bag holds it.
-  - [x] **In-game:** with a five-star avatar at five constellations and one of its constellation
+  - [ ] **In-game:** pull a five-star avatar already at six constellations; the result screen shows
+    the Masterless Stella Fortuna and 25 starglitter, and the bag holds them.
+  - [ ] **In-game:** with a five-star avatar at five constellations and one of its constellation
     items still in the bag, pull it again; the result screen shows the Masterless Stella Fortuna,
     not a second constellation item.
+  - [ ] **In-game:** pull a four-star avatar already at six constellations; the result screen
+    shows 5 starglitter and nothing else as its transfer items.
+  - [ ] **In-game:** pull Kachina (10000100) while owning her below six constellations; the result
+    screen shows her constellation item and 2 starglitter.
+    - waiting: server data (079 "Duplicate character conversion": the rows of characters newer than the table)
 - [x] **FEA-20** Character pool items load as `MATERIAL_AVATAR` cards or bare avatar ids; the result card shows the character and the record names it.
   - unit-tested: feature-gacha `a_card_resolves_to_the_avatar_it_gains`, `a_bare_avatar_id_resolves_to_its_levelless_card`, `a_weapon_id_is_sent_as_it_is`, `an_avatar_id_pool_is_drawn_and_recorded_as_its_card`, `a_card_pool_obtains_the_avatar_and_sends_the_card`, `a_card_pool_duplicate_still_converts_to_the_constellation_item`
   - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
@@ -11369,7 +11377,7 @@ Crates: feature-craft, game (`seam/craft.rs`). Plans: 068, 061 (craft watchers),
   - [ ] **In-game:** hold Escoffier's elemental skill until its cook progress fills; the dish the
     picked tree rolls arrives in `AvatarEscoffierSkillCookRsp` (2713) and the matching light
     effect plays.
-    - waiting: server data (079 "Escoffier cook drops": the pack lacks trees 21600016 to 21600018 and the weekly cap)
+    - waiting: server data (079 "Escoffier cook drops": the pack lacks trees 21600017 and 21600018 and the weekly cap)
     - blocked: human decision (068 Q3)
 - [x] **FEA-107** Processing at the cooking pot (`PlayerCompoundMaterialReq`): queued items finish one after another up to the queue size; a locked compound is refused, and a random compound while its dish is at the stack limit; `GetCompoundDataReq` reports the queues; setting the clock back keeps each queued item the time it had left and resends the queues.
   - unit-tested: feature-craft `queued_items_finish_one_after_another`, `enqueueing_past_the_queue_size_is_refused`, `a_locked_compound_is_refused`, `a_default_or_unknown_compound_is_not_stored`, `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`, `queue_data_reports_zero_output_time_when_everything_is_ready`, `a_clock_set_back_keeps_each_queue_its_time_left_and_resends_it`
@@ -11828,29 +11836,27 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - plan: 069
   - crates: feature-exploration (`natlan_bounty.rs`), resources, game (`seam/hunting.rs`)
   - unit-tested: feature-exploration `picking_a_difficulty_starts_the_fight_with_its_row`, `the_spawn_carries_the_owner_s_world_level_for_the_seam_s_lift`, `the_pick_needs_the_taken_region_and_a_row_of_its_difficulty`, `killing_the_bounty_monster_pays_the_tribe_reward_once_and_counts_the_week`, `the_fail_time_fails_the_fight_and_drops_the_bounty`, `giving_up_or_leaving_the_scene_fails_a_running_fight`, `a_new_week_fails_a_running_fight_at_the_rollover`, `the_weekly_cap_refuses_the_take`, `the_weekly_cap_falls_back_to_3_4_s_bounty_cap_then_to_none`, `natlan_bounties_round_trip`; game `the_bounty_level_is_lifted_at_the_world_level_and_capped_at_the_top_curve`; resources `natlan_bounty_monster_rows_read_their_obfuscated_7_2_keys`
-  - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
+  - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap of 3, the official ones / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
   - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
     defeat the bounty monster; the bounty succeeds and its reward arrives once.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
   - [ ] **In-game:** start a bounty fight and let its time limit run out, or give it up from the
     tribe's hunter page; the fight fails, the monster disappears and the bounty shows as not taken.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
-  - [ ] **In-game:** win bounties until the board's weekly count stops rising; taking another is
-    refused until the next week.
-    - waiting: server data (079 "Natlan bounty fights and rewards": the weekly cap)
+  - [ ] **In-game:** win bounties until the board's weekly count stops rising at 3; taking another
+    is refused until the next week.
   - [ ] **In-game:** at world level 8, pick a hard bounty; the bounty monster's level is near that
     of the region's other monsters, not its row's base level.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
 - [x] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
   - plan: 069
   - crates: feature-exploration (`natlan_donation.rs`), resources
-  - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `the_city_s_first_row_is_listed_every_week_and_the_rest_drawn`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
-  - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part / the info's `total_accept_request_num` and its unmapped uint32 at 11, how the rows past the city's first are drawn
+  - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `every_row_of_the_city_is_drawn_and_none_is_listed_every_week`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
+  - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part; the limit and the reward are the official ones and no row is fixed / the info's `total_accept_request_num` and its unmapped uint32 at 11, the draw's weights (an equal draw stands in)
   - [ ] **In-game:** with a Natlan tribe's donation page open, donate one row's items; the cost is
     taken, the tribe's reward arrives and the row shows as donated.
   - [ ] **In-game:** reopen the donation page; the same rows show. Donate the rest; another
     donation is refused until the next week, when new rows show.
-    - waiting: server data (079 "Natlan donation rules": the draw and the limit)
 
 ### 10.13 Tribal reputation (Natlan)
 Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Milestone: M8.
@@ -12880,7 +12886,7 @@ Crates: feature-activity (`op.rs`), resources (`excel/op_activity.rs`). Plans: 0
 - [x] **FEA-243** `OpActivityStateNotify` (20380) sent in the login burst (rank 2700, official `notifyAllOpActivityTagBriefInfo`), one sign-in tag per sign-in record whose conds hold, `has_reward` while a signed day is unclaimed, so the 7.2 client asks for sign-in, then one bonus activity tag (type 2) per `BonusActivityExcelConfigData` row whose conds hold (official `checkAndOpenBonusActivity`; with `[game.activity] bonus_activity_windows`, off by default as stricter than official, only inside its `Server/BonusActivitySchedule.json` window); re-sent when the records or the open bonus activities change (a sign-in window edge on the 60 s timer, the daily refresh, and as official `checkIsAnyOpActivityCanOpenAndNotify` a level up, a quest or parent quest finish, an avatar level up or a new avatar; a bonus window edge on the timer only with the switch) and when the last signed day is claimed. Each open bonus activity holds its row as a watcher (player-watcher kind `BonusActivity`, official `addWatcher`), deleted when it closes. Each bonus activity keeps a saved record (official `BonusActivityRecord`, `feature-activity/bonus-activities`): its watcher's finish makes it unrewarded (`BonusActivityUpdateNotify` 21856, the tags resent with `has_reward`, the watcher deleted); `GetBonusActivityRewardReq` (4668, answered on 8909) claims it once (`BONUS_ACTIVITY_NOT_UNREWARDED` 1509 otherwise, `FAIL` without a record) for its `rewardItemList` under limit type 43, after which it leaves the tags for `finished_bonus_activity_id_list`; `BonusActivityInfoReq` (27856, answered on 867) lists every record's state. Both requests first run official's revert check.
   - unit-tested: feature-activity `a_sign_in_tag_names_each_record_whose_conds_hold`, `a_tag_has_a_reward_while_a_signed_day_is_unclaimed`, `a_window_opens_at_its_begin_and_closes_at_its_end`, `a_sign_in_opening_mid_session_sends_its_tag_at_the_next_minute`, `the_burst_ranks_match_the_game_table`, `a_bonus_activity_is_open_while_its_conds_hold_whatever_its_window`, `with_windows_on_a_bonus_activity_is_open_only_inside_its_window`, `the_tags_list_each_open_bonus_activity_after_the_sign_ins_without_a_reward`, `a_level_up_meeting_a_bonus_cond_resends_the_tags`, `a_bonus_window_opening_mid_session_sends_the_tags_at_the_next_minute`, `each_open_bonus_activity_adds_its_row_as_a_watcher`, `a_bonus_activity_closing_with_its_window_deletes_its_watcher`, `a_quest_or_parent_quest_finish_meeting_a_bonus_cond_resends_the_tags`, `an_avatar_obtained_meeting_a_bonus_cond_resends_the_tags`, `with_windows_off_the_minute_timer_leaves_the_bonus_activities_alone`, `the_7_2_bonus_activity_rows_load_and_gate_only_on_player_level_10`, `a_finished_bonus_watcher_leaves_its_activity_waiting_for_the_claim`, `a_claim_grants_the_rewards_once_and_lists_the_activity_as_finished`, `a_claim_before_the_finish_or_of_an_unknown_bonus_activity_is_refused`, `the_info_request_lists_every_record_with_its_state`, `a_claimed_bonus_activity_stays_claimed_and_closed_across_a_relog`, `an_unfinished_bonus_watcher_keeps_its_progress_across_a_relog`, `bonus_activities_part_matches_the_golden_bytes`; game `bonus_activity_windows_are_off_by_default_and_on_by_their_key`; resources `a_bonus_activity_row_reads_its_conds_and_rewards_without_padding_and_its_watcher`
   - partial: the sign-in tags, the bonus activity records, tags, finish, claim and finished list / the 7.2 claim request's second uint32 (at 1) has no base field and is ignored
-  - waiting: server data (079 "Sign-in, bonus and op activity schedules")
+  - waiting: server data (079 "Sign-in, bonus and op activity schedules": every window but bonus activities 50001 to 50003)
   - [ ] **In-game:** add the FEA-364 sign-in row (schedule 1001001, config 1001) to the pack,
     restart the game server and log in on a player at level 10 or above; right after
     `OpActivityStateNotify` (20380) the gate trace shows `SignInInfoReq` on 28108 answered by
@@ -13530,18 +13536,19 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a snapshot left on 8102, run `fungustrain clear 8102` outside the dungeon;
     the next `ActivityInfoNotify` for 2017 no longer lists 8102's progress, and the same command
     inside a running round is refused.
-- [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` answers -1.
-  - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`; script-feature-activity `unlock_float_signal_answers_minus_one`
-  - partial: signals and stages are not built; races are FEA-342
-  - blocked: server data (079 "Summer time float signal order": a limited event that never reruns)
+- [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` unlocks a signal by its official 3.4 zone order, disabling the earlier signals of its zone (an anchor its whole zone) and keeping the last and next signal ids in the save.
+  - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`, `the_next_signal_follows_the_zone_order_then_the_next_zone_s_first`, `a_signal_disables_those_before_it_once_two_or_more_are`, `an_anchor_disables_its_zone_and_again_reopens_the_later_zones`, `the_last_signal_clears_both_ids_and_a_passed_one_changes_nothing`, `an_unknown_signal_or_a_closed_summer_time_is_refused`, `a_signal_without_its_3_4_order_is_refused_and_changes_nothing`; script-feature-activity `unlock_float_signal_answers_through_the_owner_s_summer_time`; resources `a_summer_time_float_signal_reads_its_anchor_flag_and_3_4_relative_order`, `the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data`
+  - partial: the unlock, the disabled signals, the unlocked mist zones and the next signal, kept in the save / `SummerTimeFloatSignalUpdateNotify` and `SummerTimeFloatSignalPositionNotify` (no 7.2 id), the sea mist close and the stages; races are FEA-342
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp -264 202 -641 4`; group 144004071
     (scene 4) has loaded its float signal gadget (config 71001) beside you.
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`SUMMER_TIME`, whose kind loads the group), then `tp
-    -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
-    `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal order
-    is server-only data`.
+    -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server's debug log
+    shows `signal 1 unlocked, next 2` with no `ScriptLib.UnlockFloatSignal` error.
+  - [ ] **In-game:** with that schedule, unlock signal 1, then reach the next float signal; the 7.2
+    client shows the signal's position and the next one.
+    - waiting: client recovery (IDA: the summer time float signal notifies, `SummerTimeFloatSignalUpdateNotify` and `SummerTimeFloatSignalPositionNotify`, have no 7.2 command id)
 - [x] **FEA-342** Summer time sprint boat races settle and move their `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers (36 rows).
   - unit-tested: feature-activity `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`, `a_won_race_raises_its_reach_points_watchers_to_the_score`, `a_lost_race_or_a_group_of_no_race_scores_nothing`, `the_detail_lists_every_race_with_its_group_watchers_and_start_time`, `the_detail_carries_the_content_close_day_and_flag`; resources `a_summer_time_race_reads_its_7_2_shape`, `a_summer_time_preview_reads_its_content_duration`; player-watcher `the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report`
   - partial: each race's group from its medal watchers' `param[0]` and its start from its cond's open day (official `rewriteRaceConfig`), the marks scored and the best kept, the watchers raised, the detail's sprint boat records, content closed flag and close time / the stages, signals, coins, the race start's score reset (official `onChallengeBeginEvent`) and the settle notify (7.2 has none)
@@ -14338,7 +14345,6 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with the same entry and theme 1's flowers held, arrange theme 1's shelf (gadget 70290313) as official 3.4's group 1 answer; `IrodoriEditFlowerCombinationRsp` answers retcode 0 with `is_can_take_reward`, step 7268702 of main 72687 finishes, and the next `ActivityInfoNotify` lists theme 1 as finished with the flowers used.
     - blocked: prerequisite (the 7.2 client has no such command: its custom gadget edit sender
       builds no request for the Irodori flower type, 009 12-01)
-    - waiting: build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days")
   - [ ] **In-game:** with the same entry and master level 1 open (cond 2012108, its fifth day),
     start master level 1 at difficulty 1 from the event page in scene 3; the player lands on
     group 133209075's point 75001, the group loads, the team is the chosen avatar's trial (10000
@@ -16832,10 +16838,11 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - waiting: server data (079 "Home furniture group configs")
 - [x] **PLT-269** `Server/DailyAttendanceConfig.json` overrides the encounter point amounts it names; the rest keep their defaults.
   - unit-tested: resources `the_daily_attendance_config_overrides_the_keys_it_names`, `the_defaults_fill_four_stages_with_120_resin_and_a_chest_is_a_quarter_or_half_stage`, `a_key_left_out_keeps_its_default`
-  - waiting: server data (079 "Encounter point amounts")
+  - partial: pack `7.2.0-wave97` ships the official amounts the file names / what parent quests other than `WQ` and `IQ` pay
+  - waiting: server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`)
 - [x] **PLT-270** Daily commission overlays: `Server/DailyTaskPool.json` (the 3.4 pool columns) and `Server/DailyTaskFinishExec.json` (finish actions and cycle count) (QST, FEA commissions).
   - unit-tested: resources `a_pool_row_reads_the_3_4_columns`, `a_row_with_only_an_id_and_a_weight_has_no_tags_and_no_conds`, `a_finish_exec_row_reads_its_actions_and_cycle_count`, `an_unknown_action_type_is_refused`
-  - waiting: server data (079 "Daily commission pools")
+  - waiting: server data (079 "Daily commission pools": the tags and conds of the 165 tasks newer than 3.4 and the weights of five)
 - [x] **PLT-271** Activity overlays: `Server/NewActivityCondGroupExcelConfigData.json`, `Server/NewActivityExec.json` day execs and the server columns of `Server/NewActivityCondExcelConfigData.json` (state flag and execs written onto the excel cond) (FEA activities).
   - unit-tested: resources `a_row_reads_its_group_and_cond_ids`, `section_and_unlock_rows_read_by_activity_in_file_order`, `an_unknown_activity_a_day_0_or_a_repeated_row_fails_the_load`, `a_server_row_writes_its_state_flag_and_execs_onto_the_excel_cond`, `a_server_row_for_a_cond_the_excel_lacks_fails_naming_the_row`
   - partial: 1,147 of the 3,063 7.2 conds carry their server columns, 2052008, 5269002, 5350009, 5350013, 5350015, 5350017, 5350018 and 5350020 among them / the other conds' columns
@@ -16859,9 +16866,11 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: resources `world_spawn_rows_are_keyed_by_scene_and_group`, `a_world_spawn_with_a_field_the_overlay_lacks_is_refused`, `the_real_pack_world_spawn_seed_loads_its_monster_spawns`
 - [x] **PLT-278** `Server/VisionLevel.json` vision levels (grid widths and ranges) by level name (WLD).
   - unit-tested: resources `a_pack_without_the_vision_overlay_loads_it_empty`, `a_vision_overlay_with_a_typo_fails_the_load`, `vision_rows_look_up_by_level_name`, `the_real_pack_vision_rows_match_the_pack`
-- [x] **PLT-279** Card game overlays: `Server/Gcg/CardLimit.json` copy limits keyed by card id, and the raw `Server/Gcg/Skill/*.json` scripts (GCG-9, GCG-69).
-  - unit-tested: resources `card_limits_key_by_card_id`, `a_card_limit_with_an_unknown_key_is_refused`
-  - waiting: server data (079 "Card game card count limits")
+- [x] **PLT-279** Card game overlays: `Server/Gcg/CardLimit.json` copy limits keyed by card id, with official 3.4's rule (character card 1, action card 2) as the equal fallback for a card without a row, and the raw `Server/Gcg/Skill/*.json` scripts (GCG-9, GCG-69).
+  - unit-tested: resources `card_limits_key_by_card_id`, `a_card_limit_with_an_unknown_key_is_refused`; feature-gcg `a_card_newer_than_the_limit_rows_takes_one_copy_as_a_character_and_two_as_an_action`, `a_card_in_neither_card_table_without_a_limit_row_is_uncapped`
+  - partial: the rows of every official 3.4 card, the rule for later ones / the rows of cards newer than the table
+  - [ ] **In-game:** with an action card newer than the table at two copies, use another copy's card item; the count stays at two.
+    - waiting: server data (079 "Card game card count limits": the rows of cards newer than the table)
 - [x] **PLT-280** A home area's load is capped at the 7.2 high limit, not the field named high (HOM).
   - unit-tested: resources `an_area_row_caps_its_load_at_the_7_2_high_limit_not_the_field_named_high`
 - [x] **PLT-174** The quest accept overlay (`Server/QuestAccept.json`, rows marked `Curated`, `Inferred`, `Extracted` or `Recorded`) supplies the accept conds, begin execs, gain items and combs the 7.2 binout lacks.

@@ -472,6 +472,7 @@ pub use server::activity_drop::{ActivityDropRow, ActivityDropSubject, ActivityDr
 pub use server::activity_exec::{ActivityDayExec, NewActivityActionType};
 pub use server::activity_item_limit::ActivityItemLimits;
 pub use server::activity_schedule::ActivityScheduleRow;
+pub use server::avatar_card_change::{AvatarCardChangeRow, AvatarCardRepeat};
 pub use server::bonus_activity_schedule::BonusActivityScheduleRow;
 pub use server::challenge_count::{ChallengeCount, ChallengeCountEvent, ChallengeCountRow};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
