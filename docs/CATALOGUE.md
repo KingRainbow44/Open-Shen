@@ -2629,6 +2629,7 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     `the_first_unlock_facts_write_sends_nothing`, `a_home_world_builds_no_scene_list_on_an_unlock`,
     `unlock_facts_before_the_scene_entry_send_nothing`,
     `a_home_world_entry_sends_the_visitor_its_own_big_world_scene_list`,
+    `a_home_owner_gets_the_tags_of_its_owned_world`,
     `presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons`,
     `presence_keeps_the_loaded_own_world_tags_while_a_guest`
   - see also: ACC-196

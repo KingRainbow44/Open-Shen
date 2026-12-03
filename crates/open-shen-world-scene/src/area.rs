@@ -18,7 +18,7 @@ use crate::ids::SceneTagId;
 use crate::location::PlayerLocation;
 use crate::plugin::default_main_scene;
 use crate::scene::{SceneRoot, scene_entity};
-use crate::tags::{OwnWorldTags, active_scene_tags, scene_tags_with};
+use crate::tags::{active_scene_tags, own_world_tags, scene_tags_with};
 use crate::world::WorldState;
 
 /// Official `EnterWorldAreaReq.area_type`; any other value is answered without recording.
@@ -48,11 +48,9 @@ pub(crate) fn world_scene_info_list(world: &World) -> PlayerWorldSceneInfoListNo
 pub(crate) fn own_scene_info_list(world: &World, player: Entity) -> PlayerWorldSceneInfoListNotify {
     let main_scene = default_main_scene(&world.resource::<GameData>().0);
     let facts = world.get::<SceneUnlockFacts>(player);
-    let own = world.get::<OwnWorldTags>(player);
+    let own = own_world_tags(world, player);
     scene_info_list(world, Some(main_scene), facts, |scene_id| {
-        let ops = own
-            .and_then(|own| own.0.get(&scene_id))
-            .map_or(&[][..], Vec::as_slice);
+        let ops = own.0.get(&scene_id).map_or(&[][..], Vec::as_slice);
         scene_tags_with(world, scene_id, ops)
     })
 }

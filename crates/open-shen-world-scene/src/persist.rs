@@ -14,7 +14,7 @@ use crate::proto::{
 };
 use crate::room_lock::PendingRoomLocks;
 use crate::spring::SpringPool;
-use crate::tags::{OwnWorldTags, SceneTagOp, TagOp, is_transient_dungeon};
+use crate::tags::{OwnWorldTags, SceneTagOp, TagOp, is_transient_dungeon, own_world_tags};
 use crate::time::TimeLock;
 use crate::weather::{ClimateType, WeatherAreas, WeatherLock};
 use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
@@ -66,7 +66,7 @@ fn save_presence(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         prev_rot: Some(presence.prev_rot.into()),
         resume_at_prev: presence.resume_at_prev,
         pending_room_locks: pending_room_locks.unwrap_or_default(),
-        own_world_tag_ops: own_world_tags(cx)
+        own_world_tag_ops: own_world_tags(cx.world(), cx.root().id())
             .0
             .iter()
             .map(|(scene_id, ops)| OwnSceneTagOpsBin {
@@ -262,24 +262,6 @@ fn forecast_from_bin(bin: WeatherForecastBin) -> (WeatherAreaId, AreaForecast) {
     };
 
     (WeatherAreaId(bin.height_area_id), forecast)
-}
-
-/// The owned world's tag ops where the player owns this world, else the copy it was loaded with.
-fn own_world_tags(cx: &SaveCx) -> OwnWorldTags {
-    let root = cx.root();
-    let Some(owned) = root.get::<OwnedWorld>() else {
-        return root.get::<OwnWorldTags>().cloned().unwrap_or_default();
-    };
-
-    let world = cx.world();
-    let scenes = owned.scenes.iter().filter(|(scene_id, scene)| {
-        !scene.tag_ops.is_empty() && !is_transient_dungeon(world, **scene_id)
-    });
-    OwnWorldTags(
-        scenes
-            .map(|(scene_id, scene)| (*scene_id, scene.tag_ops.clone()))
-            .collect(),
-    )
 }
 
 /// `Reload` is never stored: recording it only drops the earlier op.

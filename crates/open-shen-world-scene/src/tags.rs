@@ -14,7 +14,7 @@ use crate::ids::{LevelTagId, SceneTagId};
 use crate::level_config::notified_level_configs;
 use crate::location::PlayerLocation;
 use crate::scene::{players_in_scene, scene_entity};
-use crate::world::{WorldState, owned_world, owned_world_mut};
+use crate::world::{OwnedWorld, WorldState, owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagOp {
@@ -32,6 +32,25 @@ pub struct SceneTagOp {
 /// The player's own big world's tag ops by scene, carried by its presence save into other worlds.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct OwnWorldTags(pub BTreeMap<SceneId, Vec<SceneTagOp>>);
+
+/// The owned world's tag ops where `player` owns one here, else the copy it was loaded with.
+pub(crate) fn own_world_tags(world: &World, player: Entity) -> OwnWorldTags {
+    let Some(owned) = world.get::<OwnedWorld>(player) else {
+        return world
+            .get::<OwnWorldTags>(player)
+            .cloned()
+            .unwrap_or_default();
+    };
+
+    let scenes = owned.scenes.iter().filter(|(scene_id, scene)| {
+        !scene.tag_ops.is_empty() && !is_transient_dungeon(world, **scene_id)
+    });
+    OwnWorldTags(
+        scenes
+            .map(|(scene_id, scene)| (*scene_id, scene.tag_ops.clone()))
+            .collect(),
+    )
+}
 
 /// `isDefaultValid` rows with the owner's ops applied, ascending; official ignores `cond` here.
 pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId> {

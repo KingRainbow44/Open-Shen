@@ -556,9 +556,9 @@ unless it is the world's main scene (official `PlayerWorld::init` unlocks scene 
 owner's `SceneUnlockFacts.unlocked_scenes`, tags from `active_scene_tags`. Official `HomeWorld::notifyWorldData` also
 sends row 4 in a home world, with the visitor's own big-world list (`getMyPlayerWorld`); the home
 builds it from the visitor: `default_main_scene` unlocked, its own `SceneUnlockFacts`, and its own
-big world's tag ops from `OwnWorldTags`, which the Player-scope presence save carries (written
-from `OwnedWorld` where the player owns the world, kept as loaded elsewhere). A home sends no
-`LevelTagDataNotify`, as official. `SceneAreaWeatherNotify`, AstaPS's row
+big world's tag ops from `own_world_tags`: its `OwnedWorld` where it has one (a home owner),
+else `OwnWorldTags`, which the Player-scope presence save carries (written the same way). A home
+sends no `LevelTagDataNotify`, as official. `SceneAreaWeatherNotify`, AstaPS's row
 between 10 and 11, goes at `EnterSceneDoneReq` instead, where official `notifyCurrentWeather`
 sends it. The 7.2 `SceneDataNotify` has no scene id field, so AstaPS's `scene_id` is not sent.
 AstaPS sends two team counter notifies (`TeamMoonPhaseChangeNotify`,
@@ -1518,8 +1518,10 @@ feature each proves:
   saved in `ScenePresenceCompBin.own_world_tag_ops` (field 7): taken from `OwnedWorld` (without a
   transient dungeon's ops) when the player has one, else the loaded copy, and the presence part
   is dirtied by an `OwnedWorld` change too. `own_scene_info_list(world, player)` builds the list
-  from `default_main_scene`, the player's `SceneUnlockFacts` and `OwnWorldTags`; the burst sends
+  from `default_main_scene`, the player's `SceneUnlockFacts` and `own_world_tags` (its
+  `OwnedWorld` when it has one, else `OwnWorldTags`); the burst sends
   it in a home world where the big world sends `world_scene_info_list`. Tests seen failing first:
   world-scene `a_home_world_entry_sends_the_visitor_its_own_big_world_scene_list`,
   `presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons`,
-  `presence_keeps_the_loaded_own_world_tags_while_a_guest`. In-game: one WLD-77 check, unticked.
+  `presence_keeps_the_loaded_own_world_tags_while_a_guest`,
+  `a_home_owner_gets_the_tags_of_its_owned_world`. In-game: one WLD-77 check, unticked.
