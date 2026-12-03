@@ -1620,7 +1620,13 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   its row's time (a refusal is logged). The slot 0 steps also run `procVehicleStamina` with a forced
   recovery over the scene ms since the last cost, unnotified, before the stamina notify. Official
   `triggerVehicleFriends` is the game seam's `vehicle_entered`
-  (`src/open-shen-game/src/seam/watcher.rs`). Not built: the last valid position kept on enter.
+  (`src/open-shen-game/src/seam/watcher.rs`). Official `onPlayerEnterVehicle` also keeps the
+  rider's last valid place (`BoardedFrom`: 039's `PlayerLocation` last valid position, rotation
+  and scene), which `exit` puts back as the last valid place before it takes the team buff off
+  (official `onPlayerExitVehicle`'s `setPlayerLastValidLocation`), so a revive or a resume after
+  a ride lands where the rider boarded. As an extra guard official lacks, it is put back only
+  while the last valid place is still in the scene it was kept in, so an exit after a scene
+  change leaves the new scene's place.
   The seat records the wall clock second of the entry, and after the response
   `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes: 059's
   `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
@@ -2278,6 +2284,8 @@ Unit tests:
   `an_occupied_vehicle_lists_its_seats_by_avatar_guid_without_the_uid`,
   `the_rider_hears_its_entry_and_its_exit_with_the_seconds_seated`,
   `a_rider_holds_the_vehicles_team_buff_only_while_seated`,
+  `getting_off_restores_the_last_valid_place_the_rider_boarded_with`,
+  `getting_off_leaves_a_last_valid_place_another_scene_holds`,
   `a_cost_stamps_its_scene_time_and_a_gain_stops_at_the_limit`,
   `a_dashing_vehicle_pays_per_second_and_recovery_waits_after_the_last_cost`,
   `only_turning_into_a_dash_starts_one`,
@@ -4181,3 +4189,17 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   WLD-421, not run.
 - [12-03-2026] (03:37:20) WLD-421 review fix: the destroy test also checks the rider's seat is
   freed and its `VehicleInteractRsp` `OUT` went out.
+- [12-02-2026] (22:41:50) `feat/world-gadget-vehicle-enter-lifetime` (WLD-424): official
+  `onPlayerEnterVehicle` keeps the rider's last valid place and `onPlayerExitVehicle` puts it
+  back, as "Player vehicles" above says, so the "not built" note there is gone. Tests seen failing
+  on a `todo!()` stub: world-gadget
+  `getting_off_restores_the_last_valid_place_the_rider_boarded_with`,
+  `getting_off_leaves_a_last_valid_place_another_scene_holds`. In-game check under WLD-424, not
+  run.
+- [12-02-2026] (22:41:50) `life_by_owner_type`, left "not built" in the 11-26 WLD-263 entry, is
+  built as official 3.4 has it: a client gadget's life follows the create's
+  `is_true_life_time_by_owner` (7.2 1817, which the 7.2 client sets for a `V2` or `V3` type), and
+  a server `CreateGadget` or `CreateMovingPlatform` dies with its owner when its config sets
+  `lifeByOwnerIsAlive` or `lifeByOwnerV2` (`SubCreature::alive_by_owner`). Official 3.4 never
+  reads the type itself, so the 7.2 field 126 stays unread and needs no client recovery. Docs
+  only; no code changed.

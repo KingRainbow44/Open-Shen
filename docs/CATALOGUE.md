@@ -5777,6 +5777,15 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     logs out while seated; the host sees the boat emptied with no avatar left in its seat.
   - [x] **In-game:** in co-op, the guest summons and boards a Waverider, then leaves the world; the
     host sees the boat disappear.
+- [x] **WLD-424** Getting off a vehicle puts back the last valid place the rider had on boarding
+  (official `onPlayerEnterVehicle` and `onPlayerExitVehicle`), unless that place has since moved
+  to another scene.
+  - unit-tested: world-gadget
+    `getting_off_restores_the_last_valid_place_the_rider_boarded_with`,
+    `getting_off_leaves_a_last_valid_place_another_scene_holds`
+  - [ ] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon a Waverider, board it from
+    the shore, sail out to deep water, get off and swim until stamina runs out; the avatar
+    revives on the shore where it boarded.
 - [x] **WLD-400** A rider moves with its vehicle: each applied vehicle move carries every seated
   rider's current avatar, player location and sight centre (official `processVehicleExtraMove`),
   so the vehicle and its rider stay in the rider's view however far it goes.
