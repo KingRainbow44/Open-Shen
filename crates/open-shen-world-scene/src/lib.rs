@@ -2,6 +2,7 @@
 
 pub mod aoi;
 pub mod area;
+pub mod area_play;
 pub mod authority;
 pub mod avatar_route;
 pub mod climate;

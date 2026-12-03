@@ -11,7 +11,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_scene` with `InternalBuild`.
-- `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks) and
+- `proto/save.proto`: Save parts `ScenePresenceCompBin` (with a guest's pending room locks and
+  the area play type) and
   `OwnedWorldCompBin` (a scene's weather and climate areas and its forecasts in
   `SceneWeatherAreasBin`, its spring pool); pinned by `proto/schema.lock`.
 - `src/aoi/anchor.rs`: `LoadAnchor` and `set_anchor`, where 046 loads groups for a player.
@@ -49,6 +50,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `MapLayerInfo` with its layers and groups from the facts, empty ones included; a layer or
   group change resends it) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
+- `src/area_play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
+  `on_climate_area_changed` and `on_climate_type_changed` (official `onChangeClimateArea`,
+  `onChangeClimateType`) and `notify_area_play` (`AreaPlayInfoNotify`, official
+  `notifyAreaPlayData`); the regional play type is not set yet.
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host, or following another
   entity's holder, as monster weapons do), `refresh_authority` with one
   `EntityAuthorityChangeNotify` per viewer of the changed entities (followers settled after their
@@ -73,7 +78,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `[game.world] climate_meter`, emitting
   `ClimateChanged` for the game's props and team buffs, then `ClimateAreaChanged` on a new area
   id (official `ChangeClimateAreaEvent`) and `ClimateAreaEntered` when the area's climate type
-  moves to a nonzero one (official `EnterClimateAreaEvent`). A full meter whose type and area type
+  moves to a nonzero one (official `EnterClimateAreaEvent`), then `ClimateTypeChanged` when the
+  meter's type moves (official `ChangeClimateTypeEvent`). A full meter whose type and area type
   are both trans climates (official `isTransClimate`: `TransClimate`, `TsurumiMist`,
   `TsurumiRegionalMist`) resets and emits `ClimateMeterFull` with official
   `getTransClimateEnterSceneReason`'s reason; `trans_target` picks the unlocked trans point
@@ -137,7 +143,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
   `AvatarOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
-  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
+  `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
+  `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
   `PointJumpStarted` and others).
 - `src/forecast.rs`: The forecast refresh (official `refreshWeatherArea`, `randNextWeather`,
   `refreshWeatherOnTime`): `AreaForecast`, `Refresh`, `roll`, `rand_next_weather` over 017's

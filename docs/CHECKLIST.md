@@ -388,7 +388,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (10 tests): WLD-74, WLD-78, WLD-409, WLD-417
-- [ ] **WLD 2.11** Weather and climate (3 tests): WLD-81, WLD-398, WLD-86
+- [ ] **WLD 2.11** Weather and climate (6 tests): WLD-81, WLD-398, WLD-86, WLD-423
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
 - [ ] **WLD 2.14** Cutscenes and avatar routes (3 tests): WLD-100, WLD-101, WLD-103
