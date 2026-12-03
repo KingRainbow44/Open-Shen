@@ -1481,9 +1481,9 @@ the feature each proves:
   `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
-  transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226, direct
-  battle 1227. Each blocker is in Progress 11-26; none is a small change. Blocked until the
-  feature that sets each fact exists; rechecked 11-26, none does.
+  transfer awaiter 1233 (island party galleries only), transfer guard 1251, mp block 1226; direct
+  battle 1227 is built (Progress 11-30). Each blocker is in Progress 11-26; none is a small
+  change. Blocked until the feature that sets each fact exists; rechecked 11-26, none does.
 - [x] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main. Built:
   `src/open-shen-game/src/coop/apply.rs` answers it from `availability.rs` (11-20).
