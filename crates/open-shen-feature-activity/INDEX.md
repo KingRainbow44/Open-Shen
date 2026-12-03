@@ -545,14 +545,14 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `reserve_avatars` and `finish_repair` with tiredness, the settle with its records and watchers,
   `reset_play`, `round_and_room`, and the unsaved `RogueDiaryRuntime` component.
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
-  stages, unlocked and equipped runes, shikigami levels, coins B and C and its own content close
-  flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and content
-  close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
-  `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
+  stages, unlocked and equipped runes, shikigami levels, coins A, B and C and its own content
+  close flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and
+  content close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
+  `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, its cost through `pay`),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
-  rune counts), `take_first_pass_reward`, `check_coin_c` and `spend_coin_c`, which back
-  player-core's `RoguelikeCoinSpend`, and `coin_c` and `add_coin_c`, which back its
-  `RoguelikeCoinGrant`.
+  rune counts), `take_first_pass_reward`, `check_coin` and `spend_coin`, which back
+  player-core's `RoguelikeCoinSpend`, and `held_coin` and `add_coin`, which back its
+  `RoguelikeCoinGrant`, for coins A, B and C (132 to 134).
 - `src/roguelike_card.rs`: Official `RoguelikeMiscMgr`'s cards and curses: `draw_cards`
   (`doRoguelikeDungeonCardByLua`, the room's depot, the SSR guarantee), `refresh_cards` (coin A
   cost, free refreshes), `select_card` and `give_up_cards` (`CardRoomDone`: the room's `FINISH`),

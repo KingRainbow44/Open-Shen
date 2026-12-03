@@ -302,15 +302,15 @@ fn init(world: &mut World, init: &WorldInit) {
         pay: aster::spend,
     });
     world.insert_resource(RoguelikeCoinSpend {
-        check: |world, player, count| {
-            let checked = roguelike::check_coin_c(world, player, count);
+        check: |world, player, coin, count| {
+            let checked = roguelike::check_coin(world, player, coin, count);
             checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
         },
-        pay: roguelike::spend_coin_c,
+        pay: roguelike::spend_coin,
     });
     world.insert_resource(RoguelikeCoinGrant {
-        held: roguelike::coin_c,
-        add: roguelike::add_coin_c,
+        held: roguelike::held_coin,
+        add: roguelike::add_coin,
     });
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {

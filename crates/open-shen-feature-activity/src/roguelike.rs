@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
-use open_shen_player_core::item::{self, ActionReason, Cost};
+use open_shen_player_core::item::{self, ActionReason, Cost, RoguelikeCoin};
 use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
@@ -205,7 +205,7 @@ pub fn upgrade_shikigami(
 ) -> Result<u32, Retcode> {
     let (activity, schedule) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)
         .ok_or(Retcode::ACTIVITY_CLOSE)?;
-    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    let detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     if detail.is_content_closed {
         return Err(Retcode::ROGUELIKE_ACTIVITY_CONTENT_CLOSED);
     }
@@ -227,13 +227,9 @@ pub fn upgrade_shikigami(
         return Err(Retcode::FAIL);
     }
 
-    pay_shikigami(
-        world,
-        player,
-        &mut detail,
-        row.cost_item_id,
-        row.cost_item_count,
-    )?;
+    pay_shikigami(world, player, row.cost_item_id, row.cost_item_count)?;
+    // The coin spend wrote the detail; the copy from before it would undo the payment.
+    let mut detail = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
     detail.shikigami.insert(group_id, level);
     write_detail(world, player, activity, &detail);
 
@@ -297,22 +293,13 @@ fn unlock_cond_met(detail: &RoguelikeDetailBin, day: u32, cond: &ShikigamiUnlock
     }
 }
 
-/// Official `checkSubItem` and `subItem`: coin B is the activity's own, anything else an item.
+/// Official `checkSubItem` and `subItem` of the level's cost.
 fn pay_shikigami(
     world: &mut World,
     player: Entity,
-    detail: &mut RoguelikeDetailBin,
     item_id: u32,
     count: u32,
 ) -> Result<(), Retcode> {
-    if item_id == COIN_B {
-        if detail.coin_b < count {
-            return Err(Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH);
-        }
-        detail.coin_b -= count;
-        return Ok(());
-    }
-
     let cost = Cost(vec![ItemCount {
         item: ItemId(item_id),
         count,
@@ -357,45 +344,54 @@ pub fn take_first_pass_reward(
         ItemLimitType::ACTIVITY_ROGUELIKE_DUNGEON,
     );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
     stage.is_taken_reward = true;
+    // Written before the grant, whose coins write the detail on their own.
     write_detail(world, player, activity, &detail);
+    item::grant(world, player, &items, reason);
     send_info(world, player, activity);
 
     Ok(())
 }
 
-/// Official `checkSubItemBatch` 0x86 (none open: `ACTIVITY_CLOSE`), then `checkSubActivityCoin`.
-pub(crate) fn check_coin_c(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
-    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
-    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
-    let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
-    if saved.map_or(0, |saved| saved.coin_c) < count {
-        return Err(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH);
+/// Official `checkSubActivityCoin`; `ACTIVITY_CLOSE` with none open, as `checkSubItemBatch`.
+pub(crate) fn check_coin(
+    world: &World,
+    player: Entity,
+    coin: RoguelikeCoin,
+    count: u32,
+) -> Result<(), Retcode> {
+    let held = held_coin(world, player, coin).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    if held < count {
+        return Err(match coin {
+            RoguelikeCoin::A => Retcode::ROGUELIKE_COIN_A_NOT_ENOUGH,
+            RoguelikeCoin::B => Retcode::ROGUELIKE_COIN_B_NOT_ENOUGH,
+            RoguelikeCoin::C => Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH,
+        });
     }
 
     Ok(())
 }
 
-/// Official `getActivityCoin` for coin C, `None` while no roguelike is open.
-pub(crate) fn coin_c(world: &World, player: Entity) -> Option<u32> {
+/// Official `getActivityCoin`, `None` while no roguelike is open.
+pub(crate) fn held_coin(world: &World, player: Entity, coin: RoguelikeCoin) -> Option<u32> {
     let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)?;
-    let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
+    let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
 
-    Some(saved.map_or(0, |saved| saved.coin_c))
+    Some(*coin_field(&mut saved, coin))
 }
 
-/// Official `addActivityCoin` for coin C, as player-core's `grant` runs it; false when none added.
-pub(crate) fn add_coin_c(world: &mut World, player: Entity, count: u32) -> bool {
+/// Official `addActivityCoin`, as player-core's `grant` runs it; false when none was added.
+pub(crate) fn add_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, count: u32) -> bool {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
     let Some((activity, _)) = opening else {
         return false;
     };
     let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
-    let Some(coin_c) = saved.coin_c.checked_add(count) else {
+    let held = coin_field(&mut saved, coin);
+    let Some(added) = held.checked_add(count) else {
         return false;
     };
-    saved.coin_c = coin_c;
+    *held = added;
     write_detail(world, player, activity, &saved);
 
     send_coin_info(world, player, activity);
@@ -403,17 +399,27 @@ pub(crate) fn add_coin_c(world: &mut World, player: Entity, count: u32) -> bool 
     true
 }
 
-/// Official `subActivityCoin` for coin C, run by player-core's `pay` once `check_coin_c` passed.
-pub(crate) fn spend_coin_c(world: &mut World, player: Entity, count: u32) {
+/// Official `subActivityCoin`, run by player-core's `pay` once `check_coin` passed.
+pub(crate) fn spend_coin(world: &mut World, player: Entity, coin: RoguelikeCoin, count: u32) {
     let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
     let Some((activity, _)) = opening else {
-        return warn!("{count} roguelike coin C paid with no roguelike open");
+        let item = coin.item_id();
+        return warn!("{count} of roguelike coin {item} paid with no roguelike open");
     };
     let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
-    saved.coin_c = saved.coin_c.saturating_sub(count);
+    let held = coin_field(&mut saved, coin);
+    *held = held.saturating_sub(count);
     write_detail(world, player, activity, &saved);
 
     send_coin_info(world, player, activity);
+}
+
+fn coin_field(detail: &mut RoguelikeDetailBin, coin: RoguelikeCoin) -> &mut u32 {
+    match coin {
+        RoguelikeCoin::A => &mut detail.coin_a,
+        RoguelikeCoin::B => &mut detail.coin_b,
+        RoguelikeCoin::C => &mut detail.coin_c,
+    }
 }
 
 /// Official `fillActivityCoinInfo`: coins A, B and C, A emptied when a run starts or ends.
@@ -529,10 +535,12 @@ mod tests {
     use open_shen_player_core::avatar::mirror::{self, MirrorAvatar};
     use open_shen_player_core::basic::guid::next_guid;
     use open_shen_player_watcher::{WatcherId, WatcherKind};
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
-        RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table, TriggerConfig, TypeName,
+        ActivityEntryRow, ActivityTables, DropTables, NewActivityRow, ResourcePack, RewardRow,
+        RogueStageRow, RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table,
+        TriggerConfig, TypeName,
     };
 
     use open_shen_types::UnixMillis;
@@ -735,6 +743,10 @@ mod tests {
     }
 
     fn shikigami_pack() -> ResourcePack {
+        shikigami_pack_costing(COIN_B)
+    }
+
+    fn shikigami_pack_costing(cost_item_id: u32) -> ResourcePack {
         let cond = |cond_type, param: &str| ShikigamiUnlockCond {
             cond_type,
             param: param.into(),
@@ -743,7 +755,7 @@ mod tests {
             sequence_id,
             group_id,
             level,
-            cost_item_id: COIN_B,
+            cost_item_id,
             cost_item_count: 100,
             unlock_cond,
         };
@@ -799,7 +811,10 @@ mod tests {
         );
         edit_detail(&mut harness, |detail| detail.coin_b = 150);
         assert_eq!(upgrade(&mut harness, 1, 1), Ok(1));
-        assert_eq!(harness.sent_of::<ActivityInfoNotify>().len(), 1);
+        let sent = harness.sent();
+        let of = |kind| sent.iter().filter(|packet| packet.kind() == kind).count();
+        assert_eq!(of(MessageKind::ActivityInfoNotify), 1);
+        assert_eq!(of(MessageKind::ActivityCoinInfoNotify), 1);
 
         let detail = roguelike_detail(&harness);
         let levels: Vec<(u32, u32)> = detail
@@ -812,6 +827,20 @@ mod tests {
         assert_eq!(
             held,
             BTreeMap::from([(COIN_A, 0), (COIN_B, 50), (COIN_C, 0)])
+        );
+    }
+
+    #[test]
+    fn a_shikigami_upgrade_costing_coin_a_pays_it() {
+        let mut harness = Harness::open_in(ROGUELIKE, shikigami_pack_costing(COIN_A));
+        edit_detail(&mut harness, |detail| detail.coin_a = 150);
+
+        assert_eq!(upgrade(&mut harness, 1, 1), Ok(1));
+
+        let held = coins(&harness.world, harness.player, ActivityId(ROGUELIKE));
+        assert_eq!(
+            held,
+            BTreeMap::from([(COIN_A, 50), (COIN_B, 0), (COIN_C, 0)])
         );
     }
 
@@ -921,6 +950,39 @@ mod tests {
             Err(Retcode::ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN)
         );
         assert_eq!(harness.count(GEM), 5);
+    }
+
+    #[test]
+    fn a_first_pass_reward_holding_coin_b_adds_it_to_the_roguelike() {
+        const COIN_B_REWARD: RewardId = RewardId(60_001);
+        let mut pack = pack_with(|tables| {
+            let stage = RogueStageRow {
+                stage_id: 1,
+                first_pass_reward_id: COIN_B_REWARD.0,
+                ..RogueStageRow::default()
+            };
+            tables.roguelike.stages = Table::from_rows("stages", vec![stage]).unwrap();
+        });
+        let coin_b = RewardRow {
+            reward_id: COIN_B_REWARD,
+            reward_item_list: vec![ItemCount {
+                item: ItemId(COIN_B),
+                count: 30,
+            }],
+        };
+        pack.set_drops(DropTables {
+            rewards: Table::from_rows("rewards", vec![coin_b]).unwrap(),
+            ..DropTables::default()
+        });
+        let mut harness = Harness::open_in(ROGUELIKE, pack);
+        open(&mut harness, 1);
+        edit_detail(&mut harness, passed_stage_one);
+
+        assert_eq!(take_reward(&mut harness, 1), Ok(()));
+
+        let held = coins(&harness.world, harness.player, ActivityId(ROGUELIKE));
+        assert_eq!(held[&COIN_B], 30);
+        assert!(roguelike_detail(&harness).stage_list[0].is_taken_reward);
     }
 
     #[test]
