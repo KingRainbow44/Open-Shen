@@ -111,7 +111,10 @@ pub struct ChessPlay {
 
 /// The ended play's state on its scene, for the dungeon settle that follows the end.
 #[derive(Component, Clone, Debug)]
-struct EndedChess(ChessPlay);
+struct EndedChess {
+    chess: ChessPlay,
+    tower_count: u32,
+}
 
 /// What a card step reads from the world while its `ChessPlay` is taken out of it.
 pub(super) struct CardEnv<'a> {
@@ -397,9 +400,14 @@ pub(super) fn on_stage_end(world: &mut World, play: Entity) {
 
 /// Kept on the scene so the settle the end leads to still finds the play.
 pub(super) fn on_end(world: &mut World, play: Entity, scene: Entity) {
-    if let Some(chess) = world.get::<ChessPlay>(play).cloned() {
-        world.entity_mut(scene).insert(EndedChess(chess));
-    }
+    let Some(chess) = world.get::<ChessPlay>(play).cloned() else {
+        return;
+    };
+    let tower_count = foundation::count_towers(world, play, None);
+
+    world
+        .entity_mut(scene)
+        .insert(EndedChess { chess, tower_count });
 }
 
 /// Official `toClient`'s `chess_info`.
@@ -555,7 +563,7 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
     if settled.result.outcome == DungeonOutcome::Cancel {
         return;
     }
-    let Some(chess) = settled_chess(world, settled.scene, ended) else {
+    let Some(EndedChess { chess, tower_count }) = settled_chess(world, settled.scene, ended) else {
         return;
     };
     let success = settled.result.outcome == DungeonOutcome::Success;
@@ -586,6 +594,7 @@ pub(crate) fn on_dungeon_settled(world: &mut World, settled: &DungeonSettled) {
             uid,
             dungeon_id: settled.dungeon_id,
             success,
+            tower_count,
         };
         emit(world, event);
     }
@@ -611,14 +620,15 @@ pub fn leaves_running_play(world: &World, player: Entity) -> bool {
     unsettled && running
 }
 
-/// The scene's running chess play, else the one that ended on it.
-fn settled_chess(world: &World, scene: Entity, ended: Option<EndedChess>) -> Option<ChessPlay> {
-    let plays = world.get::<SceneMultistagePlays>(scene);
-    let running = plays
-        .into_iter()
-        .flat_map(|plays| plays.0.values())
-        .find_map(|play| world.get::<ChessPlay>(*play));
-    running.cloned().or(ended.map(|ended| ended.0))
+/// The scene's running chess play with its towers now, else the one that ended on it.
+fn settled_chess(world: &World, scene: Entity, ended: Option<EndedChess>) -> Option<EndedChess> {
+    let Some(play) = scene_chess_play(world, scene) else {
+        return ended;
+    };
+    let chess = world.get::<ChessPlay>(play)?.clone();
+    let tower_count = foundation::count_towers(world, play, None);
+
+    Some(EndedChess { chess, tower_count })
 }
 
 /// The scene's first chess play, official `findPlay<ChessMultistagePlay>`.
@@ -1039,6 +1049,7 @@ mod tests {
             uid: OWNER,
             dungeon_id: DUNGEON,
             success: true,
+            tower_count: 0,
         };
         assert_eq!(won.events::<ChessDungeonSettled>(), vec![expected]);
         let notifies = won.sent::<MultistagePlaySettleNotify>();

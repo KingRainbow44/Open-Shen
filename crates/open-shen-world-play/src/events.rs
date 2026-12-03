@@ -52,6 +52,8 @@ pub struct ChessDungeonSettled {
     pub uid: Uid,
     pub dungeon_id: DungeonId,
     pub success: bool,
+    /// Official `countTowerNum`: the play's standing towers, as at its end once it ended.
+    pub tower_count: u32,
 }
 
 impl Event for ChessDungeonSettled {}

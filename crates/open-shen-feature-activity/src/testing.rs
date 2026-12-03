@@ -14,7 +14,9 @@ use open_shen_player_core::item;
 use open_shen_player_quest::intent::{
     RefreshGroupSuite, RegisterDynamicGroup, SetSceneTag, UnregisterDynamicGroup,
 };
-use open_shen_player_watcher::report;
+use open_shen_player_watcher::{
+    self as player_watcher, WatcherConfig, WatcherId, WatcherKind, report,
+};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
@@ -4348,6 +4350,25 @@ impl Harness {
         let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
         self.settle();
         claimed.map(drop)
+    }
+
+    /// A battle pass watcher of `kind` on `params`, its target 5, for a settle's leaf reports.
+    pub(crate) fn add_mission(&mut self, id: u32, kind: WatcherTriggerType, params: [&str; 2]) {
+        let [first, second] = params;
+        let config = WatcherConfig {
+            trigger: TypeName::Known(kind),
+            params: [first, second, "", "", ""].map(Box::from),
+            progress: 5,
+        };
+        let id = WatcherId::new(WatcherKind::BattlePass, id);
+        player_watcher::add(&mut self.world, self.player, id, &config);
+        self.settle();
+    }
+
+    pub(crate) fn mission_cur(&self, id: u32) -> u32 {
+        let id = WatcherId::new(WatcherKind::BattlePass, id);
+        let progress = player_watcher::progress(&self.world, self.player, id);
+        progress.map_or(0, |progress| progress.cur)
     }
 
     /// As the client sees it: a finished watcher, no longer live, at its total.

@@ -30,7 +30,8 @@ fn on_settled(world: &mut World, event: &ChessDungeonSettled) {
         return;
     };
 
-    chess::on_dungeon_settle(world, player, event.dungeon_id, event.success);
+    let (dungeon_id, success) = (event.dungeon_id, event.success);
+    chess::on_dungeon_settle(world, player, dungeon_id, success, event.tower_count);
 }
 
 /// A leave hook, so a logout's punish lands before the save snapshot.
