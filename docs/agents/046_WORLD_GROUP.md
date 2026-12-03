@@ -615,11 +615,11 @@ the length of a call), so (agent):
   settle round and drops the rest with a `warn!` (official `processCachedEvent`: 500 counted after
   each handled event, then the cached queue is cleared). The round stands in for the official loop,
   since a runaway loop never lets the queue drain (agent).
-- `GROUP_WILL_UNLOAD` and `GROUP_WILL_REFRESH` always run before the step that removes the
-  entities their scripts read, as official. With no Lua call running they are handled
-  synchronously. A refresh requested from inside Lua (a `RefreshGroup` call) defers the refresh
-  instead: the will-refresh event is queued, then the private signal `FinishRefresh`, so the FIFO
-  runs the event's triggers against the old members first (`set_suite` below).
+- `GROUP_WILL_UNLOAD` and `GROUP_WILL_REFRESH` run before the step that removes the entities
+  their scripts read, as official, when no Lua call is running. A refresh requested from inside
+  Lua (a `RefreshGroup` call) runs at once, as official `setSuite`, and only its will-refresh
+  event is queued, since Lua calls cannot nest; no 7.2 group script has a `GROUP_WILL_REFRESH`
+  trigger (`set_suite` below).
 - `evt.event_type` is always `kind.code()`.
 
 ### Triggers (`trigger.rs`)
@@ -797,8 +797,8 @@ takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by th
 suite applies it at once; the next load keeps the current suite until the refresh policy
 expires, then takes the target (an entry with no `refresh_id` never expires). Any other refresh
 clears `target` and runs `set_suite`. `fn defers(script, from, to, target) -> bool` is the pure
-check (tested). Inside a Lua call the current suite is the one an earlier refresh of the same
-call queued (`PendingRefresh`), as official `setSuite` switches at once. `Random` picks among all
+check (tested). Inside a Lua call an earlier refresh of the same call has already switched the
+suite, as official `setSuite` switches at once. `Random` picks among all
 suites, the current one included, as `forceRandomRefresh` passes no exclusion whatever
 `exclude_prev` says. Quest 38202's `REFRESH_GROUP_SUITE` back to suite 1 of group 133001249 is the case:
 official keeps the opened quest chest's suite 2 and the group's own `GROUP_LOAD` trigger refreshes
@@ -807,7 +807,7 @@ to suite 1 on a later load.
 `set_suite(group, n)`:
 
 1. `n` must index `script.suites` (`GroupError::NoSuchSuite`).
-2. Handle `GROUP_WILL_REFRESH` (deferred when called from Lua, below); `handling = Muted`.
+2. Handle `GROUP_WILL_REFRESH` (queued when called from Lua, below); `handling = Muted`.
 3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
    kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
    `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
@@ -818,10 +818,12 @@ to suite 1 on a later load.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
 
-Called while a Lua call runs, `set_suite` (and `refresh` through it) does step 1, picks `n` and
-returns it at once, queues `GROUP_WILL_REFRESH`, then pushes `FinishRefresh { group, suite: n,
-chest }`, whose subscriber runs steps 2 to 6 without raising the will-event again. A refresh of
-the same group requested while one is pending replaces it (agent).
+Called while a Lua call runs, `set_suite` (and `refresh` through it) queues `GROUP_WILL_REFRESH`
+and runs steps 3 to 6 at once, as official, so whatever the same call adds after its
+`RefreshGroup` (an `AutoMonsterTide`, an extra suite, a variable) outlives the refresh. Spiral
+Abyss floor 5's start device refreshes the chamber group to suite 2, then starts its monster tide
+in the same action. The will-refresh triggers then run after the refresh (agent: Lua calls
+cannot nest).
 
 `create(group, n)` adds, in this order (official `createSuiteInitConfigEntity`): triggers,
 monsters, gadgets, regions, NPCs. A member is skipped when its config id is in

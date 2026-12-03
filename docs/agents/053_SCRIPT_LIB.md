@@ -930,10 +930,9 @@ fn cause_dungeon_fail(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError>;
 fn print_context_log(cx: &mut ScriptCx, message: String) -> Result<i64, ScriptError>;
 ```
 
-`RefreshGroup` calls 046's `refresh`, which inside a Lua call picks the suite and returns it at
-once while 046 defers the refresh itself behind `GROUP_WILL_REFRESH` (`FinishRefresh`): the
-members change after the calling trigger returns, and the will-refresh triggers run against the
-old members first. Leaving a `ban_refresh` suite returns the current suite instead and stores the
+`RefreshGroup` calls 046's `refresh`, which switches the suite at once even inside a Lua call,
+as official, so the rest of the calling action sees the new suite; only the will-refresh
+triggers are queued behind the call. Leaving a `ban_refresh` suite returns the current suite instead and stores the
 pick as 046's `target`; the binding logs both. Lua gets 0, or -1 when 046 refuses, as the
 official `ScriptLib::RefreshGroup` returns.
 

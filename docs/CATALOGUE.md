@@ -3471,14 +3471,21 @@ Crates: world-group (`trigger.rs`, `event.rs`, `variable.rs`, `timer.rs`). Plans
     `removing_a_suite_drops_a_default_trigger_it_lists_by_name`
 - [x] **WLD-133** Group events queue and run after the raising action, targeted at a group or the
   scene in id order; a burst past the settle cap still reaches every trigger, and one group handles
-  at most 501 events per round.
+  at most 501 events per round. A refresh asked from Lua switches the suite at once, as official
+  `setSuite`, so what the same action adds after it (a monster tide, an extra suite, a variable)
+  stays; only its will-refresh is queued.
   - unit-tested: world-group `events_raised_by_an_action_run_after_it`,
     `a_burst_past_the_settle_cap_reaches_every_trigger`,
     `a_group_handles_501_events_in_one_loop_then_drops_the_rest`,
     `events_for_a_muted_group_are_dropped`, `a_scene_target_reaches_groups_in_id_order`,
     `will_unload_is_handled_before_members_are_removed`,
-    `a_refresh_requested_from_lua_runs_will_refresh_against_the_old_members`,
-    `a_pending_refresh_is_replaced_by_a_later_one`
+    `a_refresh_requested_from_lua_switches_before_the_action_goes_on`,
+    `a_second_lua_refresh_in_the_same_call_switches_again`,
+    `what_a_lua_call_adds_after_its_refresh_outlives_the_refresh`
+  - [ ] **In-game:** from the Abyss entrance (`tp 1639 197 -2660 3`) enter floor 5 chamber 1
+    (dungeon 3341) and use the start device; group 233401003's first six tide monsters spawn and
+    stay (no `SceneEntityDisappearNotify` for them in the same tick), the challenge counts them
+    and `killall @<uid>` kills six.
   - [x] **In-game:** from inside a domain, leave it back to Mondstadt, then `tp -644 135 3750 3`;
     the server log shows no `settle guard tripped` line, and with `RUST_LOG=open_shen_script=debug`
     group 133301142 logs its `TD_DeathFieldStandard GroupLoad` lines.

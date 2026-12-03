@@ -311,6 +311,11 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
   there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
   (082, 11-30 L34-3 entries). Tests: FUT-11.
+- [ ] **A-2** (fixed for rerun) Spiral Abyss floor 5 chamber 1 showed no monsters and `killall`
+  found none: the start device's action refreshes group 233401003 to suite 2, then starts its
+  monster tide, and the refresh asked from Lua ran only after the action, removing the tide's first
+  six monsters. A Lua refresh now switches at once, as official `setSuite` (046). Tests: WLD-133,
+  DUN-62.
 
 ## 2. Unbuilt work
 

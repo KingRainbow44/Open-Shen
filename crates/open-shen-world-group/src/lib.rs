@@ -102,7 +102,6 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_load_chunk);
     r.on_event(load::on_reload_scene);
     r.on_event(load::on_scene_enter_done);
-    r.on_event(suite::on_finish_refresh);
     r.on_player(PlayerPhase::Leaving, dynamic::drop_registrations);
     r.on_request(challenge::interrupt::on_interrupt);
     r.on_request(packet::on_execute_group_trigger);
