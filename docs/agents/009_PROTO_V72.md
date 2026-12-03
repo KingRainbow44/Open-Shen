@@ -7873,6 +7873,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   (the gifts info at 2), `ReunionGiftsInfo` (`FHOEEHMDHGC`: 4, 7, 8, 10, 11) and
   `ReunionBriefInfo.gifts_info` at 955, with the sign-in claim of every day,
   `TakeAllReunionSignInRewardReq` on 6352 (the days at 5) and `TakeAllReunionSignInRewardRsp` on
-  7064 (the sign-in info at 11, retcode 5; paired by shape only). The fields the client never
-  reads are left out. Base gains commands 2022 to 2027 and `ACTION_REASON_TYPE_REUNION_WP_REWARD`
-  (1193, the dump's value).
+  7064 (the sign-in info at 11, retcode 5; paired by shape only). The rest stay unmapped and
+  unverified: the gifts info's 2, 6 and 12, 6777's lists 5 and 12 and 7064's lists 9 and 15.
+  Base gains commands 2022 to 2027 and `ACTION_REASON_TYPE_REUNION_WP_REWARD` (1193, the dump's
+  value).

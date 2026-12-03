@@ -76,9 +76,9 @@ The v72 mapping already carries every 3.4 message the dump names (009). From the
 | ? / 23774 | `TakeReunionVideoRewardRsp` (`LAHGBMAKKOG`) | new: video info at 1, retcode 13 |
 | 28556 / 6777 | `TakeReunionGiftsWatcherReq` (`JDGJLPBECOC`): the task's watcher id at 9 (agent reading) | mapped |
 | 3350 / 6777 | `TakeReunionGiftsRewardReq` (`CGFFFDFNLFN`): `ReunionV2WPReward` ids at 7 | mapped |
-| 6777 | `TakeReunionGiftsRsp` (`PKEFEAJJNDO`), both gifts claims' reply: retcode 10, the gifts info at 6; two uint32 lists (5, 12) the client never reads | mapped, the lists left out |
+| 6777 | `TakeReunionGiftsRsp` (`PKEFEAJJNDO`), both gifts claims' reply: retcode 10, the gifts info at 6; two uint32 lists (5, 12), not traced | mapped, the lists unmapped and unverified |
 | 7964 | `ReunionGiftsNotify` (`POFNEIOFPLI`): the gifts info at 2, replacing the brief's | mapped |
-| 6352 / 7064? | `TakeAllReunionSignInRewardReq` (`BHIBKJOLMDO`), the sign-in claim of every claimable day: the days at 5; `TakeAllReunionSignInRewardRsp` (`GDIHMGEDJJM` on 7064: retcode 5, the sign-in info at 11, uint32 lists 9 and 15) is its reply by shape only | mapped, the lists left out |
+| 6352 / 7064? | `TakeAllReunionSignInRewardReq` (`BHIBKJOLMDO`), the sign-in claim of every claimable day: the days at 5; `TakeAllReunionSignInRewardRsp` (`GDIHMGEDJJM` on 7064: retcode 5, the sign-in info at 11, uint32 lists 9 and 15) is its reply by shape only | mapped, the lists unmapped and unverified |
 | ? / 29902 | `OMKKKEIOINF`: `MPOLMKMGLCP` at 9, retcode 5 | new, unnamed |
 
 7.2's `ReunionPrivilegeInfo` is `{4 [] {3, 1, 11 uint32}, 7, 10, 2 uint32}`, all obfuscated;
@@ -260,7 +260,7 @@ both claims are taken to share it (agent reading).
 
 Mapped on v72 under Open Shen names (`names.toml`, all guessed): `ReunionGiftsInfo` (`cur_score`
 4, `reward_group_id` 7, `watcher_list` 8, `is_activated` 10, `taken_reward_id_list` 11; 2, 6 and 12
-left out), `ReunionBriefInfo.gifts_info` 955, `TakeReunionGiftsWatcherReq`,
+unmapped and unverified), `ReunionBriefInfo.gifts_info` 955, `TakeReunionGiftsWatcherReq`,
 `TakeReunionGiftsRewardReq`, `TakeReunionGiftsRsp`, `ReunionGiftsNotify` and the sign-in claim
 of every day, `TakeAllReunionSignInRewardReq` / `Rsp`.
 
@@ -270,20 +270,21 @@ Built as official 3.4 runs the mission watchers and breakpoints, with the gifts'
 
 - `record.rs`: `Active::gift_claims` (`GiftClaims`: the completions claimed per task, the EXP,
   the taken breakpoint row ids), saved in `ActiveBin.gift_claims`. `claim_gift_task` (3.4
-  `takeMissionWatcherReward`): gifts off 9002, a task outside the schedule's group
-  `NOT_FOUND_CONFIG`, every completion claimed 9005, none new since the last claim 9006, else the
-  new completions times the row's EXP join the score. `gift_rewards` then `take_gift_rewards`
-  (3.4 `takeMissionReward`, one row per id): gifts off 9002, no id `FAIL`, a row outside the
-  schedule's breakpoint group `NOT_FOUND_CONFIG`, a taken or repeated id 9007, a score below the
-  row's 9008; any refusal refuses the whole claim. `sign_in_rewards_all`: each day as
-  `sign_in_rewards`, a repeated day 9004, no day `FAIL`.
+  `takeMissionWatcherReward`): gifts off 9002, a task outside the schedule's group or a row with
+  no step (`progress` 0) `NOT_FOUND_CONFIG`, every completion claimed 9005, none new since the
+  last claim 9006, else the new completions times the row's EXP join the score. `gift_rewards`
+  then `take_gift_rewards` (3.4 `takeMissionReward`, one row per id): gifts off 9002, no id
+  `FAIL`, a row outside the schedule's breakpoint group `NOT_FOUND_CONFIG`, a taken or repeated
+  id 9007, a score below the row's 9008; any refusal refuses the whole claim.
+  `sign_in_rewards_all`: each day as `sign_in_rewards`, a repeated day 9004, no day `FAIL`.
 - `handlers.rs`: `gifts_info` (`None` while the gifts are off): the EXP, the schedule's
   breakpoint group, one `ReunionWatcherInfo` per task (`cur_progress` the watcher's, capped at
   `total_progress`, the task's whole run; `is_taken_reward` once every completion is claimed),
   `is_activated`, the taken rows. It fills the brief's 955. 28556 and 3350 answer on 6777 with
   the gifts info on success; the breakpoints pay under `ACTION_REASON_REUNION_WP_REWARD` (1193,
-  the 7.2 dump's reason). Every gift task watcher step while the reunion runs sends 7964. 6352
-  claims its days at once and answers on 7064 with the sign-in info.
+  the 7.2 dump's reason). Each gift task completion while the reunion runs sends 7964 once,
+  from the login burst on (`GiftsHeard`, seeded there); the login's own watcher steps send none.
+  6352 claims its days at once and answers on 7064 with the sign-in info.
 
 Agent picks:
 
@@ -294,8 +295,9 @@ Agent picks:
 - Both claims refuse whole: one bad breakpoint or day pays nothing.
 - 7064 as 6352's reply is a pairing by shape (084 "Messages").
 
-Unit tests: `record.rs` (the task claim, the breakpoint claim, the sign-in of every day) and
-the save part. The notify, the replies and the brief field are in-game checks.
+Unit tests: `record.rs` (the task claim, the breakpoint claim, the sign-in of every day),
+`config.rs` (a task's completions), `handlers.rs` (7964 once per completion) and the save part.
+The notify, the replies and the brief field are in-game checks.
 
 ### Pack row fix
 
@@ -387,3 +389,10 @@ with the `feature-reunion` cargo feature; it returns to `all-logic` once they pa
   failing first on `todo!()` stubs (`sign_in_rewards_all`, `claim_gift_task`, `gift_rewards`,
   `take_gift_rewards`) and the save part before `GiftClaimsBin` was written. In-game checks under
   FUT-13, not run.
+- [12-03-2026] (07:00:00) Review fixes on `feat/feature-reunion-gifts-messages`: a gift task row
+  with no step is refused (`NOT_FOUND_CONFIG`) instead of paying every completion, 7964 goes once
+  per completion from the login burst on (`gift_completions`, `GiftsHeard`), and the unmapped
+  gifts info, 6777 and 7064 fields are called unverified. The 7.2 dump names none of them, so
+  they stay unmapped. Tests seen failing first on `todo!()` stubs (`gift_completions`,
+  `GiftsHeard::advance`) and on the stepless task row. New in-game check under FUT-13 for a
+  partial task claim, not run.
