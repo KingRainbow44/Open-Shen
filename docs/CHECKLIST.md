@@ -571,7 +571,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (the 7.2 client has no `RogueCellUpdateNotify`, 009 12-02): FEA-283 (test)
 - [ ] prerequisite (no 7.2 code reads the roguelike detail or runs the shikigami page: the detail's and its stages' unnamed fields cannot be named from the client, and nothing sends `UpgradeRoguelikeShikigamiReq`, 062 12-03): FEA-283 (test)
-- [ ] prerequisite (the 7.2 pick page reads coin C (134) from the bag's item stacks, which official never fills with it, so it sends no pick priced in coin C, 062 12-03): FEA-339 (test)
 - [ ] prerequisite (the 7.2 client has no `EchoShellTakeRewardReq`, `AsterMiscInfoNotify` or `BartenderStartLevelReq`, 009 12-02): FEA-285 (test)
 - [ ] prerequisite (the 7.2 client sends no `TakeAsterSpecialRewardReq`, 009 12-01 third pass): FEA-285 (test)
 - [ ] prerequisite (the gear plays: the 7.2 client has neither start request nor the gear finish, 009 12-02): FEA-286 (test)
@@ -720,6 +719,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
 - [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
+- [ ] client recovery (static read of the 7.2 client: which pick page 2008001's one-reward row, priced in coin C (134), opens; the checking page reads 134 from the bag's item stacks, which official never fills with coin C, while one page sends a one-reward row's pick unchecked, 062 12-03): FEA-339 (test)
 - [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)

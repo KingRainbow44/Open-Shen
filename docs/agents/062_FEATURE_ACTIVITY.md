@@ -5690,7 +5690,8 @@ the diary start is reachable only on the base schema.
     page's methods, such as the card game PvE hard mode page's, have their callers. So the 7.2
     client shows no coin A, B or C on a roguelike page and sends no shikigami upgrade (coin B).
   - The virtual item lookup takes coins A to C (132 to 134) from the held items ("Handlers",
-    avatar selection); the one spend page left that checks one is the avatar pick page, for 134.
+    avatar selection); the one spend left priced in one is 2008001's avatar pick, for 134, and
+    which pick page sends it is not settled ("Handlers").
 
 - Rows (017, `excel/roguelike.rs`): `RogueStageExcelConfigData` gains `maxLevel`, `maxCoin`,
   `reviseLevelId`, `preQuestId` and `unlockRuneList`; `RoguelikeRuneExcelConfigData`
@@ -7202,9 +7203,11 @@ All `on_request`, so notifies precede the response (020).
   - The held count of every other id (12-03 r101) is the bag's: the lookup's fallback
     (0x14E443C50) sums the counts of the player's stored item stacks of that id, which only the
     store notifies fill. It reads neither the roguelike's (2008) `activity_coin_map` nor its
-    detail for coins A to C (132 to 134). Official keeps coin C on the roguelike detail
-    (`addVirtualItem` 0x86) and never stores 134 as an item, so the 7.2 pick page holds 0 of it
-    and sends no pick priced in coin C ("Roguelike runs", client recovery).
+    detail for coins A to C (132 to 134). Official keeps coins A to C on the roguelike activity's
+    coin map, sent in `activity_coin_map` (`fillActivityCoinInfo`), and never stores 134 as an
+    item, so the checking pick page holds 0 of it and sends no pick priced in coin C. 2008001's
+    row, priced in 134, is a one-reward row, and which of the two pages it opens is not settled
+    (client recovery, FEA-339; "Roguelike runs", client recovery).
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
@@ -10140,7 +10143,8 @@ most need an operator calendar entry, set through admin:
   In-game check under FEA-339, not run.
 - [12-03-2026] (01:18:00) Client recovery (r101, FEA-283, FEA-339), static read of the 7.2
   client: the held count the avatar pick page reads for 134, like 132 and 133, is the bag's
-  stack count, which official never fills with coin C, so the 7.2 client sends no pick priced in
-  coin C ("Handlers"); no 7.2 code reads the roguelike detail or runs a roguelike page, so the
+  stack count, which official never fills with coin C, so the checking pick page sends no pick
+  priced in coin C, and which page 2008001's one-reward row opens stays client recovery
+  ("Handlers"); no 7.2 code reads the roguelike detail or runs a roguelike page, so the
   detail's unnamed v72 fields cannot be named from the client and nothing sends the shikigami
   upgrade ("Roguelike runs", client recovery). Docs only; the server keeps official's checks.

@@ -12350,10 +12350,11 @@ Crates: feature-activity (`calendar.rs`, `lifecycle.rs`, `handlers.rs`, `info.rs
   - partial: built / the 7.2 rows lack `isNotConsumeItem` (server-only: the 7.2 client holds none), so a row without a cost reads as free (official 3.4 marks exactly those rows); roguelike coin C (134) is granted to, counted from and taken from the open roguelike's detail (none open: `ACTIVITY_CLOSE`); the other activity tokens live on one per-player `ActivityCoins` counter, granted while their activity is closed and not cleared when it ends (062 Tasks), shown in their owning activity's `activity_coin_map` with `ActivityCoinInfoNotify` on each change (062 "Activity coin map"); official's load checks against other tables are not run
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
   - [ ] **In-game:** on a player who finished quest 39604, run `open-shen-cli activity calendar set activity 2045001 2045 <yesterday> <a week on>` and relog, then earn 1000 of the Lantern Rite token (item 190) and pick a character on the Lantern Rite page; `ActivitySelectAvatarCardRsp` answers retcode 0, the 1000 tokens are gone and the chosen character card's reward lands. A second pick answers 899 and changes nothing; with fewer than 1000 tokens the page shows its not-enough tip and sends no `ActivitySelectAvatarCardReq`.
-  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2008001 2008 <yesterday> <a week on>` and relog, then claim a mail carrying item 134 (`open-shen-cli player mail <uid> Coin --item 134:60`) ; the gate trace shows `ActivityCoinInfoNotify` with 134 raised by 60. Then pick a character priced in coin C on the roguelike's character pick page: `ActivitySelectAvatarCardRsp` answers retcode 0 and coin C drops by the price. With no roguelike open, the same mail's claim is refused and the mail keeps its attachment.
-    - blocked: prerequisite (the pick: the 7.2 pick page reads 134 from the bag's item stacks,
-      which official never fills with coin C, so it sends no pick priced in coin C; no 7.2
-      roguelike page shows coin C, 062 "Handlers" 12-03)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2008001 2008 <yesterday> <a week on>` and relog, then claim a mail carrying item 134 (`open-shen-cli player mail <uid> Coin --item 134:60`); the gate trace shows `ActivityCoinInfoNotify` with 134 raised by 60. Then pick a character priced in coin C on the roguelike's character pick page: `ActivitySelectAvatarCardRsp` answers retcode 0 and coin C drops by the price. With no roguelike open, the same mail's claim is refused and the mail keeps its attachment.
+    - waiting: client recovery (static read of the 7.2 client: which pick page 2008001's
+      one-reward row, priced in coin C (134), opens; the checking page reads 134 from the bag's
+      item stacks, which official never fills with coin C, while one page sends a one-reward
+      row's pick unchecked; no 7.2 roguelike page shows coin C, 062 "Handlers" 12-03)
   - [ ] **In-game:** with the Lantern Rite (2045) open as above, earn some of item 190; the Lantern Rite page shows the new token count at once, and the gate trace shows `ActivityCoinInfoNotify` for 2045 carrying item 190 at that count. Pay a pick with it; a second `ActivityCoinInfoNotify` carries what is left, and a relog's `GetActivityInfoRsp` lists 2045 with the same count in its `activity_coin_map`.
 - [x] **FEA-236** Push tips: `TryRecordActivityPushTips` records an opening activity's tip once and lists every recorded tip as `START` in its info.
   - unit-tested: feature-activity `a_recorded_push_tip_rides_the_activity_info_as_started`, `a_push_tip_is_recorded_once`, `an_unknown_push_tip_or_one_of_a_closed_activity_is_refused`; script-feature-activity `try_record_activity_push_tips_answers_0_once_and_minus_one_after`, `try_record_activity_push_tips_is_minus_one_for_an_unknown_tip_or_a_closed_activity`
@@ -13273,8 +13274,7 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
     finished; the gate trace's `GetActivityInfoRsp` lists `roguelike_dungeon_info` with runes
     101 to 109, stages 1 to 5 with stage 1 open, and a `content_close_time` on day 19.
     - blocked: prerequisite (no 7.2 code reads the roguelike detail, so its unnamed uint32 lists
-      at 1 and 4 cannot be named from the client and the 7.2 trace shows no runes, 062 "Roguelike
-      runs" 12-03)
+      at 1 and 4 cannot be named from the client, 062 "Roguelike runs" 12-03)
   - [ ] **In-game:** with that schedule past its content stay, log in; the gate trace's
     `GetActivityInfoRsp` for 2008 has `is_common_content_closed` false and its roguelike detail
     `is_content_closed` true, and `EquipRoguelikeRuneReq` answers 10046.
