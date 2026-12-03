@@ -30,6 +30,7 @@ use open_shen_world_play::scene_play;
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
 use open_shen_world_scene::events::CrossWorldTransfer;
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::transfer_guard::guard_unlists;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tokio::sync::oneshot;
 use tracing::warn;
@@ -134,11 +135,15 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Official `checkMpSceneEnterable` in order; the transfer awaiter and guard have no fact here.
+/// Official `checkMpSceneEnterable` in order; the transfer awaiter has no fact here.
 pub(crate) fn enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     scenes_enterable(world, player)?;
-    if play_scene(world, player).is_some_and(|scene| in_multistage(world, scene)) {
+    let scene = play_scene(world, player);
+    if scene.is_some_and(|scene| in_multistage(world, scene)) {
         return Err(Retcode::MP_IS_IN_MULTISTAGE);
+    }
+    if scene.is_some_and(|scene| guard_unlists(world, scene)) {
+        return Err(Retcode::MP_IS_NOT_IN_TRANSFER_GUARD);
     }
 
     my_world_enterable(world, player)
@@ -801,6 +806,33 @@ mod tests {
         assert_eq!(enterable(&world, host), Err(Retcode::MP_HAS_ACTIVE_DRAFT));
         world.entity_mut(host).remove::<ActiveInvite>();
         assert_eq!(enterable(&world, host), Ok(()));
+    }
+
+    #[test]
+    fn an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts() {
+        use open_shen_world_scene::transfer_guard::{GuardParam, start_guard, stop_guard};
+
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let scene = scene_entity(&world, SceneId(3)).unwrap();
+        let invite = ActiveInvite {
+            id: 1001,
+            stage: Stage::Invite,
+            flow: InviteFlow::new(HOST, [GUEST], testing::NOW),
+        };
+        world.entity_mut(host).insert(invite);
+        let param = GuardParam {
+            points: [(HOST, Default::default())].into(),
+            ..GuardParam::default()
+        };
+
+        start_guard(&mut world, scene, param).unwrap();
+        let guarded = enterable(&world, host);
+        stop_guard(&mut world, scene);
+
+        assert_eq!(guarded, Err(Retcode::MP_IS_NOT_IN_TRANSFER_GUARD));
+        assert_eq!(enterable(&world, host), Err(Retcode::MP_HAS_ACTIVE_DRAFT));
     }
 
     #[cfg(feature = "world-play")]

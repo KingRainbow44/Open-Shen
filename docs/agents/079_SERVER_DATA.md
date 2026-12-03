@@ -5038,6 +5038,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[11-25-2026]` plan 071, `feat/feature-match-matched-play-executors`.
 - [12-02-2026] Unobtainable: every row is an island party gallery, a limited event that never
   reruns; FEA-220 stays `blocked:` with that reason.
+- [12-03-2026] Plan 033 (world-scene `transfer_guard.rs`, WLD-426): the coin collect galleries
+  (33001 to 33005) are not island party ones; official 3.4 data carries their transfer group and
+  two config ids each, so a pack seeding these columns from it fills the coin collect transfer
+  guard's points. No recording needed for them.
 
 ### Tribal reputation refusals and info extras
 

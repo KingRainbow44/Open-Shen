@@ -143,7 +143,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
-  `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+  `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `TransferGuardKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
   `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
   `PointJumpStarted` and others).
@@ -265,6 +265,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
   weather locked; the hour and each time set run the forecast refresh. `set_client_lock` (official
   `setIsGameTimeLockedByClient`): a per-player `ClientTimeLocked`; the owner's also stops the clock.
+- `src/transfer_guard.rs`: Official `SceneTransferGuardComp`: `TransferGuard` on a big world scene
+  entity, `GuardParam`, `start_guard`, `attach_guard`, `stop_guard`, its 1 s timer
+  (`TransferGuardKick` for every other guest, the timeout stop), entered and left players,
+  `guard_refuses_jump` and `guard_refuses_entry` (the current and destination scene's, read by
+  `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
 - `src/unexpected_pos.rs`: Official `checkUnexpectedPos` behind `check_unexpected_pos`: the 15 s
   timer, `in_open_area` (the scene's open area file, none holds everything) and `safe_spot` (the
   scene row's `safePoint`), a `Gm` jump there.

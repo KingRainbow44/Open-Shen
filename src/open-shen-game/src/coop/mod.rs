@@ -34,7 +34,7 @@ use tracing::debug;
 pub(crate) use admit::{Admission, admit, arrived, arrived_home, has_pre_entered, rejoin};
 pub(crate) use home::{announced_homes, on_conflicting_homes, on_home_save_event};
 pub use leave::Dissolving;
-pub(crate) use leave::{dissolve, left};
+pub(crate) use leave::{dissolve, kick_by_play, left};
 pub use matchjoin::{pre_approve, set_world_mp_mode};
 pub use service::{CoopService, start};
 
