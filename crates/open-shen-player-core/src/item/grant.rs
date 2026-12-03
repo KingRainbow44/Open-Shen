@@ -838,7 +838,7 @@ fn apply(
     }
 }
 
-/// Official `addVirtualItem` 0x84 to 0x86: lost while no roguelike is open to take it.
+/// Official `addVirtualItem` 0x84 to 0x86: lost while no roguelike is open, or past `u32`.
 fn add_roguelike_coin(
     world: &mut World,
     player: Entity,
@@ -849,7 +849,11 @@ fn add_roguelike_coin(
     let item = coin.item_id();
     let grant = world.get_resource::<RoguelikeCoinGrant>().copied();
     if !grant.is_some_and(|grant| (grant.add)(world, player, coin, count)) {
-        warn!("{count} of roguelike coin {item} lost: no roguelike open to take it");
+        let why = match roguelike_coin(world, player, coin) {
+            Some(_) => "it would pass u32",
+            None => "no roguelike open to take it",
+        };
+        warn!("{count} of roguelike coin {item} lost: {why}");
         report.lost.push(ItemCount { item, count });
         return;
     }
