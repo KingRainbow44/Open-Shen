@@ -10,6 +10,7 @@ use crate::kind::WidgetKind;
 use crate::report::sky_crystal_to_client;
 use crate::slot::WidgetSlots;
 use crate::state::{DetectorHint, WidgetState};
+use crate::use_plan::WidgetEffect;
 
 /// What the seam's sky crystal search found, in official `doSkyCrystalDetector` order.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +22,34 @@ pub enum SkyCrystalFound {
     /// The nearest point, its centre already scattered.
     Found(DetectorHint),
     NotFound,
+}
+
+/// Official `checkAndRefreshLightStoneAbilityGroup`: on while slotted with its play enabled.
+pub fn group_effect(
+    config: &WidgetConfig,
+    slotted: bool,
+    play_enabled: bool,
+) -> Option<WidgetEffect> {
+    let (group, scope) = (config.ability_group.clone()?, config.ability_scope);
+    match slotted && play_enabled {
+        true => Some(WidgetEffect::AttachAbility { group, scope }),
+        false => Some(WidgetEffect::DetachAbility { group, scope }),
+    }
+}
+
+/// `group_effect` of the light stone on the action panel; `None` with none there.
+pub fn slotted_group_effect(
+    world: &World,
+    player: Entity,
+    play_enabled: bool,
+) -> Option<WidgetEffect> {
+    let config = slotted(world, player)?;
+    group_effect(&config, true, play_enabled)
+}
+
+/// Official `getLightStoneLevel` of the light stone on the action panel, 0 with none there.
+pub fn slotted_level(world: &World, player: Entity) -> u32 {
+    slotted(world, player).map_or(0, |config| level(world, player, &config))
 }
 
 /// Official `getLightStoneLevel`: its gadget chain's level, 0 without a record.
@@ -45,15 +74,17 @@ pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32 {
 
 /// Official `isVarCanBeModified` and `getMaxVarValue`: `None` off the action panel.
 pub fn slotted_energy_limit(world: &World, player: Entity) -> Option<f32> {
+    let config = slotted(world, player)?;
+    let level = level(world, player, &config);
+    Some(energy_limit(&config, level) as f32)
+}
+
+/// The config of the light stone on the action panel.
+fn slotted(world: &World, player: Entity) -> Option<WidgetConfig> {
     let material = world.get::<WidgetSlots>(player)?.quick_use?;
     let data = &world.resource::<GameData>().0;
     let config = WidgetConfig::find(data, material)?;
-    if config.kind != Some(WidgetKind::LightStone) {
-        return None;
-    }
-
-    let level = level(world, player, &config);
-    Some(energy_limit(&config, level) as f32)
+    (config.kind == Some(WidgetKind::LightStone)).then_some(config)
 }
 
 /// Official `onQuickUse` up to the energy spend: the energy left after paying the cost.
@@ -136,6 +167,7 @@ mod tests {
     use open_shen_types::{PermissionSet, SceneId, Vec3};
 
     use super::*;
+    use crate::config::AbilityScope;
     use crate::testing::*;
     use crate::use_plan::{UseContext, check_quick_use};
 
@@ -209,18 +241,54 @@ mod tests {
     }
 
     #[test]
-    fn the_energy_limit_reads_only_while_the_light_stone_is_slotted() {
+    fn the_energy_limit_and_level_read_only_while_the_light_stone_is_slotted() {
         let mut harness = Harness::new();
         harness.give(LIGHT_STONE, 1);
         chain_at(&mut harness, 1);
 
         let unslotted = slotted_energy_limit(&harness.world, harness.player);
+        let unslotted_level = slotted_level(&harness.world, harness.player);
         harness.slot(LIGHT_STONE);
 
-        assert_eq!(unslotted, None);
+        assert_eq!((unslotted, unslotted_level), (None, 0));
         assert_eq!(
             slotted_energy_limit(&harness.world, harness.player),
             Some(3.0)
+        );
+        assert_eq!(slotted_level(&harness.world, harness.player), 1);
+    }
+
+    #[test]
+    fn the_light_stone_group_is_on_only_while_slotted_with_its_play_enabled() {
+        let mut harness = Harness::new();
+        let config = stone(&harness);
+        let bare = WidgetConfig {
+            ability_group: None,
+            ..config.clone()
+        };
+        let attach = WidgetEffect::AttachAbility {
+            group: LIGHT_STONE_ABILITY.to_owned(),
+            scope: AbilityScope::Team,
+        };
+        let detach = WidgetEffect::DetachAbility {
+            group: LIGHT_STONE_ABILITY.to_owned(),
+            scope: AbilityScope::Team,
+        };
+
+        let effects = [(true, true), (true, false), (false, true)]
+            .map(|(slotted, enabled)| group_effect(&config, slotted, enabled));
+        let unslotted = slotted_group_effect(&harness.world, harness.player, true);
+        harness.slot(LIGHT_STONE);
+
+        assert_eq!(
+            effects,
+            [Some(attach.clone()), Some(detach.clone()), Some(detach)]
+        );
+        assert_eq!(group_effect(&bare, true, true), None);
+        assert_eq!(unslotted, None);
+        assert_eq!(
+            slotted_group_effect(&harness.world, harness.player, true),
+            Some(attach)
         );
     }
 

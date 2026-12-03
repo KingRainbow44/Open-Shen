@@ -273,7 +273,10 @@ and info hooks, and the moderation callout.
   `RegionalPlayVarHooks` filled with `set_var` and `add_var`; a 1 s player-clock timer per
   player walks the scene's common polygons (official `PlayerPolygonComp::updatePolygon`) and
   sends `PlayerDeathZoneNotify` when the zone stood in changes, and runs the death zone play
-  each check (`death_zone_play::on_check`, its erosion level SGV set on the team); every scene
+  each check (`death_zone_play::on_check`, its erosion level SGV set on the team), then every
+  other held play's step (`regional_play::on_timer`); `RegionalPlayHooks` (the status to
+  world-scene's area play, the light stone's group refresh with feature-widget, the team SGVs on
+  the team entity) and `michiae_play::post_enter_scene` on `TransferFinished`; every scene
   entry runs that walk at once, then `on_change_polygon` on a changed zone and `resume` in a
   world or room scene; `HuntingReads` (the
   game hour from the world clock, the climate from `PlayerWeather`) and the hunting and routine
@@ -1034,7 +1037,9 @@ and info hooks, and the moderation callout.
   feature-exploration's `set_var`, `apply_use` (the level's group as success), then from the
   detector open level the sky crystal search (official `doSkyCrystalDetector`: a held hint
   standing, every point got, the avatar, the points of the grid cells within `nearbyRadius` at
-  any height, the nearest moved on x and height) settled by `settle_search`.
+  any height, the nearest moved on x and height) settled by `settle_search`. On feature-widget's
+  `LightStoneSlotChanged`, `light_stone_slot_changed` then the group effect; the light stone
+  play's start and end request the slotted stone's group effect.
 - `widget/miracle_ring.rs`: The miracle ring's world side (official `PlayerMiracleRingComp`,
   FEA-372): `UseMiracleRingReq` (place the ring gadget, or retract it silently, then the
   material's cooldown notify), `MiracleRingDeliverItemReq` (feature-widget's checks and value,

@@ -5,6 +5,19 @@ use open_shen_proto::game::{AreaPlayInfoNotify, AreaPlayType};
 
 use crate::config::WorldSceneConfig;
 
+/// Official `getLastPlayType` for `detail_play_type`, filled by the seam; 0 without it.
+#[derive(Resource, Clone, Copy)]
+pub struct LastRegionalPlayType(pub fn(&World, Entity) -> u32);
+
+/// Official `RegionalPlayStatusChangeEvent` as `onRegionalPlayStatusChange` reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionalPlayStatus {
+    pub enabled: bool,
+    pub in_region: bool,
+    /// The play is the player's last one.
+    pub is_last: bool,
+}
+
 /// Official `last_area_play_type_`, saved with the presence part.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AreaPlay {
@@ -40,6 +53,16 @@ impl AreaPlay {
         }
     }
 
+    /// An enabled play takes the panel in its region or over none; only the last one clears it.
+    const fn after_regional_play(self, status: RegionalPlayStatus) -> Option<Self> {
+        match (status.enabled, self) {
+            (true, Self::None) => Some(Self::RegionalPlay),
+            (true, _) if status.in_region => Some(Self::RegionalPlay),
+            (false, Self::RegionalPlay) if status.is_last => Some(Self::None),
+            _ => None,
+        }
+    }
+
     /// Official `onChangeClimateArea`: any climate area sets `Climate`, and its notify goes again.
     const fn after_climate_area(self, area_type: u32) -> Option<Self> {
         if area_type == 0 {
@@ -59,6 +82,14 @@ impl AreaPlay {
     }
 }
 
+/// Official `onRegionalPlayStatusChange`.
+pub fn on_regional_play_status(world: &mut World, player: Entity, status: RegionalPlayStatus) {
+    let held = held(world, player);
+    if let Some(play) = held.after_regional_play(status) {
+        store_and_notify(world, player, play);
+    }
+}
+
 pub fn on_climate_area_changed(world: &mut World, player: Entity, area_type: u32) {
     let held = held(world, player);
     if let Some(play) = held.after_climate_area(area_type) {
@@ -73,14 +104,22 @@ pub fn on_climate_type_changed(world: &mut World, player: Entity, climate_type: 
     }
 }
 
-/// Official `notifyAreaPlayData`, also sent in the login burst; no regional play detail yet.
+/// Official `notifyAreaPlayData`, also sent in the login burst.
 pub fn notify_area_play(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
 
+    let play = held(world, player);
+    let detail = match play {
+        AreaPlay::RegionalPlay => world
+            .get_resource::<LastRegionalPlayType>()
+            .map_or(0, |read| (read.0)(world, player)),
+        AreaPlay::None | AreaPlay::Climate => 0,
+    };
     let notify = AreaPlayInfoNotify {
-        area_play_type: held(world, player).wire(),
+        area_play_type: play.wire(),
+        detail_play_type: detail,
         ..AreaPlayInfoNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -134,6 +173,70 @@ mod tests {
         );
         assert_eq!(AreaPlay::None.after_climate_type(0), None);
         assert_eq!(AreaPlay::RegionalPlay.after_climate_type(0), None);
+    }
+
+    fn status(enabled: bool, in_region: bool, is_last: bool) -> RegionalPlayStatus {
+        RegionalPlayStatus {
+            enabled,
+            in_region,
+            is_last,
+        }
+    }
+
+    #[test]
+    fn an_enabled_regional_play_takes_the_panel_in_region_or_over_none() {
+        let plays = [AreaPlay::None, AreaPlay::Climate, AreaPlay::RegionalPlay];
+        for held in plays {
+            let inside = held.after_regional_play(status(true, true, true));
+            assert_eq!(inside, Some(AreaPlay::RegionalPlay), "{held:?}");
+        }
+
+        let outside = status(true, false, false);
+        assert_eq!(
+            AreaPlay::None.after_regional_play(outside),
+            Some(AreaPlay::RegionalPlay)
+        );
+        assert_eq!(AreaPlay::Climate.after_regional_play(outside), None);
+        assert_eq!(AreaPlay::RegionalPlay.after_regional_play(outside), None);
+    }
+
+    #[test]
+    fn only_the_last_regional_play_ending_clears_its_panel() {
+        let last = status(false, true, true);
+        let other = status(false, true, false);
+
+        assert_eq!(
+            AreaPlay::RegionalPlay.after_regional_play(last),
+            Some(AreaPlay::None)
+        );
+        assert_eq!(AreaPlay::RegionalPlay.after_regional_play(other), None);
+        assert_eq!(AreaPlay::Climate.after_regional_play(last), None);
+        assert_eq!(AreaPlay::None.after_regional_play(last), None);
+    }
+
+    #[test]
+    fn the_regional_play_panel_carries_the_last_play_type() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .insert_resource(LastRegionalPlayType(|_, _| 2600));
+
+        on_regional_play_status(&mut harness.world, owner, status(true, true, true));
+        on_climate_type_changed(&mut harness.world, owner, COLD);
+
+        let sent = harness.sent::<AreaPlayInfoNotify>();
+        let panels: Vec<_> = sent
+            .iter()
+            .map(|(_, notify)| (notify.area_play_type, notify.detail_play_type))
+            .collect();
+        assert_eq!(
+            panels,
+            [
+                (AreaPlayType::REGIONAL_PLAY, 2600),
+                (AreaPlayType::CLIMATE, 0)
+            ]
+        );
     }
 
     #[test]

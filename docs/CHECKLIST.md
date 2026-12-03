@@ -388,7 +388,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (10 tests): WLD-74, WLD-78, WLD-409, WLD-417
-- [ ] **WLD 2.11** Weather and climate (8 tests): WLD-81, WLD-398, WLD-86, WLD-423
+- [ ] **WLD 2.11** Weather and climate (9 tests): WLD-81, WLD-398, WLD-86, WLD-423
 - [ ] **WLD 2.12** Game time (2 tests): WLD-92, WLD-94
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (3 tests): WLD-96, WLD-97, WLD-98
 - [ ] **WLD 2.14** Cutscenes and avatar routes (3 tests): WLD-100, WLD-101, WLD-103
@@ -488,8 +488,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (6 tests): FEA-149, FEA-151, FEA-304, FEA-370
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (5 tests): FEA-167, FEA-162
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
-- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (18 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
+- [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (10 tests): FEA-176, FEA-173
+- [ ] **FEA 10.16** Gadgets (widgets) (20 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (11 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (8 tests): FEA-250, FEA-254, FEA-367, FEA-368

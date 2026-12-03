@@ -429,13 +429,18 @@ fn michiae() -> MichiaeTables {
             var(RegionalPlayVarType::MichiaeMatsuriCrystalEnergy, 300.0),
         ],
         offering_id: 4,
+        sgvs: Default::default(),
     };
     let plays = [("MichiaeMatsuri".to_owned(), play)].into();
     let anti = MichiaeAntiErosionRow {
         foundation_level: 0,
         crystal_energy_max_limit: 300.0,
+        ..Default::default()
     };
-    let area = |area_id| MichiaeErosionAreaRow { area_id };
+    let area = |area_id| MichiaeErosionAreaRow {
+        area_id,
+        ..Default::default()
+    };
 
     (
         RegionalPlayConfigs::new("plays", plays).unwrap(),

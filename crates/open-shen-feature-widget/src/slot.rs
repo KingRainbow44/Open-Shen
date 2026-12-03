@@ -6,13 +6,16 @@ use open_shen_proto::game::{
     SetWidgetSlotReq, WidgetSlotChangeNotify, WidgetSlotData, WidgetSlotOp, WidgetSlotTag,
 };
 use open_shen_resources::ResourcePack;
-use open_shen_types::{ItemId, Retcode};
+use open_shen_types::{ItemId, Retcode, Uid};
 
 use crate::active;
 use crate::config::{SlotTag, WidgetConfig};
 use crate::kind::WidgetKind;
 use crate::use_plan::WidgetEffect;
-use crate::{ApplyWidgetEffect, WidgetSlotsChanged, attach_group, send_to, weather_wizard};
+use crate::{
+    ApplyWidgetEffect, LightStoneSlotChanged, WidgetSlotsChanged, attach_group, light_stone,
+    send_to, weather_wizard,
+};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct WidgetSlots {
@@ -154,6 +157,9 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
         for effect in [effect, level.flatten()].into_iter().flatten() {
             request(world, ApplyWidgetEffect { uid, effect });
         }
+        if let Some(changed) = light_stone_change(&data, uid, change) {
+            emit(world, changed);
+        }
     }
     emit(world, WidgetSlotsChanged { uid, slots: after });
 
@@ -180,10 +186,39 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
             op: WidgetSlotOp::ATTACH,
             material,
         };
-        if let Some(effect) = ability_effect(&data, change) {
+        let effect = ability_effect(&data, change).or_else(|| light_stone_on_login(&data, change));
+        if let Some(effect) = effect {
             request(world, ApplyWidgetEffect { uid, effect });
         }
     }
+}
+
+/// The light stone going on or off the action panel, for the seam to finish.
+fn light_stone_change(
+    data: &ResourcePack,
+    uid: Uid,
+    change: SlotChange,
+) -> Option<LightStoneSlotChanged> {
+    let config = WidgetConfig::find(data, change.material)?;
+    if change.tag != SlotTag::QuickUse || config.kind != Some(WidgetKind::LightStone) {
+        return None;
+    }
+
+    Some(LightStoneSlotChanged {
+        uid,
+        material: change.material,
+        slotted: change.op == WidgetSlotOp::ATTACH,
+    })
+}
+
+/// Official light stone `onLogin` adds its group whenever it is slotted, play or not.
+fn light_stone_on_login(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
+    let config = WidgetConfig::find(data, change.material)?;
+    if change.tag != SlotTag::QuickUse || config.kind != Some(WidgetKind::LightStone) {
+        return None;
+    }
+
+    light_stone::group_effect(&config, true, true)
 }
 
 /// Generator and weather wizard groups ride the avatar slot, feather and trigger quick use.
@@ -508,6 +543,49 @@ mod tests {
             scope: AbilityScope::Team,
         };
         assert_eq!(harness.effects(), [feather, seelie]);
+    }
+
+    #[test]
+    fn a_slotted_light_stone_gets_its_group_back_when_the_player_spawns() {
+        let mut harness = Harness::new();
+        harness.slot(LIGHT_STONE);
+
+        harness.spawned();
+
+        let attach = WidgetEffect::AttachAbility {
+            group: LIGHT_STONE_ABILITY.to_owned(),
+            scope: AbilityScope::Team,
+        };
+        assert_eq!(harness.effects(), [attach]);
+    }
+
+    #[test]
+    fn the_light_stone_entering_or_leaving_quick_use_tells_the_seam() {
+        let mut harness = Harness::new();
+        harness.give(LIGHT_STONE, 1);
+        harness.give(FEATHER, 1);
+        let mut set = |material, op| {
+            set_slot_req(&mut harness.world, harness.player, &req(material, op));
+        };
+
+        set(LIGHT_STONE, WidgetSlotOp::ATTACH);
+        set(FEATHER, WidgetSlotOp::ATTACH);
+        set(LIGHT_STONE, WidgetSlotOp::ATTACH);
+        set(LIGHT_STONE, WidgetSlotOp::DETACH);
+
+        assert_eq!(
+            harness.light_stone_slots(),
+            [
+                (LIGHT_STONE, true),
+                (LIGHT_STONE, false),
+                (LIGHT_STONE, true),
+                (LIGHT_STONE, false)
+            ]
+        );
+        assert!(!harness.effects().iter().any(|effect| matches!(
+            effect,
+            WidgetEffect::AttachAbility { group, .. } if group == LIGHT_STONE_ABILITY
+        )));
     }
 
     #[test]

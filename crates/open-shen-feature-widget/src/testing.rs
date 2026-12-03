@@ -22,7 +22,7 @@ use open_shen_types::{
 use crate::slot::WidgetSlots;
 use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
-use crate::{AnchorPointsExpired, ApplyWidgetEffect};
+use crate::{AnchorPointsExpired, ApplyWidgetEffect, LightStoneSlotChanged};
 
 pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
@@ -64,6 +64,7 @@ pub(crate) const COLLECTOR: ItemId = ItemId(220004);
 pub(crate) const LIGHT_STONE: ItemId = ItemId(220006);
 /// Levels 0 to 2: groups 25, 25, 27, energy caps 1, 3, 4; quick use from 1, the search from 2.
 pub(crate) const LIGHT_STONE_CHAIN: u32 = 100003;
+pub(crate) const LIGHT_STONE_ABILITY: &str = "Light_Stone_Play_TeamBuff_Widget";
 pub(crate) const SEELIE: ItemId = ItemId(220014);
 pub(crate) const SEELIE_ABILITY: &str = "DynamicAbility_Toys_Seelie03";
 /// Takes both slots, so attaching another avatar widget clears it from quick use too.
@@ -159,6 +160,8 @@ fn widget_tables() -> WidgetTables {
         quick_use_open_level: 1,
         sky_crystal_detector_open_level: 2,
         hint_radius: 80,
+        ability_group_name: LIGHT_STONE_ABILITY.to_owned(),
+        is_team: true,
         ..row(LIGHT_STONE, "ConfigWidgetLightStone", 1, &[ActionPanel])
     };
     let seelie = WidgetRow {
@@ -515,6 +518,14 @@ fn record_effect(world: &mut World, intent: ApplyWidgetEffect) {
 #[derive(Resource, Default)]
 struct ExpiredAnchors(Vec<Uid>);
 
+#[derive(Resource, Default)]
+struct LightStoneSlots(Vec<(ItemId, bool)>);
+
+fn record_light_stone(world: &mut World, event: &LightStoneSlotChanged) {
+    let slots = &mut world.resource_mut::<LightStoneSlots>().0;
+    slots.push((event.material, event.slotted));
+}
+
 fn record_expired(world: &mut World, event: &AnchorPointsExpired) {
     world.resource_mut::<ExpiredAnchors>().0.push(event.uid);
 }
@@ -526,9 +537,11 @@ const SEAM: Plugin = Plugin {
         r.init_world(|world, _| {
             world.insert_resource(Effects::default());
             world.insert_resource(ExpiredAnchors::default());
+            world.insert_resource(LightStoneSlots::default());
         });
         r.on_intent(record_effect);
         r.on_event(record_expired);
+        r.on_event(record_light_stone);
     },
 };
 
@@ -647,6 +660,12 @@ impl Harness {
     pub fn expired_anchors(&mut self) -> Vec<Uid> {
         self.settle();
         std::mem::take(&mut self.world.resource_mut::<ExpiredAnchors>().0)
+    }
+
+    /// Every `LightStoneSlotChanged` so far as material and slotted, after a settle.
+    pub fn light_stone_slots(&mut self) -> Vec<(ItemId, bool)> {
+        self.settle();
+        std::mem::take(&mut self.world.resource_mut::<LightStoneSlots>().0)
     }
 
     pub fn settle(&mut self) {

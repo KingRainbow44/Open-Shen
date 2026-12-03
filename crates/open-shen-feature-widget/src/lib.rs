@@ -27,7 +27,7 @@ pub mod weather_wizard;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::WidgetSlotData;
-use open_shen_types::Uid;
+use open_shen_types::{ItemId, Uid};
 
 use crate::use_plan::WidgetEffect;
 
@@ -49,6 +49,16 @@ pub struct WidgetSlotsChanged {
 }
 
 impl Event for WidgetSlotsChanged {}
+
+/// Official light stone `onSetActionPanel` or `onClearActionPanel`, which the seam finishes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LightStoneSlotChanged {
+    pub uid: Uid,
+    pub material: ItemId,
+    pub slotted: bool,
+}
+
+impl Event for LightStoneSlotChanged {}
 
 /// A side-local request that still touches the world, run by the seam's executor.
 #[derive(Clone, Debug, PartialEq)]

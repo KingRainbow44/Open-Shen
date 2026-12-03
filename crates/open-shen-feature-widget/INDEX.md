@@ -82,10 +82,13 @@ and fireworks.
   disagreement has no kind), `bonfire` (the bonfire row, official
   `findWidgetConfig<ConfigWidgetToyBonfire>`), `hit_tree` (the quick hit tree row), `unresolved`.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
-  the `WidgetSlotsChanged` and `AnchorPointsExpired` events, the `ApplyWidgetEffect` intent.
+  the `WidgetSlotsChanged`, `LightStoneSlotChanged` and `AnchorPointsExpired` events, the
+  `ApplyWidgetEffect` intent.
 - `src/light_stone.rs`: The light stone (official `WidgetLightStone`): `level` (its gadget
   chain's), `cd_group` and `energy_limit` by level, `slotted_energy_limit` (the cap while on the
-  action panel, the seam's `LightStoneLimit`), `check_charge` (open level, own world, truncated
+  action panel, the seam's `LightStoneLimit`), `slotted_level` (the seam's `LightStoneLevel`),
+  `group_effect` and `slotted_group_effect` (`Light_Stone_Play_TeamBuff_Widget` while slotted
+  with its play on), `check_charge` (open level, own world, truncated
   energy against the cost, level in range), `settle_search` over the seam's `SkyCrystalFound`
   (the hint kept, dropped or stored, the Rsp's `SkyCrystalDetectorQuickUseResult`).
 - `src/miracle_ring.rs`: The miracle ring (official `PlayerMiracleRingComp`): `MiracleRing` (saved
@@ -109,7 +112,9 @@ and fireworks.
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
   generator's or weather wizard's group follows the attach-avatar slot, a feather's, attach
   ability trigger's or quick hit tree's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
-  off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
+  off with its widget; the light stone entering or leaving quick use emits
+  `LightStoneSlotChanged`), `on_spawned` (official `onLogin`: each slot's group again in each
+  world, a slotted light stone's included),
   `slot_list` (each slot's `is_active` from `active::shown_active`).
 - `src/state.rs`: `WidgetState` (with the quick hit tree's unsaved armed flag), `AnchorPoint`,
   `DetectorHint`.

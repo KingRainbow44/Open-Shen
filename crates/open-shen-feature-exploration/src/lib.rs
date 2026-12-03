@@ -14,6 +14,7 @@ pub mod group_link;
 pub mod groups;
 pub mod hunting;
 pub mod investigation;
+pub mod michiae_play;
 pub mod natlan_bounty;
 pub mod natlan_donation;
 pub mod offering;
@@ -123,6 +124,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
     r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
+    r.on_event::<OfferingLevelChanged>(regional_play::on_offering_level_changed);
     r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);
     r.on_event::<RoutineFinished>(watchers::on_routine_finished);
     r.on_event::<HuntingSettled>(watchers::on_hunting_settled);
