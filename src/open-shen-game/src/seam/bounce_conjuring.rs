@@ -141,6 +141,8 @@ mod tests {
         );
     }
 
+    // The ban reaches the save only through feature-match's persist entry.
+    #[cfg(feature = "feature-match")]
     mod leave_order {
         use std::collections::BTreeMap;
         use std::time::Duration;
