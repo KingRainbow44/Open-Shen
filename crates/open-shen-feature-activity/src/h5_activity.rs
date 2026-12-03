@@ -603,6 +603,7 @@ mod tests {
             activities: Table::from_rows("activities", vec![event]).unwrap(),
             watchers: Table::from_rows("watchers", watchers).unwrap(),
             schedules: Table::from_rows("schedules", schedules).unwrap(),
+            red_points: Table::default(),
         }
     }
 

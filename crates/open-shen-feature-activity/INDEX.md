@@ -526,6 +526,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
   contents, activated sales, the notify mail flag and the content closed flag;
   `read_detail` and `write_detail` for a kind's detail message.
+- `src/red_point.rs`: Official `PlayerH5ActivityComp`'s red points: from login, the ops table's
+  trigger, expire and daily refresh edges and level ups send `UpdateRedPointNotify`, on a wall
+  timer armed only for a change less than a day away.
 - `src/region_search.rs`: `OpenRegionSearch` (with the activity, its schedule and the play it
   replaces) and `CloseRegionSearch`, asked by the cond execs, which the seam runs as 069's
   `change`; `RegionSearchFinishReads`, 069's finished plays and searches for the conds.
