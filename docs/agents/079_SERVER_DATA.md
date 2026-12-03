@@ -1840,7 +1840,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Random tasks and encounter quests
 
 - **Plans:** `053_SCRIPT_LIB.md`, `058_QUEST_CORE.md`, `060_QUEST_TALK_TASKS.md`
-  (`open-shen-player-quest` `random.rs`, `SpawnRandTask`).
+  (`open-shen-player-quest` `random.rs`, the game seam's `rand_task.rs`).
 - **Missing:** the map from a random task id to the groups it spawns, the random quest and
   pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), the rand
   task reward cap row, and the random steps' `exclusiveNpcList` and `sharedNpcList`, which the
@@ -1904,6 +1904,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   step occupies an NPC. The occupancy code waits on no recording.
 - [12-02-2026] (`feat/player-quest-exclusive-npc-wiring`, QST-297) The pack's random quest rows
   hold neither NPC list, so both are listed under Missing; QST-297's in-game check waits on them.
+- [12-03-2026] (`docs/stale-plan-lines-a21`) Plans line: `SpawnRandTask` dropped, as 032 and 060
+  dropped the intent; the encounter's spawn is the game seam's `rand_task.rs`.
 
 ### Daily commission pools
 

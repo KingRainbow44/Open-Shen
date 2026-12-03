@@ -1242,7 +1242,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   `on_gather_collected`.
 - [x] Script reads for 053's widget bindings: `cooldown::set_detector_result` and
   `capture::match_tags`, as designed under "Script reads"; tests first.
-- [ ] Stage 2: capture (`WidgetCaptureAnimalReq`, `on_capture`), the treasure spot answer
+- [x] Stage 2: capture (`WidgetCaptureAnimalReq`, `on_capture`), the treasure spot answer
   (`on_treasure_spots`) and the collector's own quick use.
   - [x] Capture (official `doCapture`, `onDoCapture`) in the seam with `capture.rs`'s checks and
     loot, its quest contents (059), and the collector's quick use; tests first.
@@ -1824,3 +1824,5 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   a second. `GetWidgetSlotRsp`, `AllWidgetDataNotify`, the co-op slot list and an attach's
   `WidgetSlotChangeNotify` now carry the check's flag in place of a fixed `is_active`. Tests seen
   failing on `todo!()` first. In-game check under FEA-321, not run.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the stage 2 capture
+  task is ticked, as each of its three sub-items is.

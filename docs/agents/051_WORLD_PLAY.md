@@ -2307,7 +2307,9 @@ normal, perfect and fever hits, caught gadget counts).
 - Settle: `SettleDetail::BounceConjuring` with both totals and every gallery player's record, a
   default one for a player who never scored, whatever the stop reason; its score is the total.
   062 keeps the chapter best and the game seam reports `BOUNCE_CONJURING_SCORE`.
-- Not built: official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id).
+- Official `onPlayerLeaveScene`'s `matchPunish` of a co-op leaver (071's match id): built as
+  `force_quit_match` here, banned through 071's `punish::force_quit` from the game seam's
+  `bounce_conjuring.rs` scene leave hook.
 
 ### Gadget plays (agent, WLD-202, build-first sprint)
 
@@ -2848,8 +2850,8 @@ feature each proves:
   under "Gallery groups"; tests first.
 
 - [x] `INDEX.md` with in-game items; full gate.
-- [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281); its
-  match punish is not built.
+- [x] The bounce conjuring kind, as designed under "Bounce conjuring kind" (FEA-281), with its
+  match punish (`force_quit_match`).
 - [x] Scene play battles and the seam's `PlayerScenePlayComp`, as designed under "Scene play
   battles" (WLD-352).
 - [x] Joins, their mp play watchers and ability groups, as designed under "Scene play battle
@@ -3356,3 +3358,6 @@ None.
   battle's scene, written at the prepare, the stop and the clear, read by `revive_destination`
   between the last valid position and the gallery's override. Tests failed first against `todo!()`
   stubs. Not run in game.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the bounce
+  conjuring co-op leaver's match punish is built (`force_quit_match`, banned from the game seam's
+  `bounce_conjuring.rs`). Still open: the scene play battle's reborn point.

@@ -571,7 +571,7 @@ quest notifies; `DailyTaskProgressNotify` before the reward's item notifies.
 | daily task pools (sure, possible, common, backup, refresh times) | not in animegamedata2 under a readable name | blocked: commissions issue nothing until found or seeded as a fan-made overlay |
 | `RandTaskExcelConfigData`, `RandTaskLevelConfigData`, `RandTaskRewardConfigData` | animegamedata2 | present, 34 rows |
 | `MainCoopExcelConfigData`, `CoopChapterExcelConfigData`, `CoopPointExcelConfigData`, `CoopRewardExcelConfigData` | animegamedata2 | present, 19, 19 and 415 rows |
-| `BinOutput/Coop` | animegamedata2 | 19 files, keys named by the pack's name map except five; the graph step is not built |
+| `BinOutput/Coop` | animegamedata2 | 19 files, keys named by the pack's name map except five; read by resources' `binout/coop.rs`, the graph step built in player-quest's `coop.rs` |
 | `Server/CoopPointEnd.json` (the point excel's server-only `endQuestList`, `endMainCoop`) | 3.4 data, imported into the pack | optional; 301 of the 415 points, the 114 newer ones have none (`079#coop-point-ends-and-quest-coop-points`) |
 | `PersonalLineExcelConfigData` | animegamedata2 | present, 49 rows; two scrambled keys unused |
 | legendary key constant | `ConstValueExcelConfigData` | row name unknown: gap |
@@ -1626,3 +1626,5 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   game.
 - [12-03-2026] (01:56:24) `SpawnRandTask` is dropped from the intents (032's 12-03 entry): official
   3.4 spawns random tasks only from the scene encounter and GM, both in the seam's `rand_task.rs`.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the Data table's
+  `BinOutput/Coop` row names the built graph step.

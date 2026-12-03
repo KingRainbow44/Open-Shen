@@ -357,7 +357,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx, input: LoginInput) -> Result<(), Log
    `insert_loaded_blocks(world, blocks)` (046), before any group can load; the rows a new player
    emptied (`LoginInput::emptied`) then get `mark_block_dirty`.
 2. `registry.restore_player(world, uid, &envelope, role)`; its `Spawned` hooks run (021).
-3. Insert `SaveVersions`, `AccountPermissions(permissions)`, `LoginInfo { kind, is_new }`,
+3. Insert `SaveVersions`, `LoginInfo { kind, is_new }`,
    `PlayerCreatedAt(created_at)` and `ClientLanguage` from `req.language_type`, all runtime only,
    on the player entity. `PlayerCreatedAt` is what the mail glue sends with every mailbox call
    (036, 065's global mail filter); `ClientLanguage` is the text language 034's name lookups use.
@@ -805,9 +805,10 @@ runs `doOnDisconnect` and pushes itself a `CLIENT_REQ` `PlayerLogoutReq`.
 Kicks: `R.game.{own id}.player.kick` (`KickPlayerNotify { uid, reason }`) is subscribed by
 `LoginService`: an attempt in progress is cancelled and its session closed with the reason; a
 present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotify` with
-`PERMISSIONS` is meant to replace `OnlineEntry.permissions` and the `AccountPermissions` component
-(through `world.run`) for every online uid of that account, so a grant applies without a relog
-(023's in-game check); not built, since nothing here holds permissions yet (034). With `BANNED`
+`PERMISSIONS` replaces `OnlineEntry.permissions` for every online uid of that account and the set
+a login still entering attaches, so a grant applies without a relog (023's in-game check). Built:
+`on_account_changed` in `login/account.rs` through `LoginService::set_permissions`; 034's chat
+commands read `OnlineEntry.permissions`, so no `AccountPermissions` component exists. With `BANNED`
 or `DELETED` every login attempt of that account is cancelled and its session closed, and every
 present uid of the account gets `world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent:
 003 has no ban close reason, and the client's prompt comes from the next connection's refusal:
@@ -815,12 +816,6 @@ the gate's `BLACK_UID` with the ban's end and reason, since a banned account sti
 and keeps its combo token (human answer 023#ban-vs-login), or its `ACCOUNT_VEIRFY_ERROR` for the
 combo token a delete revoked).
 Sessions not yet in a game are the gate's to close (027).
-
-```rust
-/// What 034's chat commands check; runtime only, set at enter and on AccountChangedNotify.
-#[derive(Component, Clone, Debug)]
-pub struct AccountPermissions(pub PermissionSet);
-```
 
 ### Data versions
 
@@ -1159,7 +1154,7 @@ Parks and failed relays are counted by 015's `offline_ops_parked_total` and
 
 Parts saved by this plan, scope `Player`, owned by the game binary: 015's
 `game/offline-op-cursor` only. `SaveVersions`,
-`AwaitingBornData`, `LastPing`, `LoginInfo`, `AccountPermissions`, `PlayerCreatedAt`,
+`AwaitingBornData`, `LastPing`, `LoginInfo`, `PlayerCreatedAt`,
 `ClientLanguage`, the `OfflineOpRetry` timer and the locator are runtime only. Every other
 byte saved is the owning crate's, through 021.
 
@@ -1412,7 +1407,7 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
 - [x] `save/mod.rs`: `leave_world` tests, then `leave_world`, the grace timer, `PlayerLogoutReq`.
 - [x] `save/cadence.rs` and `RequestSave`. Built: `src/open-shen-game/src/save/cadence.rs`.
 - [x] `login/account.rs` and kicks: the ban and delete check at login and the ban and delete kicks.
-- [x] The `PERMISSIONS` refresh of `OnlineEntry.permissions` and `AccountPermissions` (034). Built:
+- [x] The `PERMISSIONS` refresh of `OnlineEntry.permissions` (034). Built:
   `src/open-shen-game/src/login/account.rs`.
 - [x] Node re-announce: the three re-announce tests, then the `ReannounceReq` with 033's
   `HomeClaim`s as `AnnouncedHomeBody`s and the `ReannounceRsp` handling (kicks,
@@ -2057,3 +2052,7 @@ In-game checks live in `docs/CATALOGUE.md` (1, the ACC features) under the featu
   failing first (`todo!()` stubs; the proto golden against the old numbering). Client recovery
   kept: the 7.2 client's module numbers and crc format, needed for real trees. PLT-312's in-game
   check recorded unticked; not run.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the `PERMISSIONS`
+  refresh in "Kicks" is built (`on_account_changed` through `LoginService::set_permissions`), and
+  the `AccountPermissions` component is gone from the design, since 034's commands read
+  `OnlineEntry.permissions`. Still open: `login/ping.rs`'s security channel check (ACC-17).

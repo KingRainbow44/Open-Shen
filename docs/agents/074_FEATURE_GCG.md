@@ -567,10 +567,11 @@ ends the duel with the give-up end reason and the settle follows as in step 9:
   in-duel check; a start while a duel is still being created (a link, no active duel) is refused
   with `GCG_ALREADY_IN_DUEL` as before (agent: stands in for official's 10 s enter guard,
   `last_enter_game_time_`);
-- not built: the tavern owner leaving the tavern scene with a character invited, for anywhere but
-  the card game dungeon (official `GCGTavernChallenge::onLeaveScene` then `onOwnerLeaveTavern`:
-  the invite is cleared and a tavern duel given up). 040's `LeftScene` carries no destination,
-  and official exempts exactly the transfer into 2162;
+- the tavern owner leaving the tavern scene with a character invited, for anywhere but the card
+  game dungeon (official `GCGTavernChallenge::onLeaveScene` then `onOwnerLeaveTavern`: the invite
+  is cleared and a tavern duel given up). Built as `tavern::on_owner_leave_tavern`, called from
+  the seam's `tavern.rs` on the owner's next scene entry after a `LeftScene` from the tavern
+  (040's `LeftScene` carries no destination) unless that entry is into 2162;
 - not built: `GCGTavernChallenge::onGiveUp`, whose caller is not in the 3.4 sources;
 - not built: official `startMultiGame` giving up both players' duels; `check_can_match` still
   refuses a player in a duel.
@@ -3726,3 +3727,6 @@ proves:
   placed just before the active one (last if that holds the first slot), and a fallen active one
   is replaced by the side's pick. A test seats every non-Endless-Swarm reserve deck of the pack.
   Tests seen failing first. In-game checks under GCG-16 and GCG-103, not run.
+- [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the tavern owner's
+  leave is built (`tavern::on_owner_leave_tavern`). Still open: `GCGTavernChallenge::onGiveUp` and
+  `startMultiGame` giving up both duels.
