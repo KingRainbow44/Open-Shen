@@ -1451,6 +1451,14 @@ puzzle stages" below).
   Nothing static tells which one answers 330. No v72 dump entry or override in the protocol
   repository names `GCGPVEStartGameRsp`, and neither do the 6.5, 6.6 and 7.0 tables (12-02-2026),
   so it stays client recovery (081 lists it missing).
+  Rechecked 12-03-2026 (r101), still not settled. 330's sender is called only from the hard mode
+  page's start (`FEPLOHNIIEN`, 0x150488490), which leaves nothing to clear: the page's notify
+  handler (0x1504890F0) reacts only to client notify types 720 and 727, each naming its
+  activity, and to 1428 and 1430. Beside the replies its dispatcher calls, the activity module keeps 84
+  handlers of retcode-only replies whose 7.2 classes carry no command id (no cmd getter), such
+  as 0x14ED4EB10 for `CPENGNNKEKA` (retcode at 1, base `GCGPVEStartGameRsp`'s layout), which
+  only toasts the retcode; no code calls any of the 84. If the reply is one of those,
+  the 7.2 client cannot receive it; nothing static tells.
   Live trace wanted: trace the card game module's packet dispatcher (`EFKFMKDLOLG.HPOPEGPLJIP`,
   0x1505D1CC0) and the activity module's (`FAADFHMCNDG.HGAPJLHBOGA`, 0x14ED85190) against the
   official server; press start on a card game PvE level and read the cmd id of the first
