@@ -114,7 +114,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`; `dungeon_id` from `InfoHooks::dungeon_id` on
   the destination scene for every enter into it, else the destination's.
 - `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
-  `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `nearest_point` and
+  `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `NearestReborn` (scene play
+  reborn points, the nearest taken after the last valid position), `nearest_point` and
   `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
   `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.

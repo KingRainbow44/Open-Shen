@@ -768,9 +768,13 @@ pub struct ReviveOverride { pub pos: Vec3, pub rot: Vec3, pub slot: ReviveSlot }
 pub enum ReviveSlot {
     /// Official transfer guard and multistage play positions: before the last valid position.
     BeforeLastValid,
-    /// Official mp play, scene play and gallery reborn points: after it.
+    /// Official mp play and gallery reborn points: after it.
     AfterLastValid,
 }
+
+/// On a scene entity, set by 051: scene play reborn points, before `AfterLastValid`.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct NearestReborn(pub Vec<(Vec3, Vec3)>);
 
 /// How the team fell, from 043: the die type of the last avatar and whether the team may revive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -790,12 +794,14 @@ hit wins:
    that may revive after all died (`PlayerAvatarComp::isRevivableAfterAllDead`, 043):
    `PlayerLocation.last_valid_pos` and `last_valid_rot`, unless that position is outside the
    scene layout or within 0.1 m of the current position.
-3. The scene's `ReviveOverride` with `AfterLastValid`.
-4. In any scene kind, the nearest unlocked trans point of the scene from `PlayerLocation.pos`
+3. The scene's `NearestReborn` point nearest `PlayerLocation.pos`, a tie to the first listed
+   (`PlayerScenePlayComp::findNearestRebornPosRot`, 051's scene play battles).
+4. The scene's `ReviveOverride` with `AfterLastValid`.
+5. In any scene kind, the nearest unlocked trans point of the scene from `PlayerLocation.pos`
    (`PlayerSceneComp::getNearestUnlockedSceneTransPoint`): a `SceneTransPoint`,
    `VirtualTransPoint` or `DungeonEntry` (the classes deriving from `data::SceneTransPoint`) of
    type `NORMAL` or `TOWER`, unlocked by its config (`unlocked`) or by `unlocked`.
-5. `Born`: the scene layout's born position.
+6. `Born`: the scene layout's born position.
 
 `unlocked` comes from player-core and `death` from 043, both through 032's
 `WorldPlayerReviveReq` transaction; the transfer reason is `Revival`.
@@ -1500,3 +1506,6 @@ feature each proves:
   (official `isPlayerSceneTeamIdenticalToThis`). 033's leave passes the selected preset and makes
   the grown field the share, so the L25-4 entry rule keeps the four after a guest leaves; hide and
   seek's end still passes `ActiveTeam`. Not run in-game.
+- [12-03-2026] (04:20:00) WLD-420 on `feat/world-play-reborn-point` (051): `NearestReborn` on the
+  scene, read by `revive_destination` between the last valid position and the `AfterLastValid`
+  override; the nearest point wins. Not run in-game.
