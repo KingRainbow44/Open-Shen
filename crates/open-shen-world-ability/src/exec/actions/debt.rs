@@ -5,13 +5,15 @@ use open_shen_world_combat::{DebtHeal, change_hp_debts, heal_paying_debts};
 
 use crate::exec::{ExecCtx, ExecError, eval, note_unimplemented};
 
+type HealPaying = fn(&mut World, Entity, f32, bool) -> DebtHeal;
+
 /// world-combat's HP debt calls; the plugin installs `COMBAT`, tests may swap them.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HpDebtHooks {
     /// `change_hp_debts(avatar, delta, tag)`.
     pub change: Option<fn(&mut World, Entity, f32, &str)>,
     /// `heal_paying_debts(avatar, amount, mute)`, which heals what the debt leaves.
-    pub heal_paying: Option<fn(&mut World, Entity, f32, bool) -> DebtHeal>,
+    pub heal_paying: Option<HealPaying>,
 }
 
 impl HpDebtHooks {
