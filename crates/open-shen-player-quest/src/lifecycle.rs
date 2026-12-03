@@ -633,11 +633,11 @@ fn drop_parent(
 
     match before {
         ParentQuestState::None => {
-            notify::send_parent_update(world, player, main);
             emit_parent_state(world, player, main, state);
             if releases_team {
                 lock::unlock(world, player);
             }
+            notify::send_parent_update(world, player, main);
         }
         ParentQuestState::Finished if state == ParentQuestState::Canceled => {
             notify::send_cancel_finished(world, player, main);
