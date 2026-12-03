@@ -344,9 +344,10 @@ pub fn take_first_pass_reward(
         ItemLimitType::ACTIVITY_ROGUELIKE_DUNGEON,
     );
     item::check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
-    item::grant(world, player, &items, reason);
     stage.is_taken_reward = true;
+    // Written before the grant, whose coins write the detail on their own.
     write_detail(world, player, activity, &detail);
+    item::grant(world, player, &items, reason);
     send_info(world, player, activity);
 
     Ok(())
@@ -537,8 +538,9 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
-        ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
-        RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table, TriggerConfig, TypeName,
+        ActivityEntryRow, ActivityTables, DropTables, NewActivityRow, ResourcePack, RewardRow,
+        RogueStageRow, RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table,
+        TriggerConfig, TypeName,
     };
 
     use open_shen_types::UnixMillis;
@@ -948,6 +950,39 @@ mod tests {
             Err(Retcode::ROGUELIKE_STAGE_FIRST_PASS_REWARD_HAS_TAKEN)
         );
         assert_eq!(harness.count(GEM), 5);
+    }
+
+    #[test]
+    fn a_first_pass_reward_holding_coin_b_adds_it_to_the_roguelike() {
+        const COIN_B_REWARD: RewardId = RewardId(60_001);
+        let mut pack = pack_with(|tables| {
+            let stage = RogueStageRow {
+                stage_id: 1,
+                first_pass_reward_id: COIN_B_REWARD.0,
+                ..RogueStageRow::default()
+            };
+            tables.roguelike.stages = Table::from_rows("stages", vec![stage]).unwrap();
+        });
+        let coin_b = RewardRow {
+            reward_id: COIN_B_REWARD,
+            reward_item_list: vec![ItemCount {
+                item: ItemId(COIN_B),
+                count: 30,
+            }],
+        };
+        pack.set_drops(DropTables {
+            rewards: Table::from_rows("rewards", vec![coin_b]).unwrap(),
+            ..DropTables::default()
+        });
+        let mut harness = Harness::open_in(ROGUELIKE, pack);
+        open(&mut harness, 1);
+        edit_detail(&mut harness, passed_stage_one);
+
+        assert_eq!(take_reward(&mut harness, 1), Ok(()));
+
+        let held = coins(&harness.world, harness.player, ActivityId(ROGUELIKE));
+        assert_eq!(held[&COIN_B], 30);
+        assert!(roguelike_detail(&harness).stage_list[0].is_taken_reward);
     }
 
     #[test]
