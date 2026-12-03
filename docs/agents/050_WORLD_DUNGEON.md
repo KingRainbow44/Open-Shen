@@ -2647,3 +2647,13 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   the settle quits with `QuitReason::AllDied` instead of getting the prompt (official
   `procAfterAvatarDie`). Resources reads the scene point's `groupIds`. Tests seen failing on the
   old code first. In-game: DUN-118, DUN-119.
+- [12-03-2026] (03:40:00) Review fixes on `feat/world-dungeon-revive-refresh`: `multi_player`
+  follows official `getAllowEnterPlayerCount` (`isMpDungeonMode` is a count above 1). A run the
+  candidate team creates counts the team's members with a chosen avatar (official
+  `getPlayerChooseAvatarMap`, copied at create), entered or not; any other entry counts 1. A
+  restart keeps the flag (official copies the settle snapshot's map). Not built: the
+  `CharAmusement` entry's `team_uid_set_` count. The revive refresh tests move the group to its
+  second suite and keep an opened chest record, so a next or random pick or a cleared chest record
+  fails them. Tests `a_plan_of_two_without_a_candidate_team_is_single_player`,
+  `a_candidate_team_s_run_counts_every_member_with_a_chosen_avatar` and
+  `a_candidate_team_for_another_dungeon_leaves_the_run_single_player`, seen failing first.
