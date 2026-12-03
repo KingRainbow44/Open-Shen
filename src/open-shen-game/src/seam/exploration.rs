@@ -19,7 +19,9 @@ use open_shen_feature_exploration::investigation::{self, MonsterListing, Tracked
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_exploration::region_search;
 use open_shen_feature_exploration::region_search::RegionSearchReads;
-use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
+use open_shen_feature_exploration::regional_play::{
+    GroupHolder, PlayGroups, PlayStatus, RegionalPlayHooks,
+};
 use open_shen_feature_exploration::{
     CityId, aranara, city, death_zone, death_zone_play, explore, regional_play, request, routine,
 };
@@ -75,6 +77,9 @@ use open_shen_world_group::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use open_shen_world_group::load;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
+use open_shen_world_scene::area_play::{
+    LastRegionalPlayType, RegionalPlayStatus, on_regional_play_status,
+};
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{
@@ -120,6 +125,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(regional_plays_on_left_scene);
     r.on_player(PlayerPhase::Leaving, end_regional_plays);
     r.init_world(|world, _| world.insert_resource(REGIONAL_PLAY_VARS));
+    r.init_world(|world, _| world.insert_resource(REGIONAL_PLAY_HOOKS));
+    r.init_world(|world, _| {
+        world.insert_resource(LastRegionalPlayType(regional_play::last_play_type));
+    });
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
@@ -414,6 +423,20 @@ fn end_regional_plays(world: &mut World, player: Entity) {
         detach_ability_groups(world, player, ability_target(groups.holder), names);
     };
     regional_play::leave_scene(world, player, detach);
+}
+
+const REGIONAL_PLAY_HOOKS: RegionalPlayHooks = RegionalPlayHooks {
+    status: regional_play_status,
+};
+
+/// Official `PlayerSceneComp::onRegionalPlayStatusChange`.
+fn regional_play_status(world: &mut World, player: Entity, status: PlayStatus) {
+    let status = RegionalPlayStatus {
+        enabled: status.enabled,
+        in_region: status.in_region,
+        is_last: status.is_last,
+    };
+    on_regional_play_status(world, player, status);
 }
 
 const REGIONAL_PLAY_VARS: RegionalPlayVarHooks = RegionalPlayVarHooks {
