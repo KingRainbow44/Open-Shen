@@ -611,9 +611,9 @@ state a bound name reads. Each is checked against official 3.4.
   is skipped. The kind's leave runs before the base's, so an owner whose leave stops the gallery
   is still found; the stop also takes the groups off a player with no scene yet (a leave whose
   `LeftScene` is still queued). A skill without a row changes nothing. Score and settle: "Coin collect result" below.
-- `INSTABLE_SPRAY` runs on the base; `InstableSprayRandomBuffs` rolls through
-  `gallery/instable_spray.rs` ("Instable spray buff gacha" below) and
-  `InstableSprayGetSGVByBuffId` reads only its excel.
+- `INSTABLE_SPRAY`: `InstableSprayRandomBuffs` rolls through `gallery/instable_spray.rs`
+  ("Instable spray buff gacha" below) and `InstableSprayGetSGVByBuffId` reads only its excel; the
+  game seam registers the kind's start, stop, score and info (062 "Instable spray kind").
 
 ### Ability groups (agent, 053 batch 8)
 

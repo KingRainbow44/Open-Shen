@@ -1731,9 +1731,9 @@ fn finish_camp_step(config: &WatcherConfig, camp_id: &u32) -> Option<Step>;
   gallery score".
 - `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` is designed under "Summer time sprint boat races".
 - Not built, each because its play or settle is not here:
-  `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle),
-  `INSTABLE_SPRAY_REACH_SCORE` (no `INSTABLE_SPRAY` kind or stage play) and the vintage market
-  kinds. `VINTAGE_DECORATION_COMPLETE` is under "Vintage booth decorating, the activity half",
+  `FUNGUS_FIGHTER_TRAINING_REACH_SCORE` (the training runtime and its round settle) and the
+  vintage market kinds. `INSTABLE_SPRAY_REACH_SCORE` is under "Instable spray kind".
+  `VINTAGE_DECORATION_COMPLETE` is under "Vintage booth decorating, the activity half",
   the hunting kinds under "Vintage hunting, the gallery and the request" and
   `VINTAGE_COLLECT_DECORATION_NUM` under "Vintage booth decorations". `VINTAGE_POPULARITY` has no
   7.2 row.
@@ -2911,6 +2911,106 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `an_update_reads_a_kill_before_a_buff_and_the_table_uid_after_the_events`,
   `a_buff_update_needs_its_flag_as_a_boolean_or_a_number`. In-game checks under FEA-255. Without
   world-play the entry falls back to the `ACTIVITY_CLOSE` stub.
+
+### Instable spray kind (`instable_spray.rs`, agent, FEA-401)
+
+[12-03-2026] Read against official 3.4 `InstableSprayActivity` (`onPreStart`, `onLogin`,
+`execAction`, `checkCondIsMeet`, `enterInstableSprayDungeon`, `internalEnterDungeon`,
+`checkCanEnterDungeon`, `checkPlayerStatus`, `checkHasDuplicatedAvatar`, `createAvatars`,
+`recordSelectedTeamInfo`, `onPostEnterSceneEvent`, `onDungeonSettle`), `InstableSprayGallery`
+(`onStart`, `onStop`, `updatePlayerScore`, `updateCacheParams`, `initBuffState`, `updateBuff`,
+`getMonsterScore`, `buffIdVecToAbilityGroupVec`, `notifyNextLevelInfo`, `toClient`) and
+`InstableSprayReachScoreWatcher`. `InstableSprayEnterDungeonReq` has base command 915; the 7.2
+client names the message but gives it no command id, its reply has neither, and
+`InstableSprayLevelFinishNotify` (base 917) has no 7.2 name, so the entry, its answer and the
+round notifies work for a base client only. `InstableSprayGalleryInfoNotify` has 7.2 id 23863.
+Resources read the 7.2 stage and difficulty tables, the level's trial list and the buff's group
+name, and the `OPEN_INSTABLE_SPRAY_STAGE` exec type.
+
+```proto
+// save.proto: ActivityRecordBin.detail of an instable spray (official InstableSprayScheduleBin)
+message InstableSprayDetailBin { repeated InstableSprayStageBin stages = 1; }
+message InstableSprayStageBin { uint32 stage_id = 1; bool is_open = 2; bool is_finished = 3;
+  uint32 max_score = 4; repeated InstableSprayTeamBin teams = 5; }
+message InstableSprayTeamBin { repeated InstableSprayAvatarBin avatars = 1; }
+message InstableSprayAvatarBin { uint64 avatar_id = 1; bool is_trial = 2; }
+```
+
+```rust
+pub struct InstableSprayRun { stage_id, difficulty, avatars: Vec<InstableSprayMember>,
+    round: u32, scores: Vec<u32>, need_switch_team: bool }  // ActivityDungeon::InstableSpray
+pub fn start_instable_spray(world: &World, player: Entity, req: &InstableSprayEnterDungeonReq)
+    -> Result<DungeonStart, Retcode>;
+#[derive(Component)] pub struct InstableSprayLevel { level_id, prev_score, score,
+    score_ratio: f32, buffs: Vec<(u32, InstableSprayBuffTime)> }  // the gallery's cache
+pub fn start_level(data: &ResourcePack, run: &InstableSprayRun) -> Option<InstableSprayLevel>;
+impl InstableSprayLevel {
+    pub fn add_kill(&mut self, param: &[String], monster_id: u32) -> Option<u32>;
+    pub fn update_buff(&mut self, rolled: &[u32], buff_id: u32, time_s: u32, now_ms: u64) -> bool;
+}
+pub fn team_groups(data: &ResourcePack, level_id: u32) -> Vec<String>;
+pub enum RoundEnd { Settle, Next(InstableSprayLevelFinishNotify) }
+pub fn finish_round(data: &ResourcePack, run: &mut InstableSprayRun, score: u32) -> Option<RoundEnd>;
+pub fn entry_notify(data: &ResourcePack, run: &InstableSprayRun)
+    -> Option<InstableSprayLevelFinishNotify>;
+pub fn settle_dungeon(world: &mut World, player: Entity, run: &InstableSprayRun, success: bool)
+    -> Option<SettleDetail>;
+```
+
+- Start: a closed record of each stage row. A stage opens on the day of an
+  `OPEN_INSTABLE_SPRAY_STAGE` exec naming it, else from its row's `openDay` (the 7.2 activity
+  has no exec rows, `079#instable-spray-stage-opens`), checked at the start, each login and each daily refresh (the info resent
+  when one opened); a cond's `OPEN_INSTABLE_SPRAY_STAGE` exec opens its stage too. The login
+  also recalls copies a logout left. `FINISH_ANY_INSTABLE_SPRAY_CHALLENGE_STAGE` holds once any
+  stage is finished. The detail lists every stage with its best, finished flag and teams.
+- Entry (`seam/instable_spray.rs`, official order): no reply goes out, as the reply has no
+  command. Refused without an opening instable spray (`ACTIVITY_CLOSE`), for no avatar or more
+  than four, outside the own world (`NOT_IN_SELF_SCENE`), in co-op (`MP_IN_MP_MODE`), on a
+  settled record or a stage not open, inside a dungeon, for an avatar twice (a trial by its base
+  avatar, a formal one by its guid, an unknown trial or guid refused), then for a stage,
+  difficulty or first level with no row, or an avatar the first level does not take (a formal
+  guid the player lacks, a trial outside its `trailAvatarList`). The entry goes through
+  `enter_activity_dungeon` into the stage's dungeon at the difficulty's `initialDungeonLevel`;
+  once in, the team is kept as the stage's round 0 team and the info resent. Official
+  `delAllBuffs` is not built.
+- Copies: on joining the dungeon, each picked avatar gets its dungeon-only copy once (a trial of
+  grant reason 10, `TrialGrant::InstableSpray`, or a formal avatar's snapshot of
+  `SnapshotKind::INSTABLE_SPRAY`, official `AVATAR_SNAPSHOT_TYPE_NONE` like the crystal link's)
+  and the live copies are the entry team; failing that the copies go and the player's team
+  stays. Leaving the scene or logging out recalls them. Each scene init finish sends the
+  round's `InstableSprayLevelFinishNotify` (black screen skipped, the run's switch flag).
+- Gallery (`GALLERY_TYPE_INSTABLE_SPRAY`): the start caches the round's level (the stage's
+  `levelIdList[round]`), the earlier rounds' summed score, the difficulty's score ratio and the
+  level's buffs at no time, and adds the level's buff groups to the player's team (none when a
+  buff has no row, as official). A kill scores the normal map (param 0), else the special map
+  (param 1), times the ratio, truncated; a 0 score is refused (-1), else the score grows and
+  `InstableSprayGalleryInfoNotify` sends it plus the earlier rounds' to the gallery's players.
+  A `buff_id` with `buff_max_time` sets a buff the last roll drew and the level lists to end that
+  many seconds from now and resends the gallery info, which carries the shown score and each
+  level buff's end and max times in ms. The stop drops the team groups; a Lua success or time up
+  keeps the score as the round's, then the last round settles the dungeon as a success and any
+  other sends the next level's notify (switch flag set) to the gallery's players.
+- Settle (any result, the creator): the stage, difficulty and each round's score; on a success
+  the stage is finished, a sum above its best is kept as a new record,
+  `TRIGGER_INSTABLE_SPRAY_REACH_SCORE` adds 1 when `param[0]` is the stage and the sum reaches
+  `param[1]`, and the conds are rechecked; the info is resent either way.
+- Not built: `InstableSpraySwitchTeamReq`, `InstableSprayRestartDungeonReq` and
+  `InstableSprayRestartDungeonRoundReq` (no base or 7.2 command id), so rounds after the first
+  keep the round 0 team; official full energy and health of the copies; the GM stage calls.
+- Tests (`instable_spray.rs`): `a_stage_opens_by_its_exec_day_or_else_its_open_day`,
+  `the_start_lists_every_stage_and_opens_the_first_days`, `a_cond_exec_opens_its_stage_once`,
+  `an_entry_needs_an_open_stage_a_difficulty_and_avatars_the_level_takes`,
+  `an_avatar_picked_twice_or_unknown_is_refused`,
+  `the_level_caches_the_rounds_level_ratio_and_earlier_scores`,
+  `a_kill_scores_the_normal_then_the_special_map_and_refuses_zero`,
+  `only_a_rolled_level_buff_takes_its_time`,
+  `team_groups_need_every_buff_row`,
+  `a_round_end_moves_to_the_next_level_and_the_last_settles`,
+  `the_settle_finishes_the_stage_keeps_the_best_and_moves_the_watcher`,
+  `a_failed_settle_lists_the_scores_and_finishes_nothing`,
+  `any_finished_stage_meets_the_finish_cond`; resources `the_instable_spray_rows_read_their_7_2_shapes`;
+  player-watcher `instable_spray_reach_score_is_a_leaf_the_settle_reports`. In-game checks under
+  FEA-401.
 
 ### Mist trial reads (`mist_trial.rs`, agent, 053 batch 8)
 
@@ -8374,8 +8474,13 @@ most need an operator calendar entry, set through admin:
   - [x] `LUMINANCE_STONE_CHALLENGE_SCORE_REACH` and the final gallery's best score, as designed
     under "Luminance stone final gallery score"; tests first.
   - [ ] The kinds listed there as not built, each with its play or settle. Blocked: the fungus
-    training runtime, `InstableSprayEnterDungeonReq`, the vintage hunting requests and
-    `VintageDecorateBoothReq` have no 7.2 command id (client recovery).
+    training runtime, the vintage hunting requests and `VintageDecorateBoothReq` have no 7.2
+    command id (client recovery).
+  - [x] `INSTABLE_SPRAY_REACH_SCORE` with `instable_spray.rs`, its entry, gallery rounds and
+    settle, as designed under "Instable spray kind"; tests first (FEA-401). The 7.2 client names
+    `InstableSprayEnterDungeonReq` but gives it, its reply and `InstableSprayLevelFinishNotify`
+    no command id, so the entry and round notifies work for a base client only (client
+    recovery).
   - [x] `VINTAGE_COLLECT_DECORATION_NUM`, as designed under "Vintage booth decorations"; tests
     first.
   - [x] The vintage market's bargain coins, coin A cond and watchers and trader demands, as
@@ -10269,3 +10374,10 @@ most need an operator calendar entry, set through admin:
   next daily red point refresh is the second pass through its local time, not a time already
   gone, so the timer stays armed; the daily tests pin literal instants (UTC and UTC+8). The fold
   test failed on the old code first.
+- [12-03-2026] (02:40:00) On `feat/feature-activity-instable-spray`: the instable spray kind
+  (FEA-401) is built as designed under "Instable spray kind": the stages, their opens and the
+  finish cond, the entry checks and round 0 team, the copies, the gallery's level cache, kill
+  score, buff times and round ends, and the settle with `INSTABLE_SPRAY_REACH_SCORE`. The 7.2
+  client gives the entry request no command id, so the entry is a base client's only; the stage
+  opens fall back to each row's `openDay` (079 "Instable spray stage opens"). The tests failed
+  on the stubs first; the in-game checks are not run.

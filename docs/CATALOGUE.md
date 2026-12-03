@@ -13006,6 +13006,33 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     the level's best shows in the info.
     - blocked: prerequisite (the 7.2 client lacks `CrystalLinkEnterDungeonReq` as a command,
       009 12-01)
+- [x] **FEA-401** The instable spray kind: the stages and their opens, the entry (`InstableSprayEnterDungeonReq`) with its avatar checks, the picked avatars' dungeon-only copies, each round's gallery (level cache, buff groups, kill score, buff times) and the settle with `INSTABLE_SPRAY_REACH_SCORE`.
+  - unit-tested: feature-activity `a_stage_opens_by_its_exec_day_or_else_its_open_day`, `the_start_lists_every_stage_and_opens_the_first_days`, `a_cond_exec_opens_its_stage_once`, `an_entry_needs_an_open_stage_a_difficulty_and_avatars_the_level_takes`, `an_avatar_picked_twice_or_unknown_is_refused`, `the_level_caches_the_rounds_level_ratio_and_earlier_scores`, `a_kill_scores_the_normal_then_the_special_map_and_refuses_zero`, `only_a_rolled_level_buff_takes_its_time`, `team_groups_need_every_buff_row`, `a_round_end_moves_to_the_next_level_and_the_last_settles`, `the_settle_finishes_the_stage_keeps_the_best_and_moves_the_watcher`, `a_failed_settle_lists_the_scores_and_finishes_nothing`, `any_finished_stage_meets_the_finish_cond`; resources `the_instable_spray_rows_read_their_7_2_shapes`, `the_real_pack_coin_collect_skills_and_instable_spray_buffs_match_the_7_2_data`; player-watcher `instable_spray_reach_score_is_a_leaf_the_settle_reports`
+  - partial: the stages, the entry, the copies, the rounds and the settle are built / the team switch and both restarts (`InstableSpraySwitchTeamReq`, `InstableSprayRestartDungeonReq`, `InstableSprayRestartDungeonRoundReq` have no command id anywhere, so every round keeps the round 0 team), full energy and health on the copies, official `delAllBuffs` at entry and the GM stage calls
+  - see also: WLD-343
+  - plan: 062 ("Instable spray kind"), 061
+  - crates: feature-activity (`instable_spray.rs`, `dungeon_context.rs`, `cond_exec.rs`), resources, player-core (`TrialGrant::InstableSpray`, `SnapshotKind::INSTABLE_SPRAY`), player-watcher (the reach score leaf), game (`seam/instable_spray.rs`, `seam/activity_dungeon.rs`)
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5129001 5129 <begin> <end>`
+    with `<begin>` before today's reset, log in with the gate trace on; `ActivityInfoNotify` for
+    5129 lists stages 1 to 4, none finished and none with a best.
+  - [ ] **In-game:** with that entry, a base client sends `InstableSprayEnterDungeonReq` for stage
+    1, difficulty 2, with owned avatars or the first level's trials; the client loads dungeon 9102
+    at monster level 69 with the picked avatars' copies and gets `InstableSprayLevelFinishNotify`
+    (round 0, level 107, black screen skipped).
+    - blocked: prerequisite (the 7.2 client names `InstableSprayEnterDungeonReq` but gives it, its
+      reply and `InstableSprayLevelFinishNotify` no command id)
+    - blocked: server data (079 "Instable spray stage opens": stages open by their row's `openDay`,
+      and no 7.2 recording can date the official opens)
+  - [ ] **In-game:** in that dungeon, start level 107's gallery and kill a monster of its map; the
+    level's buff groups are on the team, `InstableSprayGalleryInfoNotify` carries the score times
+    2, a rolled buff shows its timer on the HUD, and the gallery's end sends the next round's
+    `InstableSprayLevelFinishNotify` (level 108).
+    - blocked: prerequisite (the entry has no 7.2 command id, as above)
+  - [ ] **In-game:** finish the third round; `DungeonSettleNotify` carries
+    `instable_spray_settle_info` with the three rounds' scores, the stage shows finished with its
+    best in the info, watcher 1512901 (stage 1 at 1000) steps once the sum reaches 1000, and
+    leaving gives the player's own team back.
+    - blocked: prerequisite (the entry has no 7.2 command id, as above)
 
 ### 10.22 Open-world activities
 Crates: feature-activity (the `KINDS`), script-feature-activity, feature-exploration (group link bundles), game (`seam/fungus_fighter.rs`, `seam/luminance.rs`, `seam/hide_and_seek.rs`, `seam/exploration.rs`). Plans: 062, 069, 051, 053, 058. Milestone: M8 (last).

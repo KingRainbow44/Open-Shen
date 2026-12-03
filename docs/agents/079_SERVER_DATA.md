@@ -6675,3 +6675,19 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: the ids and exact levels are not on the wire, and the times only to
   the second a notify arrives.
 - **Recorded:** `[12-03-2026]` plan 062, `feat/world-dungeon-revive-refresh` (FEA-400).
+
+### Instable spray stage opens
+
+- **Plans:** `062_FEATURE_ACTIVITY.md` "Instable spray kind" (`open-shen-feature-activity`
+  `instable_spray.rs`).
+- **Missing:** the `NEW_ACTIVITY_ACTION_OPEN_INSTABLE_SPRAY_STAGE` day execs of activity 5129
+  (official `execAction` opens a stage by them). Without them each stage opens from its row's
+  `openDay`.
+- **Why server-side:** the execs are server-only (`Server/NewActivityExec.json`); official 3.4's
+  file lists activity 5087's four stage opens and nothing for 5129.
+- **Packets:** none readable: `ActivityInfoNotify`'s stage list carries no open flag, and only an
+  answered `InstableSprayEnterDungeonReq` would date an open, which the 7.2 client gives no
+  command id.
+- **Derivation:** an exec row `{activityId, openDay, type, param: [stageId]}` per stage.
+- **Recoverable:** guess only (each row's `openDay`).
+- **Recorded:** `[12-03-2026]` plan 062, `feat/feature-activity-instable-spray` (FEA-401).
