@@ -1,7 +1,7 @@
 //! Item use, official `checkUseItem` and `useItem`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_proto::game::{ActionReasonType, PropChangeReason, Retcode};
 use open_shen_resources::{
     ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, ResourcePack, drop, reward,
 };
@@ -116,7 +116,7 @@ impl UsePlan {
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
 /// Not built: an unknown target, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 14] = [
+const BUILT_OPS: [ItemUseOp; 15] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::ChestSelectItem,
@@ -126,6 +126,7 @@ const BUILT_OPS: [ItemUseOp; 14] = [
     ItemUseOp::AddElemEnergy,
     ItemUseOp::AddAllEnergy,
     ItemUseOp::AddCurStamina,
+    ItemUseOp::AddPersistStamina,
     ItemUseOp::AddCurHp,
     ItemUseOp::ReliveAvatar,
     ItemUseOp::AddServerBuff,
@@ -396,6 +397,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
                 let points = param_f32(item_use, 0);
                 effects.extend(points.map(|points| ItemEffect::Stamina { points }));
             }
+            ItemUseOp::AddPersistStamina => add_persist_stamina(world, player, item_use, count),
             ItemUseOp::AddCurHp => {
                 let hp = param_f32(item_use, 0).map(|hp| hp * count as f32);
                 effects.extend(hp.map(|hp| ItemEffect::CurHp {
@@ -428,6 +430,21 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     start(world, player, row.cd_group, row.cd_time_s);
 
     effects
+}
+
+/// Official `addPersistStaminaLimit` by param 0 times the count, in stamina, not hundredths.
+fn add_persist_stamina(world: &mut World, player: Entity, item_use: &ItemUse, count: u32) {
+    let Some(stamina) = param_f32(item_use, 0) else {
+        warn!(
+            "stamina limit item params {:?} unreadable",
+            item_use.use_param
+        );
+        return;
+    };
+
+    let hundredths = (stamina * count as f32 * 100.0) as u32;
+    let reason = PropChangeReason::ITEM;
+    crate::basic::add_stamina_limit(world, player, StaminaValue(hundredths), reason);
 }
 
 /// Official `addItem` under the op's limit; `None` failed its check, so never gets here.
@@ -609,18 +626,22 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::{GadgetChainLevelChangeNotify, ItemCdGroupTimeNotify};
+    use open_shen_proto::game::{
+        GadgetChainLevelChangeNotify, ItemCdGroupTimeNotify, PlayerPropChangeReasonNotify,
+    };
     use open_shen_resources::{GadgetChainRow, Table};
     use open_shen_types::FightProp;
 
     use super::*;
     use crate::avatar::{AvatarExtraProps, by_guid};
+    use crate::basic::prop;
+    use crate::basic::props::PlayerProp;
     use crate::basic::testing::{
         BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, EXTRA_PROP,
         EXTRA_PROP_ITEM, FINE_ORE, FORGE_FORMULA, FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM,
         Harness, ITEM_CHAIN, ITEM_SELECTOR, LOOT_CHEST, ORE, ORE_SELECTOR, REVIVE_DISH,
-        REWARD_SELECTOR, STAMINA_DISH, STRAY_COMBINE, STRAY_FORGE, STRAY_RECIPE,
-        STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
+        REWARD_SELECTOR, STAMINA_DISH, STAMINA_LIMIT_ITEM, STRAY_COMBINE, STRAY_FORGE,
+        STRAY_RECIPE, STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
@@ -1161,6 +1182,24 @@ mod tests {
             use_limit(ItemUseOp::GrantSelectReward),
             ItemLimitType::USE_ITEM_REWARD
         );
+    }
+
+    #[test]
+    fn a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count() {
+        let mut harness = holding(&[(STAMINA_LIMIT_ITEM, 3)]);
+        try_use(&mut harness, STAMINA_LIMIT_ITEM, 2).unwrap();
+        harness.settle();
+
+        let limit = prop(&harness.world, harness.player, PlayerProp::MaxStamina);
+        assert_eq!(limit, 14_000);
+        let notify = harness
+            .sent()
+            .into_iter()
+            .find(|packet| packet.kind() == MessageKind::PlayerPropChangeReasonNotify)
+            .map(|packet| PlayerPropChangeReasonNotify::try_from(packet).unwrap())
+            .unwrap();
+        let shown = (notify.old_value, notify.cur_value, notify.reason);
+        assert_eq!(shown, (100.0, 140.0, PropChangeReason::ITEM));
     }
 
     #[test]

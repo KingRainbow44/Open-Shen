@@ -165,6 +165,8 @@ pub(crate) const ORE_SELECTOR: ItemId = ItemId(900_015);
 pub(crate) const ITEM_SELECTOR: ItemId = ItemId(900_016);
 /// Made up: `PROMOTE_REWARD`, `ONCE_REWARD` or `MISSING_REWARD`, as 7.2's 116004 picks one of three.
 pub(crate) const REWARD_SELECTOR: ItemId = ItemId(900_017);
+/// The 7.2 106000: `ITEM_USE_ADD_PERSIST_STAMINA` 20 on the current team, here up to 5 at once.
+pub(crate) const STAMINA_LIMIT_ITEM: ItemId = ItemId(106_000);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 
@@ -1016,6 +1018,10 @@ fn material_rows() -> Vec<MaterialRow> {
             &["4242"],
             1,
         ),
+        MaterialRow {
+            use_target: ItemUseTarget::CurTeam,
+            ..usable(STAMINA_LIMIT_ITEM, ItemUseOp::AddPersistStamina, &["20"], 5)
+        },
         usable(
             ORE_SELECTOR,
             ItemUseOp::ChestSelectItem,

@@ -486,8 +486,13 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool {
 
 const STAMINA_HUNDREDTHS: i64 = 100;
 
-/// Raises the stamina limit for a statue offering, never past the extra limit.
-pub fn add_stamina_limit(world: &mut World, player: Entity, add: StaminaValue) {
+/// Official `addPersistStaminaLimit`: raises the stamina limit, never past the extra limit.
+pub fn add_stamina_limit(
+    world: &mut World,
+    player: Entity,
+    add: StaminaValue,
+    reason: PropChangeReason,
+) {
     let max = i64::from(world.resource::<StaminaRules>().max.0);
     let old = prop(world, player, PlayerProp::MaxStamina);
     let wanted = old.saturating_add(i64::from(add.0)).min(max);
@@ -499,7 +504,6 @@ pub fn add_stamina_limit(world: &mut World, player: Entity, add: StaminaValue) {
     if new <= old {
         return;
     }
-    let reason = PropChangeReason::CITY_LEVELUP;
     // The prop is in hundredths but official reports the change in shown stamina.
     let (old, new) = (old / STAMINA_HUNDREDTHS, new / STAMINA_HUNDREDTHS);
     queue_reason(world, player, PlayerProp::MaxStamina, old, new, reason);
@@ -951,9 +955,19 @@ mod tests {
     fn add_stamina_limit_stops_at_the_extra_limit() {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        add_stamina_limit(&mut harness.world, player, StaminaValue(10_000));
+        add_stamina_limit(
+            &mut harness.world,
+            player,
+            StaminaValue(10_000),
+            PropChangeReason::CITY_LEVELUP,
+        );
         assert_eq!(prop(&harness.world, player, PlayerProp::MaxStamina), 20_000);
-        add_stamina_limit(&mut harness.world, player, StaminaValue(10_000));
+        add_stamina_limit(
+            &mut harness.world,
+            player,
+            StaminaValue(10_000),
+            PropChangeReason::CITY_LEVELUP,
+        );
         assert_eq!(prop(&harness.world, player, PlayerProp::MaxStamina), 24_000);
         harness.settle();
 
@@ -981,7 +995,12 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         harness.world.resource_mut::<StaminaRules>().max = StaminaValue(30_000);
-        add_stamina_limit(&mut harness.world, player, StaminaValue(20_000));
+        add_stamina_limit(
+            &mut harness.world,
+            player,
+            StaminaValue(20_000),
+            PropChangeReason::CITY_LEVELUP,
+        );
         harness.settle();
 
         assert_eq!(prop(&harness.world, player, PlayerProp::MaxStamina), 24_000);
