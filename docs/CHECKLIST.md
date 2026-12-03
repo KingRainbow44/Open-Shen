@@ -338,7 +338,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 6** Serenitea Pot (own realm) (30 tests): WLD-333, WLD-174, HOM-8, HOM-28, HOM-46, HOM-47, HOM-55, HOM-56, HOM-58, HOM-98, HOM-61, HOM-64, HOM-66, HOM-83, HOM-84, PRO-135, PRO-138, PRO-139, HOM-77, HOM-57, HOM-21, HOM-80
 - [ ] **Batch 7** Card game outside duels (tavern, deck builder, shop) (15 tests): GCG-5, GCG-6, GCG-7, GCG-10, GCG-13, GCG-40, GCG-41 (two of its checks need a pre-7.2 client), GCG-82, PRO-140, PRO-141, FEA-38, PRO-297
 - [ ] **Batch 8** Fishing (pool 1002, tp 1850 196 -1271 3) (11 tests): WLD-259, WLD-289, PLT-187, PRO-151, QST-244, WLD-290, QST-46, FEA-177, QST-191
-- [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (21 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
+- [ ] **Batch 9** Reputation, bounties, requests (Mondstadt, openstate 800 1) (20 tests): FEA-148, FEA-155, FEA-156, FEA-157, FEA-308, FEA-310, FEA-161, FEA-311, FEA-312, FEA-164, FEA-165, PRO-95, PRO-96, PRO-240, PRO-241, PRO-97, FEA-160, FEA-162
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (23 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-125, FEA-141, FEA-142, FEA-143, FEA-144, FEA-148, FEA-151, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (50 tests): WLD-171, QST-148, QST-149, QST-150, QST-151, QST-152, QST-162, QST-164, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-251, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, QST-166, FEA-195, QST-292
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (12 tests): WLD-170, WLD-173, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
@@ -487,7 +487,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-134, FEA-132
 - [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (6 tests): FEA-149, FEA-151, FEA-304, FEA-370
-- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (4 tests): FEA-167, FEA-162
+- [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (5 tests): FEA-167, FEA-162
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
 - [ ] **FEA 10.16** Gadgets (widgets) (17 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
