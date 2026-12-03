@@ -813,9 +813,11 @@ no begin exec gets one. Official 3.4 re-measured on its quest excel: of 446 step
 giving, 393 (88%) open it in their own begin exec, 37 in another step's, 10 in a finish exec and
 6 never (7101614, 7214025 and random quest 30026's four, whose giving is a template). **Agent pick: no new rule R12**, since R9 already is "the step
 opens its own giving". B15 writes 6 `Inferred` rows (7007701, 7081901, 7082001, 7509101,
-7524008, 7727202). Left out: 7417902 (main 74179), whose `Recorded` row carries no begin exec and
-which a rule does not rewrite (Evidence), and the 10 steps with no accept row. The chain check
-names what is left (`GivingNeverOpened`, "Static chain check").
+7524008, 7727202). Its seventh row (12-03, the coordinator's decision, built on the assumed
+answer): 7417902 (main 74179) takes R9's begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING [7417902]`,
+the giving its `FINISH_ITEM_GIVING` names, and keeps every other field of its `Recorded` row; R9
+adds only the begin exec to a `Recorded` row. Left out: the 10 steps with no accept row. The
+chain check names what is left (`GivingNeverOpened`, "Static chain check").
 
 ### Finish execs in the accept rows
 
@@ -1047,8 +1049,9 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   72 post-3.4 mains give a step the begin exec that opens the item giving it finishes on; 30
   steps with no accept row go to C1 (Progress, 11-28).
 - [x] **B15.** Giving activation again (R9; Design, "Item giving activation"): 6 `Inferred` rows
-  over 6 post-3.4 mains whose rows, written after B12, opened no giving; 7417902's `Recorded` row
-  and 10 steps with no accept row stay as they are (Progress, 12-03). QST-299.
+  over 6 post-3.4 mains whose rows, written after B12, opened no giving, and R9's begin exec on
+  7417902's `Recorded` row (12-03, built on the assumed answer); 10 steps with no accept row stay
+  as they are (Progress, 12-03). QST-299.
 - [x] **T6.** The chain check stalls a step finished on a giving nothing opens
   (`GivingNeverOpened`; Design, "Static chain check") (Progress, 12-03). QST-300.
 - [x] **T3.** Finish execs in the accept rows (Design, "Finish execs in the accept rows"):
@@ -1961,3 +1964,10 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   rule. Rule for the walk: a gate on state only a client request sets needs the walk to make
   that request, and a change to a quest gate reruns the check on the live pack and diffs the 3.4
   stall list against the page's.
+- [12-03-2026] (09:20:00) B15's seventh row, the coordinator's decision (built on the assumed
+  answer, the human to confirm): R9 applies to 7417902 (main 74179) as to B15's other rows, its
+  begin exec `QUEST_EXEC_ACTIVE_ITEM_GIVING [7417902]` added and every other field of its
+  `Recorded` row kept. Pack 7.2.0-wave92 is 7.2.0-wave91 with only that row of
+  `Server/QuestAccept.json` changed. Chain check on wave92: 74179 no longer stalls on
+  `GivingNeverOpened` (later 10 on a giving, from 11); it now stalls `NoFinishParent`. In-game:
+  QST-299's 7417902 check, not run.
