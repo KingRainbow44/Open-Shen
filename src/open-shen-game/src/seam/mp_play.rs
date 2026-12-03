@@ -275,6 +275,14 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
     /// The host's big world with a guest in it on a transfer login, play 1's groups scripted.
     pub(in crate::seam) fn world() -> (World, Entity, Entity) {
+        world_with(&[], pack())
+    }
+
+    /// `world` with `extra` plugins on `data`.
+    pub(in crate::seam) fn world_with(
+        extra: &[Plugin],
+        data: ResourcePack,
+    ) -> (World, Entity, Entity) {
         let files = [
             ("Scene/3/scene3.lua", SCENE_3),
             ("Scene/3/scene3_block1.lua", BLOCK_1),
@@ -297,13 +305,16 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         registrar.add(open_shen_world_group::PLUGIN);
         registrar.add(open_shen_world_play::PLUGIN);
         registrar.add(open_shen_feature_match::PLUGIN);
+        for &plugin in extra {
+            registrar.add(plugin);
+        }
         registrar.add(crate::seam::PLUGIN);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: HOST,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(pack()),
+            data: Arc::new(data),
             now: UnixMillis(0),
         };
         let mut world = registry
