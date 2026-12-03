@@ -908,13 +908,14 @@ Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063.
   - [x] **In-game:** finish the born screen with a fresh account; the traveler holds its starting sword on the field and in the weapon screen.
   - [x] **In-game:** on a fresh account play Act I to 354 with the quest accept overlay's gain items loaded, and finish the talk with Amber (35402); Amber joins the current team as slot 2, and 35404's switch to Amber tutorial is playable.
   - [x] **In-game:** finish main quest 307 with fewer than four in the current team; Kaeya joins the roster and the current team, and the reward popup shows his card. Same for 308 and Lisa.
-- [x] **ACC-127** A duplicate character turns into its constellation material below six constellations (held ones counted), a Masterless Stella Fortuna for a five-star at six and nothing for a four-star at six, with `AddNoGachaAvatarCardNotify`.
-  - unit-tested: player-core `a_duplicate_card_becomes_the_constellation_material`, `a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_no_transfer_item`, `constellation_items_still_held_count_toward_six_constellations`
-  - partial: a rule rebuilt from the 7.2 item tutorial and `CONST_VALUE_RARE_GROWTH_PARAM` stands in / the official conversion table is missing
-  - waiting: server data (079 "Duplicate character conversion")
-  - [x] **In-game:** obtain an avatar through a command, then again; a constellation item appears in the bag and the card screen shows it as the transfer item.
-  - [x] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
-  - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no item is added and the card screen shows no transfer item.
+- [x] **ACC-127** A duplicate character turns into the items of its official card change row (`Server/AvatarCardChange.json`) for the repeat it makes, constellations held and unlocked plus one: its constellation item and starglitter, starglitter alone from the seventh, and a five-star at six also a Masterless Stella Fortuna; a character newer than the table takes its rarity's row with its own constellation item, and a pack without the table keeps the 7.2 rule (constellation material below six, the Stella Fortuna for a five-star at six); with `AddNoGachaAvatarCardNotify`.
+  - unit-tested: player-core `a_duplicate_card_becomes_the_constellation_material`, `a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_no_transfer_item`, `constellation_items_still_held_count_toward_six_constellations`, `a_row_gives_its_items_for_the_repeat_this_copy_makes`, `a_five_star_at_six_gets_the_stella_fortuna_before_its_row_s_starglitter`, `a_four_star_at_six_gets_only_its_row_s_starglitter`, `an_avatar_without_a_row_takes_its_rarity_s_lowest_row_with_its_own_item`, `an_avatar_with_no_row_of_its_rarity_keeps_the_7_2_rule`; resources `a_card_change_row_reads_its_repeat_ranges_and_items`, `a_card_change_row_with_an_unknown_key_is_refused`, `the_repeat_award_picks_the_range_holding_the_repeat`, `a_repeat_past_the_last_range_takes_the_last_items`, `a_repeat_no_range_holds_gets_nothing`, `the_real_pack_card_change_rows_lead_with_each_avatar_s_constellation_item`
+  - partial: the official rows of every character up to 4.0, a rarity's row for later ones / the rows of characters newer than the table; the per-avatar repeat count official stores is derived from constellations
+  - [ ] **In-game:** obtain a five-star avatar through a command, then again; its constellation item and 10 starglitter appear in the bag and the card screen shows them as the transfer items.
+  - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a Masterless Stella Fortuna and 25 starglitter appear in the bag and the Stella Fortuna's tutorial tip shows.
+  - [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; 5 starglitter appear in the bag and the card screen shows them as the transfer item.
+  - [ ] **In-game:** obtain Furina (10000089) through a command, then again; her constellation item and 10 starglitter appear in the bag.
+    - waiting: server data (079 "Duplicate character conversion": the rows of characters newer than the table)
 - [x] **ACC-128** A character card item (`ITEM_USE_GAIN_AVATAR`) grants its character at the card's initial level; a 7.2 talent material item (`ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`) becomes its character's constellation item.
   - unit-tested: player-core `constellation_item_is_the_first_talent_cost_item`
   - [x] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna", `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her constellation item, appears in the bag and 6002 does not.
@@ -10691,20 +10692,24 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
   - waiting: server data (079 "Gacha banners and pools")
   - [x] **In-game:** on Ballad in Goblets, pull until a lost 50/50 turns into a win; the client
     plays the Capturing Radiance animation for that pull.
-- [x] **FEA-19** Pulls are granted with duplicate conversion: a repeat character gives its constellation item and starglitter, copies count toward six across the ten-pull, the bag and unlocked constellations, and past six a five-star gives Masterless Stella Fortuna (a four-star only token items); a new character reaches the client before the response.
-  - unit-tested: feature-gacha `copies_of_one_avatar_in_a_ten_pull_stop_at_six_constellation_items`, `constellation_items_in_the_bag_count_toward_six`, `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_only_token_items`, `a_new_avatar_reaches_the_client_before_the_response`
-  - partial: a conversion rule rebuilt from the 7.2 client stands in / the official table
-  - waiting: server data (079 "Duplicate character conversion")
-  - [x] **In-game:** pull an avatar already owned; the result screen shows the constellation item
-    and starglitter, and the bag holds them.
+- [x] **FEA-19** Pulls are granted with duplicate conversion: a repeat character gives its card change row's items (ACC-127) as transfer items, its constellation item and starglitter, copies count toward six across the ten-pull, the bag and unlocked constellations, and past six a five-star gives Masterless Stella Fortuna and starglitter (a four-star starglitter alone); a new character reaches the client before the response.
+  - unit-tested: feature-gacha `copies_of_one_avatar_in_a_ten_pull_stop_at_six_constellation_items`, `constellation_items_in_the_bag_count_toward_six`, `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`, `a_four_star_duplicate_at_six_constellations_gives_only_token_items`, `a_new_avatar_reaches_the_client_before_the_response`, `a_duplicate_on_a_card_change_pack_lists_its_row_s_items_as_transfer_items`, `a_maxed_five_star_on_a_card_change_pack_lists_the_stella_fortuna_then_its_starglitter`, `a_maxed_four_star_on_a_card_change_pack_lists_only_its_starglitter`
+  - partial: the official card change rows up to 4.0 / the rows of characters newer than the table (ACC-127)
+  - [ ] **In-game:** pull a five-star avatar already owned below six constellations; the result
+    screen shows its constellation item and 10 starglitter, and the bag holds them.
   - [ ] **In-game:** (PRO-148 batch 33) on a fresh account, pull until a character the account
     lacks comes; the result screen marks it new and plays no flash card, and a later copy of it is
     not marked new. The result page takes the mark from 14 alone (batch 34).
-  - [x] **In-game:** pull a five-star avatar already at six constellations; the result screen shows
-    the Masterless Stella Fortuna and the bag holds it.
-  - [x] **In-game:** with a five-star avatar at five constellations and one of its constellation
+  - [ ] **In-game:** pull a five-star avatar already at six constellations; the result screen shows
+    the Masterless Stella Fortuna and 25 starglitter, and the bag holds them.
+  - [ ] **In-game:** with a five-star avatar at five constellations and one of its constellation
     items still in the bag, pull it again; the result screen shows the Masterless Stella Fortuna,
     not a second constellation item.
+  - [ ] **In-game:** pull a four-star avatar already at six constellations; the result screen
+    shows 5 starglitter and nothing else as its transfer items.
+  - [ ] **In-game:** pull Kachina (10000100) while owning her below six constellations; the result
+    screen shows her constellation item and 2 starglitter.
+    - waiting: server data (079 "Duplicate character conversion": the rows of characters newer than the table)
 - [x] **FEA-20** Character pool items load as `MATERIAL_AVATAR` cards or bare avatar ids; the result card shows the character and the record names it.
   - unit-tested: feature-gacha `a_card_resolves_to_the_avatar_it_gains`, `a_bare_avatar_id_resolves_to_its_levelless_card`, `a_weapon_id_is_sent_as_it_is`, `an_avatar_id_pool_is_drawn_and_recorded_as_its_card`, `a_card_pool_obtains_the_avatar_and_sends_the_card`, `a_card_pool_duplicate_still_converts_to_the_constellation_item`
   - [x] **In-game:** on an event banner, make a ten-pull; every character it gives shows on its
@@ -13512,18 +13517,19 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** with a snapshot left on 8102, run `fungustrain clear 8102` outside the dungeon;
     the next `ActivityInfoNotify` for 2017 no longer lists 8102's progress, and the same command
     inside a running round is refused.
-- [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` answers -1.
-  - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`; script-feature-activity `unlock_float_signal_answers_minus_one`
-  - partial: signals and stages are not built; races are FEA-342
-  - blocked: server data (079 "Summer time float signal order": a limited event that never reruns)
+- [x] **FEA-268** Summer time (2005) float signal groups register while the activity is open; `UnlockFloatSignal` unlocks a signal by its official 3.4 zone order, disabling the earlier signals of its zone (an anchor its whole zone) and keeping the last and next signal ids in the save.
+  - unit-tested: feature-activity `signal_groups_list_each_float_signal_group_once`, `the_signal_groups_register_while_the_activity_is_open`, `the_next_signal_follows_the_zone_order_then_the_next_zone_s_first`, `a_signal_disables_those_before_it_once_two_or_more_are`, `an_anchor_disables_its_zone_and_again_reopens_the_later_zones`, `the_last_signal_clears_both_ids_and_a_passed_one_changes_nothing`, `an_unknown_signal_or_a_closed_summer_time_is_refused`, `a_signal_without_its_3_4_order_is_refused_and_changes_nothing`; script-feature-activity `unlock_float_signal_answers_through_the_owner_s_summer_time`; resources `a_summer_time_float_signal_reads_its_anchor_flag_and_3_4_relative_order`, `the_real_pack_treasure_seelie_regions_and_float_signals_match_the_7_2_data`
+  - partial: the unlock, the disabled signals, the unlocked mist zones and the next signal, kept in the save / `SummerTimeFloatSignalUpdateNotify` and `SummerTimeFloatSignalPositionNotify` (no 7.2 id), the sea mist close and the stages; races are FEA-342
   - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`, log in, then `tp -264 202 -641 4`; group 144004071
     (scene 4) has loaded its float signal gadget (config 71001) beside you.
-  - [x] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
+  - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2005001 2005
     2026-11-01T00:00:00Z 2027-01-01T00:00:00Z` (`SUMMER_TIME`, whose kind loads the group), then `tp
-    -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server log shows
-    `ScriptLib.UnlockFloatSignal in group 144004071: bad argument group_id: the float signal order
-    is server-only data`.
+    -264 202 -641 4` into region 71003 of group 144004071 (scene 4); the server's debug log
+    shows `signal 1 unlocked, next 2` with no `ScriptLib.UnlockFloatSignal` error.
+  - [ ] **In-game:** with that schedule, unlock signal 1, then reach the next float signal; the 7.2
+    client shows the signal's position and the next one.
+    - waiting: client recovery (IDA: the summer time float signal notifies, `SummerTimeFloatSignalUpdateNotify` and `SummerTimeFloatSignalPositionNotify`, have no 7.2 command id)
 - [x] **FEA-342** Summer time sprint boat races settle and move their `GROUP_SUMMER_TIME_SPRINT_BOAT_REACH_POINTS` watchers (36 rows).
   - unit-tested: feature-activity `a_won_race_scores_its_time_and_gathers_and_keeps_the_best`, `a_won_race_raises_its_reach_points_watchers_to_the_score`, `a_lost_race_or_a_group_of_no_race_scores_nothing`, `the_detail_lists_every_race_with_its_group_watchers_and_start_time`, `the_detail_carries_the_content_close_day_and_flag`; resources `a_summer_time_race_reads_its_7_2_shape`, `a_summer_time_preview_reads_its_content_duration`; player-watcher `the_sprint_boat_reach_points_kind_is_a_leaf_the_races_report`
   - partial: each race's group from its medal watchers' `param[0]` and its start from its cond's open day (official `rewriteRaceConfig`), the marks scored and the best kept, the watchers raised, the detail's sprint boat records, content closed flag and close time / the stages, signals, coins, the race start's score reset (official `onChallengeBeginEvent`) and the settle notify (7.2 has none)
@@ -16842,9 +16848,11 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - unit-tested: resources `world_spawn_rows_are_keyed_by_scene_and_group`, `a_world_spawn_with_a_field_the_overlay_lacks_is_refused`, `the_real_pack_world_spawn_seed_loads_its_monster_spawns`
 - [x] **PLT-278** `Server/VisionLevel.json` vision levels (grid widths and ranges) by level name (WLD).
   - unit-tested: resources `a_pack_without_the_vision_overlay_loads_it_empty`, `a_vision_overlay_with_a_typo_fails_the_load`, `vision_rows_look_up_by_level_name`, `the_real_pack_vision_rows_match_the_pack`
-- [x] **PLT-279** Card game overlays: `Server/Gcg/CardLimit.json` copy limits keyed by card id, and the raw `Server/Gcg/Skill/*.json` scripts (GCG-9, GCG-69).
-  - unit-tested: resources `card_limits_key_by_card_id`, `a_card_limit_with_an_unknown_key_is_refused`
-  - waiting: server data (079 "Card game card count limits")
+- [x] **PLT-279** Card game overlays: `Server/Gcg/CardLimit.json` copy limits keyed by card id, with official 3.4's rule (character card 1, action card 2) as the equal fallback for a card without a row, and the raw `Server/Gcg/Skill/*.json` scripts (GCG-9, GCG-69).
+  - unit-tested: resources `card_limits_key_by_card_id`, `a_card_limit_with_an_unknown_key_is_refused`; feature-gcg `a_card_newer_than_the_limit_rows_takes_one_copy_as_a_character_and_two_as_an_action`, `a_card_in_neither_card_table_without_a_limit_row_is_uncapped`
+  - partial: the rows of every official 3.4 card, the rule for later ones / the rows of cards newer than the table
+  - [ ] **In-game:** with an action card newer than the table at two copies, use another copy's card item; the count stays at two.
+    - waiting: server data (079 "Card game card count limits": the rows of cards newer than the table)
 - [x] **PLT-280** A home area's load is capped at the 7.2 high limit, not the field named high (HOM).
   - unit-tested: resources `an_area_row_caps_its_load_at_the_7_2_high_limit_not_the_field_named_high`
 - [x] **PLT-174** The quest accept overlay (`Server/QuestAccept.json`, rows marked `Curated`, `Inferred`, `Extracted` or `Recorded`) supplies the accept conds, begin execs, gain items and combs the 7.2 binout lacks.

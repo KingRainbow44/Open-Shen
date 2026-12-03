@@ -372,6 +372,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-03-2026] Platform exclusive weapon affixes: the affix grant asks the rule (056,
   `feat/player-avatar-exclusive-weapon-affix`); the death zone entry's plans line names 069's
   built `death_zone.rs` and `regional_play.rs`.
+- [12-03-2026] Filled from official 3.4 data, on `feat/player-avatar-duplicate-conversion`: the
+  duplicate character conversion entry (the card change table) and the summer time float signal
+  order entry (`relativeOrder`); the card game card count limits entry gets its equal fallback.
 
 ## Entries
 
@@ -1164,6 +1167,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   give one row. One duplicate per rarity per repeat count, up to past constellation six.
 - **Recoverable:** full.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-03-2026] Filled from official 3.4 and 4.0 data: the pack carries `Server/AvatarCardChange.json`
+  (`[{"avatarId", "repeatTransferList": [{"repeatCountMin", "repeatCountMax", "transferItems"}]}]`),
+  read as `AvatarTables::card_changes` and used by `duplicate_items` as official
+  `findAvatarRepeatAward` (`feat/player-avatar-duplicate-conversion`). Still missing: the rows of
+  characters newer than the table; each takes its rarity's lowest-id row with its own
+  constellation item swapped in, an equal fallback since every official row of a rarity is alike.
 
 ### Quest accept data
 
@@ -3395,8 +3404,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - `[11-22-2026]` 062's `SUMMER_TIME` kind now registers every float signal's group, so the 60
   groups load and call `UnlockFloatSignal`; the order is still missing and the binding still
   answers -1 (`#activity-group-loading-execs`).
-- [12-02-2026] Unobtainable: activity 2005 is a limited event that never reruns; FEA-268 stays
-  `blocked:` with that reason.
+- [12-02-2026] The order needs no recording: official 3.4 data fills it (12-03 line below). Only
+  the two notifies' 7.2 ids stay open, a client recovery.
+- [12-03-2026] Filled from official 3.4 data: the pack's
+  `ActivitySummerTimeFloatSignalExcelConfigData` rows carry `relativeOrder`, read as
+  `SummerTimeFloatSignalRow::relative_order`; `UnlockFloatSignal` now runs official
+  `unlockFloatSignal` and `findNextFloatSignal` (`feat/player-avatar-duplicate-conversion`). Still
+  missing: the 7.2 ids of `SummerTimeFloatSignalUpdateNotify` and
+  `SummerTimeFloatSignalPositionNotify`, so neither is sent.
+
 ### Gallery and activity ability groups
 
 - **Plans:** `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-world-ability` `group.rs`, the resources
@@ -4416,6 +4432,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   action cards 2), read as `GcgTables::card_limits` and enforced by `items.rs` as official
   `addCard` (`feat/resources-extracted-overlays`). Cards newer than the table carry no row and
   stay uncapped.
+- [12-03-2026] Cards newer than the table take an equal fallback: every official 3.4 row follows
+  character card 1, action card 2, so `copy_limit` caps a card without a row at 1 when it is in
+  `GcgTables::characters` and at 2 when it is in `cards` (`feat/player-avatar-duplicate-conversion`).
+  Still missing: the rows of cards newer than the table.
 
 ### Mist trial level execs
 
