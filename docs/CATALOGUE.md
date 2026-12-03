@@ -787,6 +787,14 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - [ ] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
     chest leaves the bag, one item 104122 lands in it, and `UseItemRsp` carries retcode 0 and the
     picked `option_idx`.
+- [x] **ACC-309** A stamina limit item (`ITEM_USE_ADD_PERSIST_STAMINA`, 7.2's 106000) raises the
+  stamina limit by its param times the used count, never past the extra limit, and reports the
+  change with reason `PROP_CHANGE_ITEM` (official `addPersistStaminaLimit`).
+  - unit-tested: player-core `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count`;
+    resources `a_stamina_limit_material_reads_its_persist_stamina_op`
+  - [ ] **In-game:** below the extra stamina limit, run `give 106000 1` and use it from the bag;
+    it leaves the bag, `PlayerPropNotify` raises prop 10010 (`MAX_STAMINA`) by 2000 and the
+    stamina wheel grows by 20.
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.

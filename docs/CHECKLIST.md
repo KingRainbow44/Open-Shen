@@ -358,7 +358,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.9** Adventure rank and world level (1 test): ACC-75
 - [ ] **ACC 1.13** Bag limits and overflow (19 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
-- [ ] **ACC 1.16** Item use and cooldowns (11 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305, ACC-308
+- [ ] **ACC 1.16** Item use and cooldowns (12 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305, ACC-308, ACC-309
 - [ ] **ACC 1.22** Talents and constellations (2 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (3 tests): ACC-156, ACC-158, ACC-285

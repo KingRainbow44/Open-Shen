@@ -1206,7 +1206,9 @@ is set on success.
 Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
 then `grant`), and the world effects `ADD_ELEM_ENERGY` (`[element, same, other]`, blank is 0),
-`ADD_ALL_ENERGY`, `ADD_CUR_STAMINA`, `ADD_CUR_HP` (the HP times the count, on the targets),
+`ADD_ALL_ENERGY`, `ADD_CUR_STAMINA`, `ADD_PERSIST_STAMINA` (param 0 stamina times the count onto
+the limit, never past the extra limit, reason `PROP_CHANGE_ITEM`; official
+`addPersistStaminaLimit`), `ADD_CUR_HP` (the HP times the count, on the targets),
 `RELIVE_AVATAR` (the targets), `ADD_SERVER_BUFF` (`[buff, seconds]`, not times the count; a team
 buff for `CUR_TEAM`, else an avatar buff on each target; buff 0 adds nothing), and the selector
 chests: `CHEST_SELECT_ITEM` (the picked `item:count`, the count times the uses) and
@@ -1227,9 +1229,11 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 - Not built for scope: the `useOnGain` rows of `ADD_CUR_HP`, `GAIN_NAME_CARD` and
   `ADD_ALL_ENERGY` on particles, applied on gain, not through `UseItemReq`. The 7.2 `ADD_CUR_HP`
   rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
-  HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF`, `ADD_PERSIST_STAMINA`,
-  `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
-  `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
+  HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF` (no 7.2 row uses it),
+  `ADD_TEMPORARY_STAMINA` (official `setTemporaryStamina` sets the param, not times the count,
+  capped by the const `getMaxTemporaryStamina` reads; it needs that cap and a world-combat
+  effect, 7.2's 106001 is its only row), `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`,
+  `GAIN_COSTUME`, `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`,
   and the 7.2-only `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
 - Leaf ops, claimed by their features once they exist: furniture formulas and suites, card game
@@ -2624,3 +2628,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_reward_selector_grants_its_chosen_reward_and_refuses_one_without_a_row` and the resources
   `selector_chests_read_their_ops_and_keep_their_option_lists`, seen failing first. Not run in
   game.
+- [12-03-2026] (00:15:00) `ADD_PERSIST_STAMINA` (ACC-309): official `internalUseItem` adds param
+  0 times the count to the stamina limit through `addPersistStaminaLimit`, so
+  `add_stamina_limit` now takes the reason (`CITY_LEVELUP` for the city, `ITEM` here). Tests
+  `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count` and the resources
+  `a_stamina_limit_material_reads_its_persist_stamina_op`, seen failing first. Not run in game.
