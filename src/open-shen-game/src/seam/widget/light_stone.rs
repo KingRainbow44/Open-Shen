@@ -3,11 +3,14 @@
 use std::f32::consts::TAU;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_exploration::regional_play::{set_var, var_value};
+use open_shen_feature_exploration::regional_play::{light_stone_slot_changed, set_var, var_value};
 use open_shen_feature_widget::config::WidgetConfig;
-use open_shen_feature_widget::light_stone::{SkyCrystalFound, check_charge, level, settle_search};
+use open_shen_feature_widget::light_stone::{
+    SkyCrystalFound, check_charge, group_effect, level, settle_search, slotted_group_effect,
+};
 use open_shen_feature_widget::state::{DetectorHint, WidgetState};
 use open_shen_feature_widget::use_plan::{WidgetUsePlan, apply_use};
+use open_shen_feature_widget::{ApplyWidgetEffect, LightStoneSlotChanged};
 use open_shen_proto::game::SkyCrystalDetectorQuickUseResult;
 use open_shen_resources::RegionalPlayVarType::LightStoneEnergy;
 use open_shen_types::{Retcode, Vec3};
@@ -18,6 +21,39 @@ use tracing::debug;
 
 use super::avatar_pos;
 use super::detect::{DeadOneoffs, every_point_got, unit};
+
+/// Official `onSetActionPanel` and `onClearActionPanel` past the slot: the SGVs, then the group.
+pub(super) fn slot_changed(world: &mut World, event: &LightStoneSlotChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let enabled = light_stone_slot_changed(world, player, event.slotted);
+    let data = world.resource::<GameData>().0.clone();
+    let Some(config) = WidgetConfig::find(&data, event.material) else {
+        return;
+    };
+
+    if let Some(effect) = group_effect(&config, event.slotted, enabled) {
+        request(
+            world,
+            ApplyWidgetEffect {
+                uid: event.uid,
+                effect,
+            },
+        );
+    }
+}
+
+/// The light stone play's `onEnabled` and `onDisabled`: the slotted stone's group follows.
+pub(crate) fn play_status_changed(world: &mut World, player: Entity, enabled: bool) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    if let Some(effect) = slotted_group_effect(world, player, enabled) {
+        request(world, ApplyWidgetEffect { uid, effect });
+    }
+}
 
 /// Official `WidgetLightStone::onQuickUse` past the cooldown; the search's retcode rides the Rsp.
 pub(super) fn use_light_stone(
