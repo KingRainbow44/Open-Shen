@@ -8,6 +8,9 @@ use open_shen_feature_activity::roguelike_cell::{
     CellStateEvent, change_cell_state, constructed_cells, enter_notify, heal_spring,
     settle_challenge, switch_avatar,
 };
+use open_shen_feature_activity::roguelike_gadget::{
+    RoguelikeRoomsChanged, RoomGadget, RoomOperator, room_gadgets,
+};
 use open_shen_feature_activity::roguelike_run::{
     EnterRoguelikeNextLevel, InRoguelikeLevel, LevelEnd, RoguelikeRun, SNAPSHOT, next_level_start,
     rune_left, settle_level, start_stage, trigger_rune,
@@ -19,16 +22,19 @@ use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
-    RogueSwitchAvatarReq, RogueSwitchAvatarRsp, RoguelikeSelectAvatarAndEnterDungeonReq,
-    TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
+    GadgetBornType, RogueSwitchAvatarReq, RogueSwitchAvatarRsp,
+    RoguelikeSelectAvatarAndEnterDungeonReq, TriggerRoguelikeRuneReq, TriggerRoguelikeRuneRsp,
 };
-use open_shen_types::{GroupId, Guid, LifeState, PointId, Retcode, SceneId, Uid};
+use open_shen_resources::{RogueGadgetDir, RogueGadgetType};
+use open_shen_types::{GadgetId, GroupId, Guid, LifeState, PointId, Retcode, SceneId, Uid};
 use open_shen_world_ability::TeamServerGlobalValueChanged;
 use open_shen_world_ability::values::{add_server_global_value, set_server_global_value};
 use open_shen_world_combat::{HealAmount, HpReason, Life, ReviveHp, heal, revive};
 use open_shen_world_dungeon::enter::{QuitReason, quit};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, enter_from};
-use open_shen_world_gadget::SceneReviseLevel;
+use open_shen_world_gadget::roguelike::RoguelikeOperator;
+use open_shen_world_gadget::state::{gadget_state, set_state};
+use open_shen_world_gadget::{GadgetSpawn, Interactable, SceneReviseLevel, spawn_gadget};
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::challenge::ChallengeSettle;
 use open_shen_world_group::consts::EventType;
@@ -55,6 +61,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_left_scene);
     r.on_event(on_entered_level);
     r.on_event(on_team_value_changed);
+    r.on_event(on_rooms_changed);
     // A logout despawns the player before its `LeftScene` drains, so the copies go here first.
     r.on_player(PlayerPhase::Leaving, leave);
     r.on_intent(enter_next_level);
@@ -253,6 +260,7 @@ fn on_entered_level(world: &mut World, event: &EnteredScene) {
     ) {
         return;
     }
+    spawn_room_gadgets(world, player, event.uid, scene);
     for cell in constructed_cells(world, player) {
         let Some(group) = find_group(world, scene, GroupId(cell.group_id)) else {
             debug!("roguelike room group {} is not loaded", cell.group_id);
@@ -277,6 +285,118 @@ fn on_entered_level(world: &mut World, event: &EnteredScene) {
     let values = entered_level(world, player);
     set_run_values(world, scene, event.uid, &values);
     notify_entered_level(world, player);
+}
+
+/// The room and side a level's door or operator stands for.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct RoomGadgetOf {
+    uid: Uid,
+    cell_id: u32,
+    kind: RogueGadgetType,
+    dir: Option<RogueGadgetDir>,
+}
+
+impl RoomGadgetOf {
+    fn of(uid: Uid, gadget: &RoomGadget) -> Self {
+        Self {
+            uid,
+            cell_id: gadget.cell_id,
+            kind: gadget.kind,
+            dir: gadget.dir,
+        }
+    }
+}
+
+/// Official `buildCellEntities`' doors and operators; a re-entry keeps the ones already there.
+fn spawn_room_gadgets(world: &mut World, player: Entity, uid: Uid, scene: Entity) {
+    if !placed_room_gadgets(world, scene, uid).is_empty() {
+        return;
+    }
+    // Official passes the revise level plus one as the gadgets' level.
+    let level = world
+        .get::<SceneReviseLevel>(scene)
+        .map_or(0, |level| level.0)
+        + 1;
+
+    for gadget in room_gadgets(world, player) {
+        let entity = world.spawn(RoomGadgetOf::of(uid, &gadget)).id();
+        if let Some(room) = gadget.operator {
+            world.entity_mut(entity).insert(operator(room));
+        }
+        let spawn = GadgetSpawn {
+            entity: Some(entity),
+            scene,
+            gadget_id: GadgetId(gadget.gadget_id),
+            pos: gadget.pos,
+            rot: gadget.rot,
+            born: GadgetBornType::NONE,
+            state: gadget.state,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+            level,
+        };
+        if let Err(error) = spawn_gadget(world, spawn) {
+            debug!(
+                "roguelike room {} gadget not spawned: {error}",
+                gadget.cell_id
+            );
+            world.despawn(entity);
+        }
+    }
+}
+
+/// Official `afterChangeCellState`, `banSpring` and `recoverSpring` on the placed gadgets.
+fn on_rooms_changed(world: &mut World, event: &RoguelikeRoomsChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+    let wanted = room_gadgets(world, player);
+
+    for (entity, of) in placed_room_gadgets(world, scene, event.uid) {
+        let gadget = wanted
+            .iter()
+            .find(|gadget| RoomGadgetOf::of(event.uid, gadget) == of);
+        let Some(gadget) = gadget else {
+            continue;
+        };
+        if let Some(room) = gadget.operator {
+            world.entity_mut(entity).insert(operator(room));
+        }
+        if gadget_state(world, entity) == Some(gadget.state) {
+            continue;
+        }
+        if let Err(error) = set_state(world, entity, gadget.state) {
+            debug!(
+                "roguelike room {} gadget kept its state: {error}",
+                of.cell_id
+            );
+        }
+    }
+}
+
+fn placed_room_gadgets(world: &World, scene: Entity, uid: Uid) -> Vec<(Entity, RoomGadgetOf)> {
+    let Some(mut placed) = world.try_query::<(Entity, &RoomGadgetOf, &InScene)>() else {
+        return Vec::new();
+    };
+    let placed = placed.iter(world);
+    let ours = placed.filter(|(_, of, held)| of.uid == uid && held.scene == scene);
+    ours.map(|(entity, of, _)| (entity, *of)).collect()
+}
+
+fn operator(room: RoomOperator) -> RoguelikeOperator {
+    RoguelikeOperator {
+        cell_config_id: room.cell_config_id,
+        cell_id: room.cell_id,
+        cell_type: room.cell_type,
+        cell_state: room.cell_state,
+    }
 }
 
 /// Official `onTeamServerGlobalValueChangeEvent`, which keeps a run's dynamic values live.

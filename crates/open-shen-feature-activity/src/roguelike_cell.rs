@@ -20,6 +20,7 @@ use crate::info::{send_coin_info, send_info};
 use crate::proto::{RoguelikeCellBin, RoguelikeChallengeCountBin, RoguelikeStageBin};
 use crate::record::write_detail;
 use crate::roguelike_card::{is_mist_clear, is_spring_banned, refresh_cost, resource_bonus};
+use crate::roguelike_gadget::RoguelikeRoomsChanged;
 use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, roguelike_detail};
 
 const NONE: u32 = RogueCellState::NONE.0 as u32;
@@ -321,6 +322,7 @@ pub fn change_cell_state(
         ..RogueCellUpdateNotify::default()
     };
     crate::send_to(world, player, notify);
+    rooms_changed(world, player);
     Ok(())
 }
 
@@ -687,6 +689,13 @@ pub fn heal_spring(
         ratio: percent as f32 / 100.0,
         state,
     })
+}
+
+/// Official `afterChangeCellState`'s and the spring ban's gadget changes, left to the seam.
+pub(crate) fn rooms_changed(world: &mut World, player: Entity) {
+    if let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) {
+        emit(world, RoguelikeRoomsChanged { uid });
+    }
 }
 
 /// Official `RogueCell::toClient`.

@@ -22,7 +22,7 @@ use crate::proto::RoguelikeStageBin;
 use crate::record::write_detail;
 use crate::roguelike::COIN_A;
 use crate::roguelike_cell::{
-    CellStateEvent, room_of_group, running_level, running_level_mut, state_event,
+    CellStateEvent, room_of_group, rooms_changed, running_level, running_level_mut, state_event,
 };
 use crate::roguelike_run::{InRoguelikeLevel, SNAPSHOT, roguelike_detail};
 
@@ -1060,6 +1060,8 @@ fn send_applied(
 
     let effects = effect_notify(world, player, tables, stage);
     crate::send_to(world, player, effects);
+    // A curse caught or cleared may ban or free the springs.
+    rooms_changed(world, player);
 }
 
 /// Official `notifyRoguelikeEffectData`: a record is new until a view request lists it.
