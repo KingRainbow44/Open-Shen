@@ -34,9 +34,9 @@ use open_shen_world_play::{
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::events::{LeftScene, SceneEnterDone};
 use open_shen_world_scene::ids::{EntityIndex, InScene};
+use open_shen_world_scene::team::entities::team_entity;
 use tracing::debug;
 
-use super::mist_trial::team_entity;
 use crate::console::args::ArgReader;
 
 const TRAINING: &str = "DUNGEON_FUNGUS_FIGHTER_TRAINING";

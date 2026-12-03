@@ -83,12 +83,12 @@ use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::{SceneRoot, scene_entity};
 use open_shen_world_scene::tags::active_scene_tags;
 use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::entities::team_entity;
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
 use open_shen_world_scene::weather::{PlayerWeather, next_check};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
-use super::mist_trial::team_entity;
 use crate::coop::PlayerJoinedWorld;
 use crate::login::{LoginInfo, LoginKind};
 

@@ -26,7 +26,7 @@ use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::{players_in_scene, scene_entity};
-use open_shen_world_scene::team::entities::TeamEntity;
+use open_shen_world_scene::team::entities::team_entity;
 use tracing::{debug, warn};
 
 const KIND: SnapshotKind = SnapshotKind::MIST_TRIAL_ACTIVITY;
@@ -319,14 +319,6 @@ fn start_floor_level(world: &mut World, owner: Uid, scene: Entity) -> bool {
     set_server_global_value(world, team, &row.server_global_value_key, 1.0)
 }
 
-pub(super) fn team_entity(world: &World, owner: Uid, scene: Entity) -> Option<Entity> {
-    let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
-    teams
-        .iter(world)
-        .find(|(_, team, held)| team.owner == owner && held.scene == scene)
-        .map(|(team, _, _)| team)
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -345,6 +337,7 @@ mod tests {
     use open_shen_world_ability::ServerGlobalValues;
     use open_shen_world_dungeon::DungeonDef;
     use open_shen_world_scene::scene::despawn_scene;
+    use open_shen_world_scene::team::entities::TeamEntity;
 
     use super::*;
     use crate::runtime::testing::{
