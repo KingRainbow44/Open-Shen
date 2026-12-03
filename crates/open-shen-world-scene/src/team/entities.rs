@@ -59,7 +59,7 @@ pub(crate) fn mp_level(world: &World, scene: Entity) -> Option<Entity> {
         .map(|(level, _)| level)
 }
 
-pub(crate) fn team_entity(world: &World, uid: Uid, scene: Entity) -> Option<Entity> {
+pub fn team_entity(world: &World, uid: Uid, scene: Entity) -> Option<Entity> {
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
     teams
         .iter(world)

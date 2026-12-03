@@ -222,6 +222,8 @@ fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
         Some(dest) => dest,
         None => revive_point(world, player)?,
     };
+    #[cfg(feature = "feature-exploration")]
+    super::exploration::death_zone_on_reborn_team(world, player);
     begin_transfer(world, player, dest, TransferReason::Revival)?;
     Ok(())
 }
