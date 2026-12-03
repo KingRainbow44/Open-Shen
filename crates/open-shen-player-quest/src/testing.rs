@@ -244,6 +244,25 @@ pub(crate) const ABYSS_LEVEL: u32 = 10;
 pub(crate) const ABYSS_REGION: u32 = 20238015;
 const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 
+/// Accepted only by a GM, as are the waiters below; holds `HELD_NPC` and `HELD_PLACE`.
+pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
+const HOLDER_MAIN: MainQuestId = MainQuestId(987);
+/// Lists `HELD_NPC` as shared; accepted while `SHARE_VAR` is 1.
+pub(crate) const SHARER_QUEST: QuestId = QuestId(98801);
+const SHARER_MAIN: MainQuestId = MainQuestId(988);
+/// Lists `HELD_NPC` as exclusive, as does `SECOND_WAITER`.
+pub(crate) const WAITER_QUEST: QuestId = QuestId(98901);
+const WAITER_MAIN: MainQuestId = MainQuestId(989);
+pub(crate) const SECOND_WAITER: QuestId = QuestId(99001);
+const SECOND_WAITER_MAIN: MainQuestId = MainQuestId(990);
+/// Lists `HELD_PLACE` as exclusive.
+pub(crate) const PLACE_WAITER: QuestId = QuestId(99101);
+const PLACE_WAITER_MAIN: MainQuestId = MainQuestId(991);
+pub(crate) const HELD_NPC: NpcId = NpcId(9870);
+/// `SHARER_QUEST` is accepted while this global var is 1.
+pub(crate) const SHARE_VAR: u32 = 9870;
+pub(crate) const HELD_PLACE: u32 = 987;
+
 /// Accepted only by a GM; its finish accepts every `FAN_STEPS` step and `FAN_AFTER` together.
 pub(crate) const FAN_GATE: QuestId = QuestId(94501);
 const FAN_GATE_MAIN: MainQuestId = MainQuestId(945);
@@ -662,6 +681,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(rollback_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
+    subs.extend(occupancy_subs(&state));
     let mut city = sub(
         CITY_QUEST,
         CITY_MAIN,
@@ -914,6 +934,11 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(FAN_MAIN, PlayMode::All),
         main_row(FAN_AFTER_MAIN, PlayMode::All),
         main_row(COUNTER_MAIN, PlayMode::All),
+        main_row(HOLDER_MAIN, PlayMode::All),
+        main_row(SHARER_MAIN, PlayMode::All),
+        main_row(WAITER_MAIN, PlayMode::All),
+        main_row(SECOND_WAITER_MAIN, PlayMode::All),
+        main_row(PLACE_WAITER_MAIN, PlayMode::All),
         main_row(RENAME_MAIN, PlayMode::All),
         main_row(GLIDER_MAIN, PlayMode::All),
         main_row(CRICKET_MAIN, PlayMode::Single),
@@ -1993,6 +2018,27 @@ fn fan_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQue
     let after = state(FAN_AFTER, QuestState::Unfinished);
     subs.push(sub(FAN_FOLLOW, FAN_AFTER_MAIN, 2, after));
     subs
+}
+
+fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = || state(QuestId(4242), QuestState::Finished);
+    let mut holder = sub(HOLDER_QUEST, HOLDER_MAIN, 1, gm_only());
+    holder.exclusive_npc_list = vec![HELD_NPC];
+    holder.exclusive_place_list = vec![HELD_PLACE];
+    let share_var = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(SHARE_VAR), 1],
+    )];
+    let mut sharer = sub(SHARER_QUEST, SHARER_MAIN, 1, share_var);
+    sharer.shared_npc_list = vec![HELD_NPC];
+    let mut waiter = sub(WAITER_QUEST, WAITER_MAIN, 1, gm_only());
+    waiter.exclusive_npc_list = vec![HELD_NPC];
+    let mut second = sub(SECOND_WAITER, SECOND_WAITER_MAIN, 1, gm_only());
+    second.exclusive_npc_list = vec![HELD_NPC];
+    let mut place = sub(PLACE_WAITER, PLACE_WAITER_MAIN, 1, gm_only());
+    place.exclusive_place_list = vec![HELD_PLACE];
+
+    vec![holder, sharer, waiter, second, place]
 }
 
 fn counter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DelNotify;
-use open_shen_types::{MainQuestId, QuestId};
+use open_shen_types::{MainQuestId, NpcId, QuestId};
 use tracing::{error, warn};
 
 use crate::content::ContentEvent;
@@ -40,6 +40,8 @@ pub(crate) enum Tell {
 pub(crate) enum RemoveKind {
     ParentEnded,
     Rollback,
+    /// Official 5: a started step took an NPC this unfinished one shares.
+    SharedNpcTaken,
 }
 
 /// Official `is_move_instant`: a deferred rewind move waits for the next login entry.
@@ -99,6 +101,11 @@ pub(crate) enum QuestOp {
     /// Official `UnregisterResource`: an ended step frees its exclusive NPCs.
     UnregisterResource {
         quest: QuestId,
+    },
+    /// Official `NotifyOccupiedQuest`, queued right behind the `UnregisterResource` it follows.
+    NotifyOccupied {
+        npcs: Vec<NpcId>,
+        places: Vec<u32>,
     },
 }
 
