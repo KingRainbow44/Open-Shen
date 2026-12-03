@@ -1627,7 +1627,7 @@ Crates: game (`seam/routes.rs`, `seam/facts.rs`, `seam/intents.rs`). Plans: 032.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `an_intent_for_an_unknown_guid_is_dropped`
 - [x] **ACC-283** A `DelServerBuff` intent removes the server buff from its avatar through world-combat's `del_avatar_buff`; the console's `serverbuff del <buff_id>` pushes it for the current avatar.
   - unit-tested: game `every_seam_intent_has_exactly_one_executor`, `serverbuff_del_pushes_del_server_buff_for_the_current_avatar`, `serverbuff_takes_add_or_del_and_one_buff_id`
-  - [ ] **In-game:** with the gate trace on, run `serverbuff add 1` (an avatar buff of 180 s), then `serverbuff del 1`; the trace shows `ServerBuffChangeNotify` taking 1 off the current avatar and the buff leaves the party display before its time runs out.
+  - [x] **In-game:** with the gate trace on, run `serverbuff add 1` (an avatar buff of 180 s), then `serverbuff del 1`; the trace shows `ServerBuffChangeNotify` taking 1 off the current avatar and the buff leaves the party display before its time runs out.
 
 ## 2. World: scenes, sight and movement
 Crates: world-scene, game seam (scene, pathfinding, climate, facts, routes). Plans: 039, 040, 041. Milestones: M1, M2, M5, M6, M8.
@@ -7948,6 +7948,7 @@ Crates: world-combat (`buff.rs`, `creature_buff.rs`, `satiation.rs`, `persist.rs
   - unit-tested: world-combat `a_server_buff_goes_where_its_row_type_says`, `a_server_buff_of_no_type_or_no_row_is_refused`; game `every_seam_intent_has_exactly_one_executor`, `serverbuff_add_pushes_add_server_buff_for_the_current_avatar`, `serverbuff_takes_add_and_one_buff_id`, `serverbuff_without_a_current_avatar_is_refused`
   - see also: ACC-282, CMB-65
   - [ ] **In-game:** with the gate trace on, run `serverbuff add 500301` (a team buff); the trace shows `ServerBuffChangeNotify` adding 500301 with type 2 to every field avatar, and the party shows the buff.
+    - FAIL 2026-12-03 D-15: the trace shows type 2 for all four avatars, but the party list shows no buff icon on any of them.
 - [x] **CMB-175** Creature buffs (official `CreatureBuffComp`), behind `[game.combat] creature_buffs`, off by default as official 3.4 never enables the comp: with it on, `AddServerBuff` and `RemoveServerBuff` abilities on a monster or gadget put buffs on and off it with the avatar buffs' stack and group rules, its own uids and modifier ids and wall clock expiry, and its appear info lists them; no `ServerBuffChangeNotify` is sent, as official.
   - unit-tested: world-combat `an_added_buff_takes_the_next_uid_and_the_smallest_free_modifier_id`, `a_refreshed_buff_replaces_the_held_one_and_a_group_mate_goes`, `an_extended_buff_keeps_its_uid_and_a_stacked_one_is_held_twice`, `a_sweep_drops_only_the_expired_buffs`, `a_creature_buff_expires_on_the_wall_clock`, `creature_buffs_take_any_row_type_and_refuse_an_unknown_one`, `creature_buffs_are_off_by_default_as_official`, `a_deleted_creature_buff_leaves_the_others`, `the_appear_info_lists_the_creatures_buffs_without_a_notify`, `the_appear_info_lists_the_buffs_by_ascending_id`, `a_creature_out_of_any_scene_takes_no_buff`, `a_creature_buff_keeps_the_time_it_had_left_across_a_rewind`, `a_creature_buff_due_at_a_rewind_still_goes`; world-ability `the_buff_holder_follows_the_targets_kind`, `add_server_buff_on_a_monster_holds_it_only_with_creature_buffs_on`, `remove_server_buff_takes_the_buff_off_a_gadget_even_as_a_team_buff`
   - see also: CMB-65
@@ -8640,6 +8641,7 @@ Crates: world-dungeon (`settle.rs`), game seam (`dungeon.rs` settle route). Plan
   - partial: official 3.4's `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` read, the map (base at 7.2 field 1, team points at 4) filled on a lone player's settle not won, the all-dead prompt (`DungeonPlayerDieNotify`) and a challenge not won (`DungeonChallengeFinishNotify`, the world owner's team), the run's tower teams in the Abyss, and base scores for boss domains 155 and 168, Abyss chambers 3665, 3666, 3689, 3692, 3693 and 3694, daily domains 4457, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698 and 4705, artifact domains 5021 and 5025, and dungeons 172 and 4702 / the other dungeons newer than 3.4 have no base row and send no map; a chamber retry's cancel and a despawn cancel send the active half, not both tower teams
   - waiting: server data (079 "Dungeon strengthen points"), for the dungeons newer than 3.4
   - [ ] **In-game:** enter Valley of Remembrance I (dungeon 5008, door at scene 3 point 42) alone and quit it from the pause menu; the failure result screen shows the strengthen advice bars, the team's points against the base. The quit settles as cancelled (result 3), which the 7.2 client may answer with no result screen at all; record that rather than a fail.
+    - 2026-12-03: `DungeonSettleNotify` carries result 3 with the strengthen points, but the 7.2 client shows no result screen and returns to the open world.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the whole team fall; the all-dead prompt shows the strengthen advice bars.
   - [x] **In-game:** in Valley of Remembrance I (5008) alone, let the challenge's 300 s clock run out (DUN-40); note whether the challenge-failed banner shows the strengthen advice bars.
   - [x] **In-game:** fail an Abyss chamber on floors 1 to 8 by letting its timer run out, no surrender; the failure screen opens with the strengthen advice bars.
@@ -9037,7 +9039,7 @@ Crates: player-quest (`notify.rs`, `vars.rs`, `time_var.rs`, `chapter.rs`, `trib
   - unit-tested: player-quest `a_resource_collection_is_finished_once_each_of_its_mains_finished_once`; resources `a_resource_collection_row_reads_its_id`, `a_main_row_reads_its_resource_collection_and_none_reads_0`, `a_resource_collection_lists_the_mains_naming_it`
   - unit-tested: gate `token_response_carries_the_finished_collections_dbgate_answered`
   - unit-tested: data `the_player_row_keeps_the_finished_res_collections_of_its_last_save` (migration 0011, the player row's `finished_res_collections`); dbgate `the_uid_lookup_carries_the_finished_res_collections_of_the_last_save`, `a_save_carries_its_finished_res_collections_onto_the_row`
-  - [ ] **In-game:** finish main 351 (`quest finish` through its steps) and every other main of collection 1001, relog; the gate trace shows `GetPlayerTokenRsp` listing 1001 in `finish_collection_id_list`.
+  - [x] **In-game:** finish main 351 (`quest finish` through its steps) and every other main of collection 1001, relog; the gate trace shows `GetPlayerTokenRsp` listing 1001 in `finish_collection_id_list`.
 - [x] **QST-296** Chapter pre-open: while a chapter's activity is open, or once a quest was accepted into it while so (saved), its parents start, its `ChapterStateNotify` level lock and its story quest unlock (8005) read `inActivityNeedPlayerLevel` instead of `needPlayerLevel`, and `PERSONAL_LINE_UNLOCK` holds for its steps, as official `isChapterPreOpen`; an activity opening, at login too, re-runs the `PERSONAL_LINE_UNLOCK` accepts, as official `refreshActivity`.
   - unit-tested: player-quest `an_open_activity_starts_its_chapter_at_the_in_activity_level`, `a_closed_activity_leaves_its_chapter_at_the_need_level`, `a_pre_open_chapter_under_its_in_activity_level_names_that_level`, `a_chapter_accepted_into_while_pre_open_stays_so_after_its_activity_closes`, `a_chapter_accepted_into_while_closed_is_not_recorded`, `a_pre_open_chapter_s_line_unlocks_at_the_in_activity_level`, `personal_line_unlock_holds_for_a_step_of_a_pre_open_chapter`, `an_activity_starting_mid_session_accepts_its_line_s_first_quest`, `an_activity_opened_by_the_login_refresh_starts_its_line_at_the_in_activity_level`, `quest_book_round_trips_through_its_save_bin`; resources `a_chapter_row_reads_its_activity_and_the_level_it_needs_while_that_is_open`
   - see also: PRO-164, QST-137
@@ -9474,7 +9476,7 @@ Crates: game (seam `quest.rs`, `quest_entity.rs`, `quest_transmit.rs`), script-p
   - [x] **In-game:** on 35504 with the tear lying, drop the connection and log in again within two minutes; exactly one tear stands where Paimon points.
 - [x] **QST-81** `QuestDestroyNpcReq` removes only a quest NPC of that id and parent, else answers `FAIL`, or `SUCC` when the request names no parent; `QuestDestroyEntityReq` removes a created entity.
   - unit-tested: game `a_parentless_miss_succeeds_and_a_miss_under_a_parent_still_fails`, `a_quest_npc_is_found_only_by_its_owner_npc_and_parent`
-  - [ ] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
+  - [x] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
     - Open, client recovery: whether the 7.2 client wants retcode 0 for every NPC it destroys, Paimon's -1 included
   - [ ] **In-game:** in Mondstadt, start the dialogue where Paimon says Timaeus isn't here today (the client sends `QuestDestroyNpcReq` for 1645 with no `parent_quest_id`); the gate log shows `QuestDestroyNpcRsp` answered with retcode 0, and no "unknown error -1-4302" popup appears.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her when she stops.
@@ -10849,7 +10851,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `a_buy_pays_grants_and_counts_the_purchase`, `a_buy_at_a_rewound_clock_counts_for_the_later_cycle_it_holds`, `a_cost_mismatch_with_the_client_fails_with_content_not_match`, `buying_more_than_remaining_fails_with_buy_num_not_enough`, `a_rejected_buy_charges_nothing`, `goods_of_another_shop_or_out_of_time_are_refused`, `the_buy_count_and_limit_answer_before_a_failed_precondition`, `a_failed_precondition_answers_before_a_price_mismatch`, `a_sold_item_mismatch_answers_before_the_goods_window`, `a_closed_shop_is_refused`, `a_buy_answers_the_goods_with_its_new_bought_count`
   - [x] **In-game:** buy one limited item; the count left drops by one, the cost leaves the bag and
     the item arrives; relog and the count is still lower.
-  - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
+  - [x] **In-game:** try to buy more than the remaining count from a city shop; the client shows the
     limit and nothing is charged.
   - [x] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
     most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
@@ -12159,6 +12161,7 @@ Crates: game (`seam/fishing.rs`), feature-exploration (`fishing.rs`), world-gadg
   - [ ] **In-game:** `tp 1850 196 -1271 3`, lead with an avatar other than the traveler and enter
     fishing at the pond (pool 1002); the traveler leads with the rod out, and walking more than 50 m
     away ends fishing and gives the old lead back.
+    - FAIL 2026-12-03 D-16: no Fish prompt shows on any shore spot around pool 1002 (rod and bait owned), so fishing cannot be entered.
   - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
     traveler, then enter a domain; the old lead and team are back in the domain.
   - [x] **In-game:** `tp 1850 196 -1271 3`, enter fishing at pool 1002 with another lead than the
