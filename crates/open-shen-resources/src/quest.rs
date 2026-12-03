@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use open_shen_types::{ChapterId, DungeonId, MainQuestId, PointId, QuestId, SceneId};
+use open_shen_types::{ChapterId, DungeonId, MainQuestId, NpcId, PointId, QuestId, SceneId};
 use serde::de::DeserializeOwned;
 use tracing::warn;
 
@@ -123,6 +123,9 @@ pub struct QuestTables {
     res_collection_mains: BTreeMap<u32, Vec<MainQuestId>>,
     locked_points: BTreeSet<(SceneId, PointId)>,
     entered_dungeons: BTreeSet<DungeonId>,
+    exclusive_npc_quests: BTreeMap<NpcId, BTreeSet<QuestId>>,
+    shared_npc_quests: BTreeMap<NpcId, BTreeSet<QuestId>>,
+    exclusive_place_quests: BTreeMap<u32, BTreeSet<QuestId>>,
 }
 
 impl QuestTables {
@@ -145,6 +148,7 @@ impl QuestTables {
         tables.index_chapters();
         tables.index_res_collections();
         tables.index_doors();
+        tables.index_occupancy();
         tables
     }
 
@@ -230,6 +234,52 @@ impl QuestTables {
     /// Some step finishes on a `QUEST_CONTENT_ENTER_DUNGEON` of the dungeon.
     pub fn enters_dungeon(&self, dungeon: DungeonId) -> bool {
         self.entered_dungeons.contains(&dungeon)
+    }
+
+    /// Official `findExclusiveNpcQuests`: the fixed quests listing `npc` as exclusive.
+    pub fn exclusive_npc_quests(&self, npc: NpcId) -> impl Iterator<Item = QuestId> + '_ {
+        self.exclusive_npc_quests
+            .get(&npc)
+            .into_iter()
+            .flatten()
+            .copied()
+    }
+
+    /// Official `findSharedNpcQuests`.
+    pub fn shared_npc_quests(&self, npc: NpcId) -> impl Iterator<Item = QuestId> + '_ {
+        self.shared_npc_quests
+            .get(&npc)
+            .into_iter()
+            .flatten()
+            .copied()
+    }
+
+    /// Official `findExclusivePlaceQuests`.
+    pub fn exclusive_place_quests(&self, place: u32) -> impl Iterator<Item = QuestId> + '_ {
+        self.exclusive_place_quests
+            .get(&place)
+            .into_iter()
+            .flatten()
+            .copied()
+    }
+
+    fn index_occupancy(&mut self) {
+        for sub in self.subs.iter() {
+            for npc in &sub.exclusive_npc_list {
+                let quests = self.exclusive_npc_quests.entry(*npc).or_default();
+                quests.insert(sub.id);
+            }
+            for npc in &sub.shared_npc_list {
+                self.shared_npc_quests
+                    .entry(*npc)
+                    .or_default()
+                    .insert(sub.id);
+            }
+            for place in &sub.exclusive_place_list {
+                let quests = self.exclusive_place_quests.entry(*place).or_default();
+                quests.insert(sub.id);
+            }
+        }
     }
 
     /// Official `QuestExcelConfigMgr` load: a post quest needs a state cond with two params.
@@ -633,6 +683,9 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         let refresh_single_mode_only = accept.is_refresh_single_mode_only;
         let gain_items = accept.gain_items.iter().map(GainItem::to_count).collect();
         let finish_exec = mem::take(&mut accept.finish_exec);
+        if let Some(&index) = by_id.get(&accept.sub_id) {
+            fill_npc_lists(&mut subs[index], &accept);
+        }
         let (id, data) = accept.into_data();
         if !seen.insert(id) {
             return Err(PackError::DuplicateKey {
@@ -660,6 +713,23 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         warn!("{ACCEPT_OVERLAY}: {orphans} rows name sub quests the binout lacks");
     }
     Ok(())
+}
+
+/// The overlay's lists and priority land together, only on a sub quest listing no NPC or place.
+fn fill_npc_lists(sub: &mut SubQuestRow, overlay: &QuestAcceptRow) {
+    let listed = !sub.exclusive_npc_list.is_empty()
+        || !sub.shared_npc_list.is_empty()
+        || !sub.exclusive_place_list.is_empty();
+    if listed {
+        return;
+    }
+
+    sub.exclusive_npc_list
+        .clone_from(&overlay.exclusive_npc_list);
+    sub.shared_npc_list.clone_from(&overlay.shared_npc_list);
+    sub.exclusive_place_list
+        .clone_from(&overlay.exclusive_place_list);
+    sub.exclusive_npc_priority = overlay.exclusive_npc_priority;
 }
 
 /// After the binout's own, minus any it holds already, so a restated list never runs twice.
@@ -1009,6 +1079,84 @@ mod tests {
     }
 
     #[test]
+    fn the_npc_and_place_indexes_list_every_quest_naming_each() {
+        let npcs = |ids: &[u32]| ids.iter().map(|id| NpcId(*id)).collect();
+        let listed = |id, exclusive: &[u32], shared: &[u32], places: &[u32]| SubQuestRow {
+            exclusive_npc_list: npcs(exclusive),
+            shared_npc_list: npcs(shared),
+            exclusive_place_list: places.to_vec(),
+            ..sub(id, id / 100, 1, Vec::new())
+        };
+        let subs = vec![
+            listed(37001, &[1006, 1604], &[], &[]),
+            listed(37901, &[1006], &[1604], &[39]),
+            listed(38301, &[], &[1006], &[39]),
+        ];
+        let tables = tables(subs, Vec::new());
+        let ids =
+            |quests: &mut dyn Iterator<Item = QuestId>| quests.map(|id| id.0).collect::<Vec<_>>();
+
+        assert_eq!(
+            ids(&mut tables.exclusive_npc_quests(NpcId(1006))),
+            [37001, 37901]
+        );
+        assert_eq!(ids(&mut tables.shared_npc_quests(NpcId(1006))), [38301]);
+        assert_eq!(ids(&mut tables.shared_npc_quests(NpcId(1604))), [37901]);
+        assert_eq!(ids(&mut tables.exclusive_place_quests(39)), [37901, 38301]);
+        assert!(tables.exclusive_npc_quests(NpcId(2)).next().is_none());
+    }
+
+    #[test]
+    fn an_accept_row_fills_the_npc_lists_and_priority_only_of_a_sub_quest_listing_none() {
+        let rows: Vec<QuestAcceptRow> = serde_json::from_str(
+            r#"[{"subId": 2, "exclusiveNpcList": [1009, 1218], "sharedNpcList": [2004],
+                 "exclusivePlaceList": [7], "exclusiveNpcPriority": 1100, "source": "Extracted"},
+                {"subId": 3, "exclusiveNpcList": [1009], "exclusiveNpcPriority": 900,
+                 "source": "Extracted"},
+                {"subId": 4, "exclusiveNpcPriority": 800, "source": "Extracted"}]"#,
+        )
+        .unwrap();
+        let own = SubQuestRow {
+            id: QuestId(3),
+            shared_npc_list: vec![NpcId(2202)],
+            exclusive_npc_priority: 1000,
+            ..SubQuestRow::default()
+        };
+        let own_unranked = SubQuestRow {
+            id: QuestId(4),
+            exclusive_place_list: vec![9],
+            ..SubQuestRow::default()
+        };
+        let mut subs = vec![
+            SubQuestRow {
+                id: QuestId(2),
+                ..SubQuestRow::default()
+            },
+            own,
+            own_unranked,
+        ];
+
+        attach_accept(&mut subs, rows).unwrap();
+
+        let [seeded, kept, unranked] = &subs[..] else {
+            panic!("three sub quests");
+        };
+        assert_eq!(unranked.exclusive_npc_priority, 0);
+        assert_eq!(seeded.exclusive_npc_list, [NpcId(1009), NpcId(1218)]);
+        assert_eq!(seeded.shared_npc_list, [NpcId(2004)]);
+        assert_eq!(
+            (
+                &seeded.exclusive_place_list[..],
+                seeded.exclusive_npc_priority
+            ),
+            (&[7][..], 1100)
+        );
+        assert!(kept.exclusive_npc_list.is_empty());
+        assert_eq!(kept.shared_npc_list, [NpcId(2202)]);
+        assert_eq!(kept.exclusive_npc_priority, 1000);
+    }
+
+    #[test]
     fn an_accept_row_attaches_to_its_sub_quest_and_a_repeat_fails() {
         let row = |sub_id| QuestAcceptRow {
             sub_id: QuestId(sub_id),
@@ -1023,6 +1171,10 @@ mod tests {
                 count: 1,
             }],
             is_refresh_single_mode_only: false,
+            exclusive_npc_list: Vec::new(),
+            shared_npc_list: Vec::new(),
+            exclusive_place_list: Vec::new(),
+            exclusive_npc_priority: 0,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -1067,6 +1219,10 @@ mod tests {
                 count: 1,
             }],
             is_refresh_single_mode_only: false,
+            exclusive_npc_list: Vec::new(),
+            shared_npc_list: Vec::new(),
+            exclusive_place_list: Vec::new(),
+            exclusive_npc_priority: 0,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -1093,6 +1249,10 @@ mod tests {
             fail_cond_comb: LogicType::Or,
             gain_items: Vec::new(),
             is_refresh_single_mode_only: false,
+            exclusive_npc_list: Vec::new(),
+            shared_npc_list: Vec::new(),
+            exclusive_place_list: Vec::new(),
+            exclusive_npc_priority: 0,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -1120,6 +1280,10 @@ mod tests {
             fail_cond_comb: Default::default(),
             gain_items: Vec::new(),
             is_refresh_single_mode_only,
+            exclusive_npc_list: Vec::new(),
+            shared_npc_list: Vec::new(),
+            exclusive_place_list: Vec::new(),
+            exclusive_npc_priority: 0,
             source: OverlaySource::FanSeed,
             _seeded_from: IgnoredAny,
         };
@@ -1151,6 +1315,10 @@ mod tests {
             fail_cond_comb: Default::default(),
             gain_items: Vec::new(),
             is_refresh_single_mode_only: false,
+            exclusive_npc_list: Vec::new(),
+            shared_npc_list: Vec::new(),
+            exclusive_place_list: Vec::new(),
+            exclusive_npc_priority: 0,
             source: OverlaySource::Inferred,
             _seeded_from: IgnoredAny,
         };

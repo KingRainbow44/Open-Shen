@@ -2001,6 +2001,52 @@ its permission node).
   `finishing_or_failing_a_parent_runs_no_cancel_exec` (player-quest), the read in game's
   `a_share_config_reads_every_list_under_its_quest`; the in-game check under QST-9, not run.
   `finish_action` and `fail_action` stay unread.
+- [12-03-2026] `feat/player-quest-shared-rollback` (QST-297): fixed quests' exclusive NPCs and
+  places, `tryRollbackSharedQuests`, `notifyOccupiedQuest` and a daily NPC's born positions, after
+  official 3.4's `PlayerQuestComp` and `JsonConfigMgr`.
+  - Design, resources: `SubQuestRow` reads official `QuestExcelConfigData`'s `exclusiveNpcList`,
+    `sharedNpcList`, `exclusivePlaceList` (id lists) and `exclusiveNpcPriority`; the 7.2 rows
+    carry none, so `Server/QuestAccept.json` may carry the same four, written onto a sub quest
+    whose own lists are empty (all four from one source). `QuestTables` builds official
+    `findExclusiveNpcQuests`, `findSharedNpcQuests` and `findExclusivePlaceQuests`
+    (`exclusive_npc_quests`, `shared_npc_quests`, `exclusive_place_quests`). `NpcBornGroups` also
+    keeps each born entry's NPC (`_configId`), room and position, which official
+    `rewriteNpcBornConfig` indexes by NPC across the scene files.
+  - Design, player-quest (`occupancy.rs`): `quest_npcs` is official `findPlayerQuestExcelConfig`'s
+    lists, a random step's filled ones or a fixed row's, places included (`StepNpcs.places`).
+    `Occupancy` keeps each place holder's main: official `getPlaceOccupiedQuest` counts a holder
+    of another main only. The start gate checks places, then NPCs (`canStartQuest`); a start
+    registers both; `UnregisterResource` frees both and takes candidates from the static indexes
+    as well as the live random steps, with `place_exclusive` set from the candidate's places.
+    `tryRollbackSharedQuests` runs after a start that leaves the quest unfinished, before
+    `triggerPostQuest`: every unfinished quest whose `sharedNpcList` names one of the started
+    quest's exclusive NPCs is removed (official reason 5, which triggers its post quests and
+    tells the client) and accepted again, then the cond-meet check reads them. Stricter than
+    official, which has no guard: each restart carries the chain of starts that led to it, and a
+    start skips a sharer already in its own chain (`ops::claim_rollbacks`), so a self or mutual
+    share ends instead of looping, while two loop-free chains meeting on one quest still roll it
+    back twice, as official. `triggerPostQuest` queues `NotifyOccupied` with the ended quest's
+    exclusive NPCs and places right after `UnregisterResource`; it resends
+    `QuestListUpdateNotify` for every unstarted quest of the three static indexes naming them, in
+    official order (places, then each NPC's exclusive and shared quests). `npc_spots` (official
+    `getNpcConfigPostion`): the step's share config entry for the NPC when it has one, even with
+    no placed point; otherwise a daily NPC's born positions.
+  - Tests: the place gate and the notify list as plain functions, the born fallback as a plain
+    function, the shared rollback with its self and mutual guards and two converging chains,
+    the load's hold reset, a fixed step waiting on a held NPC or place and the notify through the
+    harness; resources tests for the row columns, the overlay fill, the indexes and the born
+    entries. In-game checks under QST-297.
+  - A load drops any earlier holds, then holds every unfinished quest's NPCs and places again
+    (official `emplaceQuest`), so a relog keeps a fixed step's hold; random steps are never saved.
+  - Data: the 7.2 quest data holds none of the four columns, so every fixed list reads empty
+    until the pack seeds them from official 3.4 data through `Server/QuestAccept.json`
+    (079 "Quest accept data", dated line); empty lists are the neutral fallback, nothing held and
+    nothing waiting. The live pack carries no `BinOutput/Scene/SceneNpcBorn`; the 7.2 client
+    holds those files (client recovery for the pack build), so until then a daily NPC without a
+    share config entry still reads as free.
+  - Not built: the quest's lacking NPC and place lists (official `calcLackingNpcList`,
+    `calcLackingPlaceList` and `GetQuestLackingResourceReq`), which `notifyOccupiedQuest`'s
+    resend exists to refresh; the resend goes out without them.
 - [12-03-2026] `feat/player-quest-parent-execs` (QST-9), official 3.4: the share config's
   `finish_action.SERVER` and `fail_action.SERVER` are read into `ParentQuestScript.finish` and
   `.fail`, and `QuestScripts::end_execs(main, end)` replaces `cancel_execs`. `finish_parent` runs
