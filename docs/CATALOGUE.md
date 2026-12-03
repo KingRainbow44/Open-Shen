@@ -2122,6 +2122,7 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   viewers; the saved position follows the avatar.
   - unit-tested: world-scene `a_current_avatar_move_updates_player_location`,
     `motion_notify_moves_are_applied_but_not_forwarded`,
+    `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`,
     `a_move_without_motion_or_position_is_dropped`,
     `check_move_rejects_nan_and_out_of_bounds_positions`,
     `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
@@ -5791,7 +5792,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   so the vehicle and its rider stay in the rider's view however far it goes.
   - plan: 039, 048; crates: world-scene (`movement.rs`), world-gadget (`riders.rs`)
   - unit-tested: world-scene `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
-    `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`; world-gadget
+    `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
+    `a_vehicle_fight_move_leaves_its_rider_in_place`; world-gadget
     `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
   - see also: WLD-291, WLD-295
   - [x] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
@@ -7576,9 +7578,9 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
   - unit-tested: world-combat `die_invincible_lasts_the_const_window_in_player_time`, `the_die_invincible_window_reads_the_const_table`, `die_invincible_avatars_take_no_damage`
   - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice; a fight or none move out of the bounds kills nobody (official `Entity::setMotionInfo` checks no position for it). Where it revives is WLD-21.
-  - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`; world-scene `an_own_avatar_fight_or_none_move_out_of_bounds_reports_nothing`
+  - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`; world-scene `an_own_avatar_fight_or_none_move_out_of_bounds_reports_nothing`, `fight_and_none_moves_move_nothing_and_reach_only_the_later_handlers`
   - [ ] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
-  - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge with a full-HP team and keep attacking while falling; the team still drops into the abyss once the avatar passes y 105, on its falling moves rather than its attack ones.
+  - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge with a full-HP team and keep attacking while falling; the team drops into the abyss.
 - [x] **CMB-176** A monster moved out of the scene's bounds (official `Monster::checkPosition`: its move other than a fight or none one, force sync or forced position) dies in the abyss and drops its loot at its born position; a boss, a monster with no excel row and a dead monster are left as they are, and the move is not applied.
   - unit-tested: world-combat `a_monster_out_of_bounds_dies_in_the_abyss`, `a_boss_out_of_bounds_is_left_alive`, `a_dead_monster_out_of_bounds_dies_only_once`; world-scene `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`, `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`, `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`, `a_gadget_out_of_bounds_reports_nothing`, `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`, `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`, `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`; world-gadget `a_monster_dead_in_the_abyss_drops_at_its_born_position`; game `a_monster_with_no_excel_row_is_spared_like_a_boss`
   - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), lure an ordinary monster to a platform's edge and knock it off with an Anemo skill while hosting; once it drops below y 105 it dies and despawns with its death animation, its loot appears where it spawned, and the server log shows no further moves for it.
