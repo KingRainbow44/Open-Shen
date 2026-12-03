@@ -470,6 +470,7 @@ message RoguelikeStageBin
   field 34 viewed_cards uint32 repeated
   field 35 viewed_curses uint32 repeated
   field 36 chosen_card_types map<uint32,uint32> repeated
+  field 37 avatar_count uint32 implicit
 message SalesmanMpDetailBin
   field 1 status int32 implicit
   field 2 day_index uint32 implicit

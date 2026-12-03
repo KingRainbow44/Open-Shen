@@ -6,8 +6,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::avatar::mirror::SnapshotKind;
 use open_shen_player_quest::api::is_quest_finished;
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::{RoguelikeDungeonSettleInfo, RoguelikeSettleCoinInfo};
-use open_shen_resources::{NewActivityType, ResourcePack, RogueStageRow};
+use open_shen_resources::{NewActivityType, ResourcePack, RogueStageRow, WatcherTriggerType};
 use open_shen_types::{DungeonId, Guid, QuestId, Retcode, Uid};
 use tracing::debug;
 
@@ -279,6 +280,8 @@ pub(crate) fn remember_entry(world: &mut World, player: Entity, run: &RoguelikeR
         stage.is_explored = true;
         stage.onstage_guids = run.onstage.iter().map(|guid| guid.0).collect();
         stage.backstage_guids = run.backstage.iter().map(|guid| guid.0).collect();
+        stage.avatar_count =
+            u32::try_from(run.onstage.len() + run.backstage.len()).unwrap_or(u32::MAX);
         stage.runes = runes;
     }
     if stage.is_entering_next_level {
@@ -338,6 +341,7 @@ pub fn settle_level(
     let stage = stage_bin(&mut detail, run.stage_id);
     let mut coins = (0, 0);
     let mut settled_picks = BTreeMap::new();
+    let mut passed_with = None;
     match end {
         LevelEnd::Left => {
             stage.has_temp_leaved = true;
@@ -353,6 +357,7 @@ pub fn settle_level(
                 stage.max_passed_level = stage.max_passed_level.max(stage.cur_level);
                 stage.is_passed = true;
                 info.is_final_level = true;
+                passed_with = stage.is_in_combat.then_some(stage.avatar_count);
             }
             if end == LevelEnd::Lost {
                 settled_picks = std::mem::take(&mut stage.chosen_card_types);
@@ -376,6 +381,11 @@ pub fn settle_level(
 
     write_detail(world, player, activity, &detail);
     report_settled_picks(world, player, &settled_picks);
+    if let Some(avatars) = passed_with {
+        let kind = WatcherTriggerType::RogueFinishWithAvatarNumLessThan;
+        let input = (run.stage_id, avatars);
+        watcher::report_with(world, player, kind, &input, avatar_num_step);
+    }
     if coin_a > 0 {
         send_coin_info(world, player, activity);
     }
@@ -383,6 +393,13 @@ pub fn settle_level(
         send_info(world, player, activity);
     }
     Some(info)
+}
+
+/// Official `RogueFinishWithAvatarNumLessThanWatcher`: stage p1 passed with at most p0 avatars.
+fn avatar_num_step(config: &WatcherConfig, &(stage_id, avatars): &(u32, u32)) -> Option<Step> {
+    let fits = config.param(0).is_some_and(|most| avatars <= most);
+
+    (config.param(1) == Some(stage_id) && fits).then_some(Step::Add(1))
 }
 
 /// Official `RogueStageData::fillSettleInfo`: nothing for a stage out of combat.
@@ -433,6 +450,7 @@ fn clear_runtime(stage: &mut RoguelikeStageBin) {
     stage.cached_coin_c_num = 0;
     stage.onstage_guids.clear();
     stage.backstage_guids.clear();
+    stage.avatar_count = 0;
     stage.runes.clear();
     stage.weight_id = 0;
     stage.dungeon_id = 0;
@@ -584,10 +602,11 @@ fn stage_bin(detail: &mut RoguelikeDetailBin, stage_id: u32) -> &mut RoguelikeSt
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item;
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::{ActionReasonType, ActivityCoinInfoNotify};
     use open_shen_resources::{
         AvatarSelectionRow, NewActivityRow, RoguelikeDungeonWeightRow, RoguelikeRuneRow,
-        RoguelikeTables, Table, TypeName,
+        RoguelikeTables, Table, TriggerConfig, TypeName,
     };
     use open_shen_types::{ItemCount, ItemId};
 
@@ -817,12 +836,105 @@ mod tests {
         assert!(stage.is_in_combat && stage.is_explored);
         assert_eq!((stage.cur_level, stage.dungeon_id), (1, 3017));
         assert_eq!(stage.onstage_guids, [guids[0].0, guids[1].0]);
+        assert_eq!(stage.avatar_count, 2);
         let runes: Vec<_> = stage
             .runes
             .iter()
             .map(|r| (r.rune_id, r.left_count, r.max_count))
             .collect();
         assert_eq!(runes, [(102, 2, 2), (101, 2, 2)]);
+    }
+
+    #[test]
+    fn a_passed_stage_moves_the_avatar_num_watchers_its_team_fits() {
+        let (mut harness, guids) = harness();
+        let watch = |harness: &mut Harness, id: u32, params: [&str; 2]| {
+            let mut trigger = TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::RogueFinishWithAvatarNumLessThan),
+                params: Default::default(),
+            };
+            trigger.params[0] = params[0].into();
+            trigger.params[1] = params[1].into();
+            let id = WatcherId::new(WatcherKind::Activity, id);
+            let config = WatcherConfig::new(&trigger, 1);
+            watcher::add(&mut harness.world, harness.player, id, &config);
+            id
+        };
+        let fits = watch(&mut harness, 1, ["2", "1"]);
+        let too_many = watch(&mut harness, 2, ["1", "1"]);
+        let other_stage = watch(&mut harness, 3, ["2", "3"]);
+
+        let first = start(&mut harness, 1, &guids[..2]).unwrap();
+        let run = enter(&mut harness, &first);
+        settle(&mut harness, &run, LevelEnd::Won);
+        let cur = |harness: &Harness, id| {
+            let progress = watcher::progress(&harness.world, harness.player, id);
+            progress.map_or(0, |progress| progress.cur)
+        };
+        assert_eq!(cur(&harness, fits), 0);
+        let player = harness.player;
+        let second = next_level_start(&mut harness.world, player)
+            .unwrap()
+            .unwrap();
+        let run = enter(&mut harness, &second);
+        settle(&mut harness, &run, LevelEnd::Won);
+
+        let moved = [fits, too_many, other_stage].map(|id| cur(&harness, id));
+        assert_eq!(moved, [1, 0, 0]);
+    }
+
+    #[test]
+    fn a_passed_stage_reports_the_team_size_it_entered_with() {
+        let (mut harness, guids) = harness();
+        let mut trigger = TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::RogueFinishWithAvatarNumLessThan),
+            params: Default::default(),
+        };
+        trigger.params[0] = "1".into();
+        trigger.params[1] = "1".into();
+        let id = WatcherId::new(WatcherKind::Activity, 1);
+        let config = WatcherConfig::new(&trigger, 1);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, id, &config);
+
+        let first = start(&mut harness, 1, &guids[..2]).unwrap();
+        let run = enter(&mut harness, &first);
+        let activity = ActivityId(ROGUELIKE);
+        let mut detail = read_detail::<RoguelikeDetailBin>(&harness.world, player, activity);
+        let detail = detail.get_or_insert_default();
+        stage_bin(detail, 1).onstage_guids.pop();
+        write_detail(&mut harness.world, player, activity, detail);
+        settle(&mut harness, &run, LevelEnd::Won);
+        let second = next_level_start(&mut harness.world, player)
+            .unwrap()
+            .unwrap();
+        let run = enter(&mut harness, &second);
+        settle(&mut harness, &run, LevelEnd::Won);
+
+        let progress = watcher::progress(&harness.world, player, id);
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
+    }
+
+    #[test]
+    fn a_lost_stage_moves_no_avatar_num_watcher() {
+        let (mut harness, guids) = harness();
+        let mut trigger = TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::RogueFinishWithAvatarNumLessThan),
+            params: Default::default(),
+        };
+        trigger.params[0] = "4".into();
+        trigger.params[1] = "1".into();
+        let id = WatcherId::new(WatcherKind::Activity, 1);
+        let config = WatcherConfig::new(&trigger, 1);
+        let player = harness.player;
+        watcher::add(&mut harness.world, player, id, &config);
+
+        let first = start(&mut harness, 1, &guids[..1]).unwrap();
+        let run = enter(&mut harness, &first);
+        settle(&mut harness, &run, LevelEnd::Lost);
+
+        let progress = watcher::progress(&harness.world, player, id);
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
     }
 
     #[test]
