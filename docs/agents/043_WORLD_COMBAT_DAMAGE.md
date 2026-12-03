@@ -88,6 +88,7 @@ crates/open-shen-world-combat/src/
   share_cd.rs         ShareCdId, ShareCharge, ShareCooldowns, check_share_cd, update_share_cd
   debt.rs             HpDebtLimit, HpDebtChange, split_heal, change_hp_debts, set_hp_debt_limit,
                       clear_hp_debt_limit, heal_paying_debts
+  healed.rs           being_healed_entry, notify_being_healed: official notifyClientBeingHealed
   statistic.rs        DungeonFightStatistic: a scene's hit, kill and skill sums (050's design)
 ```
 
@@ -103,7 +104,7 @@ registers in its `init_world`:
 | 0 | `None` | none: 039 drops an unrouted `Never` argument | `Drop` |
 | 1 | `EvtBeingHit` | `hit::on_being_hit` (below) | `Forward { about: defender }`, or `Drop` |
 | 4 | `SetAttackTarget` | `invoke::on_set_attack_target`: `AttackTarget(EntityId)` on a monster (world-gadget does not send it yet) | `Forward { about: None }` |
-| 16 | `BeingHealedNtf` | none: official's `default` (wrong type), which 039 already is | `Drop` |
+| 16 | `BeingHealedNtf` | none: official's `default` (wrong type), which 039 already is; the server sends its own (`healed.rs`) | `Drop` |
 | 17 | `SkillAnchorPositionNtf` | `invoke::on_skill_anchor`: a finite `SkillAnchor(Vec3)` on the entity | `Drop` (stored, never forwarded) |
 
 Rows 4 and 17 follow official 3.4 `onCombatInvocationsNotify`. Row 4 caches `attack_target_id` on
@@ -845,15 +846,44 @@ pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: b
      debt reason notify (`REDUCE_ABILITY`, or `PAY_FINISH` at 0), then `CUR_HP_PAID_DEBTS = 0`
      and its update.
   2. When `healed > 0`: the `CUR_HP` update.
-  3. Not built: official sends `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry
-     (`EvtBeingHealedNotify { target_id, source_id, heal_amount: repaid + healed, heal_tag }`,
-     `FORWARD_TYPE_TO_ALL`) when either is above 0, but `CombatData` has no typed payload for
-     argument 16 and `heal_paying_debts` takes no heal tag.
-  4. When `healed > 0`: `EntityFightPropChangeReasonNotify { prop_type: CUR_HP, prop_delta:
+  3. When `healed > 0`: `EntityFightPropChangeReasonNotify { prop_type: CUR_HP, prop_delta:
      healed, reason: ABILITY, or NONE when `mute` (the action's `muteHealEffect`),
      change_hp_reason: ADD_ABILITY }`, and 042's `AvatarHpChanged`.
 - `SwitchHealToHPDebtsMixin` (045) runs before `heal_paying_debts`: a matching mixin turns the
   heal into `change_hp_debts(+heal * ratio)` and no HP is healed.
+- `heal_paying_debts` returns `DebtHeal`, and 045's `HealHP` then sends the heal entry
+  (`healed.rs`) with `real_heal_amount = repaid + healed`.
+
+### Heal numbers (`healed.rs`)
+
+Official 3.4 `AbilityComp::notifyClientBeingHealed`, called by `healHPHandler` after
+`changeCurHp` and by `reviveDeadAvatarHandler` for each avatar it revives, and from nowhere else
+(no item, absorb or GM heal sends it):
+
+```rust
+pub fn being_healed_entry(source: Option<EntityId>, target: EntityId, amount: f32, real: f32)
+    -> CombatInvokeEntry;
+pub fn notify_being_healed(world: &mut World, source: Entity, target: Entity, amount: f32,
+    real: f32);
+```
+
+- The entry is `CombatInvokeEntry { combat_data: BeingHealedNtf(EvtBeingHealedNotify {
+  source_id, target_id, heal_amount, real_heal_amount }), forward_type: TO_ALL }`: `source_id`
+  is the ability's caster (0 when it has no id, which official only logs), `heal_amount` the
+  amount `calcHealHpAmount` asked for, `real_heal_amount` what the target took of it. Official
+  3.4 has no debt; here the real heal is the debt repaid plus the HP healed (agent), so an
+  overheal reports only the missing HP and a repayment counts.
+- Recipients are official `getForwardSendPlayerUidVec(TO_ALL)` about the target: its viewers.
+  Official queues the entry into the receiver's next `CombatInvocationsNotify`; here it goes out
+  at once, after the heal's prop notifies, in the order official's flush gives.
+- Sent only with the invoking player (`ExecCtx.sender`, official `from_player_ptr`), so a server
+  hook's heal sends nothing. A heal the action skips (dead target, `lock_heal`, Starlight's full
+  HP without debt guard, `SwitchHealToHPDebtsMixin`) sends nothing; one that ran sends it even at
+  a real heal of 0.
+- `heal_tag` stays empty and the 7.2 bool at 13 (a mute flag by its 7.1 name) has no base field:
+  client recovery. The 7.2 floats at 9 and 12 are mapped by their offsets to official 3.4's
+  declaration order (`real_heal_amount` before `source_id`, `heal_amount` after); a swap would
+  show the asked amount as the real one.
 
 ### Item use checks
 
@@ -934,7 +964,9 @@ Sent:
 - `EvtAvatarLockChairRsp`.
 - HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
   `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, in `heal_paying_debts`' order (debt, paid
-  debt, debt reason, paid debt reset, HP, HP reason). The `BEING_HEALED_NTF` entry is not built.
+  debt, debt reason, paid debt reset, HP, HP reason).
+- After an ability heal or a `ReviveDeadAvatar` revive: `CombatInvocationsNotify` with one
+  `BEING_HEALED_NTF` entry to the target's viewers (`healed.rs`).
 
 Ordering the client sees for one `CombatInvocationsNotify` from a peer: forwarded combat entries
 (including the hit), then `EntityFightPropUpdateNotify`, then `LifeStateChangeNotify` when the hit
@@ -1059,6 +1091,14 @@ Unit tests:
   `a_repaying_heal_sends_debt_paid_reason_reset_then_hp_and_its_reason`,
   `a_dead_locked_or_full_avatar_without_debt_is_not_healed`; with field 8:
   `cur_hp_debts_round_trips_in_the_avatar_combat_state`.
+- `healed.rs`: `a_heal_without_debt_reports_what_it_asked_and_what_hp_took`,
+  `a_heal_paying_a_debt_counts_the_repayment_as_real`,
+  `an_overheal_reports_only_the_missing_hp_as_real`, `a_caster_with_no_id_is_source_zero`,
+  `the_entry_goes_to_the_targets_viewers_only`; 045's `hp.rs`:
+  `a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers`,
+  `an_avatar_heal_reports_what_the_debt_and_hp_took`, `a_skipped_heal_sends_no_entry`; 045's
+  `revive.rs`: `revive_dead_avatar_sends_each_revived_avatar_its_heal`; proto-v72
+  `v72_being_healed_payload_takes_the_dump_numbering`.
 - `fall.rs`: `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`,
   `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`,
   `landing_hard_takes_the_rate_of_max_hp`, `every_land_speed_entry_hurts_with_no_repeat_check`,
@@ -1079,6 +1119,7 @@ proves:
 - `buff.rs`: CMB-62.
 - `satiation.rs`: CMB-66.
 - `debt.rs`: CMB-67.
+- `healed.rs`: CMB-174.
 - `invoke.rs`: CMB-79.
 - `persist.rs`: CMB-68.
 
@@ -1167,6 +1208,8 @@ proves:
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
   world-ability's skill start cost (`Skill::onSkillStart`) and the console's GM stamina change,
   both with `false`. world-ability's local `change_avatar_stamina` helper then calls this one.
+- [x] `healed.rs`: tests, then the base and 7.2 payload mapping, `being_healed_entry`,
+  `notify_being_healed` and 045's `HealHP` and `ReviveDeadAvatar` calls (CMB-174).
 
 ## Open questions
 
@@ -1197,8 +1240,8 @@ None.
   - The combined hit notify is forwarded `TO_ALL` whatever its `forward_type`, as official.
   - The 7.2 `EntityFightPropChangeReasonNotify` carries `change_hp_debts` at 11 since 009's field
     audit batch 2, so the debt reason reaches the client beside `paid_hp_debts`.
-    `heal_paying_debts` sends no `BEING_HEALED_NTF` entry, since `CombatData` has no typed payload
-    for argument 16, and takes no `heal_tag` or modifier id; the caller clears the limit itself.
+    `heal_paying_debts` takes no `heal_tag` or modifier id; the caller clears the limit itself.
+    Its `BEING_HEALED_NTF` entry came later (`healed.rs`, 12-03).
   - Fall damage omits official's `1 + Actor_FallingDamageRatio` scale, an ability property not
     read yet.
 - [11-19-2026] (02:47:38) First review fixes: fall damage hurts on every `LAND_SPEED` entry with
@@ -1908,3 +1951,11 @@ None.
   for a revivable no-hurt death. The existing flow already matches, so nothing changes here; to
   make the check runnable, 034 adds the console's `hp <percent>` (ACC-302), and CMB-134's check
   now names it.
+- [12-02-2026] (18:53:34) CMB-174 on `feat/world-combat-being-healed-notify`, build-first sprint:
+  the heal entry official `notifyClientBeingHealed` sends. Base maps argument 16 to
+  `EvtBeingHealedNotify` and 7.2 maps the message (cmd 1642) from the dump's field layout;
+  `healed.rs` builds and sends the entry, 045's `HealHP` sends it after every heal it runs
+  (through `heal_paying_debts`, which now returns its `DebtHeal`, or `change_hp`) and
+  `ReviveDeadAvatar` after each revive, both only with an invoking player. The real heal counts
+  a debt repayment (agent). Left: `heal_tag` and the 7.2 mute bool, client recovery; the 7.2
+  float order is read from the dump's offsets, so the in-game check settles it.
