@@ -743,21 +743,21 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Boss and blossom chests": the drop rows): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
 - [ ] server data (079 "Card game card count limits"): PLT-279
-- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,039 fixed chests): WLD-224
+- [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,175 fixed chests): WLD-224
 - [ ] server data (079 "Chest drop tags"): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19093, 19180 and 19184, and the ends of 70 of the 114 points newer than 3.4): QST-232, QST-134
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19093, 19180 and 19184, and the ends of 36 of the 114 points newer than 3.4): QST-232, QST-134
 - [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-176
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
 - [ ] server data (079 "Drop trees"): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
-- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 155, 168, 172, 3665, 3666, 3689, 3692, 3693, 3694, 4457, 4662, 4667, 4668, 4686, 4690, 4691, 4697, 4698, 4702, 4705, 5021 and 5025): DUN-41
+- [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 152, 155, 162, 168, 172, 2017, 3665, 3666, 3668, 3689 to 3694, 4457, 4513, 4662, 4667, 4668, 4686, 4690, 4691, 4694, 4697, 4698, 4702, 4705, 4706, 4718, 5021 and 5025): DUN-41
 - [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
 - [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
-- [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 132026, 220139, 108900, 108902, 108903 and 108930): ACC-124
+- [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 108900 to 108904, 108930, 108966, 132026 and 220139): ACC-124
 - [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
 - [ ] server data (079 "General match limit lists", 079 "Hide and seek play open and map unlock execs"): FEA-382
 - [ ] server data (079 "GCG AI trees and timing", for decks newer than 3.4, which play the `default` tree): GCG-67
@@ -778,7 +778,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and most weapons): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
-- [ ] server data (079 "Group link bundle server fields", all but the 217 bundle defaults the pack holds): FEA-171, FEA-172
+- [ ] server data (079 "Group link bundle server fields", all but the 219 bundle defaults the pack holds): FEA-171, FEA-172
 - [ ] server data (079 "Home blueprint cooldown slots"): HOM-77 (test)
 - [ ] server data (079 "Home furniture group configs"): PLT-268
 - [ ] server data (079 "Home group follow members"): HOM-100 (test)
