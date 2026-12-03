@@ -219,13 +219,10 @@ fn heal_spring_room(
             .get::<Life>(avatar)
             .is_some_and(|life| life.state == LifeState::Dead);
         let reason = HpReason::AddRoguelikeSpring;
-        if dead {
-            if let Err(error) = revive(world, avatar, ReviveHp::Ratio(spring.ratio), reason) {
-                debug!("roguelike spring did not revive {copy:?}: {error}");
-            }
-        } else {
-            heal(world, avatar, HealAmount::MaxHpRatio(spring.ratio), reason);
+        if dead && let Err(error) = revive(world, avatar, ReviveHp::Kept, reason) {
+            debug!("roguelike spring did not revive {copy:?}: {error}");
         }
+        heal(world, avatar, HealAmount::MaxHpRatio(spring.ratio), reason);
     }
 
     if let Some(scene) = world

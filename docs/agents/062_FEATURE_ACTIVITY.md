@@ -6065,9 +6065,10 @@ pub fn room_gadgets(world: &World, player: Entity) -> Vec<RoomGadget>;
   event, and the share of max HP, and saves `is_used_spring` (field 42, cleared with the
   runtime). Official's ratio comes from `getRogueRecoverCellHpRatio`, inlined in the 3.4 build;
   it is read here as `CONST_VALUE_ROGUELIKE_ACTIVITY_PARAMS` slot 0 (100 in the 7.2 data) over
-  100 (agent pick). The game seam's `heal_spring_room` revives a dead copy at that share and
-  heals a living one by it (`CHANGE_HP_REASON_ADD_ROGUELIKE_SPRING`, 109), then raises the
-  state change and applies the `FINISH`. `RogueHealAvatarsReq` has no command id in the base or
+  100 (agent pick). The game seam's `heal_spring_room` revives a dead copy with no HP change
+  (official `setLifeAlive`), then heals every copy by that share (`changeCurHpPercent`,
+  `CHANGE_HP_REASON_ADD_ROGUELIKE_SPRING`, 109), then raises the state change and applies the
+  `FINISH`. `RogueHealAvatarsReq` has no command id in the base or
   the 7.2 schema, so nothing calls it yet (q368, built on the assumed answer).
 - Watcher: the run end's settle event (`report_run_end`, a stage passed in combat) that reports
   `ROGUE_FINISH_WITH_AVATAR_NUM_LESS_THAN` also reports `ROGUE_FINISH_WITHOUT_USING_SPRING_CELL`
