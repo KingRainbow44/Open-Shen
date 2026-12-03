@@ -140,7 +140,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HitScope`, `CostSlot`, `Condition`, `Value`, and `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
-  seat's recorded intentions), `Reserve` (an Endless Swarm side's reserve lineup), `DuelMode` (the
+  seat's recorded intentions), `ReserveCard` (an Endless Swarm reserve entry), `DuelMode` (the
   game row's Heated Battle Mode combat and character statuses and `isIgnoreDicePhase`) and
   `DuelSetup::last_round`.
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,

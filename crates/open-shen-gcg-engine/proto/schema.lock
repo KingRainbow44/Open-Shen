@@ -49,6 +49,9 @@ message RedrawBin
   field 1 cards uint32 repeated
 message RerollBin
   field 1 dice uint32 repeated
+message ReserveCardBin
+  field 1 card uint32 implicit
+  field 2 cond_count uint32 implicit
 message SeatSetupBin
   field 1 characters uint32 repeated
   field 2 cards uint32 repeated
@@ -58,8 +61,7 @@ message SeatSetupBin
   field 6 hp_override uint32 repeated
   field 7 fixed_deck bool implicit
   field 8 intentions PlannedIntentionBin repeated
-  field 9 reserve uint32 repeated
-  field 10 reserve_repeats uint32 implicit
+  field 9 reserve ReserveCardBin repeated
 message SelectOnStageBin
   field 1 character uint32 implicit
   field 2 dice uint32 repeated

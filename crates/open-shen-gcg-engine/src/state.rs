@@ -13,7 +13,7 @@ use crate::reaction::{Aura, attach_token};
 use crate::rng::DuelRng;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, Reserve, SeatKind, SeatSetup,
+    DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind, SeatSetup,
 };
 use crate::trigger::ScriptCtx;
 
@@ -202,9 +202,9 @@ pub(crate) struct Seat {
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
     pub(crate) intentions: Vec<PlannedIntention>,
-    pub(crate) reserve: Reserve,
-    /// Reserve cards that have entered so far.
-    pub(crate) reserve_taken: u32,
+    pub(crate) reserve: Vec<ReserveCard>,
+    /// Reserve cards that have entered so far, official `cur_index`.
+    pub(crate) reserve_taken: usize,
     /// The seat's characters in their starting slots, which plan rows name; a swap leaves these.
     pub(crate) starting_characters: Vec<CardGuid>,
 }
@@ -793,10 +793,11 @@ fn check_seat(
         SeatKind::Fixed => {}
     }
 
+    let reserve = seat.reserve.iter().map(|card| &card.id);
     let unknown_character = deck
         .characters
         .iter()
-        .chain(&seat.reserve.cards)
+        .chain(reserve)
         .find(|id| catalog.character(**id).is_none());
     let unknown_card = deck.cards.iter().find(|id| catalog.card(**id).is_none());
     if let Some(id) = unknown_character.or(unknown_card) {

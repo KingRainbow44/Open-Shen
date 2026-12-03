@@ -35,33 +35,16 @@ pub struct SeatSetup {
     pub hp_override: Vec<u32>,
     /// A PvE monster side's recorded intentions; empty for every other seat.
     pub intentions: Vec<PlannedIntention>,
-    pub reserve: Reserve,
+    /// An Endless Swarm side's reserve lineup; empty for every other seat.
+    pub reserve: Vec<ReserveCard>,
 }
 
-/// An Endless Swarm side's reserve lineup: each defeated character turns into the next card.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Reserve {
-    pub cards: Vec<CardId>,
-    /// Times the list runs before it is spent; `None` repeats it without end.
-    pub repeats: Option<u32>,
-}
-
-impl Reserve {
-    /// The card the `taken`th replacement brings in, none once the list is spent.
-    pub fn nth(&self, taken: u32) -> Option<CardId> {
-        let len = u32::try_from(self.cards.len())
-            .ok()
-            .filter(|len| *len > 0)?;
-        if self
-            .repeats
-            .is_some_and(|repeats| taken >= repeats.saturating_mul(len))
-        {
-            return None;
-        }
-        let index = usize::try_from(taken % len).expect("an index below the length fits usize");
-
-        Some(self.cards[index])
-    }
+/// An Endless Swarm reserve entry, official `GCGWaitingCharacterInfo`; each enters once, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReserveCard {
+    pub id: CardId,
+    /// It enters once its side has this many living characters or fewer.
+    pub cond_count: u32,
 }
 
 /// The character in starting slot `slot` intends to use `skills` in `round`.
@@ -109,36 +92,6 @@ pub struct DuelSetup {
     /// Multi's operator override: when set, it replaces the rule row's own timers.
     pub timers: Option<PhaseTimers>,
     pub mode: DuelMode,
-    /// The duel ends after this round's End Phase, before the rule's own round limit.
+    /// The duel ends after this round's End Phase at the latest.
     pub last_round: Option<u32>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_reserve_runs_its_list_in_order_for_its_repeats_then_is_spent() {
-        let reserve = Reserve {
-            cards: vec![CardId(3201), CardId(3406)],
-            repeats: Some(2),
-        };
-
-        let taken: Vec<Option<CardId>> = (0..5).map(|taken| reserve.nth(taken)).collect();
-
-        let expected = [3201, 3406, 3201, 3406].map(|id| Some(CardId(id)));
-        assert_eq!(taken[..4], expected);
-        assert_eq!(taken[4], None);
-    }
-
-    #[test]
-    fn a_reserve_without_repeats_never_runs_out_and_an_empty_one_brings_nothing() {
-        let endless = Reserve {
-            cards: vec![CardId(3201), CardId(3406)],
-            repeats: None,
-        };
-
-        assert_eq!(endless.nth(1001), Some(CardId(3406)));
-        assert_eq!(Reserve::default().nth(0), None);
-    }
 }

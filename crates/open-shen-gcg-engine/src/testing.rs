@@ -487,7 +487,7 @@ mod duels {
     use crate::output::{Msg, Pack};
     use crate::resolve::Action;
     use crate::script::{Effect, Place};
-    use crate::setup::{DuelMode, DuelSetup, FirstHand, PhaseTimers, Reserve, SeatKind, SeatSetup};
+    use crate::setup::{DuelMode, DuelSetup, FirstHand, PhaseTimers, SeatKind, SeatSetup};
     use crate::state::{Duel, Life, Zone};
     use crate::trigger::ScriptCtx;
 
@@ -558,7 +558,7 @@ mod duels {
             field_show: 0,
             hp_override: Vec::new(),
             intentions: Vec::new(),
-            reserve: Reserve::default(),
+            reserve: Vec::new(),
         };
 
         DuelSetup {

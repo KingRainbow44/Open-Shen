@@ -336,7 +336,7 @@ impl Duel {
                 ..Event::at(TriggerPoint::CharacterDefeated, self.owner(guid))
             };
             fired.extend(self.collect(catalog, &event));
-            self.enter_reserve(catalog, guid);
+            fired.extend(self.enter_reserve(catalog, guid));
         }
 
         fired
@@ -426,25 +426,36 @@ impl Duel {
     fn has_reserve(&self, controller: Controller) -> bool {
         let seat = &self.seats[controller.index()];
 
-        seat.reserve.nth(seat.reserve_taken).is_some()
+        seat.reserve.len() > seat.reserve_taken
     }
 
-    /// The side's next reserve card takes the defeated character's place, unhurt and on stage.
-    fn enter_reserve(&mut self, catalog: &CardCatalog, guid: CardGuid) {
-        let seat = &mut self.seats[self.cards[&guid].owner.index()];
-        let Some(id) = seat.reserve.nth(seat.reserve_taken) else {
-            return;
+    /// Official `processWaitingCharacter`, in place: the next reserve card takes the fallen
+    /// character's slot once few enough of its side live, unhurt, with what it starts a duel with.
+    fn enter_reserve(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
+        let owner = self.owner(guid);
+        let living = self.fields[owner.index()]
+            .characters
+            .iter()
+            .filter(|character| self.life(**character) == Some(Life::Alive))
+            .count();
+        let seat = &mut self.seats[owner.index()];
+        let Some(next) = seat.reserve.get(seat.reserve_taken).copied() else {
+            return Vec::new();
         };
+        if living > usize::try_from(next.cond_count).expect("a u32 fits usize") {
+            return Vec::new();
+        }
         seat.reserve_taken += 1;
+        let cur_index = u32::try_from(seat.reserve_taken).expect("a reserve index fits u32");
 
         let def = catalog
-            .character(id)
+            .character(next.id)
             .expect("reserve cards checked by check_seat");
         let card = self
             .cards
             .get_mut(&guid)
             .expect("defeated characters exist");
-        card.id = id;
+        card.id = next.id;
         card.tokens.clone_from(&def.abc_tokens);
         card.round_uses.clear();
         card.character = Some(CharacterState {
@@ -458,11 +469,29 @@ impl Duel {
             attachments: Vec::new(),
         });
         self.match_skill_uses.retain(|(user, _), _| *user != guid);
+
         let card = self.snapshot(guid);
         self.emit(Msg::CardHenshin {
             card,
             skills: def.skills.clone(),
         });
+        self.emit_token(guid, TokenKey::HP, 0, def.hp, Reason::EffectRevive);
+        self.emit(Msg::WaitingListChange {
+            controller: owner,
+            cur_index,
+        });
+        self.place_mode_statuses(guid);
+
+        let mut actions = Vec::new();
+        if self.active(owner) == Some(guid) {
+            actions.extend(self.create_chosen_statuses(catalog, owner));
+        }
+        actions.push(Action::Fire(Event {
+            character: Some(guid),
+            ..Event::at(TriggerPoint::AddCharacter, owner)
+        }));
+
+        actions
     }
 
     fn all_defeated(&self, controller: Controller) -> bool {
@@ -487,7 +516,7 @@ mod tests {
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
     use crate::script::{Place, Side, Target};
-    use crate::setup::Reserve;
+    use crate::setup::{DuelMode, DuelSetup, ReserveCard};
     use crate::testing::{
         T0, create, give_omni, in_main, msgs, set_hp, setup, started, to_main, with_card,
     };
@@ -656,13 +685,13 @@ mod tests {
         assert_eq!(duel.awaiting(), &Awaiting::Nothing);
     }
 
-    /// A's turn in round 1 with B's reserve the Dendro character, once.
-    fn against_a_reserve(catalog: &CardCatalog) -> Duel {
-        let mut setup = setup();
-        setup.seats[1].reserve = Reserve {
-            cards: vec![CardId(1701)],
-            repeats: Some(1),
-        };
+    /// A's turn in round 1 with B's reserve the Dendro character, entering at `cond_count`.
+    fn against_a_reserve(catalog: &CardCatalog, setup: DuelSetup, cond_count: u32) -> Duel {
+        let mut setup = setup;
+        setup.seats[1].reserve = vec![ReserveCard {
+            id: CardId(1701),
+            cond_count,
+        }];
         let mut duel = started(catalog, setup, 1);
         to_main(catalog, &mut duel, [0, 0]);
         give_omni(&mut duel, Controller::A, 8);
@@ -673,7 +702,7 @@ mod tests {
     #[test]
     fn a_defeated_character_turns_into_the_next_reserve_card_and_stays_on_stage() {
         let catalog = CardCatalog::for_tests().build();
-        let mut duel = against_a_reserve(&catalog);
+        let mut duel = against_a_reserve(&catalog, setup(), 2);
         let fallen = duel.field(Controller::B).characters[0];
         set_hp(&mut duel, fallen, 2);
 
@@ -698,13 +727,90 @@ mod tests {
             .iter()
             .position(|msg| matches!(msg, Msg::CardHenshin { card, .. } if card.guid == fallen));
         assert!(died.unwrap() < entered.unwrap(), "{msgs:?}");
+        assert!(msgs.contains(&&Msg::TokenChange {
+            card: fallen,
+            token: TokenKey::HP,
+            before: 0,
+            after: 10,
+            reason: Reason::EffectRevive,
+        }));
+        assert!(msgs.contains(&&Msg::WaitingListChange {
+            controller: Controller::B,
+            cur_index: 1,
+        }));
         assert_eq!(duel.stats[1].defeated_cards, [CardId(1101)]);
+    }
+
+    #[test]
+    fn a_reserve_card_waits_while_more_of_its_side_live_than_its_cond_count() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = against_a_reserve(&catalog, setup(), 1);
+        let fallen = duel.field(Controller::B).characters[0];
+        set_hp(&mut duel, fallen, 2);
+
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        assert_eq!(duel.card(fallen).unwrap().id, CardId(1101));
+        assert_eq!(duel.life(fallen), Some(Life::Defeated));
+        assert!(matches!(duel.awaiting(), Awaiting::DieSelect { .. }));
+    }
+
+    #[test]
+    fn an_entering_reserve_card_runs_its_add_character_triggers() {
+        let body = r#"{"name": "Test_Passive", "triggers": [{"point": "AddCharacter",
+            "then": [{"type": "ChangeCardVar", "token": 100, "op": "Add", "value": 1}]}]}"#;
+        let catalog = CardCatalog::for_tests()
+            .character(1701, 10, 2, Element::Dendro, &[17011, 17012, 17013, 17014])
+            .skill(17014, "Test_Passive", SkillTag::Passive, &[], 0)
+            .script("Test_Passive", body)
+            .build();
+        let mut duel = against_a_reserve(&catalog, setup(), 2);
+        let fallen = duel.field(Controller::B).characters[0];
+        set_hp(&mut duel, fallen, 2);
+
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        let tokens = &duel.card(fallen).unwrap().tokens;
+        assert_eq!(tokens.get(&TokenKey(100)), Some(&1));
+    }
+
+    #[test]
+    fn an_entering_reserve_card_takes_the_mode_s_statuses_and_those_held_for_the_fallen_one() {
+        let catalog = with_card(CardCatalog::for_tests(), GUARD, GcgCardType::State, "");
+        let catalog = with_card(catalog, HITTING, GcgCardType::State, "").build();
+        let mut setup = setup();
+        setup.mode = DuelMode {
+            character_statuses: vec![CardId(GUARD)],
+            ..DuelMode::default()
+        };
+        let mut duel = against_a_reserve(&catalog, setup, 2);
+        let fallen = duel.active(Controller::B).unwrap();
+        set_hp(&mut duel, fallen, 0);
+        duel.fresh_defeats.push(fallen);
+
+        let place = Place::Status {
+            on: Target::ActiveOrChosen,
+        };
+        create(&mut duel, &catalog, Controller::B, HITTING, place);
+
+        let held: Vec<CardId> = duel
+            .character(fallen)
+            .unwrap()
+            .attachments
+            .iter()
+            .map(|card| duel.card(*card).unwrap().id)
+            .collect();
+        assert_eq!(duel.card(fallen).unwrap().id, CardId(1701));
+        assert_eq!(held, [CardId(GUARD), CardId(HITTING)]);
+        assert!(duel.chosen_statuses.is_empty());
     }
 
     #[test]
     fn the_last_character_falls_into_the_reserve_until_it_is_spent() {
         let catalog = CardCatalog::for_tests().build();
-        let mut duel = against_a_reserve(&catalog);
+        let mut duel = against_a_reserve(&catalog, setup(), 2);
         let characters = duel.field(Controller::B).characters.clone();
         set_hp(&mut duel, characters[1], 0);
         set_hp(&mut duel, characters[2], 0);

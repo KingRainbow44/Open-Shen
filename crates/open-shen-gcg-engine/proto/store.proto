@@ -31,9 +31,13 @@ message SeatSetupBin {
   // A table deck: the deck limits are not checked.
   bool fixed_deck = 7;
   repeated PlannedIntentionBin intentions = 8;
-  // An Endless Swarm side's reserve lineup, run `reserve_repeats` times (0: without end).
-  repeated uint32 reserve = 9;
-  uint32 reserve_repeats = 10;
+  // An Endless Swarm side's reserve lineup, in entry order.
+  repeated ReserveCardBin reserve = 9;
+}
+
+message ReserveCardBin {
+  uint32 card = 1;
+  uint32 cond_count = 2;
 }
 
 message PlannedIntentionBin {

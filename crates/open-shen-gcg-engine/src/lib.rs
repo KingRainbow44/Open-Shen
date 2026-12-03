@@ -57,7 +57,7 @@ pub use script::{
     Value, VarOp,
 };
 pub use setup::{
-    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, Reserve, SeatKind,
+    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
     SeatSetup,
 };
 pub use state::{

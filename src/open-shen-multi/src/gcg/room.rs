@@ -843,8 +843,8 @@ fn first_action_of_round(last: &mut Option<u32>, round: u32, phase: Option<Phase
 #[cfg(test)]
 pub(crate) mod tests {
     use open_shen_gcg_engine::{
-        Awaiting, CostKind, DeckList, DuelMode, FirstHand, Phase, Reserve, SeatKind, SeatSetup,
-        SkillTag, TestCatalog,
+        Awaiting, CostKind, DeckList, DuelMode, FirstHand, Phase, SeatKind, SeatSetup, SkillTag,
+        TestCatalog,
     };
     use open_shen_proto::game::{
         GCGCard, GCGDiceSideType, GCGDuelChallenge, GCGMessagePack, GCGOperationDiscover,
@@ -886,7 +886,7 @@ pub(crate) mod tests {
             field_show: 0,
             hp_override: Vec::new(),
             intentions: Vec::new(),
-            reserve: Reserve::default(),
+            reserve: Vec::new(),
         }
     }
 

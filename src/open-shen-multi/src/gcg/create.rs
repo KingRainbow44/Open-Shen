@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
-    PlannedIntention, Reserve, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
+    PlannedIntention, ReserveCard, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
 };
 use open_shen_proto::game::GCGGameBusinessType;
 use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
@@ -285,7 +285,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         field_show: player.field_id,
         hp_override: Vec::new(),
         intentions: Vec::new(),
-        reserve: Reserve::default(),
+        reserve: Vec::new(),
     }
 }
 
@@ -298,7 +298,7 @@ fn fixed(deck: DeckList) -> SeatSetup {
         field_show: 0,
         hp_override: Vec::new(),
         intentions: Vec::new(),
-        reserve: Reserve::default(),
+        reserve: Vec::new(),
     }
 }
 
@@ -312,18 +312,20 @@ fn bonus_hp(deck: &DeckList, catalog: &CardCatalog, bonus: u32) -> Vec<u32> {
     deck.characters.iter().map(hp).collect()
 }
 
-/// The deck row's reserve lineup, run its entries' `condCount` times, without end when 0.
-fn reserve(tables: &GcgTables, deck: DeckId) -> Reserve {
+/// The deck row's reserve entries, padding dropped; each enters once, as official.
+fn reserve(tables: &GcgTables, deck: DeckId) -> Vec<ReserveCard> {
     let Some(row) = tables.decks.get(deck.0) else {
-        return Reserve::default();
+        return Vec::new();
     };
-    let entries: Vec<_> = row.reserve.iter().filter(|entry| entry.id != 0).collect();
-    let repeats = entries.first().map_or(0, |entry| entry.cond_count);
 
-    Reserve {
-        cards: entries.iter().map(|entry| CardId(entry.id)).collect(),
-        repeats: (repeats > 0).then_some(repeats),
-    }
+    row.reserve
+        .iter()
+        .filter(|entry| entry.id != 0)
+        .map(|entry| ReserveCard {
+            id: CardId(entry.id),
+            cond_count: entry.cond_count,
+        })
+        .collect()
 }
 
 /// The round count of the Endless Swarm stage playing `game_id`.
@@ -392,7 +394,7 @@ mod tests {
                 },
                 GcgDeckReserveRow {
                     id: 1101,
-                    cond_count: 2,
+                    cond_count: 0,
                 },
                 GcgDeckReserveRow::default(),
             ],
@@ -643,14 +645,14 @@ mod tests {
         let plain = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
         let swarm = planned(&swarm, &GcgConfig::default()).unwrap();
 
-        let expected = Reserve {
-            cards: vec![CardId(1701), CardId(1101)],
-            repeats: Some(2),
-        };
+        let expected = [(1701, 2), (1101, 0)].map(|(id, cond_count)| ReserveCard {
+            id: CardId(id),
+            cond_count,
+        });
         assert_eq!(swarm.setup.seats[1].reserve, expected);
         assert_eq!(swarm.setup.last_round, Some(4));
-        assert_eq!(swarm.setup.seats[0].reserve, Reserve::default());
-        assert_eq!(plain.setup.seats[1].reserve, Reserve::default());
+        assert_eq!(swarm.setup.seats[0].reserve, []);
+        assert_eq!(plain.setup.seats[1].reserve, []);
         assert_eq!(plain.setup.last_round, None);
     }
 

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use open_shen_gcg_engine::ai::{self, AiTree, AiTrees};
 use open_shen_gcg_engine::{
     CardCatalog, CardGuid, CardId, CardKind, Controller, DeckId, DeckList, Duel, DuelMode,
-    DuelSetup, DuelTime, FirstHand, Operation, Reserve, RuleId, SeatKind, SeatSetup,
+    DuelSetup, DuelTime, FirstHand, Operation, RuleId, SeatKind, SeatSetup,
 };
 use open_shen_resources::{GcgTables, PackDir, ResourcesConfig};
 
@@ -207,7 +207,7 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
         field_show: 0,
         hp_override: Vec::new(),
         intentions: Vec::new(),
-        reserve: Reserve::default(),
+        reserve: Vec::new(),
     }
 }
 
