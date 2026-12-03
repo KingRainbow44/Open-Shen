@@ -1113,8 +1113,7 @@ mod tests {
         updates
             .into_iter()
             .flat_map(|update| update.quest_list)
-            .filter(|sent| sent.quest_id == quest.0)
-            .last()
+            .rfind(|sent| sent.quest_id == quest.0)
     }
 
     #[test]
