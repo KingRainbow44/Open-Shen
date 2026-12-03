@@ -8,6 +8,8 @@ message ActiveBin
   field 6 sign_in SignInBin implicit
   field 7 mission MissionBin implicit
   field 8 privilege PrivilegeBin implicit
+  field 9 gifts bool implicit
+  field 10 v2_finished uint32 repeated
 message MissionBin
   field 1 mission_id uint32 implicit
   field 2 watchers uint32 repeated
@@ -23,6 +25,7 @@ message PrivilegeBin
 message ReunionCompBin
   field 1 last_activate_ms uint64 implicit
   field 2 active ActiveBin implicit
+  field 3 last_gift_activate_ms uint64 implicit
 message SignInBin
   field 1 config_id uint32 implicit
   field 2 count uint32 implicit

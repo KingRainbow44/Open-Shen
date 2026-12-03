@@ -133,7 +133,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `*_AREA_EXPLORE_PERCENT` kinds (feature-exploration) and the six activity play level kinds
   (feature-activity's `play_level`); the two `*_UNLOCK_ANY_SPECIFIC_AREA` kinds,
   `ANY_AVATAR_UPGRADE_LEVEL` and `ANY_WEAPON_UPGRADE_LEVEL` are `Recovered` server entries and
-  `BEYOND_FINISH_PLAY_CNT_REACH` a `Recovered` leaf nothing reports yet, likewise assumed.
+  `BEYOND_FINISH_PLAY_CNT_REACH` a `Recovered` leaf nothing reports yet, likewise assumed;
+  `CONSUME_RESIN` is a `Recovered` server entry and `REUNION_FINISH_WATCHER` a `Recovered` leaf
+  feature-reunion reports (084 "Reunion Gifts").
   `Leaf` kinds: `TRIGGER_GACHA_NUM`, reported by feature-gacha's wish, and
   `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OPEN_BLOSSOM_CHEST`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`,
@@ -218,8 +220,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank
   p0 or above), whose refreshes set progress to the formal avatars matching, and `worn_relics`.
 - `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
-  `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`, `COLLECT_SET_OF_READINGS` (every book of
-  the reading set ever obtained, also its refresh).
+  `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `CONSUME_RESIN` (Original Resin paid), `USE_ITEM`,
+  `COLLECT_SET_OF_READINGS` (every book of the reading set ever obtained, also its refresh).
 - `table/player.rs`: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (a login on a later reset day than the
   last, none while the daily reset holds a later day; the refresh counts the login a watcher was added in), `WORLD_LEVEL_UP` (the limit crossing
   p0; the refresh reads the stored limit).

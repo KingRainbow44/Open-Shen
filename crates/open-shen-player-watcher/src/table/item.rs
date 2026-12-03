@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::GameData;
-use open_shen_player_core::item::{self, ItemHistory};
+use open_shen_player_core::item::{self, Currency, ItemHistory};
 use open_shen_types::{ItemCount, ItemId};
 
 use super::{Cx, id_set};
@@ -21,6 +21,19 @@ pub(super) fn cost_listed(_: &Cx, config: &WatcherConfig, event: &WatcherEvent) 
         return None;
     };
     listed_count(config, items)
+}
+
+/// The 7.2 `CONSUME_RESIN`: original resin paid; condensed resin is another item.
+pub(super) fn consume_resin(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
+    let WatcherEvent::ItemsLost { items } = event else {
+        return None;
+    };
+    let resin = items
+        .iter()
+        .filter(|line| line.item == Currency::Resin.item_id());
+    let spent = resin.map(|line| line.count).fold(0, u32::saturating_add);
+
+    (spent > 0).then_some(Step::Add(spent))
 }
 
 /// Official `UseItemWatcher`.
@@ -136,6 +149,7 @@ pub(super) fn collect_set_of_readings_refresh(cx: &Cx, config: &WatcherConfig) -
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::Currency;
     use open_shen_resources::WatcherTriggerType;
     use open_shen_types::ItemCount;
 
@@ -194,6 +208,19 @@ mod tests {
         harness.pay(ITEM, 3);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 3);
+    }
+
+    #[test]
+    fn consume_resin_counts_only_original_resin_paid() {
+        let mut harness = Harness::new();
+        let watcher = config(WatcherTriggerType::ConsumeResin, ["", "", "", "", ""], 1400);
+        harness.add(ID, &watcher);
+
+        harness.pay(Currency::Resin.item_id(), 40);
+        harness.pay(ITEM, 3);
+        harness.pay(Currency::Resin.item_id(), 20);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 60);
     }
 
     #[test]

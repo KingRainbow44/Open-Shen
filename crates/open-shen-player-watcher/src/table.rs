@@ -960,6 +960,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),
+    recovered_leaf(T::ReunionFinishWatcher),
     recovered_leaf(T::GcgAutoBattleCardRoundWinNumReach),
     recovered_leaf(T::GcgAutoBattleCardFinishRoundNumReach),
     recovered_leaf(T::FinishActivityPlayLevel),
@@ -970,6 +971,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_leaf(T::ActivityPlayLevelSuccWithHitPoint),
     recovered_leaf(T::LeyLineChallengeFinishDifficulty),
     recovered_leaf(T::LeyLineChallengeConsumeResin),
+    recovered_server(T::ConsumeResin, On::ItemsLost, item::consume_resin, None),
     recovered_leaf(T::BeyondFinishPlayCntReach),
     recovered_client(T::ClientSubscribeBeyondLevel),
     recovered_client(T::ClientOpenEditBeyondPersonal),
@@ -1511,6 +1513,23 @@ mod tests {
             assert_eq!(provenance, Some(Provenance::Recovered), "{kind:?}");
             assert!(matches!(mode, Some(TriggerMode::Leaf)), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn the_reunion_gift_kinds_are_recovered_a_leaf_and_a_resin_spend() {
+        assert_recovered_leaves(&[T::ReunionFinishWatcher]);
+        let resin = handler(T::ConsumeResin);
+        assert_eq!(
+            resin.map(|entry| entry.provenance),
+            Some(Provenance::Recovered)
+        );
+        assert!(matches!(
+            resin.map(|entry| &entry.mode),
+            Some(TriggerMode::Server {
+                on: EventKind::ItemsLost,
+                ..
+            })
+        ));
     }
 
     #[test]

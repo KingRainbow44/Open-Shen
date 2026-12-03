@@ -6,6 +6,7 @@ message ReunionCompBin {
   uint64 last_activate_ms = 1;
   // Absent while no reunion is activated.
   ActiveBin active = 2;
+  uint64 last_gift_activate_ms = 3;
 }
 
 message ActiveBin {
@@ -17,6 +18,8 @@ message ActiveBin {
   SignInBin sign_in = 6;
   MissionBin mission = 7;
   PrivilegeBin privilege = 8;
+  bool gifts = 9;
+  repeated uint32 v2_finished = 10;
 }
 
 message SignInBin {

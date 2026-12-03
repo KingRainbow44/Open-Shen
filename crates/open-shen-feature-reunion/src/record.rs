@@ -7,11 +7,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{
     DailyRules, boundaries_crossed, last_boundary, next_boundary,
 };
+use open_shen_player_watcher::{WatcherKind, WatcherProgressed, WatcherStatus};
 use open_shen_resources::{ReunionScheduleRow, ReunionTables, ReunionWatcherRow};
 use open_shen_types::{Retcode, RewardId, UnixMillis};
 use tracing::warn;
 
-use crate::config::{PrivilegeKind, Rules};
+use crate::config::{GiftRules, PrivilegeKind, Rules, gift_finish_code};
 
 /// Official sends its own version string; the one 7.2 expects is unrecovered.
 pub(crate) const GAME_VERSION: &str = "7.2";
@@ -23,6 +24,8 @@ const DAY: Duration = Duration::from_secs(86_400);
 pub struct Reunion {
     /// Official `last_activate_reunion_time_`; 0 before the first activation.
     pub last_activate: UnixMillis,
+    /// When a reunion last unlocked the Reunion Gifts; 0 before the first.
+    pub last_gift_activate: UnixMillis,
     pub active: Option<Active>,
 }
 
@@ -37,6 +40,10 @@ pub struct Active {
     pub sign_in: SignIn,
     pub mission: Mission,
     pub privilege: Privilege,
+    /// The Reunion Gifts unlocked with this reunion.
+    pub gifts: bool,
+    /// V2 watchers whose finish the gift tasks counted.
+    pub v2_finished: BTreeSet<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -103,6 +110,32 @@ pub(crate) fn eligible(
     boundaries_crossed(record.last_activate, absence.now, daily) >= rules.cd_days
 }
 
+/// The Reunion Gifts' unlock, read as official `isCanActivateReunion` with the gifts' own params.
+pub(crate) fn gifts_eligible(
+    record: &Reunion,
+    absence: Absence,
+    rules: GiftRules,
+    daily: DailyRules,
+) -> bool {
+    if absence.last_login == UnixMillis(0) || absence.level < rules.level {
+        return false;
+    }
+    if absence.last_login > absence.now {
+        return false;
+    }
+    if boundaries_crossed(absence.last_login, absence.now, daily) < rules.lost_days {
+        return false;
+    }
+
+    let gift_day = last_boundary(record.last_gift_activate, daily);
+    if gift_day > last_boundary(absence.now, daily) {
+        warn!("the Reunion Gifts unlocked on a later day than now; none unlock until then");
+        return false;
+    }
+
+    boundaries_crossed(record.last_gift_activate, absence.now, daily) >= rules.cd_days
+}
+
 /// Official `getBeginTimeByOpenDay`: the reset that starts the `day`th day after activation's.
 pub(crate) fn open_day_start(last_activate: UnixMillis, day: u32, daily: DailyRules) -> UnixMillis {
     let first = last_boundary(last_activate, daily);
@@ -130,6 +163,8 @@ impl Active {
                 privilege_id: schedule.reunion_privilege_id,
                 ..Privilege::default()
             },
+            gifts: false,
+            v2_finished: BTreeSet::new(),
         }
     }
 
@@ -340,6 +375,24 @@ impl Active {
             .any(|(slot, &need)| mission.score >= need && !taken(slot))
     }
 
+    /// The gift tasks' `REUNION_FINISH_WATCHER` param for a V2 watcher's first finish, once.
+    pub(crate) fn v2_finish_report(
+        &mut self,
+        tables: &ReunionTables,
+        now: UnixMillis,
+        event: &WatcherProgressed,
+    ) -> Option<u32> {
+        let finished = event.watcher_id.kind == WatcherKind::ReunionV2
+            && event.status == WatcherStatus::Finished;
+        if !finished || self.is_finished(now) {
+            return None;
+        }
+
+        let id = event.watcher_id.id;
+        let code = gift_finish_code(tables, id)?;
+        self.v2_finished.insert(id).then_some(code)
+    }
+
     /// Official `onWatcherProgressUpdate`'s check: true the first time a live watcher finishes.
     pub(crate) fn watcher_finished(&mut self, tables: &ReunionTables, watcher_id: u32) -> bool {
         if tables
@@ -359,9 +412,12 @@ impl Active {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::WatcherId;
     use open_shen_resources::{
-        ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionSignInRow, Table,
+        ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionSignInRow,
+        ReunionV2PageRow, ReunionV2ScheduleRow, ReunionV2WatcherRow, Table,
     };
+    use open_shen_types::Uid;
 
     use super::*;
 
@@ -515,11 +571,11 @@ mod tests {
         let daily = DailyRules::default();
         let record = |days| Reunion {
             last_activate: days_before(NOW, days),
-            active: None,
+            ..Reunion::default()
         };
         let later = Reunion {
             last_activate: NOW.saturating_add(DAY),
-            active: None,
+            ..Reunion::default()
         };
 
         assert!(!eligible(
@@ -531,6 +587,137 @@ mod tests {
         ));
         assert!(eligible(&record(45), away(30), &schedule(), rules(), daily));
         assert!(!eligible(&later, away(30), &schedule(), rules(), daily));
+    }
+
+    fn gift_rules() -> GiftRules {
+        GiftRules {
+            level: 30,
+            lost_days: 45,
+            cd_days: 60,
+        }
+    }
+
+    #[test]
+    fn the_gifts_unlock_at_their_level_after_their_absence() {
+        let daily = DailyRules::default();
+        let low = Absence {
+            level: 29,
+            ..away(45)
+        };
+        let new = Absence {
+            last_login: UnixMillis(0),
+            ..away(45)
+        };
+        let record = Reunion::default();
+
+        assert!(gifts_eligible(&record, away(45), gift_rules(), daily));
+        assert!(!gifts_eligible(&record, away(44), gift_rules(), daily));
+        assert!(!gifts_eligible(&record, low, gift_rules(), daily));
+        assert!(!gifts_eligible(&record, new, gift_rules(), daily));
+    }
+
+    #[test]
+    fn the_gifts_cooldown_counts_from_their_last_unlock_not_the_reunions() {
+        let daily = DailyRules::default();
+        let record = |days| Reunion {
+            last_activate: days_before(NOW, 50),
+            last_gift_activate: days_before(NOW, days),
+            ..Reunion::default()
+        };
+        let later = Reunion {
+            last_gift_activate: NOW.saturating_add(DAY),
+            ..Reunion::default()
+        };
+
+        assert!(!gifts_eligible(&record(59), away(50), gift_rules(), daily));
+        assert!(gifts_eligible(&record(60), away(50), gift_rules(), daily));
+        assert!(!gifts_eligible(&later, away(50), gift_rules(), daily));
+    }
+
+    fn v2_tables() -> ReunionTables {
+        let watcher = |id, kind: &str| ReunionV2WatcherRow {
+            id,
+            watcher_group_id: 10002,
+            watcher_type: kind.to_owned(),
+            ..ReunionV2WatcherRow::default()
+        };
+        let watchers = vec![
+            watcher(53047, "REUNION_V2_WATCHER_TYPE_AREA"),
+            watcher(53048, "REUNION_V2_WATCHER_TYPE_AREA"),
+            watcher(53234, "REUNION_V2_WATCHER_TYPE_QUEST"),
+            watcher(53300, "REUNION_V2_WATCHER_TYPE_NONE"),
+        ];
+        let schedule = ReunionV2ScheduleRow {
+            id: 1,
+            watcher_group_id: 10002,
+            area_ids: vec![15],
+            ..ReunionV2ScheduleRow::default()
+        };
+        let area = ReunionV2PageRow {
+            id: 15,
+            watcher_list: vec![53047],
+        };
+
+        ReunionTables {
+            v2_schedules: Table::from_rows("v2 schedules", vec![schedule]).unwrap(),
+            v2_watchers: Table::from_rows("v2 watchers", watchers).unwrap(),
+            v2_areas: Table::from_rows("v2 areas", vec![area]).unwrap(),
+            ..ReunionTables::default()
+        }
+    }
+
+    fn progressed(kind: WatcherKind, id: u32, status: WatcherStatus) -> WatcherProgressed {
+        WatcherProgressed {
+            uid: Uid(1),
+            watcher_id: WatcherId::new(kind, id),
+            cur: 1,
+            total: 1,
+            status,
+        }
+    }
+
+    fn finished(id: u32) -> WatcherProgressed {
+        progressed(WatcherKind::ReunionV2, id, WatcherStatus::Finished)
+    }
+
+    #[test]
+    fn a_v2_watchers_first_finish_reports_its_type_once() {
+        let tables = v2_tables();
+        let mut active = started();
+        let mut report = |id| active.v2_finish_report(&tables, NOW, &finished(id));
+
+        assert_eq!(report(53047), Some(1));
+        assert_eq!(report(53047), None);
+        assert_eq!(report(53234), Some(2));
+    }
+
+    #[test]
+    fn only_a_running_reunions_finished_counted_v2_watcher_reports() {
+        let tables = v2_tables();
+        let mut active = started();
+        let later = active.finish;
+        let moving = progressed(WatcherKind::ReunionV2, 53047, WatcherStatus::InProgress);
+        let mission = progressed(WatcherKind::Reunion, 53047, WatcherStatus::Finished);
+        let ignored = [
+            moving,
+            mission,
+            finished(9),
+            finished(53300),
+            finished(53048),
+        ];
+
+        for event in ignored {
+            let report = active.v2_finish_report(&tables, NOW, &event);
+            assert_eq!(report, None, "{event:?}");
+        }
+        assert_eq!(
+            active.v2_finish_report(&tables, later, &finished(53047)),
+            None
+        );
+        assert_eq!(
+            active.v2_finish_report(&tables, NOW, &finished(53047)),
+            Some(1)
+        );
     }
 
     #[test]
