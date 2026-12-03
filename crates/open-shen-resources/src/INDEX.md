@@ -520,7 +520,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
 - `excel/multistage.rs`: `MultistageRow`, a multistage play type (scrambled 7.2 key) and whether
   its main group may unload.
-- `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
+- `excel/npc.rs`: `NpcRow` with its `firstMetId` and `isDaily`, `NpcFirstMetRow` and
+  `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, `BonusActivityRow` (conds, watcher and rewards), and the sign-in, op activity and bonus activity schedule
   overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load

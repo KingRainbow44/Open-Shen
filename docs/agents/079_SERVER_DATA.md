@@ -1873,9 +1873,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `053_SCRIPT_LIB.md`, `058_QUEST_CORE.md`, `060_QUEST_TALK_TASKS.md`
   (`open-shen-player-quest` `random.rs`, `SpawnRandTask`).
 - **Missing:** the map from a random task id to the groups it spawns, the random quest and
-  pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), and the rand
-  task reward cap row. Random quests are built (QST-16); the 12 templates whose steps spawn a
-  pattern group are held back until its script exists.
+  pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), the rand
+  task reward cap row, and the random steps' `exclusiveNpcList` and `sharedNpcList`, which the
+  pack's random quest rows do not hold. Random quests are built (QST-16); the 12 templates whose
+  steps spawn a pattern group are held back until its script exists.
 - **Why server-side:** official reads them from its random quest and pattern group script
   folders; the client gets only the result.
 - **Packets:** `AddRandTaskInfoNotify` (down, 6579) with `rand_task_id` and `pos`, and
@@ -1932,6 +1933,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] (`feat/player-quest-exclusive-npc-occupancy`, QST-297) The random steps' rows read
   `exclusiveNpcList` and `sharedNpcList` as text or an id list; absent, both read empty and no
   step occupies an NPC. The occupancy code waits on no recording.
+- [12-02-2026] (`feat/player-quest-exclusive-npc-wiring`, QST-297) The pack's random quest rows
+  hold neither NPC list, so both are listed under Missing; QST-297's in-game check waits on them.
 
 ### Daily commission pools
 

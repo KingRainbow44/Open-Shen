@@ -1042,6 +1042,8 @@ pub(crate) const RANDOM_ENTRANCE: u32 = 1;
 pub(crate) const RANDOM_TEMPLATE: MainQuestId = MainQuestId(30000);
 /// Accepted at once; its begin exec sets the global var its sample row names.
 pub(crate) const RANDOM_FIRST: QuestId = QuestId(3000001);
+/// The exclusive NPC of `RANDOM_FIRST`, through the elem's `{QuestNpcID}`.
+pub(crate) const RANDOM_NPC: NpcId = NpcId(1001);
 /// Waits on `RANDOM_FIRST`'s finish, then finishes the parent.
 pub(crate) const RANDOM_SECOND: QuestId = QuestId(3000002);
 pub(crate) const RANDOM_SAMPLE: u32 = 300010101;
@@ -1069,6 +1071,7 @@ fn add_random(tables: &mut QuestTables) {
             ..RandomQuestContent::default()
         }],
         fail_parent: true,
+        exclusive_npc_list: "{QuestNpcID}".into(),
         ..RandomQuestRow::default()
     };
     let second = RandomQuestRow {
@@ -1090,7 +1093,7 @@ fn add_random(tables: &mut QuestTables) {
     let template = RandomTemplateRow {
         main_id: RANDOM_TEMPLATE,
         elem_list: vec![RandomQuestElem {
-            name: vec!["{GlobalVar}".into()],
+            name: vec!["{GlobalVar}".into(), "{QuestNpcID}".into()],
             pool_id: 3000101,
         }],
     };
@@ -1098,10 +1101,16 @@ fn add_random(tables: &mut QuestTables) {
         id: RANDOM_SAMPLE,
         pool_id: 3000101,
         weight: 1,
-        sample_list: vec![QuestElemSample {
-            kind: "{GlobalVar}".into(),
-            content: RANDOM_VAR.to_string().into(),
-        }],
+        sample_list: vec![
+            QuestElemSample {
+                kind: "{GlobalVar}".into(),
+                content: RANDOM_VAR.to_string().into(),
+            },
+            QuestElemSample {
+                kind: "{QuestNpcID}".into(),
+                content: RANDOM_NPC.0.to_string().into(),
+            },
+        ],
     };
 
     tables.random_entrances = MultiTable::from_rows("random entrances", vec![entrance]);
@@ -1679,6 +1688,7 @@ fn test_pack() -> ResourcePack {
     };
     let limits = vec![
         limit("CONST_VALUE_MATERIAL_ITEM_LIMIT", &["2600", "3000"]),
+        limit("CONST_VALUE_NPC_CONFLICT_DISTANCE", &["200"]),
         limit("CONST_VALUE_WEAPON_ITEM_LIMIT", &["2000", "2400"]),
         limit("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
         limit("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
@@ -1744,7 +1754,11 @@ fn test_pack() -> ResourcePack {
         ..GcgTables::default()
     });
     pack.set_dungeon(dungeon_tables());
-    let npc = |id, first_met_id| NpcRow { id, first_met_id };
+    let npc = |id, first_met_id| NpcRow {
+        id,
+        first_met_id,
+        ..NpcRow::default()
+    };
     let npcs = vec![npc(MET_NPC, MET_NPC_FIRST_MET), npc(UNMET_NPC, 0)];
     pack.set_npc(NpcTables {
         npcs: Table::from_rows("npcs", npcs).unwrap(),
