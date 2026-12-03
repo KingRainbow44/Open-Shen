@@ -156,6 +156,7 @@ fn build(r: &mut Registrar) {
     r.on_event(buff::on_left_scene);
     r.on_event(creature_buff::on_clock_rewound);
     r.on_event(kill::on_avatar_out_of_bounds);
+    r.on_event(kill::on_monster_out_of_bounds);
     r.on_event(mist_trial::on_reaction);
     r.on_event(revive::on_scene_init_finished);
     r.login_notify(BURST_RANK, props::notify::notify_all);
