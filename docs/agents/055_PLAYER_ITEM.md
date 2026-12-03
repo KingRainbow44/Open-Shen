@@ -1228,27 +1228,17 @@ multiplayer dungeon team; the dish still revives and the flag is ignored.
 Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 
 - Not built for scope: the `useOnGain` rows of `ADD_CUR_HP` and `ADD_ALL_ENERGY` on particles,
-  applied on gain, not through `UseItemReq`. The 7.2 `ADD_CUR_HP` rows that do reach `UseItemReq`
-  are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0 HP) and seven
-  `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF`, `ADD_PERSIST_STAMINA`,
-  `ADD_TEMPORARY_STAMINA`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`, and the
-  7.2-only `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
+  applied on gain, not through `UseItemReq`. Also `DEL_SERVER_BUFF` (no 7.2 row uses it),
+  `ADD_TEMPORARY_STAMINA` (official `setTemporaryStamina` sets the param, not times the count,
+  capped by the const `getMaxTemporaryStamina` reads; it needs that cap and a world-combat
+  effect, 7.2's 106001 is its only row), and the 7.2-only `SET_OPEN_STATE` and `UPGRADE_ITEM`,
+  which 3.4's `internalUseItem` lacks.
 - Built since: `MAKE_GADGET` and `ADD_AVATAR_EXTRA_PROPERTY` through `UseItemReq` (`BUILT_OPS` in
   `item/use_item.rs`); `GAIN_NAME_CARD`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`,
   `GAIN_COSTUME`, `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE` and
   `ADD_AVATAR_EXTRA_PROPERTY` on gain (`ON_GAIN_OPS` in `item/mod.rs`, applied in
   `item/grant.rs`); `ADD_DUNGEON_COND_TIME` in the game seam's `dungeon.rs` and
   `ADD_REGIONAL_PLAY_VAR` in feature-exploration's `regional_play.rs`.
-- Not built for scope: the `useOnGain` rows of `ADD_CUR_HP`, `GAIN_NAME_CARD` and
-  `ADD_ALL_ENERGY` on particles, applied on gain, not through `UseItemReq`. The 7.2 `ADD_CUR_HP`
-  rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
-  HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF` (no 7.2 row uses it),
-  `ADD_TEMPORARY_STAMINA` (official `setTemporaryStamina` sets the param, not times the count,
-  capped by the const `getMaxTemporaryStamina` reads; it needs that cap and a world-combat
-  effect, 7.2's 106001 is its only row), `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`,
-  `GAIN_COSTUME`, `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
-  `ADD_AVATAR_EXTRA_PROPERTY`, `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`,
-  and the 7.2-only `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
 - The 7.2 selector chest 115047 (`MATERIAL_BEYOND_COSTUME_SELECTABLE_CHEST`) lists items 265188
   and 265189, which only `BydMaterialExcelConfigData` holds and our item tables don't read, so
   it answers `FAIL` and stays in the bag.
