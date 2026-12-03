@@ -94,7 +94,9 @@ and there are none.
 its response need one. The protocol repository gave base commands 1928 to 1969 to the brief,
 publish, update, state and delete requests, every custom dungeon request and response, and
 `GetUgcDungeonBriefListReq` and `CheckUgcDungeonFeatureSwitchReq`, and 2049 to 2091 to the
-remaining UGC dungeon writes and their responses, so the crate answers the whole table. Of all
+remaining UGC dungeon writes and their responses, except three that keep their older base ids
+(`SaveUgcDungeonDeploymentReq` 1262, `UgcGetShopGadgetInfoReq` 1545, `UgcPlayerAssembleBuffRsp`
+1548), so the crate answers the whole table. Of all
 these, the 7.2 numbering maps `GetUgcReq` (24446) and `SaveUgcReq` with both responses
 (`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so only those two answer a 7.2 client; the other
 requests' 7.2 cmd ids are client recovery (Progress 11-28 11:10). Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
@@ -328,8 +330,10 @@ None.
   step a live watcher. No 3.4 class exists; when official adds them is an agent pick (every login,
   079 dated line). Tests seen failing on `todo!()` first. QST-148's handbook check is runnable;
   not run.
-- [12-03-2026] (FEA-222) UGC dungeon writes on `feat/feature-ugc-dungeon-writes`: base commands
-  2049 to 2091 in the protocol repository for the 23 remaining requests and their responses, and
+- [12-03-2026] (02:27:53) (FEA-222) UGC dungeon writes on `feat/feature-ugc-dungeon-writes`:
+  base commands 2049 to 2091 in the protocol repository for the 23 remaining requests and their
+  responses, except three that keep their older base ids (`SaveUgcDungeonDeploymentReq` 1262,
+  `UgcGetShopGadgetInfoReq` 1545, `UgcPlayerAssembleBuffRsp` 1548), and
   `dungeon.rs` answering each `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` with the echoes in "What the
   schema lets this build" (agent pick: ids echoed, the values a write would change left out). No
   3.4 class exists for the UGC dungeon. Test seen failing on `todo!()` first. Their 7.2 cmd ids
