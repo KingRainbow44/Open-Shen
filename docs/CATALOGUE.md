@@ -2142,7 +2142,8 @@ Crates: world-scene (`movement.rs`), game seam (`routes.rs`). Plans: 039. Milest
   - unit-tested: world-scene
     `an_own_avatar_move_out_of_bounds_or_into_the_void_reports_it_and_stays_put`,
     `an_own_avatar_falling_into_the_void_during_a_transfer_reports_nothing`,
-    `an_out_of_bounds_move_reports_a_monster_but_not_anothers_avatar`,
+    `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`,
+    `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`,
     `layout_contains_its_edges_and_nothing_at_or_below_die_y`
   - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), jump off a platform's edge into the void;
     once the avatar drops below y 105 the whole team dies, and after the death animation it stands
@@ -7435,9 +7436,9 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-40** An avatar out of the scene's bounds (official `Avatar::checkPosition`) drops the field team into the abyss with its HP kept; a team already dead is not killed twice. Where it revives is WLD-21.
   - unit-tested: world-combat `an_avatar_out_of_bounds_drops_the_field_team_into_the_abyss_with_its_hp`, `a_team_already_dead_is_not_drowned_twice`, `a_team_killed_by_monsters_keeps_its_death_when_drowned`, `a_team_whose_current_avatar_is_in_no_scene_fails_and_lives`
   - [x] **In-game:** with a full-HP team, `tp 1740 -1050 -1358 3` (under the terrain, just above scene 3's `die_y` of -1100) and fall; once the avatar passes -1100 the team drops into the abyss and loads back in at the tp destination, each avatar a tenth of its max HP down (CMB-134); a scene entry makes its destination the last valid position (official `Player::enterSceneDone`), so the drop repeats until the team is dead.
-- [x] **CMB-176** A monster moved out of the scene's bounds (official `Monster::checkPosition`: its move, force sync or forced position) dies in the abyss; a boss and a dead monster are left as they are, and the move is not applied.
-  - unit-tested: world-combat `a_monster_out_of_bounds_dies_in_the_abyss`, `a_boss_out_of_bounds_is_left_alive`, `a_dead_monster_out_of_bounds_dies_only_once`; world-scene `an_out_of_bounds_move_reports_a_monster_but_not_anothers_avatar`, `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`, `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`
-  - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), lure an ordinary monster to a platform's edge and knock it off with an Anemo skill while hosting; once it drops below y 105 it dies and despawns with its death animation, and the server log shows no further moves for it.
+- [x] **CMB-176** A monster moved out of the scene's bounds (official `Monster::checkPosition`: its move other than a fight or none one, force sync or forced position) dies in the abyss and drops its loot at its born position; a boss, a monster with no excel row and a dead monster are left as they are, and the move is not applied.
+  - unit-tested: world-combat `a_monster_out_of_bounds_dies_in_the_abyss`, `a_boss_out_of_bounds_is_left_alive`, `a_dead_monster_out_of_bounds_dies_only_once`; world-scene `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`, `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`, `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`, `a_gadget_out_of_bounds_reports_nothing`, `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`, `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`, `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`; world-gadget `a_monster_dead_in_the_abyss_drops_at_its_born_position`; game `a_monster_with_no_excel_row_is_spared_like_a_boss`
+  - [ ] **In-game:** in Enkanomiya (scene 5, `die_y` 105), lure an ordinary monster to a platform's edge and knock it off with an Anemo skill while hosting; once it drops below y 105 it dies and despawns with its death animation, its loot appears where it spawned, and the server log shows no further moves for it.
 
 ### 7.6 Team death, revive and drowning
 Crates: world-combat (`revive.rs`, `drown.rs`, `stamina.rs`), game seam (`revive.rs`). Plans: 042, 043, 032. Milestones: M3, M6. The revive destination itself is WLD-20 and WLD-21; the co-op automatic revive is in the co-op category.
