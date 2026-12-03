@@ -20,8 +20,8 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 pub use active::{
-    MpTeam, TeamMode, active_avatars, fill_avatar_data, mode, restore_mp_team, selected_avatars,
-    set_mp_team, share_grown_field,
+    MpTeam, TeamMode, active_avatars, fill_avatar_data, mode, restore_mp_team, revived_share,
+    selected_avatars, set_mp_team, share_grown_field,
 };
 pub(crate) use active::{lead_with, write_active_without};
 pub use persist::TEAMS;

@@ -81,6 +81,32 @@ pub fn set_mp_team(
     Ok(())
 }
 
+/// Official `tryAddAvatarToTeamAfterUseReviveItem`'s share and lead; a full one restarts with it.
+pub fn revived_share(
+    share: &[Guid],
+    revived: Guid,
+    current: Option<Guid>,
+    allowed: usize,
+) -> (Vec<Guid>, Guid) {
+    if share.len() < allowed {
+        let mut guids = share.to_vec();
+        guids.push(revived);
+        return (guids, revived);
+    }
+
+    let mut guids = vec![revived];
+    for guid in current.into_iter().chain(share.iter().copied()) {
+        if guids.len() < allowed && !guids.contains(&guid) {
+            guids.push(guid);
+        }
+    }
+
+    let lead = current
+        .filter(|guid| guids.contains(guid))
+        .unwrap_or(revived);
+    (guids, lead)
+}
+
 /// Puts back a co-op team kept earlier, unchecked; nothing once the player left co-op.
 pub fn restore_mp_team(world: &mut World, player: Entity, team: Option<MpTeam>) {
     if !WorldFacts::of(world, player).in_mp() {
@@ -523,6 +549,36 @@ mod tests {
             .get_ref::<ActiveTeam>()
             .unwrap()
             .is_changed()
+    }
+
+    const ONE: Guid = Guid(1);
+    const TWO: Guid = Guid(2);
+    const THREE: Guid = Guid(3);
+    const REVIVED: Guid = Guid(9);
+
+    #[test]
+    fn a_share_with_room_takes_the_revived_avatar_as_its_lead() {
+        let (share, lead) = revived_share(&[ONE, TWO], REVIVED, Some(TWO), 4);
+        assert_eq!(share, [ONE, TWO, REVIVED]);
+        assert_eq!(lead, REVIVED);
+    }
+
+    #[test]
+    fn a_full_share_puts_the_revived_first_then_the_current_and_keeps_the_current_lead() {
+        let (share, lead) = revived_share(&[ONE, TWO, THREE], REVIVED, Some(TWO), 3);
+        assert_eq!(share, [REVIVED, TWO, ONE]);
+        assert_eq!(lead, TWO);
+
+        let (share, lead) = revived_share(&[ONE], REVIVED, Some(ONE), 1);
+        assert_eq!(share, [REVIVED]);
+        assert_eq!(lead, REVIVED);
+    }
+
+    #[test]
+    fn a_full_share_without_a_current_avatar_fills_from_the_old_order() {
+        let (share, lead) = revived_share(&[ONE, TWO], REVIVED, None, 2);
+        assert_eq!(share, [REVIVED, ONE]);
+        assert_eq!(lead, REVIVED);
     }
 
     #[test]
