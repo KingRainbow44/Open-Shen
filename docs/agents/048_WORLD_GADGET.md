@@ -1808,11 +1808,14 @@ pub fn apply(world: &mut World, plan: &GeneralRewardPlan);
   destroys it once its `dead_time_s` passes.
 - The appear's `GadgetGeneralRewardInfo` carries `resin`, `dead_time` and both uid lists
   (official `fillGeneralRewardInfo`).
-- Not built: `item_limit_type` (player-core has no output limits), `is_general_reward_hiden` (no
-  hidden flag on player-core's `ActionReason`), `open_state_set` and a material `item_param` (no
-  7.2 creator sets them), open state 45 set by the check (as the blossom chest), the owner's
-  `GeneralRewardDestroyEvent` (only official's Aster kind reads it, and 062 builds none), the
-  other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid collect count and its
+- The take and its drops count under the creator's `item_limit` (official `item_limit_type`),
+  and the destroy emits `GeneralRewardDestroyed` for the scene owner (official
+  `GeneralRewardDestroyEvent`, read by the game seam's Aster camp finish).
+- Not built: `is_general_reward_hiden` (official copies it into the take's `ActionReason`, so the
+  `ItemAddHintNotify` says hidden), `open_state_set` (official's check answers 820 to a gadget
+  state outside a non-empty set) and a material `item_param`: no 3.4 or 7.2 creator sets any of
+  them, so official's defaults hold (shown, any state, no material cost); open state 45 set by the
+  check (as the blossom chest), the other `TakeGeneralRewardEvent` observers (official `AsterActivity`'s mid collect count and its
   `AsterMidInfo` notify; `TreasureMapActivity`'s spot take: bonus challenge, `done_group_map`, the
   spot group's unregister and region progress; 062 has no Aster kind and registers no drawn spot
   group, so only the slab camp kind reads `GeneralRewardTaken`), world
