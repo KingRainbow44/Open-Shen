@@ -895,10 +895,11 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - unit-tested: player-core `dropping_an_item_answers_success_and_keeps_it`
   - [ ] **In-game:** with the gate trace on, look for a 7.2 bag action that sends `DropItemReq` (3858); if one does, `DropItemRsp` answers retcode 0 and the item stays in the bag with its count.
 - [x] **ACC-264** The artifact strongbox (`ReliquaryDecomposeReq`) turns artifacts into one of the chosen set.
-  - partial: official 3.4's checks in order (open state 1600, recipe, counts, repeats, bag, rank, lock and wear), the recipe's drop rolled `target_count` times, the artifacts taken and the rolled ones given with their guids on 340, for recipes 1 to 14 / the 7.2-only recipes 15 to 40 have no drop and answer `FAIL` with nothing taken
-  - unit-tested: player-core `a_closed_strongbox_answers_open_state_not_open`, `an_unknown_recipe_answers_not_found_config_before_the_count_checks`, `a_zero_target_count_fails`, `a_guid_count_off_the_recipe_times_the_target_fails`, `a_repeated_guid_fails_before_the_bag_is_searched`, `a_guid_outside_the_bag_answers_item_not_exist`, `a_weapon_guid_answers_item_not_exist`, `an_artifact_below_the_recipe_rank_answers_param_error`, `the_bag_and_rank_checks_run_per_guid_in_list_order`, `a_locked_artifact_answers_equip_is_locked_after_the_rank_check`, `a_worn_artifact_fails_as_official_check_sub_item_batch`, `a_recipe_without_a_drop_fails_after_the_lock_check_and_keeps_the_artifacts`, `a_drop_that_rolls_anything_but_artifacts_fails`, `a_drop_as_large_as_the_artifacts_taken_fails`, `a_decompose_takes_the_artifacts_and_gives_the_rolled_ones`; resources `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`, `the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one`
-  - waiting: server data (079 "Strongbox output pools"), recipes 15 to 40
-  - [x] **In-game:** at adventure rank 45, open the Artifact Strongbox, pick recipe 1 (Gladiator's Finale) and three five-star Gladiator's Finale artifacts that are neither locked nor worn, and confirm; the three leave the bag and one new five-star Gladiator's Finale artifact arrives. Then pick a 7.2-only recipe (one past the first 14) with three more five-star artifacts; the client shows no text and keeps the three in their slots, `ReliquaryDecomposeRsp` (340) carries retcode -1 in the gate trace, and the three stay in the bag.
+  - partial: official 3.4's checks in order (open state 1600, recipe, counts, repeats, bag, rank, lock and wear), the recipe's drop rolled `target_count` times, the artifacts taken and the rolled ones given with their guids on 340, for recipes 1 to 14 and the 7.2-only recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 (pack `7.2.0-wave97`: each a 3.4-shaped tree of its set, 66% three and 34% four starting substats, slots equal) / recipes 16, 17, 20, 22, 25 to 29 and 34 have no drop and answer `FAIL` with nothing taken
+  - unit-tested: player-core `a_closed_strongbox_answers_open_state_not_open`, `an_unknown_recipe_answers_not_found_config_before_the_count_checks`, `a_zero_target_count_fails`, `a_guid_count_off_the_recipe_times_the_target_fails`, `a_repeated_guid_fails_before_the_bag_is_searched`, `a_guid_outside_the_bag_answers_item_not_exist`, `a_weapon_guid_answers_item_not_exist`, `an_artifact_below_the_recipe_rank_answers_param_error`, `the_bag_and_rank_checks_run_per_guid_in_list_order`, `a_locked_artifact_answers_equip_is_locked_after_the_rank_check`, `a_worn_artifact_fails_as_official_check_sub_item_batch`, `a_recipe_without_a_drop_fails_after_the_lock_check_and_keeps_the_artifacts`, `a_drop_that_rolls_anything_but_artifacts_fails`, `a_drop_as_large_as_the_artifacts_taken_fails`, `a_decompose_takes_the_artifacts_and_gives_the_rolled_ones`; resources `a_strongbox_recipe_reads_its_seeded_drop_and_none_without_the_column`, `the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones`
+  - waiting: server data (079 "Strongbox output pools"), recipes 16, 17, 20, 22, 25 to 29 and 34
+  - [x] **In-game:** at adventure rank 45, open the Artifact Strongbox, pick recipe 1 (Gladiator's Finale) and three five-star Gladiator's Finale artifacts that are neither locked nor worn, and confirm; the three leave the bag and one new five-star Gladiator's Finale artifact arrives. Then pick recipe 16 with three more five-star artifacts; the client shows no text and keeps the three in their slots, `ReliquaryDecomposeRsp` (340) carries retcode -1 in the gate trace, and the three stay in the bag.
+  - [ ] **In-game:** with pack `7.2.0-wave97`, at adventure rank 45, open the Artifact Strongbox, pick recipe 39 and three five-star artifacts that are neither locked nor worn, and confirm; the three leave the bag and one new five-star artifact of the recipe's set (15041) arrives.
 
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.
@@ -10028,8 +10029,10 @@ Crates: player-quest (`daily.rs`, `daily/attendance.rs`), game (seam `quest.rs`)
     earn more, `time reset`, then stay online past the next daily reset and reopen the page; the bar
     is empty again.
 - [x] **QST-231** The encounter point max, stage count, resin release and source amounts come from the optional `Server/DailyAttendanceConfig.json`, else the built-in defaults (1600 max over four stages, 30 resin a stage, 100 or 200 per chest tier, 200 per parent quest).
-  - waiting: server data (079 "Encounter point amounts")
+  - partial: pack `7.2.0-wave97` ships the official amounts (8000 max, 1000 per chest tier and per parent quest, 30 resin a stage) / what parent quests other than `WQ` and `IQ` pay, the collected object and event sources, the stage's reward row and the long-term reset
+  - waiting: server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`, the other sources, the reward row and the long-term reset)
   - [ ] **In-game:** with a `Server/DailyAttendanceConfig.json` setting another daily max, restart and open the commission page; the bar shows the new max.
+  - [ ] **In-game:** on pack `7.2.0-wave97`, open the commission page with the bar empty, then open a common chest and reopen the page; the bar reads a daily max of 8000 in four stages and the chest fills half of the first stage.
 
 ### 9.15 Random tasks
 Crates: player-quest (`rand_task.rs`). Plans: 060, 058. Milestone: M5.
@@ -11833,29 +11836,27 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - plan: 069
   - crates: feature-exploration (`natlan_bounty.rs`), resources, game (`seam/hunting.rs`)
   - unit-tested: feature-exploration `picking_a_difficulty_starts_the_fight_with_its_row`, `the_spawn_carries_the_owner_s_world_level_for_the_seam_s_lift`, `the_pick_needs_the_taken_region_and_a_row_of_its_difficulty`, `killing_the_bounty_monster_pays_the_tribe_reward_once_and_counts_the_week`, `the_fail_time_fails_the_fight_and_drops_the_bounty`, `giving_up_or_leaving_the_scene_fails_a_running_fight`, `a_new_week_fails_a_running_fight_at_the_rollover`, `the_weekly_cap_refuses_the_take`, `the_weekly_cap_falls_back_to_3_4_s_bounty_cap_then_to_none`, `natlan_bounties_round_trip`; game `the_bounty_level_is_lifted_at_the_world_level_and_capped_at_the_top_curve`; resources `natlan_bounty_monster_rows_read_their_obfuscated_7_2_keys`
-  - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
+  - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap of 3, the official ones / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
   - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
     defeat the bounty monster; the bounty succeeds and its reward arrives once.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
   - [ ] **In-game:** start a bounty fight and let its time limit run out, or give it up from the
     tribe's hunter page; the fight fails, the monster disappears and the bounty shows as not taken.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
-  - [ ] **In-game:** win bounties until the board's weekly count stops rising; taking another is
-    refused until the next week.
-    - waiting: server data (079 "Natlan bounty fights and rewards": the weekly cap)
+  - [ ] **In-game:** win bounties until the board's weekly count stops rising at 3; taking another
+    is refused until the next week.
   - [ ] **In-game:** at world level 8, pick a hard bounty; the bounty monster's level is near that
     of the region's other monsters, not its row's base level.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
 - [x] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
   - plan: 069
   - crates: feature-exploration (`natlan_donation.rs`), resources
-  - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `the_city_s_first_row_is_listed_every_week_and_the_rest_drawn`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
-  - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part / the info's `total_accept_request_num` and its unmapped uint32 at 11, how the rows past the city's first are drawn
+  - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `every_row_of_the_city_is_drawn_and_none_is_listed_every_week`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
+  - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part; the limit and the reward are the official ones and no row is fixed / the info's `total_accept_request_num` and its unmapped uint32 at 11, the draw's weights (an equal draw stands in)
   - [ ] **In-game:** with a Natlan tribe's donation page open, donate one row's items; the cost is
     taken, the tribe's reward arrives and the row shows as donated.
   - [ ] **In-game:** reopen the donation page; the same rows show. Donate the rest; another
     donation is refused until the next week, when new rows show.
-    - waiting: server data (079 "Natlan donation rules": the draw and the limit)
 
 ### 10.13 Tribal reputation (Natlan)
 Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Milestone: M8.
@@ -16838,7 +16839,8 @@ Crates: resources, the pack build tool (its own repository). Plans: 016, 017, 01
   - waiting: server data (079 "Home furniture group configs")
 - [x] **PLT-269** `Server/DailyAttendanceConfig.json` overrides the encounter point amounts it names; the rest keep their defaults.
   - unit-tested: resources `the_daily_attendance_config_overrides_the_keys_it_names`, `the_defaults_fill_four_stages_with_120_resin_and_a_chest_is_a_quarter_or_half_stage`, `a_key_left_out_keeps_its_default`
-  - waiting: server data (079 "Encounter point amounts")
+  - partial: pack `7.2.0-wave97` ships the official amounts the file names / what parent quests other than `WQ` and `IQ` pay
+  - waiting: server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`)
 - [x] **PLT-270** Daily commission overlays: `Server/DailyTaskPool.json` (the 3.4 pool columns) and `Server/DailyTaskFinishExec.json` (finish actions and cycle count) (QST, FEA commissions).
   - unit-tested: resources `a_pool_row_reads_the_3_4_columns`, `a_row_with_only_an_id_and_a_weight_has_no_tags_and_no_conds`, `a_finish_exec_row_reads_its_actions_and_cycle_count`, `an_unknown_action_type_is_refused`
   - waiting: server data (079 "Daily commission pools")

@@ -1113,8 +1113,9 @@ recipe's `dropId` rolls `target_count` times; a failed roll (a recipe without a 
 included), a rolled item that is not an artifact, or as many pieces rolled as taken is `FAIL`. Only then are the artifacts paid and the rolled ones granted unchecked
 (official `addItemBatch`, reason `RELIQUARY_DECOMPOSE`); `guid_list` holds the new artifacts'
 guids in guid order. Every refusal takes nothing. The drop id is 017's
-`ReliquaryDecomposeRow.drop_id`, the pack's 3.4-seeded column: recipes 1 to 14 carry it, the
-7.2-only recipes 15 to 40 read 0 and answer `FAIL` at the drop step
+`ReliquaryDecomposeRow.drop_id`, the pack's seeded column: recipes 1 to 14 carry their 3.4 ones,
+the 7.2-only recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 carry 3.4-shaped ones, and
+recipes 16, 17, 20, 22, 25 to 29 and 34 read 0 and answer `FAIL` at the drop step
 (`079#strongbox-output-pools`). 068 does not register it.
 
 ### Item use (`use_item.rs`)
@@ -1514,8 +1515,9 @@ allowed:
 - Strongbox recipes: `ReliquaryDecomposeExcelConfigData` (017's `CraftTables::reliquary_decomposes`,
   `excel/craft.rs`): `id`, `needReliquaryCount`, `needReliquaryRankLevel` and `dropId`, which the
   7.2 data strips and the pack seeds from the official 3.4 rows (recipes 1 to 14, drops 23100000
-  to 23100130 in steps of 10, whose trees `Server/DropTable.json` already holds); recipes 15 to 40
-  have none (`079#strongbox-output-pools`).
+  to 23100130 in steps of 10, whose trees `Server/DropTable.json` already holds); from pack
+  `7.2.0-wave97` also recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40, on the same
+  numbering; recipes 16, 17, 20, 22, 25 to 29 and 34 have none (`079#strongbox-output-pools`).
 - Expiring materials: overlay `Server/MaterialDelete.json` (key `id`; `expireType`,
   `expireTimeParam[3]`, `returnItemMap`, `roundType`, the 3.4 columns), empty until rows are
   recovered from recorded play (`079#expiring-material-delete-rows`).
@@ -2669,3 +2671,14 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   game `a_revive_inside_the_switch_cooldown_joins_the_share_as_its_lead`. The ACC-310 in-game
   check now revives an owned avatar outside the share, outside a domain, with the current avatar
   alive.
+- [12-03-2026] `fix/feature-natlan-official-values` (ACC-264): pack `7.2.0-wave97` is
+  `7.2.0-gacha-next` with only `ExcelBinOutput/ReliquaryDecomposeExcelConfigData.json` and
+  `Server/DropTable.json` changed (and `Server/DailyAttendanceConfig.json` added, 060). Sixteen of
+  the 7.2-only strongbox recipes (15, 18, 19, 21, 23, 24, 30 to 33, 35 to 40) take the next ids
+  of the 3.4 numbering (`23100000 + 10 * (id - 1)`), each a 3.4-shaped tree: the recipe's set,
+  6600 to the five three-substat pieces and 3400 to the five four-substat ones, each sub-drop's
+  slots equal, as every 3.4 recipe's tree is. The sub-drops are the pack's existing rows of each
+  set. The set of each recipe is the official one; the 6600 and 3400 and the equal slots are 3.4's,
+  which the 7.2 behaviour keeps. No code changed; resources
+  `the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones` pins the seeded ids and
+  skips them on an older pack. The other ten recipes stay blocked (`079#strongbox-output-pools`).

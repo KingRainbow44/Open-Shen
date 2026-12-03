@@ -1152,6 +1152,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] Recipes 1 to 14 are no longer missing: the pack carries their official 3.4 drop
   ids (23100000 to 23100130 in steps of 10) and the strongbox decomposes on them (055, ACC-264).
   Only recipes 15 to 40 remain.
+- [12-03-2026] Recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 are no longer missing: pack
+  `7.2.0-wave97` gives each its official set in a 3.4-shaped tree on the 3.4 drop numbering (055,
+  ACC-264, `fix/feature-natlan-official-values`). Still missing: recipes 16, 17, 20, 22, 25 to 29
+  and 34.
 
 ### Duplicate character conversion
 
@@ -4287,6 +4291,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for amounts of the sources recorded and the max; sources never recorded
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
+- [12-03-2026] Partly settled (QST-231, PLT-269, `fix/feature-natlan-official-values`): the
+  daily max is 8000 at every adventure rank, so a stage is 2000 in the notify's own units (the
+  built defaults' 1600 was the same rule at a fifth of the scale); every chest tier pays 1000,
+  half a stage; a `WQ` or `IQ` parent quest pays 1000; and 30 resin moves one stage, the
+  client's printed price, as built. Pack `7.2.0-wave97` ships them in
+  `Server/DailyAttendanceConfig.json`. Still missing: what the other quest types (`AQ`, `LQ` and
+  `EQ` among them) pay, the collected object and event reward sources, the reward row a stage
+  grants and the long-term store's reset date.
 
 ### Gameplay recommendation config
 
@@ -5052,6 +5064,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   133503164, 133504308, 133509323, 133509326 and 133515150), members only: the board gadget
   73003028 and the region's monsters. Still missing: 133501233, 133502086, 133502310, 133509324,
   133509325 and 133517016, and every region group's triggers (`docs/wave80-unblocks`).
+- [12-03-2026] Settled (FEA-352, `fix/feature-natlan-official-values`): the weekly cap is 3, a
+  fight's fail time is its row's `limitTime` (600 s), and a hard win pays the tribe's
+  `CADGKKNAGKF[2]` reward (240 of its exp item and 3 of 105002), all as built. Still missing: the
+  region groups above, what fails a fight on leaving the region or an avatar's death, when the
+  ongoing notify is sent, and which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds the cap.
 
 ### Natlan donation rules
 
@@ -5093,6 +5110,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   donates once, the week's donations stop at the same count (agent), and a donation pays the
   tribe's `OAOIJDKDCHM` reward (client recovery). Still missing: how the rows past the first are
   drawn (their weights, and whether a week may repeat the last one's), the limit's source,
+  `total_accept_request_num` and the uint32 at 11.
+- [12-03-2026] Settled (FEA-353, `fix/feature-natlan-official-values`): the week's limit is 3
+  donations and a donation pays the tribe's `OAOIJDKDCHM` reward (160 of its exp item and 2 of
+  105002), as built; the page's rows are drawn from all of the city's rows with none fixed, now
+  built with an equal draw. Still missing: the draw's weights, whether a week may repeat the last
+  one's rows, which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds the limit,
   `total_accept_request_num` and the uint32 at 11.
 
 ### Gallery transfer points and timeout

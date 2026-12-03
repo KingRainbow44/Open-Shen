@@ -4128,10 +4128,14 @@ fn the_real_pack_craft_rows_match_the_7_2_data() {
 }
 
 #[test]
-fn the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one() {
+fn the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones() {
     let Some(config) = real_pack() else {
         return;
     };
+    let seeded_7_2 = [
+        15, 18, 19, 21, 23, 24, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40,
+    ];
+    let seeded_drop = |id: u32| DropId(23100000 + 10 * (id - 1));
 
     let resources = ResourcePack::load(&config, &[Area::Craft, Area::Drop]).unwrap();
 
@@ -4143,10 +4147,19 @@ fn the_real_pack_seeds_the_3_4_strongbox_drops_and_no_newer_one() {
     }
     for id in 1..=14 {
         let recipe = recipes.get(id).unwrap();
-        assert_eq!(recipe.drop_id, DropId(23100000 + 10 * (id - 1)), "{id}");
+        assert_eq!(recipe.drop_id, seeded_drop(id), "{id}");
         assert!(resources.drops().drops.contains(recipe.drop_id), "{id}");
     }
-    for id in 15..=40 {
+    if recipes.get(15).unwrap().drop_id == DropId(0) {
+        eprintln!("skipped: the pack predates the seeded 7.2 strongbox drops");
+    } else {
+        for id in seeded_7_2 {
+            let recipe = recipes.get(id).unwrap();
+            assert_eq!(recipe.drop_id, seeded_drop(id), "{id}");
+            assert!(resources.drops().drops.contains(recipe.drop_id), "{id}");
+        }
+    }
+    for id in (15..=40).filter(|id| !seeded_7_2.contains(id)) {
         assert_eq!(recipes.get(id).unwrap().drop_id, DropId(0), "{id}");
     }
 }
@@ -4353,7 +4366,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
     let drops = resources.drops();
-    assert_eq!(drops.drops.len(), 13823 + 1885 + 832);
+    // The last 16 are the seeded 7.2 strongbox recipes' drops.
+    assert_eq!(drops.drops.len(), 13823 + 1885 + 832 + 16);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
     assert_eq!(empty.count(), 1409);

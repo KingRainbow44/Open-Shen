@@ -359,6 +359,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305, ACC-308, ACC-309, ACC-310
 - [ ] **ACC 1.18** Artifacts (1 test): ACC-121
+- [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
 - [ ] **ACC 1.22** Talents and constellations (2 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
@@ -471,7 +472,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
 - [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-135, QST-232, QST-134, QST-298
-- [ ] **QST 9.14** Encounter points (2 tests): QST-123, QST-125
+- [ ] **QST 9.14** Encounter points (3 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
@@ -744,7 +745,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
 - [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 152, 155, 162, 168, 172, 2017, 3665, 3666, 3668, 3689 to 3694, 4457, 4513, 4662, 4667, 4668, 4686, 4690, 4691, 4694, 4697, 4698, 4702, 4705, 4706, 4718, 5021 and 5025): DUN-41
 - [ ] server data (079 "Duplicate character conversion": the rows of characters newer than the table): ACC-127 (test), FEA-19 (test)
-- [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
+- [ ] server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`, the collected object and event sources, the reward row and the long-term reset): QST-231, PLT-269
 - [ ] server data (079 "Escoffier cook drops"): FEA-106
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 108900 to 108904, 108930, 108966, 132026 and 220139): ACC-124
 - [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
@@ -782,7 +783,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Monster drop tags"): WLD-315
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
-- [ ] server data (079 "Natlan donation rules"): FEA-353 (test)
 - [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
@@ -806,7 +806,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
-- [ ] server data (079 "Strongbox output pools"): ACC-264
+- [ ] server data (079 "Strongbox output pools", recipes 16, 17, 20, 22, 25 to 29 and 34): ACC-264
 - [ ] server data (079 "Subfield drops"): ACC-101
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)
