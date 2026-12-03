@@ -49,16 +49,34 @@ pub(super) fn heal_hp(
         debug!("{target}: heal of {amount} skipped at full HP without debt");
         return Ok(());
     }
-    if avatar && switch_heal(world, target, amount, &params.heal_tag) {
-        return Ok(());
+    let tag = &params.heal_tag;
+    if let Some(real) = land_heal(world, caster, target, amount, tag, params.mute_heal_effect) {
+        notify_healed(world, ctx, target, amount, real);
     }
+
+    Ok(())
+}
+
+/// A heal past its guards: debt first on an avatar; `None` when a heal switch made it debt.
+pub(crate) fn land_heal(
+    world: &mut World,
+    caster: Entity,
+    target: Entity,
+    amount: f32,
+    tag: &str,
+    mute: bool,
+) -> Option<f32> {
+    let avatar = world.get::<Avatar>(target).is_some();
+    if avatar && switch_heal(world, target, amount, tag) {
+        return None;
+    }
+
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
-    if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(target).is_some()) {
-        let DebtHeal { repaid, healed } =
-            heal_paying(world, target, amount, params.mute_heal_effect);
-        notify_healed(world, ctx, target, amount, repaid + healed);
-        return Ok(());
+    if let Some(heal_paying) = heal_paying.filter(|_| avatar) {
+        let DebtHeal { repaid, healed } = heal_paying(world, target, amount, mute);
+        return Some(repaid + healed);
     }
+
     let change = HpChange {
         source: Some(caster),
         ..HpChange::new(amount, HpReason::AddAbility)
@@ -67,9 +85,8 @@ pub(super) fn heal_hp(
         HpOutcome::Changed { real_delta } | HpOutcome::Killed { real_delta } => real_delta,
         HpOutcome::Unchanged(_) => 0.0,
     };
-    notify_healed(world, ctx, target, amount, real);
 
-    Ok(())
+    Some(real)
 }
 
 /// Official `notifyClientBeingHealed`, which sends nothing without the invoking player.

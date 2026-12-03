@@ -25,6 +25,7 @@ pub use capture::AvatarCaptureRequested;
 pub use cook::AbilityCookRequested;
 pub(crate) use cooldown::modify_skill_cd_by_modifier_count;
 pub use debt::HpDebtHooks;
+pub(crate) use hp::land_heal;
 pub use item::UseItemFromAbility;
 pub use regional_play::RegionalPlayVarHooks;
 #[cfg(test)]

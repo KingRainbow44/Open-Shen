@@ -64,7 +64,8 @@ authorities read.
   `EliteShieldMixin` and `GlobalMainShieldMixin`, which absorb such a hit by official
   `tryCostEliteShield` and write `costShieldRatioName`, then, once the hit's mixins all resolve
   it, emit world-combat's `ShieldAbsorbed` and heal the hit creature by `amountByGetDamage` of the
-  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first), and an avatar's
+  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first; a global main shield's then sends
+  world-combat's heal entry), and an avatar's
   `GlobalSubShieldMixin`, which hands the hit to the team entity's main shield of its modifier);
   `ByTargetForwardAndSelfPosition` reads the hit's entity angle. The hit keeps the client number
   when a listed damage mixin holds an unread key or predicate (`ByHitBoxType`), an attacker holds
