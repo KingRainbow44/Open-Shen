@@ -35,24 +35,26 @@ pub(crate) fn on_refresh_reward_avatar(
     }
 }
 
+/// 25191 leads on to the card page, which would sit empty while no card is offered.
 pub(crate) fn on_select_event(
-    world: &mut World,
+    _world: &mut World,
     ctx: &HandlerCtx,
-    _req: RoleCombatSelectEventReq,
+    req: RoleCombatSelectEventReq,
 ) -> RoleCombatSelectEventRsp {
     RoleCombatSelectEventRsp {
-        retcode: step(world, ctx.player, RunState::ReadySelectCard).0,
+        retcode: refuse_pick(ctx, "event", u32::from(req.flag)).0,
         ..RoleCombatSelectEventRsp::default()
     }
 }
 
+/// A `SUCC` moves the client to the card page, empty while no card is offered.
 pub(crate) fn on_event_detail(
-    world: &mut World,
+    _world: &mut World,
     ctx: &HandlerCtx,
-    _req: RoleCombatEventDetailReq,
+    req: RoleCombatEventDetailReq,
 ) -> RoleCombatEventDetailRsp {
     RoleCombatEventDetailRsp {
-        retcode: step(world, ctx.player, RunState::ReadySelectCard).0,
+        retcode: refuse_pick(ctx, "event detail", req.index).0,
         ..RoleCombatEventDetailRsp::default()
     }
 }
@@ -193,8 +195,8 @@ mod tests {
         let expected = [
             Retcode::FAIL.0,
             Retcode::FAIL.0,
-            Retcode::SUCC.0,
-            Retcode::SUCC.0,
+            Retcode::FAIL.0,
+            Retcode::FAIL.0,
             Retcode::FAIL.0,
             Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH.0,
             Retcode::SUCC.0,

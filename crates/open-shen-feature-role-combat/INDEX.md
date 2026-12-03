@@ -13,9 +13,9 @@ the act's dungeon, the stage quit, the act settle and coin changes.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_role_combat`.
 - `proto/save.proto`: Save messages `RoleCombatCompBin`, `RunBin`, `CastBin`; pinned by
   `proto/schema.lock`.
-- `src/between.rs`: the between-acts requests, each answered: the reward avatar pick (666) and
-  card pick (26711) refused with nothing offered, the refresh (614) and draw again (3156) with no
-  refresh count, event select (25191), event detail (6253) and card skip (22557) taken in
+- `src/between.rs`: the between-acts requests, each answered: the reward avatar pick (666),
+  event select (25191), event detail (6253) and card pick (26711) refused with nothing offered,
+  the refresh (614) and draw again (3156) with no refresh count, the card skip (22557) taken in
   `READY_SELECT_CARD`; none moves the run.
 - `src/cast.rs`: `CastSource` (own avatar or trial guest) and `validate_cast` over a 5537 pick list,
   one character at most once across sources.
