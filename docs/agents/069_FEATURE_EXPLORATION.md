@@ -1746,7 +1746,9 @@ pub fn post_enter_scene(world: &mut World, player: Entity, scene: SceneId);
   Matsuri sets dark pressure to 0 and the crystal to its maximum (`refreshVarToDefault`), the
   light stone copies the guest's own energy (refused while the widget is not built). Then
   `RegionalPlayInfoNotify` (7103: name, type 2500, 2600 or 3000 as official's play constructors
-  pass, 4100 or 6700 for 7.2's `DirtyWater` and `MoonFatigue`, each var's type and value) goes
+  pass, 4100 or 6700 for 7.2's `DirtyWater` and `MoonFatigue`, each var's type, value, base and
+  maximum as official `fillVarList`: the base is Michiae's dark pressure area past the ward, 0
+  for every other var; the 7.2 client draws `min(value + base, maximum)`) goes
   to the player: one for the owner, and a guest hears one more per var reset first.
 - `leave_scene`, official `onLeaveScene`: every held play ends, each with its groups through
   `detach` and then its notify, as official `disable`. The seam calls it on `LeftScene` (a

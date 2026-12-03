@@ -640,7 +640,22 @@ fn in_own_world(world: &World, player: Entity) -> bool {
     uid == Some(world.resource::<WorldOwner>().uid)
 }
 
-/// Official `sendRegionalPlayInfoNotify`; 7.2 keeps only the name, type and var values.
+/// Official `getBaseVarValue`: only Michiae's dark pressure has a base, the rest read 0.
+fn base_value(
+    world: &World,
+    player: Entity,
+    play: &RegionalPlayConfig,
+    var: RegionalPlayVarType,
+) -> f32 {
+    match var {
+        RegionalPlayVarType::MichiaeMatsuriDarkPressure => {
+            michiae_play::base_dark_pressure(world, player, play)
+        }
+        _ => 0.0,
+    }
+}
+
+/// Official `sendRegionalPlayInfoNotify` and `fillVarList`.
 fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> RegionalPlayInfoNotify {
     let plays = world.get::<RegionalPlays>(player);
     let is_enabled = plays.is_some_and(|plays| plays.plays.contains_key(&play.name));
@@ -648,7 +663,9 @@ fn info_notify(world: &World, player: Entity, play: &RegionalPlayConfig) -> Regi
         && world.get::<death_zone_play::Outside>(player).is_some();
     let var = |row: &open_shen_resources::RegionalPlayVar| VarProto {
         r#type: row.var_type.id(),
+        base_value: base_value(world, player, play, row.var_type),
         value: var_value(world, player, row.var_type),
+        max_value: max_value(world, player, play, row.var_type),
         ..VarProto::default()
     };
 
