@@ -16,7 +16,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 26;
+pub const RULES_REVISION: u32 = 27;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -539,6 +539,7 @@ impl CardCatalog {
                 put_bytes(&mut out, tag.0.as_bytes());
             }
             put_tokens(&mut out, &def.abc_tokens);
+            put(&mut out, u32::from(def.remove_after_die));
         }
         put_len(&mut out, self.cards.len());
         for def in self.cards.values() {
@@ -1418,7 +1419,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x58dd_9ff5_ffae_244b;
+    const GOLDEN_FINGERPRINT: u64 = 0x02ce_8a50_c5b7_c736;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -1469,6 +1470,10 @@ mod tests {
             declared(2),
             CardCatalog::for_tests()
                 .row_tokens(1101, &[("GCG_TOKEN_ABC_ATK_BASE", 1)])
+                .build()
+                .fingerprint(),
+            CardCatalog::for_tests()
+                .remove_after_die(&[1101])
                 .build()
                 .fingerprint(),
         ];
