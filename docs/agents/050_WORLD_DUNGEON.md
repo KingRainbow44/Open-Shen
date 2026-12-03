@@ -436,10 +436,16 @@ pub enum DieOption { Revive, Replay, Cancel(Departure) }   // PlayerDieOption 3,
   else the scene's born point. No revive is spent and no HP restored here: 043's entry revive
   takes the no-hurt cut on arrival. Each list keeps the second of its newest activation
   (`way_stamp`, `slip_stamp`; a client activation stamps a new point, a script one stamps every
-  time); a save keeps neither, so a restored persistent dungeon treats both as a tie. Not built:
-  official `getAndProcDungeonRevivePoint`'s group refresh of the point's `group_ids` (as for the
-  way point revive), the rogue diary revive point, and the settled, not revivable case
-  (official `quitCurDungeon(ALL_DIED)`; `on_all_dead` ignores a settled run).
+  time); a save keeps neither, so a restored persistent dungeon treats both as a tie. Before the
+  event and the transfer, official `getAndProcDungeonRevivePoint` refreshes each group the point
+  lists (the scene point's `groupIds`, `ScenePoint::group_ids`) that is loaded and still holds a
+  monster, at its current suite with its chest records kept (official `Group::refresh(suite,
+  false, true)`); a group not loaded is skipped, and a multi-player run (official
+  `isMpDungeonMode`, here `multi_player`) refreshes none. Not built: the rogue diary revive point.
+- A team with no HP left once the run is settled (`Settled` or `Closing`, official
+  `isDungeonSceneUnSettled` false) gets no prompt: `on_all_dead` quits the player with
+  `QuitReason::AllDied` (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`). A `Created`
+  run is still ignored.
 - `Revive`: refused first with `RETCODE_CUR_DUNGEON_SETTLED` once the run is settled (`Settled`
   or `Closing`) when the row sets `isBanDieOptionReviveAfterSettle` (official
   `handlePlayerReviveInDungeon`; 27 rows in 7.2, none with a time limit), then with
@@ -450,8 +456,9 @@ pub enum DieOption { Revive, Replay, Cancel(Departure) }   // PlayerDieOption 3,
   that player with `revive(world, avatar, ReviveHp::Ratio(p), HpReason::AddRevive)` where `p` is
   the official `PlayerDungeonComp::getReviveHpPercent` over 100: 100 in a trial avatar activity
   dungeon, else `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (35 in 7.2; the official 3.4 value when the
-  row is missing), then transfer to the newest activated way point or the scene
-  born point (`DungeonReviveOnWaypoint`), raise `DungeonRevive`.
+  row is missing), then transfer to the newest activated way point (its groups refreshed first,
+  as for the slip revive) or the scene born point (`DungeonReviveOnWaypoint`), raise
+  `DungeonRevive`.
 - `Replay` is `restart(DieRetry)`; `Cancel` is the give up, official
   `handlePlayerQuitDungeon(DIE_OPTION, 2, is_quit_immediately)`: `quit_request` with the
   request's `Departure` and `QuitReason::DieOption`, so a lone running run settles
@@ -2638,3 +2645,20 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   should not: official 3.4 `getDungeonEntryPointInfo` looks a dungeon up in the quest map only in
   its `dungeonIds` loop, and fills the `getRandomDungeonList` and `getDungeonRosterSet` parts
   with no quest check. Main already does this (the 12-03 00:07 entry); no code change, DUN-18 as is.
+- [12-03-2026] (02:30:00) On `feat/world-dungeon-revive-refresh`: a way or slip point revive
+  refreshes each loaded group the point's `groupIds` list that still holds a monster, at its
+  current suite with chest records kept, before the slip event and the transfer (official
+  `getAndProcDungeonRevivePoint`; none in a multi-player run), and a team with no HP left after
+  the settle quits with `QuitReason::AllDied` instead of getting the prompt (official
+  `procAfterAvatarDie`). Resources reads the scene point's `groupIds`. Tests seen failing on the
+  old code first. In-game: DUN-118, DUN-119.
+- [12-03-2026] (03:40:00) Review fixes on `feat/world-dungeon-revive-refresh`: `multi_player`
+  follows official `getAllowEnterPlayerCount` (`isMpDungeonMode` is a count above 1). A run the
+  candidate team creates counts the team's members with a chosen avatar (official
+  `getPlayerChooseAvatarMap`, copied at create), entered or not; any other entry counts 1. A
+  restart keeps the flag (official copies the settle snapshot's map). Not built: the
+  `CharAmusement` entry's `team_uid_set_` count. The revive refresh tests move the group to its
+  second suite and keep an opened chest record, so a next or random pick or a cleared chest record
+  fails them. Tests `a_plan_of_two_without_a_candidate_team_is_single_player`,
+  `a_candidate_team_s_run_counts_every_member_with_a_chosen_avatar` and
+  `a_candidate_team_for_another_dungeon_leaves_the_run_single_player`, seen failing first.

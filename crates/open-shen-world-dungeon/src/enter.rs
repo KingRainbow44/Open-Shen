@@ -18,7 +18,7 @@ use open_shen_world_scene::scene::{
 use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
-use crate::candidate::check_activity;
+use crate::candidate::{CandidateTeam, check_activity, chosen_avatars};
 use crate::config::DungeonConfig;
 use crate::def::{DungeonDef, DungeonKind, ForbidMp, Involve};
 use crate::error::DungeonError;
@@ -59,6 +59,8 @@ pub enum QuitReason {
     CountdownElapsed,
     /// Official `DUNGEON_QUIT_REASON_MUIP`: the persistent scene was reset under the player.
     Reset,
+    /// Official `DUNGEON_QUIT_REASON_ALL_DIED`: the whole team fell after the settle.
+    AllDied,
 }
 
 /// `is_quit_immediately` of `PlayerQuitDungeonReq` and of `DungeonDieOptionReq`.
@@ -271,12 +273,23 @@ pub fn enter_led(
         }
     }
     if created {
+        let multi_player = allowed_players(world, id) > 1;
         if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-            instance.multi_player = instance.players.len() > 1;
+            instance.multi_player = multi_player;
         }
         start(world, scene);
     }
     Ok(scene)
+}
+
+/// Official `getAllowEnterPlayerCount`: the candidate team's chosen-avatar map, else 1.
+fn allowed_players(world: &World, id: DungeonId) -> usize {
+    let team = world.get_resource::<CandidateTeam>();
+    if team.and_then(|team| team.dungeon_id) != Some(id) {
+        return 1;
+    }
+
+    chosen_avatars(world).len().max(1)
 }
 
 fn enter_one(
@@ -507,9 +520,10 @@ fn settle_lone_run(world: &mut World, player: Entity, scene: Entity, reason: Qui
 
     let outcome = match reason {
         QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
-        QuitReason::Client | QuitReason::CountdownElapsed | QuitReason::Reset => {
-            DungeonOutcome::Cancel
-        }
+        QuitReason::Client
+        | QuitReason::CountdownElapsed
+        | QuitReason::Reset
+        | QuitReason::AllDied => DungeonOutcome::Cancel,
     };
     settle(world, scene, outcome);
     true
@@ -1340,6 +1354,51 @@ mod tests {
         enter(&mut harness.world, plan).unwrap();
 
         assert_eq!(harness.instance().players, [OWNER]);
+        assert!(!harness.instance().multi_player);
+    }
+
+    #[test]
+    fn a_plan_of_two_without_a_candidate_team_is_single_player() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let plan = EnterPlan {
+            players: vec![harness.player(OWNER), guest],
+            ..plan(&harness, COOP)
+        };
+
+        enter(&mut harness.world, plan).unwrap();
+
+        assert_eq!(harness.instance().players, [OWNER, GUEST]);
+        assert!(!harness.instance().multi_player);
+    }
+
+    #[test]
+    fn a_candidate_team_s_run_counts_every_member_with_a_chosen_avatar() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.form_team(&[OWNER, GUEST], COOP);
+        let plan = plan(&harness, COOP);
+
+        enter(&mut harness.world, plan).unwrap();
+
+        assert_eq!(harness.instance().players, [OWNER]);
+        assert!(harness.instance().multi_player);
+    }
+
+    #[test]
+    fn a_candidate_team_for_another_dungeon_leaves_the_run_single_player() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.form_team(&[OWNER, GUEST], CHESS);
+        let owner = harness.player(OWNER);
+        let guest = harness.player(GUEST);
+        let plan = EnterPlan {
+            players: vec![owner, guest],
+            ..plan(&harness, COOP)
+        };
+
+        enter(&mut harness.world, plan).unwrap();
+
         assert!(!harness.instance().multi_player);
     }
 
