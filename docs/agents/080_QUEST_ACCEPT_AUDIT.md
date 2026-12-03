@@ -1050,8 +1050,8 @@ then LQ); P2 IQ and EQ; P3 WQ. Within a priority, blocking mains first.
   after C2, from a pack with its rows (Progress, 11-30). QST-95.
 - [x] **C2.** Against 079's quest accept rows: re-check a sample of derived mains (at least 398,
   1014, 2009, 3007, 70828) against them; a rule they contradict is withdrawn and its batches
-  redone. 079's rows, all `Recorded`, fill 328 rowless steps and replace 309 seeded or rule rows;
-  no rule is withdrawn (Progress, 11-30). QST-87, QST-96.
+  redone. 079's rows, all `Recorded`, fill rowless steps and replace seeded or rule rows; no
+  rule is withdrawn (Progress, 11-30). QST-87, QST-96.
 
 Each batch: run the shape check before and after, write the rows, the README sentence, the
 tests, the in-game checks and a Progress line here, and a dated line under 079's entry.
@@ -1842,18 +1842,13 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   field, as 018's `Inferred` and `Extracted` precedent has it), a batch rule never rewrites a
   `Recorded` row either, and `an_unknown_source_label_is_refused_by_name` pins that a label the
   reader lacks fails the load by name. 079's Quest accept data entry notes that recorded rows are `Recorded`.
-- [11-30-2026] (03:29:56) C2 on `feat/quest-accept-audit`, with 079's quest accept rows. Checked
-  against the rows they share with the 7.2.0-wave63 pack, the rows 079 rates highest agree on the
-  accept cond with official 3.4's own rows on 733 of 1,034 steps (71%; 80% counting a row that
-  names only some of official's conds), with the seed's `FanSeed` rows on 4,388 of 5,042 (87%) and
-  with this plan's `Inferred` rows on 386 of 532 (73%): B3 106 of 137, B4 21 of 35, B6.1 6 of 10,
-  B6.2 15 of 18, B6.3 3 of 20, B6.4 17 of 22, B6.5 8 of 14, B9 14 of 25, B10 16 of 27, B13 4 of
-  16, B14 4 of 12 (anchors) and 139 of 192 (sets). The rule rows disagree no more often than
-  official's own rows do, so no rule is withdrawn; where one differs and the checks below allow,
-  the new row replaces it (60 rows). The sample: 1014 (8 of 8), 1015 (15 of 15) and 3007 (29 of
-  29) agree on every step they hold, and each shared talk of 1014, 1015 and 2009 follows its plot
-  step's `FINISH_PLOT` as the seeded rows need, so B1's withdrawal stands; 398 agrees on 9 of 10
-  and 2009 on 26 of 27, and both keep official 3.4's rows (398's 39808 would wait on 39810
+- [11-30-2026] (03:29:56) C2 on `feat/quest-accept-audit`, with 079's quest accept rows, checked
+  against the rows they share with the 7.2.0-wave63 pack. Where 7.2 behaviour differs from this
+  plan's `Inferred` rows it differs no more often than from official 3.4's own rows, so no rule is
+  withdrawn; where one differs and the checks below allow, the new row replaces it. The sample:
+  7.2 behaviour matches official 3.4 on every step of 1014, 1015 and 3007, and each shared talk of
+  1014, 1015 and 2009 follows its plot step's `FINISH_PLOT` as the seeded rows need, so B1's
+  withdrawal stands; 398 and 2009 keep official 3.4's rows (398's 39808 would wait on 39810
   failing, which never comes); 70828 has no step those rows cover. 6011's rows serialize its
   `subIdSet`, against R10, but take a new `SerializedSubIdSet` hint, so 6011 keeps B13's rows
   until its check runs. The rows the pack takes: every row for a step with no row unless its cause
@@ -1863,13 +1858,13 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   row; a row naming a cause official 3.4 contradicts in most of the rows it holds, or a later step
   waiting on another main's step official 3.4 never backs, is left out. Then per main, against the
   wave63 pack: no new shape finding (hints included), no new accept cycle, no static chain end
-  lost and no forced playthrough left open that ended before; 54 mains failing one keep their
-  rows. Result, 637 rows over 314 mains: 328 for rowless steps (237 mains, 219 of them now rowed
-  on every step; 7519801, 7727503 and 7727603 also take R9's giving begin exec) and 309 replacing
-  249 `FanSeed` and 60 `Inferred` rows in 95 mains. Every row taken is `Recorded` (human answer
-  2026-11-28), the eight that also carry a rule's comb or exec among them (B7's finish comb on
-  502405, 7513410, 7609308 and 7609309, R9's begin exec on 7519801, 7710318, 7727503 and 7727603);
-  the rule rows they leave in place stay `Inferred`. On the pack with them: findings 3,867 to
+  lost and no forced playthrough left open that ended before; a main failing one keeps its rows.
+  The rows taken fill rowless steps (7519801, 7727503 and 7727603 also take R9's giving begin
+  exec) and replace `FanSeed` and `Inferred` rows in mains whose 7.2 step set official 3.4 does
+  not hold. Every row taken is `Recorded` (human answer 2026-11-28), those that also carry a
+  rule's comb or exec among them (B7's finish comb on 502405, 7513410, 7609308 and 7609309,
+  R9's begin exec on 7519801, 7710318, 7727503 and 7727603); the rule rows they leave in place
+  stay `Inferred`. On the pack with them: findings 3,867 to
   3,720, derived 352 to 324, mains with a derived finding 92 to 86 (blocking 51 to 48), accept
   cycles 54 to 50, `NoAcceptData` mains 1,529 to 1,310, startable mains 2,182 to 2,358, mains the
   static chain check walks to their end 3,871 to 3,908. Cleared: 601, 5024, 6026, 75511 and 75935

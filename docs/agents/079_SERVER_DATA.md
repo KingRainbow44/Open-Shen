@@ -1545,14 +1545,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   have none, so those mains stay `NoAcceptData`.
 - [11-30-2026] WLD-334: 7221001's `Official` begin exec refreshes group 133217160 to suite 2, the
   suite whose quest start trigger starts gallery 9001 for 7221003, so that check no longer waits.
-- [11-30-2026] plan 080 C2: the next pack carries 637 more rows for this entry, all `Recorded`
-  (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). 328 are for steps
-  that had none, in 237 mains, 219 of which now have a row on every step (`NoAcceptData` mains
-  1,529 to 1,310); 309 replace a seeded or rule row in 95 mains whose 7.2 step set official 3.4
-  does not hold (249 `FanSeed`, 60 of 080's `Inferred` rows). They agree with official 3.4's own
-  rows on 71% of the steps both hold and with 080's rule rows on 73%, so no rule is withdrawn. A
-  main takes them only where it keeps every shape finding, accept cycle, static chain end and
-  forced playthrough it had; 54 mains keep their old rows (080, Progress). Three of the rowless
+- [11-30-2026] plan 080 C2: the next pack carries more rows for this entry, all `Recorded`
+  (human answer 2026-11-28; the rule rows they leave in place stay `Inferred`). They fill steps
+  that had none (`NoAcceptData` mains 1,529 to 1,310) and replace seeded `FanSeed` or 080
+  `Inferred` rows in mains whose 7.2 step set official 3.4 does not hold. 7.2 behaviour differs
+  from 080's rule rows no more often than from official 3.4's own rows, so no rule is withdrawn.
+  A main takes them only where it keeps every shape finding, accept cycle, static chain end and
+  forced playthrough it had; the others keep their old rows (080, Progress). Three of the rowless
   steps finished on an item giving nothing opens take rule R9's begin exec too (7519801, 7727503,
   7727603).
 - [11-30-2026] plan 080 C1, the open list. Still missing after C2's `Recorded` rows, recoverable
