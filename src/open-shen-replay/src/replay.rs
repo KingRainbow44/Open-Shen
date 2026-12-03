@@ -236,7 +236,7 @@ fn integer(json: &Json) -> Option<u64> {
 }
 
 fn from_hex(hex: &str, cmd_id: u16) -> Result<Vec<u8>, ReplayError> {
-    if hex.len() % 2 != 0 {
+    if !hex.len().is_multiple_of(2) {
         return Err(ReplayError::Hex(cmd_id));
     }
     (0..hex.len())
