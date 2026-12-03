@@ -103,23 +103,19 @@ pub fn entrance_list(
     started: impl Fn(QuestId) -> Option<u32>,
     roster: impl Fn(u32) -> BTreeSet<DungeonId>,
 ) -> Option<EntranceList> {
-    let mut point = point_dungeons(data, scene_id, point_id, week_day, roster)?;
-    // Official gates `dungeonIds` alone here; the handbook gates the daily part too.
-    point
-        .own
-        .retain(|&dungeon| progress.has_unlocked(data, dungeon));
-    let own = point.into_list();
-
     let mut live: Vec<(u32, DungeonId)> = quest_dungeons(data, scene_id, point_id)
         .into_iter()
         .filter_map(|(dungeon, quests)| Some((quests.into_iter().find_map(&started)?, dungeon)))
         .collect();
     live.sort_unstable();
     let quest_listed: Vec<DungeonId> = live.into_iter().map(|(_, dungeon)| dungeon).collect();
-    let own: Vec<DungeonId> = own
-        .into_iter()
-        .filter(|dungeon| !quest_listed.contains(dungeon))
-        .collect();
+
+    let mut point = point_dungeons(data, scene_id, point_id, week_day, roster)?;
+    // Official skips quest dungeons and gates `dungeonIds` alone; daily and roster may repeat one.
+    point.own.retain(|&dungeon| {
+        !quest_listed.contains(&dungeon) && progress.has_unlocked(data, dungeon)
+    });
+    let own = point.into_list();
 
     let recommend = quest_listed
         .first()
@@ -1306,6 +1302,29 @@ mod tests {
     }
 
     #[test]
+    fn a_live_quests_daily_domain_stays_in_the_daily_part() {
+        let dailies = vec![monday(17, &[1])];
+        let data = daily_pack(&[(5010, 35), (1, 1)], &[5010], &[17], dailies, Vec::new());
+        let data = with_quests(data, vec![enter_dungeon(1, 1, DAILY_DOMAIN, "3")]);
+
+        let list = entrance_list(
+            &data,
+            SCENE,
+            DAILY_DOMAIN,
+            MONDAY,
+            fresh(60),
+            started(&[(1, 5)]),
+            closed,
+        );
+
+        let expected = EntranceList {
+            dungeons: ids(&[1, 5010, 1]),
+            recommend: Some(DungeonId(1)),
+        };
+        assert_eq!(list, Some(expected));
+    }
+
+    #[test]
     fn a_live_quest_lists_nothing_off_an_entrance() {
         let data = quest_pack(&[5008], vec![enter_dungeon(1, 1001, WAYPOINT, "3")]);
 
@@ -1469,7 +1488,7 @@ mod tests {
         assert_eq!(idle.dungeons, ids(&[110, 111]));
         assert_eq!(idle.recommend, Some(DungeonId(111)));
         let live = live.unwrap();
-        assert_eq!(live.dungeons, ids(&[111, 110]));
+        assert_eq!(live.dungeons, ids(&[111, 110, 111]));
         assert_eq!(live.recommend, Some(DungeonId(111)));
     }
 

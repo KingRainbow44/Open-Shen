@@ -61,21 +61,21 @@ settle and its countdown.
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
   into the dungeon the player is in, which checks only the base rules and refuses a special
   replay dungeon).
-- `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest
-  dungeons by start time, the first recommended, then the point part without them) for the game
-  seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over the
-  sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`, then
-  each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, then the open
-  pools of its `dungeonRosterList` from a caller's `roster`, those with a row), `dungeon_exists`
-  (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live quest's dungeon
-  or one `dungeons_at` lists, roster leg included) and `recommend` (official
-  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the
-  unlocked `isShowInAdvHandbook` entrances by config id, each with its `recommend` of the day,
-  `explorable` and the day's `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
+- `src/entry.rs`: Official `getDungeonEntryPointInfo`: `entrance_list` (the live quest dungeons by
+  start time, the first recommended, then the point part, whose `dungeonIds` skip them) for the
+  game seam's `DungeonEntryInfoReq`, `quest_dungeons` (official `findDungeonQuestConfigMap` over
+  the sub quests' `ENTER_DUNGEON` finish contents), `dungeons_at` (an entrance's `dungeonIds`,
+  then each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the weekday, then the
+  open pools of its `dungeonRosterList` from a caller's `roster`, those with a row),
+  `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live
+  quest's dungeon or one `dungeons_at` lists, roster leg included) and `recommend` (official
+  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the unlocked `isShowInAdvHandbook`
+  entrances by config id, each with its `recommend` of the day, `explorable` and the day's
+  `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
   `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
-  `condComb`); `unexplorable` (official `updateDungeonEntryExploreStateOnLogin`: a scene's
-  explore types, `isExploreDungeonEntry`, not yet explorable) and `newly_explorable` with
-  `ToBeExplored` (official `onTriggerDungeonEntryEvent`: the held ones now explorable).
+  `condComb`); `unexplorable` (official `updateDungeonEntryExploreStateOnLogin`: a scene's explore
+  types, `isExploreDungeonEntry`, not yet explorable) and `newly_explorable` with `ToBeExplored`
+  (official `onTriggerDungeonEntryEvent`: the held ones now explorable).
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`restart.rs`),

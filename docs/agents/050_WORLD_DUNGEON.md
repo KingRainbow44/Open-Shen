@@ -1197,8 +1197,8 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
   roster 1, whose seven weekly pools list 110-113, 114-117, 118-121, 122-125 and then nothing
   three times. Official appends the roster part even after a failed random part, and lists a
   roster dungeon that is also in `dungeonIds` twice; ours does the same (no 7.2 point has both).
-  `entrance_list` drops the live quest dungeons from the whole point part, roster included, as it
-  already does for the random part (official drops them from `dungeonIds` only).
+  `entrance_list` drops the live quest dungeons from the `dungeonIds` part only, as official: a
+  live quest's daily or roster dungeon is listed a second time there (the quest pick still wins).
 - Tests: `dungeons_at` on fixture points (order, a missing row, a point that is not an entrance,
   an unknown scene, a daily domain's day in id order after its `dungeonIds`, the random part
   ending at a missing row or an empty day); `recommend` at, between, above and below the levels
@@ -1370,8 +1370,8 @@ pub fn dungeon_exists(data: &ResourcePack, scene_id: SceneId, point_id: PointId,
   checked in game.
 - Roster tests: `dungeons_at` with a fixture roster point (two roster ids unioned ascending after
   the random part, a dungeon without a row dropped, an empty pool listing nothing, the roster
-  part kept after a failed random part); `entrance_list` dropping a live quest's dungeon from the
-  roster part and recommending from it by level; `daily_entrances` recommending from the roster
+  part kept after a failed random part); `entrance_list` keeping a live quest's dungeon in the
+  roster part, the live quest's dungeon recommended; `daily_entrances` recommending from the roster
   part; `tests/pack.rs` (point 271 lists roster 1's pool in ascending order, given a stand-in
   roster, and nothing for an empty one); 017's `scene_point.rs` reading `dungeonRosterList`.
 
@@ -1651,9 +1651,6 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   server-made challenge so the 7.2 client draws its countdown? Official 3.4 sends only
   `DungeonDataNotify` key 1, which the 7.2 client no longer draws, and which challenge id (its
   type, time param and banner text) would stand in for it is not recovered (11-26 23:58 entry).
-- Known gap, not built: `entrance_list` drops a live quest's dungeon from the daily and roster
-  parts too, while official `getDungeonEntryPointInfo` skips quest dungeons only in its
-  `dungeonIds` loop (the daily and roster ones still enter its map).
 
 ## Progress
 
@@ -2627,3 +2624,12 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   passes; a host left alone in its multiplayer world now creates a team, and a host whose first
   guest has not entered yet (the world still single) no longer does. `form_by_gm` keeps its own
   check. In-game: DUN-45.
+- [12-03-2026] (00:07:00) The open question's known gap is closed on
+  `fix/world-dungeon-entrance-quest-skip`: `entrance_list` skips a live quest's dungeon in the
+  `dungeonIds` part only, as official 3.4 `getDungeonEntryPointInfo`, whose quest map (first live
+  quest's start time per dungeon, `QUEST_STATE_UNFINISHED` only) is checked in that loop alone. Its
+  daily and roster parts list the dungeon again after the quest part and feed the level
+  recommendation; no part deduplicates. Tests `a_live_quests_daily_domain_stays_in_the_daily_part`
+  and `a_trial_recommends_from_its_open_pool_by_level_after_a_live_quests_dungeon` (now listing
+  the roster dungeon twice), both seen failing first;
+  `a_point_dungeon_a_live_quest_names_is_listed_once` keeps the `dungeonIds` skip. In-game: DUN-18.
