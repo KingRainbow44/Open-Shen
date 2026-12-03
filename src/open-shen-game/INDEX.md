@@ -118,7 +118,8 @@ The game server: world tasks, login and save, offline operations.
   `world-home` `[game.home] leave_room_at_main_house` as world-home's `HomeSceneConfig`,
   and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
-  `[game.coop]`, login's `AutoBorn` from `[game.debug]`, login's `SegmentTrees` read from
+  `[game.coop]`, login's `AutoBorn` from `[game.debug]`, with `world-play` the seam's
+  `MpPlayHeadGroups` from `[game.groups] mp_play_head_groups`, login's `SegmentTrees` read from
   `[game.segment_crc] dir` (a bad tree refusing the start), `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
   start, each scene's first `born_point_list` point as `SceneBornPoints`, with `feature-activity` the rogue diary's `PoolMonsters` from the monster pools, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
