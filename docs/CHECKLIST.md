@@ -426,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **WLD 6.5** Scene play battles (18 tests): WLD-352, WLD-413, WLD-420
 - [ ] **CMB 7.1** Fight properties and the attributes page (3 tests): CMB-1, CMB-3, CMB-7
-- [ ] **CMB 7.2** HP changes, healing, guards and godmode (4 tests): CMB-13, CMB-14, CMB-174
+- [ ] **CMB 7.2** HP changes, healing, guards and godmode (5 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (4 tests): CMB-36, CMB-40, CMB-176
 - [ ] **CMB 7.6** Team death, revive and drowning (8 tests): CMB-41, CMB-42, CMB-170, CMB-172, CMB-134
@@ -721,7 +721,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the scene level layout areas official `Scene::getAreaLevel` reads, which the pack lacks; a monster's own level stands in, other targets get none, 045): CMB-109 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: where the 7.2 client offers the main house entry; the teapot's F enters the realm directly): PRO-133 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which of `EvtBeingHealedNotify`'s floats at 9 and 12 the heal number shows; its heal tag and its bool at 13 are read, 043 12-03): CMB-174 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: the motion state a vehicle landing sends, 20 or 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84, and whether its x and z are 0, 048 12-03): WLD-400 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them, 048 12-03): WLD-400 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03): WLD-421 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick, 045 12-03): ACC-305 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03): ACC-305

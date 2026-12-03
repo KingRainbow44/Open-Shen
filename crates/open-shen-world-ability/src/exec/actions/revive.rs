@@ -80,7 +80,7 @@ pub(super) fn revive_dead_avatar(
         let revived = world
             .get::<FightProps>(avatar)
             .map_or(0.0, FightProps::cur_hp);
-        notify_healed(world, ctx, avatar, hp, revived - cur);
+        notify_healed(world, ctx, avatar, hp, revived - cur, "");
     }
     Ok(())
 }

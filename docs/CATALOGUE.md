@@ -5901,7 +5901,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - unit-tested: world-scene `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
     `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
     `a_vehicle_fight_move_leaves_its_rider_in_place`,
-    `a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`; world-gadget
+    `a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`,
+    `a_7_2_vehicle_landing_at_zero_keeps_its_riders_x_and_z`; world-gadget
     `a_rider_sailing_far_from_where_it_boarded_keeps_its_boat_in_sight`
   - see also: WLD-291, WLD-295
   - [x] **In-game:** at waypoint 1003 (`tp 4887 440 4703 3`), summon and board a Waverider, then
@@ -5911,8 +5912,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, ride a Waverider off a high
     ledge onto water below; the avatar stays seated on the boat where it lands, and the gate
     trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`.
-    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing sends
-      20 or 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84, and whether its x and z are 0)
+    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing's x
+      and z are 0; 20 and 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84 both keep them)
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
@@ -5945,6 +5946,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
     `hiding_the_avatar_outside_a_same_scene_teleport_keeps_the_rider_seated`,
     `a_fight_or_none_move_never_trips_the_ride_distance`,
     `a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z`,
+    `a_7_2_vehicle_landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z`,
     `a_seatless_vehicle_s_rider_never_trips_the_ride_distance`; resources
     `a_gadget_config_reads_its_vehicle_block_unless_its_type_is_none`
   - [ ] **In-game:** summon a Waverider and board it from beside it, then get off, swim a few
@@ -7599,14 +7601,15 @@ Crates: world-combat (`hp.rs`, `guard.rs`, `persist.rs`), world-ability (`state.
 - [x] **CMB-12** HP changes carry the client's `ChangeHpReason`: damage never below 0, heals never above max, a max HP ratio heal resolves against max HP, each change sends the update notify then its reason notify, and a monster's change publishes its HP ratio.
   - unit-tested: world-combat `damage_never_takes_hp_below_zero`, `heal_never_exceeds_max_hp`, `a_max_hp_ratio_heal_resolves_against_max_hp`, `a_change_sends_the_update_then_its_reason_to_the_viewers`, `a_monster_change_publishes_its_hp_ratio`, `hp_reason_codes_match_the_protocol`, `a_dead_creature_takes_no_hp_change`, `an_entity_without_props_is_not_a_creature`
   - [x] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green heal number shows (the update notify, then its reason notify).
-- [x] **CMB-174** An ability heal (`HealHP`, debt repayment included), each `ReviveDeadAvatar` revive, a global main shield's absorb heal (under `recompute_damage`) and a revive after die send the target's viewers one `CombatInvocationsNotify` `BEING_HEALED_NTF` entry (official `notifyClientBeingHealed`): the caster, the target, the amount asked and the real heal (debt repaid plus HP healed), `TO_ALL`; item, elite shield and GM heals and server hook heals send none.
+- [x] **CMB-174** An ability heal (`HealHP`, debt repayment included), each `ReviveDeadAvatar` revive, a global main shield's absorb heal (under `recompute_damage`) and a revive after die send the target's viewers one `CombatInvocationsNotify` `BEING_HEALED_NTF` entry (official `notifyClientBeingHealed`): the caster, the target, the amount asked, the real heal (debt repaid plus HP healed) and a `HealHP`'s heal tag (7.2's string at 2, which the client's heal tag checks read), `TO_ALL`; item, elite shield and GM heals and server hook heals send none.
   - plan: 043, 045
-  - unit-tested: world-combat `a_heal_without_debt_reports_what_it_asked_and_what_hp_took`, `a_heal_paying_a_debt_counts_the_repayment_as_real`, `an_overheal_reports_only_the_missing_hp_as_real`, `a_caster_with_no_id_is_source_zero`, `the_entry_goes_to_the_targets_viewers_only`, `the_die_animation_end_sends_the_revive_its_heal_entry`; world-ability `a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers`, `an_avatar_heal_reports_what_the_debt_and_hp_took`, `a_skipped_heal_sends_no_entry`, `revive_dead_avatar_sends_each_revived_avatar_its_heal`, `only_a_team_main_shield_absorb_heal_sends_its_heal_entry`; proto-v72 `v72_being_healed_payload_takes_the_dump_numbering`
-  - partial: the entry sends no heal tag; the 7.2 client's heal tag checks read the string at 2
-    (043 12-03)
+  - unit-tested: world-combat `a_heal_without_debt_reports_what_it_asked_and_what_hp_took`, `a_heal_paying_a_debt_counts_the_repayment_as_real`, `an_overheal_reports_only_the_missing_hp_as_real`, `a_caster_with_no_id_is_source_zero`, `the_heal_tag_fills_the_entrys_tag`, `the_entry_goes_to_the_targets_viewers_only`, `the_die_animation_end_sends_the_revive_its_heal_entry`; world-ability `a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers`, `a_heal_sends_its_heal_tag`, `an_avatar_heal_reports_what_the_debt_and_hp_took`, `a_skipped_heal_sends_no_entry`, `revive_dead_avatar_sends_each_revived_avatar_its_heal`, `only_a_team_main_shield_absorb_heal_sends_its_heal_entry`; proto-v72 `v72_being_healed_payload_takes_the_dump_numbering`
   - [ ] **In-game:** with Bennett and Barbara in the team, take some damage, then heal with Bennett's burst field and Barbara's skill; the green heal numbers show over the healed teammates, and the gate trace's `CombatInvocationsNotify` carries argument 16 with the real heal at 9 no larger than the amount at 12.
     - waiting: client recovery (a runtime read of the 7.2 client: which of the floats at 9 and 12
       the heal number shows; both reach the client's heal events unchanged)
+  - [ ] **In-game:** with Charlotte in the team, take some damage, then heal with her burst; the
+    gate trace's `CombatInvocationsNotify` argument 16 for each heal carries
+    `Charlotte_ElementalBurst_Heal` at 2.
 - [x] **CMB-13** Limbo holds a creature at its HP threshold ratio and never below 1 HP; kill-self, summon and script damage ignore it, and abyss damage ignores it on a monster under `[game.combat] abyss_kill_limbo_monster` (on by default).
   - unit-tested: world-combat `limbo_keeps_hp_at_the_threshold_ratio`, `limbo_never_lets_hp_drop_below_one`, `kill_self_summon_and_script_damage_ignore_limbo`, `abyss_damage_ignores_limbo_on_a_monster_while_configured`; world-ability `a_limbo_modifier_pushes_and_pops_the_limbo_pile`, `the_threshold_ratio_is_the_highest_pile_index`
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition; its HP bar stops at the threshold during that phase and drops again after it.

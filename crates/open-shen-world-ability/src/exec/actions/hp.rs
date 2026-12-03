@@ -51,7 +51,7 @@ pub(super) fn heal_hp(
     }
     let tag = &params.heal_tag;
     if let Some(real) = land_heal(world, caster, target, amount, tag, params.mute_heal_effect) {
-        notify_healed(world, ctx, target, amount, real);
+        notify_healed(world, ctx, target, amount, real, tag);
     }
 
     Ok(())
@@ -96,9 +96,10 @@ pub(super) fn notify_healed(
     target: Entity,
     amount: f32,
     real: f32,
+    heal_tag: &str,
 ) {
     if ctx.sender.is_some() {
-        notify_being_healed(world, Some(ctx.caster), target, amount, real);
+        notify_being_healed(world, Some(ctx.caster), target, amount, real, heal_tag);
     }
 }
 
@@ -487,6 +488,31 @@ mod tests {
             (raw_id(&stage, avatar), raw_id(&stage, monster))
         );
         assert_eq!((healed.heal_amount, healed.real_heal_amount), (100.0, 40.0));
+    }
+
+    #[test]
+    fn a_heal_sends_its_heal_tag() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        wound(&mut stage, monster, 500.0);
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            heal_tag: "Clorinde_ElementalArt_Heal".to_owned(),
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+        stage.harness.sent::<CombatInvocationsNotify>();
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        let (_, healed) = being_healed(&mut stage).expect("one entry");
+        assert_eq!(healed.heal_tag, "Clorinde_ElementalArt_Heal");
     }
 
     #[test]

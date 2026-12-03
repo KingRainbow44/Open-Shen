@@ -22,6 +22,9 @@ use crate::location::{LastValidTimer, PlayerLocation, check_quest_ranges};
 use crate::peer::Peer;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot};
 
+/// 7.2's `MOTION_VEHICLE_FALL_ON_GROUND`, past the shared enum's 3.4 values.
+pub const VEHICLE_FALL_ON_GROUND: MotionState = MotionState(84);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveRejection {
     NotFound,
@@ -261,8 +264,9 @@ fn is_dead(world: &World, avatar: Entity) -> bool {
 
 /// Official `Entity::setMotionInfo`, signed as official: negative x and z count as zero too.
 pub fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
+    let landing = matches!(state, MotionState::FALL_ON_GROUND | VEHICLE_FALL_ON_GROUND);
     let at_zero = pos.x < f32::EPSILON && pos.z < f32::EPSILON;
-    if state != MotionState::FALL_ON_GROUND || !at_zero || world.get::<Avatar>(entity).is_none() {
+    if !landing || !at_zero || world.get::<Avatar>(entity).is_none() {
         return pos;
     }
 
@@ -1536,8 +1540,7 @@ mod tests {
         assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
     }
 
-    #[test]
-    fn a_vehicle_landing_at_zero_keeps_its_riders_x_and_z() {
+    fn vehicle_landing_at_zero_keeps_the_riders_x_and_z(state: MotionState) {
         let mut harness = enforcing();
         let scene = harness.big_world();
         let at = Vec3::new(150.0, 2.0, 150.0);
@@ -1548,7 +1551,7 @@ mod tests {
         advance(&mut harness, 1000);
 
         let mut info = vehicle_move(&harness, vehicle, Some(Vec3::new(0.0, 1.0, 0.0)));
-        info.motion_info.as_mut().unwrap().state = MotionState::FALL_ON_GROUND;
+        info.motion_info.as_mut().unwrap().state = state;
         carry_rider(&mut harness.world, scene, harness.owner, &info);
 
         let kept = Vec3::new(150.0, 1.0, 150.0);
@@ -1558,6 +1561,16 @@ mod tests {
             kept
         );
         assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_vehicle_landing_at_zero_keeps_its_riders_x_and_z() {
+        vehicle_landing_at_zero_keeps_the_riders_x_and_z(MotionState::FALL_ON_GROUND);
+    }
+
+    #[test]
+    fn a_7_2_vehicle_landing_at_zero_keeps_its_riders_x_and_z() {
+        vehicle_landing_at_zero_keeps_the_riders_x_and_z(VEHICLE_FALL_ON_GROUND);
     }
 
     #[test]

@@ -3128,3 +3128,9 @@ the feature each proves:
   with enforcement on. `carry_rider` applies the same rule to a rider's avatar (official
   `processVehicleExtraMove` runs the avatar's `setMotionInfo`), and `landing_pos` is public for
   048's ride check. Tests seen failing first. In-game check added under WLD-400, not run.
+- [12-03-2026] (12:16:53) `fix/world-heal-tag-vehicle-landing` (WLD-400): `landing_pos` keeps the
+  avatar's x and z on 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` (84, `movement::VEHICLE_FALL_ON_GROUND`,
+  past the shared enum's 3.4 values) as on `MOTION_FALL_ON_GROUND` (20), so `carry_rider` and
+  048's ride check treat both as a landing. Whether a vehicle landing's x and z are 0 stays on a
+  runtime read. Test `a_7_2_vehicle_landing_at_zero_keeps_its_riders_x_and_z`, seen failing
+  first. In-game check under WLD-400, not run.
