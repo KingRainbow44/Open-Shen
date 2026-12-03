@@ -813,9 +813,15 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
    dungeon revive already set alive. A monster's failed move emits `MonsterOutOfBounds { monster
    }`, during a transfer too: official `Monster::checkPosition` kills a living monster under
    `SubAbyss` (`subCurHpToZero`) and only logs a `MONSTER_BOSS` (`logAbnormalDie`). 043 answers
-   it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). `EntityForceSyncReq` and
-   `FORCE_SET_POS_INFO` emit it the same way for a monster (official `forceSetMotionInfo` and
-   the force set pos branch both reach `entityMoveTo`).
+   it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). A `MOTION_FIGHT` or `MOTION_NONE`
+   move emits nothing for a monster: official `Entity::setMotionInfo` never reaches
+   `entityMoveTo` for them. `EntityForceSyncReq` and `FORCE_SET_POS_INFO` emit it the same way
+   for a monster (official `forceSetMotionInfo` and the force set pos branch both reach
+   `entityMoveTo`), and a force sync to a non-finite position emits it as one out of bounds,
+   `AvatarOutOfBounds` included (official `isPosValid` checks `Vector3::isValid` first).
+   Official `onEntityForceSyncReq` asks no control for a movable non-avatar, so any player in
+   the scene can force-sync a monster out of the bounds and kill it; the default here does the
+   same, and `[game.world] strict_force_sync` limits it to the monster's controller (040).
 5. Speed, for the sender's current avatar (official `PlayerAvatarComp::checkMoveSpeed` and
    `checkSceneTimeMoveSpeed`, below): an over-limit move is always logged with the power-of-two
    throttle. With enforcement on it is `MoveRejection::TooFast`, not applied, and answered as
@@ -1716,8 +1722,9 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
   kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
   it is).
-- `MonsterOutOfBounds { monster: Entity }`: a monster's move, force sync or forced position
-  failed `check_move`; 043 kills it under `SubAbyss` unless it is dead or a boss.
+- `MonsterOutOfBounds { monster: Entity }`: a monster's move (not a fight or none one), force
+  sync or forced position failed `check_move`; 043 kills it under `SubAbyss` unless it is dead,
+  a boss or without an excel row.
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
 - `CutSceneEnded { scene: Entity, group_id, cutscene_id, outcome: CutSceneOutcome }`: 053's
@@ -1886,7 +1893,11 @@ Unit tests:
   `last_valid_follows_only_half_a_second_of_ground_motion`,
   `a_move_without_motion_or_position_is_dropped`,
   `a_move_with_a_rotation_outside_the_official_range_is_dropped`,
-  `an_out_of_bounds_move_reports_a_monster_but_not_anothers_avatar`,
+  `an_out_of_bounds_move_reports_a_monster_and_an_avatar_apart`,
+  `a_monster_fight_or_none_move_out_of_bounds_reports_nothing`,
+  `a_monster_moved_forced_or_force_synced_in_bounds_reports_nothing`,
+  `a_gadget_out_of_bounds_reports_nothing`,
+  `a_force_sync_to_a_nan_position_reports_like_one_out_of_bounds`,
   `a_forced_position_out_of_bounds_reports_a_monster_and_moves_nothing`,
   `a_monster_force_sync_out_of_bounds_reports_it_and_stays_put`,
   `placing_the_player_restarts_location_last_valid_and_samples`,
@@ -3004,3 +3015,9 @@ the feature each proves:
   a living non-boss under `SubAbyss` and only logs a boss, as official `Monster::checkPosition`.
   `SYNC_TRANSFORM` stays without it (official sets that position without `entityMoveTo`). Tests
   seen failing first. In-game check under CMB-176, not run.
+- [12-03-2026] `feat/world-scene-boss-move`, review fixes to movement step 4: a monster's fight or
+  none move out of the bounds emits nothing (official `setMotionInfo`), a force sync to a
+  non-finite position reports like one out of the bounds for an avatar and a monster (official
+  `isPosValid`), and official `onEntityForceSyncReq` was checked for a control rule: it has none,
+  so the default stays open and `strict_force_sync` keeps the stricter one. Tests seen failing
+  first, plus guards for in-bounds moves and gadgets. In-game check under CMB-176, not run.
