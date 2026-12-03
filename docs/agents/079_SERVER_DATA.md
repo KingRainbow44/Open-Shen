@@ -6854,3 +6854,27 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `AnecdoteAreaExcelConfigData` area unlocked, a finished one stays at 3 with a finish count of 1,
   and nothing refreshes or deletes one. Still missing: the refresh rule, which anecdotes official
   opens at once, the wish and reward progress, and any state an anecdote holds before 2.
+
+### Quest check rolls
+
+- **Plans:** `059_QUEST_HANDLERS.md` (`open-shen-player-quest` `check.rs`).
+- **Missing:** how official rolls a 7.2 quest check: the die (today uniform over 1 to the row's
+  `FLPBAICJCIB` column, read as the faces), which bonuses count (today each listed
+  `QuestCheckBonusExcelConfigData` row whose conds hold, adding its `CNBKJGKCOPK` column, read as
+  the points), the success rule (today the total reaching the row's `AECAABHGOAD` column, read
+  as the target), and whether a check can be taken again (today the first result stands).
+- **Why server-side:** official 3.4 has no quest check, and the 7.2 client only sends the check
+  id and files the result the reply carries; the roll runs on the server.
+- **Packets:** taking a quest check (check 1005 in main 19182):
+  - `QuestCheckReq` (up, 1054) with the parent quest and check id, then `QuestCheckRsp` (down,
+    22650) with the bonus list, total, success flag and retcode.
+  - `QuestCheckDataNotify` (down, 20814) after a `CLEAR_QUEST_CHECK_DATA` exec, and the parent's
+    records at 7 in `FinishedParentQuestNotify` (down, 897) at login.
+  - The same check asked again, from a parent that already holds its record.
+- **Derivation:** each reply's bonus list against the bonus rows' conds settles which bonuses
+  count; the total minus their points is the die, and a spread of dice over several checks gives
+  its range; success against total minus the target column settles the rule; a repeat's reply
+  shows whether a record is kept or rolled again.
+- **Recoverable:** partial: the bonus and success rules fully; the die's distribution a guess
+  fitted to the recordings.
+- **Recorded:** `[12-03-2026]` plan 059, `feat/player-quest-check-and-rename` (QST-59, QST-286).

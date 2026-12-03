@@ -470,13 +470,11 @@ fn the_bargain_main_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 6] = [
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 4] = [
     (7011, "unbuilt-widget-attach"),
     (7013, "unbuilt-train-call-gadget"),
     (7016, "unbuilt-train-call-gadget"),
-    (19182, "unbuilt-quest-check"),
     (71139, "unbuilt-scenery-end"),
-    (75000, "unbuilt-misc-rename"),
 ];
 
 #[test]
@@ -521,6 +519,26 @@ fn the_abyss_war_mains_need_no_plugin() {
     };
 
     for main in ABYSS_WAR_MAINS {
+        let found = startability(&data, main, &[]);
+
+        let Startability::Blocked(reasons) = found else {
+            continue;
+        };
+        let needs_plugin = |reason: &BlockReason| matches!(reason, BlockReason::NeedsPlugin { .. });
+        assert!(!reasons.iter().any(needs_plugin), "{main:?}: {reasons:?}");
+    }
+}
+
+/// 19182 waits on quest check 1005, 75000 on naming the little one.
+const CHECK_AND_MISC_RENAME_MAINS: [MainQuestId; 2] = [MainQuestId(19182), MainQuestId(75000)];
+
+#[test]
+fn the_quest_check_and_misc_rename_mains_need_no_plugin() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    for main in CHECK_AND_MISC_RENAME_MAINS {
         let found = startability(&data, main, &[]);
 
         let Startability::Blocked(reasons) = found else {

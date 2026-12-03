@@ -14,17 +14,18 @@ use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     AbyssWarLevelRow, AcceptData, AnecdoteAreaRow, AnecdoteRow, AvatarInappropriateNameRow,
     AvatarRenameRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow,
-    CityRow, CityTaskOpenRow, ConstValueRow, ConstValues, CoopCgRow, CoopCgType, CoopChapterRow,
-    CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, CoopTempVar,
-    DailyAttendanceConfig, DailyFinishType, DailyTaskAction, DailyTaskActionType,
-    DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow,
-    DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType, DropCountLimits, DropTables,
-    DungeonRow, DungeonTables, GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction,
-    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
-    InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopConfig, MainCoopRow,
-    MainQuestRow, MainQuestType, MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow,
-    MapLayerRow, MaterialRow, MaterialType, MultiTable, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
+    CheckBonusCondType, CityRow, CityTaskOpenRow, ConstValueRow, ConstValues, CoopCgRow,
+    CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow,
+    CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction,
+    DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
+    DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables,
+    DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables, GadgetTables,
+    GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
+    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
+    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
+    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
     QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
     QuestGlobalVarRow, QuestResCollectionRow, QuestTables, RandomElemRow, RandomEntranceRow,
     RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow,
@@ -317,6 +318,21 @@ pub(crate) const RENAME_QUEST: QuestId = QuestId(95001);
 const RENAME_MAIN: MainQuestId = MainQuestId(950);
 pub(crate) const RENAME: u32 = 1;
 pub(crate) const WANDERER: AvatarId = AvatarId(10_000_075);
+
+/// 7500007's shape: accepted only by a GM, finished by naming the little one, misc rename 2.
+pub(crate) const MISC_RENAME_QUEST: QuestId = QuestId(99501);
+const MISC_RENAME_MAIN: MainQuestId = MainQuestId(995);
+pub(crate) const MISC_RENAME: u32 = 2;
+
+/// 19182's shape: GM-only, finished once `CHECK` succeeds.
+pub(crate) const CHECK_QUEST: QuestId = QuestId(99601);
+pub(crate) const CHECK_MAIN: MainQuestId = MainQuestId(996);
+/// Target 15 on a 20 face die; `HELD_BONUS` adds 5, `UNHELD_BONUS` would add 3.
+pub(crate) const CHECK: u32 = 9601;
+/// A check of another parent quest.
+pub(crate) const OTHER_CHECK: u32 = 9602;
+pub(crate) const HELD_BONUS: u32 = 960101;
+pub(crate) const UNHELD_BONUS: u32 = 960102;
 
 /// Main 356's shape: the middle step sets the glider flag, the last finishes the parent.
 pub(crate) const GLIDER_MAIN: MainQuestId = MainQuestId(953);
@@ -868,6 +884,28 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(RENAME), 0],
     )];
     subs.push(rename);
+    let mut misc_rename = sub(
+        MISC_RENAME_QUEST,
+        MISC_RENAME_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    misc_rename.finish_cond = vec![content(
+        QuestContentType::MiscRenameComplete,
+        &[i64::from(MISC_RENAME), 0],
+    )];
+    subs.push(misc_rename);
+    let mut checked = sub(
+        CHECK_QUEST,
+        CHECK_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    checked.finish_cond = vec![content(
+        QuestContentType::QuestCheckEqual,
+        &[i64::from(CHECK), 1],
+    )];
+    subs.push(checked);
     subs.extend(glider_subs(&state));
     subs.extend(cricket_subs(&state));
     subs.extend(refresh_subs(&state));
@@ -967,6 +1005,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(MUTUAL_MAIN, PlayMode::All),
         main_row(CONVERGE_MAIN, PlayMode::All),
         main_row(RENAME_MAIN, PlayMode::All),
+        main_row(MISC_RENAME_MAIN, PlayMode::All),
+        main_row(CHECK_MAIN, PlayMode::All),
         main_row(GLIDER_MAIN, PlayMode::All),
         main_row(CRICKET_MAIN, PlayMode::Single),
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
@@ -1053,6 +1093,8 @@ pub(crate) fn test_tables() -> QuestTables {
     };
     let levels = vec![level(1, 0), level(ABYSS_LEVEL, ABYSS_REGION)];
     tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
+    tables.checks = Table::from_rows("checks", test_checks()).unwrap();
+    tables.check_bonuses = Table::from_rows("check bonuses", test_check_bonuses()).unwrap();
     let anecdotes = [ANECDOTE, OTHER_ANECDOTE].map(|id| AnecdoteRow { id });
     tables.anecdotes = Table::from_rows("anecdotes", anecdotes.into()).unwrap();
     let area = AnecdoteAreaRow {
@@ -1061,6 +1103,31 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.anecdote_areas = Table::from_rows("anecdote areas", vec![area]).unwrap();
     add_random(&mut tables);
     tables
+}
+
+fn test_checks() -> Vec<QuestCheckRow> {
+    let check = |id, parent_quest_id| QuestCheckRow {
+        id,
+        parent_quest_id,
+        target_point: 15,
+        dice_faces: 20,
+        bonus_list: vec![HELD_BONUS, UNHELD_BONUS, 960199],
+    };
+    vec![check(CHECK, CHECK_MAIN), check(OTHER_CHECK, MAIN)]
+}
+
+/// Global var 9002 reads 1 and 9001 reads 0 by default.
+fn test_check_bonuses() -> Vec<QuestCheckBonusRow> {
+    let bonus = |id, point, var| QuestCheckBonusRow {
+        id,
+        point,
+        cond_list: vec![QuestCheckBonusCond {
+            kind: CheckBonusCondType::QuestGlobalVarEqual,
+            params: vec![var, 1],
+        }],
+        logic_type: LogicType::And,
+    };
+    vec![bonus(HELD_BONUS, 5, 9002), bonus(UNHELD_BONUS, 3, 9001)]
 }
 
 /// 7.2's primaries 101001 and 101002, and 10200101, a sub whose id does not name its primary.
@@ -1723,6 +1790,7 @@ fn test_pack() -> ResourcePack {
         trials: Table::from_rows("trials", trials).unwrap(),
         trial_templates: Table::from_rows("trial templates", vec![template]).unwrap(),
         renames: Table::from_rows("renames", rename_rows()).unwrap(),
+        misc_renames: Table::from_rows("misc renames", vec![little_one()]).unwrap(),
         inappropriate_names: Table::from_rows("names", vec![jester()]).unwrap(),
         ..AvatarTables::default()
     });
@@ -1902,6 +1970,14 @@ fn rename_rows() -> Vec<AvatarRenameRow> {
         ..Default::default()
     };
     vec![wanderer, manekin]
+}
+
+fn little_one() -> AvatarRenameRow {
+    AvatarRenameRow {
+        id: MISC_RENAME,
+        rename_quest_id: MISC_RENAME_QUEST,
+        ..Default::default()
+    }
 }
 
 fn jester() -> AvatarInappropriateNameRow {

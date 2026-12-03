@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
-  merged into `fetters` as official, the optional replace costume, extra prop, rename and inappropriate name rows with
+  merged into `fetters` as official, the optional replace costume, extra prop, rename, misc rename and inappropriate name rows with
   `is_inappropriate_name` (official `isIpValidAvatarName`), the optional server recommendation
   `WatcherTables` (with the world watcher rows), `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   rows, `WeaponTables`, `ItemTables`, `SceneTables` with `dungeon_entrances` (official `DungeonJsonConfig::entry_point_id`), the optional `WorldExcelConfigData` (`worlds`), `open_areas`, `first_level_area` (official `findFirstLevelWorldAreaConfig`), `terrain_type` (official `getTerrainType`), `main_scene_of` (official `findWorldExcelConfig`'s main scene), `weather_template` (official `findWeatherTemplate`), `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`), the optional 7.2 map layer tables with `map_layer_group` (the layer's floor's group), `map_layer_group_scene` (the 7.2 client's map layer manager: the group's first area, then that level 1 area's scene) and `map_layer_scene` (both),
@@ -547,6 +547,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
+- `excel/quest_check.rs`: `QuestCheckRow` and `QuestCheckBonusRow` (the 7.2 quest checks and
+  their bonuses, scrambled columns read as target, faces and points), `QuestCheckBonusCond` and
+  `CheckBonusCondType` (the 7.2 client's global var bonus conds; typeless padding dropped).
 - `excel/quest_place.rs`: `QuestPlaceRow` (`QuestPlaceConfigData`): a place and the steps it
   lists, through their scrambled 7.2 keys; a row without the list lists none.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
@@ -746,7 +749,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
   `group_var_writers`, the sub scenery, holy soil region, quest place, Abyss war level and quest
   resource collection tables and the anecdote and anecdote area tables (the last five optional,
-  absent reads empty), and
+  absent reads empty), the optional quest check and check bonus tables, and
   `mains_of_res_collection` (official `findParentQuestIdSetByResCollection`).
 - `server/activity_cond_group.rs`: `ActivityCondGroupRow` (`condGroupId`, `condIds`: official
   `NewActivityCondGroupExcelConfig`), by group; an unknown field fails the load.

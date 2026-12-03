@@ -348,6 +348,9 @@ pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
     QuestExec, QuestGlobalVarRow, QuestResCollectionRow, TribalChapterRow,
 };
+pub use excel::quest_check::{
+    CheckBonusCondType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow,
+};
 pub use excel::quest_place::QuestPlaceRow;
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskLevelRow, RandTaskRewardRow, RandTaskRow, RandTaskTables};

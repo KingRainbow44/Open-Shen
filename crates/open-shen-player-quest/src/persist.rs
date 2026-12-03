@@ -9,10 +9,12 @@ use open_shen_types::{ChapterId, DungeonId, MainQuestId, QuestId};
 use tracing::warn;
 
 use crate::ops::QuestOps;
-use crate::proto::{ChapterBin, InferenceWordBin, ParentQuestBin, QuestCompBin, SubQuestBin};
+use crate::proto::{
+    ChapterBin, InferenceWordBin, ParentQuestBin, QuestCheckRecordBin, QuestCompBin, SubQuestBin,
+};
 use crate::state::{
-    Chapter, ChapterState, DungeonSettle, Notified, ParentQuest, ParentQuestState, QUEST_VAR_COUNT,
-    QuestBook, QuestState, SubQuest, WordState,
+    Chapter, ChapterState, CheckRecord, DungeonSettle, Notified, ParentQuest, ParentQuestState,
+    QUEST_VAR_COUNT, QuestBook, QuestState, SubQuest, WordState,
 };
 use crate::{random, tables};
 
@@ -144,8 +146,30 @@ fn parent_to_bin(parent: &ParentQuest) -> ParentQuestBin {
             })
             .collect(),
         inference_conclusions: parent.inference_conclusions.iter().copied().collect(),
+        check_records: parent.check_records.iter().map(check_to_bin).collect(),
         ..Default::default()
     }
+}
+
+fn check_to_bin((&check_id, record): (&u32, &CheckRecord)) -> QuestCheckRecordBin {
+    QuestCheckRecordBin {
+        check_id,
+        is_success: record.is_success,
+        dice_point: record.dice_point,
+        total_point: record.total_point,
+        bonus_ids: record.bonus_ids.clone(),
+        ..Default::default()
+    }
+}
+
+fn check_from_bin(saved: QuestCheckRecordBin) -> (u32, CheckRecord) {
+    let record = CheckRecord {
+        is_success: saved.is_success,
+        dice_point: saved.dice_point,
+        total_point: saved.total_point,
+        bonus_ids: saved.bonus_ids,
+    };
+    (saved.check_id, record)
 }
 
 /// A quest whose row vanished is dropped; progress follows the row's content count.
@@ -244,6 +268,11 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
         inference_words,
         inference_conclusions: saved.inference_conclusions.into_iter().collect(),
         lock_team: false,
+        check_records: saved
+            .check_records
+            .into_iter()
+            .map(check_from_bin)
+            .collect(),
     })
 }
 
@@ -315,6 +344,13 @@ mod tests {
         parent.last_finish_time_secs = 1_795_000_000;
         parent.accept_time_secs = 1_794_000_000;
         parent.time_vars = BTreeMap::from([(0, 1_795_003_100), (9, 1_795_003_150)]);
+        let record = CheckRecord {
+            is_success: true,
+            dice_point: 13,
+            total_point: 18,
+            bonus_ids: vec![100501],
+        };
+        parent.check_records.insert(1005, record);
         book.parents.insert(MAIN, parent);
         book.chapters.insert(
             CHAPTER,
