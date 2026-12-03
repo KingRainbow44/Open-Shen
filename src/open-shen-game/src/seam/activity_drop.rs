@@ -44,7 +44,7 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
     }
 }
 
-/// Official `findSubjectKey`: its id, its drop tag only without a script `drop_id`, its climate.
+/// Official `findSubjectKey`, monster tag not offered: id, drop tag (no script `drop_id`), climate.
 fn monster_subjects(died: &MonsterDied) -> Vec<ActivityDropSubject> {
     let mut subjects = vec![ActivityDropSubject::MonsterId(died.monster_id)];
     if died.drop.is_none()
