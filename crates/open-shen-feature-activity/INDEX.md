@@ -202,7 +202,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/dig.rs`: `DigTargets` (official `DigActivity`'s searching targets by group link bundle,
   runtime only), `set_target` and `opening_dig` for 053.
 - `src/dungeon_context.rs`: `ActivityDungeon` (official dungeon extra data, on the scene; the
-  fungus fighter's is `fungus_fighter.rs`'s),
+  fungus fighter's is `fungus_fighter.rs`'s; `RogueDiary` is official `RogueDiaryDungeonContext`),
   `DungeonStart` (`CrystalLink` holds `crystal_link.rs`'s run), `opening_of_type`, the effigy, effigy challenge V2, slab loop and char
   amusement start checks (official's, `ACTIVITY_CLOSE` without the opening activity, else
   `FAIL`; char amusement's dungeon is the one on its first level's gallery scene, and a first
@@ -549,7 +549,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   handler (no command ids): the card draws and round rooms, `enter_dungeon`, `on_dungeon_loaded`
   and `on_dungeon_left` for a seam, `start_room` and `finish_room`, the round end, `repair_info`,
   `reserve_avatars` and `finish_repair` with tiredness, the settle with its records and watchers,
-  `reset_play`, `round_and_room`, and the unsaved `RogueDiaryRuntime` component.
+  `reset_play`, `round_and_room`, and the unsaved `RogueDiaryRuntime` component. The scene side:
+  the entry's preview scene check and `DungeonStart`, the load's dungeon check, the room group
+  events as `RaiseRogueDiaryEvent` intents, the card buffs as `ChangeRogueDiaryBuffs` intents,
+  and the room monster lists over the `PoolMonsters` resource the seam fills.
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
   stages, unlocked and equipped runes, shikigami levels, coins A, B and C and its own content
   close flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and

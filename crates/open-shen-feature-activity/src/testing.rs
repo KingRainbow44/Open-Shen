@@ -17,6 +17,7 @@ use open_shen_player_quest::intent::{
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
+use open_shen_resources::{AbilityGroup, AbilityGroupTable};
 use open_shen_resources::{
     ActivityAbilityGroupRow, ActivityCondExec, ActivityCondGroupRow, ActivityCondItem,
     ActivityCondRow, ActivityDayExec, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
@@ -93,6 +94,7 @@ use crate::lifecycle::{on_group_bundle_finished, on_region_search_finished};
 use crate::mp_play::{ScenePlayReads, ToggleMpPlay, ToggleScenePlay};
 use crate::record::{Activities, ActivityRecord};
 use crate::region_search::{CloseRegionSearch, OpenRegionSearch, RegionSearchFinishReads};
+use crate::rogue_diary_run::{ChangeRogueDiaryBuffs, RaiseRogueDiaryEvent};
 use crate::vintage_market::SendVintageDividend;
 use crate::watcher::{take_watcher_reward, watcher_info};
 use crate::winter_camp::WinterCampReads;
@@ -103,6 +105,8 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 /// The 04:00 reset that day.
 pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
 pub(crate) const DAY_MS: u64 = 86_400_000;
+pub(crate) const ROGUE_DIARY_TEAM_GROUP: &str = "ActivityAbility_RogueV2_Blue_NormalAttackDamageUp";
+pub(crate) const ROGUE_DIARY_AVATAR_GROUP: &str = "ActivityAbility_RogueV2_FallingWindZone";
 
 /// A `GENERAL_BANNER`: three watchers, three conds, a dungeon, two score rows.
 pub(crate) const BANNER: u32 = 5072;
@@ -3165,6 +3169,14 @@ fn dungeon_tables() -> DungeonTables {
         trial_dungeon(TRIAL_DUNGEONS[0]),
         trial_dungeon(TRIAL_DUNGEONS[1]),
         trial_dungeon(TRIAL_OTHER_DUNGEON),
+        DungeonRow {
+            level_revise: 20,
+            ..dungeon(7601, 46201, "DUNGEON_ACTIVITY")
+        },
+        DungeonRow {
+            level_revise: 30,
+            ..dungeon(7602, 46202, "DUNGEON_ACTIVITY")
+        },
     ];
     DungeonTables {
         galleries: Table::from_rows("galleries", galleries).unwrap(),
@@ -3679,6 +3691,24 @@ fn slab_loop_rewards() -> Vec<SlabLoopRewardRow> {
 }
 
 /// `MIST_TRIAL_TRIALS` lending `MIST_TRIAL_AVATARS`, and the schedule 2 row's 1003.
+/// The rogue diary cards' groups, one on the team and one on every avatar.
+fn rogue_diary_ability_groups() -> AbilityGroupTable {
+    let group = |target: &str| AbilityGroup {
+        target_type: target.to_owned(),
+        target_abilities: Vec::new(),
+    };
+    let groups = [
+        (ROGUE_DIARY_TEAM_GROUP, group("ABILITY_GROUP_TARGET_TEAM")),
+        (
+            ROGUE_DIARY_AVATAR_GROUP,
+            group("ABILITY_GROUP_TARGET_AVATAR"),
+        ),
+    ];
+    let groups = groups.map(|(name, group)| (name.to_owned(), group));
+
+    AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
+}
+
 fn trial_avatars() -> Vec<TrialAvatarRow> {
     let trial = |trial_avatar_id, avatar: AvatarId| TrialAvatarRow {
         trial_avatar_id,
@@ -3834,6 +3864,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         skill_depots: Table::from_rows("skill depots", skill_depots).unwrap(),
         skills: Table::from_rows("skills", skills).unwrap(),
         trials: Table::from_rows("trial avatars", trial_avatars()).unwrap(),
+        ability_groups: rogue_diary_ability_groups(),
         ..AvatarTables::default()
     });
     let weapon = WeaponRow {
@@ -3890,6 +3921,8 @@ pub(crate) struct Caught {
     pub mp_plays: Vec<ToggleMpPlay>,
     pub scene_plays: Vec<ToggleScenePlay>,
     pub ability_groups: Vec<ChangeActivityAbilityGroups>,
+    pub rogue_diary_events: Vec<RaiseRogueDiaryEvent>,
+    pub rogue_diary_buffs: Vec<ChangeRogueDiaryBuffs>,
     /// What `GroupBundleReads` answers, standing in for 069's records.
     pub held: BTreeSet<u32>,
     pub finished: BTreeSet<(u32, u32)>,
@@ -4028,6 +4061,18 @@ const CATCHER: Plugin = Plugin {
         });
         r.on_intent(|world, intent: ChangeActivityAbilityGroups| {
             world.resource_mut::<Caught>().ability_groups.push(intent)
+        });
+        r.on_intent(|world, intent: RaiseRogueDiaryEvent| {
+            world
+                .resource_mut::<Caught>()
+                .rogue_diary_events
+                .push(intent)
+        });
+        r.on_intent(|world, intent: ChangeRogueDiaryBuffs| {
+            world
+                .resource_mut::<Caught>()
+                .rogue_diary_buffs
+                .push(intent)
         });
         r.on_intent(|world, intent: RegisterGroupBundle| {
             let mut caught = world.resource_mut::<Caught>();

@@ -1210,7 +1210,8 @@ fn start_of(
         | ActivityDungeon::TrialAvatar { .. }
         | ActivityDungeon::LeyLine(_)
         | ActivityDungeon::CrystalLink(_)
-        | ActivityDungeon::Roguelike(_) => {
+        | ActivityDungeon::Roguelike(_)
+        | ActivityDungeon::RogueDiary { .. } => {
             return Err(format!("usage: {ACTDUNGEON_USAGE}"));
         }
     };
