@@ -4073,7 +4073,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     `the_current_group_weather_is_the_climate_at_the_group_position`,
     `modify_climate_polygon_answers_official_codes_and_changes_the_type`,
     `close_climate_area_closes_a_configured_area_only`
-  - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982, z -239)
+  - [x] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982, z -239)
     while standing in the arena; its script closes weather area 4 and the arena's cloudy sky gives
     way to the surrounding weather without a reload.
   - [x] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
@@ -10338,6 +10338,7 @@ Crates: player-watcher (`global.rs`, `push_tips.rs`, `world_watcher.rs`), resour
 - [x] **QST-152** Finishing a global watcher starts its push tips; a catalog's watchers are told as they finish (`CataLogNewFinishedGlobalWatcherNotify`) and listed in the burst (`CataLogFinishedGlobalWatcherAllDataNotify`), so the guide book shows them done.
   - unit-tested: player-watcher `finishing_a_global_watcher_starts_its_push_tips`, `the_burst_lists_each_catalogs_finished_global_watchers`, `finishing_a_catalogs_global_watcher_tells_the_client`
   - [ ] **In-game:** log in on an account past the Deshret guide's first watchers (catalog 2, sync watchers 9013 to 9058 and 10046); the burst's `CataLogFinishedGlobalWatcherAllDataNotify` lists catalog type 2 with the finished ones, and the guide book shows those entries done.
+    - FAIL 2026-12-03 B-27: burst lists catalog 2 with 9013-9026 finished (server half OK); guide book page not found on screen.
   - [x] **In-game:** unlock waypoint 547 in scene 3 (global row 9013, `TRIGGER_UNLOCK_SPECIFIC_TRANS_POINT`) on an account that has not; the gate trace shows `CataLogNewFinishedGlobalWatcherNotify` with catalog type 2 and 9013.
   - [x] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
 - [x] **QST-153** Tips list (`PushTipsAllDataNotify` in the burst, `PushTipsChangeNotify` on a change): opening and closing a tip (`PushTipsReadFinishReq`) clears its new mark for good.
