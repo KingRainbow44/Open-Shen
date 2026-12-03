@@ -823,9 +823,12 @@ pub(crate) const DELIVERY_PARENTS: [MainQuestId; 3] = [
 ];
 /// A `TRIGGER_FINISH_DAILY_DELIVERY_NUM` watcher of the delivery, to 9.
 pub(crate) const DELIVERY_FINISH_WATCHER: u32 = 5_006_901;
-/// A `SUMMER_TIME` with three float signals on `SIGNAL_GROUPS`, the first group twice.
+/// A `SUMMER_TIME` with six float signals on `SIGNAL_GROUPS`, odd ids on the first: zone 1 in
+/// order 1 to 4, zone 2 holding 6 then 5.
 pub(crate) const SUMMER_TIME: u32 = 2005;
 pub(crate) const SIGNAL_GROUPS: [GroupId; 2] = [GroupId(144_004_071), GroupId(144_004_072)];
+/// Zone 1's transfer anchor, its last signal.
+pub(crate) const SIGNAL_ANCHOR: u32 = 4;
 /// Race 1 from day 1 on `RACE_GROUP`: medal watchers to 10000 and 30000, time 150, gold 1500.
 pub(crate) const RACE_GROUP: GroupId = GroupId(144_001_108);
 pub(crate) const RACE_WATCHERS: [u32; 2] = [1_200_501, 1_200_502];
@@ -1641,11 +1644,21 @@ pub(crate) fn activity_tables() -> ActivityTables {
         region(1, 1, SEELIE_GROUPS[0]),
         region(2, 2, SEELIE_GROUPS[1]),
     ];
-    let signal = |id, group_id| SummerTimeFloatSignalRow { id, group_id };
+    let signal = |id: u32, mist_zone_id, relative_order| SummerTimeFloatSignalRow {
+        id,
+        group_id: SIGNAL_GROUPS[(id as usize + 1) % 2],
+        config_id: ConfigId(id * 1000 + 70_001),
+        mist_zone_id,
+        is_transfer_anchor: id == SIGNAL_ANCHOR,
+        relative_order,
+    };
     let signals = vec![
-        signal(1, SIGNAL_GROUPS[0]),
-        signal(2, SIGNAL_GROUPS[1]),
-        signal(3, SIGNAL_GROUPS[0]),
+        signal(1, 1, 1),
+        signal(2, 1, 2),
+        signal(3, 1, 3),
+        signal(SIGNAL_ANCHOR, 1, 4),
+        signal(5, 2, 2),
+        signal(6, 2, 1),
     ];
     let camp = |id: u32, open_stage_id, open_order, open_day| VintageCampRow {
         id,

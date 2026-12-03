@@ -872,10 +872,14 @@ message MistTrialBestAvatarBin {
   uint32 costume_id = 3;
 }
 
-// `ActivityRecordBin.detail` of a summer time; official `SummerTimeActivity`'s sprint boat data.
+// `ActivityRecordBin.detail` of a summer time; official `SummerTimeScheduleBin` without stages.
 message SummerTimeDetailBin {
   // By race id.
   map<uint32, SprintBoatBin> sprint_boats = 1;
+  repeated uint32 disabled_float_signals = 2;
+  repeated uint32 unlocked_mist_zones = 3;
+  uint32 last_float_signal_id = 4;
+  uint32 next_float_signal_id = 5;
 }
 
 message SprintBoatBin {

@@ -535,6 +535,10 @@ message SprintBoatBin
   field 6 new_score uint32 implicit
 message SummerTimeDetailBin
   field 1 sprint_boats map<uint32,SprintBoatBin> repeated
+  field 2 disabled_float_signals uint32 repeated
+  field 3 unlocked_mist_zones uint32 repeated
+  field 4 last_float_signal_id uint32 implicit
+  field 5 next_float_signal_id uint32 implicit
 message SumoDetailBin
   field 1 stages map<uint32,SumoStageBin> repeated
   field 2 difficulty_id uint32 implicit
