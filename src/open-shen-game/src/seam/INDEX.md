@@ -35,8 +35,8 @@ and info hooks, and the moderation callout.
   Graven Innocence camps. A sprint
   boat `ChallengeMarked` to the world owner's `summer_time::sprint_boat_marked`.
   With world-gadget, world-gadget's `GeneralRewardTaken` to feature-activity's
-  `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie
-  `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
+  `on_general_reward_taken` and its `ChestOpened` to the world owner's treasure seelie and
+  treasure hunt V4 `on_chest_opened`. Feature-activity's `SendExpeditionAssist` queued on the friend as the
   `ExpeditionAssist` offline op through multi, whose handler (`on_expedition_assist`) adds the
   record; `SendVintageDividend` queued the same way as `VintageDividend`, only to a friend of the
   settling player, whose handler (`on_vintage_dividend`) runs `receive_dividend`. Without

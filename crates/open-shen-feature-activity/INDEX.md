@@ -674,6 +674,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `src/transfer_point.rs`: Official `disable_transfer_point_interaction_set_`: `change` (the
   `DISABLE_`/`ENABLE_TRANSFER_POINT_INTERACTION` execs and their notify) and `disabled_in` (the
   pairs the cond notify and `GetActivityInfoRsp` list).
+- `src/treasure_hunt_v4.rs`: The `TREASURE_HUNT_V4` kind (activity 5174, on official
+  `TreasureSeelieActivity`'s twin): region groups registered from their `openDay`,
+  `on_chest_opened` finishing the active region, and `region_done`, the
+  `CondKind::TreasureHuntV4RegionDone` read the shop's pick-one goods sell behind.
 - `src/treasure_map.rs`: The `TREASURE_MAP` kind (official `TreasureMapActivity`): at start each
   region's spot groups drawn with their tier's tokens, one bonus solution per bonus spot and the
   fragment shares; the active region's groups registered at its revise level, tokens (item 114

@@ -12,7 +12,6 @@ use open_shen_feature_activity::quest_content::quest_content;
 use open_shen_feature_activity::record::{Activities, ActivityRecord, CondState};
 use open_shen_feature_activity::summer_time::{self, SprintBoatMark, SprintBoatMarkKind};
 use open_shen_feature_activity::treasure_map::{self, TreasureReads};
-use open_shen_feature_activity::treasure_seelie;
 use open_shen_feature_activity::{
     AbilityGroupChange, ActivityCalendar, ActivityCondId, ActivityId, ActivityScheduleId,
     ActivitySettled, ActivityStarted, ActivityTriggerFailed, ActivityTriggerUpdated,
@@ -20,6 +19,7 @@ use open_shen_feature_activity::{
     IrodoriPoetryFilled, IrodoriPoetryMinReached, exhibition, set_cond_state,
 };
 use open_shen_feature_activity::{SendVintageDividend, receive_dividend};
+use open_shen_feature_activity::{treasure_hunt_v4, treasure_seelie};
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
 use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
@@ -253,6 +253,7 @@ fn chest_opened(world: &mut World, event: &ChestOpened) {
     let owner = world.resource::<WorldOwner>().uid;
     if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
         treasure_seelie::on_chest_opened(world, player, event.group_id, event.config_id);
+        treasure_hunt_v4::on_chest_opened(world, player, event.group_id, event.config_id);
     }
 }
 
