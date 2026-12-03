@@ -1624,8 +1624,9 @@ fn on_scene_despawning(world: &mut World, scene: Entity);        // InfoHooks::d
   rider's last valid place (`BoardedFrom`: 039's `PlayerLocation` last valid position, rotation
   and scene), which `exit` puts back as the last valid place before it takes the team buff off
   (official `onPlayerExitVehicle`'s `setPlayerLastValidLocation`), so a revive or a resume after
-  a ride lands where the rider boarded. It is put back only while the last valid place is still
-  in the scene it was kept in, so an exit after a scene change leaves the new scene's place.
+  a ride lands where the rider boarded. As an extra guard official lacks, it is put back only
+  while the last valid place is still in the scene it was kept in, so an exit after a scene
+  change leaves the new scene's place.
   The seat records the wall clock second of the entry, and after the response
   `VehicleEntered { uid, gadget_id, vehicle_type }` goes to the rider's routes: 059's
   `ENTER_VEHICLE` content (the gadget id) and 061's `ENTER_VEHICLE` watcher (the type).
