@@ -2302,7 +2302,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   class the version dump lacks. `AvatarExtraLevelUpgradeReq` moves from 25701 to 3595 with
   `avatar_guid` 12; the from-level has no base field and stays unmapped. 25701, the dump's
   `AvatarExpeditionGetRewardReq`, is a request of the avatar star-up page whose name is
-  unrecovered, so it is now unmapped. Golden test from the captured bytes. Gap summary unchanged:
+  unrecovered, so it is now unmapped. Golden test from those bytes. Gap summary unchanged:
   1335 of 1782 base commands have a 7.2 cmd id.
 - [11-23-2026] (17:32:59) Client recovery for the lead's R03 fails: base gains the 7.2-only
   `ReliquaryPendingDataNotify` (command 1785, no fields, real name unrecovered), mapped to 229
@@ -5540,7 +5540,7 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     pages). The effigy apply (0x151F44DB0) stores 1 to 5 in field order, which is not base's order
     (2 is `t_remain_use_time`), so the team chain module's order says nothing about 3 and 4. The
     kills text both pages fill as {0} and {1} keeps its template key out of every text map at hand.
-    A live capture of one effigy or team chain run would settle both.
+    A recording of one effigy or team chain run would settle both.
   - `BargainSnapshot` 7 and 9, left unmapped. Every caller of the bargain module's record lookup
     (0x1485242D0) was read: the dialog setup (0x14834C3B0) reads the mood at 0x1C and the config's
     derived value at 0x28 for the slider, the offer reply (0x148522870), the result step

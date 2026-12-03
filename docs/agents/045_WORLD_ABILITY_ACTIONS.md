@@ -292,13 +292,13 @@ with the invoke's sender and server hooks leave `None`, as official's null `from
 `config` and `gadget_id` come through `LuaCallHooks`, since world-group and world-gadget depend on
 world-ability and it cannot read their components: world-group's init installs `group_member`
 (its `FromGroup`), world-gadget's installs `gadget_id` (its `Gadget`). `ConfigRef` is only the
-type here; no entity carries world-scene's `ConfigRef` component. Capturing both when the action
+type here; no entity carries world-scene's `ConfigRef` component. Reading both when the action
 runs matters for the `Gadget` call type most: in the 7.2 pack, 41 of the 96 `Gadget`-type
 `ServerLuaCall` sites have a `KillSelf` later in the same action list, all sampled ones on group
 scene objects (`SceneObj_RogueDungeon_WoodenBox` and `Byobu`, `LevelEntityBroken_*`). A gadget
 with no HP or one already dead leaves at once through `remove_member` or `despawn_entities`, so
 053 finds no live `Gadget` when the intent settles and builds the controller and the context
-gadget from the captured `gadget_id` and `config` instead (see 053).
+gadget from the `gadget_id` and `config` read at the action instead (see 053).
 
 ### World-ability components used by predicates and actions
 

@@ -3855,8 +3855,8 @@ the feature each proves:
   runs (`LuaCallSrc`, entity ids, ability hash, the sender's uid) and has no result event; the
   dependency line and the gadget half say so.
 - [11-20-2026] (19:29:42) 045 knock-on: `LuaCallSrc` carries the source's `gadget_id`,
-  captured through 045's `LuaCallHooks` when the action runs; the gadget half builds the
-  controller and context gadget from the captured ids, since a later `KillSelf` despawns the
+  read through 045's `LuaCallHooks` when the action runs; the gadget half builds the
+  controller and context gadget from those ids, since a later `KillSelf` despawns the
   source of 41 of the 96 `Gadget`-type sites in the 7.2 pack, and the executor task asks for a
   test with the source despawned.
 - [11-20-2026] (22:55:56) On `feat/world-scene-aoi-eye-vision`: the M6 eye point and group vision
