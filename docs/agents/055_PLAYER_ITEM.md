@@ -1195,14 +1195,24 @@ is set on success.
    drop row (`FAIL`), refuses with `FAIL` when the drop can reach an item `classify` refuses
    (agent: official would grant it, here it would vanish), and runs `check_loose` on every
    reachable item, as official `checkFrontLooseGrantDropItems`; `UNLOCK_FURNITURE_SUITE` needs
-   param 0 to name a `FurnitureSuiteExcelConfigData` row (`FAIL`).
+   param 0 to name a `FurnitureSuiteExcelConfigData` row (`FAIL`). The selector chests pick
+   from param 0's comma list with `UseItemReq.option_idx`, 1-based, 0 taking the first (official
+   `getUseConfigSelectId` and `getUseConfigSelectIdAndCount`); an option past the list, or an
+   entry that is no number (or no `item:count` pair for `CHEST_SELECT_ITEM`) or is 0, is `FAIL`.
+   `CHEST_SELECT_ITEM` and `ADD_SELECT_ITEM` then check the pick as `ADD_ITEM` does (an item no
+   table has is `FAIL`); `GRANT_SELECT_REWARD` needs the reward's row (`FAIL`) and checks its
+   items with reason `NONE` under `USE_ITEM_REWARD` (official `checkGrantReward`).
 
 Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
 then `grant`), and the world effects `ADD_ELEM_ENERGY` (`[element, same, other]`, blank is 0),
 `ADD_ALL_ENERGY`, `ADD_CUR_STAMINA`, `ADD_CUR_HP` (the HP times the count, on the targets),
 `RELIVE_AVATAR` (the targets), `ADD_SERVER_BUFF` (`[buff, seconds]`, not times the count; a team
-buff for `CUR_TEAM`, else an avatar buff on each target; buff 0 adds nothing). A row with two or
+buff for `CUR_TEAM`, else an avatar buff on each target; buff 0 adds nothing), and the selector
+chests: `CHEST_SELECT_ITEM` (the picked `item:count`, the count times the uses) and
+`ADD_SELECT_ITEM` (one of the picked item whatever the used count, as official) under the
+`USE_ITEM` limit, `GRANT_SELECT_REWARD` (the picked reward once whatever the used count, through
+`check_and_record_reward` under `USE_ITEM_REWARD`, official `grantReward`). A row with two or
 more `satiationParams` then fills the targets' satiation (official `afterUseItem`). Then
 `ItemUsed { item, count }` and the cooldown (`ItemCooldowns`, official `item_cd_map_` in the
 player's game time, `cdTime` seconds; one `ItemCdGroupTimeNotify` with the group at once, and all
@@ -1220,9 +1230,8 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
   HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF`, `ADD_PERSIST_STAMINA`,
   `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
   `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
-  `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
-  `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, and the 7.2-only
-  `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
+  `ADD_AVATAR_EXTRA_PROPERTY`, `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`,
+  and the 7.2-only `SET_OPEN_STATE` and `UPGRADE_ITEM`, which 3.4's `internalUseItem` lacks.
 - Leaf ops, claimed by their features once they exist: furniture formulas and suites, card game
   cards, faces, backs and fields, cook recipes, codex (067; every 7.2 book is a `useOnGain`
   material, so its op runs on gain, grant step 3), home BGM and modules, forge and combine
@@ -2603,3 +2612,15 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `checkItemUseConfig`'s step: its param 0 must name a `FurnitureSuiteExcelConfigData` row, else
   `FAIL` before the item is paid (HOM-110, `feat/world-home-play-table-readers`). Test
   `a_suite_unlock_item_needs_its_suite_row`, seen failing first. Not run in game.
+- [12-02-2026] (23:58:00) Selector chests (ACC-308, `feat/player-core-selector-chests`):
+  `CHEST_SELECT_ITEM`, `ADD_SELECT_ITEM` and `GRANT_SELECT_REWARD` are built after official
+  `checkItemUseConfig` and `internalUseItem`; `UseItemReq.option_idx` reaches `check_use`, which
+  now takes it, and `ItemLimitType::USE_ITEM_REWARD` (55) joins the 3.4 codes. Tests
+  `an_option_picks_its_entry_one_based_and_0_picks_the_first`,
+  `an_option_past_the_list_or_an_entry_of_the_wrong_form_picks_nothing`,
+  `a_selector_chest_grants_its_chosen_item_times_the_count`,
+  `a_selector_chest_refuses_an_option_out_of_range_or_naming_no_item_and_keeps_the_chest`,
+  `an_item_selector_grants_one_of_its_pick_whatever_the_count`,
+  `a_reward_selector_grants_its_chosen_reward_and_refuses_one_without_a_row` and the resources
+  `selector_chests_read_their_ops_and_keep_their_option_lists`, seen failing first. Not run in
+  game.
