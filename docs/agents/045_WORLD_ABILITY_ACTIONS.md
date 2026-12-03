@@ -3834,3 +3834,24 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   `the_operator_leaving_the_world_leaves_the_lock_on_the_driver`,
   `an_entity_whose_authority_cannot_move_is_operated_unlocked`, each seen failing first; the
   operator leaving test now goes through the real `player_leaving` hooks. Not run in game.
+- [12-02-2026] (22:11:27) `KillSelf`'s hidden bools, a static read of the 7.2 client (WLD-422, on
+  `docs/client-recovery-r103`). The 7.2 `KillSelf` config class (`BCDPLMJAAJD`) holds nine bools.
+  Its two client kill handlers and their shared kill step read only `hideEntity`
+  (`KHMMHPAGEAC`, the entity display call), the die state flag (`AACGHGJOGFD`) and `duration`
+  (`OAAOLBMDDFL`), so the client never tells the bans apart in code. The client gives a field one
+  obfuscated token per source name across all classes (`duration` is `OAAOLBMDDFL` in every
+  class that has one). `FEFHBHCKEPE`, `HGOINIMHFCJ`, `IEBEJGAKPIA` and `KHMMHPAGEAC` sit on
+  `KillSelf` alone, as 3.4's `banDrop`, `banExp`, `banHPPercentageDrop` and `hideEntity` do;
+  `KKIEMHEJMHG`, `PAMDEOCFNAE`, `JMBLLNLAHDM`, `FIMOFAKHGBH` and `ENPKGCLACOK` are shared with
+  `Summon` (`FIGPPIJKNCE`) and no other class. The 4.0 client's `KillSelf` has exactly the four
+  3.4 bools, none shared; the 5.8 client already has all nine. So the shared five are fields added
+  after 4.0, and `banDrop` and `banExp` are `FEFHBHCKEPE` and `HGOINIMHFCJ` (inferred from the
+  names, not read in code). Of the pair, `FEFHBHCKEPE` is taken as `banDrop`: 7.2 sets it alone on
+  gadget kills, where only a drop applies, and never sets `HGOINIMHFCJ` alone (agent reading).
+  `KKIEMHEJMHG` and `PAMDEOCFNAE` are post-4.0 flags whose meaning is not recovered: 7.2 sets
+  them on the creature kills (animal flees, monster flees, elite affixes) where 4.0 set `banDrop`
+  and `banExp`, while event and gadget kills keep `FEFHBHCKEPE` and `HGOINIMHFCJ`, and post-4.0
+  monsters set `FEFHBHCKEPE` with `KKIEMHEJMHG`. WLD-422 reads `KKIEMHEJMHG` as `banDrop`; this
+  reading moves the key to `FEFHBHCKEPE` (a change for WLD-422's branch). `killSelfType`
+  (`HHGOBDENFNJ`, enum `None`, `Normal`, `Disappear`) defaults to `Normal`: the class constructor
+  sets it to 1, as official 3.4's does.
