@@ -88,6 +88,8 @@ pub struct WorldPreset {
     mail: MailSettings,
     coop: CoopTimes,
     auto_born: AutoBorn,
+    #[cfg(feature = "world-play")]
+    mp_play_heads: crate::seam::mp_play::MpPlayHeadGroups,
     #[cfg(feature = "feature-gacha")]
     gacha: open_shen_feature_gacha::GachaRules,
     #[cfg(feature = "feature-gcg")]
@@ -215,6 +217,8 @@ impl WorldPreset {
             mail: crate::multi::mail::settings(&game.mail),
             coop: CoopTimes::from(&game.coop),
             auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
+            #[cfg(feature = "world-play")]
+            mp_play_heads: crate::seam::mp_play::MpPlayHeadGroups(game.groups.mp_play_head_groups),
             #[cfg(feature = "feature-gacha")]
             gacha: open_shen_feature_gacha::GachaRules {
                 general_restrict: game.gacha.general_restrict,
@@ -352,6 +356,8 @@ impl WorldPreset {
         world.insert_resource(self.mail.clone());
         world.insert_resource(self.coop);
         world.insert_resource(self.auto_born);
+        #[cfg(feature = "world-play")]
+        world.insert_resource(self.mp_play_heads);
         #[cfg(feature = "feature-gacha")]
         world.insert_resource(self.gacha);
         #[cfg(feature = "feature-gcg")]

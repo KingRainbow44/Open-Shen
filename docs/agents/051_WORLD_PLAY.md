@@ -3472,3 +3472,6 @@ None.
   ids stay unplaced; no client read tells the eight candidates apart, so
   WLD-347's waiting line moves to its 079 entry "Hide and seek reply command ids", a limited
   event that never reruns.
+- [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`, docs only: WLD-202's Aster check loads
+  group 133001413 with 034's `dynamicgroup reg 133001413` (official GM `DYNAMICGROUP REG`), so it
+  no longer waits on a build. In-game check under WLD-202, not run.

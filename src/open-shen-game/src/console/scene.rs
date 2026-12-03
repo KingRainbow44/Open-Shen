@@ -3,12 +3,14 @@
 
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World, WorldOwner};
 use open_shen_lua::ScriptEvent;
-use open_shen_types::{DungeonId, GroupId};
+use open_shen_types::{ConfigId, DungeonId, GroupId};
 use open_shen_world_dungeon::candidate::form_by_gm;
-use open_shen_world_group::api::find_group;
+use open_shen_world_gadget::chest::set_chest_drop_tag;
+use open_shen_world_group::api::{find_group, member};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{DynamicGroups, register_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::suite::add_extra_suite;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::LevelTagId;
@@ -16,8 +18,9 @@ use open_shen_world_scene::tags::change_level_tag;
 
 pub(super) const SUITE_USAGE: &str = "suite <group_id> <suite_id>";
 pub(super) const DYNAMIC_GROUP_USAGE: &str = "dynamicgroup reg <group_id>";
-pub(super) const GROUP_USAGE: &str =
-    "group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]";
+pub(super) const GROUP_USAGE: &str = "group event <group_id> <EVENT_NAME> [param1] [param2] \
+                                      [param3] [source] | group droptag <group_id> <config_id> \
+                                      <drop_tag> [level]";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
 pub(super) const DUNGEON_TEAM_USAGE: &str = "dungeonteam <dungeon_id>";
@@ -81,12 +84,28 @@ struct GroupEventArgs {
     source: String,
 }
 
-/// A Lua event on a group loaded in the player's scene, for events the pack never raises.
+/// What `group droptag` gives a chest: the tag, and the level its row is picked at if given.
+#[derive(Debug, PartialEq, Eq)]
+struct DropTagArgs {
+    group: GroupId,
+    config: ConfigId,
+    tag: String,
+    level: Option<u32>,
+}
+
+/// A Lua event on a group loaded in the player's scene, or `droptag` on one of its chests.
 pub(super) fn group(
     world: &mut World,
     player: Entity,
     args: &[String],
 ) -> Result<Vec<String>, String> {
+    if args
+        .first()
+        .is_some_and(|action| action.eq_ignore_ascii_case("droptag"))
+    {
+        return drop_tag(world, player, args);
+    }
+
     let GroupEventArgs {
         group: group_id,
         kind,
@@ -117,6 +136,34 @@ pub(super) fn group(
         kind.lua_name(),
         group_id.0
     )])
+}
+
+/// No official twin: a loaded common chest's tag, for a tag with no `Server/ChestDrop` row.
+fn drop_tag(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let DropTagArgs {
+        group: group_id,
+        config,
+        tag,
+        level,
+    } = drop_tag_args(args)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    let group = find_group(world, scene, group_id)
+        .ok_or_else(|| format!("group {} is not loaded in the player's scene", group_id.0))?;
+    let gadget = member(world, group, MemberKind::Gadget, config)
+        .ok_or_else(|| format!("group {} has no gadget {} standing", group_id.0, config.0))?;
+
+    let reply = format!("chest {} of group {} now drops {tag}", config.0, group_id.0);
+    if !set_chest_drop_tag(world, gadget, tag, level) {
+        return Err(format!(
+            "gadget {} of group {} is not a common chest",
+            config.0, group_id.0
+        ));
+    }
+
+    Ok(vec![reply])
 }
 
 /// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
@@ -236,6 +283,30 @@ fn group_event_args(args: &[String]) -> Result<GroupEventArgs, String> {
     })
 }
 
+fn drop_tag_args(args: &[String]) -> Result<DropTagArgs, String> {
+    let usage = || format!("usage: {GROUP_USAGE}");
+    let [_, group, config, tag, level @ ..] = args else {
+        return Err(usage());
+    };
+    if level.len() > 1 {
+        return Err(usage());
+    }
+
+    let group = group.parse().map(GroupId).map_err(|_| usage())?;
+    let config = config.parse().map(ConfigId).map_err(|_| usage())?;
+    let level = match level.first() {
+        Some(level) => Some(level.parse().map_err(|_| usage())?),
+        None => None,
+    };
+
+    Ok(DropTagArgs {
+        group,
+        config,
+        tag: tag.clone(),
+        level,
+    })
+}
+
 fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
     let [id] = args else {
         return Err(format!("usage: {usage}"));
@@ -319,6 +390,37 @@ mod tests {
             "event x EVENT_QUEST_START",
             "event 133217160 EVENT_QUEST_START x",
             "event 133217160 EVENT_QUEST_START 1 2 3 source extra",
+        ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn group_droptag_takes_a_group_a_chest_a_tag_and_an_optional_level() {
+        let parse = |line: &str| drop_tag_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {GROUP_USAGE}"));
+        let tagged = |tag: &str, level| DropTagArgs {
+            group: GroupId(133_007_023),
+            config: ConfigId(344),
+            tag: tag.to_owned(),
+            level,
+        };
+
+        assert_eq!(
+            parse("droptag 133007023 344 解谜低级蒙德 0"),
+            Ok(tagged("解谜低级蒙德", Some(0)))
+        );
+        assert_eq!(
+            parse("DROPTAG 133007023 344 \"no such tag\""),
+            Ok(tagged("no such tag", None))
+        );
+        for refused in [
+            "droptag",
+            "droptag 133007023 344",
+            "droptag x 344 tag",
+            "droptag 133007023 x tag",
+            "droptag 133007023 344 tag x",
+            "droptag 133007023 344 tag 1 2",
         ] {
             assert_eq!(parse(refused), usage, "{refused}");
         }

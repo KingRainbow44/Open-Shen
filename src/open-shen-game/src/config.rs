@@ -252,6 +252,8 @@ pub struct GroupsSection {
     pub script_evict_every_ms: u64,
     /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1; on by default (human).
     pub unlisted_npc_born: bool,
+    /// Beyond official 3.4: an open mp play also registers its born, reborn and reward groups.
+    pub mp_play_head_groups: bool,
 }
 
 impl Default for GroupsSection {
@@ -264,6 +266,7 @@ impl Default for GroupsSection {
             script_idle_ms: 300_000,
             script_evict_every_ms: 120_000,
             unlisted_npc_born: true,
+            mp_play_head_groups: false,
         }
     }
 }

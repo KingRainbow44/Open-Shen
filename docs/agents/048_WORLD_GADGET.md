@@ -4240,3 +4240,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   sync's send (`HEBGFIMGIFF.KNENAAFDALP`, slot 38, an optional position per call) takes its state
   from a field, and no code stores 20, 84 or `MOTION_DESTROY_VEHICLE` (50) into it as a constant,
   so when the client sends a destroy move is not visible either. Both stay on a runtime read.
+- [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`: `chest::set_chest_drop_tag`, a GM's
+  `drop_tag` (and level) on a common chest in place of its drop, for 034's `group droptag`
+  (WLD-224). Tests `a_gm_drop_tag_replaces_the_chest_drop_and_a_level_below_its_rows_fails` and
+  `a_gm_drop_tag_leaves_a_boss_chest_alone` seen failing on `todo!()` stubs first. In-game check
+  under WLD-224, not run.

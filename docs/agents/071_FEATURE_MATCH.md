@@ -923,8 +923,11 @@ pub fn force_match_by_gm(world: &mut World, player: Entity, play_id: u32) -> Ret
   activity 5001's block with `dynamic_load = true`; cond 500101's
   `NEW_ACTIVITY_ACTION_ACTIVE_GROUP` names it, but official `isGroupValid` skips activity conds
   for a dynamic group, and nothing registers it. So official 3.4 never loads it and its crucible
-  gadget never spawns; the pack's copy in scene 3's block 3003 stays unloaded here too. Loading
-  it anyway is open question 2.
+  gadget never spawns. Built on open question 2's assumed answer: with `[game.groups]
+  mp_play_head_groups` on (off by default), the seam's `mp_play::play_groups` adds the entry's
+  nonzero born, reborn and reward groups to its `groupList`, so an open and an owner's login
+  register them and a close unregisters them; the pack's copy in scene 3's block 3003 then loads
+  by distance like any registered dynamic group.
 - The battle itself is the crucible gadget's play (051's `GadgetPlay`, official
   `GadgetCruciblePlay`): its start marks `battle_started` (official `onBattleStart`), its stop
   calls `settle` (official `onBattleStop`): `clear`, then on a win every world player owes a
@@ -1371,8 +1374,9 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
    head group)? Its Lua expects its crucible gadget standing before the prepare (the prepare
    turns its interact off, an interrupt back on), so the Crucible plays only with it loaded.
    One way: register the entry's born, reborn and reward groups with its `groupList` at an open
-   and a login, unregister them at a close, behind a switch off by default. Nothing is built
-   until this is answered; FEA-386's and FEA-387's battle checks wait on it.
+   and a login, unregister them at a close, behind a switch off by default. Built on this
+   assumed answer (`[game.groups] mp_play_head_groups`, 12-03); FEA-386's and FEA-387's battle
+   checks keep the human decision blocker.
 
 ## Progress
 
@@ -1726,3 +1730,9 @@ In-game checks live in `docs/CATALOGUE.md` (10.17 and 12.9) under the feature ea
   (009 12-03): `PlayerGetForceQuitBanInfoReq` is still not placed. No hide and seek page sends an
   unmapped request, and the match module's two empty ones were ruled out, so FEA-331 waits on a
   runtime read of what a running hide and seek play's leave flow sends.
+- [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`, against official 3.4
+  `BaseMpPlay::open`, `close` and `onLogin`: the head group, built on open question 2's assumed
+  answer behind `[game.groups] mp_play_head_groups` (off by default), as "Mp play battle" now
+  says (FEA-386, FEA-387). Tests `the_head_group_loads_and_unloads_with_the_play_only_when_switched_on`
+  and `a_switched_on_login_reloads_the_head_group_of_an_open_play` seen failing on a `todo!()`
+  stub first. In-game check recorded under FEA-386, not run.

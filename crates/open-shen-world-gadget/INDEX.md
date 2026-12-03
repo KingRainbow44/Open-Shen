@@ -72,7 +72,8 @@ monster weapons and the monster death pipeline.
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
-  `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`;
+  `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`,
+  `set_chest_drop_tag` a common chest a GM's `drop_tag` (and level) in place of its drop;
   `Chest::item_limit` is the roll's item limit type, resolved at spawn, `set_by_quest` a
   quest-made chest's. The
   chests the 7.2.0 pack leaves without a drop, and how to add a row, are in

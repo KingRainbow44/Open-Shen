@@ -6,12 +6,18 @@ use open_shen_feature_activity::mp_play::{MpPlayChange, MpPlayReads, ToggleMpPla
 use open_shen_feature_match::play::{
     MpPlayRefusal, PlayRecord, PlayRecords, close_mp_play, open_mp_play,
 };
+use open_shen_resources::MpPlayGroupRow;
+use open_shen_types::GroupId;
 use open_shen_world_gadget::play::MpPlayRead;
 use tracing::warn;
 
 use super::quest_exec::own_world;
 use super::scene_play::{entry, entry_of, load, unload};
 use crate::login::{LoginInfo, LoginKind};
+
+/// `[game.groups] mp_play_head_groups`; official 3.4 never registers an entry's head groups.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MpPlayHeadGroups(pub bool);
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(MpPlayRead(owner_open_play)));
@@ -73,7 +79,7 @@ pub(crate) fn open(world: &mut World, player: Entity, play_id: u32) -> Result<()
     };
     open_mp_play(world, player, play_id, record).map_err(refusal_text)?;
     if own_world(world, uid) {
-        load(world, uid, &entry.group_list, entry.revise_id);
+        load(world, uid, &play_groups(world, &entry), entry.revise_id);
     }
 
     Ok(())
@@ -93,8 +99,30 @@ pub(crate) fn close(world: &mut World, player: Entity, play_id: u32) -> Result<(
 
     let entry = entry(world, entry_id).ok_or_else(|| format!("no entry {entry_id}"))?;
 
-    unload(world, uid, &entry.group_list);
+    unload(world, uid, &play_groups(world, &entry));
     Ok(())
+}
+
+/// The entry's `groupList`, then with the switch on its born, reborn and reward groups.
+fn play_groups(world: &World, entry: &MpPlayGroupRow) -> Vec<GroupId> {
+    let mut groups = entry.group_list.clone();
+    if !world
+        .get_resource::<MpPlayHeadGroups>()
+        .is_some_and(|heads| heads.0)
+    {
+        return groups;
+    }
+
+    for head in [
+        entry.born_group_id,
+        entry.reborn_group_id,
+        entry.reward_group_id,
+    ] {
+        if head.0 != 0 && !groups.contains(&head) {
+            groups.push(head);
+        }
+    }
+    groups
 }
 
 fn refusal_text(refusal: MpPlayRefusal) -> String {
@@ -129,7 +157,7 @@ fn reload_groups(world: &mut World, player: Entity) {
 
     for (play_id, entry_id, owed) in open {
         if let Some(entry) = entry(world, entry_id) {
-            load(world, uid, &entry.group_list, entry.revise_id);
+            load(world, uid, &play_groups(world, &entry), entry.revise_id);
         }
         if !owed {
             continue;
@@ -178,6 +206,8 @@ pub(super) mod tests {
     pub(in crate::seam) const GROUP: GroupId = GroupId(133_003_549);
     /// Play 1's activate group, which only a scene play loads.
     pub(in crate::seam) const ACTIVATE_GROUP: GroupId = GroupId(133_003_550);
+    /// Play 1's born and reborn group, loaded only with `MpPlayHeadGroups` on.
+    const HEAD_GROUP: GroupId = GroupId(133_003_551);
 
     const SCENE_3: &str = "
 scene_config = {
@@ -192,7 +222,9 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
     const BLOCK_1: &str = "groups = { { id = 133003549, dynamic_load = true, \
                            pos = { x = 150, y = 0, z = 150 } }, \
                            { id = 133003550, dynamic_load = true, \
-                           pos = { x = 160, y = 0, z = 160 } } }";
+                           pos = { x = 160, y = 0, z = 160 } }, \
+                           { id = 133003551, dynamic_load = true, \
+                           pos = { x = 170, y = 0, z = 170 } } }";
 
     const GROUP_SCRIPT: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }\n\
                                 points = { { config_id = 3, pos = { x = 150, y = 0, z = 150 }, \
@@ -237,6 +269,8 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             target_pos_list: vec![2346.0, 238.5, -1735.5],
             group_list: vec![GROUP],
             activate_group_list: vec![ACTIVATE_GROUP],
+            born_group_id: HEAD_GROUP,
+            reborn_group_id: HEAD_GROUP,
             reward_group_id: GROUP,
             reward_config_id: REWARD_POINT,
             ..MpPlayGroupRow::default()
@@ -288,6 +322,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
             ("Scene/3/scene3_block1.lua", BLOCK_1),
             ("Scene/3/scene3_group133003549.lua", GROUP_SCRIPT),
             ("Scene/3/scene3_group133003550.lua", GROUP_SCRIPT),
+            ("Scene/3/scene3_group133003551.lua", GROUP_SCRIPT),
             ("Scene/groups_replacement.lua", "replacements = {}"),
         ];
         let files = files
@@ -394,6 +429,43 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
 
         assert!(opened);
         assert!(!held(&world));
+    }
+
+    #[test]
+    fn the_head_group_loads_and_unloads_with_the_play_only_when_switched_on() {
+        let (mut world, host, _) = world();
+
+        open(&mut world, host, PLAY).unwrap();
+        let off = holds(&world, HEAD_GROUP);
+        close(&mut world, host, PLAY).unwrap();
+        world.insert_resource(MpPlayHeadGroups(true));
+        open(&mut world, host, PLAY).unwrap();
+        let on = (held(&world), holds(&world, HEAD_GROUP));
+        close(&mut world, host, PLAY).unwrap();
+
+        assert!(!off);
+        assert_eq!(on, (true, true));
+        assert!(!holds(&world, HEAD_GROUP));
+    }
+
+    #[test]
+    fn a_switched_on_login_reloads_the_head_group_of_an_open_play() {
+        let (mut world, host, _) = world();
+        world.insert_resource(MpPlayHeadGroups(true));
+        let open_record = PlayRecord {
+            entry_id: 1,
+            play_type: 1,
+            ..PlayRecord::default()
+        };
+        let records = PlayRecords {
+            mp_plays: [(PLAY, open_record)].into(),
+            ..PlayRecords::default()
+        };
+        world.entity_mut(host).insert(records);
+
+        reload_groups(&mut world, host);
+
+        assert!(holds(&world, HEAD_GROUP));
     }
 
     #[test]

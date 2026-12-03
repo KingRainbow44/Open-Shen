@@ -573,7 +573,8 @@ and info hooks, and the moderation callout.
   row's limit type, the same way. `drop_for` returns the roll, which `tree.rs` reads.
 - `mp_play.rs`: With world-play, feature-match and world-group, official `PlayerMpPlayComp`
   over feature-match's records: `open` and `close` (the entry's groups loaded or unloaded on the
-  player's own main world only) for the GM `mpplay` and feature-activity's `ToggleMpPlay`, the
+  player's own main world only; with `MpPlayHeadGroups`, `[game.groups] mp_play_head_groups`,
+  its born, reborn and reward groups too) for the GM `mpplay` and feature-activity's `ToggleMpPlay`, the
   own-world login reload of an open play's groups and of a reward gadget still owed, and
   world-gadget's `MpPlayRead` (the world owner's open play and its prepare end); with
   feature-activity, `MpPlayReads` (the target of a player's first play of a type, open or closed).
