@@ -1952,9 +1952,10 @@ its permission node).
   - `start` (official `internalStartQuest`) leaves a step `Unstarted` while one of its NPCs is
     occupied (`checkIsQuestNpcAllAvailable` in `canStartQuest`), and registers its exclusive NPCs
     right after the list update (`Quest::onStart`). `trigger_post` queues `UnregisterResource` for
-    a step with exclusive NPCs (`triggerPostQuest`), so a finish, a fail and a parent's removal all
-    release; a rollback's removal frees them without starting anyone (`unregisterOccupiedResource`
-    with `is_by_remove`).
+    a step with exclusive NPCs after its accepts and cond-meet check (`triggerPostQuest`), so a
+    sibling step takes the freed NPC before another parent's, and a finish, a fail and a parent's
+    removal all release; a rollback's removal frees them without starting anyone
+    (`unregisterOccupiedResource` with `is_by_remove`).
   - `UnregisterResource` (official `internalUnregisterResource`): nothing while the step still
     runs; otherwise its NPCs are freed and every unstarted random step naming one of them is
     sorted by `waiting_order` (`same_series` is `isSameParentQuestSeries`: two fixed mains of one
@@ -1974,4 +1975,4 @@ its permission node).
     `findSharedNpcQuests` index), which no random step enters and the quest rows do not load.
     `notifyOccupiedQuest`, official's queued notify after the release, is not built either.
   - Unit tests in `occupancy.rs`, `random.rs` and resources' `npc.rs`; the in-game check under
-    QST-297 waits on the pack seed of the steps' NPC lists.
+    QST-297 waits on the steps' NPC lists (079 "Random tasks and encounter quests").
