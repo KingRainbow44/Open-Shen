@@ -1720,6 +1720,19 @@ pub fn add_var(world: &mut World, player: Entity, var: RegionalPlayVarType, amou
     -> Result<(), VarRefused>;
 pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
     -> Result<(), LevelRefused>;
+pub fn last_play_type(world: &World, player: Entity) -> u32;
+pub fn on_timer(world: &mut World, player: Entity);
+pub fn light_stone_slot_changed(world: &mut World, player: Entity, slotted: bool) -> bool;
+#[derive(Resource)] pub struct RegionalPlayHooks {
+    pub status: fn(&mut World, Entity, PlayStatus),
+    pub team_value: fn(&mut World, Entity, &str, f32),
+}
+pub struct PlayStatus { pub play_type, pub enabled: bool, pub in_region: bool, pub is_last: bool }
+#[derive(Resource)] pub struct LightStoneLevel(pub fn(&World, Entity) -> u32);
+
+// michiae_play.rs
+pub const PARAMS: &str = "CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_REGIONAL_PLAY_PARAMS";
+pub fn post_enter_scene(world: &mut World, player: Entity, scene: SceneId);
 ```
 
 - `enter_scene`, official `onEnterScene`: the play bound to the scene starts, unless the player
@@ -1773,6 +1786,54 @@ pub fn set_dark_pressure_level(world: &mut World, player: Entity, level: u32)
   path. 045's `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` reach `add_var` and
   `set_var` through world-ability's `RegionalPlayVarHooks`, which the seam fills.
 
+- The status, official `RegionalPlayStatusChangeEvent`: `enable` reports the play enabled with
+  its region side (in region for a scene play; the death zone's resume says which), `disable` and
+  `leave_scene` report it disabled, and the death zone play reports each flip of its side while
+  held (`onIsInRegionChange`). `is_last` compares the play with the last play after the change.
+  The report goes at once through the `RegionalPlayHooks` resource the seam inserts (039's area
+  play), so it lands before the play's notify as official; without the resource nothing goes
+  out. As official `enable` and `onIsInRegionChange`, a play becomes the last play only in its
+  region, so a death zone play resumed outside leaves the last play as it was.
+- `last_play_type`, official `getLastPlayType`: the saved last play's wire type (2500, 2600, 3000,
+  4100, 6700), held or not, 0 without one; 039's `detail_play_type` reads it.
+- The team SGVs, official `setServerGlobalValue` on the team entity: each play's names come from
+  the pack's `ConfigRegionalPlay.json` (`PlaySgvNames`), and the seam's `team_value` hook writes
+  them on the player's team entity in their scene; an empty name or no hook sets nothing.
+  `playStatusSGV` is 1 when a play starts in its region or flips into it, 0 when it starts or
+  flips outside (`updatePlayStatusSgv`); no 3.4 or 7.2 play names one.
+- The 1 s timer, official `startTimer` and `onTimer`: the seam's polygon check timer (1 s, skipped
+  while the player is entering a scene, as official skips a transfer) calls `on_timer` after the
+  death zone play's own step. Each held play but the death zone's runs its `update` and sends its
+  notify; only Michiae Matsuri's `update` does anything.
+- Michiae Matsuri (`michiae_play.rs`, official `MichiaeMatsuriRegionalPlay`). Its rows are the
+  `MichiaeErosionAreaExcelConfigData` area at the play's dark pressure level (`a1` to `a3`) and
+  the `MichiaeAntiErosionExcelConfigData` row at the offering's level (`b1` to `b3`). Each second
+  dark pressure grows by `max(p1*c*c + p2*c + p3, 0)` on `c = max(a2 - b2, 0)` and the crystal
+  drains by the same form on `a3 - b3`, each skipped under `f32::EPSILON`, through the clamped
+  `set_var` path without its notify (the timer's one notify follows). The six params are
+  `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_REGIONAL_PLAY_PARAMS`; slots 0 to 2 for dark pressure and
+  3 to 5 for the crystal is an agent pick (official reads them through accessors whose bodies
+  are not in the sources; with this split both rates stay at 0 in area 0 and the ward slows
+  both, while the other orders give a negative or unwarded rate). The dark pressure SGV is
+  `floor(total) / 10 + 1` above 0, else 0, on the total `min(max(a1 - b1, 0) + var, max)`, where
+  `max` is `CONST_VALUE_MICHIAE_MATSURI_ACTIVITY_DARK_PRESURE_MAX_PARAMS` slot 1
+  (`getDarkPressureMaxLimit`; slot 1 against the accumulate limit's slot 0 is an agent pick,
+  both hold 100). The crystal energy SGV is the var, the crystal level SGV the offering's level.
+  A var write sets its SGV (`onVarChanged`), and so does `set_dark_pressure_level`. Its own
+  offering levelling up (`OfferingLevelChanged`) sets the dark pressure SGV and notifies, sets
+  the crystal level SGV, then refills the crystal to its new maximum. `post_enter_scene`, which
+  the seam calls on `TransferFinished`, sets all three when the destination is the play's bound
+  scene and the play is held.
+- The light stone (official `LightStoneRegionalPlay::checkUpdateRelatedTeamEntitySgv`): while the
+  play is held and the stone is on the action panel, its `energySGV` is the energy var and its
+  `levelSGV` the stone's level, read through the seam's `LightStoneLevel` resource (072's
+  `slotted_level`). They are set as the play starts, on any offering levelling up, and through
+  `light_stone_slot_changed` when the stone goes on the panel with the light stone as the last
+  held play; an energy write sets the energy SGV alone. `light_stone_slot_changed` answers
+  whether the light stone is the last held play, which 072's group refresh reads.
+- The respawn reset (`onRebornTeam`): only the death zone's extra erosion is flagged
+  `isCanBeResetAfterRespawn` in 3.4 and 7.2, and `death_zone_play::on_reborn_team` resets it.
+
 Not built:
 
 - The death zone play's stop-adding switch (`setStopAddExtraErosion`); the play itself is built
@@ -1782,9 +1843,8 @@ Not built:
   done: 7.2 keeps the level row's `level` as `EKDJLHIJEKG`, its base erosion as `BHLAHIJIGCB` and
   its erosion rate as `DCBAGHCIKPI` (official 3.4's levels 0 to 3: 0/-30, 20/0, 40/0, 40/1).
   `ExplorationTables::death_region_levels` loads them (FEA-398).
-- The dark pressure and crystal timers, the play SGVs on the team entity (`darkPressureSGV`,
-  `crystalEnergySGV`, `crystalLevelSGV`, `energySGV`, `levelSGV`, `playStatusSGV`), the respawn reset (`isCanBeResetAfterRespawn`), the offering level observers
-  and `MichiaeMatsuriDarkPressureLevelUpdateNotify` (7.2 maps none).
+- `MichiaeMatsuriDarkPressureLevelUpdateNotify` on a dark pressure level change: 7.2 maps no
+  message for it.
 - What starts the plays newer than 3.4: `DirtyWater` and `MoonFatigue` load and their vars are
   stored and synced while held, but no scene or polygon starts them; 7.2's other play types
   (`MagneticLightning`, `ThunderSnow`, `MpForbidden`, `TheGrey`) still fail the load
@@ -1797,6 +1857,21 @@ Tests: `entering_the_bound_scene_starts_its_play_with_its_ability_group`,
 `the_owner_keeps_its_michiae_vars_from_one_entry_to_the_next`,
 `a_var_is_clamped_into_its_plays_range`, `a_var_without_its_play_held_or_a_locked_one_is_refused`,
 `a_guest_starts_michiae_reset_to_its_own_crystal_limit_in_its_own_map`,
+`entering_and_leaving_a_play_reports_its_status_in_region`,
+`the_last_play_type_outlives_the_play_and_is_0_before_any`,
+`resuming_outside_reports_out_of_region_and_leaves_the_last_play` (`death_zone_play.rs`),
+`a_named_play_status_sgv_follows_the_side_of_the_region` (`death_zone_play.rs`),
+`a_slotted_light_stone_sets_its_sgvs_as_its_play_starts_and_its_energy_on_a_change`,
+`the_light_stone_sgvs_wait_for_both_the_panel_and_the_play`,
+`any_offering_levelling_up_sets_the_light_stone_sgvs_again`,
+`each_second_notifies_every_held_play_but_the_death_zone`,
+`a_step_follows_the_quadratic_past_the_ward_and_stops_under_epsilon`,
+`the_dark_pressure_sgv_is_a_level_per_started_ten`,
+`a_second_in_an_erosion_area_moves_both_vars_under_one_notify`,
+`a_second_outside_every_erosion_area_only_notifies`,
+`the_total_dark_pressure_is_the_base_past_the_ward_plus_the_var_up_to_100`,
+`its_own_offering_levelling_up_sets_the_sgvs_and_refills_the_crystal`,
+`entering_its_bound_scene_sets_all_three_sgvs` (`michiae_play.rs`),
 `the_newer_plays_store_their_vars_in_range_and_sync_them`,
 `the_dark_pressure_level_needs_michiae_last_and_an_erosion_area`,
 `regional_plays_save_the_own_vars_and_the_last_play_only`; 017's
@@ -2656,7 +2731,10 @@ feature each proves:
   entry call, 053's four bindings; tests first (Progress 11-29-2026 12:00:00).
 - [x] `death_zone_play`, as designed under "`death_zone_play`: the death zone play"; tests first
   (Progress 12-02-2026).
-- [ ] `regional_play`'s other timers and play SGVs, as listed under its "Not built".
+- [x] `regional_play`'s other timers and play SGVs: the 1 s timer, Michiae Matsuri's dark
+  pressure and crystal steps, the team SGVs, the offering level and post enter observers
+  (Progress 12-03-2026). `MichiaeMatsuriDarkPressureLevelUpdateNotify` stays unsent (7.2 maps
+  none).
 - [x] `death_zone`, the zone map over 017's optional `Server/ConfigDeathZone.json`, as designed
   under "`death_zone`: the zone map": seeding, save part, switch, the seam's notify on scene
   init and world join; tests first. Plays and polygon walking stay out.
@@ -3614,6 +3692,18 @@ None.
   `unlocking_a_city_area_places_its_city_area_refresh_at_once`, seen failing first. Cities 5 to 8
   stay without blossoms, as 7.2's `BlossomOpen` lacks their rows. In-game check under FEA-129,
   not run.
+- [12-03-2026] `feat/feature-exploration-regional-play-timers` (FEA-176, FEA-204, WLD-423): the
+  plays report their status (`RegionalPlayStatusChangeEvent`) and the last play type to 039's
+  area play; the 1 s timer notifies every held play and runs Michiae Matsuri's dark pressure and
+  crystal steps; the team SGVs (`PlaySgvNames`, the play status SGV, Michiae's three, the light
+  stone's two) and the offering level and post enter observers. Built on two agent picks: the
+  split of the six Michiae params (0 to 2 dark pressure, 3 to 5 crystal) and slot 1 of the dark
+  pressure max pair for the total. The regional play and Michiae tests were written first and
+  seen failing on `todo!()` stubs; the resources tests for the new fields were written with them.
+  In-game checks under FEA-176 and FEA-204, not run.
+- [12-03-2026] (08:32:09) Review fix: a death zone resumed outside its region reports its status
+  once, as `resume` marks the player outside before `enable`; before, the following notify saw a
+  side flip and reported it again. Test updated and seen failing first.
 - [12-03-2026] `feat/feature-exploration-region-search-ability` (FEA-173): the region search
   play's `abilityGroup`, copied from official `refreshAbilityGroup` and `checkAbilityGroup`. Each
   player of the owner's world holding the water sprite in its quick-use slot, in a world scene,

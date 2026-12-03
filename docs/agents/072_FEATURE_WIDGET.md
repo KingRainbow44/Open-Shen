@@ -592,6 +592,12 @@ pub fn level(world: &World, player: Entity, config: &WidgetConfig) -> u32;
 pub fn cd_group(config: &WidgetConfig, level: u32) -> CdGroupId;     // getQuickUseCdGroupId
 pub fn energy_limit(config: &WidgetConfig, level: u32) -> u32;       // getLightStoneEnergyLimit
 pub fn slotted_energy_limit(world: &World, player: Entity) -> Option<f32>;
+pub fn slotted_level(world: &World, player: Entity) -> u32;          // 0 off the action panel
+pub fn group_effect(config: &WidgetConfig, slotted: bool, play_enabled: bool)
+    -> Option<WidgetEffect>;                                          // checkAndRefresh...Group
+pub fn slotted_group_effect(world: &World, player: Entity, play_enabled: bool)
+    -> Option<WidgetEffect>;
+pub struct LightStoneSlotChanged { pub uid: Uid, pub material: ItemId, pub slotted: bool } // event
 pub fn check_charge(config: &WidgetConfig, level: u32, in_own_world: bool, energy: f32)
     -> Result<f32, Retcode>;                                          // the energy left
 pub enum SkyCrystalFound { HintStanding, AllCollected, NoAvatar, Found(DetectorHint), NotFound }
@@ -627,13 +633,24 @@ pub fn settle_search(world: &mut World, player: Entity, found: SkyCrystalFound)
 - What raises the energy: 045's `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue` and
   069's item use `ITEM_USE_ADD_REGIONAL_PLAY_VAR` (the energy item 101713, used on gain), all
   through 069's `add_var` and `set_var`, so `LightStoneLimit` locks and caps them.
-- Not built: the widget's ability group
-  (`Light_Stone_Play_TeamBuff_Widget`, official `tryAddAbilityGroup` on login and slot changes);
-  the team entity's energy SGV and the ability group refresh on a slot change (official
-  `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`).
+- The ability group (`abilityGroupName`, `Light_Stone_Play_TeamBuff_Widget` on the team as
+  `isTeam`), official `checkAndRefreshLightStoneAbilityGroup`: `group_effect` attaches it while
+  the stone is on the action panel and the light stone play is enabled, else detaches it (a
+  detach of a group not held changes nothing). `set_slot_req` emits `LightStoneSlotChanged` when
+  the stone enters or leaves quick use (official `onSetActionPanel`, `onClearActionPanel`); the
+  seam then runs 069's `light_stone_slot_changed` (on a slot, the team's `energySGV` and
+  `levelSGV` when the light stone is the last held play, official
+  `checkUpdateRelatedTeamEntitySgv`) and requests the group effect with its answer as the play's
+  state. The light stone play's start and end (069's status hook, official `onEnabled` and
+  `onDisabled`) request `slotted_group_effect`. As official `onLogin`, a stone slotted at spawn
+  gets its group whatever the play (`slot::on_spawned`). The seam inserts 069's `LightStoneLevel`
+  over `slotted_level`.
 - Tests: feature-widget `light_stone_level_groups_fall_back_to_the_last`,
   `a_light_stone_quick_use_takes_its_level_group`,
-  `the_energy_limit_reads_only_while_the_light_stone_is_slotted`,
+  `the_energy_limit_and_level_read_only_while_the_light_stone_is_slotted`,
+  `the_light_stone_group_is_on_only_while_slotted_with_its_play_enabled`,
+  `a_slotted_light_stone_gets_its_group_back_when_the_player_spawns` (`slot.rs`),
+  `the_light_stone_entering_or_leaving_quick_use_tells_the_seam` (`slot.rs`),
   `a_light_stone_charge_is_refused_in_official_order`,
   `a_charge_leaves_the_truncated_energy_less_the_cost`,
   `a_find_stores_the_hint_and_answers_its_data`,
@@ -1244,8 +1261,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
 - [x] `FindSkyCrystal` (official `WidgetLightStone::onQuickUse`): the light stone's level, its
   energy range on the action panel, the quick use's checks, spend and level group, and
   `doSkyCrystalDetector`, as designed under "The light stone". FEA-204.
-  - [ ] The team entity's energy SGV and the ability group refresh on a slot change (official
-    `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`): not built.
+  - [x] The team entity's energy SGV and the ability group refresh on a slot change (official
+    `checkUpdateRelatedTeamEntitySgv`, `checkAndRefreshLightStoneAbilityGroup`), as designed under
+    "The light stone" (Progress 12-03-2026).
 - [x] The treasure map detector's detection (`detectTreasureSpot`): 062's `treasure_map::detect`,
   asked by the seam's `widget/detect.rs` (FEA-205).
   - [x] Its play team entity and timer (official `WidgetTreasureMapDetector::onQuickUse`,
@@ -1846,6 +1864,10 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   failing on `todo!()` first. In-game check under FEA-321, not run.
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the stage 2 capture
   task is ticked, as each of its three sub-items is.
+- [12-03-2026] `feat/feature-exploration-regional-play-timers` (FEA-204): the light stone's team
+  SGVs and `Light_Stone_Play_TeamBuff_Widget` follow the slot, the play and the login, as designed
+  under "The light stone". Tests written first and seen failing on `todo!()` stubs. In-game checks
+  under FEA-204, not run.
 - [12-03-2026] (02:45:00) On `feat/feature-widget-treasure-detector-entity` (FEA-205): the
   treasure map detector's play team entity and timer, as designed under the quick use effects.
   017's `WidgetRow` reads `gadgetDuration` (official `ConfigWidgetToyTreasureMapDetector`'s

@@ -12,6 +12,8 @@ mod place;
 mod treasure_detector;
 
 pub(crate) use avatar_capture::settle as settle_avatar_catch;
+#[cfg(feature = "feature-exploration")]
+pub(super) use light_stone::play_status_changed as light_stone_play_status_changed;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -87,11 +89,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| world.insert_resource(WidgetPlaceRead(place::widget_place)));
     #[cfg(feature = "feature-exploration")]
     r.init_world(|world, _| {
-        use open_shen_feature_exploration::regional_play::LightStoneLimit;
-        use open_shen_feature_widget::light_stone::slotted_energy_limit;
+        use open_shen_feature_exploration::regional_play::{LightStoneLevel, LightStoneLimit};
+        use open_shen_feature_widget::light_stone::{slotted_energy_limit, slotted_level};
 
         world.insert_resource(LightStoneLimit(slotted_energy_limit));
+        world.insert_resource(LightStoneLevel(slotted_level));
     });
+    #[cfg(feature = "feature-exploration")]
+    r.on_event(light_stone::slot_changed);
     r.react(|schedule| {
         schedule.add_systems(destroy_near_fights.in_set(Phase::Player));
     });

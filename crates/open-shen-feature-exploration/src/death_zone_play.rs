@@ -146,7 +146,7 @@ fn check(
             return None;
         }
         Step::Start => {
-            regional_play::enable(world, player, play, attach);
+            regional_play::enable(world, player, play, true, attach);
             update_base(world, player, zone, limit);
         }
         Step::Tick => {
@@ -194,7 +194,11 @@ pub fn resume(
         return None;
     }
 
-    regional_play::enable(world, player, play, attach);
+    // enable already reports this side, so notify must not see a flip.
+    if !state.in_region {
+        world.entity_mut(player).insert(Outside);
+    }
+    regional_play::enable(world, player, play, state.in_region, attach);
     if state.in_region {
         update_base(world, player, zone, erosion_const(&data, 0));
     }
@@ -271,11 +275,17 @@ fn sync(
     }
 }
 
+/// Official `onIsInRegionChange` when the side flips, then the play's notify.
 fn notify(world: &mut World, player: Entity, play: &RegionalPlayConfig, in_region: bool) {
+    let was_in_region = world.get::<Outside>(player).is_none();
     match in_region {
         true => world.entity_mut(player).remove::<Outside>(),
         false => world.entity_mut(player).insert(Outside),
     };
+
+    if was_in_region != in_region {
+        regional_play::region_changed(world, player, play, in_region);
+    }
     regional_play::send_info(world, player, play);
 }
 
@@ -363,7 +373,8 @@ mod tests {
     use open_shen_proto::game::RegionalPlayInfoNotify;
 
     use super::*;
-    use crate::testing::{CLOSED_ZONE, Harness, OPEN_ZONE};
+    use crate::regional_play::RegionalPlays;
+    use crate::testing::{CLOSED_ZONE, Harness, OPEN_ZONE, PLAY_STATUS_SGV};
 
     fn check(harness: &mut Harness, zone: u32) -> (Option<f32>, Vec<bool>) {
         let (mut attached, mut detached) = (false, false);
@@ -606,6 +617,46 @@ mod tests {
         assert_eq!(
             enabled_in_region(&mut harness),
             [(true, false), (true, false), (false, false)]
+        );
+    }
+
+    #[test]
+    fn resuming_outside_reports_out_of_region_and_leaves_the_last_play() {
+        let mut harness = Harness::new();
+        in_zone_with_extra(&mut harness, 20.0);
+        regional_play::leave_scene(&mut harness.world, harness.player, |_, _| {});
+        let mut plays = harness.world.get_mut::<RegionalPlays>(harness.player);
+        plays.as_mut().unwrap().last_play = None;
+        harness.hear_plays();
+
+        resumed(&mut harness, 0);
+        let outside = regional_play::last_play_type(&harness.world, harness.player);
+        check(&mut harness, OPEN_ZONE);
+
+        let flags = harness.heard_statuses().into_iter();
+        let flags: Vec<_> = flags
+            .map(|status| (status.enabled, status.in_region, status.is_last))
+            .collect();
+        assert_eq!(flags, [(true, false, false), (true, true, true)]);
+        assert_eq!(outside, 0);
+        assert_eq!(
+            regional_play::last_play_type(&harness.world, harness.player),
+            3000
+        );
+    }
+
+    #[test]
+    fn a_named_play_status_sgv_follows_the_side_of_the_region() {
+        let mut harness = Harness::new();
+        harness.hear_plays();
+
+        in_zone_with_extra(&mut harness, 50.0);
+        check(&mut harness, 0);
+        check(&mut harness, OPEN_ZONE);
+
+        assert_eq!(
+            harness.take_team_values(),
+            [1.0, 0.0, 1.0].map(|side| (PLAY_STATUS_SGV.to_owned(), side))
         );
     }
 

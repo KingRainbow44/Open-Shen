@@ -19,9 +19,12 @@ use open_shen_feature_exploration::investigation::{self, MonsterListing, Tracked
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_exploration::region_search;
 use open_shen_feature_exploration::region_search::RegionSearchReads;
-use open_shen_feature_exploration::regional_play::{GroupHolder, PlayGroups};
+use open_shen_feature_exploration::regional_play::{
+    GroupHolder, PlayGroups, PlayStatus, RegionalPlayHooks,
+};
 use open_shen_feature_exploration::{
-    CityId, aranara, city, death_zone, death_zone_play, explore, regional_play, request, routine,
+    CityId, aranara, city, death_zone, death_zone_play, explore, michiae_play, regional_play,
+    request, routine,
 };
 use open_shen_lua::{BossChestConfig, GroupScript, ScriptEvent};
 use open_shen_player_core::dungeon_records::{
@@ -75,6 +78,9 @@ use open_shen_world_group::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use open_shen_world_group::load;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
+use open_shen_world_scene::area_play::{
+    LastRegionalPlayType, RegionalPlayStatus, on_regional_play_status,
+};
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{
@@ -106,6 +112,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(tracked_monster_died);
     r.on_event(tracked_groups_replaced);
     r.on_event(daily_investigation_on_entry);
+    r.on_event(michiae_on_entry);
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
     r.on_intent(notify_trans_point_group);
@@ -120,6 +127,10 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(regional_plays_on_left_scene);
     r.on_player(PlayerPhase::Leaving, end_regional_plays);
     r.init_world(|world, _| world.insert_resource(REGIONAL_PLAY_VARS));
+    r.init_world(|world, _| world.insert_resource(REGIONAL_PLAY_HOOKS));
+    r.init_world(|world, _| {
+        world.insert_resource(LastRegionalPlayType(regional_play::last_play_type));
+    });
     r.on_player(PlayerPhase::Spawned, start_polygon_check);
     r.on_event(monster_died);
     r.on_event(world_gathered);
@@ -468,6 +479,40 @@ fn end_regional_plays(world: &mut World, player: Entity) {
     regional_play::leave_scene(world, player, detach);
 }
 
+const REGIONAL_PLAY_HOOKS: RegionalPlayHooks = RegionalPlayHooks {
+    status: regional_play_status,
+    team_value: set_team_value,
+};
+
+/// Official `Creature::setServerGlobalValue` on the player's team entity in their scene.
+fn set_team_value(world: &mut World, player: Entity, key: &str, value: f32) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let scene = world.get::<ScenePresence>(player).map(|at| at.scene_id);
+    let scene = scene.and_then(|scene| scene_entity(world, scene));
+    let Some(team) = scene.and_then(|scene| team_entity(world, uid, scene)) else {
+        return debug!("{uid} has no team entity for the regional play value {key}");
+    };
+
+    set_server_global_value(world, team, key, value);
+}
+
+/// Official `PlayerSceneComp::onRegionalPlayStatusChange`.
+fn regional_play_status(world: &mut World, player: Entity, status: PlayStatus) {
+    #[cfg(feature = "feature-widget")]
+    if status.play_type == open_shen_resources::RegionalPlayType::LightStone {
+        super::widget::light_stone_play_status_changed(world, player, status.enabled);
+    }
+
+    let status = RegionalPlayStatus {
+        enabled: status.enabled,
+        in_region: status.in_region,
+        is_last: status.is_last,
+    };
+    on_regional_play_status(world, player, status);
+}
+
 const REGIONAL_PLAY_VARS: RegionalPlayVarHooks = RegionalPlayVarHooks {
     set: set_regional_play_var,
     add: add_regional_play_var,
@@ -542,6 +587,7 @@ fn check_polygon(world: &mut World, fired: Fired) {
         notify_death_zone(world, player, zone);
     }
     run_death_zone_play(world, player, scene, zone);
+    regional_play::on_timer(world, player);
 }
 
 fn notify_death_zone(world: &mut World, player: Entity, zone: u32) {
@@ -1739,6 +1785,13 @@ fn daily_investigation_on_entry(world: &mut World, event: &TransferFinished) {
         return;
     };
     investigation::on_entered_scene(world, player);
+}
+
+fn michiae_on_entry(world: &mut World, event: &TransferFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    michiae_play::post_enter_scene(world, player, event.scene_id);
 }
 
 /// Official `onGroupsReplaceEvent`.
@@ -3009,6 +3062,7 @@ suites = {
             is_team: true,
             var_list: Vec::new(),
             offering_id: 0,
+            sgvs: Default::default(),
         };
         let plays = BTreeMap::from([("MichiaeMatsuri".to_owned(), play)]);
         let tables = ExplorationTables {

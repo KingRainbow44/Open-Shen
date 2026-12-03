@@ -99,6 +99,27 @@ pub struct RegionalPlayConfig {
     /// Michiae Matsuri's offering, whose level picks the crystal energy limit.
     #[serde(default, rename = "offeringID")]
     pub offering_id: u32,
+    #[serde(flatten)]
+    pub sgvs: PlaySgvNames,
+}
+
+/// The team entity's SGVs a play sets, by subclass; an empty name sets nothing.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct PlaySgvNames {
+    /// Official base `playStatusSGV`: 1 in the region, 0 out; no 3.4 or 7.2 play names one.
+    #[serde(default, rename = "playStatusSGV")]
+    pub play_status: String,
+    #[serde(default, rename = "darkPressureSGV")]
+    pub dark_pressure: String,
+    #[serde(default, rename = "crystalEnergySGV")]
+    pub crystal_energy: String,
+    #[serde(default, rename = "crystalLevelSGV")]
+    pub crystal_level: String,
+    /// The light stone's.
+    #[serde(default, rename = "energySGV")]
+    pub energy: String,
+    #[serde(default, rename = "levelSGV")]
+    pub level: String,
 }
 
 /// Official `regional_play/ConfigRegionalPlay.json`, read as `Server/ConfigRegionalPlay.json`.
@@ -205,10 +226,13 @@ mod tests {
             "maxDarkPressureValue": 100,
             "abilityGroupNameList": ["DynamicAbility_MichiaeMatsuri_Pressure"], "isTeam": true,
             "darkPressureSGV": "SGV_MichiaeMatsuri_DarkPressure",
+            "crystalEnergySGV": "SGV_MichiaeMatsuri_CrystalEnergy",
+            "crystalLevelSGV": "SGV_MichiaeMatsuri_CrystalLevel",
             "varList": [{"varType": "MichiaeMatsuriDarkPressure"},
                 {"varType": "MichiaeMatsuriCrystalEnergy", "initValue": 300}]},
         "LightStone": {"$type": "ConfigRegionalPlayLightStone", "playType": "LightStone",
             "bindScene": 6, "energySGV": "SGV_Light_Stone_Energy",
+            "levelSGV": "SGV_Light_Stone_Level",
             "abilityGroupNameList": ["DynamicAbility_LightStone_TriggerLine"], "isTeam": true,
             "varList": [{"varType": "LightStoneEnergy"}]},
         "DeathZone": {"$type": "ConfigRegionalPlayDeathZone", "playType": "DeathZone",
@@ -238,6 +262,24 @@ mod tests {
         assert_eq!(dirty_water, Some(RegionalPlayVarType::DirtyWaterErosion));
         assert_eq!(RegionalPlayVarType::from_name("Unknown"), None);
         assert_eq!(RegionalPlayVarType::from_name(""), None);
+    }
+
+    #[test]
+    fn the_official_plays_read_their_sgv_names() {
+        let plays = plays(OFFICIAL).unwrap();
+
+        let michiae = &plays.get("MichiaeMatsuri").unwrap().sgvs;
+        let light_stone = &plays.get("LightStone").unwrap().sgvs;
+        let death_zone = &plays.get("DeathZone").unwrap().sgvs;
+
+        assert_eq!(michiae.dark_pressure, "SGV_MichiaeMatsuri_DarkPressure");
+        assert_eq!(michiae.crystal_energy, "SGV_MichiaeMatsuri_CrystalEnergy");
+        assert_eq!(michiae.crystal_level, "SGV_MichiaeMatsuri_CrystalLevel");
+        assert_eq!(
+            (light_stone.energy.as_str(), light_stone.level.as_str()),
+            ("SGV_Light_Stone_Energy", "SGV_Light_Stone_Level")
+        );
+        assert_eq!(death_zone, &PlaySgvNames::default());
     }
 
     #[test]

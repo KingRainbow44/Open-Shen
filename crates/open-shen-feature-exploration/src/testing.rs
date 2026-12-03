@@ -41,17 +41,17 @@ use open_shen_resources::{
     MaterialRow, MichiaeAntiErosionRow, MichiaeErosionAreaRow, NatlanBountyBundleRow,
     NatlanBountyMonsterRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
     OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingPariRow, OfferingVersionRow, OpenStateRow, OutputLimit, ProudSkillRow, QuestTables,
-    RefreshPolicyRow, RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
-    RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig,
-    RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow,
-    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
-    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
-    ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
-    TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig,
-    TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction,
-    WorldAreaRow, WorldAreaType,
+    OfferingPariRow, OfferingVersionRow, OpenStateRow, OutputLimit, PlaySgvNames, ProudSkillRow,
+    QuestTables, RefreshPolicyRow, RefreshType, RegionSearchCond, RegionSearchCondRow,
+    RegionSearchCondType, RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow,
+    RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
+    RegionalPlayVarType, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
+    ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow, RoutineFinishContent,
+    RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints,
+    SceneTables, SubQuestRow, Table, TransPointRewardRow, TribeEntranceRow, TribeExploreRow,
+    TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId,
@@ -69,9 +69,10 @@ use crate::events::{
 use crate::group_link::GroupLinkReads;
 use crate::groups::GroupRequest;
 use crate::hunting::HuntingReads;
+use crate::michiae_play;
 use crate::offering::{OfferingRecord, Offerings};
 use crate::region_search::RegionSearchReads;
-use crate::regional_play::{DARK_PRESSURE_MAX, DIRTY_WATER_PARAM};
+use crate::regional_play::{DARK_PRESSURE_MAX, DIRTY_WATER_PARAM, PlayStatus, RegionalPlayHooks};
 use crate::{city, death_zone, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -1266,6 +1267,13 @@ pub(crate) const UNKNOWN_VAR_ITEM: ItemId = ItemId(900_502);
 pub(crate) const NO_AMOUNT_ITEM: ItemId = ItemId(900_503);
 /// A made-up item adding 60 to 7.2's `MoonFatigueValue` on gain.
 pub(crate) const MOON_FATIGUE_ITEM: ItemId = ItemId(900_504);
+pub(crate) const DARK_PRESSURE_SGV: &str = "SGV_MichiaeMatsuri_DarkPressure";
+pub(crate) const CRYSTAL_ENERGY_SGV: &str = "SGV_MichiaeMatsuri_CrystalEnergy";
+pub(crate) const CRYSTAL_LEVEL_SGV: &str = "SGV_MichiaeMatsuri_CrystalLevel";
+pub(crate) const LIGHT_STONE_ENERGY_SGV: &str = "SGV_Light_Stone_Energy";
+pub(crate) const LIGHT_STONE_LEVEL_SGV: &str = "SGV_Light_Stone_Level";
+/// No official play names one; the test death zone does, to see it set.
+pub(crate) const PLAY_STATUS_SGV: &str = "SGV_Test_PlayStatus";
 
 fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayConfig {
     RegionalPlayConfig {
@@ -1276,6 +1284,7 @@ fn play(play_type: RegionalPlayType, scene: u32, group: &str) -> RegionalPlayCon
         is_team: true,
         var_list: Vec::new(),
         offering_id: 0,
+        sgvs: Default::default(),
     }
 }
 
@@ -1297,6 +1306,12 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
             var(MichiaeMatsuriCrystalEnergy, 300.0),
         ],
         offering_id: MICHIAE_OFFERING,
+        sgvs: PlaySgvNames {
+            dark_pressure: DARK_PRESSURE_SGV.into(),
+            crystal_energy: CRYSTAL_ENERGY_SGV.into(),
+            crystal_level: CRYSTAL_LEVEL_SGV.into(),
+            ..PlaySgvNames::default()
+        },
         ..play(
             RegionalPlayType::MichiaeMatsuri,
             7,
@@ -1305,6 +1320,11 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
     };
     let light_stone = RegionalPlayConfig {
         var_list: vec![var(LightStoneEnergy, 0.0)],
+        sgvs: PlaySgvNames {
+            energy: LIGHT_STONE_ENERGY_SGV.into(),
+            level: LIGHT_STONE_LEVEL_SGV.into(),
+            ..PlaySgvNames::default()
+        },
         ..play(
             RegionalPlayType::LightStone,
             6,
@@ -1319,6 +1339,10 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
                 ..var(DeathZoneExtraErosion, 0.0)
             },
         ],
+        sgvs: PlaySgvNames {
+            play_status: PLAY_STATUS_SGV.into(),
+            ..PlaySgvNames::default()
+        },
         ..play(RegionalPlayType::DeathZone, 0, "DeathZone_AbilityGroup")
     };
     let unbound = |play_type, var_type| RegionalPlayConfig {
@@ -1342,9 +1366,15 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
     let plays = plays.map(|(name, play)| (name.to_owned(), play)).into();
     tables.regional_plays = RegionalPlayConfigs::new("plays", plays).unwrap();
 
-    let anti = |foundation_level, crystal_energy_max_limit| MichiaeAntiErosionRow {
-        foundation_level,
-        crystal_energy_max_limit,
+    let anti = |foundation_level, crystal_energy_max_limit| {
+        let ward = foundation_level as f32 * 0.6;
+        MichiaeAntiErosionRow {
+            foundation_level,
+            crystal_energy_max_limit,
+            b1: ward * 10.0,
+            b2: ward,
+            b3: ward,
+        }
     };
     let antis = vec![
         anti(0, 300.0),
@@ -1353,8 +1383,14 @@ fn regional_play_tables(tables: &mut ExplorationTables) {
         anti(3, 330.0),
     ];
     tables.michiae_anti_erosions = Table::from_rows("anti erosions", antis).unwrap();
-    let area = |area_id| MichiaeErosionAreaRow { area_id };
-    tables.michiae_erosion_areas = Table::from_rows("areas", vec![area(0), area(1)]).unwrap();
+    let area_1 = MichiaeErosionAreaRow {
+        area_id: 1,
+        a1: 15.0,
+        a2: 1.5,
+        a3: 1.5,
+    };
+    let areas = vec![MichiaeErosionAreaRow::default(), area_1];
+    tables.michiae_erosion_areas = Table::from_rows("areas", areas).unwrap();
 }
 
 /// Activity id to the schedule `GroupLinkReads` answers as open.
@@ -1734,6 +1770,14 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: DARK_PRESSURE_MAX.into(),
         value: ["100", "100", "", "", "", ""].map(String::from).to_vec(),
     };
+    let michiae = ConstValueRow {
+        name: michiae_play::PARAMS.into(),
+        value: [
+            "0.013117", "0.01875", "-0.00764", "0.0548", "-0.0243", "-0.0035",
+        ]
+        .map(String::from)
+        .to_vec(),
+    };
     let dirty_water = ConstValueRow {
         name: DIRTY_WATER_PARAM.into(),
         value: ["100", "821", "", "", "", ""].map(String::from).to_vec(),
@@ -1757,6 +1801,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
                 revise,
                 routine,
                 dark_pressure,
+                michiae,
                 dirty_water,
                 death_zone,
                 natlan,
@@ -2143,6 +2188,25 @@ impl Harness {
         self.events_of()
     }
 
+    /// Installs `RegionalPlayHooks` that only record what the plays report.
+    pub fn hear_plays(&mut self) {
+        self.world.init_resource::<HeardPlays>();
+        self.world.insert_resource(RegionalPlayHooks {
+            status: hear_status,
+            team_value: hear_team_value,
+        });
+    }
+
+    pub fn heard_statuses(&self) -> Vec<PlayStatus> {
+        self.world.resource::<HeardPlays>().statuses.clone()
+    }
+
+    /// The team SGVs the plays set since the last call, by name.
+    pub fn take_team_values(&mut self) -> Vec<(String, f32)> {
+        let mut heard = self.world.resource_mut::<HeardPlays>();
+        std::mem::take(&mut heard.team_values)
+    }
+
     pub fn cond_holds(&self, kind: CondKind, params: [u32; 2]) -> bool {
         cond::eval(&self.world, self.player, CondKey { kind, params })
     }
@@ -2259,4 +2323,19 @@ impl Harness {
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
     }
+}
+
+#[derive(Resource, Default)]
+struct HeardPlays {
+    statuses: Vec<PlayStatus>,
+    team_values: Vec<(String, f32)>,
+}
+
+fn hear_status(world: &mut World, _: Entity, status: PlayStatus) {
+    world.resource_mut::<HeardPlays>().statuses.push(status);
+}
+
+fn hear_team_value(world: &mut World, _: Entity, name: &str, value: f32) {
+    let mut heard = world.resource_mut::<HeardPlays>();
+    heard.team_values.push((name.to_owned(), value));
 }
