@@ -2603,7 +2603,10 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
   outside its polygon or scene.
   - unit-tested: world-scene `an_area_of_another_scene_is_refused_only_with_the_check_on`,
     `an_avatar_outside_the_area_polygon_is_refused_only_with_the_check_on`,
-    `an_area_without_a_polygon_is_refused_with_the_check_on`
+    `an_area_without_a_polygon_is_refused_with_the_check_on`; resources
+    `world_area_shapes_read_each_level_one_polygon_by_id`,
+    `a_polygon_contains_a_point_inside_it_and_not_one_outside`,
+    `the_scene_of_a_world_area_file_comes_from_its_name`
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into Liyue;
     the banner shows on crossing and the debug log shows no "from outside it" line.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from

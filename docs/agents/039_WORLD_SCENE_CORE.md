@@ -1782,8 +1782,10 @@ notify the invocation packet caused (they are pushed last).
   obfuscated): 017 loads it as `LevelTagGroupsRow`, located by shape.
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values;
   `CONST_VALUE_WEATHER_INTERVAL`, the forecast interval in game hours.
-- `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
-  read by `area_polygon_check` and `login_area`. The files also hold level 2 polygons, not loaded.
+- `BinOutput/Scene/WorldArea` (present): the 7.2 client's `scene<N>_worldArea.json`, which the
+  pack keeps as they are; 017's `WorldAreaShapes` reads their level 1 area polygons with the
+  `Scene` area for `area_polygon_check` and `login_area`. An absent folder loads none: the check
+  then refuses every entry and `login_area` keeps the held area. Level 2 polygons are not loaded.
 - `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
   `gadgetID`, `defaultClimate`, `isDefaultValid`, `isUseDefault`, `priority`, `maxHeightStr`,
   `templateName`.
