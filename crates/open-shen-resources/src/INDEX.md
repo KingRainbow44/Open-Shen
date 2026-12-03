@@ -567,7 +567,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   client ships (`ReunionScheduleRow`, `ReunionSignInRow` keyed by group and day,
   `ReunionMissionRow`, `ReunionWatcherRow`, `ReunionPrivilegeRow` with its obfuscated daily
   count) and the V2 schedule and watcher tables (`ReunionV2ScheduleRow`, `ReunionV2WatcherRow`,
-  both with the scrambled watcher group), every file optional.
+  both with the scrambled watcher group, the schedule also with the gift groups), the Reunion
+  Gifts tasks and breakpoints (`ReunionV2GiftWatcherRow`, `ReunionV2GiftRewardRow`) and the V2
+  page's area, quest and Beyond rows (`ReunionV2PageRow`) and roles (`ReunionV2RoleRow`), every
+  file optional.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/rogue_diary.rs`: 062's `RogueDiaryTables` (dungeons with their groups and rounds, round
