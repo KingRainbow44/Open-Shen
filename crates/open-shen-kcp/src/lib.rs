@@ -9,6 +9,7 @@ mod segment;
 mod server;
 
 pub use config::KcpConfig;
+pub use control::Control;
 pub use error::{KcpError, Rejection};
 pub use handshake::{CONNECT_DATA, HANDSHAKE_LEN, Handshake};
 pub use segment::{Command, HeaderForm};
