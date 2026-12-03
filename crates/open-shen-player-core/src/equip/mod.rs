@@ -304,9 +304,10 @@ mod tests {
 
     use super::*;
     use crate::avatar::{AddNotify, by_id, obtain};
+    use crate::basic::LoginPlatform;
     use crate::basic::testing::{
         AETHER, AQUILA_AFFIX, AQUILA_FAVONIA, DULL_BLADE, HUNTERS_BOW, Harness, OTHER_AVATAR,
-        RELIC, RELIC_NECKLACE, SET_BONUS_2, UID,
+        PC_PLATFORM, PS5_PLATFORM, PSN_SWORD, RELIC, RELIC_NECKLACE, SET_BONUS_2, UID,
     };
     use crate::item::{EquipInit, grant_equipment};
 
@@ -629,6 +630,33 @@ mod tests {
         assert!(affix_configs(world, first).is_empty());
         assert!(!has_ability(world, first, AQUILA_AFFIX));
         assert_eq!(affix_configs(world, second), [AQUILA_AFFIX]);
+    }
+
+    #[test]
+    fn a_login_from_another_platform_refreshes_a_playstation_weapon_s_passive() {
+        let mut party = Party::new();
+        let first = party.first;
+        let (_, sword_guid) = party.grant(PSN_SWORD);
+        party.wear(first, sword_guid).unwrap();
+        let unset = affix_configs(&party.harness.world, first);
+
+        let mut login_on = |platform_type| {
+            let player = party.harness.player;
+            let world = &mut party.harness.world;
+            world
+                .entity_mut(player)
+                .insert(LoginPlatform(platform_type));
+            party.harness.login();
+            let world = &party.harness.world;
+            let percent = equip_prop(world, first, FightProp::AttackPercent);
+            (affix_configs(world, first), percent)
+        };
+        let ps5 = login_on(PS5_PLATFORM);
+        let pc = login_on(PC_PLATFORM);
+
+        assert!(unset.is_empty());
+        assert_eq!(ps5, (vec![AQUILA_AFFIX.to_owned()], 0.2));
+        assert_eq!(pc, (Vec::new(), 0.0));
     }
 
     #[test]
