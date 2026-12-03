@@ -192,6 +192,16 @@ pub struct RegionSearchFinished {
 
 impl Event for RegionSearchFinished {}
 
+/// A region search play's `abilityGroup` on or off one player's avatars, official's none filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionSearchAbilityGroup {
+    pub uid: Uid,
+    pub ability_group: String,
+    pub change: AbilityChange,
+}
+
+impl Intent for RegionSearchAbilityGroup {}
+
 /// A finish reward the bag refused; the seam lands it as official `Scene::dropItems`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DropBundleReward {
