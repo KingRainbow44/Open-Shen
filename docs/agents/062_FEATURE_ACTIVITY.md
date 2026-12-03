@@ -5957,9 +5957,9 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   plus each picked card's related weight. Type odds are the pool's plus the type weight effects
   (and the room-first ones on a store's first draw); official adds the R odds to themselves, kept.
   The stage's `ssrMaxRandCount` forces an SSR once that many draws went without one.
-  `RoguelikeCardGachaNotify` carries the cards. The 7.2 client has no such message, and 29382,
-  mapped as `DoRoguelikeDungeonCardGachaRsp`, is a quest reply, so no 7.2 message is known to
-  carry a draw (client recovery, 009 12-01 and 12-03).
+  `RoguelikeCardGachaNotify` carries the cards. The 7.2 client has no such message, and 29382 is
+  the quest reply `QuestMutualContinueRsp`, so no 7.2 message is known to carry a draw (client
+  recovery, 009 12-01 and 12-03).
 - Refresh (`refresh_cards`, no 7.2 command id): only a store offer; the cost is
   `refreshCardCost` less the reduction effects, rounded up, coin A only
   (`ROGUELIKE_COIN_A_NOT_ENOUGH`); a free refresh rolls the free percent up to the effect's
@@ -6021,7 +6021,8 @@ pub struct TeamServerGlobalValueChanged { pub uid: Uid, pub key: String, pub val
   pick, view, trap and refresh cost messages stay unplaced. The FEA-283 checks that wait on the
   four are now blocked as a prerequisite. A builder could send a draw as an unrequested
   `DoRoguelikeDungeonCardGachaRsp` (29382), the one roguelike reply the 7.2 client reads (agent
-  pick, not built; whether its page is the card pick needs an in-game check).
+  pick, not built; whether its page is the card pick needs an in-game check). Withdrawn 12-03:
+  29382 is the quest reply `QuestMutualContinueRsp` (009 12-03), so no builder sends a draw on it.
 
 ### Rogue diary dungeon runtime (agent, FEA-283 part 2, build-first sprint)
 

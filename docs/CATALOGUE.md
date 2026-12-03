@@ -13421,8 +13421,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
   - [ ] **In-game:** start stage 1 and win a normal room's challenge; its group's
     `DoRoguelikeCardGachaByLua` answers 0 and the gate trace shows `RoguelikeCardGachaNotify` with
     three distinct cards of pool 1, the room staying at `SUCCESS`.
-    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
-      reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`, and
+      no 7.2 message is known to carry a draw, 009 12-03)
     - blocked: prerequisite (the 7.2 client sends no `RoguelikeSelectAvatarAndEnterDungeonReq`:
       no code builds 9347, and its one handler takes it from the server, 009 12-01)
   - [ ] **In-game:** pick one card of that offer; `RogueCellUpdateNotify` shows the room at
@@ -13440,8 +13440,8 @@ Crates: feature-activity (the `KINDS`), script-feature-activity, feature-explora
       and no base one)
     - waiting: client recovery (IDA: `SelectRoguelikeDungeonCardReq` and its reply: no 7.2 command
       placed, their one-field shapes match hundreds of 7.2 classes; 7.0's reply was 7652)
-    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`; it
-      reads a draw only from `DoRoguelikeDungeonCardGachaRsp` 29382, 009 12-01)
+    - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeCardGachaNotify`, and
+      no 7.2 message is known to carry a draw, 009 12-03)
     - blocked: prerequisite (the 7.2 client has no such message: `RoguelikeEffectDataNotify`,
       009 12-01)
   - [ ] **In-game:** in a stage 1 level, step on a trap whose group calls
