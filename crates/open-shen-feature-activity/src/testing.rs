@@ -19,49 +19,49 @@ use open_shen_player_watcher::{
 };
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_resources::{AbilityGroup, AbilityGroupTable};
 use open_shen_resources::{
-    ActivityAbilityGroupRow, ActivityCondExec, ActivityCondGroupRow, ActivityCondItem,
-    ActivityCondRow, ActivityDayExec, ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow,
-    ActivityPushTipsRow, ActivitySaleRow, ActivityScheduleRow, ActivityTables, ActivityWatcherRow,
-    ArenaChallengeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
-    BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow, BonusTreasureSolutionRow,
-    BounceConjuringChapterRow, BounceConjuringPreviewRow, BounceConjuringTables,
-    ChallengeDifficulty, CharAmusementLevelRow, CharAmusementOverallRow, CharAmusementStageRow,
-    CharAmusementTables, ChessLevelRow, ChessMapRow, ChessPreviewRow, ChessScheduleRow,
-    ChessTables, CoinCollectLevelRow, ConstValueRow, ConstValues, CrystalLinkBuffRow,
-    CrystalLinkDifficultyRow, CrystalLinkLevelRow, CrystalLinkTables, DeliveryDayRow,
-    DeliveryQuest, DeliveryRow, DeliveryTables, DeliveryWatcherRow, DropTables, DungeonRow,
-    DungeonTables, EffigyChallengeRow, EffigyConditionRow, EffigyConditionType,
-    EffigyDifficultyRow, EffigyTables, EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType,
-    ExhibitionLuaStorageRow, ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables,
-    ExpeditionBonusRow, ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow,
-    ExpeditionPathRow, ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow,
-    FindHilichurlRow, FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow,
-    FleurFairPreviewRow, FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow,
-    FungusRow, FungusTables, FungusTrainingDungeonRow, FungusTrainingType, FurnitureRow,
-    GachaActivityTables, GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait,
-    GachaStageRow, GachaTargetRow, GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow,
-    GearLevelRow, GearTables, GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow,
-    GravenInnocenceCarveStageRow, GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow,
-    GravenInnocenceRaceLevelRow, GravenInnocenceRow, GroupLinksBundleRow, H5ActivityTables,
-    HideAndSeekBasicRow, HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables,
-    InstableSprayBuffRow, InstableSprayDifficultyRow, InstableSprayLevelRow, InstableSprayStageRow,
-    IrodoriChessCardRow, IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables,
-    IrodoriFlowerGroupRow, IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow,
-    IrodoriPoetryEntityType, IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig,
-    IrodoriPoetryTables, ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow,
-    LeyLineDungeonRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow,
-    MechanicusDifficultyRow, MultiTable, MusicGameBasicRow, MusicInfoRow, NewActivityActionType,
-    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
-    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, RankedMatchTables,
-    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
-    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
-    SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
-    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
-    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
-    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    AbilityGroup, AbilityGroupTable, ActivityAbilityGroupRow, ActivityCondExec,
+    ActivityCondGroupRow, ActivityCondItem, ActivityCondRow, ActivityDayExec,
+    ActivityMistTrialAvatarRow, ActivityMistTrialLevelRow, ActivityPushTipsRow, ActivitySaleRow,
+    ActivityScheduleRow, ActivityTables, ActivityWatcherRow, ArenaChallengeRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BlossomRefreshCond, BlossomRefreshCondType,
+    BlossomRefreshRow, BonusTreasureSolutionRow, BounceConjuringChapterRow,
+    BounceConjuringPreviewRow, BounceConjuringTables, ChallengeDifficulty, CharAmusementLevelRow,
+    CharAmusementOverallRow, CharAmusementStageRow, CharAmusementTables, ChessLevelRow,
+    ChessMapRow, ChessPreviewRow, ChessScheduleRow, ChessTables, CoinCollectLevelRow,
+    ConstValueRow, ConstValues, CrystalLinkBuffRow, CrystalLinkDifficultyRow, CrystalLinkLevelRow,
+    CrystalLinkTables, DeliveryDayRow, DeliveryQuest, DeliveryRow, DeliveryTables,
+    DeliveryWatcherRow, DropTables, DungeonRow, DungeonTables, EffigyChallengeRow,
+    EffigyConditionRow, EffigyConditionType, EffigyDifficultyRow, EffigyTables,
+    EffigyV2DifficultyRow, EffigyV2LevelRow, ExhibitionKeyType, ExhibitionLuaStorageRow,
+    ExhibitionSeriesRow, ExhibitionSeriesType, ExhibitionTables, ExpeditionBonusRow,
+    ExpeditionChallengeRow, ExpeditionDifficultyRow, ExpeditionMarkRow, ExpeditionPathRow,
+    ExplorationTables, FindHilichurlAssignmentRow, FindHilichurlLevelRow, FindHilichurlRow,
+    FleurFairChapterRow, FleurFairDungeonRow, FleurFairMiniGameRow, FleurFairPreviewRow,
+    FungusBaseRow, FungusCampRow, FungusCultivateRow, FungusPlotDungeonRow, FungusRow,
+    FungusTables, FungusTrainingDungeonRow, FungusTrainingType, FurnitureRow, GachaActivityTables,
+    GachaBaseRow, GachaRobotKind, GachaRobotRow, GachaRobotTrait, GachaStageRow, GachaTargetRow,
+    GachaTargetType, GalleryRow, GearGadgetRow, GearJigsawRow, GearLevelRow, GearTables,
+    GravenInnocenceCampLevelRow, GravenInnocenceCampStageRow, GravenInnocenceCarveStageRow,
+    GravenInnocencePhotoObjectRow, GravenInnocencePhotoStageRow, GravenInnocenceRaceLevelRow,
+    GravenInnocenceRow, GroupLinksBundleRow, H5ActivityTables, HideAndSeekBasicRow,
+    HideAndSeekCamp, HideAndSeekSkillRow, HideAndSeekSlot, HideAndSeekTables, InstableSprayBuffRow,
+    InstableSprayDifficultyRow, InstableSprayLevelRow, InstableSprayStageRow, IrodoriChessCardRow,
+    IrodoriChessLevelRow, IrodoriChessMapRow, IrodoriChessTables, IrodoriFlowerGroupRow,
+    IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType,
+    IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
+    ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow,
+    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
+    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MechanicusDifficultyRow, MultiTable,
+    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
+    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
+    QualityType, QuestTables, RankedMatchTables, ResourcePack, RewardRow, SalvageChallengeRow,
+    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
+    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
+    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
+    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
+    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
+    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow, TreasureMapTables,
     TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -3790,7 +3790,6 @@ fn slab_loop_rewards() -> Vec<SlabLoopRewardRow> {
     ]
 }
 
-/// `MIST_TRIAL_TRIALS` lending `MIST_TRIAL_AVATARS`, and the schedule 2 row's 1003.
 /// The rogue diary cards' groups, one on the team and one on every avatar.
 fn rogue_diary_ability_groups() -> AbilityGroupTable {
     let group = |target: &str| AbilityGroup {
@@ -3809,6 +3808,7 @@ fn rogue_diary_ability_groups() -> AbilityGroupTable {
     AbilityGroupTable::from_files(vec![groups.into_iter().collect()])
 }
 
+/// `MIST_TRIAL_TRIALS` lending `MIST_TRIAL_AVATARS`, and the schedule 2 row's 1003.
 fn trial_avatars() -> Vec<TrialAvatarRow> {
     let trial = |trial_avatar_id, avatar: AvatarId| TrialAvatarRow {
         trial_avatar_id,
