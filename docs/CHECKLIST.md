@@ -359,6 +359,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
 - [ ] **ACC 1.16** Item use and cooldowns (14 tests): ACC-107, ACC-114, ACC-299, ACC-303, ACC-304, ACC-305, ACC-308, ACC-309, ACC-310
 - [ ] **ACC 1.18** Artifacts (1 test): ACC-121
+- [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
 - [ ] **ACC 1.22** Talents and constellations (2 tests): ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (3 tests): ACC-146
@@ -471,7 +472,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (5 tests): QST-115, QST-116, QST-117, QST-118, QST-120
 - [ ] **QST 9.16** Story co-op (hangouts) (6 tests): QST-130, QST-135, QST-232, QST-134, QST-298
-- [ ] **QST 9.14** Encounter points (2 tests): QST-123, QST-125
+- [ ] **QST 9.14** Encounter points (3 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
@@ -643,9 +644,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Security channel decrypt tables": a server white-box key no packet carries): ACC-17
 - [ ] server data (079 "Server group, block and scene Lua": the Electrohercules battle and Aster camp groups, a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
-- [ ] server data (079 "Summer time float signal order": a limited event that never reruns): FEA-268
 ### Waiting
-- [ ] build (a pack carrying official 3.4's flower answers, group ids and open days, 079 "Irodori flower answers and chess level days"): FEA-358 (test)
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 
 - [ ] build (the v72 `QuestRenameMiscReq` 9338 and its reply 27653 in the protocol, then their handler, 059 12-03): QST-59 (test)
@@ -667,6 +666,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: `TrialAvatarActivityRewardDetailInfo.passed_dungeon`: no 7.2 reader found): PRO-308 (test)
 - [ ] client recovery (IDA: `VintageHuntingStartGalleryReq` has no 7.2 message): FEA-340 (test)
 - [ ] client recovery (IDA: the Vintage Market store requests have no 7.2 command id): FEA-341 (test)
+- [ ] client recovery (IDA: the summer time float signal notifies have no 7.2 command id): FEA-268 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: a screen listing finished quests or finished world quests; the parent reader keeps them like any other and the quest log has no completed tab, 058 12-03): QST-21 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which page the `ChapterStateNotify` handler's UI helper opens; no list screen keeps the states, 058 12-03): QST-25 (test)
 - [ ] client recovery (IDA: the 7.2 cmd ids of `RemoveCustomDungeonReq`, `GetUgcBriefInfoReq`, `CheckUgcStateReq`, `CheckUgcUpdateReq`, `PublishUgcReq` and `DelUgcReq`): FEA-223
@@ -727,21 +727,21 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Battle pass reward plans", all but schedule 7200's plan): FEA-51, FEA-53 (test), PLT-267
 - [ ] server data (079 "Battle pass seasons"): FEA-43, FEA-46
 - [ ] server data (079 "Boss and blossom chests": the drop rows): WLD-233, WLD-239, DUN-44 (the weekly bosses newer than 3.4), FEA-132
-- [ ] server data (079 "Card game card count limits"): PLT-279
+- [ ] server data (079 "Card game card count limits": the rows of cards newer than the table): PLT-279 (test)
 - [ ] server data (079 "Chest drop fields in group scripts", all but the pack's 1,175 fixed chests): WLD-224
-- [ ] server data (079 "Chest drop tags"): WLD-222
+- [ ] server data (079 "Chest drop tags", official rows for the seed's tags and the tags newer than official 4.0 data): WLD-222
 - [ ] server data (079 "Codex capture and fish counts"): QST-241 (test)
-- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19093, 19180 and 19184, and the ends of 36 of the 114 points newer than 3.4): QST-232, QST-134
-- [ ] server data (079 "Daily commission pools"): QST-114, PLT-270
+- [ ] server data (079 "Coop point ends and quest coop points", the quests' `coopPointList` of the hangouts newer than 3.4 but 19058, 19075, 19093, 19152, 19153, 19158, 19180 and 19184, and the ends of 28 of the 114 points newer than 3.4): QST-232, QST-134
+- [ ] server data (079 "Daily commission pools", the tags and conds of the 165 tasks newer than 3.4 and the weights of five): QST-114, PLT-270
 - [ ] server data (079 "Death zone and regional play configs"): FEA-176
 - [ ] server data (079 "Drop landing and spread constants"): WLD-252
-- [ ] server data (079 "Drop trees"): WLD-222
+- [ ] server data (079 "Drop trees", the trees newer than official 4.0 data): WLD-222
 - [ ] server data (079 "Drop trees"), server data (079 "Chest drop tags"), server data (079 "Monster drop tags"), server data (079 "Subfield drops"): PLT-264
 - [ ] server data (079 "Dungeon first pass rewards", 7.2-only dungeons 7201 to 7203): ACC-204
 - [ ] server data (079 "Dungeon strengthen points", for dungeons newer than 3.4 but 152, 155, 162, 168, 172, 2017, 3665, 3666, 3668, 3689 to 3694, 4457, 4513, 4662, 4667, 4668, 4686, 4690, 4691, 4694, 4697, 4698, 4702, 4705, 4706, 4718, 5021 and 5025): DUN-41
-- [ ] server data (079 "Duplicate character conversion"): ACC-127, FEA-19
-- [ ] server data (079 "Encounter point amounts"): QST-231, PLT-269
-- [ ] server data (079 "Escoffier cook drops"): FEA-106
+- [ ] server data (079 "Duplicate character conversion": the rows of characters newer than the table): ACC-127 (test), FEA-19 (test)
+- [ ] server data (079 "Encounter point amounts", the quest types but `WQ` and `IQ`, the collected object and event sources, the reward row and the long-term reset): QST-231, PLT-269
+- [ ] server data (079 "Escoffier cook drops", trees 21600017 and 21600018 and the weekly cap): FEA-106
 - [ ] server data (079 "Expiring material delete rows", materials newer than 3.4 but 108900 to 108904, 108930, 108966, 132026 and 220139): ACC-124
 - [ ] server data (079 "Fish catch drops", the fish newer than 3.4): FEA-318
 - [ ] server data (079 "General match limit lists", 079 "Hide and seek play open and map unlock execs"): FEA-382
@@ -760,7 +760,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Gadget and monster controllers"): WLD-195, CMB-112, PLT-276, CMB-162
 - [ ] server data (079 "Gadget play configs"): WLD-202 (test)
 - [ ] server data (079 "Gallery and activity ability groups", the 335 of the 575 gallery names the pack does not define): WLD-331
-- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and most weapons): ACC-177 (test)
+- [ ] server data (079 "Gameplay recommendation config": the skill orders, the artifact sets and the weapons of 73 of the 124 avatars): ACC-177 (test)
 - [ ] server data (079 "Gather respawn and gather point lists"): WLD-247
 - [ ] server data (079 "Gear start and stop values"): WLD-215
 - [ ] server data (079 "Group link bundle server fields", all but the 219 bundle defaults the pack holds): FEA-171, FEA-172
@@ -770,7 +770,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Human-dragon phlogiston ball pick"): ACC-306 (test)
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
-- [ ] server data (079 "Imaginarium Theater acts and scenes", with the avatars and cards a run offers between acts, which keep 312 sending the pick states as `READY_ENTER_FIGHT`): FUT-11, QST-240
+- [ ] server data (079 "Imaginarium Theater acts and scenes", the acts' places and levels beyond the pack's rows, with the avatars and cards a run offers between acts, which keep 312 sending the pick states as `READY_ENTER_FIGHT`): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
 - [ ] server data (079 "Kill-self creature flag"): WLD-422 (test)
 - [ ] server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table, and the initial tags and change cooldowns of the 23 series the live pack carries): WLD-99
@@ -778,7 +778,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Monster drop tags"): WLD-315
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
-- [ ] server data (079 "Natlan donation rules"): FEA-353 (test)
 - [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
@@ -799,11 +798,11 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), DUN-117 (test), FEA-377 (test), FEA-402 (test)
-- [ ] server data (079 "Sign-in, bonus and op activity schedules"): FEA-243, FEA-364, WLD-397 (test), PRO-128
+- [ ] server data (079 "Sign-in, bonus and op activity schedules", every window but bonus activities 50001 to 50003): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)
 - [ ] server data (079 "Spring const slots"): CMB-170 (test), CMB-171 (test)
-- [ ] server data (079 "Strongbox output pools"): ACC-264
+- [ ] server data (079 "Strongbox output pools", recipes 16, 17, 20, 22, 25 to 29 and 34): ACC-264
 - [ ] server data (079 "Subfield drops"): ACC-101
 - [ ] server data (079 "Stygian Onslaught bosses and rewards"): FUT-12
 - [ ] server data (079 "Traveler Pyro, Hydro and Cryo ability groups"): ACC-150 (test), CMB-99 (test)

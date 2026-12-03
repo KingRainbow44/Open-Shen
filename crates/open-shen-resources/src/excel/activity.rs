@@ -1179,6 +1179,11 @@ pub struct SummerTimeFloatSignalRow {
     #[serde(rename = "Id")]
     pub id: u32,
     pub group_id: GroupId,
+    pub config_id: ConfigId,
+    pub mist_zone_id: u32,
+    pub is_transfer_anchor: bool,
+    /// Official 3.4's server-only place in its mist zone, unique per zone; 0 on a 7.2-only pack.
+    pub relative_order: u32,
 }
 
 impl Row for SummerTimeFloatSignalRow {
@@ -2151,6 +2156,20 @@ mod tests {
         let row: SummerTimeFloatSignalRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.id, row.group_id), (1, GroupId(144004071)));
+        assert_eq!((row.config_id, row.mist_zone_id), (ConfigId(71001), 1));
+        assert!(!row.is_transfer_anchor);
+        assert_eq!(row.relative_order, 0);
+    }
+
+    #[test]
+    fn a_summer_time_float_signal_reads_its_anchor_flag_and_3_4_relative_order() {
+        let json = r#"{"Id": 31, "configId": 93001, "groupId": 144002093, "mistZoneId": 1,
+            "isTransferAnchor": true, "relativeOrder": 20}"#;
+
+        let row: SummerTimeFloatSignalRow = serde_json::from_str(json).unwrap();
+
+        assert!(row.is_transfer_anchor);
+        assert_eq!(row.relative_order, 20);
     }
 
     #[test]

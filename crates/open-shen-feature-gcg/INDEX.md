@@ -96,7 +96,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GCGApplyInviteBattleNotify` to the host. Enter checks are `duel::multi_enter_deck`: a duel
   being created or a non-player scene refuses, an active duel does not.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
-  `GcgTables::card_limits` as official `addCard`, refused at the limit), faces (as face
+  `GcgTables::card_limits` as official `addCard`, refused at the limit; a card without a row
+  takes 1 as a character card and 2 as an action card), faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,
   `GCGDSCardFaceUnlockNotify`, `GCGDSCardBackUnlockNotify` and `GCGDSFieldUnlockNotify`; gained
   cards and faces report to the watchers.

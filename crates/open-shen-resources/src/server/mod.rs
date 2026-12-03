@@ -4,6 +4,7 @@ pub(crate) mod activity_drop;
 pub(crate) mod activity_exec;
 pub(crate) mod activity_item_limit;
 pub(crate) mod activity_schedule;
+pub(crate) mod avatar_card_change;
 pub(crate) mod bonus_activity_schedule;
 pub(crate) mod challenge_count;
 pub(crate) mod chest_drop;

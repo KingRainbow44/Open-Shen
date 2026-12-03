@@ -50,7 +50,7 @@ pub fn gain(
     match op {
         ItemUseOp::GainGcgCard => {
             let card = GcgCardId(param?);
-            let limit = tables.card_limits.get(card.0).map(|row| row.limit);
+            let limit = copy_limit(tables, card);
             let held = sys.cards.get(&card).map_or(0, |owned| owned.count);
             let total = add_copies(held, count, limit)?;
             sys.cards.entry(card).or_default().count = total;
@@ -84,12 +84,30 @@ pub fn gain(
 /// `GCG_CARD_FACE_GOLD`, the face the gold face watchers count.
 pub const GOLD_FACE: u32 = 1;
 
+const CHARACTER_CARD_LIMIT: u32 = 1;
+const ACTION_CARD_LIMIT: u32 = 2;
+
 /// `GCGCardFaceType` as the 7.2 client numbers it.
 pub fn face_type(name: &str) -> Option<u32> {
     match name {
         "GCG_CARD_FACE_GOLD" => Some(GOLD_FACE),
         "GCG_CARD_FACE_PLATINUM" => Some(2),
         _ => None,
+    }
+}
+
+/// Official 3.4's row; a card newer than its table takes the rule every row follows.
+fn copy_limit(tables: &GcgTables, card: GcgCardId) -> Option<u32> {
+    if let Some(row) = tables.card_limits.get(card.0) {
+        return Some(row.limit);
+    }
+
+    if tables.characters.contains(card.0) {
+        Some(CHARACTER_CARD_LIMIT)
+    } else if tables.cards.contains(card.0) {
+        Some(ACTION_CARD_LIMIT)
+    } else {
+        None
     }
 }
 
@@ -183,7 +201,9 @@ fn send_gained(world: &mut World, uid: Uid, gained: Gained) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{GcgCardFaceRow, GcgCardLimitRow, GcgDeckCosmeticRow, Table};
+    use open_shen_resources::{
+        GcgCardFaceRow, GcgCardLimitRow, GcgCardRow, GcgCharRow, GcgDeckCosmeticRow, Table,
+    };
 
     use super::*;
     use crate::model::OwnedCard;
@@ -309,7 +329,42 @@ mod tests {
     }
 
     #[test]
-    fn a_card_without_a_limit_row_is_uncapped() {
+    fn a_card_newer_than_the_limit_rows_takes_one_copy_as_a_character_and_two_as_an_action() {
+        let mut sys = GcgDeckSystem::default();
+        let character_row = GcgCharRow {
+            id: 1301,
+            ..GcgCharRow::default()
+        };
+        let action_row = GcgCardRow {
+            id: 332001,
+            ..GcgCardRow::default()
+        };
+        let tables = GcgTables {
+            characters: Table::from_rows("characters", vec![character_row]).unwrap(),
+            cards: Table::from_rows("cards", vec![action_row]).unwrap(),
+            ..limited(311101, 2)
+        };
+        let item = ItemId(330000);
+        let mut add = |card| {
+            gain(
+                &mut sys,
+                &tables,
+                item,
+                ItemUseOp::GainGcgCard,
+                Some(card),
+                3,
+            )
+        };
+
+        let character = add(1301);
+        let action = add(332001);
+
+        assert_eq!(character, Some(Gained::Card(GcgCardId(1301), 1)));
+        assert_eq!(action, Some(Gained::Card(GcgCardId(332001), 2)));
+    }
+
+    #[test]
+    fn a_card_in_neither_card_table_without_a_limit_row_is_uncapped() {
         let mut sys = GcgDeckSystem::default();
 
         let gained = gain_cards(&mut sys, &limited(9999, 1), 5);

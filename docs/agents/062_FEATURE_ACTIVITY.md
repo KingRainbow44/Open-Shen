@@ -4181,8 +4181,8 @@ fn signal_groups(tables: &ActivityTables) -> Vec<GroupId>;
   register each `ActivitySummerTimeFloatSignalExcelConfigData` row's `groupId` once (60 signals,
   60 scene 4 groups in 7.2); `on_settle` unregisters them. These are the only groups the
   activity's client tables name; the other scene 4 event groups official may load with it stay
-  unloaded. Not built: the float signals themselves (their order is server-only,
-  `079#summer-time-float-signal-order`), races, stages, watchers and the detail.
+  unloaded. The float signals are under "Summer time float signals" below. Not built: stages,
+  watchers and the rest of the detail (races are FEA-342).
 - 017 gains `TreasureSeelieRegionRow::schedule_id`, `SlabCampRow::stage_id` and `wave_id`,
   `SlabChapterRow` (`SlabTables::chapters`) and `SummerTimeFloatSignalRow`
   (`ActivityTables::summer_time_float_signals`); every field is named in 7.2.
@@ -4227,6 +4227,46 @@ Official 3.4 `GravenInnocenceActivity`, cut to what the 7.2 client can reach. Th
   `the_detail_lists_every_stage_with_its_state`; 017's
   `the_graven_innocence_rows_read_their_7_2_shapes`; 061's
   `the_graven_camp_finish_level_kind_is_a_leaf_the_camps_report`. In-game: FEA-284.
+
+### Summer time float signals (`summer_time.rs`, agent, FEA-268)
+
+Official `SummerTimeActivity::unlockFloatSignal` and `findNextFloatSignal`, run by 053's
+`UnlockFloatSignal` on the group owner's opening `SUMMER_TIME`:
+
+```rust
+pub enum FloatSignalRefusal { Closed, NoSignal, NoOrder }
+pub fn unlock_float_signal(world: &mut World, owner: Entity, group_id: GroupId,
+    config_id: ConfigId) -> Result<(), FloatSignalRefusal>;
+```
+
+- The row's `relative_order` is official 3.4's server-only column, which the 7.2 excel lacks;
+  the pack carries it in `ExcelBinOutput/ActivitySummerTimeFloatSignalExcelConfigData.json`
+  from `7.2.0-wave96` on (3.4 has the same 60 signals, ids, groups, configs and zones as 7.2).
+  017's `SummerTimeFloatSignalRow` gains `config_id`, `mist_zone_id`, `is_transfer_anchor` and
+  `relative_order` (0 without it).
+- Refused (-1): no opening summer time or its content closed (`Closed`), no row for the group
+  and config (`NoSignal`), a row without its order (`NoOrder`, every row of a 7.2-only pack;
+  nothing changes, where official would change its state before failing).
+- A signal not yet disabled is disabled; an anchor first disables its whole zone and marks the
+  zone unlocked. An anchor already disabled re-enables every signal of the zones after its own.
+  A plain signal already disabled changes nothing (0). Otherwise `last` is the signal, and the
+  zone's signals before it by order are disabled, unless fewer than two are, as official's
+  `prev == begin` check leaves the zone's first open beside its second. When every signal is
+  disabled, `last` and `next` are 0; else `next` is the zone's next by order, else the next
+  zone's first, else 0.
+- State in `SummerTimeDetailBin` (official `SummerTimeScheduleBin`'s four fields): disabled
+  signals, unlocked zones, last and next.
+- Not built: `SummerTimeFloatSignalUpdateNotify` and `SummerTimeFloatSignalPositionNotify`,
+  which official sends with the next signal, have no 7.2 command id, so `next` is only stored
+  and logged; the sea mist close (official answers 0 once it is closed), the nearest-signal
+  `findNextFloatSignal` overload at scene entry and the scene checks (official answers -1 while
+  the owner is not in a world scene, and 0 for a guest).
+- Tests: `the_next_signal_follows_the_zone_order_then_the_next_zone_s_first`,
+  `a_signal_disables_those_before_it_once_two_or_more_are`,
+  `an_anchor_disables_its_zone_and_again_reopens_the_later_zones`,
+  `the_last_signal_clears_both_ids_and_a_passed_one_changes_nothing`,
+  `an_unknown_signal_or_a_closed_summer_time_is_refused`,
+  `a_signal_without_its_3_4_order_is_refused_and_changes_nothing`.
 
 ### Summer time sprint boat races (`summer_time.rs`, agent, FEA-342)
 
@@ -10654,6 +10694,11 @@ most need an operator calendar entry, set through admin:
   reward and triathlon restart requests (no client code reads the winter camp detail), for
   Irodori's flower edit, scan and fill requests, or for the expedition start, recall, take reward
   and assist list requests (009 12-03). Each is a blocker that cannot be obtained (7.2 behaviour).
+- [12-03-2026] (b263, `feat/player-avatar-duplicate-conversion`, FEA-268) Summer time float
+  signals built on official 3.4's `relative_order`, as "Summer time float signals" above; the
+  column is in `7.2.0-wave96`'s float signal excel. The tests were written with the code, not
+  seen failing first. FEA-268's ticked log check unticked and reworded, as the code behind it
+  changed. Still open: the two notifies' 7.2 command ids.
 - [12-03-2026] On `feat/feature-activity-treasure-hunt-v4-regions` (FEA-402, for FEA-377): the
   treasure hunt V4 kind, designed under "Treasure hunt V4 regions": 017's
   `TreasureHuntV4RegionRow` (`ActivityTables::treasure_hunt_v4_regions`), `NewActivityType`'s

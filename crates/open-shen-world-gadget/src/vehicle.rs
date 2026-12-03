@@ -1328,7 +1328,7 @@ mod tests {
     use open_shen_world_scene::authority::{Authority, AuthorityLocked};
     use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
-    use open_shen_world_scene::movement::{VEHICLE_FALL_ON_GROUND, place_player};
+    use open_shen_world_scene::movement::place_player;
     use open_shen_world_scene::peer::peer_of;
 
     use super::*;
@@ -2259,7 +2259,9 @@ mod tests {
 
     #[test]
     fn a_7_2_vehicle_landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z() {
-        landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z(VEHICLE_FALL_ON_GROUND);
+        landing_at_zero_checks_the_ride_distance_at_the_kept_x_and_z(
+            MotionState::VEHICLE_FALL_ON_GROUND,
+        );
     }
 
     #[test]

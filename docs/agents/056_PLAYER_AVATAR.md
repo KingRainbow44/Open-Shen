@@ -36,7 +36,7 @@ Left to other plans: HP, energy, life state, satiation, buffs, fight property to
 weapon gadget (042, 043, 048); executing abilities and talent mixins (044); scene entry of the team
 and `SceneTeamUpdateNotify` (041); teams, custom teams and resonance (057); the `WearEquipReq`,
 `TakeoffEquipReq` and `AvatarUpgradeReq` handlers (032); gacha duplicates and their starglitter
-(063, which calls `duplicate_item` here for the transfer item); which activities and
+(063, which calls `duplicate_items` here for the transfer items); which activities and
 quests take mirror snapshots (062, 058).
 
 ## Depends on
@@ -160,10 +160,9 @@ pub fn proud_skills(world: &World, avatar: Entity) -> impl Iterator<Item = Proud
 pub fn talent_count(world: &World, avatar: Entity) -> u32;
 /// `mainCostItemId` of the avatar's first talent, the material a duplicate card turns into.
 pub fn constellation_item(pack: &ResourcePack, avatar_id: AvatarId) -> Option<ItemId>;
-/// A duplicate's transfer item: the constellation item below six, the Masterless Stella
-/// Fortuna for a five-star at six, `None` for a four-star at six.
-pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32)
-    -> Option<ItemCount>;
+/// Official 3.4's card change award for the repeat this copy makes, then 7.2's Stella rule.
+pub fn duplicate_items(pack: &ResourcePack, avatar_id: AvatarId, talents: u32)
+    -> Vec<ItemCount>;
 ```
 
 Id newtypes defined here: `TalentId(u32)`, `ProudSkillId(u32)`, `CostumeId(u32)`,
@@ -219,24 +218,40 @@ New avatar:
    world-combat's `Added<Avatar>` init in `Phase::World` has run and `WorldAvatarView` can fill
    the world fields. Emit `AvatarObtained`.
 
-Duplicate (the avatar id is already in `Roster`): `duplicate_item(pack, avatar_id,
-talent_count)` is granted with the same reason and `AddNoGachaAvatarCardNotify { item_id: card,
-is_transfer_to_item, transfer_item_list, reason }` is sent, no `avatar_id`, as official
-`internalUseItem`'s repeat branch. Official also raises the avatar's repeat count, which only
-picks the server-only `AvatarCardChangeExcelConfig` row (079); it is not built. With no transfer
-item, `is_transfer_to_item` is false and the list is empty (agent).
-`duplicate_item` follows `CONST_VALUE_RARE_GROWTH_PARAM` (7.2: `[5, 225, 104300, 7016, 6]`):
-below `[4]` (6) constellations the result is one constellation material, `mainCostItemId` of the
-current depot's first talent; at six or more, an avatar whose `qualityType` is five-star
-(`QUALITY_ORANGE`, `QUALITY_ORANGE_SP`; value `[0]`) gets one `[2]`, item 104300 Masterless
-Stella Fortuna, and a four-star gets `None`, as Grasscutter's `GachaSystem` gives no
-constellation item at six. Values `[1]` (225) and `[3]` (7016, the push tip the client shows)
-are not read. The rule is recovered from the 7.2 data (the item's tutorial: obtained when a
-five-star character already at constellation six gets a Stella Fortuna), marked as recovered, and
-checked in-game; the official 3.4 rule reads the server-only `AvatarCardChangeExcelConfig` by
-repeat count (`MaterialExcelConfigMgr::findAvatarRepeatAward`), which 7.2 data does not carry.
+Duplicate (the avatar id is already in `Roster`): `duplicate_items(pack, avatar_id,
+constellations)` is granted with the same reason and `AddNoGachaAvatarCardNotify { item_id:
+card, is_transfer_to_item, transfer_item_list, reason }` is sent, no `avatar_id`, as official
+`internalUseItem`'s repeat branch, one list entry per granted item. With no transfer item,
+`is_transfer_to_item` is false and the list is empty (agent).
+`duplicate_items` is two parts, in this order:
+
+1. 7.2's `CONST_VALUE_RARE_GROWTH_PARAM` (`[5, 225, 104300, 7016, 6]`): at `[4]` (6)
+   constellations or more, an avatar whose `qualityType` is five-star (`QUALITY_ORANGE`,
+   `QUALITY_ORANGE_SP`; value `[0]`) gets one `[2]`, item 104300 Masterless Stella Fortuna,
+   recovered from the item's tutorial (obtained when a five-star character already at
+   constellation six gets a Stella Fortuna). Values `[1]` (225) and `[3]` (7016, the push tip
+   the client shows) are not read.
+2. Official 3.4's `AvatarCardChangeExcelConfig`, the optional server-only
+   `Server/AvatarCardChange.json` (`AvatarTables::card_changes`, `AvatarCardChangeRow`: the
+   avatar, then `repeatTransferList` ranges of `repeatCountMin`, `repeatCountMax` and
+   `transferItems`), picked as official `MaterialExcelConfigMgr::findAvatarRepeatAward` does
+   (`AvatarCardChangeRow::repeat_award`): at or past the last range's max its items, else the
+   first range holding the repeat. Official's rows give the constellation item and 10
+   starglitter (five-star) or 2 (four-star) for repeats 1 to 6, then 25 or 5 starglitter. The
+   repeat is `constellations + 1`: official stores a per-avatar repeat count and raises it on
+   each duplicate; the count here (unlocked constellations plus the constellation items still
+   held, `constellation_count`) stands in for it, so the human's answer (a copy of an avatar
+   at C6) keeps its six (agent pick). An avatar without a row takes its rarity's (five-star or
+   not) lowest-id row with that avatar's constellation item swapped for its own: every official
+   row of a rarity is the same but for it (documented equal fallback, `079#duplicate-character-
+   conversion`). A pack without the table, or with no row of the avatar's rarity, keeps 7.2's
+   rule: below six the constellation material, `mainCostItemId` of the current depot's first
+   talent, else nothing beyond part 1.
+
 Gacha uses its own conversion (063): it calls `obtain` only for an avatar `by_id` does not find,
-and for a duplicate grants `duplicate_item` plus its starglitter itself through 055's `grant`.
+and for a duplicate grants `duplicate_items` itself through 055's `grant`, each as a transfer
+item. Official 3.4's avatar token drops are empty, so a pack carrying the table carries no
+avatar rows in `Server/GachaTokenDrop.json` (the starglitter would come twice otherwise).
 `add_talent_material` serves `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`.
 
 A new avatar with `AddNotify::Send` follows official `addAvatar`'s `enter_saved_team`: when the
@@ -2680,3 +2695,17 @@ feature each proves:
   names it. `AvatarChangeAnimHashReq` comes from no screen but from the field avatar's animator
   (a state event and a move component's tick), so ACC-297's check waits on a runtime read of
   which avatar sends it. No server change.
+- [12-03-2026] (b263, `feat/player-avatar-duplicate-conversion`, ACC-127, FEA-19) Duplicate
+  conversion on official 3.4's `AvatarCardChangeExcelConfig`, as designed in Obtaining:
+  `Server/AvatarCardChange.json` (official 3.4's rows and 4.0's one more, 10000082), loaded as
+  `AvatarTables::card_changes`; `duplicate_item` became `duplicate_items`, the Stella Fortuna
+  first, then the row's items by repeat, the rarity's lowest row standing in for a character
+  newer than the table, 7.2's rule without the table. The repeat is counted from
+  constellations, not stored (agent pick, above). Tests
+  `the_repeat_award_picks_the_range_holding_the_repeat`,
+  `a_repeat_past_the_last_range_takes_the_last_items`,
+  `a_repeat_no_range_holds_gets_nothing` (resources) and the five `card_change` tests in
+  `obtain.rs`; only 063's gacha tests ran against the `todo!()` stub and failed. ACC-127's three checks unticked, as the code behind them
+  changed; on a pack with the table the four-star at six gets 5 starglitter. Not built:
+  official `findGoodsDisableType`'s `last_talent_item_count`, which greys out a character card in
+  a shop once its repeat count passes the constellation item ranges (064).

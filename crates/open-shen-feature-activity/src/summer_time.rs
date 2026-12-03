@@ -1,6 +1,6 @@
-//! Official `SummerTimeActivity`'s float signal groups and sprint boat races; stages are not built.
+//! Official `SummerTimeActivity`'s float signals and sprint boat races; stages are not built.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
@@ -11,10 +11,10 @@ use open_shen_proto::game::{
     SummerTimeDetailInfo, SummerTimeSprintBoatInfo, SummerTimeSprintBoatRecord,
 };
 use open_shen_resources::{
-    ActivityTables, NewActivityCondType, NewActivityType, SummerTimeRaceRow, TypeName,
-    WatcherTriggerType,
+    ActivityTables, NewActivityCondType, NewActivityType, SummerTimeFloatSignalRow,
+    SummerTimeRaceRow, Table, TypeName, WatcherTriggerType,
 };
-use open_shen_types::GroupId;
+use open_shen_types::{ConfigId, GroupId};
 use tracing::debug;
 
 use crate::dungeon_context::opening_of_type;
@@ -155,6 +155,167 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         content_close_time,
         ..SummerTimeDetailInfo::default()
     }))
+}
+
+/// Why official `unlockFloatSignal` answers -1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatSignalRefusal {
+    /// No summer time is opening, or its content is closed.
+    Closed,
+    NoSignal,
+    /// The signal has no `relative_order`; only official 3.4's data carries one.
+    NoOrder,
+}
+
+/// Official `unlockFloatSignal` on the group owner's opening summer time; the two notifies it
+/// sends have no 7.2 command, so the next signal is only stored.
+pub fn unlock_float_signal(
+    world: &mut World,
+    owner: Entity,
+    group_id: GroupId,
+    config_id: ConfigId,
+) -> Result<(), FloatSignalRefusal> {
+    let (activity, _) = opening_of_type(world, owner, NewActivityType::SummerTime)
+        .ok_or(FloatSignalRefusal::Closed)?;
+    let record = world
+        .get::<Activities>(owner)
+        .and_then(|all| all.get(activity));
+    if record.is_none_or(|record| record.content_closed) {
+        return Err(FloatSignalRefusal::Closed);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let signals = &data.activity().summer_time_float_signals;
+    let signal = signals
+        .iter()
+        .find(|signal| signal.group_id == group_id && signal.config_id == config_id)
+        .ok_or(FloatSignalRefusal::NoSignal)?;
+    if signal.relative_order == 0 {
+        return Err(FloatSignalRefusal::NoOrder);
+    }
+
+    let mut saved = read_detail::<SummerTimeDetailBin>(world, owner, activity).unwrap_or_default();
+    let mut state = FloatSignals::from_bin(&saved);
+    let zones = MistZones::new(signals);
+    if !state.unlock(&zones, signal.id) {
+        return Ok(());
+    }
+    let Some(earlier) = zones.earlier(signal.mist_zone_id, signal.relative_order) else {
+        return Err(FloatSignalRefusal::NoOrder);
+    };
+    state.disabled.extend(earlier);
+    if state.disabled.len() == signals.len() {
+        state.last = 0;
+        state.next = 0;
+    } else {
+        state.next = zones.next(signal.mist_zone_id, signal.relative_order);
+    }
+    debug!(
+        "summer time {activity:?}: signal {} unlocked, next {}",
+        signal.id, state.next
+    );
+
+    state.write_bin(&mut saved);
+    write_detail(world, owner, activity, &saved);
+    Ok(())
+}
+
+/// Official `SummerTimeActivity`'s signal state.
+struct FloatSignals {
+    disabled: BTreeSet<u32>,
+    unlocked_zones: BTreeSet<u32>,
+    last: u32,
+    next: u32,
+}
+
+impl FloatSignals {
+    fn from_bin(bin: &SummerTimeDetailBin) -> Self {
+        Self {
+            disabled: bin.disabled_float_signals.iter().copied().collect(),
+            unlocked_zones: bin.unlocked_mist_zones.iter().copied().collect(),
+            last: bin.last_float_signal_id,
+            next: bin.next_float_signal_id,
+        }
+    }
+
+    fn write_bin(self, bin: &mut SummerTimeDetailBin) {
+        bin.disabled_float_signals = self.disabled.into_iter().collect();
+        bin.unlocked_mist_zones = self.unlocked_zones.into_iter().collect();
+        bin.last_float_signal_id = self.last;
+        bin.next_float_signal_id = self.next;
+    }
+
+    /// False when nothing changed: a plain signal already passed.
+    fn unlock(&mut self, zones: &MistZones, signal: u32) -> bool {
+        let Some(&(zone, anchor)) = zones.signals.get(&signal) else {
+            return false;
+        };
+        if !self.disabled.contains(&signal) {
+            if anchor {
+                self.disabled.extend(zones.signals_of(zone));
+                self.unlocked_zones.insert(zone);
+            }
+            self.disabled.insert(signal);
+        } else if anchor {
+            let later = (zone + 1..).map_while(|zone| zones.order.get(&zone));
+            for signal in later.flat_map(BTreeMap::values) {
+                self.disabled.remove(signal);
+            }
+        } else {
+            return false;
+        }
+
+        self.last = signal;
+        true
+    }
+}
+
+/// Official `mist_zone_signal_order_map` and each signal's zone and anchor flag.
+struct MistZones {
+    /// Zone, then `relative_order`, to signal id.
+    order: BTreeMap<u32, BTreeMap<u32, u32>>,
+    signals: BTreeMap<u32, (u32, bool)>,
+}
+
+impl MistZones {
+    fn new(rows: &Table<SummerTimeFloatSignalRow>) -> Self {
+        let mut zones = Self {
+            order: BTreeMap::new(),
+            signals: BTreeMap::new(),
+        };
+        for row in rows.iter().filter(|row| row.relative_order != 0) {
+            let zone = zones.order.entry(row.mist_zone_id).or_default();
+            zone.insert(row.relative_order, row.id);
+            let place = (row.mist_zone_id, row.is_transfer_anchor);
+            zones.signals.insert(row.id, place);
+        }
+        zones
+    }
+
+    fn signals_of(&self, zone: u32) -> impl Iterator<Item = u32> + '_ {
+        self.order
+            .get(&zone)
+            .into_iter()
+            .flat_map(|order| order.values().copied())
+    }
+
+    /// The signals official disables before this one; the zone's first stays open beside its
+    /// second, as official's `prev == begin` check leaves it.
+    fn earlier(&self, zone: u32, relative_order: u32) -> Option<Vec<u32>> {
+        let order = self.order.get(&zone)?;
+        order.get(&relative_order)?;
+        let before: Vec<u32> = order.range(..relative_order).map(|(_, id)| *id).collect();
+        Some(if before.len() < 2 { Vec::new() } else { before })
+    }
+
+    /// Official `findNextFloatSignal`: the zone's next by order, else the next zone's first, else 0.
+    fn next(&self, zone: u32, relative_order: u32) -> u32 {
+        let later = self.order.get(&zone).and_then(|order| {
+            let mut after = order.range(relative_order + 1..);
+            after.next().map(|(_, id)| *id)
+        });
+        let next_zone = || self.signals_of(zone + 1).next();
+        later.or_else(next_zone).unwrap_or(0)
+    }
 }
 
 /// Official loads its groups by server-only execs; every float signal's group stands in.
@@ -324,6 +485,120 @@ mod tests {
         let day_21 = begin_secs_by_open_day(21, BEGIN, DailyRules::default());
         assert_eq!(open, (day_21, false));
         assert_eq!(closes(&harness), (day_21, true));
+    }
+
+    fn unlock(harness: &mut Harness, id: u32) -> Result<(), FloatSignalRefusal> {
+        let group = SIGNAL_GROUPS[(id as usize + 1) % 2];
+        let config = ConfigId(id * 1000 + 70_001);
+        let player = harness.player;
+        unlock_float_signal(&mut harness.world, player, group, config)
+    }
+
+    /// Disabled signals, unlocked zones, last and next.
+    fn signal_state(harness: &Harness) -> (Vec<u32>, Vec<u32>, u32, u32) {
+        let activity = ActivityId(SUMMER_TIME);
+        let saved = read_detail::<SummerTimeDetailBin>(&harness.world, harness.player, activity);
+        let saved = saved.unwrap_or_default();
+        (
+            saved.disabled_float_signals,
+            saved.unlocked_mist_zones,
+            saved.last_float_signal_id,
+            saved.next_float_signal_id,
+        )
+    }
+
+    #[test]
+    fn the_next_signal_follows_the_zone_order_then_the_next_zone_s_first() {
+        let zones = MistZones::new(&activity_tables().summer_time_float_signals);
+
+        assert_eq!(zones.next(1, 1), 2);
+        assert_eq!(zones.next(1, 4), 6);
+        assert_eq!(zones.next(2, 1), 5);
+        assert_eq!(zones.next(2, 2), 0);
+    }
+
+    #[test]
+    fn a_signal_disables_those_before_it_once_two_or_more_are() {
+        let mut third = Harness::open(SUMMER_TIME);
+        let mut second = Harness::open(SUMMER_TIME);
+
+        assert_eq!(unlock(&mut third, 3), Ok(()));
+        assert_eq!(unlock(&mut second, 2), Ok(()));
+
+        assert_eq!(
+            signal_state(&third),
+            (vec![1, 2, 3], vec![], 3, SIGNAL_ANCHOR)
+        );
+        assert_eq!(signal_state(&second), (vec![2], vec![], 2, 3));
+    }
+
+    #[test]
+    fn an_anchor_disables_its_zone_and_again_reopens_the_later_zones() {
+        let mut harness = Harness::open(SUMMER_TIME);
+
+        unlock(&mut harness, SIGNAL_ANCHOR).unwrap();
+        let zone_one = signal_state(&harness);
+        unlock(&mut harness, 6).unwrap();
+        let zone_two = signal_state(&harness);
+        unlock(&mut harness, SIGNAL_ANCHOR).unwrap();
+        harness.relog();
+
+        assert_eq!(zone_one, (vec![1, 2, 3, 4], vec![1], 4, 6));
+        assert_eq!(zone_two, (vec![1, 2, 3, 4, 6], vec![1], 6, 5));
+        assert_eq!(signal_state(&harness), (vec![1, 2, 3, 4], vec![1], 4, 6));
+    }
+
+    #[test]
+    fn the_last_signal_clears_both_ids_and_a_passed_one_changes_nothing() {
+        let mut harness = Harness::open(SUMMER_TIME);
+
+        unlock(&mut harness, SIGNAL_ANCHOR).unwrap();
+        unlock(&mut harness, 5).unwrap();
+        let before = signal_state(&harness);
+        assert_eq!(unlock(&mut harness, 2), Ok(()));
+        assert_eq!(signal_state(&harness), before);
+        unlock(&mut harness, 6).unwrap();
+
+        assert_eq!(
+            signal_state(&harness),
+            (vec![1, 2, 3, 4, 5, 6], vec![1], 0, 0)
+        );
+    }
+
+    #[test]
+    fn an_unknown_signal_or_a_closed_summer_time_is_refused() {
+        let mut harness = Harness::open(SUMMER_TIME);
+        let mut closed = Harness::new();
+        let player = harness.player;
+
+        let unknown = unlock_float_signal(&mut harness.world, player, GroupId(1), ConfigId(1));
+        let mut activities = harness.world.get_mut::<Activities>(player).unwrap();
+        let record = activities
+            .records
+            .get_mut(&ActivityId(SUMMER_TIME))
+            .unwrap();
+        record.content_closed = true;
+
+        assert_eq!(unknown, Err(FloatSignalRefusal::NoSignal));
+        assert_eq!(unlock(&mut harness, 1), Err(FloatSignalRefusal::Closed));
+        assert_eq!(unlock(&mut closed, 1), Err(FloatSignalRefusal::Closed));
+    }
+
+    #[test]
+    fn a_signal_without_its_3_4_order_is_refused_and_changes_nothing() {
+        let mut pack = test_pack();
+        let mut tables = activity_tables();
+        let rows = tables.summer_time_float_signals.iter().cloned();
+        let rows = rows.map(|row| SummerTimeFloatSignalRow {
+            relative_order: 0,
+            ..row
+        });
+        tables.summer_time_float_signals = Table::from_rows("signals", rows.collect()).unwrap();
+        pack.set_activity(tables);
+        let mut harness = Harness::open_in(SUMMER_TIME, pack);
+
+        assert_eq!(unlock(&mut harness, 3), Err(FloatSignalRefusal::NoOrder));
+        assert_eq!(signal_state(&harness), (vec![], vec![], 0, 0));
     }
 
     fn registered_groups(harness: &Harness) -> Vec<GroupId> {

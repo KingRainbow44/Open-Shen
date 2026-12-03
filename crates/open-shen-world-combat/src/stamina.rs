@@ -456,7 +456,11 @@ pub(crate) fn is_in_dash(was: bool, motion: &MotionInfo) -> bool {
             .params
             .first()
             .is_some_and(|param| param.x > 2.5 && param.x < 3.5),
-        MotionState::FALL_ON_GROUND | MotionState::NOTIFY | MotionState::LAND_SPEED => was,
+        // 7.2 sends a vehicle landing as 84 where 3.4 sent `FALL_ON_GROUND`.
+        MotionState::FALL_ON_GROUND
+        | MotionState::VEHICLE_FALL_ON_GROUND
+        | MotionState::NOTIFY
+        | MotionState::LAND_SPEED => was,
         _ => false,
     }
 }
@@ -1381,6 +1385,10 @@ mod tests {
         assert!(is_in_dash(false, &info(MotionState::JUMP, Some(3.0))));
         assert!(!is_in_dash(true, &info(MotionState::JUMP, Some(1.0))));
         assert!(is_in_dash(true, &info(MotionState::LAND_SPEED, None)));
+        assert!(is_in_dash(
+            true,
+            &info(MotionState::VEHICLE_FALL_ON_GROUND, None)
+        ));
         assert!(!is_in_dash(true, &info(MotionState::RUN, None)));
     }
 
