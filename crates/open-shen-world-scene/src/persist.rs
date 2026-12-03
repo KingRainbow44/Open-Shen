@@ -134,14 +134,7 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = OwnedWorldCompBin::decode(bytes)?;
     let mut scenes = BTreeMap::new();
     for scene in bin.scenes {
-        let tag_ops = scene
-            .tag_ops
-            .iter()
-            .map(|op| SceneTagOp {
-                tag: SceneTagId(op.tag),
-                op: if op.remove { TagOp::Remove } else { TagOp::Add },
-            })
-            .collect();
+        let tag_ops = tag_ops_from_bin(&scene.tag_ops);
         let owner_location = scene.owner_location.map(|location| SceneLocation {
             pos: vec3(location.pos),
             rot: vec3(location.rot),
@@ -199,17 +192,7 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
         last_valid_rot: Some(location.last_valid_rot.into()),
         ..LocationBin::default()
     });
-    // `Reload` is never stored: recording it only drops the earlier op.
-    let tag_ops = scene
-        .tag_ops
-        .iter()
-        .filter(|op| op.op != TagOp::Reload)
-        .map(|op| SceneTagOpBin {
-            tag: op.tag.0,
-            remove: op.op == TagOp::Remove,
-            ..SceneTagOpBin::default()
-        })
-        .collect();
+    let tag_ops = tag_ops_bin(&scene.tag_ops);
     let weather_areas = scene
         .weather_areas
         .as_ref()
@@ -259,6 +242,27 @@ fn forecast_from_bin(bin: WeatherForecastBin) -> (WeatherAreaId, AreaForecast) {
     };
 
     (WeatherAreaId(bin.height_area_id), forecast)
+}
+
+/// `Reload` is never stored: recording it only drops the earlier op.
+fn tag_ops_bin(ops: &[SceneTagOp]) -> Vec<SceneTagOpBin> {
+    ops.iter()
+        .filter(|op| op.op != TagOp::Reload)
+        .map(|op| SceneTagOpBin {
+            tag: op.tag.0,
+            remove: op.op == TagOp::Remove,
+            ..SceneTagOpBin::default()
+        })
+        .collect()
+}
+
+fn tag_ops_from_bin(bins: &[SceneTagOpBin]) -> Vec<SceneTagOp> {
+    bins.iter()
+        .map(|op| SceneTagOp {
+            tag: SceneTagId(op.tag),
+            op: if op.remove { TagOp::Remove } else { TagOp::Add },
+        })
+        .collect()
 }
 
 fn scene_id(raw: u32) -> Option<SceneId> {
