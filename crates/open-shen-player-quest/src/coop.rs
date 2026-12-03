@@ -1,5 +1,6 @@
 //! Story co-op after official `PlayerCoopComp`: chapters, their point graph and the running coop.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
@@ -822,16 +823,16 @@ pub(crate) fn enter_reached_point(world: &mut World, player: Entity, point: u32)
     let Some(mut book) = world.get_mut::<CoopBook>(player) else {
         return;
     };
-    if !book.chapters.contains_key(&chapter) {
-        let Some(state) = new_chapter(coop, chapter) else {
-            return;
-        };
-        book.chapters.insert(chapter, state);
-    }
-    let reached = book
-        .chapters
-        .get_mut(&chapter)
-        .and_then(|chapter| chapter.points.get_mut(&point));
+    let chapter_state = match book.chapters.entry(chapter) {
+        Entry::Occupied(entry) => entry.into_mut(),
+        Entry::Vacant(entry) => {
+            let Some(state) = new_chapter(coop, chapter) else {
+                return;
+            };
+            entry.insert(state)
+        }
+    };
+    let reached = chapter_state.points.get_mut(&point);
     if let Some(reached) = reached.filter(|reached| reached.state == PointState::Unstarted) {
         reached.state = PointState::Started;
     }
