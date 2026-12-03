@@ -2514,9 +2514,21 @@ pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
   targets is planned like any other (`may_play` reads the targets); its energy cost is checked
   against the first target's energy, and a card that costs energy with no target is skipped, as
   official.
-- Agent pick: a row choosing a summon (official `getPlayCardSummonTarget`, sorted by
-  `CREATE_ORDER` and `TOKEN_TO_SHOW`) makes no plan yet; official 3.4 supports no other card type
-  (a support target fails there too).
+- Summon targets (official `getPlayCardSummonTarget`, `SummonCardInfoComparer`): a row of card
+  type summon takes the camp's summons not yet chosen, in zone order, whose card carries every
+  `tagList` tag and meets every `condList` condition (no `targetExcludeTags` check, as official),
+  and whose card row exists. `CREATE_ORDER` reads the same countdown as `CHARACTER_ORDER`, so
+  plain picks the newest summon and `larger` the oldest; `TOKEN_TO_SHOW` reads the summon's
+  `token_to_show` token (official `GCGCardExcelConfig::token_to_show`, 0 when unset), plain the
+  fewest and `larger` the most; `HAS_TAG` reads the summon card's tags; any other sort kind is
+  skipped, as official. A row that finds none makes no plan. The 7.2 rows choosing a summon:
+  Quick Knit (332012, row 501: own summons, fewest shown, then oldest), Send Off (332013, row
+  503: opposing summons, most shown, then newest) and 332054 (row 507: own summons, most shown,
+  then newest). Official 3.4 supports no other card type (a support target fails there too).
+- `token_to_show` is a server-only column of 3.4's card table (the 7.2 client's card rows hold
+  none), read from `CardAi.json`'s optional `tokenToShow` (a `GCGTokenType` value). A summon
+  without it reads 0, as official does for an unset column, so the `TOKEN_TO_SHOW` sort ties and
+  the next sort decides (equal fallback, `079#gcg-ai-trees-and-timing`).
 - A switch's dice are priced for its own target (official `getReviseOnStageChangeCostPreview`
   with the target card), for plain and switch-to-attack plans alike; a cost revision whose
   condition reads the switched-to character was priced wrong before, and the pack test caught
@@ -3047,8 +3059,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
 - [x] Stage 4: target choice for cards that need one (`getPlayCardTarget`, reading
   `GCGChooseExcelConfigData` and `targetExcludeTags`), so `GenPlayCardPlan` plans equipment,
   talents and targeted events (see "Official trees and AI rows").
-- [ ] Stage 4: summon targets (official `getPlayCardSummonTarget`, `CREATE_ORDER` and
-  `TOKEN_TO_SHOW` sorts), so the three events choosing a summon are planned.
+- [x] Stage 4: summon targets (official `getPlayCardSummonTarget`, `CREATE_ORDER` and
+  `TOKEN_TO_SHOW` sorts), so the three events choosing a summon are planned (see "Official trees
+  and AI rows").
 - [x] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime`, then
   read the rule's timer keys into `RuleConfig` through 017 aliases. `DuelSetup.timers` (multi's
   `operation_timers`) overrides them when set (orchestrator decision: official is the default,
@@ -4132,3 +4145,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   when that is lower). `DuelStats::defeated_cards` lists each side's defeated cards in order.
   Both setup fields ride in `DuelSetupBin` (10) and `SeatSetupBin` (9, `ReserveCardBin`). Tests
   written with the code. In-game checks under GCG-103, not run.
+- [12-03-2026] GCG-67 on `feat/gcg-engine-ai-summon-targets`: summon targets (official
+  `getPlayCardSummonTarget` and `SummonCardInfoComparer`), so Quick Knit (332012), Send Off
+  (332013) and 332054 are planned (see "Official trees and AI rows"). `GcgCardAiRow` reads the
+  optional `tokenToShow`, kept as `CardAi::token_to_show`; the live pack lacks it, so the shown
+  token sort ties until it does (079 "GCG AI trees and timing"). Tests first: each sort, the
+  fallback and a side with no summon. In-game check under GCG-67, not run.
