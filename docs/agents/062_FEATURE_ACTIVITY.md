@@ -7573,8 +7573,10 @@ Rules (official 3.4):
   timer is rearmed. A level up from `old` to `new` shows every open point with
   `old < player_level <= new`. Agent picks: the daily refresh second counts from the region's
   local midnight (official `getTimeDay` in the server's zone), and a daily refresh with no login
-  check yet sends nothing (official runs each component's `onLogin` before the login's daily
-  refresh, whose check then finds no change).
+  check yet sends nothing (official login runs `onLoginDailyRefresh`, a separate hook the H5
+  component does not override, so its red point check never runs at login). On a DST fold the
+  next daily refresh is the second pass through its local time, so the timer still fires on the
+  day's change.
 - Not built: the GM's `getPlayerMemH5ActivityData`, official `onRedPointConfigChange` (an ops
   table reload; the pack does not reload) and the ops push `onUpdateRedPointByMuipNotify`.
 - Tests: resources `h5_activity.rs` (the rows, the load checks, the schedule checks); feature-activity
@@ -10169,3 +10171,7 @@ most need an operator calendar entry, set through admin:
   and a level up. Agent picks: the daily second counts in the region's time zone, and a daily
   refresh before the login's check sends nothing. The rows are recorded in 079 "Ops red points".
   The feature-activity tests failed on the stubs first; the in-game check is not run.
+- [12-03-2026] (03:40:00) Review fixes on `feat/world-dungeon-revive-refresh`: on a DST fold the
+  next daily red point refresh is the second pass through its local time, not a time already
+  gone, so the timer stays armed; the daily tests pin literal instants (UTC and UTC+8). The fold
+  test failed on the old code first.
