@@ -230,14 +230,15 @@ pub(crate) fn on_entity_move(
     };
     let current = is_current_avatar(world, ctx.player, entity);
     if check_move(scene_layout(world, ctx.scene).as_ref(), pos).is_err() {
+        // Official `setMotionInfo` never reaches `entityMoveTo` on a fight or none move.
+        if matches!(motion.state, MotionState::FIGHT | MotionState::NONE) {
+            return InvokeVerdict::Drop;
+        }
         // Official `Avatar::checkPosition` kills the team; `controls` passes only one's own avatar.
         if world.get::<Avatar>(entity).is_some() && !is_entering(world, ctx.player) {
             emit(world, AvatarOutOfBounds { uid: ctx.uid });
         }
-        // Official `setMotionInfo` never reaches `entityMoveTo` on a fight or none move.
-        if !matches!(motion.state, MotionState::FIGHT | MotionState::NONE) {
-            report_monster_out_of_bounds(world, entity);
-        }
+        report_monster_out_of_bounds(world, entity);
         return InvokeVerdict::Drop;
     }
     if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
@@ -948,6 +949,25 @@ mod tests {
         assert_eq!(harness.world.get::<PlayerLocation>(player).unwrap().pos, at);
         assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
         assert!(harness.sent::<CombatInvocationsNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_own_avatar_fight_or_none_move_out_of_bounds_reports_nothing() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let void = Vec3::new(0.0, -500.0, 0.0);
+
+        harness.walk(harness.owner, avatar, void, MotionState::FIGHT);
+        harness.walk(harness.owner, avatar, void, MotionState::NONE);
+        harness.settle();
+
+        assert!(harness.events::<AvatarOutOfBounds>().is_empty());
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
     }
 
     #[test]
