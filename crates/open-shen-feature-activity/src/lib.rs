@@ -93,6 +93,7 @@ mod sumo;
 #[cfg(test)]
 mod testing;
 mod transfer_point;
+pub mod treasure_hunt_v4;
 pub mod treasure_map;
 pub mod treasure_seelie;
 pub mod trial_avatar;
@@ -110,6 +111,7 @@ pub mod winter_camp;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
+use open_shen_player_core::basic::cond::{CondKind, register_cond};
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_core::item::{
     AsterCurrencyCheck, AsterCurrencySpend, RoguelikeCoinGrant, RoguelikeCoinSpend, SlabTokenCheck,
@@ -322,6 +324,12 @@ fn init(world: &mut World, init: &WorldInit) {
     if !world.contains_resource::<treasure_map::TreasureReads>() {
         world.insert_resource(treasure_map::TreasureReads::default());
     }
+
+    register_cond(
+        world,
+        CondKind::TreasureHuntV4RegionDone,
+        treasure_hunt_v4::region_done,
+    );
 
     watcher::install_refreshes(world);
     bounce_conjuring::install_refresh(world);

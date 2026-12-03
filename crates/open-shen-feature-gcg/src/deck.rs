@@ -139,7 +139,7 @@ pub fn check_save(
     Ok(())
 }
 
-fn uses(cards: &[GcgCardId]) -> BTreeMap<GcgCardId, usize> {
+pub(crate) fn uses(cards: &[GcgCardId]) -> BTreeMap<GcgCardId, usize> {
     let mut uses = BTreeMap::new();
     for card in cards {
         *uses.entry(*card).or_default() += 1;
@@ -147,11 +147,11 @@ fn uses(cards: &[GcgCardId]) -> BTreeMap<GcgCardId, usize> {
     uses
 }
 
-fn is_character(tables: &GcgTables, id: GcgCardId) -> bool {
+pub(crate) fn is_character(tables: &GcgTables, id: GcgCardId) -> bool {
     tables.characters.get(id.0).is_some()
 }
 
-fn is_action_card(tables: &GcgTables, id: GcgCardId) -> bool {
+pub(crate) fn is_action_card(tables: &GcgTables, id: GcgCardId) -> bool {
     tables.cards.get(id.0).is_some()
 }
 

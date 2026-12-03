@@ -52,6 +52,7 @@ pub enum Decision<'a> {
         url: &'a str,
     },
     Stopped {
+        version: ClientVersion,
         proto: Version,
         window: StopServerWindow,
     },
@@ -101,6 +102,7 @@ pub fn decide<'a>(
         && !window.allow_ips.contains(&ask.client_ip)
     {
         return Decision::Stopped {
+            version,
             proto,
             window: window.clone(),
         };
@@ -146,8 +148,13 @@ pub fn build_cur_region(
             }));
             (proto, rsp)
         }
-        Decision::Stopped { proto, window } => {
+        Decision::Stopped {
+            version,
+            proto,
+            window,
+        } => {
             let mut rsp = failure(Retcode::STOP_SERVER, &window.message);
+            rsp.region_info = Some(hotfix_region_info(state, &version));
             rsp.detail = Some(Detail::StopServer(StopServerInfo {
                 stop_begin_time: unix_u32(window.begin_unix_secs),
                 stop_end_time: unix_u32(window.end_unix_secs),
@@ -174,8 +181,16 @@ fn failure(retcode: Retcode, msg: &str) -> QueryCurrRegionHttpRsp {
     QueryCurrRegionHttpRsp {
         retcode: retcode.0,
         msg: msg.to_owned(),
+        // Official 3.4 always sets it; the 7.2 client dereferences it even on a stop reply.
+        region_info: Some(RegionInfo::default()),
         ..QueryCurrRegionHttpRsp::default()
     }
+}
+
+fn hotfix_region_info(state: &DispatchState, version: &ClientVersion) -> RegionInfo {
+    hotfix_for(&version.text, &state.config.hotfix)
+        .map(region_info)
+        .unwrap_or_default()
 }
 
 fn served(
@@ -185,8 +200,7 @@ fn served(
     gate: &Chosen,
 ) -> Result<QueryCurrRegionHttpRsp, DispatchError> {
     let config = &state.regions[region];
-    let hotfix = hotfix_for(&version.text, &state.config.hotfix);
-    let mut info = hotfix.map(region_info).unwrap_or_default();
+    let mut info = hotfix_region_info(state, version);
     match &gate.address {
         GateAddress::Ip { host, port } => {
             info.gateserver_ip = host.clone();
@@ -431,6 +445,35 @@ mod tests {
     }
 
     #[test]
+    fn the_stop_reply_carries_the_hotfix_region_info_and_nothing_to_connect_with() {
+        let hotfix = "[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\n\
+                      resource_url = \"https://cdn.example.org/res\"\nclient_data_version = 5\n";
+        let state = state("", &format!("{DEV}{WINDOW}{hotfix}"));
+        let rsp = answer(&state, &mut gates(&["10.0.0.1"]), &query("OSRELWin7.2.0"));
+
+        let info = RegionInfo {
+            resource_url: "https://cdn.example.org/res".into(),
+            client_data_version: 5,
+            ..RegionInfo::default()
+        };
+        assert_eq!(rsp.retcode, Retcode::STOP_SERVER.0);
+        assert_eq!(rsp.region_info, Some(info));
+        assert!(rsp.client_secret_key.is_empty() && rsp.connect_gate_ticket.is_empty());
+        assert!(rsp.region_custom_config_encrypted.is_empty());
+    }
+
+    #[test]
+    fn every_failure_reply_carries_a_region_info() {
+        let state = state("", DEV);
+        let no_gate = answer(&state, &mut GateTable::default(), &query("OSRELWin7.2.0"));
+        let unknown = build_cur_region(Decision::UnknownRegion, &state).unwrap();
+        let unknown = QueryCurrRegionHttpRsp::decode(&unknown).unwrap();
+
+        assert_eq!(no_gate.region_info, Some(RegionInfo::default()));
+        assert_eq!(unknown.region_info, Some(RegionInfo::default()));
+    }
+
+    #[test]
     fn an_unaccepted_version_answers_force_update_with_the_configured_url() {
         let region = DEV.replace("[\"7.2\"]", "[\"7.1\"]");
         let url = "force_update_url = \"https://example.org/update\"\n";
@@ -447,7 +490,7 @@ mod tests {
             ..ForceUpdateInfo::default()
         };
         assert_eq!(rsp.detail, Some(Detail::ForceUpdate(info)));
-        assert!(rsp.region_info.is_none());
+        assert_eq!(rsp.region_info, Some(RegionInfo::default()));
     }
 
     #[test]

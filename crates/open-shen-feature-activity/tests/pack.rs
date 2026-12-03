@@ -29,7 +29,7 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
     assert_eq!(tables.score_rewards.len(), 238);
     assert_eq!(tables.push_tips.len(), 226);
     assert_eq!(tables.treasure_seelie_regions.len(), 6);
-    assert_eq!(unknown.count(), 177);
+    assert_eq!(unknown.count(), 176);
 
     // The scrambled key defaults to group 0 if a later pack renames it.
     let seelie = tables.treasure_seelie_regions.get(1).unwrap();

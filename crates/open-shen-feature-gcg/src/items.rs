@@ -97,7 +97,7 @@ pub fn face_type(name: &str) -> Option<u32> {
 }
 
 /// Official 3.4's row; a card newer than its table takes the rule every row follows.
-fn copy_limit(tables: &GcgTables, card: GcgCardId) -> Option<u32> {
+pub(crate) fn copy_limit(tables: &GcgTables, card: GcgCardId) -> Option<u32> {
     if let Some(row) = tables.card_limits.get(card.0) {
         return Some(row.limit);
     }
@@ -163,7 +163,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-fn send_gained(world: &mut World, uid: Uid, gained: Gained) {
+pub(crate) fn send_gained(world: &mut World, uid: Uid, gained: Gained) {
     let to = Recipient::Player(uid);
     match gained {
         Gained::Card(card, num) => {

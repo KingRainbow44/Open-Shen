@@ -77,6 +77,11 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GCG_FESTIVAL_MODE_NOT_OPEN`; `invite_game`, the game an invite naming an open mode plays (no
   pick mode); Automatic Artistry's
   game is the `PVE_ABC` one, as its row names no mode.
+- `src/gm_deck.rs`: The console's `gcg deck` (no official twin): `build` (the named cards, then
+  equipment and support fillers, owned ones first, to the deck size; a talent needs its
+  character), `write` (the highest unlocked slot made current, the missing copies given) and
+  `set_deck` (refused before 3304; the gifts, the save's watchers, `GCGDSDataNotify`,
+  `GCGDSDeckUpdateNotify` and `GCGDSCurDeckChangeNotify`).
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile` and the give up it waits on), `CreateInviteDuel` (both seats and the give ups it waits on),
   `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (with the request to answer; each with the

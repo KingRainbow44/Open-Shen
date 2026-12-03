@@ -268,6 +268,7 @@ pub enum CommandError {
 | `train` | | `train call` | `command.train` | Online | custom | 045, 059 |
 | `abysswar` | | `abysswar start <level\|region> <id>` | `command.abysswar` | Online | custom | 059 |
 | `gcg` | | `gcg week <guest_id...>` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
+| `gcg` | | `gcg deck <char_id,char_id,char_id> [action_card_id...]` | `command.gcg` | Online | custom | 074 (with `feature-gcg`) |
 | `gacha` | | `gacha reload` | `command.gacha` | None | local | this game (063, with `feature-gacha`) |
 | `rolecombat` | | `rolecombat win \| rolecombat reset` | `command.rolecombat` | Online | custom | 082, 032 (with `feature-role-combat`) |
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
@@ -452,6 +453,15 @@ target's weekly guests for this week, refused with 074's `PinError` while 3308 i
 an id that is no weekly guest, a repeated id or more ids than the week holds, and answers `pinned
 <n> weekly guests, unlocked now: <ids>`. Testers use it to meet a given guest without waiting on
 the roll or moving the clock; listed first, a guest unlocks at once.
+
+`gcg deck <char_id,char_id,char_id> [action_card_id...]` (with `feature-gcg`) has no 3.4 console
+twin (official `onGMSetDeck` takes a whole deck and deletes an invalid one): 074's
+`gm_deck::set_deck` writes the characters and the named cards on the target's highest unlocked
+deck slot, fills the deck to its size with fillers, gives every copy the deck uses that the target
+lacks and makes the deck current, refused with 074's `GmDeckError` (3304 closed, a wrong
+character count, an unknown or repeated id, a copy past the limit, a talent without its
+character, too few fillers). It answers `deck <slot> set and active (valid), <n> cards given:
+<card ids>`. Testers use it in place of the client's deck builder before a card or guest duel.
 
 `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` has no official GM
 twin: it lets a tester fire an event the pack never raises (a quest whose `beginExec` naming the
@@ -1753,3 +1763,7 @@ None.
   `a_gm_drop_tag_replaces_the_chest_drop_and_a_level_below_its_rows_fails` and
   `a_gm_drop_tag_leaves_a_boss_chest_alone`, seen failing on `todo!()` stubs first. In-game
   check under WLD-224, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: the custom `gcg deck <char_id,char_id,char_id>
+  [action_card_id...]` over 074's `gm_deck::set_deck` (ACC-311), so the card duel checks skip the
+  client's deck builder. Argument test `gcg_deck_takes_comma_separated_characters_then_action_cards`,
+  written with the parser, not seen failing first. In-game check under ACC-311, not run.

@@ -535,6 +535,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   33881 to 33886 and 33905 to 33910) have no triggers, so no challenge starts and no
   `TowerMirrorTeamSetUp` brings the second team; the corridor chambers' groups (floor 5, scene
   33401) do. Packets: as above, for one run through a spire chamber's two halves.
+- [12-03-2026] 062's treasure hunt V4 regions (FEA-377): the six region groups of activity 5174,
+  133403713, 133401538, 133408623, 133408933, 133402378 and 133412190 (scene 3, each the only
+  group of its bundle 51740101 to 51740106), have no script in the pack, so no region chest
+  spawns and no region finishes. Packets: as above, walking each region under a running 5174
+  schedule and opening its chests; the `SceneEntityAppearNotify` chest gadgets give the listed
+  chests' members.
 
 ### Common Lua module bodies
 
@@ -4004,6 +4010,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] WLD-325, WLD-326, WLD-329 and WLD-335 no longer name this entry (the 11-30 line).
   WLD-331 and FEA-256 wait on the seelie, slab and summer time stage days, each a limited event that
   never reruns, so they stay `blocked:` with that reason.
+- [12-03-2026] 062's treasure hunt V4 regions (FEA-377): activity 5174's region open exec is
+  missing as the seelie's is, so each region's group registers, and its chests count, from its
+  `TreasureHuntV4ExcelCongfigData` `openDay` (agent pick). The protocol has no 7.2 treasure hunt
+  V4 detail, so the per-day `is_open` read above has no message to come from until it is mapped.
 
 ### Hunting bounty finish type and associated group
 
