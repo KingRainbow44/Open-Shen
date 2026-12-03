@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use open_shen_ecs::prelude::*;
 use tracing::{error, warn};
 
-/// Facts open states and level locks depend on; crates above player-core register evaluators.
+/// Facts open states, level locks and shop goods depend on; crates above player-core register them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CondKind {
     PlayerLevel,
@@ -15,6 +15,8 @@ pub enum CondKind {
     GcgLevel,
     TribalReputationFinishNum,
     BeyondLevel,
+    /// The treasure hunt V4 activity's region `params[0]` done.
+    TreasureHuntV4RegionDone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

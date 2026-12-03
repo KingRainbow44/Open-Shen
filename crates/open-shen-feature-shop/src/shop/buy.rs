@@ -46,6 +46,13 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
     let records = world.get::<ShopRecords>(player);
     let record = records.and_then(|records| records.goods.get(&row.goods_id));
     let finished = |quest| is_quest_finished(world, player, quest);
+    let region_done = |region| {
+        let done = CondKey {
+            kind: CondKind::TreasureHuntV4RegionDone,
+            params: [region, 0],
+        };
+        cond::eval(world, player, done)
+    };
     let home = world.get_resource::<HomeReads>();
     let reads_rank =
         row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
@@ -60,6 +67,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         scoin_discount_rate: shop.map_or(0, |shop| scoin_discount_rate(world, player, shop)),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
+        treasure_hunt_region_done: &region_done,
         sheet_shown: sheet_gate(world, row).shows(),
     };
     goods::goods_view(row, record, &cx)

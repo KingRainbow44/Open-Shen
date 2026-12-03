@@ -147,7 +147,15 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   depot's goods). The trust rank comes through `HomeReads { level }` (032 mechanism 8), which the
   game installs over `HomeSnapshot::level` when the home feature is in; without it the rank reads
   0. It is read only for the realm depot and a trust rank precondition. A guest in another's world
-  reads its own rank, as official: the snapshot is a player part every guest loads. Every other precondition (card game level 988 rows, the rest under 40 each) reads another
+  reads its own rank, as official: the snapshot is a player part every guest loads.
+  `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` (7.2's spelling; 3.4 has only its seelie twin,
+  official `isRegionDoneByOpenDay` on the opening `TreasureSeelieActivity`) holds when the
+  treasure hunt V4 activity has done the region in slot 0 of `preconditionParamList` (`"6"`, a
+  `TreasureHuntV4ExcelCongfigData` id); a blank or garbled slot never holds, as official's
+  `strToNum` failure. The shop reads it through `CondKind::TreasureHuntV4RegionDone` with
+  `[region, 0]`, which the activity registers; no activity on main keeps those regions, so it reads
+  false and the goods are listed but not sold (official checks preconditions at the buy only).
+  Every other precondition (card game level 988 rows, the rest under 40 each) reads another
   leaf and hides the goods until a read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
   boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
@@ -168,8 +176,8 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   (`GoodsCtx::choose_one_bought`), and `check_buy` refuses it with `GOODS_BUY_NUM_NOT_ENOUGH`.
   `BuyGoodsRsp` lists the whole group by goods id, each member whether the player sees it or not,
   up to a rotating member selling nothing (official `fillNChooseOneGoodsData`). 7.2's one
-  group, 1003001 (goods 1003105 to 1003110), sits behind the treasure hunt region precondition
-  this crate cannot read yet.
+  group, 1003001 (goods 1003105 to 1003110), sits behind the treasure hunt region precondition,
+  so it sells only once the treasure hunt V4 activity answers that read.
 - `ShopSpecialKeysDataExcelConfigData` (official `fillShopGoodsData`): a goods with a row there
   gets `ShopGoods.single_limit`, its `singleLimit` capped by the buy limit left (the limit after
   strategies, minus the shown bought count), the row's own value for an unlimited goods or one
@@ -1521,3 +1529,14 @@ recharge) under the feature each proves:
   `a_single_limit_is_capped_by_what_a_limited_goods_has_left`,
   `get_shop_sends_a_special_keys_goods_single_limit_capped_by_what_is_left`; resources
   `a_7_2_special_keys_row_reads_its_scrambled_single_limit`. In-game check under FEA-379, not run.
+- [12-03-2026] FEA-377's waiting build on `feat/game-waiting-builds-a`: the treasure hunt region
+  precondition `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` (design under "Shop: goods and
+  limits"), read through player-core's new `CondKind::TreasureHuntV4RegionDone`; 017 reads the
+  precondition name. Not built: the treasure hunt V4 activity (5174) that would keep its regions
+  and register the read, none on main, and its region groups are server data
+  (`079#server-group-block-and-scene-lua`); until then 7.2's pick-one group 1003001 is listed and
+  every buy refused. Tests seen failing first: feature-shop
+  `a_treasure_hunt_region_precondition_needs_its_named_region_done`,
+  `a_treasure_hunt_region_precondition_naming_no_region_is_never_met`; resources
+  `a_7_2_pick_one_row_reads_its_treasure_hunt_region_precondition`. In-game checks under FEA-377,
+  not run.

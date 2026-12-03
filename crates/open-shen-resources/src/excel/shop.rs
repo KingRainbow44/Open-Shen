@@ -294,6 +294,9 @@ pub enum ShopPrecondition {
     /// The trust rank at least the param, which a realm depot read installs.
     #[serde(rename = "SHOP_PRECONDITION_HOME_LEVEL")]
     HomeLevel,
+    /// The region in slot 0 of the list done in the treasure hunt V4 activity; 7.2 misspells it.
+    #[serde(rename = "SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION")]
+    DoneTreasureHuntV4Region,
     #[serde(other)]
     Other,
 }
@@ -1233,6 +1236,18 @@ mod tests {
             (row.precondition, row.precondition_param),
             (ShopPrecondition::HomeLevel, 1)
         );
+    }
+
+    #[test]
+    fn a_7_2_pick_one_row_reads_its_treasure_hunt_region_precondition() {
+        let json = r#"{"chooseOneGroupId": 1003001, "goodsId": 1003105, "shopType": 1041,
+            "precondition": "SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION",
+            "preconditionParam": 1, "preconditionParamList": ["6", ""]}"#;
+
+        let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.precondition, ShopPrecondition::DoneTreasureHuntV4Region);
+        assert_eq!(row.precondition_param_list[0], "6");
     }
 
     #[test]

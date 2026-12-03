@@ -10867,11 +10867,14 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - [ ] **In-game:** with Mondstadt reputation below level 4, open Blanche's general goods (shop
     1004) and note a Mora price; raise Mondstadt reputation to level 4 and reopen it; the price
     shows 90 percent of it, rounded down to a multiple of 5, and buying one takes that much Mora.
-- [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, shown or not, as official `fillNChooseOneGoodsData`.
-  - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest`
+- [x] **FEA-377** Pick-one goods (`chooseOneGroupId`): once a goods of the group is bought this cycle, or the goods itself was ever bought, it shows one bought and none left and a buy is refused with `GOODS_BUY_NUM_NOT_ENOUGH` (official `isNChooseOneBought`); `BuyGoodsRsp` answers every goods of the group, shown or not, as official `fillNChooseOneGoodsData`. 7.2's one group sits behind `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION`, read through `CondKind::TreasureHuntV4RegionDone` for the region its list names: listed, and sold only once that region is done (official checks preconditions at the buy only).
+  - unit-tested: feature-shop `a_pick_one_goods_closes_while_another_of_its_group_is_bought_this_cycle`, `a_pick_one_goods_once_bought_stays_closed_past_its_cycle`, `a_closed_pick_one_goods_shows_one_bought_and_none_left`, `a_pick_one_buy_answers_every_goods_of_its_group_hidden_or_not_and_closes_the_rest`, `a_treasure_hunt_region_precondition_needs_its_named_region_done`, `a_treasure_hunt_region_precondition_naming_no_region_is_never_met`; resources `a_7_2_pick_one_row_reads_its_treasure_hunt_region_precondition`
+  - partial: the region read / no treasure hunt V4 activity on main keeps its regions or registers the read, so it reads not done
   - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open, buy one of
     goods 1003105 to 1003110; `BuyGoodsRsp` lists all six, and the other five show sold out.
-    - waiting: build (a read of the treasure hunt region `SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION` names; until then the six stay hidden)
+    - waiting: build (the treasure hunt V4 activity 5174 keeping its regions done and registering `CondKind::TreasureHuntV4RegionDone`; until then a buy is refused), server data (079 "Server group, block and scene Lua": its region groups, 133403713 and the rest)
+  - [ ] **In-game:** open the treasure map shop (shop type 1041) with its sheet 6 open; goods
+    1003105 to 1003110 are listed, and buying one is refused with `FAIL` and takes no currency.
 
 ### 10.3 Battle pass
 Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (missions). Plans: 064, 036, 035, 061. Milestone: M8.

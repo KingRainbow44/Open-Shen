@@ -68,8 +68,8 @@ free behind `[game.shop] free_recharge` or granted by admin.
   `check_buy` (official `checkBuyGoods` order; goods of an activity sheet not open are `FAIL`) and
   `apply_buy` (pay, grant, record, the purchase to the shop watchers, `ShopSoldOut` once the buy
   leaves every goods of the type at its limit, and the save request); `is_sold_out`.
-- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest and trust rank preconditions
-  and the activity sheet's display, the bought count of the current cycle, the buy limit after the
+- `src/shop/goods.rs`: `goods_view`: visibility, level range, quest, trust rank and treasure hunt
+  region preconditions and the activity sheet's display, the bought count of the current cycle, the buy limit after the
   realm depot's limit strategies and what is left, the pick-one group check, the city discount
   price and the special keys single limit.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
