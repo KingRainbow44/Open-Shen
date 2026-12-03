@@ -768,6 +768,37 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     "driving or operating no saurian" line.
     - waiting: server data (079 "Human-dragon phlogiston ball pick": which value the pick refills
       and by how much)
+- [x] **ACC-308** Selector chests (official `internalUseItem`): `UseItemReq.option_idx` picks one
+  entry of param 0's comma list, 1-based (0 takes the first). `ITEM_USE_CHEST_SELECT_ITEM` (the
+  7.2 `item:count` chests, such as 115013) grants the picked item, its count times the uses;
+  `ITEM_USE_ADD_SELECT_ITEM` (116002) grants one of the picked item whatever the count;
+  `ITEM_USE_GRANT_SELECT_REWARD` (such as 116004) grants the picked reward once,
+  through its reward count control. An option past the list, an entry of the wrong form, an item
+  no table has or a reward with no row answers `FAIL` and keeps the chest.
+  - unit-tested: player-core `an_option_picks_its_entry_one_based_and_0_picks_the_first`,
+    `an_option_past_the_list_or_an_entry_of_the_wrong_form_picks_nothing`,
+    `a_selector_chest_grants_its_chosen_item_times_the_count`,
+    `a_selector_chest_refuses_an_option_out_of_range_or_naming_no_item_and_keeps_the_chest`,
+    `an_item_selector_grants_one_of_its_pick_whatever_the_count`,
+    `a_reward_selector_grants_its_chosen_reward_and_refuses_one_without_a_row`,
+    `a_reward_selector_grants_once_per_request_and_a_once_reward_never_again`,
+    `a_reward_selector_is_refused_at_check_time_by_the_used_item_reward_limit`; resources
+    `selector_chests_read_their_ops_and_keep_their_option_lists`
+  - [ ] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
+    chest leaves the bag, one item 104122 lands in it, and `UseItemRsp` carries retcode 0 and the
+    picked `option_idx`.
+- [x] **ACC-309** A stamina limit item (`ITEM_USE_ADD_PERSIST_STAMINA`, 7.2's 106000) raises the
+  stamina limit by its param times the used count, never past the extra limit, and reports the
+  change with reason `PROP_CHANGE_ITEM` (official `addPersistStaminaLimit`). At the extra limit
+  it still sends the unchanged prop, with no reason notify.
+  - unit-tested: player-core `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count`,
+    `add_stamina_limit_at_the_extra_limit_still_sends_the_prop_but_no_reason`;
+    resources `a_stamina_limit_material_reads_its_persist_stamina_op`
+  - [ ] **In-game:** below the extra stamina limit, run `give 106000 1` and use it from the bag;
+    it leaves the bag, `PlayerPropNotify` raises prop 10010 (`MAX_STAMINA`) by 2000 and the
+    stamina wheel grows by 20.
+  - [ ] **In-game:** at the extra stamina limit, use 106000 from the bag; it leaves the bag,
+    `PlayerPropNotify` carries prop 10010 unchanged and no `PlayerPropChangeReasonNotify` follows.
 
 ### 1.17 Weapons
 Crates: player-core (`item/weapon.rs`, `item/awaken.rs`, `item/equipment.rs`), game (seam `item.rs`). Plans: 055. Milestone: M4.

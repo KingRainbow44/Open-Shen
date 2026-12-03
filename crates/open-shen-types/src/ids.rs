@@ -108,6 +108,7 @@ impl ItemLimitType {
     pub const SIGN_IN: Self = Self(46);
     pub const RANDOM_CHEST: Self = Self(53);
     pub const USE_ITEM: Self = Self(54);
+    pub const USE_ITEM_REWARD: Self = Self(55);
     pub const BLOSSOM_CHEST_DROP: Self = Self(56);
     pub const MP_PLAY_DROP: Self = Self(57);
     pub const FORGE_DROP: Self = Self(58);

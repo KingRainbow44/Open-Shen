@@ -169,6 +169,8 @@ fn on_login(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::PropChangeReason;
+
     use super::*;
     use crate::basic::testing::{Harness, NOW};
 
@@ -184,7 +186,12 @@ mod tests {
     #[test]
     fn a_save_without_current_stamina_logs_in_full_at_its_raised_limit() {
         let mut harness = Harness::spawned();
-        add_stamina_limit(&mut harness.world, harness.player, StaminaValue(5_000));
+        add_stamina_limit(
+            &mut harness.world,
+            harness.player,
+            StaminaValue(5_000),
+            PropChangeReason::CITY_LEVELUP,
+        );
         let envelope = harness.snapshot();
 
         let restored = Harness::restored(&envelope, NOW, false);

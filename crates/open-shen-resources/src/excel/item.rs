@@ -414,6 +414,9 @@ pub enum ItemUseOp {
     AddPhlogiston,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
     AddCurStamina,
+    /// Param 0 is the stamina each use adds to the limit.
+    #[serde(rename = "ITEM_USE_ADD_PERSIST_STAMINA")]
+    AddPersistStamina,
     #[serde(rename = "ITEM_USE_ADD_CUR_HP")]
     AddCurHp,
     #[serde(rename = "ITEM_USE_RELIVE_AVATAR")]
@@ -499,6 +502,15 @@ pub enum ItemUseOp {
     /// The var's `RegionalPlayVarType` name, then the amount each use adds.
     #[serde(rename = "ITEM_USE_ADD_REGIONAL_PLAY_VAR")]
     AddRegionalPlayVar,
+    /// Param 0 is a comma list of `item:count`; the request's `option_idx` picks one, 1-based.
+    #[serde(rename = "ITEM_USE_CHEST_SELECT_ITEM")]
+    ChestSelectItem,
+    /// Param 0 is a comma list of reward ids, picked as `ChestSelectItem` picks.
+    #[serde(rename = "ITEM_USE_GRANT_SELECT_REWARD")]
+    GrantSelectReward,
+    /// Param 0 lists item ids, picked as `ChestSelectItem` picks; one per request, not per use.
+    #[serde(rename = "ITEM_USE_ADD_SELECT_ITEM")]
+    AddSelectItem,
     #[serde(other)]
     Other,
 }
@@ -1329,6 +1341,50 @@ mod tests {
         .unwrap();
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddRegionalPlayVar);
         assert_eq!(row.item_use[0].use_param[..2], ["LightStoneEnergy", "1"]);
+    }
+
+    #[test]
+    fn selector_chests_read_their_ops_and_keep_their_option_lists() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 115013, "materialType": "MATERIAL_CHEST_BATCH_USE",
+                 "itemUse": [{"useOp": "ITEM_USE_CHEST_SELECT_ITEM",
+                 "useParam": ["104112:1,104122:1,104132:1", "", "", "", ""]}]},
+                {"id": 116004, "materialType": "MATERIAL_SELECTABLE_CHEST",
+                 "itemUse": [{"useOp": "ITEM_USE_GRANT_SELECT_REWARD",
+                 "useParam": ["750000,750001,750002", "", "", "", ""]}]},
+                {"id": 116002, "materialType": "MATERIAL_SELECTABLE_CHEST",
+                 "itemUse": [{"useOp": "ITEM_USE_ADD_SELECT_ITEM",
+                 "useParam": ["11435,12435,14435", "", "", "", ""]}]}]"#,
+        )
+        .unwrap();
+
+        let ops: Vec<ItemUseOp> = rows.iter().map(|row| row.item_use[0].use_op).collect();
+        assert_eq!(
+            ops,
+            [
+                ItemUseOp::ChestSelectItem,
+                ItemUseOp::GrantSelectReward,
+                ItemUseOp::AddSelectItem
+            ]
+        );
+        assert_eq!(
+            rows[0].item_use[0].use_param[0],
+            "104112:1,104122:1,104132:1"
+        );
+        assert_eq!(rows[0].use_target, ItemUseTarget::None);
+    }
+
+    #[test]
+    fn a_stamina_limit_material_reads_its_persist_stamina_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 106000, "useTarget": "ITEM_USE_TARGET_CUR_TEAM",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_PERSIST_STAMINA",
+                "useParam": ["20", "", "", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddPersistStamina);
+        assert_eq!(row.item_use[0].use_param[0], "20");
     }
 
     #[test]
