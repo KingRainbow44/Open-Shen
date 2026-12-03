@@ -857,14 +857,15 @@ pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: b
 ### Heal numbers (`healed.rs`)
 
 Official 3.4 `AbilityComp::notifyClientBeingHealed`, called by `healHPHandler` after
-`changeCurHp` and by `reviveDeadAvatarHandler` for each avatar it revives, and from nowhere else
-(no item, absorb or GM heal sends it):
+`changeCurHp`, by `reviveDeadAvatarHandler` for each avatar it revives, by
+`AbilityGlobalMainShieldMixin::onBeingHit` after its absorb heal and by `procAfterAvatarDie` after
+a revive after die. No item, elite shield or GM heal sends it:
 
 ```rust
 pub fn being_healed_entry(source: Option<EntityId>, target: EntityId, amount: f32, real: f32)
     -> CombatInvokeEntry;
-pub fn notify_being_healed(world: &mut World, source: Entity, target: Entity, amount: f32,
-    real: f32);
+pub fn notify_being_healed(world: &mut World, source: Option<Entity>, target: Entity,
+    amount: f32, real: f32);
 ```
 
 - The entry is `CombatInvokeEntry { combat_data: BeingHealedNtf(EvtBeingHealedNotify {
@@ -876,10 +877,16 @@ pub fn notify_being_healed(world: &mut World, source: Entity, target: Entity, am
 - Recipients are official `getForwardSendPlayerUidVec(TO_ALL)` about the target: its viewers.
   Official queues the entry into the receiver's next `CombatInvocationsNotify`; here it goes out
   at once, after the heal's prop notifies, in the order official's flush gives.
-- Sent only with the invoking player (`ExecCtx.sender`, official `from_player_ptr`), so a server
-  hook's heal sends nothing. A heal the action skips (dead target, `lock_heal`, Starlight's full
+- 045's actions send it only with the invoking player (`ExecCtx.sender`, official
+  `from_player_ptr`), so a server hook's heal sends nothing. A heal the action skips (dead target, `lock_heal`, Starlight's full
   HP without debt guard, `SwitchHealToHPDebtsMixin`) sends nothing; one that ran sends it even at
   a real heal of 0.
+- 045's global main shield absorb heal (`damage.rs`, under `recompute_damage`) sends it after
+  the heal it ran, with the shield's caster as source, only for a defender with an original
+  player (official `findOriginalPlayer`).
+- `after_die_animation` sends it after a `ReviveAfterDie` revive: source the marking caster (0
+  when none, as official's `getReviveSourceEntityId`), the marked HP asked, the HP after minus
+  before as real.
 - `heal_tag` stays empty and the 7.2 bool at 13 (a mute flag by its 7.1 name) has no base field:
   client recovery. The 7.2 floats at 9 and 12 are mapped by their offsets to official 3.4's
   declaration order (`real_heal_amount` before `source_id`, `heal_amount` after); a swap would
@@ -965,8 +972,9 @@ Sent:
 - HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
   `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, in `heal_paying_debts`' order (debt, paid
   debt, debt reason, paid debt reset, HP, HP reason).
-- After an ability heal or a `ReviveDeadAvatar` revive: `CombatInvocationsNotify` with one
-  `BEING_HEALED_NTF` entry to the target's viewers (`healed.rs`).
+- After an ability heal, a `ReviveDeadAvatar` revive, a global main shield absorb heal or a
+  revive after die: `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry to the target's
+  viewers (`healed.rs`).
 
 Ordering the client sees for one `CombatInvocationsNotify` from a peer: forwarded combat entries
 (including the hit), then `EntityFightPropUpdateNotify`, then `LifeStateChangeNotify` when the hit
@@ -1097,7 +1105,9 @@ Unit tests:
   `the_entry_goes_to_the_targets_viewers_only`; 045's `hp.rs`:
   `a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers`,
   `an_avatar_heal_reports_what_the_debt_and_hp_took`, `a_skipped_heal_sends_no_entry`; 045's
-  `revive.rs`: `revive_dead_avatar_sends_each_revived_avatar_its_heal`; proto-v72
+  `revive.rs`: `revive_dead_avatar_sends_each_revived_avatar_its_heal`; 045's `damage.rs`:
+  `only_a_team_main_shield_absorb_heal_sends_its_heal_entry`; `revive.rs`:
+  `the_die_animation_end_sends_the_revive_its_heal_entry`; proto-v72
   `v72_being_healed_payload_takes_the_dump_numbering`.
 - `fall.rs`: `the_default_is_the_7_2_const`, `the_fall_hurt_const_reads_its_four_slots`,
   `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`,
@@ -1240,8 +1250,8 @@ None.
   - The combined hit notify is forwarded `TO_ALL` whatever its `forward_type`, as official.
   - The 7.2 `EntityFightPropChangeReasonNotify` carries `change_hp_debts` at 11 since 009's field
     audit batch 2, so the debt reason reaches the client beside `paid_hp_debts`.
-    `heal_paying_debts` takes no `heal_tag` or modifier id; the caller clears the limit itself.
-    Its `BEING_HEALED_NTF` entry came later (`healed.rs`, 12-03).
+    `heal_paying_debts` sends no `BEING_HEALED_NTF` entry, since `CombatData` has no typed payload
+    for argument 16, and takes no `heal_tag` or modifier id; the caller clears the limit itself.
   - Fall damage omits official's `1 + Actor_FallingDamageRatio` scale, an ability property not
     read yet.
 - [11-19-2026] (02:47:38) First review fixes: fall damage hurts on every `LAND_SPEED` entry with
@@ -1959,3 +1969,8 @@ None.
   `ReviveDeadAvatar` after each revive, both only with an invoking player. The real heal counts
   a debt repayment (agent). Left: `heal_tag` and the 7.2 mute bool, client recovery; the 7.2
   float order is read from the dump's offsets, so the in-game check settles it.
+- [12-02-2026] (20:01:01) CMB-174 review fixes: official also sends the heal entry from
+  `AbilityGlobalMainShieldMixin::onBeingHit` and `procAfterAvatarDie`, so 045's global main shield
+  absorb heal and `after_die_animation`'s revive after die now send it; `notify_being_healed`
+  takes an optional source. The 7.2 golden uses a distinct source, target and floats, so a swap of
+  either pair fails it.
