@@ -627,7 +627,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Exhibition keys, series and displays": a limited event that never reruns): FEA-345 (test)
 - [ ] server data (079 "Fungus fighter opening execs": a limited event that never reruns): FEA-266
 - [ ] server data (079 "Gallery transfer points and timeout": a limited event that never reruns): FEA-220
-- [ ] server data (079 "Instable spray stage opens": no 7.2 recording can date the official opens): FEA-401 (test)
+- [ ] server data (079 "Instable spray stage opens": no 7.2 packet dates the official opens): FEA-401 (test)
 - [ ] server data (079 "Gate per-command frequency limits": no packet carries them; empty by default): PLT-77
 - [ ] server data (079 "Hide and seek end transfer positions": a limited event that never reruns): WLD-347
 - [ ] server data (079 "Hide and seek skill gallery indexes", the six v4-only skill ids; a limited event that never reruns): WLD-386 (test), FEA-275, WLD-347

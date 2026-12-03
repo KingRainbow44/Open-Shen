@@ -10401,3 +10401,8 @@ most need an operator calendar entry, set through admin:
   client gives the entry request no command id, so the entry is a base client's only; the stage
   opens fall back to each row's `openDay` (079 "Instable spray stage opens"). The tests failed
   on the stubs first; the in-game checks are not run.
+- [12-03-2026] (03:31:12) Review fixes on `feat/feature-activity-instable-spray`: the instable
+  spray kind no longer lends, so its activity's end leaves the crystal link's copies (the same
+  snapshot kind) alone; scene leave, logout and login still recall the spray's copies.
+  `the_spray_ending_leaves_a_crystal_link_copy_alone` failed first. A kill in a spray gallery
+  with no run keeps failing, the same as the gallery with no kind registered.

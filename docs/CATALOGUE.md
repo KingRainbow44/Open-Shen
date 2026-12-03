@@ -13111,7 +13111,7 @@ Crates: feature-activity (`dungeon_context.rs`, `effigy_v2.rs`, `char_amusement.
     - blocked: prerequisite (the 7.2 client names `InstableSprayEnterDungeonReq` but gives it, its
       reply and `InstableSprayLevelFinishNotify` no command id)
     - blocked: server data (079 "Instable spray stage opens": stages open by their row's `openDay`,
-      and no 7.2 recording can date the official opens)
+      and no 7.2 packet dates the official opens)
   - [ ] **In-game:** in that dungeon, start level 107's gallery and kill a monster of its map; the
     level's buff groups are on the team, `InstableSprayGalleryInfoNotify` carries the score times
     2, a rolled buff shows its timer on the HUD, and the gallery's end sends the next round's
