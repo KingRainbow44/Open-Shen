@@ -414,6 +414,9 @@ pub enum ItemUseOp {
     AddPhlogiston,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
     AddCurStamina,
+    /// Param 0 is the stamina each use adds to the limit.
+    #[serde(rename = "ITEM_USE_ADD_PERSIST_STAMINA")]
+    AddPersistStamina,
     #[serde(rename = "ITEM_USE_ADD_CUR_HP")]
     AddCurHp,
     #[serde(rename = "ITEM_USE_RELIVE_AVATAR")]
@@ -1369,6 +1372,19 @@ mod tests {
             "104112:1,104122:1,104132:1"
         );
         assert_eq!(rows[0].use_target, ItemUseTarget::None);
+    }
+
+    #[test]
+    fn a_stamina_limit_material_reads_its_persist_stamina_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 106000, "useTarget": "ITEM_USE_TARGET_CUR_TEAM",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_PERSIST_STAMINA",
+                "useParam": ["20", "", "", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddPersistStamina);
+        assert_eq!(row.item_use[0].use_param[0], "20");
     }
 
     #[test]
