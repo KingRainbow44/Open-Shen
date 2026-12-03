@@ -685,6 +685,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (IDA: which overall column is the Automatic Artistry refresh count, the player field's count 623): GCG-30 (test)
 - [ ] client recovery (IDA: that the duel load copies `GCGPlayerField` 623 into the refresh count; only its read and the refresh step are checked): PRO-319 (test)
 - [ ] client recovery (IDA: which token the client reads for Automatic Artistry ATK: written into 1003): GCG-65 (test)
+- [ ] client recovery (IDA: which of 7.2 `KillSelf`'s hidden bools `KKIEMHEJMHG` and `PAMDEOCFNAE` is `banDrop`; built on `KKIEMHEJMHG`): WLD-422 (test)
 - [ ] client recovery (IDA: the 7.2 seek info's tide left and total counts: uint32s at 6 and 14, not told apart, 052): HOM-81
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases for `PACK_HAVE_ITEM_WITH_ID` and the vehicle, gadget, story and activity kinds): QST-39 (test)
 - [ ] client recovery (IDA: the 7.2 talk cond evaluator's cases 156 to 160: the trial flag in `params[2]` and the feature tag table): QST-39 (test)

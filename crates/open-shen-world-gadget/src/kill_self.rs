@@ -17,6 +17,9 @@ use crate::client::ClientGadget;
 use crate::gadget::{DIE, record_left};
 use crate::monster::{Monster, leaving_with};
 
+/// Above the kill self type's code in a timer's payload.
+const BAN_DROP_BIT: u64 = 1 << 8;
+
 /// Official `killSelfHandler`: at once, or after `duration` on a wall timer owned by the target.
 pub(crate) fn kill_self(
     world: &mut World,
@@ -33,17 +36,18 @@ pub(crate) fn kill_self(
     // Official truncates to whole milliseconds and kills at once when that is 0.
     let delay_ms = (params.duration * 1000.0) as i64;
     if params.duration <= 0.0 || delay_ms == 0 {
-        kill_now(world, ctx.target, params.kill_self_type);
+        kill_now(world, ctx.target, params.kill_self_type, params.ban_drop);
         return Ok(());
     }
 
+    let ban_drop = if params.ban_drop { BAN_DROP_BIT } else { 0 };
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay: Duration::from_millis(delay_ms.unsigned_abs()),
         repeat: Repeat::Once,
         owner: ctx.target,
         callback: on_timer,
-        payload: params.kill_self_type.code().into(),
+        payload: u64::from(params.kill_self_type.code()) | ban_drop,
     };
     if let Err(error) = schedule(world, spec) {
         warn!("{}: kill self timer not scheduled: {error}", ctx.target);
@@ -52,12 +56,13 @@ pub(crate) fn kill_self(
 }
 
 fn on_timer(world: &mut World, fired: Fired) {
-    let kill_self_type = match fired.payload {
+    let kill_self_type = match fired.payload & !BAN_DROP_BIT {
         1 => KillSelfType::Normal,
         2 => KillSelfType::Disappear,
         _ => KillSelfType::None,
     };
-    kill_now(world, fired.owner, kill_self_type);
+    let ban_drop = fired.payload & BAN_DROP_BIT != 0;
+    kill_now(world, fired.owner, kill_self_type, ban_drop);
 }
 
 /// Queued behind `CreatureDied`, so the death pipeline runs before the target leaves.
@@ -67,7 +72,7 @@ pub(crate) struct KillSelfLeave(Entity);
 impl Event for KillSelfLeave {}
 
 /// A living creature loses its HP; the target leaves at once, or behind `CreatureDied` if killed.
-fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType) {
+fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType, ban_drop: bool) {
     if world.get_entity(target).is_err() {
         return;
     }
@@ -81,6 +86,7 @@ fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType) {
             .map_or(0.0, FightProps::cur_hp);
         let change = HpChange {
             kill_self_type,
+            ban_drop,
             ..HpChange::new(-hp, HpReason::SubKillSelf)
         };
         change_hp(world, target, change)
@@ -131,6 +137,7 @@ mod tests {
     use open_shen_world_scene::ids::entity_by_id;
 
     use super::*;
+    use crate::death::GadgetDied;
     use crate::monster::death::MonsterDied;
     use crate::testing::{CRATE, HILI, Harness, OWNER, PLAIN};
 
@@ -140,9 +147,9 @@ mod tests {
 
     fn camp() -> String {
         format!(
-            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, drop_id = 3001, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
-             gadgets = {{ {{ config_id = 2, gadget_id = {PLAIN}, \
+             gadgets = {{ {{ config_id = 2, gadget_id = {PLAIN}, drop_id = 3002, \
                pos = {{ x = 150, y = 0, z = 152 }}, level = 1 }} }}\n\
              triggers = {{ {{ config_id = 12, name = \"died\", \
                event = EventType.EVENT_ANY_MONSTER_DIE, source = \"\", \
@@ -208,6 +215,58 @@ mod tests {
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
         assert_eq!(harness.monster(group, 1), None);
         assert_eq!(harness.log(), ["7 died 1 2"]);
+    }
+
+    #[test]
+    fn a_ban_drop_kill_self_names_no_drop_for_the_dying_monster() {
+        let (mut harness, _, monster, _) = loaded();
+
+        let params = KillSelfParams {
+            ban_drop: true,
+            ..KillSelfParams::default()
+        };
+        run(&mut harness, monster, params);
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(
+            (died[0].drop, &died[0].drop_tag, died[0].kill_drop),
+            (None, &None, None)
+        );
+    }
+
+    #[test]
+    fn a_ban_drop_kill_self_after_its_duration_still_bans_the_drop() {
+        let (mut harness, _, monster, _) = loaded();
+
+        let params = KillSelfParams {
+            duration: 1.0,
+            kill_self_type: KillSelfType::Disappear,
+            ban_drop: true,
+        };
+        run(&mut harness, monster, params);
+        harness.advance(Duration::from_secs(1));
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].drop, None);
+        assert_eq!(harness.log(), ["7 died 1 2"]);
+    }
+
+    #[test]
+    fn a_ban_drop_kill_self_names_no_drop_for_the_dying_gadget() {
+        let (mut harness, _, _, gadget) = loaded();
+        harness.give_hp(gadget, 50.0);
+
+        let params = KillSelfParams {
+            ban_drop: true,
+            ..KillSelfParams::default()
+        };
+        run(&mut harness, gadget, params);
+
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].drop, None);
     }
 
     #[test]

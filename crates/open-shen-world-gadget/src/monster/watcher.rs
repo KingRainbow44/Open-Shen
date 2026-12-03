@@ -172,6 +172,7 @@ mod tests {
             reason: HpReason::SubAbility,
             attack_tag: Some(tag.to_owned()),
             kill_self_type,
+            ban_drop: false,
             hit_element: None,
             ability: None,
         }

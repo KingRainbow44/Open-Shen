@@ -80,6 +80,8 @@ pub struct HpChange {
     pub die_type: PlayerDieType,
     /// A `KillSelf` death's type, which reaches `ANY_MONSTER_DIE` as `param2`.
     pub kill_self_type: KillSelfType,
+    /// Official `is_ban_drop`, set by a `KillSelf` with `banDrop`: the death rolls no drop.
+    pub ban_drop: bool,
     /// Official `hurt_context_ptr_`'s element: set by a hit only, read by a controller's `OnDie`.
     pub hit_element: Option<ElementType>,
     pub prop_change: Option<PropChangeParam>,
@@ -102,6 +104,7 @@ impl HpChange {
             ability: None,
             die_type: PlayerDieType::None,
             kill_self_type: KillSelfType::None,
+            ban_drop: false,
             hit_element: None,
             prop_change: None,
         }

@@ -202,8 +202,8 @@ monster weapons and the monster death pipeline.
   when it dies).
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
-  with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
-  step killed it, through `KillSelfLeave` queued behind the death pipeline.
+  with its `kill_self_type` and `ban_drop`, then the target leaves with `VISION_DIE`, at once
+  or, when the HP step killed it, through `KillSelfLeave` queued behind the death pipeline.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
   `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official

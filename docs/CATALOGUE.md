@@ -5268,6 +5268,22 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
     ability ends in `KillSelf`; it vanishes on both clients at once and the log has no "ability
     KillSelf not implemented" line.
+- [x] **WLD-422** A `KillSelf` with `banDrop` kills without any die drop: the monster rolls neither
+  its script drop nor its excel kill drop, the gadget not its script drop (official `is_ban_drop`
+  into `is_ban_all_drop_` and `is_ban_drop_`), also after the action's duration. 7.2 hides the
+  key; the one read is a guess between the two hidden keys 3.4's `banDrop` and `banExp` map to.
+  - plan: 045, 049; crates: resources, world-combat, world-gadget (`kill_self.rs`,
+    `monster/death.rs`, `death.rs`)
+  - unit-tested: resources `kill_self_reads_its_delay_type_and_ban_drop`; world-gadget
+    `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`,
+    `a_ban_drop_kill_self_after_its_duration_still_bans_the_drop`,
+    `a_ban_drop_kill_self_names_no_drop_for_the_dying_gadget`
+  - see also: WLD-266
+  - [ ] **In-game:** with `open_shen_world_gadget=debug`, make a Magbeast gecko (ability
+    `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees; nothing drops where it
+    vanishes, while one killed by hits drops its loot.
+    - waiting: client recovery (IDA: which of 7.2 `KillSelf`'s hidden bools `KKIEMHEJMHG` and
+      `PAMDEOCFNAE` is `banDrop`; built on `KKIEMHEJMHG`)
 - [x] **WLD-267** Monster equip parts: a shield or weapon dropped or thrown leaves the monster's
   info, and a gadget created onto an equip part (a slime bomb) shows for every viewer
   (`TriggerCreateGadgetToEquipPartNotify`).

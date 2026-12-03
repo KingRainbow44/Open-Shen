@@ -78,6 +78,8 @@ pub struct CreatureDied {
     pub reason: HpReason,
     pub attack_tag: Option<String>,
     pub kill_self_type: KillSelfType,
+    /// The killing change's `ban_drop`: no die drop, as official `is_ban_all_drop_`.
+    pub ban_drop: bool,
     /// The killing hit's element; `None` for a death by anything but a hit.
     pub hit_element: Option<ElementType>,
     /// The killing change's ability, official `ChangeHpContext::ability_wtr`.
@@ -194,6 +196,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         reason: change.reason,
         attack_tag: change.attack_tag.clone(),
         kill_self_type: change.kill_self_type,
+        ban_drop: change.ban_drop,
         hit_element: change.hit_element,
         ability: change.ability.clone(),
     };
@@ -433,6 +436,7 @@ mod tests {
                 reason: HpReason::SubAvatar,
                 attack_tag: None,
                 kill_self_type: KillSelfType::None,
+                ban_drop: false,
                 hit_element: None,
                 ability: None,
             }]

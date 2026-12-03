@@ -477,7 +477,9 @@ A kill-self of type `Disappear` skips only `BossKilledByHate` in step 3. Officia
 consumers of `BossKilledByHate`) and `RoundMonsterDieEvent` to the drop-surround players, which is
 not built; `MonsterDied`,
 the drops (`dropDie` runs before the branch) and the summons in step 5 still run. Official bans a
-kill-self's drops through the action's own `banDrop` flag, which `CreatureDied` does not carry yet.
+kill-self's drops through the action's own `banDrop` flag (`is_ban_drop` into
+`is_ban_all_drop_`): `CreatureDied.ban_drop` carries it, and such a death's `MonsterDied` names no
+`drop`, `drop_tag` or `kill_drop` (WLD-422; 7.2's key for it is a guess, 045).
 
 HP threshold drops (`hp_drop.rs`, M3): on `HpRatioChanged`, each `hp_drops` entry whose percent
 is crossed for the first time (bit in `fired_hp_drops`) emits `MonsterHpDropped { scene, pos,
@@ -1847,3 +1849,11 @@ feature each proves:
 - [12-03-2026] (02:08:04) Saved monsters outside the init suite: already built as 046's
   `persistent_extra` (`respawn_saved_monsters`, WLD-148), which runs before the load's created
   hooks forget the monster parts; the Persistence section no longer lists it as not built.
+- [12-03-2026] (02:39:06) Kill-self `banDrop` (WLD-422) on `fix/world-gadget-entity-death-gaps`:
+  045's `KillSelf` reads it into `HpChange.ban_drop`, world-combat carries it on `CreatureDied`,
+  and `kill_monster_as` then names no drop, drop tag or kill drop, as official `dropDie` skips
+  everything under `is_ban_all_drop_`; a gadget's `GadgetDied` names no drop either (official
+  `is_ban_drop_`). Tests seen failing first: world-gadget
+  `a_ban_drop_kill_self_names_no_drop_for_the_dying_monster`,
+  `a_ban_drop_kill_self_after_its_duration_still_bans_the_drop`,
+  `a_ban_drop_kill_self_names_no_drop_for_the_dying_gadget`. In-game check under WLD-422, not run.

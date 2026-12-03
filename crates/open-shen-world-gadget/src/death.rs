@@ -81,7 +81,10 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         group_id: from.map_or(GroupId(0), |from| from.group_id),
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
         owners,
-        drop: world.get::<DieDrop>(died.entity).copied(),
+        drop: world
+            .get::<DieDrop>(died.entity)
+            .copied()
+            .filter(|_| !died.ban_drop),
         ability: died.ability.as_ref().map(|ability| ability.name.clone()),
     };
     emit(world, event);

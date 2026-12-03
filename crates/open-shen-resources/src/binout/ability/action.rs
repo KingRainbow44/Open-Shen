@@ -495,12 +495,15 @@ pub enum DropElemBallType {
     ForceDrop,
 }
 
-/// Unread: `hideEntity`, `doOffStage` (official), `configIdArray` (7.2 client), hidden `banDrop`.
+/// Unread: `hideEntity`, `doOffStage` (official), `configIdArray` (7.2 client).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
     pub kill_self_type: KillSelfType,
+    /// 7.2 key guessed: 3.4 pairs `banDrop` with `banExp`, 7.2 sets only this one by drop bans.
+    #[serde(alias = "KKIEMHEJMHG")]
+    pub ban_drop: bool,
 }
 
 /// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
@@ -1728,7 +1731,7 @@ mod tests {
     }
 
     #[test]
-    fn kill_self_reads_its_delay_and_type() {
+    fn kill_self_reads_its_delay_type_and_ban_drop() {
         let params = ActionParams::parse(
             ActionKind::KillSelf,
             &object(
@@ -1739,6 +1742,7 @@ mod tests {
         let expected = KillSelfParams {
             duration: 1.5,
             kill_self_type: KillSelfType::Disappear,
+            ban_drop: true,
         };
         assert_eq!(params, ActionParams::KillSelf(expected));
         assert_eq!(KillSelfType::Disappear.code(), 2);

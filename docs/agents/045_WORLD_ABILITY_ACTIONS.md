@@ -3808,3 +3808,11 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   `the_buff_holder_follows_the_targets_kind`,
   `add_server_buff_on_a_monster_holds_it_only_with_creature_buffs_on`,
   `remove_server_buff_takes_the_buff_off_a_gadget_even_as_a_team_buff`, each seen failing first.
+
+[12-03-2026] (02:39:06) `KillSelf` `banDrop` on `fix/world-gadget-entity-death-gaps` (WLD-422):
+`KillSelfParams.ban_drop` reads 7.2's hidden key `KKIEMHEJMHG`. 3.4 always sets `banDrop` and
+`banExp` together, on the same actions 7.2 sets `KKIEMHEJMHG` and `PAMDEOCFNAE` on, so the pair is
+told apart by a guess: `KKIEMHEJMHG` is the one 7.2 also sets alone beside `banHPPercentageDrop`,
+a drop ban (official reads no `banExp`). The executor passes it on `HpChange.ban_drop`, through a
+timer's payload above the type's code when the action waits. Client recovery would settle the key.
+Test seen failing first: resources `kill_self_reads_its_delay_type_and_ban_drop`.
