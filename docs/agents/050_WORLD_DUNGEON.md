@@ -2633,3 +2633,8 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   and `a_trial_recommends_from_its_open_pool_by_level_after_a_live_quests_dungeon` (now listing
   the roster dungeon twice), both seen failing first;
   `a_point_dungeon_a_live_quest_names_is_listed_once` keeps the `dungeonIds` skip. In-game: DUN-18.
+- [12-03-2026] (01:56:24) Re-checked on `feat/world-dungeon-live-quest-entrances` whether
+  `entrance_list` should also drop a live quest's dungeon from the daily and roster parts. It
+  should not: official 3.4 `getDungeonEntryPointInfo` looks a dungeon up in the quest map only in
+  its `dungeonIds` loop, and fills the `getRandomDungeonList` and `getDungeonRosterSet` parts
+  with no quest check. Main already does this (the 12-03 00:07 entry); no code change, DUN-18 as is.
