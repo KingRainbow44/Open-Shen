@@ -2663,3 +2663,9 @@ feature each proves:
   `a_playstation_weapon_keeps_its_base_stats_but_grants_its_passive_only_on_playstation`,
   `a_login_from_another_platform_refreshes_a_playstation_weapon_s_passive`. In-game check under
   CMB-153, not run.
+- [12-03-2026] (02:51:59) `feat/player-avatar-exclusive-weapon-affix` review fixes (CMB-153):
+  `refresh_weapon_affixes` also rebuilds trial and mirror avatars, which `Spawned` built before
+  the login's platform was known, so a PlayStation login restores their exclusive passive too.
+  Test seen failing first: player-core
+  `a_playstation_login_restores_a_mirror_s_playstation_passive`. In-game check under CMB-153,
+  not run.

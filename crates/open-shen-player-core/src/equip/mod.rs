@@ -303,6 +303,7 @@ mod tests {
     use open_shen_types::{AbilityHash, FightProp, ItemId};
 
     use super::*;
+    use crate::avatar::mirror::{SnapshotKind, snapshot};
     use crate::avatar::{AddNotify, by_id, obtain};
     use crate::basic::LoginPlatform;
     use crate::basic::testing::{
@@ -657,6 +658,30 @@ mod tests {
         assert!(unset.is_empty());
         assert_eq!(ps5, (vec![AQUILA_AFFIX.to_owned()], 0.2));
         assert_eq!(pc, (Vec::new(), 0.0));
+    }
+
+    #[test]
+    fn a_playstation_login_restores_a_mirror_s_playstation_passive() {
+        let mut party = Party::new();
+        let player = party.harness.player;
+        let first = party.first;
+        let (_, sword_guid) = party.grant(PSN_SWORD);
+        party.wear(first, sword_guid).unwrap();
+        let kind = SnapshotKind::ROGUE_ACTIVITY;
+        let source = party.guid(first);
+        let copy = snapshot(&mut party.harness.world, player, source, kind).unwrap();
+        let world = &party.harness.world;
+        let mirror = world.resource::<GuidIndex>().get(copy).unwrap();
+        let unset = affix_configs(world, mirror);
+
+        let world = &mut party.harness.world;
+        world.entity_mut(player).insert(LoginPlatform(PS5_PLATFORM));
+        party.harness.login();
+
+        assert!(unset.is_empty());
+        let world = &party.harness.world;
+        assert_eq!(affix_configs(world, mirror), [AQUILA_AFFIX]);
+        assert_eq!(equip_prop(world, mirror, FightProp::AttackPercent), 0.2);
     }
 
     #[test]

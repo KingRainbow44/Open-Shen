@@ -593,9 +593,18 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut granted, AbilitySource::EquipAffix, talents);
 }
 
-/// Official `refreshWeaponAffixByLogin`: the platform may differ from the last login's.
+/// Official `refreshWeaponAffixByLogin`; also trials and mirrors, built before the platform.
 pub(super) fn refresh_weapon_affixes(world: &mut World, player: Entity) {
-    for avatar in super::avatars(world, player) {
+    let lent = super::trial::trial_avatars(world, player)
+        .into_iter()
+        .chain(super::mirror::mirrors(world, player))
+        .map(|(_, avatar)| avatar);
+    let avatars: Vec<Entity> = super::avatars(world, player)
+        .into_iter()
+        .chain(lent)
+        .collect();
+
+    for avatar in avatars {
         rebuild_equip(world, avatar);
     }
 }
