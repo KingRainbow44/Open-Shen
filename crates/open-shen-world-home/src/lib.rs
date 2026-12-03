@@ -88,10 +88,9 @@ fn init(world: &mut World, init: &WorldInit) {
     root::spawn_root(world, init.owner);
     galleries::register(world);
     shop::start_timer(world);
-    world
-        .resource_mut::<InfoHooks>()
-        .joined
-        .push(visitors::on_world_enter);
+    let mut info_hooks = world.resource_mut::<InfoHooks>();
+    info_hooks.joined.push(visitors::on_world_enter);
+    info_hooks.entity.push(fish::tank_fish_info);
 }
 
 /// The game preset may insert these first; a world without them gets the defaults.

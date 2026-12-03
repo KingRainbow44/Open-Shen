@@ -329,7 +329,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 Setup batches first, then the rest by sub-area.
 
-- [ ] **Batch 1** Co-op / second client (259 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-166, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-302, WLD-303, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74
+- [ ] **Batch 1** Co-op / second client (262 tests): ACC-20, ACC-250, ACC-44, ACC-69, ACC-186, WLD-78, WLD-110, WLD-173, WLD-187, WLD-213, WLD-238, WLD-242, WLD-263, WLD-264, WLD-265, WLD-266, WLD-276, WLD-308, CMB-77, CMB-104, DUN-84, QST-84, QST-129, QST-130, QST-168, QST-171, FEA-47, FEA-135, FEA-161, FEA-165, FEA-219, HOM-23, HOM-43, HOM-55, HOM-61, HOM-64, HOM-66, HOM-69, HOM-82, GCG-42, PLT-93, PLT-131, PLT-187, PLT-191, PLT-229, PRO-49, PRO-111, PRO-262, ACC-271, CMB-163, DUN-111, WLD-261, ACC-42, GCG-41, QST-16, WLD-406, MP-63, MP-17, MP-22, MP-24, MP-71, MP-37, MP-38, MP-39, MP-42, PLT-153, WLD-70, GCG-102, HOM-42, CMB-166, HOM-77, WLD-49, WLD-72, WLD-258, GCG-106, QST-166, QST-222, FEA-174, FEA-176, GCG-104, QST-190, FEA-173, FEA-279, FEA-334, WLD-352, MP-7, FEA-358, FEA-340, CMB-6, WLD-302, WLD-303, FEA-285, WLD-326, WLD-413, PRO-81, FEA-380, PRO-261, FEA-382, FEA-383, DUN-116, FEA-216, FEA-328, FEA-388, FEA-389, FEA-390, FEA-393, FEA-394, DUN-45, FEA-391, WLD-418, HOM-109, WLD-291, WLD-102, FEA-171, FEA-275, GCG-46, PLT-103, WLD-347, ACC-305, ACC-306, WLD-420, ACC-310, MP-73, MP-74, MP-12, MP-10
 - [ ] **Batch 2** Fresh account (28 tests): ACC-89, ACC-169, WLD-95, CMB-87, DUN-109, DUN-110, QST-2, FEA-10, FEA-116, FEA-141, FEA-152, PLT-246, PLT-133, PLT-141, PLT-224, FEA-174, QST-281, QST-294, CMB-172, WLD-291, FEA-176, FEA-398
 - [ ] **Batch 3** Needs a pack edit (92 tests): WLD-87, WLD-117, WLD-118, WLD-190, QST-66, FEA-13, FEA-25, FEA-30, FEA-62, FEA-175, HOM-28, PLT-162, PLT-288, ACC-124, QST-216, WLD-351, QST-272, QST-90, QST-222, FEA-243, FEA-364, PRO-128, QST-287, QST-288, DUN-21, ACC-101, QST-240, QST-269, FEA-176, QST-181, QST-237, WLD-113, WLD-221, WLD-222, WLD-254, WLD-305, DUN-94, QST-39, QST-253, QST-254, QST-236, QST-246, FEA-137, FEA-138, FEA-220, HOM-108, GCG-104, FEA-234, QST-160, QST-167, FEA-381, FEA-318, WLD-62, WLD-324, QST-231, FEA-51, ACC-121, FEA-398, DUN-119, FEA-400
 - [ ] **Batch 4** Needs time shift / reset (49 tests): ACC-86, ACC-205, WLD-173, WLD-177, WLD-178, WLD-238, WLD-289, DUN-59, QST-113, QST-126, QST-162, FEA-46, FEA-57, FEA-128, FEA-129, FEA-152, FEA-309, FEA-311, FEA-166, FEA-170, FEA-191, FEA-237, FEA-258, FEA-260, FEA-269, HOM-47, HOM-60, GCG-42, ACC-62, GCG-102, FEA-364, PLT-138, PLT-35, FUT-11, FUT-12, ACC-101, FEA-173, QST-114, FEA-266
@@ -424,7 +424,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-328, WLD-334, WLD-418
 - [ ] **WLD 6.3** Multistage plays (11 tests): WLD-345, WLD-387, WLD-419
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
-- [ ] **WLD 6.5** Scene play battles (16 tests): WLD-352, WLD-413, WLD-420
+- [ ] **WLD 6.5** Scene play battles (18 tests): WLD-352, WLD-413, WLD-420
 - [ ] **CMB 7.1** Fight properties and the attributes page (3 tests): CMB-1, CMB-3, CMB-7
 - [ ] **CMB 7.2** HP changes, healing, guards and godmode (4 tests): CMB-13, CMB-14, CMB-174
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
@@ -506,7 +506,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **GCG 12.8** The Cat's Tail tavern (1 test): GCG-40
 - [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-92, GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (9 tests): MP-1, MP-2, MP-6
-- [ ] **MP 13.2** Applying, accepting and joining a world (7 tests): MP-14, MP-18, MP-59, MP-73, MP-74
+- [ ] **MP 13.2** Applying, accepting and joining a world (10 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
 - [ ] **MP 13.4** Leaving, kicking and the dissolve (1 test): MP-32
 - [ ] **MP 13.6** Co-op matching (2 tests): MP-41
 - [ ] **MP 13.7** Region services in multi (18 tests): MP-43, MP-45, MP-46, MP-47, MP-48, MP-49, MP-50, MP-51, MP-52, MP-53, MP-54, MP-55, MP-56, MP-57, MP-68, MP-69
@@ -648,6 +648,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] build (a console or test-only setup that loads group 133001413, Aster's `dynamic_load` group in scene 3, which no bundle or console command loads): WLD-202 (test)
+- [ ] build (082 "The select and claim requests": map and answer the Imaginarium Theater reward avatar pick, event select and detail, card pick, draw again and skip, and the three reward claims, recovered 12-03-2026): FUT-11
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
 - [ ] client recovery (IDA: 7.2 Leave Domain for a char master row, CAT-2): DUN-85 (test)
@@ -719,6 +720,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: which table set the 7.2 Reunion page reads, 084 open question 1): DUN-96 (test), WLD-397 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether the 7.2 page shows the V2 watchers' progress, 084 open question 2): QST-145 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump): HOM-56 (test)
+- [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 widget type registry, filled at run time; 072's live trace 11-29): FEA-182
 - [ ] client recovery (a runtime read of the 7.2 client: the background widget's kind): FEA-201 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: whether it boards a saurian through the vehicle interact world-gadget hears): QST-59 (test), QST-286 (test)
@@ -729,6 +731,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] client recovery (static read of the 7.2 client: the `EvtBeingHealedNotify` float order at 9 and 12, read from the dump's offsets, its `heal_tag` and its bool at 13): CMB-174 (test)
 - [ ] client recovery (static read of the 7.2 client: whether the server adds `ChangePhlogistonMixin`'s `Add` mode `interval * speed` per tick): ACC-305 (test)
 - [ ] client recovery (static read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own): ACC-305
+- [ ] client recovery (the scene NPC born files, which the live pack lacks: the 7.2 client's `BinOutput/Scene/SceneNpcBorn`, each entry's NPC, room and position, read for a daily NPC's born positions): QST-297 (test)
 - [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
@@ -802,6 +805,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
+- [ ] server data (079 "Quest accept data", the sub quests' exclusive NPC and place lists): QST-297 (test)
 - [ ] server data (079 "Random tasks and encounter quests", the steps' exclusive and shared NPC lists): QST-297 (test)
 - [ ] server data (079 "Scene climate areas": official shapes and ids for the fitted areas, and the areas of every scene the pack lacks): WLD-86
 - [ ] server data (079 "Scene open areas"): WLD-415

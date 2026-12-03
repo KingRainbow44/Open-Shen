@@ -649,11 +649,16 @@ struct FishpondFile {
     fishpond_map: HashMap<u32, FishpondConfig>,
 }
 
-/// Official `ConfigHomeFishtank`; only the capacity is read, since no tank fish spawn.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+/// Official `ConfigHomeFishtank`; `fishMinHeightLimit` is the client's alone.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FishtankConfig {
     pub max_fish_count: u32,
+    pub water_height: f32,
+    pub fish_scale: f32,
+    pub initial_pose: u32,
+    /// Born points by level; each fish takes one level and one point of it.
+    pub fish_born_pos_map: BTreeMap<u32, Vec<HomeCommonPos>>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -1352,7 +1357,7 @@ mod tests {
     }
 
     #[test]
-    fn the_fishtank_file_reads_each_tanks_capacity_by_furniture_id() {
+    fn the_fishtank_file_reads_each_tanks_config_and_born_map_by_furniture_id() {
         let file: FishtankFile = serde_json::from_str(
             r#"{"fishtankMap": {"373602": {"maxFishCount": 3, "waterHeight": 3.2,
                  "fishScale": 0.8, "initialPose": 201, "fishBornPosMap": {"1": [
@@ -1363,8 +1368,16 @@ mod tests {
 
         let tanks = fishtanks_by_id(file);
 
-        assert_eq!(tanks[&ItemId(373602)].max_fish_count, 3);
-        assert_eq!(tanks[&ItemId(373604)].max_fish_count, 4);
+        let tank = &tanks[&ItemId(373602)];
+        assert_eq!(tank.max_fish_count, 3);
+        assert_eq!(tank.water_height, 3.2);
+        assert_eq!(tank.fish_scale, 0.8);
+        assert_eq!(tank.initial_pose, 201);
+        assert_eq!(
+            tank.fish_born_pos_map[&1][0].position,
+            Vec3::new(0.0, 0.7, 1.5)
+        );
+        assert!(tanks[&ItemId(373604)].fish_born_pos_map.is_empty());
         assert_eq!(tanks.len(), 2);
     }
 

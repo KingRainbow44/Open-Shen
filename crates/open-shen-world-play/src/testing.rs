@@ -248,9 +248,10 @@ triggers = {
     { config_id = 19, name = "play_interrupt", event = EventType.EVENT_SCENE_MP_PLAY_BATTLE_INTERRUPT, source = "", action = "action_play", trigger_count = 0 },
     { config_id = 20, name = "difficulty", event = EventType.EVENT_SELECT_DIFFICULTY, source = "", action = "action_record", trigger_count = 0 },
     { config_id = 21, name = "end_stage_req", event = EventType.EVENT_SCENE_MULTISTAGE_PLAY_END_STAGE_REQ, source = "", action = "action_end_stage_req", trigger_count = 0 },
+    { config_id = 22, name = "play_all_die", event = EventType.EVENT_SCENE_MP_PLAY_ALL_AVATAR_DIE, source = "", action = "action_play", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "difficulty", "end_stage_req", "play_state", "play_stage", "play_result", "play_interrupt" }, rand_weight = 100 } }
+suites = { { gadgets = { 91 }, triggers = { "start", "stop", "pre", "pass", "full", "leave", "seal", "decrease", "stage_start", "stage_end", "all_enter", "fleur_all_enter", "back", "difficulty", "end_stage_req", "play_state", "play_stage", "play_result", "play_all_die", "play_interrupt" }, rand_weight = 100 } }
 function condition_seal_listed(context, evt)
     return Listed(context, evt.param1)
 end
@@ -1397,19 +1398,26 @@ impl Harness {
 
     /// Kills `uid`'s one avatar and emits its `AvatarDied` in scene 3.
     pub fn wipe_team(&mut self, uid: Uid) {
+        let died = self.kill_team(uid);
+        emit(&mut self.world, died);
+        self.settle();
+    }
+
+    /// Kills `uid`'s one avatar and hands back the `AvatarDied` scene 3 would hear.
+    pub fn kill_team(&mut self, uid: Uid) -> AvatarDied {
         let player = self.player(uid);
         let avatar = self.world.get::<ActiveTeam>(player).unwrap().current;
         self.world.get_mut::<Life>(avatar).unwrap().state = LifeState::Dead;
-        let died = AvatarDied {
+
+        AvatarDied {
             uid,
             avatar: Guid::new(uid, 1),
             die_type: PlayerDieType::None,
             scene: self.scene(),
             killer: None,
             ability: None,
-        };
-        emit(&mut self.world, died);
-        self.settle();
+            team_wiped: true,
+        }
     }
 
     pub fn load_control_group(&mut self) -> Entity {

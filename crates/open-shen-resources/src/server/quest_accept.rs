@@ -1,4 +1,4 @@
-use open_shen_types::{ItemCount, ItemId, QuestId};
+use open_shen_types::{ItemCount, ItemId, NpcId, QuestId};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -53,6 +53,16 @@ pub(crate) struct QuestAcceptRow {
     pub gain_items: Vec<GainItem>,
     #[serde(default)]
     pub is_refresh_single_mode_only: bool,
+    /// Written only while the binout sub quest lists no NPC and no place.
+    #[serde(default)]
+    pub exclusive_npc_list: Vec<NpcId>,
+    #[serde(default)]
+    pub shared_npc_list: Vec<NpcId>,
+    #[serde(default)]
+    pub exclusive_place_list: Vec<u32>,
+    /// Written only while the binout's own is 0.
+    #[serde(default)]
+    pub exclusive_npc_priority: u32,
     pub source: OverlaySource,
     /// `{"acceptCond": "BinOutput/Quest"}`: the seed file of each field, for curators only.
     #[serde(default, rename = "seededFrom")]
