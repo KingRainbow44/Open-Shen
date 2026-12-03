@@ -2006,7 +2006,7 @@ Events entry, and none goes out while 4700 is closed.
   state); the run's field 1 is its act less one, with no save field of its own; 163 waits on
   4700 like 28867 and also follows a surrender; open questions 4, 6 and 30 reworded. Tests seen
   failing first. In-game: FUT-11's login burst check unticked (it now carries 163); not run.
-- [12-03-2026] (08:30:00) Between acts and the reward claims on
+- [12-03-2026] (06:45:00) Between acts and the reward claims on
   `feat/feature-role-combat-between-acts`: protocol maps the twelve pairs of "The select and
   claim requests" (base commands 2028 to 2048, goldens), and every one of their requests is
   answered (see "Between acts and the reward claims"). Built on the assumed answer for open
