@@ -7837,3 +7837,18 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
   sorted tree leaves it out): `entity_id` at 4 and `cur_phlogiston` at 5, the float under the
   obfuscated name the dump's `VehicleInfo` gives its float at 5. `VehicleInfo.cur_phlogiston` is
   shared at 5. Base gains command 2019.
+- [12-03-2026] (01:33:00) `docs/client-recovery-r102`, client recovery of 29382, read statically from
+  the 7.2 client. 29382 is not `DoRoguelikeDungeonCardGachaRsp`. It is a quest reply, and the
+  12-01 entry's reading of it is wrong.
+  - Its dispatcher (0x1534AB7E0) belongs to the quest module and takes 29382 and
+    `QuestMutualShowNotify` (21232) only.
+  - The handler (0x153495D70) toasts a non-zero retcode (15). Otherwise it posts the uint32 list
+    (3) and the bool (6) as client event 197.
+  - Event 197's one reader (0x148550AC0) is the mutual quest dialog's page. It takes the first
+    listed id its page holds. With the bool unset it closes; with the bool set it opens a confirm
+    dialog naming that id divided by 100, a sub quest's parent quest.
+  - The same page sends 5848, one `repeated uint32` at 14, through the quest module (0x1534B6850).
+    So 5848 is likely its request.
+  - Neither name is recovered. The v72 mapping of 29382 to `DoRoguelikeDungeonCardGachaRsp` and
+    the 7.2 name given to `is_can_refresh` from it both fall. The roguelike card draw has no
+    known 7.2 message. The protocol mapping is left for a protocol change.
