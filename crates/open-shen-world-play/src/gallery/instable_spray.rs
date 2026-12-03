@@ -113,6 +113,7 @@ mod tests {
             gallery_id: 46001,
             buff_id_list: vec![22, 23, 40, 33],
             buff_weight_list: vec![40, 40, 10, 10],
+            trail_avatar_list: Vec::new(),
         }
     }
 
