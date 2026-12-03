@@ -2863,8 +2863,9 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `SnapshotKind::CRYSTAL_LINK`, official `AVATAR_SNAPSHOT_TYPE_NONE`), kept on the run; the
   fighting team's live copies are the entry team. Failing that, the copies go and the player's
   own team stays. Leaving the scene or logging out recalls them and drops the team groups. The
-  kind's `lends` removes snapshots at settle and drop. Official's full energy for the trial
-  copies is not built.
+  activity's end recalls nothing, as official `onClear` only clears the levels; the kind does not
+  set `lends`, which would sweep every `AVATAR_SNAPSHOT_TYPE_NONE` copy, other kinds' included.
+  Official's full energy for the trial copies is not built.
 - Team groups: a crystal link gallery's start adds the fighting team's groups to the player's
   avatars once per team: each buff's cond group, each effect group once. A group the pack lacks
   (the V3 buffs 37 to 54, 079 "Crystal link level opens and difficulties") adds its row's
@@ -2897,6 +2898,7 @@ pub struct SetUpCrystalLinkTeam { player, scene, team_id, init_gallery_progress 
   `a_group_the_pack_lacks_adds_its_rows_ability_instead`,
   `only_a_made_living_copy_counts_as_alive`, `a_team_set_up_refuses_an_all_dead_team`,
   `the_login_recalls_only_the_crystal_link_copies`,
+  `the_crystal_link_ending_leaves_another_kinds_shared_kind_copy_alone`,
   `a_kill_scores_from_the_normal_then_the_elite_map_times_the_ratio`,
   `kills_count_for_the_fighting_team_and_a_switch_moves_to_the_other`,
   `a_level_opens_by_its_exec_day_or_else_its_open_day`,
@@ -10291,3 +10293,8 @@ most need an operator calendar entry, set through admin:
   `EnterChessDungeonReq`, the slab loop's `finishChallengeId` pack seed, and its first pass and
   score rewards with `last_difficulty_id` and the start's score check are built or in the live pack;
   their tasks are ticked.
+- [12-03-2026] (04:00:12) On `fix/feature-activity-trial-copy-recall`: the crystal link kind no
+  longer sets `lends`, so its end no longer recalls every `SnapshotKind::CRYSTAL_LINK` copy, which
+  other kinds share as official `AVATAR_SNAPSHOT_TYPE_NONE` (the instable spray's). Official
+  `CrystalLinkActivity::onClear` recalls nothing; its guid recall runs at the dungeon leave, a
+  failed entry and the login, all built. The test failed on the old kind first.
