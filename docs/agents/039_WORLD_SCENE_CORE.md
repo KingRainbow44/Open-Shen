@@ -814,8 +814,8 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
    }`, during a transfer too: official `Monster::checkPosition` kills a living monster under
    `SubAbyss` (`subCurHpToZero`) and only logs a `MONSTER_BOSS` (`logAbnormalDie`). 043 answers
    it in `kill.rs` (`kill`, `KillHooks::monster_is_boss`). A `MOTION_FIGHT` or `MOTION_NONE`
-   move emits nothing for a monster: official `Entity::setMotionInfo` never reaches
-   `entityMoveTo` for them. `EntityForceSyncReq` and `FORCE_SET_POS_INFO` emit it the same way
+   move emits neither event, for an avatar or a monster: official `Entity::setMotionInfo` never
+   reaches `entityMoveTo` for them, so neither `checkPosition` runs. `EntityForceSyncReq` and `FORCE_SET_POS_INFO` emit it the same way
    for a monster (official `forceSetMotionInfo` and the force set pos branch both reach
    `entityMoveTo`), and a force sync to a non-finite position emits it as one out of bounds,
    `AvatarOutOfBounds` included (official `isPosValid` checks `Vector3::isValid` first).
@@ -1719,9 +1719,9 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `WeatherChanged { scene: Entity }`: a forecast refresh on the hour or an entry moved a World
   scene area's climate; world-gadget runs `on_weather_change` (049).
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
-- `AvatarOutOfBounds { uid }`: an own avatar's move failed `contains` outside a transfer; 043
-  kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again (a dead team is left as
-  it is).
+- `AvatarOutOfBounds { uid }`: an own avatar's move (not a fight or none one) failed `contains`
+  outside a transfer; 043 kills the uid's team with `PLAYER_DIE_ABYSS`, every such move again
+  (a dead team is left as it is).
 - `MonsterOutOfBounds { monster: Entity }`: a monster's move (not a fight or none one), force
   sync or forced position failed `check_move`; 043 kills it under `SubAbyss` unless it is dead,
   a boss or without an excel row.
@@ -3021,3 +3021,8 @@ the feature each proves:
   `isPosValid`), and official `onEntityForceSyncReq` was checked for a control rule: it has none,
   so the default stays open and `strict_force_sync` keeps the stricter one. Tests seen failing
   first, plus guards for in-bounds moves and gadgets. In-game check under CMB-176, not run.
+- [12-03-2026] `fix/world-scene-avatar-bounds-motion`, the avatar half of movement step 4 matches
+  the monster one: an own avatar's fight or none move out of the bounds is dropped and emits no
+  `AvatarOutOfBounds`, as official `Entity::setMotionInfo` reaches no `Avatar::checkPosition`
+  for it. Test seen failing first. CMB-40's in-game check unticked, a second one added; neither
+  run.
