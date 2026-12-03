@@ -906,7 +906,8 @@ pub fn on_left_scene(world: &mut World, player: Entity)
   and a new week (`CROSS_WEEK`), at the daily refresh that crosses it as 3.4's `onDailyRefresh`
   runs `refreshAll`, else at the next login or request.
 - Weekly cap: `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 1 (agent: the slot 3.4's
-  `CONST_VALUE_CITY_REPUTATION_PARAM` keeps its bounty cap in); the take refuses at the cap as
+  `CONST_VALUE_CITY_REPUTATION_PARAM` keeps its bounty cap in; its 3 is the official cap, as is
+  the hard row's reward and the rows' 600 s `limitTime`); the take refuses at the cap as
   3.4's `takeHuntingOffer`. The board's `cur_week_finished_count` is the week's count; a new
   week resets it. A pack without slot 1 falls back to 3.4's cap (`CONST_VALUE_CITY_REPUTATION_PARAM`
   slot 1), else to no cap, with a warning.
@@ -945,9 +946,9 @@ pub struct DonationSlot { pub donation_id: u32, pub tribe: Option<TribeId> }
 
 - Resources: `ReputationDonation` (id `DNAFEFBFCHH`, `cityId`, `costItemList`).
 - Info (`GetCityReputationDonationInfoReq`): a city without rows is `FAIL`. A city with no slots
-  this week lists `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 of its rows, listed by id: the
-  city's first row (lowest id) every week, the rest drawn at random from its other rows, distinct
-  (agent: how the rest are drawn is server data). A pack without slot 0 lists every row of the
+  this week lists `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot 0 of its rows, listed by id: drawn
+  from all of the city's rows, distinct, none fixed (7.2 behaviour; the uniform draw is the equal
+  fallback, since the rows' weights are server data). A pack without slot 0 lists every row of the
   city and caps no donations, with a warning. Each slot answers its id, its
   donor tribe (0 until donated) and `is_finished`; `next_refresh_time` is the next week start.
 - Donate (`CityReputationDonateReq`): own world (`FAIL`), a row of the city
@@ -965,7 +966,7 @@ pub struct DonationSlot { pub donation_id: u32, pub tribe: Option<TribeId> }
 - Not built: the info's `total_accept_request_num` and its unmapped uint32 at 11 (no base field;
   079), `HCGOAMBFGDM` (no reader known).
 - Tests: `the_info_draws_the_week_s_rows_once`,
-  `the_city_s_first_row_is_listed_every_week_and_the_rest_drawn`,
+  `every_row_of_the_city_is_drawn_and_none_is_listed_every_week`,
   `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`,
   `a_donated_row_or_the_limit_refuses_another_donation`,
   `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`,
@@ -3743,3 +3744,11 @@ None.
   and 7012; types gains them and the offering open state rows read them, so offerings 6, 8, 16
   and 19 pay their level rewards under them. Test seen failing first. The Enemies page never
   reads `next_boss_chest_refresh_time`'s field back, so it stays unsent (7.2 behaviour).
+- [12-03-2026] `fix/feature-natlan-official-values` (FEA-352, FEA-353): the official values
+  settle most of the built guesses. The bounty week's cap of 3, the 600 s fail time, the hard
+  bounty's reward (the tribe's `CADGKKNAGKF[2]`: 240 of its exp item and 3 of 105002), the
+  donation limit of 3 and the donation reward (`OAOIJDKDCHM`: 160 and 2) all match what was
+  built, so no value changed. The donation page's rows are drawn from all of the city's rows with
+  none fixed, so the fixed first row is gone; test seen failing first. Still open
+  (`079#natlan-bounty-fights-and-rewards`, `079#natlan-donation-rules`): the draw's weights and
+  which `CONST_VALUE_CITY_REPUTATION_PARAM_V2` slot holds which count (both hold 3).

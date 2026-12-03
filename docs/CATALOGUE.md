@@ -11806,29 +11806,27 @@ Crates: feature-exploration (`reputation.rs`, `request.rs`, `hunting.rs`), scrip
   - plan: 069
   - crates: feature-exploration (`natlan_bounty.rs`), resources, game (`seam/hunting.rs`)
   - unit-tested: feature-exploration `picking_a_difficulty_starts_the_fight_with_its_row`, `the_spawn_carries_the_owner_s_world_level_for_the_seam_s_lift`, `the_pick_needs_the_taken_region_and_a_row_of_its_difficulty`, `killing_the_bounty_monster_pays_the_tribe_reward_once_and_counts_the_week`, `the_fail_time_fails_the_fight_and_drops_the_bounty`, `giving_up_or_leaving_the_scene_fails_a_running_fight`, `a_new_week_fails_a_running_fight_at_the_rollover`, `the_weekly_cap_refuses_the_take`, `the_weekly_cap_falls_back_to_3_4_s_bounty_cap_then_to_none`, `natlan_bounties_round_trip`; game `the_bounty_level_is_lifted_at_the_world_level_and_capped_at_the_top_curve`; resources `natlan_bounty_monster_rows_read_their_obfuscated_7_2_keys`
-  - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
+  - partial: the pick (26913, answered on 8205), the start (1078), success (5171), fail (20770: give up, time limit, leaving the scene, a new week at the rollover) and offer update (23694) notifies, the monster spawned at the region's center at a level the world level lifts, the tribe's reward per difficulty and the weekly cap of 3, the official ones / the fail on leaving the region or an avatar's death, the ongoing notify (25214), the regions' group scripts
   - [ ] **In-game:** take a Natlan bounty, go to its region, pick a difficulty at the board and
     defeat the bounty monster; the bounty succeeds and its reward arrives once.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
   - [ ] **In-game:** start a bounty fight and let its time limit run out, or give it up from the
     tribe's hunter page; the fight fails, the monster disappears and the bounty shows as not taken.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
-  - [ ] **In-game:** win bounties until the board's weekly count stops rising; taking another is
-    refused until the next week.
-    - waiting: server data (079 "Natlan bounty fights and rewards": the weekly cap)
+  - [ ] **In-game:** win bounties until the board's weekly count stops rising at 3; taking another
+    is refused until the next week.
   - [ ] **In-game:** at world level 8, pick a hard bounty; the bounty monster's level is near that
     of the region's other monsters, not its row's base level.
     - waiting: server data (079 "Natlan bounty fights and rewards": the group scripts the live pack lacks for 6 of the 12 regions; the other 6 carry members only)
 - [x] **FEA-353** Natlan reputation donations: the tribe donation page's rows, a donation paying its cost for the tribe's reward, and the limit.
   - plan: 069
   - crates: feature-exploration (`natlan_donation.rs`), resources
-  - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `the_city_s_first_row_is_listed_every_week_and_the_rest_drawn`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
-  - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part / the info's `total_accept_request_num` and its unmapped uint32 at 11, how the rows past the city's first are drawn
+  - unit-tested: feature-exploration `the_info_draws_the_week_s_rows_once`, `every_row_of_the_city_is_drawn_and_none_is_listed_every_week`, `the_week_s_count_falls_back_to_every_row`, `donating_pays_the_cost_and_the_tribe_reward`, `a_donated_row_or_the_limit_refuses_another_donation`, `a_donation_needs_a_drawn_row_an_open_tribe_and_its_items`, `a_new_week_redraws_the_rows`, `natlan_donations_round_trip`; resources `donation_rows_read_their_obfuscated_7_2_keys`
+  - partial: the info (5202, answered on 20272) draws the week's rows, the donation (9391, answered on 21715) pays its cost for the tribe's reward, once per row and up to the week's limit; saved in the `feature-exploration/natlan-donation` part; the limit and the reward are the official ones and no row is fixed / the info's `total_accept_request_num` and its unmapped uint32 at 11, the draw's weights (an equal draw stands in)
   - [ ] **In-game:** with a Natlan tribe's donation page open, donate one row's items; the cost is
     taken, the tribe's reward arrives and the row shows as donated.
   - [ ] **In-game:** reopen the donation page; the same rows show. Donate the rest; another
     donation is refused until the next week, when new rows show.
-    - waiting: server data (079 "Natlan donation rules": the draw and the limit)
 
 ### 10.13 Tribal reputation (Natlan)
 Crates: feature-exploration (`tribal.rs`, `open_state.rs`). Plans: 069. Milestone: M8.

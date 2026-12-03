@@ -792,7 +792,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Monster drop tags"): WLD-315
 - [ ] server data (079 "Mp play and scene play invite countdown"): FEA-215, FEA-330 (test)
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
-- [ ] server data (079 "Natlan donation rules"): FEA-353 (test)
 - [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
