@@ -4686,6 +4686,8 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     - FAIL 2026-12-03 D-3: group 111101178 is dynamic-load and only spawns after `dynamicgroup reg`; the projector is then a white cube with no use prompt.
     - waiting: client recovery (static: whether the 7.2 client still holds the model and use prompt of gadget 70360275; the client picks the model from `gadget_id` alone, which the appear carries)
   - [ ] **In-game:** at the same projector, use it to show its screen; the screen (config 178002, gadget 70360278) appears, and the gate trace shows its `SceneEntityAppearNotify` with `screen_info` `live_id` 1 and `projector_entity_id` the projector's entity id.
+    - FAIL 2026-12-03 D-3: no use prompt on the projector (see the item above).
+    - waiting: client recovery (see the item above)
 - [x] **WLD-427** A `UIInteractGadget`'s menu option (`GadgetInteractReq.ui_interact_id`) raises
   `EVENT_SELECT_UIINTERACT` on its group with the option as `param1`, answered
   `INTERACT_TYPE_UI_INTERACT` (official `UIInteractComp`); a gadget off a group is refused.
@@ -4695,8 +4697,6 @@ Crates: world-gadget (`gadget.rs`, `state.rs`, `gear.rs`, `interact/`, `consts.r
     "Start Game" on its record board; the gate trace shows `GadgetInteractReq` with
     `ui_interact_id` 1 answered with `retcode` 0 and the balloon gallery starts.
     - FAIL 2026-12-03 D-6: the board answered 829 to "Start Game"; field 15 was not decoded.
-    - FAIL 2026-12-03 D-3: no use prompt on the projector (see the item above).
-    - waiting: client recovery (see the item above)
 
 ### 4.2 Chests and search points
 Crates: world-gadget (`chest.rs`, `trifle.rs`), game seam (`interact.rs`). Plans: 048, 055. Milestones: M2, M3.
