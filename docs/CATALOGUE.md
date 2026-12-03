@@ -15714,7 +15714,7 @@ Crates: game (`coop/availability.rs`, `coop/search.rs`, `coop/judge.rs`, `multi/
 - [x] **MP-66** A logout takes the player off the co-op directory at once.
   - unit-tested: game `a_logout_takes_the_player_off_the_directory`
   - [x] **In-game:** A, entering freely, changes the co-op setting and logs out through the Paimon menu at once; B refreshes the co-op list right away and again a minute later, and A is listed neither time.
-- [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251), mp block (1226) and direct battle (1227).
+- [ ] **MP-7** The listing conditions with no fact on this server yet: the island party gallery transfer awaiter (1233), the transfer guard (1251) and mp block (1226).
   - partial: every other `checkMpSceneEnterable` condition is built, 1227 (`checkHasBattleWithDirectType`, WLD-352's direct scene play battle, after 1215 and before 1235; 033 Progress 11-30) and 1251 (WLD-426's transfer guard on the play scene, after 1240; nothing here starts a guard yet, 033 Progress 12-03) / the other two have no fact here (033 Progress 11-26): 1233's only forbidding awaiters belong to island party galleries started by a draft or a general match, neither of which starts one here; 1226's mp block end time comes only from an operator feature block (`FeatureBlockInfo`, `ServerBlockPlayerMpNotify`), which this server lacks
   - unit-tested: game `an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts`,
     `an_owner_whose_scene_runs_a_transfer_guard_is_unlisted_before_its_draft_counts`
