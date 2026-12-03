@@ -772,6 +772,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ActivitySchedule.json` (`scheduleId`, `activityId`, `beginTime`, `endTime` in UTC:
   official schedule windows), by schedule, read by multi as pack calendar entries; also the
   row of `Server/OpActivitySchedule.json`, whose `activityId` is an `opActivityId`.
+- `server/avatar_card_change.rs`: `AvatarCardChangeRow` and `AvatarCardRepeat`, the optional
+  `Server/AvatarCardChange.json` (official `AvatarCardChangeExcelConfig`: per avatar, the transfer
+  items of each repeat range), read as `AvatarTables::card_changes`; `repeat_award` is official
+  `findAvatarRepeatAward`.
 - `server/bonus_activity_schedule.rs`: `BonusActivityScheduleRow`, a row of the optional
   `Server/BonusActivitySchedule.json` (`bonusActivityId`, `beginTime`, `endTime` in UTC).
 - `server/challenge_count.rs`: `ChallengeCountRow`, `ChallengeCount` and `ChallengeCountEvent`,

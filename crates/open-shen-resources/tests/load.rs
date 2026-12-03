@@ -3682,6 +3682,38 @@ fn the_real_pack_fetter_and_expedition_rows_match_the_7_2_data() {
 }
 
 #[test]
+fn the_real_pack_card_change_rows_lead_with_each_avatar_s_constellation_item() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let avatar = resources.avatar();
+    if avatar.card_changes.is_empty() {
+        return eprintln!("the pack has no Server/AvatarCardChange.json");
+    }
+    // Official 3.4's 60 rows and 4.0's Baizhu.
+    assert_eq!(avatar.card_changes.len(), 61);
+    let constellation_item = |avatar_id| {
+        let depot = avatar
+            .skill_depots
+            .get(avatar.avatars.get(avatar_id)?.skill_depot_id)?;
+        let first = depot.talents.iter().find(|id| **id != 0)?;
+        Some(avatar.talents.get(*first)?.main_cost_item_id)
+    };
+    for row in avatar.card_changes.iter() {
+        // The travelers' default depots have no talents.
+        let Some(item) = constellation_item(row.avatar_id) else {
+            continue;
+        };
+        let first = row.repeat_award(1).unwrap()[0];
+        assert_eq!((row.avatar_id, first.item), (row.avatar_id, item));
+        assert_eq!(row.repeat_award(7).unwrap()[0].item, ItemId(221));
+    }
+}
+
+#[test]
 fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
