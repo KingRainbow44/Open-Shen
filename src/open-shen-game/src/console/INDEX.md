@@ -124,7 +124,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   script event raised on such a group, no official twin), `group droptag <group_id> <config_id>
   <drop_tag> [level]` (no official twin, world-gadget's `set_chest_drop_tag` on a standing common
   chest of such a group), `group setvar <group_id> <name> <value>` (official GM `GROUP SETVAR`,
-  world-group's `set_variable`), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
+  world-group's `set_variable`), `group reload <group_id>` (official GM `GROUP UNLOAD` then `LOAD`:
+  `unload_group` then `find_or_load_group`), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
   target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`),
   `dungeonteam <id>` (no official twin, world-dungeon's `candidate::form_by_gm` on the host) and
   `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).

@@ -6,11 +6,12 @@ use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, DungeonId, GroupId};
 use open_shen_world_dungeon::candidate::form_by_gm;
 use open_shen_world_gadget::chest::set_chest_drop_tag;
-use open_shen_world_group::api::{find_group, member};
+use open_shen_world_group::api::{find_group, find_or_load_group, member};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{DynamicGroups, register_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::load::{UnloadReason, unload_group};
 use open_shen_world_group::suite::add_extra_suite;
 use open_shen_world_group::variable::set_variable;
 use open_shen_world_scene::enter::ScenePresence;
@@ -21,7 +22,8 @@ pub(super) const SUITE_USAGE: &str = "suite <group_id> <suite_id>";
 pub(super) const DYNAMIC_GROUP_USAGE: &str = "dynamicgroup reg <group_id>";
 pub(super) const GROUP_USAGE: &str = "group event <group_id> <EVENT_NAME> [param1] [param2] \
                                       [param3] [source] | group droptag <group_id> <config_id> \
-                                      <drop_tag> [level] | group setvar <group_id> <name> <value>";
+                                      <drop_tag> [level] | group setvar <group_id> <name> <value> | \
+                                      group reload <group_id>";
 pub(super) const LEVEL_TAG_USAGE: &str = "leveltag <level_tag_id>";
 pub(super) const DUNGEON_USAGE: &str = "dungeon <dungeon_id>";
 pub(super) const DUNGEON_TEAM_USAGE: &str = "dungeonteam <dungeon_id>";
@@ -112,6 +114,7 @@ pub(super) fn group(
     match action.as_deref() {
         Some("droptag") => return drop_tag(world, player, args),
         Some("setvar") => return set_var(world, player, args),
+        Some("reload") => return reload(world, player, args),
         _ => {}
     }
 
@@ -195,6 +198,27 @@ fn set_var(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<Str
         "set {name} of group {} to {value}",
         group_id.0
     )])
+}
+
+/// Official GM `GROUP UNLOAD` then `GROUP LOAD`: the group saved, then loaded from its save.
+fn reload(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let group_id = reload_args(args)?;
+    let scene = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?
+        .scene;
+    if let Some(group) = find_group(world, scene, group_id) {
+        unload_group(world, group, UnloadReason::Gm);
+    }
+
+    find_or_load_group(world, scene, group_id).ok_or_else(|| {
+        format!(
+            "group {} does not load in the player's scene now",
+            group_id.0
+        )
+    })?;
+
+    Ok(vec![format!("reloaded group {}", group_id.0)])
 }
 
 /// Official GM `LEVEL_TAG CHANGE` without its cooldown check; the tags are the owner's.
@@ -351,6 +375,15 @@ fn set_var_args(args: &[String]) -> Result<SetVarArgs, String> {
     })
 }
 
+fn reload_args(args: &[String]) -> Result<GroupId, String> {
+    let usage = || format!("usage: {GROUP_USAGE}");
+    let [_, group] = args else {
+        return Err(usage());
+    };
+
+    group.parse().map(GroupId).map_err(|_| usage())
+}
+
 fn one_id(args: &[String], usage: &str) -> Result<u32, String> {
     let [id] = args else {
         return Err(format!("usage: {usage}"));
@@ -494,6 +527,18 @@ mod tests {
             "setvar 220128004 big_west x",
             "setvar 220128004 big_west 4 5",
         ] {
+            assert_eq!(parse(refused), usage, "{refused}");
+        }
+    }
+
+    #[test]
+    fn group_reload_takes_one_group() {
+        let parse = |line: &str| reload_args(&tokenize(line).unwrap());
+        let usage = Err(format!("usage: {GROUP_USAGE}"));
+
+        assert_eq!(parse("reload 133301038"), Ok(GroupId(133_301_038)));
+        assert_eq!(parse("RELOAD 133301038"), Ok(GroupId(133_301_038)));
+        for refused in ["reload", "reload x", "reload 133301038 6"] {
             assert_eq!(parse(refused), usage, "{refused}");
         }
     }
