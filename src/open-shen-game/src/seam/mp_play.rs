@@ -225,7 +225,7 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         load_scene_scripts(&mut startup, &[MAIN_SCENE], &levels, &vision, &config)
     }
 
-    fn pack() -> ResourcePack {
+    pub(in crate::seam) fn pack() -> ResourcePack {
         let matched = |id| MpPlayMatchRow {
             id,
             play_type: id,

@@ -764,8 +764,10 @@ and info hooks, and the moderation callout.
   `close_by_gm`, and `battle_by_gm` (`GmBattle`); an open before the main world scene exists
   raises its `EVENT_SCENE_MP_PLAY_OPEN` on the owner's next `SceneInitFinished` there, which
   `open_by_gm` reports as `OpenEvent::Deferred`. It grants a battle's direct-to-bag drop
-  (`BattleRewards`, the play type's limit) and routes `ScenePlayOutofRegionNotify` to the open
-  play's born point (an open mp play's is not built).
+  (`BattleRewards`, each line cut to its stack, the drop limit of the activity that activated the
+  play, recorded on its `PlayRecord`), refuses a GM win or lose without a running battle and
+  routes `ScenePlayOutofRegionNotify` to the open play's born point (an open mp play's is not
+  built).
 - `shop.rs`: With feature-shop, the calendar fetch in each new world and on each spawn, so
   battle pass seasons open; left to gacha's glue when feature-gacha is built in, as one fetch
   serves both. With feature-activity too, the shop's `ScheduleReads` over the activity
