@@ -495,7 +495,9 @@ official `procStaminaInTimer`, which runs every 200 ms and costs or recovers a f
 per-second value: `FLY` (and the 7.2 client's glide states `FLY_IDLE`, `FLY_SLOW`, `FLY_FAST`,
 ecs's `is_gliding`) and `SWIM_DASH` cost; dash, climb, swim and the other states official
 lists hold; everything else recovers after the wait; the dash flag (official `setIsInDash`) costs
-`DASH_COST_STAMINA` on top. Climbing and swimming steps cost through `SceneAvatarStaminaStepReq`
+`DASH_COST_STAMINA` on top. 7.2's `VEHICLE_FALL_ON_GROUND` (84) keeps the flag as
+`FALL_ON_GROUND` does, since 7.2 sends a vehicle landing as 84 where 3.4 sent 20 (039's
+`landing_pos` reads it the same way). Climbing and swimming steps cost through `SceneAvatarStaminaStepReq`
 (official `procStaminaStep`: the `CLIMB_COST_STAMINA_FORMULA` over the slope angle, or
 `SWIM_COST_STAMINA`), and motion changes through an `ENTITY_MOVE` handler after 039's (official
 `Avatar::setMotionState`: climb jump, swim dash, crouch roll, dash start, the walk-to-swim

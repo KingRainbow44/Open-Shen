@@ -437,7 +437,7 @@ pub enum Decision<'a> {
     UnknownRegion,
     BadVersion,
     ForceUpdate { url: &'a str },
-    Stopped { window: StopServerWindow },          // cloned out of the Maintenance lock
+    Stopped { version: ClientVersion, window: StopServerWindow },  // window cloned out of the lock
     NoGate,
     Serve { version: ClientVersion, proto: Version, region: &'a Region, gate: Chosen,
             hotfix: Option<&'a HotfixConfig> },
@@ -471,10 +471,16 @@ pub fn build_cur_region(decision: Decision<'_>, state: &DispatchState)
    the client's versions, `force_update.force_update_url`.
 4. Inside the region's window (`Maintenance::window`: the runtime setting, else the config's
    `stop_server`) and the client IP not in `allow_ips`: `STOP_SERVER`, msg `message`,
-   `stop_server { stop_begin_time, stop_end_time, url, content_msg }`.
+   `stop_server { stop_begin_time, stop_end_time, url, content_msg }`, and `region_info` with the
+   hotfix fields only (official `fillRegionInfoProto` runs before the window check; no gate, no
+   client secret, no custom config). The 7.2 client reads `region_info` on the stop reply and
+   throws a `NullReferenceException` when it is absent.
 5. `choose` returns `None`: `FAIL`, msg "No gate available" (the official server: -1, "Not found
    Gateserver").
 6. Otherwise `SUCC`, below.
+
+Every reply but `SUCC` carries an empty `region_info` at least, as official `queryCurrRegion`
+creates one for any non-zero retcode.
 
 The client IP is `HttpConfig::client_ip`, sdk's order through the one shared helper (human, open
 question 4): from a peer in `trusted_proxies`, `CF-Connecting-IP` with `trust_cf_connecting_ip`
@@ -719,6 +725,8 @@ Unit tests:
 - `cur_region.rs`: `decide_checks_region_then_version_then_stop_window_then_gate`,
   `an_unaccepted_version_answers_force_update_with_the_configured_url`,
   `inside_the_stop_window_a_listed_ip_is_still_served`,
+  `the_stop_reply_carries_the_hotfix_region_info_and_nothing_to_connect_with`,
+  `every_failure_reply_carries_a_region_info`,
   `the_success_response_carries_the_chosen_gates_address_and_the_region_secret`,
   `every_gate_of_a_region_is_served_with_the_same_secret`,
   `the_region_secret_is_derived_from_the_name_not_the_title`,

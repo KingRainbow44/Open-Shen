@@ -1539,9 +1539,9 @@ the feature each proves:
   `ActiveInvite`). Built: `src/open-shen-game/src/multi/mp.rs`,
   `crates/open-shen-types/src/retcode.rs`.
 - [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: the gallery
-  transfer awaiter 1233 (island party galleries only), mp block 1226, direct battle 1227. Each
-  blocker is in Progress 11-26; none is a small change. Blocked until the feature that sets each
-  fact exists; rechecked 11-26, none does.
+  transfer awaiter 1233 (island party galleries only) and mp block 1226; direct battle 1227 is
+  built (Progress 11-30). Each blocker is in Progress 11-26; none is a small change. Blocked until
+  the feature that sets each fact exists; rechecked 11-26, none does.
 - [x] world-scene `transfer_guard.rs` and `multi/mp.rs`: official `SceneTransferGuardComp` as
   designed under "Transfer guard", and the 1251 listing condition after 1240; tests seen failing
   first. Built: `crates/open-shen-world-scene/src/transfer_guard.rs`,
