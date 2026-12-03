@@ -248,6 +248,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_player_core::basic::open_state;
+    use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_resources::{
         AvatarTables, ConstValueRow, ConstValues, ItemTables, OpenStateRow, Table,
     };
@@ -257,7 +258,7 @@ mod tests {
         Deck, DeckSlot, GameId, GcgActiveDuel, GcgCardId, GcgDeckSystem, GcgDuelLink, GcgProgress,
         LinkState,
     };
-    use crate::testing::{Harness, NOW, UID, test_pack};
+    use crate::testing::{DUEL_SCENE, Harness, NOW, UID, test_pack};
 
     const GUEST: Uid = Uid(10002);
     const STRANGER: Uid = Uid(10003);
@@ -692,6 +693,31 @@ mod tests {
 
         assert_eq!(Retcode(rsp.retcode), Retcode::GCG_CUR_DECK_INVALID);
         assert!(harness.captured().give_ups.is_empty());
+        assert_eq!(
+            harness.world.get::<GcgActiveDuel>(host),
+            Some(&active_duel(5))
+        );
+    }
+
+    #[test]
+    fn a_host_gone_to_a_duel_table_is_refused_outside_a_player_scene() {
+        let (mut harness, guest) = invited();
+        let host = harness.player;
+        let at_table = WorldFacts {
+            scene_id: DUEL_SCENE,
+            ..WorldFacts::default()
+        };
+        harness
+            .world
+            .entity_mut(host)
+            .insert((active_duel(5), at_table));
+
+        let rsp = answer(&mut harness, guest, true);
+
+        let refused = Retcode::GCG_NOT_IN_PLAYER_WORLD;
+        assert_eq!(Retcode(rsp.retcode), refused);
+        assert_eq!(host_heard(&mut harness), [(true, refused)]);
+        assert!(harness.captured().invite_creates.is_empty());
         assert_eq!(
             harness.world.get::<GcgActiveDuel>(host),
             Some(&active_duel(5))

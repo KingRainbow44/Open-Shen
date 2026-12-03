@@ -10,6 +10,7 @@ use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{
     ActionReason, Exceeded, check_and_record_reward, grant, loose_exceeded,
 };
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::api::state as quest_state;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::Packet;
@@ -24,7 +25,7 @@ use open_shen_proto::game::{
     GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgChallengeRow, GcgCharacterLevelRow, GcgGameRow, GcgTables, reward};
-use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, Uid};
+use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, SceneType, Uid};
 use tracing::debug;
 
 use crate::challenge::{self, Settle, SettleResult};
@@ -53,6 +54,8 @@ pub enum StartError {
     InDuel,
     #[error("a pick draft is running")]
     InDraft,
+    #[error("not in a player scene")]
+    NotInPlayerWorld,
     #[error("level {0:?} is locked")]
     Locked(GameId),
     #[error("boss level {0:?} is locked")]
@@ -100,6 +103,7 @@ impl StartError {
         match self {
             Self::InDuel => Retcode::GCG_ALREADY_IN_DUEL,
             Self::InDraft => Retcode::GCG_FESTIVAL_MODE_IN_PICK,
+            Self::NotInPlayerWorld => Retcode::GCG_NOT_IN_PLAYER_WORLD,
             Self::Locked(_) => Retcode::GCG_WORLD_LEVEL_LOCKED,
             Self::BossLocked(_) => Retcode::GCG_BOSS_LEVEL_LOCKED,
             Self::NotOpen(_) => Retcode::OPEN_STATE_NOT_OPEN,
@@ -357,12 +361,23 @@ fn check_can_enter(world: &World, player: Entity) -> Result<(), StartError> {
     if entity.contains::<GcgDuelLink>() && !entity.contains::<GcgActiveDuel>() {
         return Err(StartError::InDuel);
     }
+    if !in_player_scene(world, player) {
+        return Err(StartError::NotInPlayerWorld);
+    }
     let uid = entity.get::<PlayerUid>().map(|uid| uid.0);
     if uid.is_some_and(|uid| pick::drafting_here(world, uid)) {
         return Err(StartError::InDraft);
     }
 
     Ok(())
+}
+
+/// Official `isPlayerScene` on the current scene; one without a row passes.
+fn in_player_scene(world: &World, player: Entity) -> bool {
+    let scene = WorldFacts::of(world, player).scene_id;
+    let data = &world.resource::<GameData>().0;
+    let row = data.scene().scenes.get(scene);
+    row.is_none_or(|row| matches!(row.scene_type, SceneType::World | SceneType::Room))
 }
 
 /// A world level needs its world challenge and reward row; a boss level, its boss's unlocked set.
