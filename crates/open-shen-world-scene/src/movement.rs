@@ -22,9 +22,6 @@ use crate::location::{LastValidTimer, PlayerLocation, check_quest_ranges};
 use crate::peer::Peer;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot};
 
-/// 7.2's `MOTION_VEHICLE_FALL_ON_GROUND`, past the shared enum's 3.4 values.
-pub const VEHICLE_FALL_ON_GROUND: MotionState = MotionState(84);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveRejection {
     NotFound,
@@ -264,7 +261,10 @@ fn is_dead(world: &World, avatar: Entity) -> bool {
 
 /// Official `Entity::setMotionInfo`, signed as official: negative x and z count as zero too.
 pub fn landing_pos(world: &World, entity: Entity, state: MotionState, pos: Vec3) -> Vec3 {
-    let landing = matches!(state, MotionState::FALL_ON_GROUND | VEHICLE_FALL_ON_GROUND);
+    let landing = matches!(
+        state,
+        MotionState::FALL_ON_GROUND | MotionState::VEHICLE_FALL_ON_GROUND
+    );
     let at_zero = pos.x < f32::EPSILON && pos.z < f32::EPSILON;
     if !landing || !at_zero || world.get::<Avatar>(entity).is_none() {
         return pos;
@@ -1570,7 +1570,7 @@ mod tests {
 
     #[test]
     fn a_7_2_vehicle_landing_at_zero_keeps_its_riders_x_and_z() {
-        vehicle_landing_at_zero_keeps_the_riders_x_and_z(VEHICLE_FALL_ON_GROUND);
+        vehicle_landing_at_zero_keeps_the_riders_x_and_z(MotionState::VEHICLE_FALL_ON_GROUND);
     }
 
     #[test]
