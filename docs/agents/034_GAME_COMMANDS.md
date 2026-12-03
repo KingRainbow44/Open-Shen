@@ -231,6 +231,7 @@ pub enum CommandError {
 | `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
 | `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
 | `spawn` | | `spawn monster <id> [count [level [affix_id...]]] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
+| `spawn` | | `spawn monster\|gadget <id> ... --ahead <m>` (0 to 100) | `command.spawn` | Online | `Spawn` | 049, 048 |
 | `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `lockpoint` | | `lockpoint <scene_id> <point_id...>` | `command.lockpoint` | Online | custom | 057 |
@@ -1790,3 +1791,9 @@ None.
   [config_id]` over 074's `duel::start_by_console` (ACC-313). Argument test
   `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`, written with the parser, not seen
   failing first. In-game check under ACC-313, not run.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `spawn ... --ahead <m>` (ACC-314), `SpawnOp`'s new
+  `ahead_m`: the spawn lands that many metres along the avatar's yaw instead of at its feet, so a
+  tester whose camera cannot be turned still finds the animal under an aimed shot or a thrown net.
+  Tests `a_spawn_ahead_lands_that_far_along_the_avatars_yaw` and the `--ahead` lines of
+  `spawn_parses_monsters_with_a_level_and_gadgets_without`, written with the code, not seen failing
+  first. In-game check under ACC-314, not run.
