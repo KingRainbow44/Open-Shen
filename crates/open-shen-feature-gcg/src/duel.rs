@@ -309,11 +309,26 @@ pub(crate) fn enter_deck(
     level: Option<GameId>,
 ) -> Result<DuelDeck, StartError> {
     check_free(world, player)?;
+    level_deck(world, player, level)
+}
 
-    let entity = world.entity(player);
+/// Official `checkCanEnterGame` before `startMultiGame`, which gives an active duel up instead.
+pub(crate) fn multi_enter_deck(world: &World, player: Entity) -> Result<DuelDeck, StartError> {
+    check_can_enter(world, player)?;
+    level_deck(world, player, None)
+}
+
+fn level_deck(
+    world: &World,
+    player: Entity,
+    level: Option<GameId>,
+) -> Result<DuelDeck, StartError> {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);
-    let sys = entity.get::<GcgDeckSystem>().cloned().unwrap_or_default();
+    let sys = world
+        .get::<GcgDeckSystem>(player)
+        .cloned()
+        .unwrap_or_default();
     let no_level = GcgGameRow::default();
     let game = match level {
         Some(level) => data
@@ -329,8 +344,17 @@ pub(crate) fn enter_deck(
 
 /// Neither in a duel nor in a pick draft.
 pub(crate) fn check_free(world: &World, player: Entity) -> Result<(), StartError> {
+    if world.entity(player).contains::<GcgActiveDuel>() {
+        return Err(StartError::InDuel);
+    }
+
+    check_can_enter(world, player)
+}
+
+/// No duel still being created (agent, for official's 10 s enter guard) and no pick draft.
+fn check_can_enter(world: &World, player: Entity) -> Result<(), StartError> {
     let entity = world.entity(player);
-    if entity.contains::<GcgActiveDuel>() || entity.contains::<GcgDuelLink>() {
+    if entity.contains::<GcgDuelLink>() && !entity.contains::<GcgActiveDuel>() {
         return Err(StartError::InDuel);
     }
     let uid = entity.get::<PlayerUid>().map(|uid| uid.0);

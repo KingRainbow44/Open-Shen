@@ -91,8 +91,10 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   then `GCGInviteBattleNotify` to the guest with the confirm end
   `CONST_VALUE_GCG_INVITE_TIME_EXPIRE` later. The guest's answer `GCGApplyInviteBattleReq`
   (official `inviteApply`: open state, ban with its end, the invite checked within its expiry plus
-  2 s and cleared; an accept runs `startInviteDuel`'s enter checks and pushes
-  `CreateInviteDuel`), then `GCGApplyInviteBattleNotify` to the host.
+  2 s and cleared; an accept runs `startInviteDuel`'s enter checks, gives both players' active
+  duels up as `startMultiGame` and pushes `CreateInviteDuel`), then `GCGApplyInviteBattleNotify`
+  to the host. Enter checks are `duel::multi_enter_deck`: a duel being created refuses, an
+  active one does not.
 - `src/items.rs`: The four `ITEM_USE_GAIN_GCG_*` ops on `ItemUsed`: card counts (capped at
   `GcgTables::card_limits` as official `addCard`, refused at the limit), faces (as face
   types, `face_type`), backs and fields; `GCGDSCardNumChangeNotify`,

@@ -11,7 +11,7 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::deck::secs;
-use crate::duel::{default_pvp_game, enter_deck};
+use crate::duel::{default_pvp_game, give_up_active, multi_enter_deck};
 use crate::festival;
 use crate::intent::CreateInviteDuel;
 use crate::matching::MatchSeat;
@@ -74,7 +74,7 @@ fn invite(
         return Err(Retcode::GCG_INVITE_TARGET_IS_SELF);
     }
     let game_id = festival::invite_game(world, player, mode)?;
-    enter_deck(world, player, None).map_err(|error| error.retcode())?;
+    multi_enter_deck(world, player).map_err(|error| error.retcode())?;
 
     let guest_player = hosted_guest(world, uid, guest)?;
     if !is_open(world, guest_player, PVP_OPEN_STATE) {
@@ -83,7 +83,7 @@ fn invite(
     if invited_at < ban_until(world, guest_player) {
         return Err(Retcode::GCG_TARGET_BAN_INVITE);
     }
-    enter_deck(world, guest_player, None).map_err(|error| target_retcode(error.retcode()))?;
+    multi_enter_deck(world, guest_player).map_err(|error| target_retcode(error.retcode()))?;
 
     let confirm_end = UnixMillis(invited_at.0 + u64::from(expire_secs(world)) * 1000);
     let invite = GcgGuestInvite {
@@ -144,7 +144,7 @@ fn apply(world: &mut World, player: Entity, uid: Uid, is_agree: bool) -> Retcode
     world.entity_mut(host).remove::<GcgGuestInvite>();
     let mut started = Ok(());
     if is_agree {
-        if let Err(error) = enter_deck(world, player, None) {
+        if let Err(error) = multi_enter_deck(world, player) {
             return error.retcode();
         }
         started = start_invite_duel(world, host, host_uid, uid, game_id);
@@ -179,7 +179,7 @@ fn check_invite(
     Ok(*invite)
 }
 
-/// Official `startInviteDuel`: both enter checks again, then one PvP duel seating both.
+/// Official `startInviteDuel`: both enter checks again, then `startMultiGame` seats both.
 fn start_invite_duel(
     world: &mut World,
     host: Entity,
@@ -187,9 +187,12 @@ fn start_invite_duel(
     guest_uid: Uid,
     game_id: GameId,
 ) -> Result<(), Retcode> {
-    let host_deck = enter_deck(world, host, None).map_err(|error| error.retcode())?;
+    let host_deck = multi_enter_deck(world, host).map_err(|error| error.retcode())?;
     let guest = hosted_guest(world, host_uid, guest_uid)?;
-    let guest_deck = enter_deck(world, guest, None).map_err(|error| error.retcode())?;
+    let guest_deck = multi_enter_deck(world, guest).map_err(|error| error.retcode())?;
+
+    give_up_active(world, guest, guest_uid);
+    give_up_active(world, host, host_uid);
 
     let create = CreateInviteDuel {
         host: host_uid,
@@ -622,16 +625,10 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_who_cannot_enter_a_duel_is_refused_and_the_host_hears_nothing() {
+    fn a_guest_whose_duel_is_still_being_created_is_refused_and_the_host_hears_nothing() {
         let (mut harness, guest) = invited();
-        let active = GcgActiveDuel {
-            duel_id: 9,
-            verify_code: 1,
-            business: crate::model::BusinessType::Match,
-            game_id: GameId(10),
-            custom_params: Vec::new(),
-        };
-        harness.world.entity_mut(guest).insert(active);
+        let creating = GcgDuelLink::new(LinkState::Creating, None);
+        harness.world.entity_mut(guest).insert(creating);
 
         let rsp = answer(&mut harness, guest, true);
 
@@ -639,6 +636,66 @@ mod tests {
         assert_eq!(kept(&harness), None);
         assert!(host_heard(&mut harness).is_empty());
         assert!(harness.captured().invite_creates.is_empty());
+    }
+
+    fn active_duel(duel_id: u32) -> GcgActiveDuel {
+        GcgActiveDuel {
+            duel_id,
+            verify_code: duel_id + 100,
+            business: crate::model::BusinessType::Match,
+            game_id: GameId(10),
+            custom_params: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_invite_and_its_acceptance_give_up_both_active_duels_before_the_create() {
+        let (mut harness, guest) = coop();
+        let host = harness.player;
+        ready(&mut harness, host);
+        ready(&mut harness, guest);
+        harness.world.entity_mut(host).insert(active_duel(5));
+        harness.world.entity_mut(guest).insert(active_duel(9));
+
+        let invited = invite(&mut harness, GUEST);
+        harness.sent();
+        let rsp = answer(&mut harness, guest, true);
+
+        assert_eq!(Retcode(invited.retcode), Retcode::SUCC);
+        assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
+        let given_up: Vec<_> = harness
+            .captured()
+            .give_ups
+            .iter()
+            .map(|give_up| (give_up.uid, give_up.duel_id, give_up.verify_code))
+            .collect();
+        assert_eq!(given_up, [(GUEST, 9, 109), (UID, 5, 105)]);
+        assert_eq!(harness.captured().invite_creates.len(), 1);
+        for player in [host, guest] {
+            assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
+            assert_eq!(link_state(&harness, player), Some(LinkState::Creating));
+        }
+    }
+
+    #[test]
+    fn a_refused_acceptance_keeps_both_active_duels() {
+        let (mut harness, guest) = coop();
+        let host = harness.player;
+        ready(&mut harness, host);
+        ready(&mut harness, guest);
+        harness.world.entity_mut(host).insert(active_duel(5));
+        invite(&mut harness, GUEST);
+        harness.sent();
+        harness.world.entity_mut(host).remove::<GcgDeckSystem>();
+
+        let rsp = answer(&mut harness, guest, true);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::GCG_CUR_DECK_INVALID);
+        assert!(harness.captured().give_ups.is_empty());
+        assert_eq!(
+            harness.world.get::<GcgActiveDuel>(host),
+            Some(&active_duel(5))
+        );
     }
 
     #[test]
