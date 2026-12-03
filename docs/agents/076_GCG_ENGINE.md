@@ -171,7 +171,8 @@ pub struct Field {
     pub deck: Vec<CardGuid>,              // top is last
     pub hand: Vec<CardGuid>,
     pub characters: Vec<CardGuid>,             // one to four
-    pub active: Option<usize>,
+    pub active: Option<usize>,            // None while a removed active one awaits its pick
+    pub vacated: Option<usize>,           // cur_order_index until that pick
     pub combat_statuses: Vec<CardGuid>,   // GCG_ZONE_TYPE_ONSTAGE
     pub summons: Vec<CardGuid>,           // at most 4
     pub supports: Vec<CardGuid>,          // GCG_ZONE_TYPE_ASSIST, at most 4
@@ -331,7 +332,9 @@ special phases entered from inside another and returned from; `Fin` is terminal.
   (`NewCard`, before the `MoveCard`), so its owner sees which card was lost and the opponent a back.
 - Die: when active characters are defeated and others live, every such side selects a new one at
   once (`Awaiting::DieSelect` holds the set, as official `GCGPhaseDie`); nothing else runs until
-  all have.
+  all have. A defeated character whose row sets `isRemoveAfterDie` leaves the character zone
+  first (`REMOVE_AFTER_DIE`), so a removed active one leaves its side with none on stage until
+  the pick; reserve entries wait for the picks (074 "Endless Swarm duel rules").
 
 Default operations on timeout (agent, matching the official `defaultOperation` hooks): redraw
 nothing, select the first living character, reroll nothing, pass in `Main`, select the first
@@ -4141,6 +4144,16 @@ proves; 037 (duel play) and 074 (player side) have their own:
   (last when that holds the first slot, the active index moving with it), sent as `NewCard` and
   `AddCards` (character zone, `pos` its slot, reason `Default`); one `WaitingListChange` closes
   the pass. Mode statuses and `AddCharacter` triggers stay; a fallen active one now goes through
-  the die select like any defeat. `Msg::AddCards` gains `pos` (0 for every other add). Not
-  built: official's `isRemoveAfterDie` removal of defeated characters and its four-card zone cap
-  (074). Tests seen failing first. In-game checks under GCG-16 and GCG-103, not run.
+  the die select like any defeat. `Msg::AddCards` gains `pos` (0 for every other add). Then
+  official `onCardDie`'s removal: `CharacterDef::remove_after_die` (the char row's
+  `isRemoveAfterDie`) takes a defeated character out of the zone in one `RemoveCards`
+  (`RemoveAfterDie`) per side; a removed active one leaves `Field::active` empty and
+  `Field::vacated` holding official `cur_order_index` until the pick. Reserves join at once only
+  when no active character fell; otherwise a side with no living character takes its entries
+  before the pick and both sides' wait for every pick (`Duel::reserve_after_pick`, run by
+  `hand_turn`), the first fallen side's first. Each pass handles both sides. The zone holds at
+  most four cards (`CHARACTER_ZONE_LIMIT`): an entry that finds it full is popped and dropped,
+  and a side left with no living character loses. Mode statuses go on once every card of the
+  pass has joined. A monster seat whose active character is a joined reserve card plays the
+  tree (`Duel::plays_intentions`). `RULES_REVISION` is 27. Tests seen failing first. In-game
+  checks under GCG-16 and GCG-103, not run.
