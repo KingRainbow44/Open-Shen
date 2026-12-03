@@ -7,11 +7,12 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::{
     DailyRules, boundaries_crossed, last_boundary, next_boundary,
 };
+use open_shen_player_watcher::{WatcherKind, WatcherProgressed, WatcherStatus};
 use open_shen_resources::{ReunionScheduleRow, ReunionTables, ReunionWatcherRow};
 use open_shen_types::{Retcode, RewardId, UnixMillis};
 use tracing::warn;
 
-use crate::config::{GiftRules, PrivilegeKind, Rules};
+use crate::config::{GiftRules, PrivilegeKind, Rules, gift_finish_code};
 
 /// Official sends its own version string; the one 7.2 expects is unrecovered.
 pub(crate) const GAME_VERSION: &str = "7.2";
@@ -374,9 +375,22 @@ impl Active {
             .any(|(slot, &need)| mission.score >= need && !taken(slot))
     }
 
-    /// True the first time a V2 watcher finishes, as its re-add at each login fires again.
-    pub(crate) fn first_v2_finish(&mut self, watcher_id: u32) -> bool {
-        self.v2_finished.insert(watcher_id)
+    /// The gift tasks' `REUNION_FINISH_WATCHER` param for a V2 watcher's first finish, once.
+    pub(crate) fn v2_finish_report(
+        &mut self,
+        tables: &ReunionTables,
+        now: UnixMillis,
+        event: &WatcherProgressed,
+    ) -> Option<u32> {
+        let finished = event.watcher_id.kind == WatcherKind::ReunionV2
+            && event.status == WatcherStatus::Finished;
+        if !finished || self.is_finished(now) {
+            return None;
+        }
+
+        let id = event.watcher_id.id;
+        let code = gift_finish_code(tables, id)?;
+        self.v2_finished.insert(id).then_some(code)
     }
 
     /// Official `onWatcherProgressUpdate`'s check: true the first time a live watcher finishes.
@@ -398,9 +412,12 @@ impl Active {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_watcher::WatcherId;
     use open_shen_resources::{
-        ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionSignInRow, Table,
+        ReunionMissionRow, ReunionPrivilegeKindRow, ReunionPrivilegeRow, ReunionSignInRow,
+        ReunionV2PageRow, ReunionV2ScheduleRow, ReunionV2WatcherRow, Table,
     };
+    use open_shen_types::Uid;
 
     use super::*;
 
@@ -617,13 +634,90 @@ mod tests {
         assert!(!gifts_eligible(&later, away(50), gift_rules(), daily));
     }
 
-    #[test]
-    fn a_v2_watcher_counts_its_first_finish_only() {
-        let mut active = started();
+    fn v2_tables() -> ReunionTables {
+        let watcher = |id, kind: &str| ReunionV2WatcherRow {
+            id,
+            watcher_group_id: 10002,
+            watcher_type: kind.to_owned(),
+            ..ReunionV2WatcherRow::default()
+        };
+        let watchers = vec![
+            watcher(53047, "REUNION_V2_WATCHER_TYPE_AREA"),
+            watcher(53048, "REUNION_V2_WATCHER_TYPE_AREA"),
+            watcher(53234, "REUNION_V2_WATCHER_TYPE_QUEST"),
+            watcher(53300, "REUNION_V2_WATCHER_TYPE_NONE"),
+        ];
+        let schedule = ReunionV2ScheduleRow {
+            id: 1,
+            watcher_group_id: 10002,
+            area_ids: vec![15],
+            ..ReunionV2ScheduleRow::default()
+        };
+        let area = ReunionV2PageRow {
+            id: 15,
+            watcher_list: vec![53047],
+        };
 
-        assert!(active.first_v2_finish(53047));
-        assert!(!active.first_v2_finish(53047));
-        assert!(active.first_v2_finish(53048));
+        ReunionTables {
+            v2_schedules: Table::from_rows("v2 schedules", vec![schedule]).unwrap(),
+            v2_watchers: Table::from_rows("v2 watchers", watchers).unwrap(),
+            v2_areas: Table::from_rows("v2 areas", vec![area]).unwrap(),
+            ..ReunionTables::default()
+        }
+    }
+
+    fn progressed(kind: WatcherKind, id: u32, status: WatcherStatus) -> WatcherProgressed {
+        WatcherProgressed {
+            uid: Uid(1),
+            watcher_id: WatcherId::new(kind, id),
+            cur: 1,
+            total: 1,
+            status,
+        }
+    }
+
+    fn finished(id: u32) -> WatcherProgressed {
+        progressed(WatcherKind::ReunionV2, id, WatcherStatus::Finished)
+    }
+
+    #[test]
+    fn a_v2_watchers_first_finish_reports_its_type_once() {
+        let tables = v2_tables();
+        let mut active = started();
+        let mut report = |id| active.v2_finish_report(&tables, NOW, &finished(id));
+
+        assert_eq!(report(53047), Some(1));
+        assert_eq!(report(53047), None);
+        assert_eq!(report(53234), Some(2));
+    }
+
+    #[test]
+    fn only_a_running_reunions_finished_counted_v2_watcher_reports() {
+        let tables = v2_tables();
+        let mut active = started();
+        let later = active.finish;
+        let moving = progressed(WatcherKind::ReunionV2, 53047, WatcherStatus::InProgress);
+        let mission = progressed(WatcherKind::Reunion, 53047, WatcherStatus::Finished);
+        let ignored = [
+            moving,
+            mission,
+            finished(9),
+            finished(53300),
+            finished(53048),
+        ];
+
+        for event in ignored {
+            let report = active.v2_finish_report(&tables, NOW, &event);
+            assert_eq!(report, None, "{event:?}");
+        }
+        assert_eq!(
+            active.v2_finish_report(&tables, later, &finished(53047)),
+            None
+        );
+        assert_eq!(
+            active.v2_finish_report(&tables, NOW, &finished(53047)),
+            Some(1)
+        );
     }
 
     #[test]

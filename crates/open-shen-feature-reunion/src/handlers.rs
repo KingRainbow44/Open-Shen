@@ -29,8 +29,7 @@ use tracing::{debug, error, warn};
 
 use crate::ReunionReads;
 use crate::config::{
-    GiftRules, Rules, current_schedule, gift_target, gift_watcher_set, v2_watcher_set,
-    v2_watcher_type_code, watcher_set,
+    GiftRules, Rules, current_schedule, gift_target, gift_watcher_set, v2_watcher_set, watcher_set,
 };
 use crate::record::{Absence, Active, Reunion, eligible, gifts_eligible, open_day_start};
 
@@ -402,25 +401,21 @@ pub(crate) fn on_watcher_progressed(world: &mut World, event: &WatcherProgressed
 
 /// A V2 watcher's first finish steps the gift tasks of its type; neither sends a notify yet.
 pub(crate) fn on_v2_watcher_progressed(world: &mut World, event: &WatcherProgressed) {
-    if event.watcher_id.kind != WatcherKind::ReunionV2 || event.status != WatcherStatus::Finished {
+    if event.watcher_id.kind != WatcherKind::ReunionV2 {
         return;
     }
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    if running(world, player).is_none() {
-        return;
-    }
-    let pack = pack(world);
-    let id = event.watcher_id.id;
-    let row = tables(&pack).v2_watchers.get(id);
-    let Some(code) = row.and_then(|row| v2_watcher_type_code(&row.watcher_type)) else {
-        return;
-    };
 
-    let mut first = false;
-    update(world, player, |active| first = active.first_v2_finish(id));
-    if first {
+    let pack = pack(world);
+    let now = now(world);
+    let mut code = None;
+    update(world, player, |active| {
+        code = active.v2_finish_report(tables(&pack), now, event);
+    });
+
+    if let Some(code) = code {
         let kind = WatcherTriggerType::ReunionFinishWatcher;
         watcher::report(world, player, kind, code, 1);
     }

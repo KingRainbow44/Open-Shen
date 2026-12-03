@@ -8,10 +8,11 @@ use open_shen_resources::{
 
 const REUNION_PARAM: &str = "CONST_VALUE_REUNION_PARAM";
 const GIFT_PARAM: &str = "CONST_VALUE_REUNION_WP_PARAM";
+const AREA_CODE: u32 = 1;
 
 /// `REUNION_V2_WATCHER_TYPE_*` by its code, the gift tasks' `REUNION_FINISH_WATCHER` param.
 const V2_WATCHER_TYPES: [(&str, u32); 4] = [
-    ("REUNION_V2_WATCHER_TYPE_AREA", 1),
+    ("REUNION_V2_WATCHER_TYPE_AREA", AREA_CODE),
     ("REUNION_V2_WATCHER_TYPE_QUEST", 2),
     ("REUNION_V2_WATCHER_TYPE_AVATAR", 3),
     ("REUNION_V2_WATCHER_TYPE_BEYOND", 4),
@@ -160,16 +161,36 @@ pub(crate) fn v2_watcher_type_code(name: &str) -> Option<u32> {
     known.map(|(_, code)| *code)
 }
 
+/// A V2 watcher's `REUNION_FINISH_WATCHER` param; an area one only in the schedule's locales.
+pub(crate) fn gift_finish_code(tables: &ReunionTables, id: u32) -> Option<u32> {
+    let row = tables.v2_watchers.get(id)?;
+    let code = v2_watcher_type_code(&row.watcher_type)?;
+    if code != AREA_CODE {
+        return Some(code);
+    }
+
+    let schedule = v2_schedule(tables)?;
+    let mut areas = schedule
+        .area_ids
+        .iter()
+        .filter_map(|area| tables.v2_areas.get(*area));
+    areas
+        .any(|area| area.watcher_list.contains(&id))
+        .then_some(code)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{
         Area, ConstValueRow, ResourcePack, ResourcesConfig, ReunionV2GiftRewardRow,
-        ReunionV2WatcherRow, ReunionWatcherRow, Table, TriggerConfig,
+        ReunionV2PageRow, ReunionV2WatcherRow, ReunionWatcherRow, Table, TriggerConfig,
+        WatcherTriggerType,
     };
 
     use super::*;
 
     const MAX_LEVEL: u32 = 60;
+    const FINISH_WATCHER: WatcherTriggerType = WatcherTriggerType::ReunionFinishWatcher;
 
     fn watcher(id: u32, group: u32, range: &str, disused: bool) -> ReunionWatcherRow {
         ReunionWatcherRow {
@@ -356,8 +377,23 @@ mod tests {
             .iter()
             .filter_map(|id| tables.v2_gift_watchers.get(*id));
         let best: u32 = rows.map(|row| row.score * row.max_count).sum();
+        let held = v2_watcher_set(tables);
+        let counted = |code: u32| {
+            let codes = held.iter().filter_map(|id| gift_finish_code(tables, *id));
+            codes.filter(|&counted| counted == code).count()
+        };
+        let finish_tasks = tasks
+            .iter()
+            .filter_map(|id| tables.v2_gift_watchers.get(*id))
+            .filter(|row| row.trigger_config.trigger.known() == Some(FINISH_WATCHER));
 
         assert!(best >= last, "{best} of {last}");
+        for row in finish_tasks {
+            let code = row.trigger_config.params[0].parse().unwrap();
+            let allowed = usize::try_from(row.max_count).unwrap();
+            assert!(allowed <= counted(code), "{}", row.id);
+            assert!(code != AREA_CODE || allowed == counted(code), "{}", row.id);
+        }
     }
 
     #[test]
@@ -384,6 +420,42 @@ mod tests {
     fn the_only_v2_schedule_picks_its_groups_rows() {
         assert_eq!(v2_watcher_set(&v2_tables(&[10002])), BTreeSet::from([2, 3]));
         assert_eq!(v2_watcher_set(&v2_tables(&[10001])), BTreeSet::from([1]));
+    }
+
+    #[test]
+    fn an_area_finish_counts_for_the_gifts_only_in_the_schedules_locales() {
+        let schedule = ReunionV2ScheduleRow {
+            id: 1,
+            watcher_group_id: 10002,
+            area_ids: vec![16],
+            ..ReunionV2ScheduleRow::default()
+        };
+        let watcher = |id, kind: &str| ReunionV2WatcherRow {
+            id,
+            watcher_group_id: 10002,
+            watcher_type: kind.to_owned(),
+            ..ReunionV2WatcherRow::default()
+        };
+        let watchers = vec![
+            watcher(4, "REUNION_V2_WATCHER_TYPE_AREA"),
+            watcher(5, "REUNION_V2_WATCHER_TYPE_AREA"),
+            watcher(6, "REUNION_V2_WATCHER_TYPE_QUEST"),
+            watcher(7, "REUNION_V2_WATCHER_TYPE_NONE"),
+        ];
+        let area = |id, watcher_list| ReunionV2PageRow { id, watcher_list };
+        let tables = ReunionTables {
+            v2_schedules: Table::from_rows("v2 schedules", vec![schedule]).unwrap(),
+            v2_watchers: Table::from_rows("v2 watchers", watchers).unwrap(),
+            v2_areas: Table::from_rows("v2 areas", vec![area(15, vec![4]), area(16, vec![5])])
+                .unwrap(),
+            ..ReunionTables::default()
+        };
+
+        assert_eq!(gift_finish_code(&tables, 4), None);
+        assert_eq!(gift_finish_code(&tables, 5), Some(1));
+        assert_eq!(gift_finish_code(&tables, 6), Some(2));
+        assert_eq!(gift_finish_code(&tables, 7), None);
+        assert_eq!(gift_finish_code(&tables, 8), None);
     }
 
     #[test]
