@@ -1772,7 +1772,11 @@ impl Duel {
         character.hp = hp.min(character.max_hp);
         let after = character.hp;
         self.emit_token(target, TokenKey::HP, 0, after, Reason::EffectRevive);
+        self.place_mode_statuses(target);
+    }
 
+    /// Puts the Heated Battle Mode's character statuses back on a character that lost them.
+    pub(crate) fn place_mode_statuses(&mut self, target: CardGuid) {
         let owner = self.owner(target);
         for id in self.mode_character_statuses.clone() {
             let card = self.add_card(id, owner, Zone::Modify);
@@ -2392,6 +2396,16 @@ impl Duel {
 
     /// Creates the statuses `ActiveOrChosen` held back for `who` on its newly picked active one.
     pub(crate) fn place_chosen_statuses(&mut self, catalog: &CardCatalog, who: Controller) {
+        let actions = self.create_chosen_statuses(catalog, who);
+        self.resolve(catalog, actions);
+    }
+
+    /// Creates `who`'s held `ActiveOrChosen` statuses on its active one; what they set off returns.
+    pub(crate) fn create_chosen_statuses(
+        &mut self,
+        catalog: &CardCatalog,
+        who: Controller,
+    ) -> Vec<Action> {
         let held = std::mem::take(&mut self.chosen_statuses);
         let (mine, others): (Vec<_>, Vec<_>) = held
             .into_iter()
@@ -2406,7 +2420,8 @@ impl Duel {
             };
             actions.extend(self.create_card(catalog, &ctx, created));
         }
-        self.resolve(catalog, actions);
+
+        actions
     }
 
     /// Takes an attached card out of play and back into its owner's hand, unless that is full.
