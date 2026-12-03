@@ -278,7 +278,7 @@ pub fn stock() -> Vec<CommandSpec> {
             name: "group",
             aliases: &[],
             usage: scene::GROUP_USAGE,
-            summary: "raise a Lua event on a group loaded in the player's scene",
+            summary: "raise a Lua event on, or retag a chest in, a group in the player's scene",
             node: Some("command.group"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(scene::group),

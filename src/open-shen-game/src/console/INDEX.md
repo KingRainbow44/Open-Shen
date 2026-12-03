@@ -116,7 +116,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   loaded in the target's scene), `dynamicgroup reg <group_id>` (official GM `DYNAMICGROUP REG`,
   world-group's `register_dynamic_group` on a `dynamic_load` group of the target's scene, the
   target as owner), `group event <group_id> <EVENT_NAME> [params] [source]` (a
-  script event raised on such a group, no official twin), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
+  script event raised on such a group, no official twin), `group droptag <group_id> <config_id>
+  <drop_tag> [level]` (no official twin, world-gadget's `set_chest_drop_tag` on a standing common
+  chest of such a group), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
   target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`),
   `dungeonteam <id>` (no official twin, world-dungeon's `candidate::form_by_gm` on the host) and
   `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).

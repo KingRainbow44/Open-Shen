@@ -80,6 +80,28 @@ pub fn set_chest_drop(world: &mut World, gadget: Entity, drop: DropId) {
     }
 }
 
+/// GM only: a common chest's drop becomes `tag`'s row at `level`, or at its own level for `None`.
+pub fn set_chest_drop_tag(
+    world: &mut World,
+    gadget: Entity,
+    tag: String,
+    level: Option<u32>,
+) -> bool {
+    let Some(mut chest) = world.get_mut::<Chest>(gadget) else {
+        return false;
+    };
+    if chest.kind != ChestKind::Common {
+        return false;
+    }
+
+    chest.drop = None;
+    chest.drop_tag = Some(tag);
+    if let Some(level) = level {
+        chest.level = level;
+    }
+    true
+}
+
 /// Official `is_by_quest_`: a quest-made chest's roll counts under the scene's one-off limit.
 pub fn set_by_quest(world: &mut World, gadget: Entity) {
     let Some(scene) = world.get::<InScene>(gadget).map(|in_scene| in_scene.scene) else {
@@ -482,6 +504,45 @@ mod tests {
                 "{locked}"
             );
         }
+    }
+
+    #[test]
+    fn a_gm_drop_tag_replaces_the_chest_drop_and_a_level_below_its_rows_fails() {
+        let (mut harness, _, chest) = harness_at(6, OPENABLE);
+        let tag = || "low chest".to_owned();
+
+        let at_own_level = set_chest_drop_tag(&mut harness.world, chest, tag(), None);
+        let reward = planned_reward(&harness, chest);
+        let below = set_chest_drop_tag(&mut harness.world, chest, tag(), Some(0));
+
+        assert!(at_own_level && below);
+        assert!(
+            matches!(
+                reward,
+                InteractReward::Drop {
+                    drop: DropId(3006),
+                    count: 2,
+                    ..
+                }
+            ),
+            "{reward:?}"
+        );
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_gm_drop_tag_leaves_a_boss_chest_alone() {
+        let boss = ", chest_drop_id = 2000, boss_chest = { monster_config_id = 1001, resin = 60 }";
+        let (mut harness, _, chest) = harness_at(6, boss);
+
+        let set = set_chest_drop_tag(&mut harness.world, chest, "low chest".to_owned(), Some(0));
+
+        assert!(!set);
+        let held = harness.world.get::<Chest>(chest).unwrap();
+        assert_eq!(
+            (held.drop, held.drop_tag.as_deref()),
+            (Some(DropId(2000)), None)
+        );
     }
 
     #[test]
