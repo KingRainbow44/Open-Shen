@@ -2090,3 +2090,26 @@ its permission node).
     client's request never arrives. The 7.2 `Quest` carries the same nested message at 13 for
     `QuestListUpdateNotify`'s lacking lists (official `calcLackingNpcList` and
     `calcLackingPlaceList` in `Quest::toProto`), also unbuilt.
+- [12-03-2026] (02:25:49) `feat/player-quest-lacking-resource` (QST-297): the 7.2 mapping of the
+  lacking resource request and the lists inside each sent quest, which the entry above left
+  unbuilt.
+  - Read statically from the 7.2 client (009 has the protocol entry): `GetQuestLackingResourceReq`
+    is 22110 with `quest_id` at 9. The quest tracker sends it, at most every 3 s, only for a
+    quest the client's quest module does not hold, and takes the 1667 reply whose `quest_id`
+    matches; a held quest's lists come with the quest itself.
+  - Base gains `LackingResourceInfo` (the NPC list 1 and map 2, the place list 3 and map 4,
+    Starlight-Protocol's 6.6 and 7.0 name), `GetQuestLackingResourceRsp.lacking_resource_info`
+    (7) and `Quest.lacking_resource_info` (16), both at 13 on 7.2. The flat base lists stay in
+    the lock, unfilled.
+  - The reply carries `Lacking::proto`, left off when nothing is held; the 7.2 client checks the
+    message for null.
+  - `quest_wire`, behind every `QuestListNotify` and `QuestListUpdateNotify` quest, adds an
+    unstarted step's lists through `occupancy::sent_lacking`: official `calcLackingNpcList` and
+    `calcLackingPlaceList` in `Quest::toProto`, for `QUEST_STATE_UNSTARTED` only, over
+    `findPlayerQuestExcelConfig`'s lists (a random step's filled ones, else the row's), in the
+    request's order: shared NPCs, exclusive NPCs, then places.
+  - Tests (player-quest): `lacking_lists_go_out_as_lists_and_holder_maps_and_nothing_lacking_stays_off`,
+    `a_waiting_step_is_sent_with_the_npc_or_place_another_main_holds`,
+    `a_started_step_is_sent_without_lacking_lists`; the request's tests read the nested lists.
+    The protocol's v72 goldens pin the three numberings. The in-game checks under QST-297 stay
+    unticked, waiting on the fixed quests' lists (079 "Quest accept data").

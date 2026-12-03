@@ -373,7 +373,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
   to its last live rewind step, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
-- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text), the `Refreshing` marker that silences every quest
+- `notify.rs`: `quest_proto` (`quest_wire` adds a random step's row id and an unstarted step's
+  lacking lists), `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list, the Abyss
@@ -382,7 +383,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `occupancy.rs`: `Occupancy` (official `occupied_npc_map_` and its place twin: `register`,
   `unregister`, `is_npc_occupied`, `npc_holder` and `place_holder` (official
   `getNpcOccupiedQuest` and `getPlaceOccupiedQuest`), `all_npcs_free_for`, `lacking`, the walk
-  over one quest's lists into `Lacking`), `NpcFacts` and `NpcSpot` (the NPC rows,
+  over one quest's lists into `Lacking`, whose `proto` is the 7.2 nested `LackingResourceInfo`),
+  `NpcFacts` and `NpcSpot` (the NPC rows,
   positions and conflict distance the caller supplies) and `waiting_order`, the order in which
   unstarted `Waiting` steps take a freed exclusive NPC or place (official
   `internalUnregisterResource`); `StepNpcs` and `npc_list` (a random step's filled lists),
@@ -393,7 +395,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `tryRollbackSharedQuests`) and `notify_occupied` (the `NotifyOccupied` op); a daily NPC the
   share config does not place reads its scene born positions. `on_get_lacking_resource`
   answers `GetQuestLackingResourceReq` from the quest's own row whatever its state (official
-  `calcQuestLackingResource`), -1 for a quest with no row.
+  `calcQuestLackingResource`), -1 for a quest with no row; `sent_lacking` gives an unstarted
+  quest's lists to every sent quest (official `calcLackingNpcList` and `calcLackingPlaceList`).
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
   once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`,
