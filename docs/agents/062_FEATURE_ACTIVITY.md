@@ -10206,3 +10206,9 @@ most need an operator calendar entry, set through admin:
   prerequisite; the coin C grant half of that check stays. The page r100 called shared is the
   Lantern Rite contract page. 29382, mapped as `DoRoguelikeDungeonCardGachaRsp`, is a quest
   reply read by the mutual quest dialog, not a roguelike draw (009 12-03).
+- [12-03-2026] (02:34:02) Client recovery (r102 review, FEA-339, docs and protocol): the request's
+  fifteen call sites are listed under "Handlers" with their pages and activities. Lantern Rite
+  2045 (type 6303) sends its pick from its 6.3 exchange dialog, which reads its token from 6303's
+  `activity_coin_map`, so the 2045 checks stay open. The activity page builds no sub page for type
+  2201, and the never-built test finds the live pages whose constructors are inlined. 29382 and
+  5848 are now mapped as `QuestMutualContinueRsp` and `QuestMutualContinueReq` (009 12-03).
