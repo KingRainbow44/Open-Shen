@@ -2,8 +2,9 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{NpcBornGroups, QuestTables, ResourcePack};
-use open_shen_types::{MainQuestId, NpcId, QuestId, SceneId, Vec3};
+use open_shen_proto::game as wire;
+use open_shen_resources::{NpcBornGroups, QuestTables, ResourcePack, SubQuestRow};
+use open_shen_types::{MainQuestId, NpcId, QuestId, Retcode, SceneId, Vec3};
 use tracing::debug;
 
 use crate::chapter;
@@ -40,6 +41,13 @@ pub struct NpcFacts<'a> {
     pub spots: &'a dyn Fn(NpcId, QuestId) -> Vec<NpcSpot>,
     /// `CONST_VALUE_NPC_CONFLICT_DISTANCE`, compared to the plane distance.
     pub conflict_distance: f32,
+}
+
+/// Official `calcQuestLackingResource`'s lists: each held NPC or place with its holding quest.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Lacking {
+    pub npcs: Vec<(NpcId, QuestId)>,
+    pub places: Vec<(u32, QuestId)>,
 }
 
 impl Occupancy {
@@ -81,34 +89,73 @@ impl Occupancy {
         main: MainQuestId,
         facts: &NpcFacts,
     ) -> bool {
-        let Some(holders) = self.npcs.get(&npc) else {
-            return false;
-        };
+        self.npc_holder(npc, quest, main, facts).is_some()
+    }
+
+    /// Official `getNpcOccupiedQuest`: the first holder, by id, that `is_npc_occupied` counts.
+    pub fn npc_holder(
+        &self,
+        npc: NpcId,
+        quest: QuestId,
+        main: MainQuestId,
+        facts: &NpcFacts,
+    ) -> Option<QuestId> {
+        let holders = self.npcs.get(&npc)?;
 
         let spots = (facts.spots)(npc, quest);
         if spots.is_empty() {
-            return false;
+            return None;
         }
 
-        holders
+        let mut others = holders
             .iter()
-            .filter(|(_, holder_main)| **holder_main != main)
-            .any(|(holder, _)| {
-                (facts.is_daily)(npc)
-                    || any_near(
-                        &spots,
-                        &(facts.spots)(npc, *holder),
-                        facts.conflict_distance,
-                    )
-            })
+            .filter(|(_, holder_main)| **holder_main != main);
+        let (holder, _) = others.find(|(holder, _)| {
+            (facts.is_daily)(npc)
+                || any_near(
+                    &spots,
+                    &(facts.spots)(npc, **holder),
+                    facts.conflict_distance,
+                )
+        })?;
+
+        Some(*holder)
+    }
+
+    /// Official `getPlaceOccupiedQuest`: the first holder, by id, of another main.
+    pub fn place_holder(&self, place: u32, main: MainQuestId) -> Option<QuestId> {
+        let holders = self.places.get(&place)?;
+        let (holder, _) = holders
+            .iter()
+            .find(|(_, holder_main)| **holder_main != main)?;
+        Some(*holder)
+    }
+
+    /// Official `calcQuestLackingResource` over one quest's lists: shared, exclusive, then places.
+    pub fn lacking(
+        &self,
+        quest: QuestId,
+        main: MainQuestId,
+        lists: &StepNpcs,
+        facts: &NpcFacts,
+    ) -> Lacking {
+        let npcs = lists
+            .shared
+            .iter()
+            .chain(&lists.exclusive)
+            .filter_map(|npc| Some((*npc, self.npc_holder(*npc, quest, main, facts)?)))
+            .collect();
+        let places = lists
+            .places
+            .iter()
+            .filter_map(|place| Some((*place, self.place_holder(*place, main)?)))
+            .collect();
+        Lacking { npcs, places }
     }
 
     /// Official `getPlaceOccupiedQuest`: only a holder of another main counts.
     pub fn is_place_occupied(&self, place: u32, main: MainQuestId) -> bool {
-        let Some(holders) = self.places.get(&place) else {
-            return false;
-        };
-        holders.values().any(|holder| *holder != main)
+        self.place_holder(place, main).is_some()
     }
 
     /// Official `checkIsQuestNpcAllAvailable` over a step's exclusive and shared NPCs.
@@ -242,15 +289,64 @@ pub(crate) fn quest_npcs(world: &World, player: Entity, quest: QuestId) -> Optio
     if is_random_quest(quest) {
         return random::step_npcs(world, player, quest);
     }
-    let data = tables(world);
-    let row = data.quest().subs.get(quest)?;
+    tables(world).quest().subs.get(quest).map(row_npcs)
+}
 
-    Some(StepNpcs {
+fn row_npcs(row: &SubQuestRow) -> StepNpcs {
+    StepNpcs {
         exclusive: row.exclusive_npc_list.clone(),
         shared: row.shared_npc_list.clone(),
         places: row.exclusive_place_list.clone(),
         priority: row.exclusive_npc_priority,
-    })
+    }
+}
+
+/// `GetQuestLackingResourceReq`: official reads the quest's row whatever the player's state of it.
+pub(crate) fn on_get_lacking_resource(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::GetQuestLackingResourceReq,
+) -> wire::GetQuestLackingResourceRsp {
+    let Some(lacking) = lacking(world, ctx.player, QuestId(req.quest_id)) else {
+        return wire::GetQuestLackingResourceRsp {
+            retcode: Retcode::FAIL.0,
+            quest_id: req.quest_id,
+            ..Default::default()
+        };
+    };
+    wire::GetQuestLackingResourceRsp {
+        retcode: Retcode::SUCC.0,
+        quest_id: req.quest_id,
+        lacked_npc_list: lacking.npcs.iter().map(|(npc, _)| npc.0).collect(),
+        lacked_npc_map: lacking
+            .npcs
+            .iter()
+            .map(|(npc, holder)| (npc.0, holder.0))
+            .collect(),
+        lacked_place_list: lacking.places.iter().map(|(place, _)| *place).collect(),
+        lacked_place_map: lacking
+            .places
+            .iter()
+            .map(|(place, holder)| (*place, holder.0))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// Official `calcQuestLackingResource`: the quest's own row, so `None` for a random step's id.
+fn lacking(world: &World, player: Entity, quest: QuestId) -> Option<Lacking> {
+    let data = tables(world);
+    let row = data.quest().subs.get(quest)?;
+    let Some(held) = world.get::<HeldNpcs>(player) else {
+        return Some(Lacking::default());
+    };
+
+    let lists = row_npcs(row);
+    let lacking = with_facts(world, player, &data, |facts| {
+        held.occupancy.lacking(quest, row.main, &lists, facts)
+    });
+
+    Some(lacking)
 }
 
 /// Official `canStartQuest`'s place check, then `checkIsQuestNpcAllAvailable`.
@@ -272,16 +368,28 @@ pub(crate) fn resources_free(
     }
 
     let data = tables(world);
+
+    with_facts(world, player, &data, |facts| {
+        held.occupancy
+            .all_npcs_free_for(quest, main, &npcs.exclusive, &npcs.shared, facts)
+    })
+}
+
+/// Runs `check` with the NPC facts the pack and the player's share configs give.
+fn with_facts<R>(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    check: impl FnOnce(&NpcFacts) -> R,
+) -> R {
     let is_daily = |npc: NpcId| data.npc().npcs.get(npc).is_some_and(|row| row.is_daily);
-    let spots = |npc: NpcId, quest: QuestId| npc_spots(world, player, &data, npc, quest);
+    let spots = |npc: NpcId, quest: QuestId| npc_spots(world, player, data, npc, quest);
     let facts = NpcFacts {
         is_daily: &is_daily,
         spots: &spots,
-        conflict_distance: conflict_distance(&data),
+        conflict_distance: conflict_distance(data),
     };
-
-    held.occupancy
-        .all_npcs_free_for(quest, main, &npcs.exclusive, &npcs.shared, &facts)
+    check(&facts)
 }
 
 /// Official `registerOccupiedResource` from `Quest::onStart`: exclusive NPCs and places.
@@ -895,6 +1003,67 @@ mod tests {
         assert_eq!(told.last(), Some(&SECOND_WAITER.0));
     }
 
+    fn ask(harness: &mut Harness, quest: QuestId) -> wire::GetQuestLackingResourceRsp {
+        let ctx = harness.ctx();
+        let req = wire::GetQuestLackingResourceReq {
+            quest_id: quest.0,
+            ..Default::default()
+        };
+        on_get_lacking_resource(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn a_quest_lacks_the_npc_and_place_another_main_holds_whether_or_not_it_is_accepted() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+        accept(&mut harness, WAITER_QUEST, AcceptSource::Gm);
+
+        let waiting = ask(&mut harness, WAITER_QUEST);
+        let unaccepted = ask(&mut harness, SECOND_WAITER);
+        let place = ask(&mut harness, PLACE_WAITER);
+
+        for rsp in [&waiting, &unaccepted] {
+            assert_eq!(rsp.retcode, Retcode::SUCC.0);
+            assert_eq!(rsp.lacked_npc_list, [HELD_NPC.0]);
+            assert_eq!(rsp.lacked_npc_map.get(&HELD_NPC.0), Some(&HOLDER_QUEST.0));
+            assert!(rsp.lacked_place_list.is_empty());
+        }
+        assert_eq!(unaccepted.quest_id, SECOND_WAITER.0);
+        assert_eq!(place.lacked_place_list, [HELD_PLACE]);
+        assert_eq!(
+            place.lacked_place_map.get(&HELD_PLACE),
+            Some(&HOLDER_QUEST.0)
+        );
+        assert!(place.lacked_npc_list.is_empty());
+    }
+
+    #[test]
+    fn a_quest_lacks_nothing_once_the_holder_ends() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+        harness.push(QuestOp::Finish {
+            quest: HOLDER_QUEST,
+        });
+
+        let rsp = ask(&mut harness, WAITER_QUEST);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.lacked_npc_list.is_empty() && rsp.lacked_npc_map.is_empty());
+    }
+
+    #[test]
+    fn a_quest_without_a_row_is_refused_echoing_its_id() {
+        let mut harness = Harness::new();
+        let unknown = QuestId(1);
+
+        let rsp = ask(&mut harness, unknown);
+
+        assert_eq!((rsp.retcode, rsp.quest_id), (Retcode::FAIL.0, unknown.0));
+        assert!(rsp.lacked_npc_list.is_empty() && rsp.lacked_place_list.is_empty());
+    }
+
     fn waiting(quest: u32, main: u32) -> Waiting {
         Waiting {
             quest: QuestId(quest),
@@ -1114,5 +1283,97 @@ mod tests {
         tie.accept_time_secs = 100;
 
         assert_eq!(order(2, vec![late, early, tie]), [5, 9, 1]);
+    }
+
+    fn never_daily(_: NpcId) -> bool {
+        false
+    }
+
+    fn one_spot(_: NpcId, _: QuestId) -> Vec<NpcSpot> {
+        vec![spot(3, 1, 0.0)]
+    }
+
+    fn near_facts() -> NpcFacts<'static> {
+        NpcFacts {
+            is_daily: &never_daily,
+            spots: &one_spot,
+            conflict_distance: 10.0,
+        }
+    }
+
+    fn lists(shared: &[u32], exclusive: &[u32], places: &[u32]) -> StepNpcs {
+        StepNpcs {
+            exclusive: exclusive.iter().map(|npc| NpcId(*npc)).collect(),
+            shared: shared.iter().map(|npc| NpcId(*npc)).collect(),
+            places: places.to_vec(),
+            priority: 0,
+        }
+    }
+
+    #[test]
+    fn free_npcs_and_places_or_ones_the_same_main_holds_lack_nothing() {
+        let mut occupancy = Occupancy::default();
+        let wanted = lists(&[100], &[101], &[7]);
+
+        let empty = occupancy.lacking(QuestId(2), MainQuestId(20), &wanted, &near_facts());
+        occupancy.register(QuestId(1), MainQuestId(20), &[NpcId(100), NpcId(101)], &[7]);
+        let own = occupancy.lacking(QuestId(2), MainQuestId(20), &wanted, &near_facts());
+
+        assert_eq!(empty, Lacking::default());
+        assert_eq!(own, Lacking::default());
+    }
+
+    #[test]
+    fn a_held_npc_or_place_is_lacked_with_its_first_holder_of_another_main() {
+        let mut occupancy = Occupancy::default();
+        occupancy.register(QuestId(1), MainQuestId(20), &[NpcId(100)], &[7]);
+        occupancy.register(QuestId(4), MainQuestId(10), &[NpcId(100)], &[7]);
+        occupancy.register(QuestId(9), MainQuestId(30), &[NpcId(100)], &[7]);
+
+        let wanted = lists(&[], &[100], &[7]);
+        let lacking = occupancy.lacking(QuestId(2), MainQuestId(20), &wanted, &near_facts());
+
+        assert_eq!(lacking.npcs, [(NpcId(100), QuestId(4))]);
+        assert_eq!(lacking.places, [(7, QuestId(4))]);
+    }
+
+    #[test]
+    fn shared_npcs_are_lacked_before_exclusive_ones_and_one_on_both_lists_twice() {
+        let mut occupancy = Occupancy::default();
+        occupancy.register(QuestId(1), MainQuestId(10), &[NpcId(100), NpcId(101)], &[]);
+
+        let wanted = lists(&[101, 100], &[100, 102], &[]);
+        let lacking = occupancy.lacking(QuestId(2), MainQuestId(20), &wanted, &near_facts());
+
+        let holder = QuestId(1);
+        let expected = [
+            (NpcId(101), holder),
+            (NpcId(100), holder),
+            (NpcId(100), holder),
+        ];
+        assert_eq!(lacking.npcs, expected);
+    }
+
+    #[test]
+    fn an_npc_the_asker_does_not_stand_near_the_holder_is_not_lacked() {
+        let mut occupancy = Occupancy::default();
+        occupancy.register(QuestId(1), MainQuestId(10), &[NpcId(100)], &[]);
+        let far = |_: NpcId, quest: QuestId| {
+            vec![spot(3, 1, if quest == QuestId(1) { 50.0 } else { 0.0 })]
+        };
+        let facts = NpcFacts {
+            is_daily: &never_daily,
+            spots: &far,
+            conflict_distance: 10.0,
+        };
+
+        let lacking = occupancy.lacking(
+            QuestId(2),
+            MainQuestId(20),
+            &lists(&[100], &[], &[]),
+            &facts,
+        );
+
+        assert_eq!(lacking, Lacking::default());
     }
 }
