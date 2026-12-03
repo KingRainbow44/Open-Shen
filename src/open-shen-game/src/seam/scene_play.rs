@@ -7,25 +7,29 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::mp_play::{
     ScenePlayChange, ScenePlayOpened, ScenePlayReads, ToggleScenePlay,
 };
+use open_shen_feature_match::mp_play_battle::drop_limit_type;
 use open_shen_feature_match::play::{
     PlayKind, PlayPhase, PlayRecord, PlayRecords, notify_scene_plays, on_play_closed,
     on_play_opened,
 };
 use open_shen_feature_match::scene_play::EnableDirectBattle;
 use open_shen_lua::ScriptEvent;
+use open_shen_player_core::item::{ActionReason, check_grant, flush_item_notifies, grant};
+use open_shen_proto::game::{ActionReasonType, ScenePlayOutofRegionNotify};
 use open_shen_resources::MpPlayGroupRow;
-use open_shen_types::{GroupId, SceneId, Uid};
+use open_shen_types::{DropId, GroupId, ItemCount, SceneId, Uid};
+use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::find_or_load_group;
 use open_shen_world_play::ScenePlayBattleToggled;
 use open_shen_world_play::scene_play::{
-    self, BattleEnd, BattleKind, BattleState, ScenePlayBattles, ScenePlayRef,
+    self, BattleEnd, BattleKind, BattleRewards, BattleState, ScenePlayBattles, ScenePlayRef,
 };
 use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::scene::scene_entity;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::quest_exec::own_world;
 use crate::login::{LoginInfo, LoginKind};
@@ -54,7 +58,14 @@ pub(crate) enum OpenEvent {
 struct DeferredOpens(BTreeSet<u32>);
 
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        let rewards = BattleRewards {
+            grant: grant_direct_reward,
+        };
+        world.insert_resource(rewards);
+    });
     r.on_intent(enable_direct);
+    r.on_notify(out_of_region);
     r.on_event(battle_toggled);
     r.on_event(raise_deferred_opens);
     r.on_player(PlayerPhase::Login, reload_groups);
@@ -75,6 +86,61 @@ pub(super) fn register_activity(r: &mut Registrar) {
 #[cfg(feature = "feature-activity")]
 fn is_activated(world: &World, player: Entity, play_id: u32) -> bool {
     activated_play(world, player, play_id).is_some()
+}
+
+/// Official `ScenePlayOutofRegionNotify`: the world owner's open mp play first, else its scene play.
+fn out_of_region(world: &mut World, ctx: &HandlerCtx, notify: ScenePlayOutofRegionNotify) {
+    let play_id = notify.play_id;
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(owner) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    let mp_play_open = world
+        .get::<PlayRecords>(owner)
+        .and_then(|records| records.mp_plays.get(&play_id))
+        .is_some_and(|record| !record.closed);
+    if mp_play_open {
+        debug!("mp play {play_id}: the out of region pull back is not built");
+        return;
+    }
+    if open_play(world, owner, play_id).is_none() {
+        return;
+    }
+    let Some(scene) = scene_entity(world, MAIN_WORLD_SCENE) else {
+        return;
+    };
+
+    if let Err(error) = scene_play::force_back_to_born(world, scene, play_id, ctx.player) {
+        debug!("scene play {play_id}: {} not pulled back: {error}", ctx.uid);
+    }
+}
+
+/// Official `tryGrantReward`'s roll and bag add, capped by the play type's drop limit as 071's.
+fn grant_direct_reward(
+    world: &mut World,
+    uid: Uid,
+    play_type: u32,
+    drop: DropId,
+) -> Option<Vec<ItemCount>> {
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    let reason = ActionReason::limited(
+        ActionReasonType::MP_PLAY_TAKE_REWARD,
+        drop_limit_type(play_type),
+    );
+    let roll = InteractReward::Drop {
+        drop,
+        count: 1,
+        owner_items: ItemLimit::MpPlay(reason.item_limit),
+    };
+
+    let items = super::interact::reward_items(world, player, &roll).ok()?;
+    if let Err(retcode) = check_grant(world, player, &items, reason) {
+        warn!("scene play reward drop {drop} for {uid} refused by the bag: {retcode:?}");
+        return None;
+    }
+    grant(world, player, &items, reason);
+    flush_item_notifies(world, player);
+    Some(items)
 }
 
 /// Official `execAction`'s scene mp play execs, which only log a refusal.
