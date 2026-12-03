@@ -613,6 +613,10 @@ world built from the crate's plugin, per main:
 **What it reports.** Per main: **reaches end** (its parent finishes) or **stalls** at a step with
 a reason: `NoAcceptRow` (the step has no accept row, 079), `AcceptNeverHolds` (a Server accept
 cond nothing satisfies), `GlobalVarNeverSet` (no exec or talk exec in the pack writes it),
+`GivingNeverOpened` (the step finishes on `QUEST_CONTENT_FINISH_ITEM_GIVING [g]` and no begin,
+finish or fail exec in the pack opens g, so the hand-in never comes; Design, "Item giving
+activation"; activity conds are not read, since no 7.2 step hands in to a giving only an activity
+opens),
 `TalkMissing`, `TalkNeverBegins` (its begin conds never hold), `Spent` (the talk, plot, Lua key
 or content was used before the step was live), `ExclusiveTalks` (an AND over talks whose begin
 conds clash), `ContentNeverHolds`, `Failed` (a step failed on a Server content),
@@ -636,7 +640,7 @@ pub enum Class { Server, External, Client, Group }
 pub enum Touch { Talk(TalkId), Plot(u32), LuaNotify(Box<str>), Content(Box<str>), Cond(Box<str>),
     GroupVar { var: u32, groups: Box<[u32]> } }
 pub struct Touchpoint { pub quest: QuestId, pub touch: Touch }
-pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32),
+pub enum Stall { NoAcceptRow, AcceptNeverHolds(Box<str>), GlobalVarNeverSet(u32), GivingNeverOpened(u32),
     TalkMissing(TalkId), TalkNeverBegins(TalkId), ExclusiveTalks(TalkId), Spent(Touch), ContentNeverHolds(Box<str>), Failed, NoFinishParent, Cycle }
 pub enum Outcome { ReachesEnd, Stalls { step: QuestId, stall: Stall } }
 pub enum Missing { Quest(QuestId), Group(u32) }
@@ -672,7 +676,8 @@ exec sets the var the next step waits on (the talk listed as its touchpoint), an
 talks whose begin conds clash, and the broken exec parse (a rollback to a rowless quest, a
 refresh naming a group with no script); Group: a step waiting on a global var only group Lua
 writes is a server-data touchpoint naming the group, and one whose accept cond reads such a var
-is accepted on it. Real pack, in `tests/pack.rs`: the check walks every main of
+is accepted on it. Giving: a step finished on a giving nothing opens stalls `GivingNeverOpened`,
+and one whose begin exec opens it reaches its end, the hand-in its touchpoint. Real pack, in `tests/pack.rs`: the check walks every main of
 `OPEN_SHEN_TEST_PACK` and some 3.4 main reaches its end, and 70067's 7006731 is a server-data
 touchpoint on global var 7006702 of group 610301006, not a `GlobalVarNeverSet` stall. No in-game
 check for the check itself;

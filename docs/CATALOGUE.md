@@ -9508,6 +9508,10 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - plan: 080 (Design, "Static chain check")
   - unit-tested: player-quest `a_chain_of_plots_reaches_its_end`, `a_step_waiting_on_a_global_var_no_exec_sets_stalls_there`, `a_quest_var_no_exec_writes_is_the_client_s_touchpoint`, `a_talk_s_exec_sets_the_var_the_next_step_waits_on_and_is_a_touchpoint`, `an_and_over_two_talks_whose_begin_conds_clash_stalls`, `a_rollback_to_a_rowless_quest_and_a_scriptless_group_are_broken_execs`; `the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end` (real pack)
   - partial: the server side of every main is walked / its in-game follow-up is QST-286's check per touchpoint kind, not a playthrough per chain
+- [x] **QST-300** The static quest chain check stalls a step finished on an item giving that no begin, finish or fail exec in the pack opens (`GivingNeverOpened`), since the server offers no hand-in for a giving never opened (official 3.4 opens a quest giving only through an exec); a giving some exec opens stays the client's hand-in touchpoint.
+  - plan: 080 (Design, "Static chain check")
+  - unit-tested: player-quest `a_step_finished_on_a_giving_nothing_opens_stalls_there`, `a_giving_the_step_s_begin_exec_opens_is_handed_in_as_a_touchpoint`
+  - see also: QST-279, QST-299
 - [x] **QST-282** Accept conds read a blank param as 0: the loader sizes every accept cond to five params, as official 3.4's excel loader does, so the quest var, global var, state, item and giving conds whose `Official` row leaves a param blank (`QUEST_COND_QUEST_GLOBAL_VAR_EQUAL [73101]`, the var at 0) hold, and a one-param state cond lists its quest as a post quest. Mains 3001, 23025, 72199, 73004, 73010, 73011, 73012 and 73242 no longer stall at their accept in the static chain check.
   - plan: 080 (Progress, 11-28)
   - unit-tested: resources `an_accept_cond_reads_its_blank_params_as_zero`, `an_accept_row_parses_and_drops_begin_exec_padding`; player-quest `no_3_4_main_stalls_on_an_accept_cond_with_a_blank_param` (real pack)
