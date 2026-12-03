@@ -15200,7 +15200,7 @@ Crates: feature-gcg (`duel.rs`, `unlock.rs`, `challenge.rs`), game (`multi/gcg.r
   - [x] **In-game:** leave a world NPC duel unfinished, then challenge another NPC at a card game table; the new duel table loads every time, never refused as already in a duel. Repeat a few times.
 - [x] **GCG-22** A deck or rule the engine cannot run is refused at the start with its retcode (12111 for a seat's unplayable cards, 12114 for an unknown game or a refused catalog).
   - unit-tested: feature-gcg `an_unplayable_deck_reply_answers_the_start_with_its_retcode`; multi `a_refused_player_deck_is_the_deck_retcode_and_an_npc_deck_the_games`, `game_zero_is_the_default_pvp_game_and_an_unknown_game_is_refused`; gcg-engine `a_deck_with_an_unplayable_card_is_refused_at_setup`, `a_rule_enabling_an_unwritten_reaction_is_refused_at_setup`
-  - [ ] **In-game:** put unscripted Event card 332020 (in the 076 wave 15 hand-off list) into a valid deck and challenge a world NPC with it; the start is refused with 12111 and no table loads.
+  - [ ] **In-game:** every card a player can deck is scripted on the live pack, so run on a pack without `Server/Gcg/Skill/Card_Event_3320201.json` (the script of Event card 332020's only skill): put 332020 into a valid deck and challenge a world NPC with it; `GCGStartChallengeByCheckRewardRsp` carries 12111 and no table loads.
 - [x] **GCG-23** A duel start naming an activity level type (`JOURNEY` 10, `PVE` 11) answers `FEATURE_CLOSED` and creates nothing. Official 3.4 has no arena or activity duel; their own entry requests are GCG-102 to GCG-104.
   - unit-tested: feature-gcg `an_arena_or_activity_duel_answers_feature_closed`,
     `a_duel_of_no_level_type_answers_fail`
