@@ -399,6 +399,19 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
     reconcile(world, gadget, &wanted);
 }
 
+/// Official `PlayTeamEntity::initAbility`: its gadget's config `abilities`, nothing else.
+pub fn init_play_team_abilities(world: &mut World, entity: Entity, gadget_id: GadgetId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        return;
+    };
+    let Some(config) = data.ability().gadgets.get(&row.json_name) else {
+        return;
+    };
+
+    reconcile(world, entity, &config_wanted(config, Origin::Config));
+}
+
 /// The moves official `Gadget::initAbility` counts as non-humanoid, matched by exact type.
 const NON_HUMANOID_MOVES: [&str; 4] = [
     "ConfigSimpleMove",
@@ -1117,6 +1130,31 @@ mod tests {
             Some(vec![AbilityHash::of("Gadget_Test_Still")])
         );
         assert_eq!(embryo_names(&harness, rolling), None);
+    }
+
+    #[test]
+    fn a_play_team_entity_gets_its_gadget_config_alone_whatever_the_move() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let (rolling, hidden, unknown) = (
+            harness.world.spawn_empty().id(),
+            harness.world.spawn_empty().id(),
+            harness.world.spawn_empty().id(),
+        );
+
+        init_play_team_abilities(&mut harness.world, rolling, ROLLING_GADGET);
+        init_play_team_abilities(&mut harness.world, hidden, HIDDEN_MOVE_GADGET);
+        init_play_team_abilities(&mut harness.world, unknown, GadgetId(1));
+
+        assert_eq!(
+            embryo_names(&harness, rolling),
+            Some(vec![AbilityHash::of("Gadget_Test_Rolling")])
+        );
+        assert_eq!(
+            embryo_names(&harness, hidden),
+            Some(vec![AbilityHash::of("Gadget_Test_Hidden")])
+        );
+        assert_eq!(embryo_names(&harness, unknown), None);
     }
 
     #[test]
