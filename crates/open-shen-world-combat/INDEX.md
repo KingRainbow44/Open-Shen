@@ -172,7 +172,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   avatars the entry revive touched, told on `SceneInitFinished` after the burst, each its HP then
   an `AvatarLifeStateChangeNotify`), `ReviveAfterDie` with
   `mark_revive_after_die`, and `after_die_animation` (official `procAfterAvatarDie` up to its
-  choice, `OthersAlive` naming the first living field avatar).
+  choice, `OthersAlive` naming the first living field avatar; a revive in place sends its heal
+  entry).
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
   `AvatarSatiationDataNotify`; `AvatarSatiationFull` for an add ending penalised or above the

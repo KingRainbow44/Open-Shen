@@ -17,6 +17,7 @@ use tracing::debug;
 
 use crate::buff::server_buff_list;
 use crate::error::CombatError;
+use crate::healed::notify_being_healed;
 use crate::hp::HpReason;
 use crate::kill::LastDeath;
 use crate::life::{Life, ReviveHp, is_alive, revive};
@@ -315,10 +316,16 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
     let pending = world.get::<ReviveAfterDie>(current).copied();
     if let Some(pending) = pending.filter(|_| !is_no_hurt_die(die_type)) {
         world.entity_mut(current).remove::<ReviveAfterDie>();
+        let before = cur_hp(world, current);
         let hp = ReviveHp::Flat(pending.hp);
-        if let Err(error) = revive(world, current, hp, HpReason::AddRevive) {
-            debug!("{current} was marked to revive and could not: {error}");
+        match revive(world, current, hp, HpReason::AddRevive) {
+            Ok(()) => {
+                let real = cur_hp(world, current) - before;
+                notify_being_healed(world, pending.source, current, pending.hp, real);
+            }
+            Err(error) => debug!("{current} was marked to revive and could not: {error}"),
         }
+
         return Ok(AfterDie::RevivedInPlace);
     }
 
@@ -328,9 +335,17 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
     }
 }
 
+fn cur_hp(world: &World, avatar: Entity) -> f32 {
+    world
+        .get::<FightProps>(avatar)
+        .map_or(0.0, FightProps::cur_hp)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
+    use open_shen_proto::game::CombatInvocationsNotify;
+    use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{Guid, PlayerDieType, SceneId};
 
@@ -541,6 +556,35 @@ mod tests {
             (300.0, LifeState::Alive)
         );
         assert!(scene.world.get::<ReviveAfterDie>(first).is_none());
+    }
+
+    #[test]
+    fn the_die_animation_end_sends_the_revive_its_heal_entry() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        scene.show(first);
+        die(&mut scene, first, HpReason::SubMonster);
+        mark_revive_after_die(&mut scene.world, first, 300.0, Some(second)).unwrap();
+        scene.clear();
+
+        after_die_animation(&mut scene.world, scene.player).unwrap();
+
+        let sent = scene.sent::<CombatInvocationsNotify>();
+        let [(Recipient::Players(receivers), notify)] = sent.as_slice() else {
+            panic!("one notify to the viewers, got {sent:?}");
+        };
+        assert_eq!(receivers, &[OWNER]);
+        let CombatData::BeingHealedNtf(healed) = &notify.invoke_list[0].combat_data else {
+            panic!("not a being healed entry: {notify:?}");
+        };
+        assert_eq!(
+            (healed.source_id, healed.target_id),
+            (scene.entity_id(second), scene.entity_id(first))
+        );
+        assert_eq!(
+            (healed.heal_amount, healed.real_heal_amount),
+            (300.0, 300.0)
+        );
     }
 
     #[test]

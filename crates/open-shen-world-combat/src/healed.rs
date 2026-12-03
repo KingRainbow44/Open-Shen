@@ -33,7 +33,7 @@ pub fn being_healed_entry(
 /// Sent `TO_ALL` about `target`; official logs a caster with no id and sends `source_id` 0.
 pub fn notify_being_healed(
     world: &mut World,
-    source: Entity,
+    source: Option<Entity>,
     target: Entity,
     amount: f32,
     real: f32,
@@ -46,7 +46,9 @@ pub fn notify_being_healed(
         return;
     }
 
-    let source_id = world.get::<InScene>(source).map(|in_scene| in_scene.id);
+    let source_id = source
+        .and_then(|source| world.get::<InScene>(source))
+        .map(|in_scene| in_scene.id);
     let notify = CombatInvocationsNotify {
         invoke_list: vec![being_healed_entry(source_id, target_id, amount, real)],
         ..CombatInvocationsNotify::default()
@@ -139,8 +141,8 @@ mod tests {
         scene.show(seen);
         scene.clear();
 
-        notify_being_healed(&mut scene.world, avatar, seen, 50.0, 20.0);
-        notify_being_healed(&mut scene.world, avatar, unseen, 50.0, 20.0);
+        notify_being_healed(&mut scene.world, Some(avatar), seen, 50.0, 20.0);
+        notify_being_healed(&mut scene.world, Some(avatar), unseen, 50.0, 20.0);
 
         assert_eq!(scene.kinds(), [MessageKind::CombatInvocationsNotify]);
         let [(_, notify)] = scene

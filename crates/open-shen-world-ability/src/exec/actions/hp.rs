@@ -81,7 +81,7 @@ pub(super) fn notify_healed(
     real: f32,
 ) {
     if ctx.sender.is_some() {
-        notify_being_healed(world, ctx.caster, target, amount, real);
+        notify_being_healed(world, Some(ctx.caster), target, amount, real);
     }
 }
 
