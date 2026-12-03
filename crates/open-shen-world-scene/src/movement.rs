@@ -238,7 +238,7 @@ pub(crate) fn on_entity_move(
         report_monster_out_of_bounds(world, entity);
         return InvokeVerdict::Drop;
     }
-    if current && check_and_drag(world, ctx, entity, &motion, info.scene_time).is_err() {
+    if current && check_and_drag(world, ctx, entity, &motion, pos, info.scene_time).is_err() {
         return InvokeVerdict::Drop;
     }
     apply_move(world, entity, info, &motion, pos, rot);
@@ -355,7 +355,7 @@ pub fn carry_rider(world: &mut World, scene: Entity, rider: Uid, info: &EntityMo
         return;
     };
     let rot = motion.rot.as_ref().map(from_vector).unwrap_or_default();
-    if check_and_drag(world, &ctx, avatar, motion, info.scene_time).is_err() {
+    if check_and_drag(world, &ctx, avatar, motion, pos, info.scene_time).is_err() {
         return;
     }
 
@@ -620,9 +620,9 @@ fn check_and_drag(
     ctx: &InvokeCtx,
     avatar: Entity,
     motion: &MotionInfo,
+    pos: Vec3,
     scene_time: u32,
 ) -> Result<(), MoveRejection> {
-    let pos = motion.pos.as_ref().map(from_vector).unwrap_or_default();
     let checked = check_speed(world, ctx, avatar, motion.state, scene_time, pos);
     let now_ms = world.resource::<WallClock>().now().0;
     let mut drag = world
@@ -1960,6 +1960,23 @@ mod tests {
             harness.sent::<ForceDragAvatarNotify>(),
             [(Recipient::Player(harness.owner), first_valid)]
         );
+    }
+
+    #[test]
+    fn an_avatar_landing_at_zero_is_speed_checked_at_its_kept_x_and_z() {
+        let mut harness = enforcing();
+        let scene = harness.big_world();
+        let at = Vec3::new(150.0, 2.0, 150.0);
+        let avatar = harness.field_avatar(harness.owner, scene, at);
+        harness.walk(harness.owner, avatar, at, MotionState::RUN);
+        advance(&mut harness, 1000);
+
+        let zero = Vec3::new(0.0, 1.0, 0.0);
+        harness.walk(harness.owner, avatar, zero, MotionState::FALL_ON_GROUND);
+
+        let kept = Vec3::new(150.0, 1.0, 150.0);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, kept);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
     }
 
     fn dragged_owner(harness: &mut Harness) -> Entity {
