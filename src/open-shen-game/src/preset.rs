@@ -191,6 +191,7 @@ impl WorldPreset {
             segment_trees: SegmentTrees::default(),
             combat: CombatConfig {
                 abyss_kill_limbo_monster: game.combat.abyss_kill_limbo_monster,
+                creature_buffs: game.combat.creature_buffs,
             },
             limits: CombatLimits {
                 check_hit_sender: game.combat.check_hit_sender,

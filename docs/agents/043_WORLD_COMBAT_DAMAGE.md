@@ -84,6 +84,7 @@ crates/open-shen-world-combat/src/
   element.rs          ElementAura, AuraEntry, ReactionType, ReactionReport, record_reaction,
                       ElementReactionTriggered
   buff.rs             BuffId, ServerBuffUid, ServerBuffs, TeamBuffs, add_avatar_buff, add_team_buff
+  creature_buff.rs    CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff
   satiation.rs        Satiation, SatiationParams, add_satiation, satiation_full, reset_satiation
   share_cd.rs         ShareCdId, ShareCharge, ShareCooldowns, check_share_cd, update_share_cd
   debt.rs             HpDebtLimit, HpDebtChange, split_heal, change_hp_debts, set_hp_debt_limit,
@@ -708,10 +709,70 @@ Rules, all official 3.4:
   row on its owner's team (`add_team_buff`), a row of no type is `WrongBuffType` and a missing
   row `UnknownBuff`. Official puts an avatar row on the current avatar; here the caller names the
   avatar (agent pick: the seam's `AddServerBuff` intent carries one). The `AddServerBuff`
-  ability action keeps calling `add_avatar_buff`, as official `addServerBuffHandler` goes to
-  `BuffComp::addBuff`, which refuses a team row.
-- Not built: `CreatureBuffComp` (monster and gadget buffs, `is_creature_buff`) and 044's two
-  calls above; nothing produces those inputs yet.
+  ability action on an avatar keeps calling `add_avatar_buff`, as official
+  `addServerBuffHandler` goes to `BuffComp::addBuff`, which refuses a team row; on a monster or
+  gadget it goes to `add_creature_buff` (below).
+- 044 calls `record_modifier_added` (`META_MODIFIER_CHANGE`). Its `buff_modifier_id` check is not
+  built: see the creature buffs below.
+
+### Creature buffs (`creature_buff.rs`)
+
+Official `CreatureBuffComp`, which every 3.4 creature holds and none enables: its `is_enable_` is
+set nowhere, so each call returns at once. Built the same way behind `[game.combat]
+creature_buffs`, off by default, so the default stays official:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CreatureBuff {
+    pub uid: ServerBuffUid,
+    pub id: BuffId,
+    pub group: u32,
+    pub time: BuffTime,          // on the wall clock, never paused
+    pub modifier_id: u32,
+}
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct CreatureBuffs { last_uid: u32, buffs: Vec<CreatureBuff> }   // on a monster or gadget
+
+/// Official `CreatureBuffComp::addBuff`; `duration_ms` 0 takes the row's `time`.
+pub fn add_creature_buff(world: &mut World, creature: Entity, buff: BuffId, duration_ms: u32)
+    -> Result<(), CombatError>;
+/// Official `CreatureBuffComp::delBuff`.
+pub fn del_creature_buff(world: &mut World, creature: Entity, buff: BuffId);
+```
+
+Rules, all official 3.4 except where marked:
+
+- With the switch off, `add_creature_buff` is `CombatError::CreatureBuffsOff` and nothing is
+  held. With it on, a creature out of any scene (no `InScene`, official no scene or
+  `has_entered_scene_` unset) takes nothing, then only a missing row is refused (`UnknownBuff`);
+  the row's type is not checked, so an avatar or team row goes on a creature too.
+- The time, the three stack types and the group delete follow `addBuff` as for an avatar buff
+  (`CreatureBuffs::add`, `remove` and `sweep` are plain functions over the list), with the
+  creature's own uid counter (`last_server_buff_uid_`, from 1), the smallest modifier id no other
+  buff of the creature holds, and the wall clock (`TimeUtils::getNow`), so a creature buff never
+  pauses.
+- Expiry: official sweeps every 200 ms while the creature holds a buff (`onMsTimer`); here a wall
+  clock timer at each expiry runs the same sweep, as the avatar buffs do on the game clock. A
+  lowered admin offset (`WallClockRewound`) moves the stamps back with their timers, so a buff
+  keeps the time it had left, and sweeps what that leaves due.
+- No `ServerBuffChangeNotify` (`is_creature_buff`, `entity_id_list`) is sent: official sends it
+  with `notifySelf`, whose `getPlayer` is null for a monster or scene gadget. The buffs reach
+  clients only in the appear info's own `server_buff_list` (`SceneEntityInfo` field 23, official
+  `Creature::toClient`), each with its uid, id, row type and modifier id, by ascending buff id
+  (official `buff_mmap_`), in add order within one id.
+- Leaving a scene deletes every buff (`onLevelScene`); here the creature's entity, and its
+  `CreatureBuffs` with it, go when it leaves.
+- The `AddServerBuff` and `RemoveServerBuff` actions (045) on a monster or gadget target go to
+  `add_creature_buff` and `del_creature_buff`; any other non-avatar target only logs. Agent pick:
+  official's handlers stop at any non-avatar target with "avatar_ptr is null", which the switch
+  off reproduces. `RemoveServerBuff`'s `is_team_buff` is ignored on a creature, as no team holds
+  its buffs.
+- Not built: official `metaHandlerModifierChange` checks a server buff modifier's id against
+  `getInstancedModifierIdByBuffUid` (the avatar's `buff_modifier_id`, or the creature's while
+  enabled) and refuses a server buff modifier on a non-avatar while disabled. 044 checks
+  neither: the refusal would also reach 7.2's `SERVER` modifier source, which 3.4 lacks (044's
+  11-28 entries), so both wait for what that source carries.
 
 ### Satiation (`satiation.rs`)
 
@@ -1082,6 +1143,16 @@ Unit tests:
   `the_pending_modifier_set_survives_a_relog`,
   `a_running_buff_time_is_encoded_again_on_every_snapshot`; in `buff.rs`:
   `a_team_copy_stays_pending_across_a_trip_off_the_field`.
+- `creature_buff.rs`: `an_added_buff_takes_the_next_uid_and_the_smallest_free_modifier_id`,
+  `a_refreshed_buff_replaces_the_held_one_and_a_group_mate_goes`,
+  `an_extended_buff_keeps_its_uid_and_a_stacked_one_is_held_twice`,
+  `a_sweep_drops_only_the_expired_buffs`, `a_creature_buff_expires_on_the_wall_clock`,
+  `creature_buffs_take_any_row_type_and_refuse_an_unknown_one`,
+  `creature_buffs_are_off_by_default_as_official`, `a_deleted_creature_buff_leaves_the_others`,
+  `the_appear_info_lists_the_creatures_buffs_without_a_notify`,
+  `the_appear_info_lists_the_buffs_by_ascending_id`, `a_creature_out_of_any_scene_takes_no_buff`,
+  `a_creature_buff_keeps_the_time_it_had_left_across_a_rewind`,
+  `a_creature_buff_due_at_a_rewind_still_goes`.
 - `satiation.rs`: `satiation_decays_at_point_three_per_second_after_the_penalty`,
   `going_over_the_bound_adds_the_thirty_second_penalty`,
   `added_satiation_uses_max_hp_floored_at_one`, `full_means_a_penalty_or_the_bound_reached`,
@@ -1131,6 +1202,7 @@ proves:
 - `stamina.rs`: CMB-44.
 - `fall.rs`: CMB-46, CMB-47.
 - `buff.rs`: CMB-62.
+- `creature_buff.rs`: CMB-175.
 - `satiation.rs`: CMB-66.
 - `debt.rs`: CMB-67.
 - `healed.rs`: CMB-174.
@@ -1978,3 +2050,10 @@ None.
   absorb heal and `after_die_animation`'s revive after die now send it; `notify_being_healed`
   takes an optional source. The 7.2 golden uses a distinct source, target and floats, so a swap of
   either pair fails it.
+- [12-03-2026] (00:40:00) CMB-175 on `feat/world-combat-creature-buffs`, build-first sprint:
+  `creature_buff.rs` (official `CreatureBuffComp`: add with the three stack types and the group
+  delete, delete, wall clock expiry, the appear info's `server_buff_list`) behind the new
+  `[game.combat] creature_buffs` switch, off by default because official 3.4 never enables the
+  comp. 045's `AddServerBuff` and `RemoveServerBuff` actions route a monster or gadget target to
+  it (world-ability `buff_holder`). Design in "Creature buffs" above; the modifier id check of
+  `metaHandlerModifierChange` stays unbuilt. Not run in-game.

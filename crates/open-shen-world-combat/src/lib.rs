@@ -3,6 +3,7 @@
 pub mod buff;
 mod chair;
 pub mod config;
+pub mod creature_buff;
 pub mod debt;
 mod drown;
 pub mod element;
@@ -49,6 +50,7 @@ pub use buff::{
     del_avatar_buff, del_team_buff_id, record_modifier_added, server_buff_list,
 };
 pub use config::CombatConfig;
+pub use creature_buff::{CreatureBuff, CreatureBuffs, add_creature_buff, del_creature_buff};
 pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
     set_hp_debt_limit, split_heal,
@@ -150,6 +152,7 @@ fn build(r: &mut Registrar) {
     forward::register(r);
     r.on_event(buff::on_team_changed);
     r.on_event(buff::on_left_scene);
+    r.on_event(creature_buff::on_clock_rewound);
     r.on_event(kill::on_avatar_out_of_bounds);
     r.on_event(mist_trial::on_reaction);
     r.on_event(revive::on_scene_init_finished);
@@ -210,6 +213,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
+    hooks.entity.push(creature_buff::fill_entity_info);
     hooks.entity.push(invoke::anchor_info);
     hooks.avatar_enter.push(buff::fill_enter_info);
     hooks.team_avatar.push(buff::fill_team_avatar);

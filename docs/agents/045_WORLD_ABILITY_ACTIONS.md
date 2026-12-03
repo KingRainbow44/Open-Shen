@@ -2731,8 +2731,9 @@ the design above, official is built:
     walks them, for 048's death path to call. The walk (`mixin_slots`, `slot_ctx`) moves from
     `damage.rs` to `mixins/mod.rs` unchanged.
   - `actions/buff.rs`: `AddServerBuff` as official `addServerBuffHandler`: on an avatar target,
-    world-combat's `add_avatar_buff(sBuffId, (int)(1000 * time))`; a non-avatar or a refused add
-    logs at `debug!`.
+    world-combat's `add_avatar_buff(sBuffId, (int)(1000 * time))`; on a monster or gadget,
+    `add_creature_buff` (043's creature buffs, off unless `[game.combat] creature_buffs`); any
+    other target or a refused add logs at `debug!`.
   - `actions/tag.rs`: `EntityTags(BTreeSet<String>)` (official `tag_set_`, strings since the
     notify and `SceneEntityInfo.tag_list` carry them), `ChangeTag` as official
     `Creature::changeTag` on the target: insert or erase, then `EntityTagChangeNotify` to every
@@ -3800,3 +3801,10 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
     `a_call_brings_the_player_train_onto_its_curve_with_its_state_in_the_appear`,
     `a_call_on_a_scene_route_with_no_curve_brings_the_train_to_the_caller`; each seen failing
     first but the absent and unknown field loads, which the loader line passed from the start.
+- [12-03-2026] (01:05:00) On `feat/world-combat-creature-buffs` (CMB-175): `AddServerBuff` and
+  `RemoveServerBuff` on a monster or gadget target go to 043's `add_creature_buff` and
+  `del_creature_buff` (`buff_holder` picks the holder by the target's kind), a no-op while
+  `[game.combat] creature_buffs` is off, as official 3.4's handlers refuse every non-avatar. Tests
+  `the_buff_holder_follows_the_targets_kind`,
+  `add_server_buff_on_a_monster_holds_it_only_with_creature_buffs_on`,
+  `remove_server_buff_takes_the_buff_off_a_gadget_even_as_a_team_buff`, each seen failing first.
