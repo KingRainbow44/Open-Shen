@@ -316,14 +316,16 @@ fn on_check(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official `onPlayerLevelUp`, `onPlayerWorldLevelChange` and `onDailyRefresh`.
+/// Official `onPlayerLevelUp`, `onPlayerWorldLevelChange`, `onDailyRefresh`; 7.2's area unlock.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let player = event.player;
     if !own_world(world, player) {
         return;
     }
     match event.kind {
-        PlayerEventKind::LevelUp { .. } => try_refresh(world, player, true),
+        PlayerEventKind::LevelUp { .. } | PlayerEventKind::AreaUnlocked { .. } => {
+            try_refresh(world, player, true)
+        }
         PlayerEventKind::WorldLevelChanged { new, .. } => world_level_changed(world, player, new),
         PlayerEventKind::DailyRefresh { .. } => prune_sections(world, player),
         _ => {}
@@ -1485,6 +1487,18 @@ mod tests {
         assert!(!locked);
         assert!(cond_met(&harness.world, harness.player, &cond(CITY)));
         assert!(!cond_met(&harness.world, harness.player, &cond(CITY + 1)));
+    }
+
+    #[test]
+    fn unlocking_a_city_area_places_its_city_area_refresh_at_once() {
+        let mut harness = Harness::new();
+        assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_AREA));
+
+        harness.unlock_city_area();
+
+        let camps = &blossoms(&harness).refreshes[&BLOSSOM_AREA].camps;
+        assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
+        assert!(!harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
     }
 
     #[test]

@@ -26,7 +26,8 @@ list).
   cond reruns the refresh), `on_groups_replaced` (a replaced camp group moves its camp),
   `on_chest_opened` (`TRIGGER_OPEN_BLOSSOM_CHEST`) and the `TO_BAG` finish's
   `GrantBlossomBagReward` (`bag_reward`: island blossoms only, as official); 7.2's
-  `UNLOCK_ANY_AREA_IN_CITY` cond holds once any level 1 area of the city is unlocked.
+  `UNLOCK_ANY_AREA_IN_CITY` cond holds once any level 1 area of the city is unlocked, and an
+  area unlock reruns the refresh.
 - `src/city.rs`: `Cities` (official `PlayerCityComp`), `LevelupCityReq`, the level actions,
   `city_of_area` and `fill_scene_area_rsp`.
 - `src/conds.rs`: The `CityReputationLevel`, `OfferingLevel` and `TribalReputationFinishNum` open
