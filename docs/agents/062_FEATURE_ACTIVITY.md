@@ -2977,7 +2977,9 @@ pub fn settle_dungeon(world: &mut World, player: Entity, run: &InstableSprayRun,
   grant reason 10, `TrialGrant::InstableSpray`, or a formal avatar's snapshot of
   `SnapshotKind::INSTABLE_SPRAY`, official `AVATAR_SNAPSHOT_TYPE_NONE` like the crystal link's)
   and the live copies are the entry team; failing that the copies go and the player's team
-  stays. Leaving the scene or logging out recalls them. Each scene init finish sends the
+  stays. Leaving the scene or logging out recalls them; the activity's end does not, as the
+  crystal link's copies share the snapshot kind (official recalls by its own guid list). Each
+  scene init finish sends the
   round's `InstableSprayLevelFinishNotify` (black screen skipped, the run's switch flag).
 - Gallery (`GALLERY_TYPE_INSTABLE_SPRAY`): the start caches the round's level (the stage's
   `levelIdList[round]`), the earlier rounds' summed score, the difficulty's score ratio and the
@@ -2998,7 +3000,8 @@ pub fn settle_dungeon(world: &mut World, player: Entity, run: &InstableSprayRun,
   `InstableSprayRestartDungeonRoundReq` (no base or 7.2 command id), so rounds after the first
   keep the round 0 team; official full energy and health of the copies; the GM stage calls.
 - Tests (`instable_spray.rs`): `a_stage_opens_by_its_exec_day_or_else_its_open_day`,
-  `the_start_lists_every_stage_and_opens_the_first_days`, `a_cond_exec_opens_its_stage_once`,
+  `the_start_lists_every_stage_and_opens_the_first_days`,
+  `the_spray_ending_leaves_a_crystal_link_copy_alone`, `a_cond_exec_opens_its_stage_once`,
   `an_entry_needs_an_open_stage_a_difficulty_and_avatars_the_level_takes`,
   `an_avatar_picked_twice_or_unknown_is_refused`,
   `the_level_caches_the_rounds_level_ratio_and_earlier_scores`,

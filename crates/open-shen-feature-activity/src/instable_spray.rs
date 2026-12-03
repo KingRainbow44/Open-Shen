@@ -39,7 +39,6 @@ pub(crate) const KIND: ActivityKind = ActivityKind {
     on_daily_refresh,
     cond,
     detail,
-    lends: Some(SnapshotKind::INSTABLE_SPRAY),
     ..ActivityKind::base(NewActivityType::InstableSpray)
 };
 
@@ -537,10 +536,13 @@ fn sum(values: &[u32]) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::avatar::mirror::MirrorAvatar;
+    use open_shen_player_core::basic::guid::next_guid;
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::record::ActivityPhase;
     use crate::testing::*;
 
     fn member(avatar_id: u64, is_trial: bool) -> InstableSprayAvatarInfo {
@@ -633,6 +635,24 @@ mod tests {
             .map(|stage| stage.stage_id)
             .collect();
         assert_eq!(listed, [SPRAY_STAGE, SPRAY_LATE_STAGE]);
+    }
+
+    #[test]
+    fn the_spray_ending_leaves_a_crystal_link_copy_alone() {
+        let mut harness = Harness::open(INSTABLE_SPRAY);
+        let player = harness.player;
+        let guid = next_guid(&mut harness.world, player).unwrap();
+        let lent = spawn_object(&mut harness.world, player, guid).unwrap();
+        let copy = MirrorAvatar {
+            kind: SnapshotKind::CRYSTAL_LINK,
+            source: Guid(1),
+        };
+        harness.world.entity_mut(lent).insert(copy);
+
+        harness.advance_to(UnixMillis(BEGIN.0 + 30 * DAY_MS));
+
+        assert_eq!(harness.record(INSTABLE_SPRAY).phase, ActivityPhase::Settled);
+        assert_eq!(mirror::mirrors(&harness.world, player).len(), 1);
     }
 
     #[test]
