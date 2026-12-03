@@ -229,7 +229,7 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
-    use crate::group::Handling;
+    use crate::group::{Handling, MemberKind};
     use crate::load::{UnloadReason, unload_group};
     use crate::suite::SuiteState;
     use crate::testing::{Harness, Setup};
@@ -394,24 +394,23 @@ function action_notified(context, evt) Record(context, "notified") end
     }
 
     #[test]
-    fn a_refresh_requested_from_lua_runs_will_refresh_against_the_old_members() {
+    fn a_refresh_requested_from_lua_switches_before_the_action_goes_on() {
         let (mut harness, group) = harness();
+
         let log = timer(&mut harness, group, "two");
-        assert_eq!(log[..2], ["8 asked", "8 will refresh"]);
-        assert!(log[2].starts_with("remove Silent"), "{log:?}");
-        assert_eq!(log[3], "spawn gadget 2");
+
+        assert!(log[0].starts_with("remove Silent"), "{log:?}");
+        assert_eq!(log[1..], ["spawn gadget 2", "8 asked", "8 will refresh"]);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
     }
 
     #[test]
-    fn a_pending_refresh_is_replaced_by_a_later_one() {
+    fn a_second_lua_refresh_in_the_same_call_switches_again() {
         let (mut harness, group) = harness();
-        let log = timer(&mut harness, group, "twice");
-        let refreshes = log
-            .iter()
-            .filter(|line| line.ends_with("will refresh"))
-            .count();
-        assert_eq!(refreshes, 1, "{log:?}");
+
+        timer(&mut harness, group, "twice");
+
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 3);
+        assert!(harness.member(group, MemberKind::Gadget, 2).is_some());
     }
 }

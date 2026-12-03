@@ -11,7 +11,7 @@ use tracing::warn;
 use crate::challenge::FinishReason;
 use crate::consts::{EventType, FlowSuitePolicy};
 use crate::error::GroupError;
-use crate::event::{GroupDispatch, GroupEvent, GroupTarget, handle_now, raise};
+use crate::event::{GroupEvent, GroupTarget, handle_now, raise};
 use crate::group::{Group, GroupMembers, Handling, MemberKind};
 use crate::load::notify_suite;
 use crate::pool_tide::PoolMonsterTides;
@@ -20,7 +20,6 @@ use crate::spawn::{MemberBuilders, RemoveMode, SpawnSource, remove_member, spawn
 use crate::tide::MonsterTides;
 use crate::trigger::{TriggerTable, add_default_trigger};
 use crate::variable::{Variables, reset_variables};
-use crate::vm::lua_running;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SuiteState {
@@ -53,18 +52,6 @@ pub enum ChestRecords {
     Keep,
     Clear,
 }
-
-/// The refresh a Lua call asked for, run by `FinishRefresh` after the queued will-refresh.
-#[derive(Component, Clone, Copy, Debug)]
-pub(crate) struct PendingRefresh {
-    suite: u32,
-    chest: ChestRecords,
-}
-
-#[derive(Debug)]
-pub(crate) struct FinishRefresh(pub Entity);
-
-impl Event for FinishRefresh {}
 
 /// Official `refreshSuiteIndex`.
 pub(crate) fn refresh_suite_index(
@@ -122,11 +109,6 @@ pub fn refresh(
     request: RefreshRequest,
 ) -> Result<u32, GroupError> {
     let (script, mut state) = script_and_state(world, group)?;
-    // Official `setSuite` switches at once, so a suite this Lua call queued is already current.
-    if let Some(pending) = world.get::<PendingRefresh>(group) {
-        state.main = pending.suite;
-    }
-
     let group_id = script.id;
     let exclude = if request.exclude_current {
         state.main
@@ -184,7 +166,7 @@ pub fn refresh(
     Ok(suite)
 }
 
-/// From inside Lua the will-refresh is queued and the rest runs from `FinishRefresh`.
+/// Official `setSuite`, at once even inside Lua, where the will-refresh can only queue.
 pub fn set_suite(
     world: &mut World,
     group: Entity,
@@ -197,28 +179,11 @@ pub fn set_suite(
     } else {
         check_suite(&script, suite)?;
     }
-    if lua_running(world) {
-        let pending = world.get::<PendingRefresh>(group).is_some();
-        world
-            .entity_mut(group)
-            .insert(PendingRefresh { suite, chest });
-        if !pending {
-            emit(world, GroupDispatch(will_refresh(group)));
-            emit(world, FinishRefresh(group));
-        }
-        return Ok(());
-    }
+
     handle_now(world, will_refresh(group));
     finish_refresh(world, group, suite, chest);
-    Ok(())
-}
 
-pub(crate) fn on_finish_refresh(world: &mut World, finish: &FinishRefresh) {
-    let Some(pending) = world.get::<PendingRefresh>(finish.0).copied() else {
-        return;
-    };
-    world.entity_mut(finish.0).remove::<PendingRefresh>();
-    finish_refresh(world, finish.0, pending.suite, pending.chest);
+    Ok(())
 }
 
 fn will_refresh(group: Entity) -> GroupEvent {
@@ -1224,6 +1189,25 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
         assert_eq!(picked.unwrap(), (2, 2));
         harness.settle();
         assert_eq!(main_and_target(&harness, group), (2, 1));
+    }
+
+    #[test]
+    fn what_a_lua_call_adds_after_its_refresh_outlives_the_refresh() {
+        let (mut harness, group) = loaded();
+
+        run_lua_call(&mut harness.world, |_, world| {
+            set_suite(world, group, 3, ChestRecords::Clear).unwrap();
+            add_extra_suite(world, group, 1).unwrap();
+            crate::variable::set_variable(world, group, "x", 9).unwrap();
+        })
+        .unwrap();
+        harness.settle();
+
+        assert!(harness.member(group, MemberKind::Monster, 5).is_some());
+        assert!(harness.member(group, MemberKind::Gadget, 4).is_some());
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        assert_eq!((state.main, state.extra.clone()), (3, BTreeSet::from([1])));
+        assert_eq!(variable(&harness.world, group, "x"), Some(9));
     }
 
     #[test]
