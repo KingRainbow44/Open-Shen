@@ -12053,9 +12053,9 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
   - [ ] **In-game:** on an account that never entered scene 7 (the vars are saved), teleport to
     an Enkanomiya waypoint (scene 7); the client gets one `RegionalPlayInfoNotify` for
     `MichiaeMatsuri` (type 2500) with var 2500 at 0 and var 2501 at 300 (their `initValue`), and
-    the team gets `DynamicAbility_MichiaeMatsuri_Pressure`. Note whether the dark
-    pressure and crystal meters show those values: 7.2's mapping puts `value` on field 2, which
-    3.4 named `base_value`, so a wrong field shows here as a wrong or empty meter. Teleport to
+    the team gets `DynamicAbility_MichiaeMatsuri_Pressure`; the dark pressure and crystal meters
+    show those values (the 7.2 client keeps the play only while `is_enabled`, 1, is set and draws
+    `min(value + base_value, max_value)`, fields 2, 11 and 15). Teleport to
     another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
     (scene 3): the notify comes again and the group is taken off the team.
     - FAIL 2026-12-03 V-1: the packets match (one entry notify at 0 and 300 with the ability group, the group kept on the second waypoint, a disabled notify and the group removed in scene 3), but no dark pressure or crystal meter shows while var 2500 climbs to 100.
@@ -17869,8 +17869,8 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
   - [ ] **In-game:** open the map at adventure rank 12 or more; the gate trace shows `GetBlossomBriefInfoListReq` on 27168 with the city list at 9, and after quest 7065101's talk the client sends `OpenBlossomCircleCampGuideNotify` on 26611, camps at 4, refresh at 14.
     - FAIL 2026-12-03 B-6: two map opens at AR30 sent no `GetBlossomBriefInfoListReq`; the server pushes the blossom notifies at login instead.
   - [x] **In-game:** on a day the Mondstadt ley line blossom sits at group 133001375, `tp 1561 268 -1325 3` and clear it; the chest appears with an open prompt, and the gate trace of its appear shows `BlossomChestInfo` with `resin` at 1 and the player's uid packed at 2 and 3.
-- [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1 and `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types.
-  - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`
+- [x] **PRO-99** `GadgetInteractReq` (1891) carries `claim_times` at 1, `resin_cost_type` at 6 with the fragile, transient (7) and primogem (8) cost types, and a UI interact gadget's option as `ui_interact_id` at 15. Behaviour: WLD-333.
+  - unit-tested: proto-v72 `v72_gadget_interact_req_carries_the_claim_times_at_1`, `v72_gadget_interact_req_reads_the_fragile_transient_and_primogem_cost_types`, `v72_gadget_interact_req_carries_the_ui_interact_id_at_15`
   - [x] **In-game:** claim a ley line chest with "Use 40 Original Resin to claim 2 times"; the gate trace shows `GadgetInteractReq` on 1891 with `claim_times` 2 at 1 and no unknown field.
   - [x] **In-game:** at a cleared domain's reward tree, claim with Transient Resin, then with Primogems; the gate trace shows `GadgetInteractReq` on 1891 with `resin_cost_type` `TIMING` (7), then `HCOIN` (8), at 6.
 - [x] **PRO-100** Commissions decode: `DailyTaskFilterCityReq` (4468, city 14) with `Rsp` (27919), `DailyTaskDataNotify` with the finished uid tasks at 12, `DailyAttendanceDataNotify` (7297, max 10, points 12, stages 7), `DailyAttendanceTakeRewardReq` (27764, empty) with `Rsp` (4259, retcode 10, items 4) and `TakeDailyTaskScoreRewardReq` (20001, attendance flag 2) with `Rsp` (7357, items 12, flag 6).
@@ -17896,6 +17896,8 @@ Crates: proto, feature-exploration, script-feature-exploration, player-core, pla
 - [x] **PRO-207** Death zones decode on their 7.2 ids: `DeathZoneInfoNotify` (6911). Behaviour: FEA-174, FEA-176.
   - unit-tested: proto-v72 `v72_death_zone_info_notify_is_6911_with_death_zone_info_list_at_6`
   - [ ] **In-game:** walk into a death zone (a corrosion or abyss zone); the gate trace shows `DeathZoneInfoNotify` (6911), never undecodable, and the zone's warning shows.
+- [x] **PRO-325** `RegionalPlayInfoNotify` (7103) carries `is_enabled` at 1 and `is_in_region` at 14, and each `RegionalPlayVar` its `base_value` at 11 and `max_value` at 15 beside `value` at 2. Behaviour: FEA-176.
+  - unit-tested: proto-v72 `v72_regional_play_info_maps_the_flags_and_the_var_base_and_max`
 - [x] **PRO-239** The rest of the commission messages decode on their 7.2 ids: `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619), `DailyTaskUnlockedCitiesNotify` (29345), `WorldOwnerDailyTaskNotify` (27757), `TaskVarNotify` (2634). Behaviour: QST-116, QST-120.
   - unit-tested: proto-v72 `v72_daily_task_progress_notify_is_22202_with_info_at_2`, `v72_daily_task_score_reward_notify_is_26619_with_reward_id_at_12`, `v72_daily_task_unlocked_cities_notify_is_29345_with_unlocked_city_list_at_3`, `v72_world_owner_daily_task_notify_takes_the_client_numbering_on_27757`, `v72_task_var_notify_is_2634_with_task_var_list_at_8`
   - [ ] **In-game:** finish a daily commission; the gate trace shows `DailyTaskProgressNotify` (22202), `DailyTaskScoreRewardNotify` (26619) and `TaskVarNotify` (2634), none undecodable, and the commission page counts it.
