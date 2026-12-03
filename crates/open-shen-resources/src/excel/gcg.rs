@@ -315,6 +315,8 @@ pub struct GcgCardRow {
     #[serde(deserialize_with = "nonzero")]
     pub choose_target_list: Vec<u32>,
     pub is_can_obtain: bool,
+    /// The `GCG_TOKEN_*` name of the token its card shows; empty when unset.
+    pub token_to_show: String,
     #[serde(
         rename = "persistEffectConstraintSkillIdList",
         deserialize_with = "row_tokens"
@@ -2149,6 +2151,17 @@ mod tests {
         assert_eq!(row.skill_list, [3110001]);
         assert_eq!(row.tag_list, ["GCG_TAG_WEAPON", "GCG_TAG_WEAPON_CATALYST"]);
         assert!(row.is_can_obtain);
+        assert!(row.token_to_show.is_empty());
+    }
+
+    #[test]
+    fn a_summon_card_row_reads_the_name_of_its_shown_token() {
+        let json = r#"{"cardType": "GCG_CARD_SUMMON", "id": 112011,
+            "tokenToShow": "GCG_TOKEN_LIFE"}"#;
+
+        let row: GcgCardRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.token_to_show, "GCG_TOKEN_LIFE");
     }
 
     #[test]

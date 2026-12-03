@@ -201,6 +201,7 @@ impl TestCatalog {
             tag_list: Vec::new(),
             choose_target_list: Vec::new(),
             is_can_obtain: true,
+            token_to_show: String::new(),
             tokens: Vec::new(),
         });
 
