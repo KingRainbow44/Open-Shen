@@ -1149,6 +1149,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [11-28-2026] Recipes 1 to 14 are no longer missing: the pack carries their official 3.4 drop
   ids (23100000 to 23100130 in steps of 10) and the strongbox decomposes on them (055, ACC-264).
   Only recipes 15 to 40 remain.
+- [12-03-2026] Recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 are no longer missing: pack
+  `7.2.0-wave97` gives each its official set in a 3.4-shaped tree on the 3.4 drop numbering (055,
+  ACC-264, `fix/feature-natlan-official-values`). Still missing: recipes 16, 17, 20, 22, 25 to 29
+  and 34.
 
 ### Duplicate character conversion
 
@@ -4260,6 +4264,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full for amounts of the sources recorded and the max; sources never recorded
   stay unknown.
 - **Recorded:** `[11-23-2026]` plan 060, `feat/feature-daily-encounter-points`.
+- [12-03-2026] Partly settled (QST-231, PLT-269, `fix/feature-natlan-official-values`): the
+  daily max is 8000 at every adventure rank, so a stage is 2000 in the notify's own units (the
+  built defaults' 1600 was the same rule at a fifth of the scale); every chest tier pays 1000,
+  half a stage; a `WQ` or `IQ` parent quest pays 1000; and 30 resin moves one stage, the
+  client's printed price, as built. Pack `7.2.0-wave97` ships them in
+  `Server/DailyAttendanceConfig.json`. Still missing: what the other quest types (`AQ`, `LQ` and
+  `EQ` among them) pay, the collected object and event reward sources, the reward row a stage
+  grants and the long-term store's reset date.
 
 ### Gameplay recommendation config
 

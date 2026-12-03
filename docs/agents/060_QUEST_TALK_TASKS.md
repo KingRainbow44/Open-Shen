@@ -1628,3 +1628,12 @@ In-game checks live in `docs/CATALOGUE.md` (9, the QST features) under the featu
   3.4 spawns random tasks only from the scene encounter and GM, both in the seam's `rand_task.rs`.
 - [12-03-2026] (00:08:08) Stale lines on `docs/stale-plan-lines-a21`, docs only: the Data table's
   `BinOutput/Coop` row names the built graph step.
+- [12-03-2026] `fix/feature-natlan-official-values` (QST-231, PLT-269): pack `7.2.0-wave97`
+  ships the official amounts in `Server/DailyAttendanceConfig.json`: an 8000 max, 1000 for every
+  chest tier and for a parent quest (official for `WQ` and `IQ`; every other non-commission
+  type takes the same until its amount is known), and 30 resin a stage. The units are the
+  notify's own: field 10 is the max the client divides by its four stages, so a stage is 2000,
+  which the page's 100 step divides, and a chest is half a stage as the precious and luxurious
+  defaults already were. The resin price stays 30, the one the long-term panel prints, with the
+  remainder carried as built (`resin_carry`). The built-in defaults stay as the fallback for a
+  pack without the file. No code changed (`079#encounter-point-amounts`).
