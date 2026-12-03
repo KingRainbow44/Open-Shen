@@ -625,7 +625,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - partial: chests whose drop row the pack carries / 31 7.2 chests (115044, 115048 and 29 in
     121177 to 121743) name a drop no table has, so buying or claiming one refuses
   - waiting: server data (079 "On-gain chest drops")
-  - [ ] **In-game:** run `give 101689 1`; item 101689 never shows in the bag, one item 100085
+  - [x] **In-game:** run `give 101689 1`; item 101689 never shows in the bag, one item 100085
     (drop 212000002) lands in it, and the `ItemAddHintNotify` lists only 100085 (101689 has no
     `isForceGetHint`).
 - [x] **ACC-304** A `useOnGain` phlogiston material (`ITEM_USE_ADD_PHLOGISTON`, 7.2's 2030 to 2032
@@ -809,6 +809,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - [ ] **In-game:** run `give 115013 1`, open it from the bag and pick the second option; the
     chest leaves the bag, one item 104122 lands in it, and `UseItemRsp` carries retcode 0 and the
     picked `option_idx`.
+    - FAIL 2026-12-03 C-7: the 7.2 `UseItemReq` carries the pick in field 1 (packed `[2]`), which the server leaves undecoded; it grants 104112 (the first option) and `UseItemRsp` has no `option_idx`.
 - [x] **ACC-309** A stamina limit item (`ITEM_USE_ADD_PERSIST_STAMINA`, 7.2's 106000) raises the
   stamina limit by its param times the used count, never past the extra limit, and reports the
   change with reason `PROP_CHANGE_ITEM` (official `addPersistStaminaLimit`). At the extra limit
@@ -816,10 +817,10 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
   - unit-tested: player-core `a_stamina_limit_item_raises_the_limit_by_its_param_times_the_count`,
     `add_stamina_limit_at_the_extra_limit_still_sends_the_prop_but_no_reason`;
     resources `a_stamina_limit_material_reads_its_persist_stamina_op`
-  - [ ] **In-game:** below the extra stamina limit, run `give 106000 1` and use it from the bag;
+  - [x] **In-game:** below the extra stamina limit, run `give 106000 1` and use it from the bag;
     it leaves the bag, `PlayerPropNotify` raises prop 10010 (`MAX_STAMINA`) by 2000 and the
     stamina wheel grows by 20.
-  - [ ] **In-game:** at the extra stamina limit, use 106000 from the bag; it leaves the bag,
+  - [x] **In-game:** at the extra stamina limit, use 106000 from the bag; it leaves the bag,
     `PlayerPropNotify` carries prop 10010 unchanged and no `PlayerPropChangeReasonNotify` follows.
 
 ### 1.17 Weapons
@@ -1456,7 +1457,7 @@ Crates: game (`console/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
   - [x] **In-game:** send `recharge mcoin <config_id>` for a Genesis Crystal product; the crystals appear in the wallet, with the first-purchase bonus the first time only.
 - [x] **ACC-220** `mail <title> <text> [item:count...] [--item-limit-type <type>]` sends a mail to the target; its claim counts under the item limit type, none when left out (FEA-72).
   - unit-tested: game `mail_attachments_parse_as_item_and_count_pairs`, `mail_and_kick_for_another_player_need_their_others_nodes`, `mail_takes_an_item_limit_type_wherever_it_stands`, `a_valued_flag_is_read_wherever_it_stands_and_needs_its_value`
-  - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
+  - [x] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives in the client's mailbox, and claiming it raises the Mora count by 100.
 - [x] **ACC-221** `openstate <id> [value]` sets one open state (value 0 closes it), `openstate all` sends every stored state in one update without flooding the gate.
   - unit-tested: player-core `set_many_sends_one_update_notify_of_every_stored_state`, `set_many_compares_against_the_value_before_the_call`
   - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run `openstate all`; the session stays open, gate logs no `over the rate limit` line and its inbound log no burst of cmd id 6949, and the Paimon menu, chat and the menu's other buttons show at once and stay after a relog.
@@ -1482,7 +1483,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-302** `hp <percent>` sets each living field avatar to that percent of its max HP (at least 1); the dead and the bench are untouched, and a percent outside 1 to 100 is refused.
   - unit-tested: game `hp_sets_the_living_field_avatars_and_leaves_the_bench_and_the_drowned`, `hp_takes_one_percent_from_1_to_100`
   - see also: CMB-134
-  - [ ] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
+  - [x] **In-game:** with a full-HP team, type `hp 50 @<uid>` on stdin; the reply says `set <n> avatars to 50% of their max HP` and every team member's HP bar is at half.
 - [x] **ACC-226** `heal` revives and refills every field avatar.
   - unit-tested: game `heal_restores_every_team_avatar`, `heal_takes_no_arguments`
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply says `healed <n> avatars` and every team member's HP bar is full again.
@@ -1521,7 +1522,7 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - crates: game (`console/commands.rs`), world-play
   - unit-tested: game `gallery_parses_start_and_stop_and_refuses_a_bad_line`; world-play `start_adds_the_rows_groups_and_stop_takes_every_list_away`
   - see also: CMB-33
-  - [ ] **In-game:** in scene 3, type `gallery start 89305 @<uid>` on stdin; the reply says `started gallery 89305` and the client gets `GalleryStartNotify` for 89305. Then `gallery stop 89305 @<uid>`; the reply says `stopped gallery 89305`, and a second `gallery stop 89305 @<uid>` answers `gallery 89305 is not running in the player's scene`.
+  - [x] **In-game:** in scene 3, type `gallery start 89305 @<uid>` on stdin; the reply says `started gallery 89305` and the client gets `GalleryStartNotify` for 89305. Then `gallery stop 89305 @<uid>`; the reply says `stopped gallery 89305`, and a second `gallery stop 89305 @<uid>` answers `gallery 89305 is not running in the player's scene`.
 
 ### 1.42 Quest commands
 Crates: game (`console/`), player-quest. Plans: 034, 058. Milestone: M5.
@@ -8921,7 +8922,7 @@ Crates: player-quest (`lifecycle.rs`, `ops.rs`, `api.rs`, `state.rs`, `persist.r
 - [x] **QST-9** Cancelling a parent tells the client and removes it (a finished one with `CancelFinishParentQuestNotify`); a parent's finish, fail and cancel each first run their own share config server execs (official `ParentQuest::finish`'s `finish_action`, `fail`'s `fail_action`, `cancel`'s `cancel_action`), before the client is told; a finished parent's cancel runs none; a removed child's post steps are accepted; every config child is removed after the ops already queued, so a step accepted behind the cancel leaves with the parent.
   - unit-tested: player-quest `cancelling_a_parent_tells_the_client_and_removes_it`, `cancelling_a_finished_parent_sends_the_cancel_notify_and_removes_it`, `removing_a_cancelled_parent_s_child_accepts_its_post_quests`, `a_step_accepted_behind_a_cancel_leaves_with_the_cancelled_parent`, `cancelling_a_parent_runs_its_cancel_execs_before_telling_the_client`, `finishing_a_parent_runs_its_finish_execs_before_telling_the_client`, `failing_a_parent_runs_its_fail_execs_before_telling_the_client`, `each_parent_end_runs_only_its_own_execs`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read` (real pack)
   - [ ] **In-game:** accept the reputation request whose quest is 7270101 and cancel it on the request board, so the server cancels main 72701; its cancel exec unregisters dynamic group 133220250, so what that group spawned leaves the world.
-  - [ ] **In-game:** `give 100683 @<uid>`, then `quest accept 1111307 --force @<uid>` and `quest finish 1111307 @<uid>`; main 11113 finishes and its finish exec removes item 100683 from the bag before the quest leaves the log (step 1111307's own finish exec deletes no item).
+  - [x] **In-game:** `give 100683 @<uid>`, then `quest accept 1111307 --force @<uid>` and `quest finish 1111307 @<uid>`; main 11113 finishes and its finish exec removes item 100683 from the bag before the quest leaves the log (step 1111307's own finish exec deletes no item).
 - [x] **QST-205** Accepting a step of a finished repeatable parent keeps the parent finished, as official 3.4 (a rerun cancels or resets the parent first), and tells the client its children were cleared; a commission step waiting on the finish step is accepted, then removed with the other config children of the finished parent, as official `internalFinishParentQuest`.
   - unit-tested: player-quest `re_accepting_a_repeatable_parent_tells_the_client_its_children_were_cleared`, `a_step_waiting_on_the_finish_step_leaves_with_its_finished_repeatable_parent`
   - see also: QST-115
@@ -9254,15 +9255,15 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the scenery states)
   - [ ] **In-game:** `quest accept 400625 --force @<uid>` (`EVENTS_ITEM_STATUS` 4004 1 on 10101, 10107 and 10109), then finish the talks that unlock those three entries; the step finishes with the last one and not before.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": the events items)
-  - [ ] **In-game:** on an account that never ran main 19182, `quest accept 1918220 --force @<uid>` then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
   - [ ] **In-game:** `quest accept 1918215 --force @<uid>` and finish talk 1918237, then take the check; the client sends `QuestCheckReq` (1054) for check 1005, the dice page shows the reply's total and bonuses, talk 1918238 (failed) or 1918239 (passed) is offered and 1918215 finishes on it, so 1918214 does not stall. Taking the check again shows the same result.
     - waiting: server data (079 "Quest check rolls": the die, the bonuses and the success rule)
   - [ ] **In-game:** after check 1005 is taken, relog; the parent's check record comes back with `FinishedParentQuestNotify` and talk 1918238 or 1918239 (the same as before the relog) is still offered.
+  - [x] **In-game:** on an account that never ran main 19182, `quest accept 1918220 --force @<uid>` then `quest finish 1918215 @<uid>`; 1918220 fails (fail list `QUEST_CHECK_EQUAL` 1005 0 and `QUEST_STATE_EQUAL` 1918215 3), as no check result is recorded.
   - [ ] **In-game:** on an account past 4022301 (finish exec `ACTIVATE_SCENERY` 10100102, so primary scenery 101001 runs), relog; main 71139 is not accepted, and a forced `quest accept 7113902 --force @<uid>` fails at its start (fail `SCENERY_STATE_EQUAL` 101001 2).
   - [ ] **In-game:** `quest accept 7509701 --force @<uid>` and unlock waypoint 1166 of scene 3; the step (`UNLOCK_ANY_TRANS_POINT` over nine points) finishes on that unlock.
   - [ ] **In-game:** `quest accept 7066505 --force @<uid>` and win card game levels 30101, 30102, 30104 and 30105 in turn; the step (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on the last win and not before.
   - [ ] **In-game:** `quest accept 7728001 --force @<uid>` and finish talk 6367703; the step finishes (`PLACE_NOT_OCCUPIED` 37210985, a place that lists no step).
-  - [ ] **In-game:** `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
+  - [x] **In-game:** `quest accept 501105 --force @<uid>`, then `abysswar start level 6 @<uid>` and `abysswar start level 7 @<uid>`; the step stays open after the first and finishes on the second (both levels at state 3, running).
   - [ ] **In-game:** with feature-craft loaded, with recipe 2603 learned, run main 76033 to 7603303 (no `--force`: the gate opens it) and cook an ordinary or delicious Nod-Krai Hot Dog at the pot by the lighthouse (a suspicious one leaves 7603303 open by design); the step (`FINISH_ANY_FOOD_COOK` 133601030 30001, 108880 or 108881) finishes. Cooking it at another pot leaves the step open.
   - [ ] **In-game:** `quest accept 7500007 --force @<uid>` and name the little one; the client sends `QuestRenameMiscReq` (9338), the step (`MISC_RENAME_COMPLETE` 2) finishes and the little one shows the new name.
   - [ ] **In-game:** after naming the little one, relog; the login's `MiscRenameDataNotify` (24709) carries the name and the little one still shows it. Naming it again is refused.
@@ -9270,8 +9271,8 @@ Crates: player-quest (`content.rs`, `content/`, `trigger.rs`), game (seam `quest
   - [ ] **In-game:** `quest accept 7411101 --force @<uid>` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
   - [ ] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
   - [ ] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept 7614502 --force @<uid>`; it finishes at its start (the login and accept refresh).
-  - [ ] **In-game:** on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
   - [ ] **In-game:** on a fresh account, `quest accept 7618903 @<uid>`, `quest accept 701326 @<uid>` and `quest accept 701129 @<uid>` (no `--force`): each is refused by the gate for its unbuilt producer; the same with `--force` starts it.
+  - [x] **In-game:** on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
   - [ ] **In-game:** `quest accept 701608 --force @<uid>`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
   - [ ] **In-game:** `quest accept 701129 --force @<uid>` with widget 220133 in the bag, then put it in the gadget slot; the step (`SPECIFIC_WIDGET_ATTACHED` 220133) finishes on that slot change, and at its start when the widget already sits there.
@@ -9305,7 +9306,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-217** `SET_OPEN_STATE` opens or closes an open state; the recovered `SET_OPEN_STATE_V2` sets any value (6001 takes 2) and `BATCH_SET_OPEN_STATE` sets each listed state to its value in order, one `OpenStateChangeNotify` each.
   - unit-tested: player-quest `set_open_state_v2_sets_any_value_with_a_change_notify`, `batch_set_open_state_sets_each_pair_in_order_with_a_notify_each`, `batch_set_open_state_writes_nothing_on_an_uneven_or_bad_list`
-  - [ ] **In-game:** in Act I's 353, finish step 35311 (finish execs open states 1 and 2); `OpenStateUpdateNotify` carries both as open, and they stay open after a relog.
+  - [x] **In-game:** in Act I's 353, finish step 35311 (finish execs open states 1 and 2); `OpenStateUpdateNotify` carries both as open, and they stay open after a relog.
   - [x] **In-game:** on a pack built with the B11 rows, `quest accept 600713 --force @<uid>`, `quest finish 600713 @<uid>`, then `quest finish 600801 @<uid>` and `quest finish 600802 @<uid>` (`SET_OPEN_STATE_V2` 6001 to 1); an `OpenStateChangeNotify` carries open state 6001 at 1, and the login `OpenStateUpdateNotify` still does after a relog.
   - [x] **In-game:** `quest accept 602410 --force @<uid>` then `quest finish 602410 @<uid>` (`SET_OPEN_STATE_V2` 6001 to 1, then 6002 to 1); two `OpenStateChangeNotify`, 6001 at 1 then 6002 at 1.
   - [x] **In-game:** `quest accept 602220 --force @<uid>` then `quest finish 602220 @<uid>` (`BATCH_SET_OPEN_STATE` 6310, 6309, 6308 and 6303 to 1); four `OpenStateChangeNotify` in that order, each at 1 (fewer if the client had opened one already), and after a relog the login `OpenStateUpdateNotify` holds all four at 1.
@@ -9370,6 +9371,7 @@ Crates: player-quest (`exec.rs`, `exec/`, `intent.rs`), game (seam `quest_exec.r
 - [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
   - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+    - FAIL 2026-12-03 C-6: the server sends weather area 3137 with rain once, then area 3363 sunny three times within 8 s; no rain shows at the spot.
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
   - unit-tested: player-quest `set_game_time_takes_fractional_hours`, `set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one`
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the set hour and the clock in the time menu shows it.
@@ -9495,7 +9497,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
 
 - [x] **QST-85** The startability gate holds a main quest with no live parent while any type it uses has no handler, needs a plugin this build lacks, or a step lacks accept data; a GM accept of such a main is refused unless forced, and once a parent is live each step answers to its own accept conds.
   - unit-tested: player-quest `a_main_quest_without_sub_quests_is_blocked`, `a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked`, `an_unknown_type_name_blocks_and_is_named_in_the_reason`, `a_main_quest_whose_types_all_have_handlers_is_startable`, `a_leaf_cond_blocks_only_when_its_plugin_is_absent`, `a_post_3_4_type_with_a_recovered_handler_does_not_block`, `a_type_without_a_handler_blocks_once_however_often_it_is_used`, `a_blocked_main_refuses_unless_the_gate_is_skipped`
-  - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
+  - [x] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the command answers refused and the quest log is unchanged.
 - [x] **QST-86** `quest-report` (offline, `--live` with the failed exec counts, JSON, or one main's reasons) lists every blocked main once per reason kind and the startable mains that run recovered handlers; the command surfaces are ACC-52 and ACC-235.
   - unit-tested: player-quest `report_counts_each_blocked_main_once_per_reason`, `recovered_lists_startable_mains_using_recovered_handlers`, `a_live_report_carries_the_failed_exec_counts`, `json_report_round_trips_its_counts`, `one_main_s_json_says_whether_it_starts_and_why_not`, `the_text_report_names_each_blocked_main_and_its_reasons`
 - [x] **QST-87** A main quest with accept data on every step (the overlay reader is PLT-174) starts its entrance on its own; a main with a step that has none is `NoAcceptData` and needs a GM `--force` (997 of 4,507 mains in the live pack).
@@ -9552,7 +9554,7 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_COND`: with activity cond 2002508 met in the calendar, relog; 4133126 (main 41331, Qingce's Lanterns) is accepted by the login refresh and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ACTIVITY_END`: at adventure rank 20 or more, with schedule 5016001 past its end in the calendar, relog; 4140204 (main 41402, Perfect Shot) is accepted and its plot can be played.
   - [ ] **In-game:** `QUEST_COND_ARANARA_COLLECTION_STATE_EQ`: `quest accept 7323401 --force @<uid>` and `quest finish 7323401 @<uid>`, then finish the step whose exec `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection type 1 id 9 to state 2; 7323402 is accepted as the state changes.
-  - [ ] **In-game:** `QUEST_COND_DAILY_TASK_START`: `dailytask set 27700 @<uid>`, then finish 2070401 (`quest accept 2070401 --force @<uid>`, `quest finish 2070401 @<uid>`); 2070402 is accepted, as the commission is held.
+  - [x] **In-game:** `QUEST_COND_DAILY_TASK_START`: `dailytask set 27700 @<uid>`, then finish 2070401 (`quest accept 2070401 --force @<uid>`, `quest finish 2070401 @<uid>`); 2070402 is accepted, as the commission is held.
   - [ ] **In-game:** `QUEST_COND_DAILY_TASK_VAR_EQ`: `dailytask set 42350 42340 @<uid>`, finish 2303801 (`quest accept 2303801 --force @<uid>`, `quest finish 2303801 @<uid>`), then play commission 42340 until its var 1 is 1; 2303802 (main 23038, Good Medicine Is Difficult to Make) is accepted and its item giving opens.
   - [ ] **In-game:** `QUEST_COND_HISTORY_GOT_ANY_ITEM`: with activity cond 5091001 met and global var 72651 at 1, obtain items 220013 and 220037 (`give 220013 @<uid>`, `give 220037 @<uid>`); 7367402 (main 73674, Treasures Beneath the Vines) is accepted.
   - [ ] **In-game:** `QUEST_COND_IS_DAYTIME`: `quest accept 2074201 --force @<uid>` then `quest finish 2074201 @<uid>`, at night by the in-game clock; 2074202 (main 20742) is accepted at once and talk 2074204 can be had.
@@ -9562,12 +9564,12 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_COND_PACK_HAVE_ITEM`: `quest accept 7010603 --force @<uid>` and `quest accept 7010604 --force @<uid>`, then `quest finish` each, then pick up item 100636 in the world; 7010606 (main 70106, Ah, Fresh Meat!) is accepted on the pick-up.
   - [ ] **In-game:** `QUEST_COND_PLAYER_ENTER_REGION`: walk into region 103009 of group 133304103; 7305103 (main 73051) is accepted as the avatar enters, with nothing else sent.
   - [ ] **In-game:** `QUEST_COND_QUEST_VAR_EQUAL`: `quest accept 7000816 --force @<uid>` and play it until the client's quest Lua sets var 0 of main 70008 to 1; the client sends `QuestUpdateQuestVarReq` and 7000802 (Windbrew) is accepted once 7000816 has finished.
-  - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: `quest accept 501124 --force @<uid>` (main 5011, The Surging Darkness), then `abysswar start level 10 @<uid>`; 501124 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LEVEL_STATE_EQUAL`: `quest accept 501124 --force @<uid>` (main 5011, The Surging Darkness), then `abysswar start level 10 @<uid>`; 501124 finishes.
   - [ ] **In-game:** `QuestAbyssWarStartLevelReq`: `quest accept 501124 --force @<uid>` (main 5011), open the 7.2 Abyss war map and start level 10; the client sends `QuestAbyssWarStartLevelReq` (1864) with level 10, the server answers `QuestAbyssWarDataNotify` (29802) with level 10 at state 3 (running), the map shows it running and 501124 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL`: `quest accept 501302 --force @<uid>` (main 5013, No One Fights Alone), then `abysswar start region 20238015 @<uid>`; 501302 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_ABYSS_WAR_LIMIT_REIGON_STATE_EQUAL`: `quest accept 501302 --force @<uid>` (main 5013, No One Fights Alone), then `abysswar start region 20238015 @<uid>`; 501302 finishes.
   - [ ] **In-game:** `QuestAbyssWarSetLimitRegionReq`: stand in scene 20238 (501116 fails on leaving it), `quest accept 501116 --force @<uid>` (main 5011, waiting on limit region 20238005), open the 7.2 Abyss war map and start level 6; once the map shows it running, the client sends `QuestAbyssWarSetLimitRegionReq` (1708) with 20238005, the server answers `QuestAbyssWarDataNotify` (29802) with region 20238005 at state 3 (start) and 501116 finishes. Pick level 6 on the map again; no second 29802 follows. Then walk out of the region for 5 s; the client sends 1708 with 0 and nothing changes.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
-  - [ ] **In-game:** `QUEST_CONTENT_ACHIEVEMENT_STATE_EQUAL`: on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>` (main 804); 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start.
+  - [x] **In-game:** `QUEST_CONTENT_ACHIEVEMENT_STATE_EQUAL`: on an account where achievement 81230 is not achieved, `quest accept 80402 --force @<uid>` (main 804); 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start.
   - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_END`: `quest accept 7551201 --force @<uid>` (main 75512) with schedule 5328001 past its end in the calendar, then relog; 7551201 finishes at the login refresh.
   - [ ] **In-game:** `QUEST_CONTENT_ACTIVITY_TRIGGER_UPDATE`: with activity 5082 open, `quest accept 7051502 --force @<uid>` (main 70515, Evermotion Mechanical Painting: Finale) and play the activity's step that counts key 101; 7051502 finishes.
   - [x] **In-game:** `QUEST_CONTENT_ANY_MANUAL_TRANSPORT`: `quest accept 7228722 --force @<uid>` (main 72287, Mushounin) and teleport to any waypoint from the map; the client sends `SceneTransToPointReq` and 7228722 finishes.
@@ -9579,8 +9581,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_CAPTURE_USE_MATERIAL_LIST`: holding widget 220043, `quest accept 7267203 --force @<uid>` (main 72672, Omni-Ubiquity Net) and catch an animal with it; the client sends `WidgetCaptureAnimalReq` and 7267203 finishes once the widget is spent.
   - [ ] **In-game:** `QUEST_CONTENT_CITY_LEVEL_UP`: `quest accept 46902 --force @<uid>` (main 469, The Blessings of The Seven) and level the Mondstadt statue from 1 to 2 with Anemoculi; the client sends `LevelupCityReq` and 46902 finishes.
   - [x] **In-game:** `QUEST_CONTENT_CLEAR_GROUP_MONSTER`: `quest accept 46202 --force @<uid>` (main 462, Mystery of the Arcadian Ruins) and defeat every monster of group 133003204; 46202 finishes on the last kill.
-  - [ ] **In-game:** `QUEST_CONTENT_DESTROY_GADGET`: `quest accept 30603 --force @<uid>` (main 306, Winds of the Past) and destroy gadget 70300014 in its domain; 30603 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_ENTER_DUNGEON`: `quest accept 49011 --force @<uid>` (main 490, Master's Day Off) and enter domain 1008 from its entrance; the client sends `PlayerEnterDungeonReq` and 49011 finishes as the domain loads.
+  - [x] **In-game:** `QUEST_CONTENT_DESTROY_GADGET`: `quest accept 30603 --force @<uid>` (main 306, Winds of the Past) and destroy gadget 70300014 in its domain; 30603 finishes.
+  - [x] **In-game:** `QUEST_CONTENT_ENTER_DUNGEON`: `quest accept 49011 --force @<uid>` (main 490, Master's Day Off) and enter domain 1008 from its entrance; the client sends `PlayerEnterDungeonReq` and 49011 finishes as the domain loads.
   - [ ] **In-game:** `QUEST_CONTENT_ENTER_FEATURE_TAG_VEHICLE`: `quest accept 502605 --force @<uid>` (main 5026, For the Same Land) and mount a saurian of feature tag 30014; 502605 finishes.
     - waiting: client recovery (a runtime read of the 7.2 client: whether the 7.2 client boards a saurian through the vehicle interact world-gadget hears)
   - [x] **In-game:** `QUEST_CONTENT_ENTER_MY_HOME_WORLD`: finish 7165404 (`quest accept 7165404 --force @<uid>`, `quest finish 7165404 @<uid>`) so 7165401 (main 71654, A Teapot to Call Home: Part II) is accepted on its cond, then enter your own realm through the teapot; 7165401 finishes as the realm loads.
@@ -9619,10 +9621,10 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [ ] **In-game:** `QUEST_CONTENT_LEAVE_VEHICLE`: on a vehicle of gadget 45003011, `quest accept 7508307 --force @<uid>` (main 75083) and get off; the client sends `VehicleInteractReq` and 7508307 finishes, not fails.
   - [ ] **In-game:** `QUEST_CONTENT_MAIN_COOP_ENTER_ANY_SAVE_POINT`: start hangout 103601 (main 19021, Hard to Track) and play to any save point; the client sends `SaveMainCoopReq` and 1902101 finishes.
   - [ ] **In-game:** `QUEST_CONTENT_MAIN_COOP_ENTER_SAVE_POINT`: in hangout 101401 (main 19001, Sister Victoria's Vexation) with 1900107 live, reach save point 10401; the client sends `SaveMainCoopReq` with point 10401 and 1900107 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_MONSTER_DIE`: `quest accept 46304 --force @<uid>` (main 463, Kaeya's Gain) and defeat monster 24010101 in its domain; 46304 finishes on the kill.
-  - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_ITEM`: `quest accept 46204 --force @<uid>` (main 462, Mystery of the Arcadian Ruins) and pick up item 100172 where the marker points; 46204 finishes on the pick-up.
+  - [x] **In-game:** `QUEST_CONTENT_MONSTER_DIE`: `quest accept 46304 --force @<uid>` (main 463, Kaeya's Gain) and defeat monster 24010101 in its domain; 46304 finishes on the kill.
+  - [x] **In-game:** `QUEST_CONTENT_OBTAIN_ITEM`: `quest accept 46204 --force @<uid>` (main 462, Mystery of the Arcadian Ruins) and pick up item 100172 where the marker points; 46204 finishes on the pick-up.
   - [x] **In-game:** `QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE`: `quest accept 40702 --force @<uid>` (main 407, Liyue Game) and obtain a material of 3.4 material type 9 (`give 100121 2 @<uid>`); its progress rises by the amount and 40702 finishes on the material alone, without its plot: its finish list is `LOGIC_OR` (official 3.4) between this content and `FINISH_PLOT`.
-  - [ ] **In-game:** `QUEST_CONTENT_OBTAIN_VARIOUS_ITEM`: `quest accept 7165202 --force @<uid>` (main 71652, Mr. Melancholy) and obtain any of the listed items (200201 to 200232); each one moves its progress and 7165202 finishes at its count.
+  - [x] **In-game:** `QUEST_CONTENT_OBTAIN_VARIOUS_ITEM`: `quest accept 7165202 --force @<uid>` (main 71652, Mr. Melancholy) and obtain any of the listed items (200201 to 200232); each one moves its progress and 7165202 finishes at its count.
   - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL`: `quest accept 7604502 --force @<uid>` (main 76045), then finish main 76098 (`quest accept 7609801 --force @<uid>`, `quest finish 7609801 @<uid>`); 7604502 finishes as 76098 ends.
   - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` on state 0: never having accepted main 70102, `quest accept 60214 --force @<uid>` (main 602); 60214 finishes at once on its `[70102, 0]` content, as a main with no record reads state 0.
   - [x] **In-game:** `QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE`: `quest accept 49008 --force @<uid>` (main 490, Master's Day Off) and enter scene 1009; 49008 finishes as it loads, and also at once when forced while standing in it.
@@ -9641,7 +9643,8 @@ Crates: player-quest (`gate.rs`, `report.rs`, `handler.rs`), game (`quest-report
   - [x] **In-game:** `QUEST_CONTENT_TRIGGER_FIRE`: `quest accept 45101 --force @<uid>` (main 451, Wolves' Territory) and walk into the trigger region the marker points at; trigger 1051 fires and 45101 finishes.
   - [x] **In-game:** `QUEST_CONTENT_UNLOCKED_RECIPE`: alone in Teyvat (not in the realm or a co-op world, where the single-mode main 40015 is skipped), on an account that knows none of recipes 3107, 2105 and 2102, `quest accept 4001503 --force @<uid>` (main 40015, Three to Get Ready, and Here We Go); it fails at once and 4001520 is accepted. `quest finish 4001520 @<uid>` accepts 4001530; learn the three recipes by using their recipe items (`UseItemReq`) and 4001530 finishes at the third, not before.
   - [ ] **In-game:** `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT`: `quest accept 7509701 --force @<uid>` (main 75097) and unlock one of the listed waypoints; 7509701 finishes.
-  - [ ] **In-game:** `QUEST_CONTENT_UNLOCK_TRANS_POINT`: `quest accept 2050701 --force @<uid>` (main 20507) and unlock waypoint 10 of Teyvat; the client sends `UnlockTransPointReq` and 2050701 finishes.
+    - FAIL 2026-12-03 C-5: with all nine listed points locked and the client holding the new point list, standing at Natlan point 1167 never sends `UnlockTransPointReq`; the waypoint stays lit and 7509701 stays at state 2.
+  - [x] **In-game:** `QUEST_CONTENT_UNLOCK_TRANS_POINT`: `quest accept 2050701 --force @<uid>` (main 20507) and unlock waypoint 10 of Teyvat; the client sends `UnlockTransPointReq` and 2050701 finishes.
   - [x] **In-game:** `QUEST_CONTENT_USE_ITEM`: holding item 100704, `quest accept 1104216 --force @<uid>` (main 11042, The First Experiment: Elements) and use it from the bag; the client sends `UseItemReq` and 1104216 finishes.
 - [x] **QST-287** An accept cond with no handler (a type this build does not know, or one with no official or recovered reading) holds, as official 3.4's `checkCond` falls to its `default:`; `[game.quest] strict_unsupported_cond = true` reads it false instead, stricter than official. The type is logged once per process at debug level. Finish and fail contents stay unmoved without a handler, as official's progress only moves on a matching event. The startability gate still holds back a main that uses such a type.
   - plan: 059 (Progress, 11-28), 080 (Progress, 11-28, the cond default)
@@ -12234,13 +12237,13 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
   - unit-tested: feature-widget `the_rules_read_the_ring_row_its_group_and_the_const_values`, `a_reward_time_past_now_or_within_the_cd_is_cooling`, `a_use_is_checked_in_official_order`, `a_place_needs_no_ring_a_near_spot_and_no_fight_around`, `only_a_placed_ring_is_retracted`, `a_delivery_is_checked_in_official_order`, `a_delivery_reaching_the_value_counts_each_tag_with_a_drop`, `a_delivery_short_of_the_value_or_a_whole_item_past_it_is_refused`, `an_empty_untagged_or_zero_delivery_fails`, `a_random_roll_picks_any_tag_with_a_drop_and_the_other_follows_the_delivery`, `a_reward_fills_the_bag_and_spills_the_rest_except_the_bag_only_items`, `a_reward_of_another_item_type_fails_and_only_materials_skip_the_bag_room`, `a_food_equip_is_refused_when_locked_then_when_a_weapon_cannot_feed`, `the_data_notify_carries_the_ring_and_the_reward_cd`, `the_miracle_ring_keeps_its_reward_time_and_tags_but_not_the_placed_ring`, `the_7_2_miracle_ring_reads_its_row_values_and_drops`; resources `a_row_keeps_its_real_tags_and_value`, `a_drop_row_names_its_first_drop`, `tag_codes_follow_the_3_4_enum`
   - partial: the requests, checks, delivery, reward roll, destroy rules, notifies and save / the third drop roll official makes only for the ground drop's parameters, and the reward cooldown the 7.2 `MiracleRingDataNotify` has no field for (072 Tasks, client recovery)
   - [x] **In-game:** `openstate 1407 1`, `give 220021 1`, then place the miracle ring from the gadget bag on open ground; the ring appears a few metres away, the bag shows a 5 s cooldown, and using it again after the cooldown retracts it with no destroy notify.
-  - [ ] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time, and placing it again answers `MIRACLE_RING_CD` (9202).
     - FAIL 2026-12-03 D-2: the client refuses the re-place after the reward itself (7-day cooldown), so no 9202 reaches the server; rest as described.
+  - [x] **In-game:** place the ring, `give 113001 15`, open the ring and deliver 15 of 113001; the reply is retcode 0, the ring changes to its delivered look, and when it finishes (the gadget dies) the rewards enter the bag, `MiracleRingDropResultNotify` carries retcode 0 and a new reward time, and placing it again answers `MIRACLE_RING_CD` (9202).
   - [ ] **In-game:** place the ring and deliver 14 of 113001; the reply is `MIRACLE_RING_VALUE_NOT_ENOUGH` (9201) and nothing is taken from the bag.
     - FAIL 2026-12-03 D-2: the client refuses delivering below the needed value itself; no request, so no 9201.
-  - [ ] **In-game:** place the ring, then attack a monster nearby; the ring disappears and `MiracleRingDestroyNotify` names its entity.
-  - [ ] **In-game:** place the ring, then teleport to a waypoint far away in the same scene; the ring is gone at once with `MiracleRingDestroyNotify`, and placing it again after the cooldown succeeds.
-  - [ ] **In-game:** place the ring, then enter a domain or the Serenitea Pot and come back; `MiracleRingDestroyNotify` arrives on leaving and placing it again after the cooldown succeeds.
+  - [x] **In-game:** place the ring, then attack a monster nearby; the ring disappears and `MiracleRingDestroyNotify` names its entity.
+  - [x] **In-game:** place the ring, then teleport to a waypoint far away in the same scene; the ring is gone at once with `MiracleRingDestroyNotify`, and placing it again after the cooldown succeeds.
+  - [x] **In-game:** place the ring, then enter a domain or the Serenitea Pot and come back; `MiracleRingDestroyNotify` arrives on leaving and placing it again after the cooldown succeeds.
   - plan: 072, 061
 - [x] **FEA-322** Quick use of a client-only gadget (crystal and quick hit tree kinds) is accepted with no world effect and starts its group cooldown once the use checks pass; the crystal widget 220049 is an `Activity` widget whose active row lists only scene 7, so outside it the FEA-321 check answers `WIDGET_NOT_ACTIVE`; the quick hit tree's also allows one tree request (FEA-360). The 7.2 client never sends one for the open page, instrument and take photo kinds: it opens their page or the photo mode itself (the Windsong Lyre reports only `WatcherEventTypeNotify` type 24, `TRIGGER_OPEN_INSTRUMENT_WIDGET_PAGE`), so the server's answer for them (official 3.4's) is never reached.
   - [x] **In-game:** `give 220059 1` ("The Boon of the Elder Tree"), slot it in quick use and use
@@ -15008,13 +15011,13 @@ Crates: feature-gcg (`items.rs`). Plans: 074, 055, 064. Milestone: M8.
 
 - [x] **GCG-6** A character or action card item (from `give`, a shop buy or a reward) adds the card at once (`GCGDSCardNumChangeNotify`) and reports to the card watchers.
   - unit-tested: feature-gcg `gain_card_ops_add_counts_and_unlock_faces_backs_and_fields`, `a_granted_card_item_adds_the_card_and_notifies_its_count`
-  - [ ] **In-game:** run `give 330019 1` from the console; the reply is not a refusal, and the Oceanid character card shows in the card collection without a relog.
+  - [x] **In-game:** run `give 330019 1` from the console; the reply is not a refusal, and the Oceanid character card shows in the card collection without a relog.
   - [x] **In-game:** buy a card in the card shop; its count in the collection rises at once.
 - [x] **GCG-7** A card face item (gold face type 1, platinum 2) unlocks and wears the face (`GCGDSCardFaceUnlockNotify`), creating the card when missing; kept across a relog.
   - unit-tested: feature-gcg `face_types_follow_the_7_2_client_gold_1_and_platinum_2`, `a_face_item_creates_the_card_and_wears_the_face_once`, `a_granted_face_item_unlocks_and_wears_the_face_with_its_unlock_notify`, `every_7_2_face_row_is_one_face_type_of_its_card_gold_1_and_platinum_2`
   - [x] **In-game:** `give` a card face item of an owned card; the collection lists the face as unlocked at once, without a relog (7.2: `GCGDSCardFaceUnlockNotify` 25533).
   - [x] **In-game:** use a platinum card face item, then relog; the collection lists the platinum face as unlocked for its card.
-  - [ ] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
+  - [x] **In-game:** unlock a golden card face, relog; the collection shows the face as unlocked.
 - [x] **GCG-8** Card back and field items unlock them (`GCGDSCardBackUnlockNotify` 8953, `GCGDSFieldUnlockNotify` 8809).
   - unit-tested: feature-gcg `granted_back_and_field_items_unlock_them_with_their_unlock_notifies`
   - [x] **In-game:** `give` a card back item and a field item, then open a deck's appearance page without a relog; both show unlocked (7.2: `GCGDSCardBackUnlockNotify` 8953, `GCGDSFieldUnlockNotify` 8809).
@@ -15813,7 +15816,7 @@ Crates: feature-gcg (`watchers.rs`, `progress.rs`), player-watcher, player-quest
 
 - [x] **GCG-82** The card game's leaf watchers count owned character cards, golden faces, proficient characters, valid decks, world challenge stars and hard boss and tavern levels, counting what was owned before the watcher opened.
   - unit-tested: feature-gcg `card_counts_add_copies_and_a_face_only_card_counts_none`, `gold_faces_count_cards_with_the_gold_face_only`, `proficient_characters_count_from_the_watchers_threshold`, `valid_decks_count_only_decks_the_client_shows_valid`, `world_stars_sum_the_finished_challenges_of_unlocked_world_levels`, `a_character_card_watcher_counts_the_initial_decks_characters`
-  - [ ] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher open; it moves.
+  - [x] **In-game:** `give` a character card item with a `GCG_OBTAIN_CHARACTER_CARD` watcher open; it moves.
 - [x] **GCG-83** A settle reports to `GCG_CHALLENGE_PROGRESS` watchers from its per-controller stats (reactions, defeats, damage, cards) and to `GCG_FINISH_WEEK_CHALLENGE` for a finished week guest.
   - unit-tested: feature-gcg `a_challenge_progress_watcher_adds_its_challenges_and_may_ask_for_a_win`, `a_finished_week_guest_adds_one_to_its_watcher`; gcg-engine `outcome_stats_count_defeats_damage_reactions_and_cards_per_controller`
   - [ ] **In-game:** with a `GCG_CHALLENGE_PROGRESS` achievement on elemental reactions open, trigger reactions in a duel and win; the achievement moves by the reactions made.
