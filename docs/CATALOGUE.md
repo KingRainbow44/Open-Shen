@@ -771,9 +771,9 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
       and by how much)
 - [x] **ACC-308** Selector chests (official `internalUseItem`): `UseItemReq.option_idx` picks one
   entry of param 0's comma list, 1-based (0 takes the first). `ITEM_USE_CHEST_SELECT_ITEM` (the
-  14 7.2 `item:count` chests, such as 115013) grants the picked item, its count times the uses;
+  7.2 `item:count` chests, such as 115013) grants the picked item, its count times the uses;
   `ITEM_USE_ADD_SELECT_ITEM` (116002) grants one of the picked item whatever the count;
-  `ITEM_USE_GRANT_SELECT_REWARD` (116004 and the other 12) grants the picked reward once,
+  `ITEM_USE_GRANT_SELECT_REWARD` (such as 116004) grants the picked reward once,
   through its reward count control. An option past the list, an entry of the wrong form, an item
   no table has or a reward with no row answers `FAIL` and keeps the chest.
   - unit-tested: player-core `an_option_picks_its_entry_one_based_and_0_picks_the_first`,
