@@ -302,9 +302,10 @@ Host side, on B, serving `R.game.{id}.mp.apply`: directory lookup of the host, t
    `ApplyBook` and sends the payload's `PlayerApplyEnterMpNotify` to the host (reply `QUEUED`), as
    official `onPlayerApplyEnterMpNotify` hands anything but `ENTER_FREELY` to `onBeApplied`. No
    setting refuses on the host: official sends `REASON_PLAYER_CANNOT_ENTER_MP` only from the
-   applicant's `onPlayerApplyEnterMpResultNotify`. A repeat apply from the same guest while one is pending, which the guest's own
-   applying window allows only after 10 s, replaces the pending one and sends the host the notify
-   again, as official, which keeps no pending apply and so asks the host on every apply.
+   applicant's `onPlayerApplyEnterMpResultNotify`. A repeat apply from the same guest while one
+   is pending, which the guest's own applying window allows only after 10 s, replaces the pending
+   one and sends the host the notify again, as official, which keeps no pending apply and so asks
+   the host on every apply.
 
 ```rust
 #[derive(Resource, Default)]
