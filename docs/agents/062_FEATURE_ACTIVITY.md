@@ -5751,6 +5751,13 @@ the diary start is reachable only on the base schema.
   level's dungeon, entered from inside the settled level through world-dungeon's `enter_from`
   (the player leaves the old instance first; its quits lead out, not back to the level left) and
   keeping the stage's return point; a passed stage just leaves.
+- Watcher counts (061 Progress 12-03): the entry keeps the team's distinct current elements
+  (official `avatar_element_count`); a monster dying in an unsettled level of the run counts
+  (official `kill_monster_num`, `ROGUE_KILL_MONSTER_NUM` per kill), an avatar dying there marks
+  the run (`is_avatar_dead`), and each won or lost level settle records whether its normal,
+  elite and boss rooms all finished (`level_finish_all_challenge_map`). The run's last settle or
+  give up reports the kill count, and a pass the settle event's kinds; the runtime clear drops
+  them all.
 - `TriggerRoguelikeRuneReq` needs the player in the run's level; a chosen rune with uses left
   loses one, at 0 `ROGUELIKE_RUNE_COUNT_NOT_ENOUGH`, else `FAIL`; the reply always echoes the rune
   and its uses left.
