@@ -1552,25 +1552,32 @@ scrambled key, each with a repeat count.
     Samachurl, Hydro Slime, Electro Abyss Mage); it is official 3.4's deck
     `waiting_character_list` (`GCGWaitingCharacterInfo`: card id and `cond_count`). Multi gives
     every AI seat its deck's list (`SeatSetup::reserve`, padding entries dropped), whatever the
-    business type (below). As official `GCGField::processWaitingCharacter`, each entry enters once, in order,
-    when its side has `cond_count` or fewer living characters, and nothing repeats. Every Endless
-    Swarm row's count is its active lineup less one, so each defeat brings in one card: stage
-    1001 has 4 active and 5 reserve characters, the wiki's "9", and stages 1002 and 1094 (one
-    active character, no count) bring the next card only once their lone character falls. The
-    wiki's "repeats" for those has no official counterpart: 3.4 has no repeating waiting zone.
-  - Official 3.4 adds each entering card as a new character card (`addNewCharacter`, then
-    `GCG_TRIGGER_ON_ADD_CHARACTER`). The engine keeps the fallen card instead and turns it into
-    the reserve card in place, after its `CharDie` and its `CharacterDefeated` triggers are
-    collected (agent pick, as every count means one card in for one out): same guid and slot,
-    the new card's full HP and maximum energy, no energy, aura or round uses, sent as one
-    `CardHenshin`, then an HP change from 0 as a revive sends, so the client clears the defeated
-    look, and `GCGMsgWaitingListChange` (7.2 315) with the side's entered count. The card gets
-    the Heated Battle Mode's character statuses as a revive does, any `ActiveOrChosen` status
-    held for the fallen active one (no pick comes), and its `AddCharacter` triggers fire, as
-    official `triggerAllNewAddCharacters` does (many reserve monsters create their starting status
-    there). An active character that turns stays active, so no defeat replacement is asked. A
-    side whose characters are all defeated loses only once its reserve is spent, as official
-    `onCardDie`.
+    business type (below). As official `GCGField::processWaitingCharacter`, once a side's
+    defeats are processed its front entry enters while the side has `cond_count` or fewer living
+    characters, each entered card counting as living, so one pass can bring several: deck
+    12302's counts 0, 1, 2 and 3 bring all four cards at once when its lineup falls. Each entry
+    enters once, in order, and nothing repeats. Every Endless Swarm row's count is its active
+    lineup less one, so each defeat brings in one card: stage 1001 has 4 active and 5 reserve
+    characters, the wiki's "9", and stages 1002 and 1094 (one active character, no count) bring
+    the next card only once their lone character falls. The wiki's "repeats" for those has no
+    official counterpart: 3.4 has no repeating waiting zone.
+  - As official 3.4 `GCGCharacterZone::addNewCharacter`, each entering card is a new character
+    card at full HP, placed just before the side's active character in the zone (so last in its
+    turn order), or last when the active one holds the first slot. Each sends `GCGMsgNewCard`
+    and `GCGMsgAddCards` (character zone, its slot as `pos`, reason `DEFAULT`), and once the
+    pass ends `GCGMsgWaitingListChange` (7.2 315) carries the side's entered count. Not built:
+    official `onCardDie` first takes a defeated character whose `GCGCharExcelConfigData` row
+    sets `isRemoveAfterDie` (every reserve deck's characters but deck 100's 2201) out of the
+    zone (reason `REMOVE_AFTER_DIE`), which keeps it within official's four cards
+    (`GCGRule::character_zone_max_size`; an entry past that is dropped). Here defeated
+    characters keep their slots, the zone has no cap during play and `pos` counts them (agent
+    pick: a cap without the removal would drop every Endless Swarm reserve card). Each new card
+    gets the Heated Battle Mode's character statuses as a revive does, and its `AddCharacter`
+    triggers fire, as official `triggerAllNewAddCharacters` does (many reserve monsters create
+    their starting status there). A fallen active character is replaced by the side's pick, as
+    after any defeat, and an `ActiveOrChosen` status held for it goes to that pick. A side whose
+    characters are all defeated loses only once its reserve is spent, as official `onCardDie`;
+    no card enters in a skill preview or once the other side has lost.
   - The 7.2 `GCGPlayerField.waiting_list` (12, `GCGWaitingCharacter` card id 9 and
     `cond_count` 11) carries each side's whole reserve in `GCGAskDuelRsp`'s duel; 7.2 has no
     `cur_waiting_index`, so the entered count reaches the client only through
@@ -1582,12 +1589,17 @@ scrambled key, each with a repeat count.
     deck (the game's enemy deck or the request's `ai_deck`); a drafted AI seat and a player seat
     carry no deck id, so they have no reserve. 78 decks of the 7.2 pack carry entries: the
     Endless Swarm and puzzle decks (60201 to 63304), the world challenge decks (world level 17's
-    game 11101, and 12105, 12302, 12307, 13101, 13102, 14001, 14004, 14101, 14104 and 14204),
-    quest decks 20001 and 20004, and decks 100 to 211 and 15302 (games of the same ids); the 18
-    of them official 3.4 holds match its rows. Tests:
-    multi `every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type`,
-    `an_ai_deck_without_reserve_entries_has_no_reserve`; the entry rule itself is the engine's
-    tests above.
+    game 11101, and 12105, 12302, 12307, 13101, 13102, 14001, 14004, 14101, 14104, 14204 and
+    world level 115's 15302), quest decks 20001 and 20004, and decks 100, 101, 102, 202, 206,
+    207 and 211 (games of the same ids); the 18 of them official 3.4 holds match its rows.
+    Tests: multi `every_ai_seat_takes_its_deck_s_reserve_whatever_the_business_type`,
+    `a_drafted_ai_seat_has_no_reserve`, `an_ai_deck_without_reserve_entries_has_no_reserve`;
+    real pack gcg-engine
+    `every_reserve_deck_seats_its_reserve_and_each_reserve_character_loads_with_its_skills`
+    (every non-Endless-Swarm deck above); the entry rule is gcg-engine's
+    `a_reserve_card_joins_as_a_new_character_after_the_lineup_of_a_first_slot_active`,
+    `a_reserve_card_joins_just_before_a_later_slot_active`,
+    `climbing_cond_counts_bring_every_reserve_card_they_allow_at_once`.
   - Each defeat lists its card in `DuelStats::defeated_cards`, and multi's settle reads the
     other seat's from there, so a run scores every defeated reserve card, not only the board's.
   - Round limit: the stage row's `MIAEMIBMCNM` (`GcgPveStageRow::rounds`, 3 to 5) is the round
@@ -3671,5 +3683,11 @@ proves:
   `initCardGroup` fills the waiting zone for any deck with entries: multi gives the AI seat its
   deck's `initHpList` entries whatever the business type, and only Endless Swarm duels take the
   stage's round count. Puzzle, world challenge, quest and other NPC decks with entries now bring
-  in their reserve under the existing entry rule. Tests seen failing first. In-game check under
-  GCG-16 (world level 17), not run.
+  in their reserve. Tests seen failing first. In-game check under GCG-16 (world level 17), not
+  run.
+- [12-03-2026] GCG-103 and GCG-16 review fixes on `feat/gcg-engine-ai-deck-reserves`: the entry
+  follows official `processWaitingCharacter` and `addNewCharacter` ("Endless Swarm duel
+  rules"): one pass brings every card the living count allows, each a new character card
+  placed just before the active one (last if that holds the first slot), and a fallen active one
+  is replaced by the side's pick. A test seats every non-Endless-Swarm reserve deck of the pack.
+  Tests seen failing first. In-game checks under GCG-16 and GCG-103, not run.

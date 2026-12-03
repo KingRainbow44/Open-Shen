@@ -2246,7 +2246,7 @@ pub enum ActionKind { SpecialPhase, NextPhase, Draw, Redraw, SelectOnStage, Roll
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {                                  // GCGMessage oneof, same names
     PhaseChange { before: Phase, after: Phase, allowed: Vec<Controller> },
-    AddCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason },
+    AddCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason, pos: u32 },
     RemoveCards { controller: Controller, zone: Zone, cards: Vec<CardGuid>, reason: Reason },
     MoveCard { controller: Controller, from: Zone, to: Zone, cards: Vec<CardGuid>,
                failed: Vec<CardGuid>, reason: Reason },
@@ -4132,3 +4132,15 @@ proves; 037 (duel play) and 074 (player side) have their own:
   when that is lower). `DuelStats::defeated_cards` lists each side's defeated cards in order.
   Both setup fields ride in `DuelSetupBin` (10) and `SeatSetupBin` (9, `ReserveCardBin`). Tests
   written with the code. In-game checks under GCG-103, not run.
+- [12-03-2026] GCG-103 and GCG-16 on `feat/gcg-engine-ai-deck-reserves`: the reserve entry now
+  follows official `processWaitingCharacter` and `addNewCharacter` (074 "Endless Swarm duel
+  rules"), replacing the in-place turn above. Once a side's fresh defeats are processed, its
+  front entries enter while the side has `cond_count` or fewer living characters, each new card
+  counting, so climbing counts bring several in one pass. Each is a new character card at full
+  HP (`Duel::add_character`, shared with the setup), inserted just before the active character
+  (last when that holds the first slot, the active index moving with it), sent as `NewCard` and
+  `AddCards` (character zone, `pos` its slot, reason `Default`); one `WaitingListChange` closes
+  the pass. Mode statuses and `AddCharacter` triggers stay; a fallen active one now goes through
+  the die select like any defeat. `Msg::AddCards` gains `pos` (0 for every other add). Not
+  built: official's `isRemoveAfterDie` removal of defeated characters and its four-card zone cap
+  (074). Tests seen failing first. In-game checks under GCG-16 and GCG-103, not run.
