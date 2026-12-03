@@ -68,6 +68,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
+- `src/session/chunk.rs`: `plain_frames`: a frame within the KCP message limit as is, a longer
+  one written whole and plain, cut into 2 or more chunk frames (same cmd id, `chunk_id` from 0,
+  the count on every part, the part as `bytes` at 1), golden bytes.
 - `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
   `Current` on the session pad, inbound too from the first frame that opens under it.
 - `src/session/cmd_frequency.rs`: `CmdWindows` and `Verdict`, official's per-command limits: a
@@ -90,7 +93,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/session/outbound.rs`: `Outbound` (`send`, `send_encoded`, `switch_to_session`,
   `close_after_flush`, `version`, `handle`): encode per version, head (a response's request seq,
   else the session's next pushed seq from 1, which a pushed `CombatInvocationsNotify` also gets
-  appended as its body `client_sequence_id`), frame, seal, queue on the session for
+  appended as its body `client_sequence_id`), frame (chunked past the KCP limit), seal each,
+  queue on the session for
   `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read. With
   `log_packets`, a fan-out body is decoded back for its log line, kind and body included.
 - `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
