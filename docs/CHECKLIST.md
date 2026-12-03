@@ -316,7 +316,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 24 battle pass kinds)
+- [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 21 battle pass kinds)
 - [ ] **GCG 12.4** Starting a duel (M8): GCG-103 (the puzzles' own win conditions, engine rules; the stage start request, `GCGPVEStartGameRsp`'s 7.2 id and `is_gcg_pve_mode_open` wait on client recovery in section 4)
 - [ ] **PRO 15.1** Codec crate and generator (M1): PRO-15
 
@@ -436,7 +436,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.10** Server buffs and satiation (4 tests): CMB-141, CMB-142, CMB-143
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
-- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
+- [ ] **CMB 7.15** Skill cooldowns and share cooldowns (8 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
 - [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (10 tests): CMB-88, CMB-90, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
 - [ ] **CMB 7.18** Ability actions and values (5 tests): CMB-104, CMB-105, CMB-111, CMB-173
@@ -489,7 +489,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (5 tests): FEA-167, FEA-162
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (7 tests): FEA-176, FEA-173
-- [ ] **FEA 10.16** Gadgets (widgets) (17 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
+- [ ] **FEA 10.16** Gadgets (widgets) (18 tests): FEA-191, FEA-196, FEA-204, FEA-205, FEA-321, FEA-372
 - [ ] **FEA 10.17** Matching and drafts (11 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (8 tests): FEA-250, FEA-254, FEA-367, FEA-368
@@ -802,6 +802,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
 - [ ] server data (079 "Platform exclusive gliders", gliders newer than 3.4): ACC-285
+- [ ] server data (079 "Platform exclusive weapon affixes", weapons newer than 3.4): CMB-153
 - [ ] server data (079 "Post-3.4 ScriptLib and region behaviour"): WLD-138, WLD-159 (test), WLD-364
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
 - [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-52 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), GCG-3, PLT-174, PRO-96 (test)

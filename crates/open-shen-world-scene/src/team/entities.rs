@@ -1,20 +1,25 @@
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{PlayTeamEntityInfo, VisionType};
+use open_shen_proto::game::{
+    DelScenePlayTeamEntityNotify, PlayTeamEntityInfo, SyncScenePlayTeamEntityNotify, VisionType,
+};
 use open_shen_types::{EntityCategory, GadgetId, Uid};
 
 use crate::aoi::Visibility;
 use crate::authority::{Authority, AuthorityRule};
-use crate::entity::{PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+use crate::entity::{
+    PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+};
 use crate::error::SceneError;
 use crate::ids::{InScene, sort_by_entity_id};
 use crate::info::{ServerEntity, build_entity_info, run_spawned_hooks};
+use crate::scene::SceneRoot;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamEntity {
     pub owner: Uid,
 }
 
-/// Official `PlayTeamEntity`: a scene play battle's entity per player, never in anyone's view.
+/// Official `PlayTeamEntity`: a scene play battle's or treasure detector's, never in any view.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayTeamEntity {
     pub owner: Uid,
@@ -124,6 +129,59 @@ pub fn play_team_entity_info(world: &World, entity: Entity) -> Option<PlayTeamEn
         ability_info,
         ..PlayTeamEntityInfo::default()
     })
+}
+
+/// Official `Scene::notifyPlayTeamEntity`: every player of the scene, nothing for an empty list.
+pub fn sync_play_team_entities(world: &mut World, scene: Entity, entities: &[Entity]) {
+    if entities.is_empty() {
+        return;
+    }
+    let notify = SyncScenePlayTeamEntityNotify {
+        entity_info_list: entities
+            .iter()
+            .filter_map(|&entity| play_team_entity_info(world, entity))
+            .collect(),
+        scene_id: scene_id(world, scene),
+        ..SyncScenePlayTeamEntityNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+}
+
+/// Official `Scene::delPlayTeamEntity`: the despawn and its own notify to the scene.
+pub fn delete_play_team_entity(world: &mut World, scene: Entity, entity: Entity) {
+    let Some(id) = world.get::<InScene>(entity).map(|at| at.id.raw()) else {
+        return;
+    };
+    let remove = VisionContext {
+        kind: VisionType::REMOVE,
+        param: 0,
+    };
+
+    despawn_entities(world, &[entity], remove);
+    let notify = DelScenePlayTeamEntityNotify {
+        del_entity_id_list: vec![id],
+        scene_id: scene_id(world, scene),
+        ..DelScenePlayTeamEntityNotify::default()
+    };
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+}
+
+fn scene_id(world: &World, scene: Entity) -> u32 {
+    world.get::<SceneRoot>(scene).map_or(0, |root| root.id.0)
 }
 
 fn spawn_hidden(

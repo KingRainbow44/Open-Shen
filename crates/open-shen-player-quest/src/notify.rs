@@ -7,7 +7,7 @@ use open_shen_types::{MainQuestId, QuestId, Uid};
 
 use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
 use crate::tables;
-use crate::{inference, random};
+use crate::{inference, occupancy, random};
 
 /// Official `Quest::toClient`; `quest_config_id` is the quest's own id outside random quests.
 pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
@@ -69,10 +69,11 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
     }
 }
 
-/// `quest_proto` with a random step's template row id.
+/// `quest_proto` with a random step's template row id and an unstarted step's lacking lists.
 fn quest_wire(world: &World, player: Entity, quest: &SubQuest) -> wire::Quest {
     let mut wire = quest_proto(quest);
     wire.quest_config_id = random::config_id(world, player, quest.id).0;
+    wire.lacking_resource_info = occupancy::sent_lacking(world, player, quest);
     wire
 }
 

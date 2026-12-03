@@ -56,6 +56,7 @@ pub mod lantern_rite;
 pub mod ley_line;
 pub mod lifecycle;
 pub mod luminance;
+pub mod mechanicus;
 pub mod mist_trial;
 pub mod mp_play;
 mod music_game;

@@ -119,11 +119,12 @@ pub use excel::activity::{
     FindHilichurlLevelRow, FindHilichurlRow, InstableSprayBuffRow, InstableSprayDifficultyRow,
     InstableSprayGachaRow, InstableSprayLevelRow, InstableSprayStageRow, IrodoriFlowerGroupRow,
     IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, LuminanceOverallRow,
-    LuminanceStageRow, MechanicusMapPointRow, MistTrialStatType, NewActivityCondType,
-    NewActivityRow, NewActivityType, OpActivityBonusRow, ScoreLimitRow, ScoreRewardRow,
-    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, TreasureSeelieRegionRow,
-    VintageBargainRow, VintageCampRow, VintageDealRow, VintageDecoRow, VintageHuntingMonsterRow,
-    VintageHuntingRow, VintagePresentRow, VintageTraderDemand,
+    LuminanceStageRow, MechanicusDifficultyRow, MechanicusMapPointRow, MechanicusRow,
+    MistTrialStatType, NewActivityCondType, NewActivityRow, NewActivityType, OpActivityBonusRow,
+    ScoreLimitRow, ScoreRewardRow, SummerTimeFloatSignalRow, SummerTimePreviewRow,
+    SummerTimeRaceRow, TreasureSeelieRegionRow, VintageBargainRow, VintageCampRow, VintageDealRow,
+    VintageDecoRow, VintageHuntingMonsterRow, VintageHuntingRow, VintagePresentRow,
+    VintageTraderDemand,
 };
 pub use excel::activity_sale::{ActivitySaleRow, NewActivitySaleType, WeaponUpgradeSale};
 pub use excel::activity_time_group::ActivityTimeGroupRow;

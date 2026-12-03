@@ -242,6 +242,9 @@ and info hooks, and the moderation callout.
   the point's scene), `GroupRequest` (a refresh sent on as `RefreshGroupSuite` in the group's
   scene) and `BlossomReads`
   (`can_register_groups`, the scene tag read over world-scene's `active_scene_tags`) wiring; the
+  `RegionSearchAbilityGroup` executor (world-ability's none filter, a group already in the asked
+  state left alone) and, with feature-widget, `RegionSearchReads::water_sprite_pos` (the
+  quick-use water sprite in a world scene); the
   blossom feeds (`SceneTagChanged` and `GroupsReplaced` to the owner's camps, world-gadget's
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
   roll to each player whose current avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS`
@@ -528,6 +531,8 @@ and info hooks, and the moderation callout.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
+- `mechanicus.rs`: With world-play and feature-activity, 051's `MechanicusDungeonSettled` goes to
+  062's `mechanicus::dungeon_settled` for its player (the kill and difficulty watchers).
 - `matched_play.rs`: With feature-match, the `StartMatchedPlay` executor (official
   `onHostUnitMatchSucc` and `onGeneralMatchSucc`): with world-play an mp play target jumps the
   host's open mp play (`mp_play_battle.rs`), then goes to `scene_play.rs`'s `on_match_succ`, and
@@ -1006,9 +1011,10 @@ and info hooks, and the moderation callout.
   feature-widget's `apply_gather_search`; the camera scan (`FAIL`, `ENTITY_NOT_EXIST`,
   `WIDGET_CAMERA_SCAN_ID_ERROR`, `GROUP_NOT_EXIST`, then `EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the
   target's group at once); the treasure map detector (its refusals, `ACTIVITY_CLOSE` without an
-  opening treasure map, then feature-activity's `detect` with the widget's probe, the cooldown on
-  either outcome and `TreasureMapDetectorDataNotify` to the world on a find); the world
-  owner's hint cleared on `Gathered` and `GadgetDied`.
+  opening treasure map, the detector's last play team entity killed, then feature-activity's
+  `detect` with the widget's probe, on a find `TreasureMapDetectorDataNotify` to the world and a
+  new play team entity, and the cooldown on either outcome); the world owner's hint cleared on
+  `Gathered` and `GadgetDied`.
 - `widget/hit_tree.rs`: `WidgetQuickHitTreeReq` (official `widgetQuickHitTree`): feature-widget's
   `check_armed`, a big world scene, the tree limit and an avatar (each `FAIL`), `disarm`,
   `pick_trees` (none `QUICK_HIT_TREE_EMPTY_TREES`), then per tree type player-core's
@@ -1032,6 +1038,12 @@ and info hooks, and the moderation callout.
   own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
   `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
   current avatar.
+- `widget/treasure_detector.rs`: With feature-activity, the treasure map detector's play team
+  entity per detector material (official `treasure_detector_entity_wtr_`): `place` spawns it in
+  the player's scene with its gadget's abilities, syncs it to the scene and arms the
+  `gadgetDuration` wall timer; `kill` (official `killTreasureDetectorEntity`) deletes it and
+  cancels the timer, run by the next use, the timer, the detector leaving the quick-use slot
+  (`WidgetSlotsChanged`) and the player leaving the world.
 - `winter_camp.rs`: With world-play and feature-activity, `WinterCampEditSnowmanCombinationReq`
   (no 7.2 command id) run by the console's `wintercamp snowman`: official's scene, entity, custom
   tree and snowman group checks in order, world-gadget's `check_tree`, 062's `edit_snowman`, then
