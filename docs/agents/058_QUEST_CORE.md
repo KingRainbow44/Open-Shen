@@ -2017,7 +2017,10 @@ its permission node).
     `tryRollbackSharedQuests` runs after a start that leaves the quest unfinished, before
     `triggerPostQuest`: every unfinished quest whose `sharedNpcList` names one of the started
     quest's exclusive NPCs is removed (official reason 5, which triggers its post quests and
-    tells the client) and accepted again, then the cond-meet check reads them. `triggerPostQuest`
+    tells the client) and accepted again, then the cond-meet check reads them. Stricter than
+    official, which has no guard: a quest never rolls itself back, and within one drain a start
+    and the restarts it causes roll back each sharer at most once (`ops::claim_rollbacks`), so a
+    self or mutual share ends instead of looping. `triggerPostQuest`
     queues `NotifyOccupied` with the ended quest's exclusive NPCs and places right after
     `UnregisterResource`; it resends `QuestListUpdateNotify` for every unstarted quest of the
     three static indexes naming them, in official order (places, then each NPC's exclusive and
@@ -2025,11 +2028,12 @@ its permission node).
     for the NPC when it has one, even with no placed point; otherwise a daily NPC's born
     positions.
   - Tests: the place gate and the notify list as plain functions, the born fallback as a plain
-    function, the shared rollback, a fixed step waiting on a held NPC or place and the notify
-    through the harness; resources tests for the row columns, the overlay fill, the indexes and
-    the born entries. In-game checks under QST-297.
-  - A load holds every unfinished quest's NPCs and places again (official `emplaceQuest`), so a
-    relog keeps a fixed step's hold; random steps are never saved.
+    function, the shared rollback with its self and mutual guards, the load's hold reset, a fixed
+    step waiting on a held NPC or place and the notify through the harness; resources tests for
+    the row columns, the overlay fill, the indexes and the born entries. In-game checks under
+    QST-297.
+  - A load drops any earlier holds, then holds every unfinished quest's NPCs and places again
+    (official `emplaceQuest`), so a relog keeps a fixed step's hold; random steps are never saved.
   - Data: the 7.2 quest data holds none of the four columns, so every fixed list reads empty
     until the pack seeds them from official 3.4 data through `Server/QuestAccept.json`
     (079 "Quest accept data", dated line); empty lists are the neutral fallback, nothing held and
