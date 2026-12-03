@@ -39,6 +39,8 @@ use open_shen_world_scene::enter::{
 };
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 
+use crate::candidate::{CandidateMember, CandidateTeam, MemberState};
+
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
@@ -836,18 +838,43 @@ impl Harness {
 
     /// One plan takes `uids` in, the first the creator, as a candidate team would; all arrive.
     pub fn enter_together(&mut self, uids: &[Uid], dungeon: DungeonId) -> Entity {
+        let team = uids.len() > 1;
+        if team {
+            self.form_team(uids, dungeon);
+        }
         let plan = crate::EnterPlan {
             dungeon_id: dungeon,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
             arrival: None,
             players: uids.iter().map(|uid| self.player(*uid)).collect(),
         };
+
         let scene = crate::enter(&mut self.world, plan).unwrap();
+        if team {
+            *self.world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
+        }
         self.settle();
         for uid in uids {
             self.arrive(*uid);
         }
         scene
+    }
+
+    /// A ready candidate team of `uids` for `dungeon`, each with avatar 1 chosen.
+    pub fn form_team(&mut self, uids: &[Uid], dungeon: DungeonId) {
+        let members = uids
+            .iter()
+            .map(|uid| CandidateMember {
+                uid: *uid,
+                avatars: vec![Some(Guid::new(*uid, 1))],
+                state: MemberState::Ready,
+            })
+            .collect();
+        *self.world.resource_mut::<CandidateTeam>() = CandidateTeam {
+            dungeon_id: Some(dungeon),
+            members,
+            ..CandidateTeam::default()
+        };
     }
 
     /// Runs the registered request handler as `uid` sent it, settles, and decodes the response.

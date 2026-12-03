@@ -49,7 +49,7 @@ pub struct DungeonScene {
     pub slip_stamp: u64,
     pub kills: u32,
     pub timers: InstanceTimers,
-    /// More than one player joined the creating entry, official `isMpDungeonMode`.
+    /// Official `isMpDungeonMode`: the creating candidate team chose avatars for more than one.
     pub multi_player: bool,
     /// Official `transaction_`, made at create; a reset keeps it.
     pub transaction: String,
