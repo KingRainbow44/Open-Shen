@@ -15680,6 +15680,10 @@ Crates: game (`coop/world_chat.rs`, `coop/chat.rs`). Plans: 033. Milestone: M6.
 - [x] **MP-36** The chat flood check (7.2 `CONST_VALUE_MP_CHAT_PARAM`): a second line inside the 1 s interval is too frequent and does not count, and the ninth counted line inside the 8 s window starts the 60 s cooldown with `PlayerChatCDNotify`.
   - unit-tested: game `a_second_line_within_the_interval_is_too_frequent`, `the_ninth_line_in_the_window_starts_the_cooldown_and_tells_the_sender`, `the_count_restarts_once_the_window_has_passed`
   - [x] **In-game:** with A in B's world, A sends one short line each second for nine seconds (none within 1 s of the last); the ninth starts the 60 s chat cooldown (`PlayerChatCDNotify`) and the next line is refused until it ends.
+- [x] **MP-75** A chat ban (console `chatban <seconds>`, standing in for official's operator block) refuses the player's co-op chat and private chat lines with 798 (`CHAT_FORBIDDEN`) and the ban's end until it ends; `chatban off` lifts it and a relogin keeps it. The word filter is official 3.4's local mode, which passes every line.
+  - unit-tested: game `a_banned_sender_is_refused_with_the_ban_end_until_it_passes`, `a_banned_sender_in_a_single_world_hears_not_in_mp_mode_first`, `chatban_sets_the_end_from_now_and_off_lifts_it`; feature-social `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end`, `a_ban_that_has_ended_lets_the_line_through`; player-core `a_basic_save_round_trips_every_field`
+  - see also: FEA-93
+  - [ ] **In-game:** with A in B's world, run `chatban @<A's uid> 120`; A's co-op chat line and A's private line to B both fail (the gate trace shows `PlayerChatRsp` and `PrivateChatRsp` with retcode 798 and the ban's end) and B sees neither; A relogs and a line still fails; `chatban @<A's uid> off`, then A's next line reaches B.
 
 ### 13.6 Co-op matching
 Crates: multi (`matching/`, `limits.rs`), game (`multi/matching.rs`, `coop/matchjoin.rs`), feature-match. Plans: 037, 033, 071, 050. Milestones: M6, M7.

@@ -540,10 +540,26 @@ past `MpChatCheckNum` starts the cooldown and sends the sender `PlayerChatCDNoti
 now + MpChatCheckCD }` before the response. The limits are the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
 row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1 s, `MpChatCheckInterval` 8
 s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants and pinned to the pack by a test.
-Not built: the chat ban (798 `CHAT_FORBIDDEN` with `chat_forbidden_endtime`; official sets the end
-time from the operator's `ServerBlockPlayerChatNotify` or login `FeatureBlockInfo`, and nothing
-here has a ban), the word filter (official's local mode passes every line and the remote mode is
-an operator HTTP service; its self-only and intercept verdicts follow it), the `chat_info_que_`
+The chat ban (MP-75): after the multiplayer check and before the content check, a player whose
+`ChatBlock` end time (player-core, official `PlayerSceneComp::chat_block_end_time_`, Unix seconds)
+is still ahead gets 798 (`CHAT_FORBIDDEN`) with `chat_forbidden_endtime` set to it, and nothing
+is sent; private chat (066) checks the same ban first of all, as official `onPrivateChatReq`.
+Official sets the end time only from the operator (`ServerBlockPlayerChatNotify`, `is_unlock`
+clearing it, or a login `FeatureBlockInfo` of type 1); here the operator is the console's
+`chatban <seconds> | chatban off` (034), and the end time is saved in `BasicCompBin` (field 21)
+so a relogin keeps it, where official gets it again from the operator at each login.
+
+```rust
+// player-core basic/mod.rs
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChatBlock { pub end_secs: u32 }
+impl ChatBlock { pub fn until(self, now_secs: u32) -> Option<u32>; } // the end while ahead
+```
+
+The word filter is official 3.4's local mode: every line passes. Official loads
+`SensitiveWordExcelConfig` into a local filter that no chat handler consults (the 7.2 pack's
+`SensitiveWordConfigData` is empty anyway); its remote mode is an operator HTTP service, with
+self-only and intercept verdicts, and is not built. Not built either: the `chat_info_que_`
 history (no reader in 3.4; `PullRecentChatReq` is private chat's), and the dungeon-without-a-world
 branch (1116 when alone), since every scene here runs in a world.
 
@@ -2547,3 +2563,14 @@ the feature each proves:
   seen failing first: `a_full_world_refuses_only_an_enter_freely_host_with_allow_enter_player_full`,
   `a_host_in_a_match_refuses_with_host_in_match_before_the_full_world_and_its_setting`,
   `a_host_above_the_cards_world_level_refuses_after_the_scene_and_before_the_match`.
+- [12-03-2026] (06:30:00) MP-75 on `feat/feature-social-chat-ban`: the chat ban is built.
+  `PlayerChatReq` answers 798 (`CHAT_FORBIDDEN`) with `chat_forbidden_endtime` after the
+  multiplayer check, and `PrivateChatReq` before any check, while player-core's saved `ChatBlock`
+  end is ahead; the console's `chatban <seconds> | off` sets or lifts it, standing in for the
+  operator's `ServerBlockPlayerChatNotify`. The word filter stays official 3.4's local mode, which
+  passes every line (the pack's sensitive word table is empty and no chat handler reads it). Tests
+  seen failing on `todo!()` stubs first: `a_banned_sender_is_refused_with_the_ban_end_until_it_passes`,
+  `a_banned_sender_in_a_single_world_hears_not_in_mp_mode_first`,
+  `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end`,
+  `a_ban_that_has_ended_lets_the_line_through`, `chatban_sets_the_end_from_now_and_off_lifts_it`.
+  In-game check under MP-75, not run.

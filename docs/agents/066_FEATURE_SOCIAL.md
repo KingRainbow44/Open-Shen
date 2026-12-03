@@ -133,6 +133,9 @@ so 034's chat commands work before multi's social services exist. Built:
 - `GetPlayerFriendListReq`: `GetPlayerFriendListRsp` with the contact's `FriendBrief` only (uid,
   nickname, signature, `profile_picture.avatar_id`, name card, online, `is_game_source`, the
   fields the official brief fill sets that the profile has); no ask list.
+- `PrivateChatReq` from a player under a chat ban (player-core's `ChatBlock` end still ahead,
+  033's MP-75): 798 (`CHAT_FORBIDDEN`) with `chat_forbidden_endtime`, before any other check and
+  for every target, the contact included, as official `onPrivateChatReq`.
 - `PrivateChatReq` to the contact: the three steps above, with step 1's checks. To any other uid,
   `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`, since the contact is the only friend until the cache
   exists (agent).
@@ -988,3 +991,8 @@ feature each proves:
   answer to open question 1: the 7.2 client sends no `GetFriendShowNameCardInfoReq` and reads a
   friend's shown name cards from `SocialDetail` (FEA-87), so the request stays unhandled and no
   code changed. The task below and the catalogue line say retired; the human confirms.
+- [12-03-2026] (06:30:00) On `feat/feature-social-chat-ban`: `PrivateChatReq` checks 033's chat
+  ban first (798 with `chat_forbidden_endtime`, nothing sent to multi or the contact). Tests
+  `a_banned_sender_is_refused_before_any_other_check_with_the_ban_end` and
+  `a_ban_that_has_ended_lets_the_line_through`, seen failing on a `todo!()` stub first. In-game
+  check under MP-75, not run.
