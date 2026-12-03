@@ -117,8 +117,8 @@ Where this list and the sketches below disagree, this list is what the code does
   and `onConditionMeet`'s every-`isMeet` check fails after the goal's `setMeet`. The group Lua
   wins it with `StopChallenge(..., 1)` on its goal trigger; the avoid trigger at its limit fails
   it.
-- Not built, as they need inputs or plans not on main: the shield type (043) and `ElementTrial`
-  (refused by official too).
+- Not built: `ElementTrial` (refused by official too). The shield type reads 043's
+  `ShieldAbsorbed` (DUN-79, 11-30 entry).
 
 ### Module layout
 

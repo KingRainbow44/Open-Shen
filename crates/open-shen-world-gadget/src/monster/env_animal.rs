@@ -72,12 +72,15 @@ pub(crate) fn capture(world: &mut World, monster: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
+    use open_shen_proto::game::{
+        DropHintNotify, LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType,
+    };
     use open_shen_types::{ConfigId, GadgetId, ItemCount, LifeState, MonsterId, Vec3};
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_scene::entity::Transform;
 
     use super::*;
     use crate::interact::{
@@ -185,6 +188,22 @@ mod tests {
             animal_id: LIZARD.0,
         };
         assert_eq!(harness.events::<EnvAnimalCaught>(), [caught]);
+    }
+
+    #[test]
+    fn a_caught_env_animal_hints_its_items_to_the_catcher_at_its_position() {
+        let (mut harness, _, lizard) = loaded(LIZARD);
+        let at = harness.world.get::<Transform>(lizard).unwrap().pos;
+        let planned = try_catch(&harness, lizard, InteractOp::Finish).unwrap();
+        interact::apply(&mut harness.world, planned);
+
+        let hints = harness.sent::<DropHintNotify>();
+        let [(to, hint)] = &hints[..] else {
+            panic!("one drop hint: {hints:?}");
+        };
+        assert_eq!(*to, Recipient::Player(OWNER));
+        assert_eq!(hint.item_id_list, [LIZARD_TAIL.0]);
+        assert_eq!(hint.position, Some(to_vector(at)));
     }
 
     #[test]
