@@ -36,6 +36,7 @@ pub mod proto;
 pub mod reward;
 pub mod reward_point;
 mod riders;
+pub mod roguelike;
 mod rotation;
 mod route;
 mod scene_env_animal;

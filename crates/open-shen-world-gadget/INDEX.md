@@ -374,6 +374,8 @@ monster weapons and the monster death pipeline.
 - `src/riders.rs`: `carry_riders`, the `ENTITY_MOVE` route after world-scene's that moves each
   rider of a vehicle with the vehicle's applied move, or kills the vehicle (`SubKillSelf`) on a
   `MOTION_DESTROY_VEHICLE` one (official `processVehicleExtraMove`).
+- `src/roguelike.rs`: `RoguelikeOperator` (official `RoguelikeOperatorComp`): a roguelike room
+  operator's room, which `scene_gadget_info` sends as `roguelike_gadget_info`; 062's seam sets it.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
   `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`;
