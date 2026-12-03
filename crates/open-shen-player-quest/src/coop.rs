@@ -1,5 +1,6 @@
 //! Story co-op after official `PlayerCoopComp`: chapters, their point graph and the running coop.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
@@ -809,6 +810,36 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
     finish_point(world, player, point);
     // Official shows them again for an already finished point too.
     show_cgs(world, player, point);
+}
+
+/// The chain check's hangout entry: `point` reached, then started as `StartCoopPointReq` would.
+pub(crate) fn enter_reached_point(world: &mut World, player: Entity, point: u32) {
+    let data = tables(world);
+    let coop = &data.quest().coop;
+    let chapter = point_chapter(coop, point);
+    if world.get::<CoopBook>(player).is_none() {
+        world.entity_mut(player).insert(CoopBook::default());
+    }
+    let Some(mut book) = world.get_mut::<CoopBook>(player) else {
+        return;
+    };
+    let chapter_state = match book.chapters.entry(chapter) {
+        Entry::Occupied(entry) => entry.into_mut(),
+        Entry::Vacant(entry) => {
+            let Some(state) = new_chapter(coop, chapter) else {
+                return;
+            };
+            entry.insert(state)
+        }
+    };
+    let reached = chapter_state.points.get_mut(&point);
+    if let Some(reached) = reached.filter(|reached| reached.state == PointState::Unstarted) {
+        reached.state = PointState::Started;
+    }
+
+    if let Err(code) = start_point(world, player, point) {
+        debug!("coop point {point} refused its start: {code:?}");
+    }
 }
 
 /// Official `canAcceptCoopPointNormalQuest`: a quest with coop points waits for one of them.

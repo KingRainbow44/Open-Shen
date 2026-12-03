@@ -569,6 +569,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a lone draft with no round time whose player never returns; the two-player rejoin built on q364): GCG-104 (test)
 - [ ] human decision (082 open question 9, q362 assumed: the Theater run's state machine as official): FUT-11
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
+- [ ] human decision (080 B15's seventh row, assumed: R9 adds its begin exec to 7417902's `Recorded` row): QST-299 (test)
 - [ ] human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption), and server data (079 "Quest accept data"): QST-276 (test)
 - [ ] shelved (human, 2026-11-17: "No guard"; revived when a new client build is added, `scan` shows different instruction lengths at the site, or a run crashes at the server key site): FUT-14
 - [ ] prerequisite (the 7.2 client has no `RogueCellUpdateNotify`, 009 12-02): FEA-283 (test)
