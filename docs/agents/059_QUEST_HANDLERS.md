@@ -1599,7 +1599,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   destroy entity and destroy NPC pairs (8659/3512, 9293/20032, 21951/3635) but not
   `QuestTransmitReq`, so the transmit request stays unbuilt.
 - [11-20-2026] (03:22:26) Two Paimons in Act I: the server never spawns NPC 1005 (no 7.2 scene
-  group lists it, and a recorded 7.2 session shows the server sending only NPCs 10094 and 1201),
+  group lists it, and a gate trace of a 7.2 session shows the server sending only NPCs 10094 and 1201),
   and the client sent no `QuestCreateEntityReq` for an NPC. Official 3.4 removes only NPCs made by
   the create request (`addQuestNpcEntity` skips group NPCs), so the destroy requests for 351 to
   353 answer `FAIL` here as there; they were unanswered before. Whether the client drops its own

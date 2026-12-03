@@ -16744,7 +16744,7 @@ Crates: proto, world-scene, game. Plans: 009, 041. Milestones: M1, M2.
 - [x] **PRO-32** The path queries decode: `ToTheMoonQueryPathReq` (6111) with the query id at 1, the scene at 4 and option 2 `FIRST_CAN_GO` with its candidate destinations at 10, and `QueryPathReq` (2302) option 3 as `FIRST_CAN_GO_SUCCESS_ONLY`.
   - unit-tested: proto-v72 `v72_to_the_moon_query_path_req_reads_the_client_numbering_at_6111`, `v72_to_the_moon_query_path_req_reads_the_first_can_go_destinations_at_10`, `v72_query_path_req_reads_option_3_as_first_can_go_success_only`
   - [x] **In-game:** stand near a flying monster until it moves; the gate trace shows `ToTheMoonQueryPathReq` decoded on 6111 with the query id at 1 and scene 3 at 4.
-  - partial: query id 1, scene 4, option 2 and the candidates at 10 are mapped / packed field 13 of `ToTheMoonQueryPathReq` is unmapped (7.2 sends bytes 05 or 05 06 on every query seen)
+  - partial: query id 1, scene 4, option 2 and the candidates at 10 are mapped / packed field 13 of `ToTheMoonQueryPathReq` is unmapped (7.2 sends bytes 05 or 05 06 on every traced query)
   - [x] **In-game:** watch flying and swimming monsters move; every `ToTheMoonQueryPathReq` on 6111 reads as `NORMAL` with the query id at 1 and the scene at 4, and the trace shows only unknown field 13 on it.
   - [ ] **In-game:** watch flying and swimming monsters move; any `ToTheMoonQueryPathReq` on 6111 with option 2 reads as `FIRST_CAN_GO` with its candidate destinations at 10, and the trace shows no unknown field 10 on it.
     - blocked: prerequisite (no seen 7.2 `ToTheMoonQueryPathReq` is option 2; every one is `NORMAL`)
