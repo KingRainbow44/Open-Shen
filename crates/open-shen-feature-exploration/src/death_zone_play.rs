@@ -103,6 +103,28 @@ pub fn on_check(
     attach: impl FnOnce(&mut World, PlayGroups),
     detach: impl FnOnce(&mut World, PlayGroups),
 ) -> Option<f32> {
+    check(world, player, zone, true, attach, detach)
+}
+
+/// Official `onChangePolygon` alone, as a scene entry runs it; the timer waits for its tick.
+pub fn on_change_polygon(
+    world: &mut World,
+    player: Entity,
+    zone: u32,
+    attach: impl FnOnce(&mut World, PlayGroups),
+    detach: impl FnOnce(&mut World, PlayGroups),
+) -> Option<f32> {
+    check(world, player, zone, false, attach, detach)
+}
+
+fn check(
+    world: &mut World,
+    player: Entity,
+    zone: u32,
+    timer: bool,
+    attach: impl FnOnce(&mut World, PlayGroups),
+    detach: impl FnOnce(&mut World, PlayGroups),
+) -> Option<f32> {
     let data = world.resource::<GameData>().0.clone();
     let (play, init_extra) = death_zone_play(&data)?;
     let in_region = in_open_zone(world, zone);
@@ -131,7 +153,9 @@ pub fn on_check(
             if in_region {
                 update_base(world, player, zone, limit);
             }
-            tick_extra(world, player, play, zone, in_region, limit);
+            if timer {
+                tick_extra(world, player, play, zone, in_region, limit);
+            }
         }
     }
 
@@ -344,6 +368,18 @@ mod tests {
     fn check(harness: &mut Harness, zone: u32) -> (Option<f32>, Vec<bool>) {
         let (mut attached, mut detached) = (false, false);
         let level = on_check(
+            &mut harness.world,
+            harness.player,
+            zone,
+            |_, _| attached = true,
+            |_, _| detached = true,
+        );
+        (level, groups(attached, detached))
+    }
+
+    fn changed(harness: &mut Harness, zone: u32) -> (Option<f32>, Vec<bool>) {
+        let (mut attached, mut detached) = (false, false);
+        let level = on_change_polygon(
             &mut harness.world,
             harness.player,
             zone,
@@ -596,6 +632,33 @@ mod tests {
         assert_eq!(closed, (None, Vec::new()));
         assert_eq!(open, (Some(4.0), vec![true]));
         assert_eq!(base(&harness), 40.0);
+        assert_eq!(enabled_in_region(&mut harness), [(true, true)]);
+    }
+
+    #[test]
+    fn an_entry_into_an_open_zone_starts_the_play_with_its_base_before_the_resume() {
+        let mut harness = Harness::new();
+
+        let changed = changed(&mut harness, OPEN_ZONE);
+        let resumed = resumed(&mut harness, OPEN_ZONE);
+
+        assert_eq!(changed, (Some(4.0), vec![true]));
+        assert_eq!(resumed, (None, Vec::new()));
+        assert_eq!((base(&harness), extra(&harness)), (40.0, 0.0));
+        assert_eq!(enabled_in_region(&mut harness), [(true, true)]);
+    }
+
+    #[test]
+    fn an_entry_moving_a_held_play_into_the_zone_leaves_the_extra_to_the_timer() {
+        let mut harness = Harness::new();
+        in_zone_with_extra(&mut harness, 50.0);
+        check(&mut harness, 0);
+        harness.sent();
+
+        let changed = changed(&mut harness, OPEN_ZONE);
+
+        assert_eq!(changed, (None, Vec::new()));
+        assert_eq!(extra(&harness), 20.0);
         assert_eq!(enabled_in_region(&mut harness), [(true, true)]);
     }
 
