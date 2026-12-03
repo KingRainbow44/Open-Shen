@@ -219,9 +219,9 @@ monster weapons and the monster death pipeline.
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (room,
-  script `drop` and `drop_tag`, monster level, excel `kill_drop`, script climate area, drop owners: engaged players and the
-  killer, else the world owner, and each drop's owners after `guest_ban.rs`), `BossKilledByHate`
-  (the monster's group and config, engaged
+  script `drop` and `drop_tag`, monster level, excel `kill_drop`, script climate area, drop owners:
+  engaged players and the killer, else the world owner, and each drop's owners after
+  `guest_ban.rs`), `BossKilledByHate` (the monster's group and config, engaged
   players and the killer, skipped on a `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, the
   summoner's slot freed (`summon.rs`), and
   `on_creature_died`, world-combat's `CreatureDied` subscriber. A boss chest's boss reports its
