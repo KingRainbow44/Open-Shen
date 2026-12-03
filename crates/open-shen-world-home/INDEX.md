@@ -108,6 +108,7 @@ visitors, the trust rank, plant fields, picture frames, custom furniture and the
   by time or score, with their rank) and `add_seek_round`, `to_client` and `seek_to_client`.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
   `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
+  `set_level_by_gm` (official `setLevelByGm`, the exp kept),
   `basic_info` and `notify_basic_info`, `restore_home` (each realm's room follows its main house).
 - `src/scenes.rs`: `HomeSceneConfig`, `LiveScenes`, `spawn_live` (the shop's merchant check
   first), `jump` (out of the room to the main house by default, else the exterior's born point),

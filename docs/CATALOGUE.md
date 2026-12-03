@@ -1471,6 +1471,10 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
 - [x] **ACC-223** `spawn monster|gadget <id> [count] [level]` spawns at the target, within the parser's bounds; `spawn monster <id> <count> <level> <affix_id...>` adds affixes as official GM `-X` does (in-game under WLD-264 and CMB-113).
   - unit-tested: game `spawn_parses_monsters_with_a_level_and_gadgets_without`, `a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected`, `spawn_monster_takes_every_word_after_the_level_as_an_affix`, `a_spawned_monster_gets_the_ops_affixes_and_their_abilities_once`
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear at the avatar.
+- [x] **ACC-314** `spawn monster|gadget <id> ... --ahead <m>` spawns that many metres (0 to 100) in front of the avatar, along its facing, instead of at its feet.
+  - unit-tested: game `a_spawn_ahead_lands_that_far_along_the_avatars_yaw`, `spawn_parses_monsters_with_a_level_and_gadgets_without`
+  - see also: FEA-194, FEA-385
+  - [ ] **In-game:** face open ground and type `spawn monster 28010101 1 --ahead 6 @<uid>`; a Golden Crab appears about six metres straight ahead of the avatar, so an aimed shot (R) without turning the camera has it under the crosshair.
 - [x] **ACC-224** `killall [group|all] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group id that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given.
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_takes_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`
   - [x] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says `killed 3 monsters` and the three hilichurls fall and fade out.
@@ -1512,6 +1516,14 @@ Crates: game (`console/`), world-combat, world-scene, world-group. Plans: 034, 0
   - unit-tested: game `dynamicgroup_takes_reg_and_a_group_id`
   - see also: ACC-232
   - [x] **In-game:** `tp 2560 266 -276 3 @<uid>` (group 133004441, `dynamic_load` in block 3004), then `dynamicgroup reg 133004441 @<uid>`; the reply says `registered dynamic group 133004441 in scene 3`. Then `suite 133004441 1 @<uid>`; the reply says `added suite 1 to group 133004441` and challenge worktop 441004 appears with its start option.
+- [x] **ACC-315** `group setvar <group> <name> <value>` sets a declared variable of a group loaded in the target's scene (official GM `GROUP SETVAR`), raising its `VARIABLE_CHANGE`.
+  - unit-tested: game `group_setvar_takes_a_group_a_variable_name_and_a_value`
+  - see also: WLD-172
+  - [ ] **In-game:** in scene 20128 near group 220128004, type `group setvar 220128004 big_west 4 @<uid>`; the reply says `set big_west of group 220128004 to 4`, and after 1 s the camera turns to gadget 4013 for 4 s (its `VARIABLE_CHANGE_4127` trigger).
+- [x] **ACC-316** `group reload <group>` unloads a group of the target's scene and loads it again from its save (official GM `GROUP UNLOAD` then `GROUP LOAD`), so its `GROUP_LOAD` triggers run on the suites it was saved in.
+  - unit-tested: game `group_reload_takes_one_group`
+  - see also: WLD-178
+  - [ ] **In-game:** with quest 7303709 finished, stand by group 133301038 (scene 3, near x -676, z 4027) and type `group reload 133301038 @<uid>`; the reply says `reloaded group 133301038`, the group's gadgets vanish and come back, and the server log shows its load trigger's region actions again.
 - [x] **ACC-233** `leveltag <id>` switches a level tag in the target's own world; `dungeon <id>` enters a domain and leaving returns the player where it was.
   - unit-tested: game `leveltag_and_dungeon_take_one_id`
   - see also: WLD-98
@@ -1584,10 +1596,19 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
 - [x] **ACC-242** `widget clearcd` clears every gadget widget cooldown of the target (the cooldown groups are FEA-184).
   - unit-tested: game `widget_takes_only_clearcd`
   - [x] **In-game:** quick-use a widget so its cooldown ring runs, then type `widget clearcd @<uid>`; the reply says `cleared 1 widget cooldown groups` and the widget can be used again at once.
+- [x] **ACC-318** `widget net <monster_id>` sends the slotted gadget net's capture request (`WidgetCaptureAnimalReq`) at the nearest such monster the target sees, as its client does when the net hits; every server check runs, the skill armed by the target's own quick use first.
+  - unit-tested: game `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`
+  - see also: FEA-195
+  - [ ] **In-game:** `give 220043 2 @<uid>`, slot the net, `spawn monster 28050101 1 --ahead 6 @<uid>`, press Z once, then type `widget net 28050101 @<uid>`; the reply says `net 220043 caught monster 28050101`, the wisp vanishes and its loot lands in the bag. Without pressing Z first the reply is `net 220043 refused: retcode` with `ITEM_IN_COOLDOWN`'s number.
 - [x] **ACC-243** `home unlock_module <id>` unlocks a realm module (official GM `HOME UNLOCK_MODULE`); the first realm unlocked also creates the home.
-  - unit-tested: game `home_takes_unlock_module_and_an_id`
+  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`
   - see also: HOM 11.1
   - [x] **In-game:** on an account with no realm, type `openstate 1500 @<uid>`, `openstate 1502 @<uid>` and `home unlock_module 1 @<uid>` on stdin; the reply says `unlocked home module 1`, and using the Serenitea Pot gadget enters the home instead of showing the realm locked.
+- [x] **ACC-317** `home level <trust_rank>` sets the trust rank of the target's own home, its exp kept (official GM `HOME LEVEL`), when the home world is loaded; a rank with no row is refused.
+  - plan: 052
+  - unit-tested: game `home_takes_unlock_module_and_an_id_or_level_and_a_rank`; world-home `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`, `a_gm_level_without_a_row_changes_nothing`
+  - see also: FEA-376
+  - [ ] **In-game:** in your own realm, type `home level 9 @<uid>`; the reply says `setting trust rank 9 in <uid>'s home, if it is loaded`, the Trust Rank page shows rank 9 at once, and Tubby's realm depot shows the goods limits of rank 9.
 - [x] **ACC-289** `gcg week <guest_id...>` pins the target's weekly guests for this week, in order (the first unlocking first), refusing an id that is no weekly guest, a repeated id or more than the week holds; the guest list is notified as a refresh (GCG-42).
   - plan: 074
   - unit-tested: game `gcg_takes_week_and_one_or_more_guest_ids`; feature-gcg `a_pin_refuses_an_unknown_repeated_or_extra_guest_and_keeps_the_week`, `a_pin_refreshes_to_the_given_guests_in_order_and_unlocks_the_due_ones`
@@ -1597,6 +1618,16 @@ Crates: game (`console/`), feature-exploration, feature-widget, feature-gcg, fea
   - unit-tested: game `gcg_deck_takes_comma_separated_characters_then_action_cards`; feature-gcg `the_named_cards_come_first_then_owned_fillers_then_the_lowest_ids`, `fillers_skip_events_talents_and_cards_without_a_deck_card_row`, `a_named_talent_with_its_character_is_kept_and_without_it_refused`, `a_deck_with_the_wrong_characters_or_too_many_cards_is_refused`, `too_few_legal_fillers_refuse_the_deck`, `writing_makes_the_deck_current_and_gives_only_the_missing_copies`
   - see also: GCG-68, GCG-80, GCG-81
   - [ ] **In-game:** with the deck system open (3304), type `gcg deck 1101,1301,1501 311101 @<uid>`; the reply says `deck <slot> set and active (valid), ...` with 30 card ids starting 311101, and without a relog the Invokation decks page shows that slot as the active deck holding characters 1101, 1301 and 1501 and those cards, marked complete. Then `gcg week 294 @<uid>` and a duel with weekly guest 294 seats that deck.
+- [x] **ACC-312** `areaexplore <area_id> <points>|<percent>%` sets the explore points of a level 1 area of the target's current scene (official GM `AREA_EXPLORE`), a percent being of the area's total, rounded up; an area of another scene is refused.
+  - plan: 069
+  - unit-tested: game `areaexplore_takes_an_area_and_points_or_a_percent`; feature-exploration `a_percent_is_rounded_up_to_whole_points_of_the_total`, `a_gm_set_overwrites_the_points_of_an_area_in_the_current_scene_only`
+  - see also: FEA-143
+  - [ ] **In-game:** stand on Paha Isle by waypoint 1708 and type `areaexplore 70 10% @<uid>` (area 70, waypoint 1708's level 1 area); the reply says `area 70 set to 239 explore points`, and opening offering 10's panel (gadget 73065005) shows the exploration progress at 10% or more with Construct no longer greyed.
+- [x] **ACC-313** `gcg duel const|week|world|boss|character|quest <level_id> [config_id]` starts a card game duel for the target as its cat, board or guest would (`GCGStartChallengeByCheckRewardReq`), every start check applied and a refusal sent to the client; a boss level without a config takes its boss.
+  - plan: 074
+  - unit-tested: game `gcg_duel_takes_a_level_type_a_level_and_an_optional_config`; feature-gcg `a_boss_level_names_its_boss_by_the_normal_or_hard_level`
+  - see also: GCG-20
+  - [ ] **In-game:** with boss 1's level unlocked (Invokation level 3 or more) and a valid deck (`gcg deck`), type `gcg duel boss 220101 @<uid>`; the reply names the level and its boss, and the duel table of dungeon 2162 loads at point 0 against that boss.
 - [x] **ACC-244** `actdungeon effigy|effigy2|slab ...` runs the start checks the client no longer sends and enters the effigy, effigy V2 or slab loop dungeon (FEA-245, FEA-246, FEA-247).
   - unit-tested: game `actdungeon_parses_each_kind_and_refuses_a_bad_line`
   - see also: FEA-249, FEA-254, FEA-266, FEA-275
@@ -3971,7 +4002,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `keep_rot_type_is_a_global_with_officials_two_members`
   - [x] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
     axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
-  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
+  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (ACC-315; its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
 - [x] **WLD-173** Scene sounds (`ScenePlaySound`, `ScenePlayerSoundNotify`), environment effects
   (`SetEnvironmentEffectState`, `LuaEnvironmentEffectNotify`), interact options
@@ -12376,7 +12407,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget.rs`, `seam/wid
 - [x] **FEA-385** Linnea's own net (7.2 `CaptureAnimalByAvatar`, her aimed shot at an animal outside combat): world-ability runs the action from an invoke on the sender's avatar or anything it owns, aimed at a target, and the seam settles it as a capture net's catch over the action's tags (1001 to 1003). `CONST_VALUE_AVATAR_LINNEA_SKILL_CAPTURE_PARAM` names the one avatar that may catch (10000130), the catches a week (5) and the quest animals of 76189 to 76191, which cost no net (agent pick, so those quests always finish). Checked before any drop is rolled: the target in the sender's view, a monster, her avatar, a net left this week (refilled at Monday's reset, saved); then official `checkMonsterCanCapture` and `checkAndGetDropResult` over the tags, bag room, the drops and trifles, the quest's `AVATAR_CAPTURE_ANIMAL` (QST-59) and the net's group events `ANY_MONSTER_CAPTURE` and `ANY_MONSTER_CAPTURE_AND_DISAPPEAR` (no material) around the `CAPTURE_DISAPPEAR` despawn. A shot refused for the week's spent nets sends `AvatarLinneaSkillCaptureNotify` with retcode 14780 (`RET_SKILL_CAPTURE_OVER_LIMIT`), the one field the 7.2 client reads, which shows the spent-nets hint; any other refusal does nothing. No codex entry or `CAPTURE_ANIMAL` watcher: such a catch counts toward no Zoo Tycoon achievement (Fandom wiki). The action's second 7.2 site, aimed at gadgets 73045051 and 73045146, does nothing. The GM `widget catch <monster_id>` settles the same net from the current avatar at the nearest such monster in view and answers the refusal.
   - plan: 072, 045, 059
   - crates: resources (`binout/ability/action.rs`), world-ability (`exec/actions/capture.rs`), feature-widget (`capture.rs`, `avatar_net.rs`, `state.rs`, `persist.rs`), game (seam `widget/avatar_capture.rs`, `widget/capture.rs`; console `commands.rs`)
-  - unit-tested: resources `the_avatar_capture_action_reads_its_capture_tags`; world-ability `an_arrow_of_the_senders_avatar_nets_its_target_with_the_action_s_tags`, `the_avatar_itself_may_net_its_target`, `an_invoke_aimed_at_nothing_nets_nothing`, `a_peers_avatar_or_an_ownerless_entity_nets_nothing`; feature-widget `a_tag_list_captures_a_monster_holding_every_listed_tag`, `a_tag_list_loots_as_a_widget_with_those_tags`, `the_param_reads_the_avatar_the_week_s_count_and_the_free_animals`, `the_week_s_count_of_nets_and_no_more`, `the_nets_refill_at_the_next_monday_reset`, `a_rewound_clock_keeps_the_later_week_s_count`, `a_listed_quest_animal_costs_no_net_even_with_the_week_spent`, `only_the_param_s_avatar_nets_anything`, `the_view_then_the_monster_are_checked_before_the_avatar_and_the_count`, `only_the_spent_week_tells_the_client_its_over_limit_retcode`, `widget_state_round_trips`; game `widget_takes_clearcd_or_catch_and_one_monster_id`
+  - unit-tested: resources `the_avatar_capture_action_reads_its_capture_tags`; world-ability `an_arrow_of_the_senders_avatar_nets_its_target_with_the_action_s_tags`, `the_avatar_itself_may_net_its_target`, `an_invoke_aimed_at_nothing_nets_nothing`, `a_peers_avatar_or_an_ownerless_entity_nets_nothing`; feature-widget `a_tag_list_captures_a_monster_holding_every_listed_tag`, `a_tag_list_loots_as_a_widget_with_those_tags`, `the_param_reads_the_avatar_the_week_s_count_and_the_free_animals`, `the_week_s_count_of_nets_and_no_more`, `the_nets_refill_at_the_next_monday_reset`, `a_rewound_clock_keeps_the_later_week_s_count`, `a_listed_quest_animal_costs_no_net_even_with_the_week_spent`, `only_the_param_s_avatar_nets_anything`, `the_view_then_the_monster_are_checked_before_the_avatar_and_the_count`, `only_the_spent_week_tells_the_client_its_over_limit_retcode`, `widget_state_round_trips`; game `widget_takes_clearcd_or_catch_or_net_and_one_monster_id`
   - partial: the catch, its weekly count, the quest trigger, the group events and the spent-nets notify; the reset day and whether the quest animals count are assumed (079 "Avatar net reset and refusal"); no login sync of the count, as the 7.2 client has none to take: its `AvatarLinneaSkillCaptureNotify` handler reads only the retcode, and no other message carries the week's count (Starlight's 7.0 protocol)
   - see also: QST-59, QST-286
   - [x] **In-game:** with feature-widget loaded and Linnea (10000130) the current avatar, near a crab (28030301), `widget catch 28030301 @<uid>`; the crab vanishes, its loot reaches the bag and a trifle lies where it stood. With another avatar current the command answers `avatar <id> has no net` and the crab stays.

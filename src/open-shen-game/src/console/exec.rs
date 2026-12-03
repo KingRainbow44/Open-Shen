@@ -42,7 +42,7 @@ use open_shen_world_scene::team::{current_avatar, on_field};
 use tracing::warn;
 
 use super::Commands;
-use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
+use super::commands::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 
 /// The 7.2 client acks too slowly for a whole map's events at once; the gate then drops it.
 const MAP_EVENT_BATCH: usize = 10;
@@ -182,9 +182,10 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     )])
 }
 
-/// At the player's position, `count` times; a failure despawns the earlier ones.
+/// At the player's position or `ahead_m` before it, `count` times; a failure despawns the rest.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
     within("count", op.count, SPAWN_COUNT)?;
+    within("ahead", op.ahead_m, SPAWN_AHEAD_M)?;
     if op.kind == SpawnKind::MONSTER {
         within("level", op.level, MONSTER_LEVEL)?;
     }
@@ -196,6 +197,7 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         .get::<PlayerLocation>(player)
         .copied()
         .unwrap_or_default();
+    let at = ahead(at, op.ahead_m);
     let mut spawned = Vec::new();
     for index in 0..op.count {
         match spawn_one(world, presence.scene, at, op) {
@@ -212,6 +214,15 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
     }
 
     Ok(vec![format!("spawned {} x {}", op.count, op.id)])
+}
+
+/// Unity's yaw: 0 faces +z, 90 faces +x.
+fn ahead(mut at: PlayerLocation, metres: u32) -> PlayerLocation {
+    let yaw = at.rot.y.to_radians();
+    let metres = metres as f32;
+    at.pos.x += yaw.sin() * metres;
+    at.pos.z += yaw.cos() * metres;
+    at
 }
 
 /// The parser's bounds again: `admin.command` also arrives from other senders.
@@ -1615,5 +1626,30 @@ mod tests {
         for (exec, admin) in cases {
             assert_eq!(AdminError::from(exec), admin);
         }
+    }
+
+    #[test]
+    fn a_spawn_ahead_lands_that_far_along_the_avatars_yaw() {
+        let at = |x, z, yaw| PlayerLocation {
+            pos: Vec3 { x, y: 5.0, z },
+            rot: Vec3 {
+                x: 0.0,
+                y: yaw,
+                z: 0.0,
+            },
+            ..PlayerLocation::default()
+        };
+        let near = |a: Vec3, b: Vec3| (a.x - b.x).abs() < 1e-3 && (a.z - b.z).abs() < 1e-3;
+
+        assert!(near(ahead(at(1.0, 1.0, 0.0), 4).pos, at(1.0, 5.0, 0.0).pos));
+        assert!(near(
+            ahead(at(1.0, 1.0, 90.0), 4).pos,
+            at(5.0, 1.0, 0.0).pos
+        ));
+        assert!(near(
+            ahead(at(1.0, 1.0, 180.0), 0).pos,
+            at(1.0, 1.0, 0.0).pos
+        ));
+        assert_eq!(ahead(at(1.0, 1.0, 90.0), 4).pos.y, 5.0);
     }
 }

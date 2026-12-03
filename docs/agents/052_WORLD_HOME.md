@@ -132,6 +132,8 @@ pub struct HomeLevel { pub level: u32, pub exp: u64 }   // a new home starts at 
 /// `onHomeLevelChange`) and respawns the live scenes (the level row's `djinnGadgetId`).
 pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> LevelChange;
 pub fn level_up(levels: &[HomeworldLevelRow], level: HomeLevel, exp: u64) -> HomeLevel;  // pure
+/// Official `HomeBasicComp::setLevelByGm`: a level with a row, exp kept, then as a level up.
+pub fn set_level_by_gm(world: &mut World, level: u32) -> Option<LevelChange>;
 
 /// 075's unlocked modules, suites and bgms, cached for checks.
 #[derive(Component, Default)]
@@ -2619,3 +2621,8 @@ None.
   rotation pairs, the `fishtankMap` root holding it. Unlike the widget table it is not loaded at
   the title screen: only the home fish page's state holds it. Still waiting on a runtime read in
   the own realm with the fish page of 373604 open; nothing changed.
+- [12-03-2026] On `feat/game-console-gcg-deck`: `root::set_level_by_gm` (official
+  `HomeBasicComp::setLevelByGm`) behind 034's admin `home level` (ACC-317); it shares the level up's
+  tail (`HomeLevel`, `onHomeLevelChange`, `HomeBasicInfoNotify`, `HomeLevelChanged`). Tests
+  `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`,
+  `a_gm_level_without_a_row_changes_nothing`, seen failing on `todo!()` first.

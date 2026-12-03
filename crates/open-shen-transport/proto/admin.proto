@@ -38,6 +38,7 @@ message SpawnOp {
   uint32 count = 3;
   uint32 level = 4;
   repeated uint32 affixes = 5;   // monster only, official GM -X
+  uint32 ahead_m = 6;            // along the avatar's facing; 0 at its feet
 }
 
 message SetPropOp {

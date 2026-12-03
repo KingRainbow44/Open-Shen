@@ -83,7 +83,7 @@ pub fn city_of_area(data: &ResourcePack, area_id: u32) -> Option<CityId> {
 }
 
 /// Official `findSceneIdByLevel1AreaId`.
-fn scene_of_area(data: &ResourcePack, area_id: u32) -> Option<SceneId> {
+pub(crate) fn scene_of_area(data: &ResourcePack, area_id: u32) -> Option<SceneId> {
     data.scene()
         .world_areas
         .iter()

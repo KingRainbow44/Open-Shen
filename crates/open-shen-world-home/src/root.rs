@@ -144,10 +144,30 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
     let before = world.get::<HomeLevel>(root).copied().unwrap_or_default();
     let after = level_up(&tables.levels, tables.max_level(), before, exp);
     let change = LevelChange { before, after };
-    if after == before {
-        return Some(change);
+    if after != before {
+        apply_level(world, root, change);
     }
 
+    Some(change)
+}
+
+/// Official `HomeBasicComp::setLevelByGm`: a level with a row, the exp kept.
+pub fn set_level_by_gm(world: &mut World, level: u32) -> Option<LevelChange> {
+    let root = home_root(world)?;
+    let data = world.resource::<GameData>().0.clone();
+    data.home().levels.get(level)?;
+    let before = world.get::<HomeLevel>(root).copied().unwrap_or_default();
+    let change = LevelChange {
+        before,
+        after: HomeLevel { level, ..before },
+    };
+
+    apply_level(world, root, change);
+    Some(change)
+}
+
+fn apply_level(world: &mut World, root: Entity, change: LevelChange) {
+    let LevelChange { before, after } = change;
     world.entity_mut(root).insert(after);
     if after.level != before.level {
         on_level_change(world, root, change);
@@ -162,8 +182,6 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
             exp: after.exp,
         },
     );
-
-    Some(change)
 }
 
 /// The home's `HomeBasicInfo`; `None` outside a home world.
@@ -406,5 +424,42 @@ mod tests {
         let modules = world.get::<HomeModules>(root).unwrap();
         let exterior = &modules.modules[&1].scenes[&crate::testing::EXTERIOR];
         assert_eq!(exterior.unlocked_blocks(), [1, 2]);
+    }
+
+    #[test]
+    fn a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does() {
+        let mut world = world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        add_home_exp(&mut world, 120, HomeExpReason::Gm);
+        drain_events::<HomeLevelChanged>(&mut world);
+        world.resource_mut::<Outbox>().take();
+
+        let change = set_level_by_gm(&mut world, 3).unwrap();
+
+        assert_eq!(change.after, level(3, 120));
+        let root = home_root(&world).unwrap();
+        assert_eq!(*world.get::<HomeLevel>(root).unwrap(), level(3, 120));
+        let modules = world.get::<HomeModules>(root).unwrap();
+        let exterior = &modules.modules[&1].scenes[&crate::testing::EXTERIOR];
+        assert_eq!(exterior.unlocked_blocks(), [1, 2]);
+        let [changed] = drain_events::<HomeLevelChanged>(&mut world)
+            .try_into()
+            .unwrap();
+        assert_eq!((changed.level, changed.exp), (3, 120));
+        assert_eq!(world.resource_mut::<Outbox>().take().len(), 1);
+    }
+
+    #[test]
+    fn a_gm_level_without_a_row_changes_nothing() {
+        let mut world = world();
+
+        assert_eq!(set_level_by_gm(&mut world, 4), None);
+
+        let root = home_root(&world).unwrap();
+        assert_eq!(
+            world.get::<HomeLevel>(root).copied().unwrap_or_default(),
+            level(1, 0)
+        );
+        assert!(drain_events::<HomeLevelChanged>(&mut world).is_empty());
     }
 }

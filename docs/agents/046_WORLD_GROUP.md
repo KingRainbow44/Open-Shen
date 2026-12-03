@@ -431,7 +431,7 @@ pub struct SceneReload { pub last_pos: BTreeMap<Uid, Vec2>, pub requested: bool,
 
 /// No `SceneClosed`: a despawned scene's groups are dropped without an unload (below).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnloadReason { OutOfRange, Replaced, Unregistered, Dead }
+pub enum UnloadReason { OutOfRange, Replaced, Unregistered, Dead, Reloaded, Gm }
 ```
 
 Loading follows 040's `LoadAnchor`, which 041 sets at `SceneInitFinishReq`, so groups load before

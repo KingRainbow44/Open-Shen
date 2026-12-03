@@ -46,16 +46,20 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   and `force_forecast` on that many of its forecasts,
   then world-gadget's `on_weather_change` on the target's scene (official GM does not);
   `grouplink` (with feature-exploration) is custom, official GM `GROUP_LINK` over 069's
-  `group_link`, only for a target in its own world; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target, and `widget catch <monster_id>` settles world-ability's `AvatarCaptureRequested` through the seam from the current avatar at the nearest such monster in view, answering its refusal;
+  `group_link`, only for a target in its own world; `areaexplore <area_id> <points>|<percent>%` (with
+  feature-exploration) is custom, official GM `AREA_EXPLORE` through 069's `set_points_by_gm`; `widget clearcd` (with feature-widget) is custom, 072's `cooldown::clear` on the target, and `widget catch <monster_id>` settles world-ability's `AvatarCaptureRequested` through the seam from the current avatar at the nearest such monster in view, answering its refusal, and `widget net <monster_id>` hands the seam's `capture_by_console` the slotted net's `WidgetCaptureAnimalReq` at such a monster;
   `train call` is custom, emitting world-ability's `PlayerTrainCalled` for the target;
   `abysswar start <level|region> <id>` is custom, player-quest's `set_abyss_war_state` at state 3;
   `gcg week <guest_id...>` (with feature-gcg) is custom, 074's `week::pin_guests`, a test hook
   pinning this week's weekly guests;
   `gcg deck <char_id,char_id,char_id> [action_card_id...]` (with feature-gcg) is custom, 074's
   `gm_deck::set_deck`, a test hook writing and activating a filled deck;
+  `gcg duel <level_type> <level_id> [config_id]` (with feature-gcg) is custom, 074's
+  `duel::start_by_console`, the start request a cat or board would send;
   `home unlock_module <module_id>` (with
   feature-home) is custom, official GM `HOME UNLOCK_MODULE` through 075's `unlock_module`,
-  with no module row check; `actdungeon
+  with no module row check, and `home level <trust_rank>` is official GM `HOME LEVEL` through the
+  seam's `home::set_level_by_gm`; `actdungeon
   effigy|effigy2|slab|amusement|chess|irodori|fungus|fungusplot` (`irodori <level_id> [--hard]
   [card_id...]`), with
   feature-activity, is custom, feature-activity's start
@@ -120,7 +124,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   target as owner), `group event <group_id> <EVENT_NAME> [params] [source]` (a
   script event raised on such a group, no official twin), `group droptag <group_id> <config_id>
   <drop_tag> [level]` (no official twin, world-gadget's `set_chest_drop_tag` on a standing common
-  chest of such a group), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
+  chest of such a group), `group setvar <group_id> <name> <value>` (official GM `GROUP SETVAR`,
+  world-group's `set_variable`), `group reload <group_id>` (official GM `GROUP UNLOAD` then `LOAD`:
+  `unload_group` then `find_or_load_group`), `leveltag <id>` (official GM `LEVEL_TAG CHANGE`, no cooldown, the
   target's own world only), `dungeon <id>` (official GM `DUNGEON`, the seam's `enter_by_gm`),
   `dungeonteam <id>` (no official twin, world-dungeon's `candidate::form_by_gm` on the host) and
   `randtask <id>` (official GM `RANDTASK TRYCREATE`, the seam's `create_rand_task_by_gm`).
