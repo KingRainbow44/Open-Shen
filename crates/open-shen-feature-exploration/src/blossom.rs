@@ -22,9 +22,10 @@ use open_shen_resources::{
 use open_shen_types::{DropId, GroupId, QuestId, Retcode, SceneId, Uid, Vec3};
 use tracing::debug;
 
+use crate::city::city_of_area;
 use crate::events::{BlossomProgressFinished, GrantBlossomBagReward};
 use crate::groups::GroupRequest;
-use crate::{conds, daily, send_to, watchers};
+use crate::{CityId, conds, daily, send_to, watchers};
 
 /// Official `BlossomScheduleState` values the scripts set; the server itself only writes 0.
 pub const STATE_IN_PROGRESS: u32 = 2;
@@ -269,6 +270,21 @@ fn is_refresh_activity_cond(tables: &ExplorationTables, cond_id: u32) -> bool {
     named.any(|id| id == cond_id)
 }
 
+/// Like `is_refresh_activity_cond`, for 7.2's city cond: some row's cond names the area's city.
+fn is_refresh_area(data: &ResourcePack, area_id: u32) -> bool {
+    let Some(CityId(city)) = city_of_area(data, area_id) else {
+        return false;
+    };
+
+    data.exploration()
+        .blossom_refreshes
+        .iter()
+        .flat_map(|row| &row.refresh_cond_vec)
+        .any(|cond| {
+            cond.kind == BlossomRefreshCondType::UnlockAnyAreaInCity && cond.param == [city]
+        })
+}
+
 /// The checks `genCityRefreshIdMap` and `checkAndRepairBlossomData` share.
 fn refresh_due(world: &World, player: Entity, row: &BlossomRefreshRow) -> bool {
     let tables = data(world);
@@ -323,7 +339,8 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         return;
     }
     match event.kind {
-        PlayerEventKind::LevelUp { .. } | PlayerEventKind::AreaUnlocked { .. } => {
+        PlayerEventKind::LevelUp { .. } => try_refresh(world, player, true),
+        PlayerEventKind::AreaUnlocked { area_id, .. } if is_refresh_area(&data(world), area_id) => {
             try_refresh(world, player, true)
         }
         PlayerEventKind::WorldLevelChanged { new, .. } => world_level_changed(world, player, new),
@@ -1499,6 +1516,25 @@ mod tests {
         let camps = &blossoms(&harness).refreshes[&BLOSSOM_AREA].camps;
         assert_eq!(camps.keys().copied().collect::<Vec<_>>(), [CAMP_SECOND]);
         assert!(!harness.sent_of::<BlossomBriefInfoNotify>().is_empty());
+    }
+
+    #[test]
+    fn an_area_unlock_outside_every_city_area_cond_does_not_refresh() {
+        let mut harness = Harness::new();
+        let met = BlossomReads {
+            activity_cond: |_, _, _, _| true,
+            ..reads(&harness.world)
+        };
+        harness.world.insert_resource(met);
+        let kind = PlayerEventKind::AreaUnlocked {
+            scene_id: SceneId(CITY_SCENE),
+            area_id: AREA_2 + 100,
+        };
+
+        emit_player(&mut harness.world, harness.player, kind);
+        harness.settle();
+
+        assert!(!blossoms(&harness).refreshes.contains_key(&BLOSSOM_EVENT));
     }
 
     #[test]
