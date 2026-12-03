@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn creature_buffs_are_off_by_default_as_official() {
-        let (mut scene, gadget) = stage(false);
+        let (mut scene, gadget) = stage(CombatConfig::default().creature_buffs);
 
         let added = add_creature_buff(&mut scene.world, gadget, HEAL, 0);
 
