@@ -9,7 +9,9 @@ use open_shen_proto::game::{
 use open_shen_resources::EffigyTables;
 use open_shen_types::{DungeonId, Retcode, Uid};
 use open_shen_world_ability::values::set_server_global_value;
-use open_shen_world_ability::{GroupTarget, attach_ability_groups, detach_ability_groups};
+use open_shen_world_ability::{
+    GroupTarget, attach_ability_groups, detach_ability_groups, with_group_source,
+};
 use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_play::gallery::{mark_info, recipients};
 use open_shen_world_play::{
@@ -198,10 +200,15 @@ fn add_host_group(world: &mut World, gallery: Entity) {
     let Some(player) = host_in_scene(world, state.host, scene) else {
         return;
     };
+    let Some(source) = world.get::<Gallery>(gallery).map(|held| held.control_group) else {
+        return;
+    };
     let data = world.resource::<GameData>().0.clone();
     if let Some(skill) = data.activity().effigy.v2_skills.get(state.skill_no) {
         let name = skill.ability_name.as_str();
-        attach_ability_groups(world, player, GroupTarget::Team, [name]);
+        with_group_source(world, player, source, |world| {
+            attach_ability_groups(world, player, GroupTarget::Team, [name])
+        });
     }
 }
 
