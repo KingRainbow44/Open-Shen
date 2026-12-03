@@ -64,7 +64,7 @@ fn city_of(data: &ResourcePack, donation_id: u32) -> Option<CityId> {
     Some(CityId(row.city_id))
 }
 
-/// The city's first row every week, the rest drawn from its other rows, listed by id.
+/// The week's rows drawn from all of the city's, none of them fixed, listed by id.
 fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
     let data = world.resource::<GameData>().0.clone();
     if record
@@ -85,9 +85,6 @@ fn draw(world: &mut World, record: &mut NatlanDonations, city: CityId) {
     pool.sort_unstable();
     let count = per_week(&data.item().const_values);
     let mut drawn = Vec::new();
-    if count > 0 && !pool.is_empty() {
-        drawn.push(pool.remove(0));
-    }
     while drawn.len() < count && !pool.is_empty() {
         let len = u32::try_from(pool.len()).unwrap_or(u32::MAX);
         let at = world.resource_mut::<WorldRng>().below(len) as usize;
@@ -286,7 +283,6 @@ mod tests {
             .map(|row| row.donation_id)
             .collect();
         assert_eq!(ids.len(), DONATIONS_PER_WEEK as usize);
-        assert_eq!(ids[0], DONATIONS[0]);
         assert!(ids.is_sorted() && ids.windows(2).all(|pair| pair[0] != pair[1]));
         assert!(ids.iter().all(|id| DONATIONS.contains(id)));
         assert_eq!(again, ids);
@@ -302,22 +298,25 @@ mod tests {
     }
 
     #[test]
-    fn the_city_s_first_row_is_listed_every_week_and_the_rest_drawn() {
+    fn every_row_of_the_city_is_drawn_and_none_is_listed_every_week() {
         let mut harness = Harness::new();
         let start = harness.world.resource::<WallClock>().now().0;
-        let mut drawn_rest = BTreeSet::new();
+        let mut ever_drawn = BTreeSet::new();
+        let mut weeks_without_first = 0;
 
         for week in 0..8 {
             harness.advance_to(start + week * 7 * 86_400_000);
             let ids = drawn(&mut harness);
 
             assert_eq!(ids.len(), DONATIONS_PER_WEEK as usize);
-            assert_eq!(ids[0], DONATIONS[0]);
-            drawn_rest.extend(ids[1..].iter().copied());
+            if !ids.contains(&DONATIONS[0]) {
+                weeks_without_first += 1;
+            }
+            ever_drawn.extend(ids);
         }
 
-        let rest: BTreeSet<u32> = DONATIONS[1..].iter().copied().collect();
-        assert_eq!(drawn_rest, rest);
+        assert_eq!(ever_drawn, BTreeSet::from(DONATIONS));
+        assert!(weeks_without_first > 0);
     }
 
     #[test]
