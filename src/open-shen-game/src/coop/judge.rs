@@ -67,7 +67,7 @@ pub(crate) fn guest_can_apply(world: &World, guest: Entity, host: Uid) -> Result
     guest_is_free(world, guest, InFlight::Refused)
 }
 
-/// The agreed and matched rechecks; official's read neither the blacklist nor the apply timer.
+/// The matched recheck; official's reads neither the blacklist nor the apply timer.
 pub(crate) fn guest_can_still_join(world: &World, guest: Entity, host: Uid) -> Result<(), Retcode> {
     targets_another(world, guest, host)?;
     guest_is_free(world, guest, InFlight::Ignored)
