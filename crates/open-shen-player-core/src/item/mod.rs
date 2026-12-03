@@ -24,8 +24,8 @@ mod weapon;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
-use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
+use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::{ItemUse, ItemUseOp, ResourcePack};
 use open_shen_types::{DropId, ItemId, ItemLimitType, ItemType};
 use tracing::warn;
@@ -178,8 +178,8 @@ pub enum AppliedVirtual {
     /// Official `AsterActivity::addAsterCredit` and `addAsterToken`; the Aster kind keeps them.
     AsterCredit,
     AsterToken,
-    /// Official `RoguelikeDungeonActivity`'s coin C; the roguelike kind keeps it.
-    RoguelikeCoinC,
+    /// Official `RoguelikeDungeonActivity`'s coins; the roguelike kind keeps them.
+    RoguelikeCoin(RoguelikeCoin),
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
     /// One of `ActivityCoins::IDS`; kept on the player's `ActivityCoins`.
@@ -188,7 +188,7 @@ pub enum AppliedVirtual {
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -205,7 +205,9 @@ impl AppliedVirtual {
         Self::VintageCoinC,
         Self::AsterCredit,
         Self::AsterToken,
-        Self::RoguelikeCoinC,
+        Self::RoguelikeCoin(RoguelikeCoin::A),
+        Self::RoguelikeCoin(RoguelikeCoin::B),
+        Self::RoguelikeCoin(RoguelikeCoin::C),
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -227,9 +229,42 @@ impl AppliedVirtual {
             Self::VintageCoinC => 150,
             Self::AsterCredit => 109,
             Self::AsterToken => 110,
-            Self::RoguelikeCoinC => 134,
+            Self::RoguelikeCoin(coin) => coin.item_id().0,
             Self::CityReputationExp(item) | Self::ActivityCoin(item) => item.0,
         })
+    }
+}
+
+/// Official `RoguelikeDungeonActivity::isCoinTypeValid`'s coins, `ITEM_VIRTUAL_ROGUELIKE_COIN_*`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoguelikeCoin {
+    A,
+    B,
+    C,
+}
+
+impl RoguelikeCoin {
+    pub const ALL: [Self; 3] = [Self::A, Self::B, Self::C];
+
+    pub const fn item_id(self) -> ItemId {
+        ItemId(match self {
+            Self::A => 132,
+            Self::B => 133,
+            Self::C => 134,
+        })
+    }
+
+    pub fn from_item(item: ItemId) -> Option<Self> {
+        Self::ALL.into_iter().find(|coin| coin.item_id() == item)
+    }
+
+    /// Official `checkAddActivityCoin`'s answer past `u32`.
+    pub const fn exceed_limit(self) -> Retcode {
+        match self {
+            Self::A => Retcode::ROGUELIKE_COIN_A_EXCEED_LIMIT,
+            Self::B => Retcode::ROGUELIKE_COIN_B_EXCEED_LIMIT,
+            Self::C => Retcode::ROGUELIKE_COIN_C_EXCEED_LIMIT,
+        }
     }
 }
 
