@@ -813,8 +813,9 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
    or landing answer (official `processEntityMoveInfo`, "avatar is not alive"; other entities'
    moves still pass). 043 answers through `InfoHooks::dead`.
 4. An avatar's `MOTION_FALL_ON_GROUND` with x and z both below `f32::EPSILON` takes the
-   avatar's current x and z first (official `Entity::setMotionInfo`), so the checks below and
-   step 6 see that position. Position finite and `SceneLayout::contains` (official `SceneScriptConfig::isPosValid`, so a
+   avatar's current x and z first (official `Entity::setMotionInfo`, `landing_pos`), so the
+   checks below, step 5's speed check included, and step 6 see that position. Position finite
+   and `SceneLayout::contains` (official `SceneScriptConfig::isPosValid`, so a
    fall to `die_y` or below fails too); otherwise `MoveRejection::OutOfBounds` and `Drop`, the
    move not applied. For the sender's own avatar emit `AvatarOutOfBounds { uid }` first: official
    `Scene::entityMoveTo` calls `Avatar::checkPosition`, which runs
@@ -863,10 +864,11 @@ entities stay put). None of the three is speed checked, as official. `on_entity_
 
 `carry_rider(world, scene, rider, info)` is official `SceneHandler::processVehicleExtraMove`'s
 per-rider step, which 048 runs for each seated rider once a vehicle's move is applied: the
-rider's current avatar in `scene` takes the vehicle's motion through steps 5 and 6 as the
-rider's own current avatar move (the speed check under the rider's samples, then `Transform`,
-`Motion`, `PlayerLocation`, last valid and quest ranges), as official calls `setMotionInfo` on
-the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
+rider's current avatar in `scene` takes the vehicle's motion through step 4's kept x and z
+(`landing_pos`: a `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps the avatar's own) and
+steps 5 and 6 as the rider's own current avatar move (the speed check under the rider's samples,
+then `Transform`, `Motion`, `PlayerLocation`, last valid and quest ranges), as official calls
+`setMotionInfo` on the avatar with the vehicle's `MotionInfo`. No bounds check (the vehicle's move passed step 4)
 and nothing forwarded. A fight, none or landing motion is step 1's for the rider's avatar, and
 any other motion with no position moves nothing. The sight centre is the current avatar's
 position, so the rider's view and load anchor follow the vehicle; the 7.2 client sends no move
@@ -874,7 +876,8 @@ for a seated avatar, so without this the rider's view stays at the boarding poin
 own vehicle (L16-4). Tests: `movement.rs`
 `a_carried_riders_avatar_location_and_sight_follow_its_vehicle`,
 `a_vehicle_landing_without_a_position_leaves_its_rider_in_place`,
-`a_vehicle_fight_move_leaves_its_rider_in_place`.
+`a_vehicle_fight_move_leaves_its_rider_in_place`,
+`a_vehicle_landing_at_zero_keeps_its_riders_x_and_z`.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3097,3 +3100,9 @@ the feature each proves:
 - [12-03-2026] (06:01:24) Review fixes to the area play type: `ClimateTypeChanged` now precedes
   `ClimateMeterFull`, so the area play notifies go out before a trans move as official; with
   `climate_meter` off a spawn drops a saved `Climate`. Tests seen failing first, then passing.
+- [12-03-2026] (07:08:31) `fix/world-gadget-zero-landing-ride`: step 5's speed check now reads
+  step 4's kept x and z (`check_and_drag` takes the position), as official `checkMoveSpeed` gets
+  the landing's rewritten vector; before, a landing at zero far from the origin was dragged back
+  with enforcement on. `carry_rider` applies the same rule to a rider's avatar (official
+  `processVehicleExtraMove` runs the avatar's `setMotionInfo`), and `landing_pos` is public for
+  048's ride check. Tests seen failing first. In-game check added under WLD-400, not run.
