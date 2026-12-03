@@ -64,6 +64,8 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
+    /// The AI's summon target sort `TOKEN_TO_SHOW` reads it; `None` reads 0, as official.
+    pub token_to_show: Option<TokenKey>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
@@ -200,8 +202,6 @@ pub struct CardAi {
     pub blocking: Vec<CardId>,
     /// `GCGTagType` values; a character already holding a card with one is no target.
     pub target_exclude: Vec<u32>,
-    /// The summon target sort's `TOKEN_TO_SHOW` reads it; `None` reads 0, as official.
-    pub token_to_show: Option<TokenKey>,
 }
 
 /// Official `GCGSkillExcelConfig`'s AI columns, which only the NPC's skill plans read.
@@ -734,6 +734,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
         abc_tokens: abc_tokens(&row.tokens),
+        token_to_show: TokenKey::shown_named(&row.token_to_show),
     };
 
     (def.id, def)
@@ -871,7 +872,6 @@ fn card_ai(row: &GcgCardAiRow) -> (CardId, CardAi) {
         max_dice: usize::try_from(row.max_dice).unwrap_or(usize::MAX),
         blocking: row.blocking_card_ids.iter().copied().map(CardId).collect(),
         target_exclude: row.target_exclude_tags.clone(),
-        token_to_show: (row.token_to_show != 0).then_some(TokenKey(row.token_to_show)),
     };
 
     (CardId(row.card_id), ai)
@@ -1283,6 +1283,36 @@ mod tests {
         let declared = catalog.declared(SkillId(11012)).unwrap();
         assert_eq!(declared.get(-2_060_930_438), Some(1));
         assert_eq!(declared.get(476_224_977), None);
+    }
+
+    #[test]
+    fn every_test_pack_summon_showing_a_token_reads_it() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            return;
+        };
+        let config = open_shen_resources::ResourcesConfig { path: path.into() };
+        let pack = open_shen_resources::PackDir::open(&config).unwrap();
+        let tables = GcgTables::load(&pack).unwrap();
+
+        let catalog = CardCatalog::load(&tables).unwrap();
+
+        let unread: Vec<u32> = tables
+            .cards
+            .iter()
+            .filter(|row| row.card_type == GcgCardType::Summon && !row.token_to_show.is_empty())
+            .filter(|row| {
+                catalog
+                    .card(CardId(row.id))
+                    .unwrap()
+                    .token_to_show
+                    .is_none()
+            })
+            .map(|row| row.id)
+            .collect();
+        assert!(unread.is_empty(), "{unread:?}");
+
+        let summon = catalog.card(CardId(112011)).unwrap();
+        assert_eq!(summon.token_to_show, Some(TokenKey::LIFE));
     }
 
     #[test]

@@ -132,19 +132,24 @@ impl Tick<'_> {
         let mut order = summons.len();
         let mut candidates = Vec::new();
         for summon in summons {
-            let id = self.duel.cards[summon].id;
-            let open = !taken.contains(summon) && self.catalog.card(id).is_some();
-            if !open || !self.meets_filter(config, *summon) {
+            if taken.contains(summon) || !self.meets_filter(config, *summon) {
                 continue;
             }
-            let shown = self.catalog.card_ai(id).and_then(|ai| ai.token_to_show);
-            let value = shown.map_or(0, |token| self.token(*summon, token));
+
+            let attend_order = order;
+            order = order.saturating_sub(1);
+
+            let Some(def) = self.catalog.card(self.duel.cards[summon].id) else {
+                continue;
+            };
+            let value = def
+                .token_to_show
+                .map_or(0, |token| self.token(*summon, token));
             candidates.push(Candidate {
                 card: *summon,
                 value,
-                order,
+                order: attend_order,
             });
-            order = order.saturating_sub(1);
         }
 
         // Official `std::sort` on at most four summons runs an insertion sort, which is stable.

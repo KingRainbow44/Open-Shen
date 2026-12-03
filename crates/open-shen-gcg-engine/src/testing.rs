@@ -278,6 +278,17 @@ impl TestCatalog {
         self
     }
 
+    /// Replaces the `tokenToShow` of card `id`.
+    pub fn shown_token(mut self, id: u32, token: &str) -> Self {
+        for row in &mut self.cards {
+            if row.id == id {
+                token.clone_into(&mut row.token_to_show);
+            }
+        }
+
+        self
+    }
+
     /// Replaces the `chooseTargetList` of card `id`.
     pub fn choose(mut self, id: u32, choose: &[u32]) -> Self {
         for row in &mut self.cards {
