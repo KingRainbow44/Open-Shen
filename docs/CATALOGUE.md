@@ -3967,6 +3967,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther away shows
     nothing: the trigger runs once, at load. Waits on its quest: the group is `dynamic_load` (058
     calling 046's `register_dynamic_group`).
+    - FAIL 2026-12-03 B-22: SLOW, the load sends `DungeonShowReminderNotify` 70501061, but the screen was missed and the group would not load a second time (needs `group reload`).
   - [ ] **In-game:** with photograph group 133003101 (scene 3, `dynamic_load`) loaded by its
     group-link bundle, as in FEA-198's test, `tp 2404 313 -1686 3` and pick the photo worktop's
     option on gadget 101001; reminder 600158 shows, from `ShowReminderByUid`.
@@ -4170,7 +4171,7 @@ Crates: script (`fns/scene.rs`, `fns/level_tag.rs`, `fns/force.rs`, `fns/points.
     scene 5 tag 121 `AbyssalIsle`, without which the isle has no ground), then `quest accept
     7227505 --force` and load group 155003001 (scene 5, near x 1153, z -664); it calls
     `UnhideScenePoint` for points 34 and 36 and both show on the map.
-    - FAIL 2026-12-03 B-20: SLOW, `ScenePointUnlockNotify` unhides 34 and 36 on the quest start, but the spot has no ground, so the map check was not finished.
+    - FAIL 2026-12-03 B-21: with tag 121 the isle has ground and the server unhides and unlocks 34 and 36 (`GetScenePointRsp` too), but the map draws no icon for either.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
   template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
@@ -8540,9 +8541,7 @@ Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`, `dungeon.rs`)
 - [x] **DUN-110** The rest of official 3.4's explore state reaches the client: `GetScenePointRsp`'s not-explored, to-be-explored and not-interacted entrance lists by config id (to-be-explored: explorable at login or since, still locked; not-interacted: those the owner's Domains tab has not marked through `InteractDailyDungeonInfoNotify`, a set saved per scene), and `GetDungeonEntryExploreConditionReq`'s hint for a held, locked entrance (`LOGIC_OR` its first level condition, `LOGIC_AND` several, no comb its first condition), `FAIL` for any other point.
   - unit-tested: world-dungeon `only_the_scenes_explorable_explore_entrances_still_locked_are_to_be_explored`, `an_or_entrance_hints_its_first_level_condition_or_nothing`, `an_and_entrance_hints_several_conditions`, `without_a_comb_the_first_condition_is_hinted_and_padding_alone_fails`, `a_comb_past_or_hints_nothing`; player-core `a_released_entrance_is_to_be_explored_until_it_unlocks`, `a_login_replaces_the_to_be_explored_entrances`, `the_point_answer_lists_the_held_and_to_be_explored_entrances_by_config_id`, `an_interaction_marks_every_to_be_explored_entrance_seen`, `scene_progress_round_trips_every_set`, `the_to_be_explored_entrances_are_not_saved`
   - [x] **In-game:** on a fresh account below Adventure Rank 10 that has not finished quest 35802, `tp 2257 273 -251 3` beside the domain at scene 3 point 50 and open its popup; it names Adventure Rank 10 as what opens it.
-  - [ ] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; its new mark shows, clears once the tab is open and stays cleared after logging in again. The artifact domains list the domain at point 42 (Valley of Remembrance) as Unknown while its entrance is locked (official 3.4 lists only unlocked entrances); `tp 1716 257 -663.4 3`, walk up to the door, press F so it unlocks (`ScenePointUnlockNotify` [42]) and reopen the tab, and the row shows its name and rewards.
-    - FAIL 2026-12-03 B-1: the check named point 50 (Cecilia Garden), whose entrance group 133004088's puzzles seal, so walking up sent nothing and the row stayed Unknown (the not-interacted list cleared and stayed cleared after a relog; the tab's mark could not be judged, Trounce Domain marks it too). Reworded to point 42, which has no group limit; rerun.
-    - FAIL 2026-12-03 B-1: the tab clears server-side, but point 50 stays sealed by its group limit; walking up sends nothing, so Cecilia Garden stays Unknown.
+  - [x] **In-game:** on that account, `give 102` adventure experience until Adventure Rank 10, then open the Adventurer's Handbook, Domains tab; its new mark shows, clears once the tab is open and stays cleared after logging in again. The artifact domains list the domain at point 42 (Valley of Remembrance) as Unknown while its entrance is locked (official 3.4 lists only unlocked entrances); `tp 1716 257 -663.4 3`, walk up to the door, press F so it unlocks (`ScenePointUnlockNotify` [42]) and reopen the tab, and the row shows its name and rewards.
 
 ### 8.6 The handbook's Domains tab
 Crates: world-dungeon (`entry.rs`), game seam (`dungeon_entry.rs`). Plans: 050, 032. Milestones: M7.
@@ -10330,7 +10329,7 @@ Crates: player-watcher (`client.rs`, `stage.rs`). Plans: 061. Milestones: M5, M8
   - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
     - FAIL 2026-12-03 B-15: `WatcherChangeNotify` adds 1001, but after a fight the client reports nothing and the Tutorials archive stays empty.
     - waiting: client recovery (runtime: the 7.2 client's 682 handler arms an added watcher as its 329 handler does, as official sends it; why 1001's `LevelAbility_Combat_Watcher:watcher_test_modifier` trigger reports nothing after a fight is unread)
-  - [ ] **In-game:** log in with a team holding an avatar whose feature tags include 1055 and one without; achievement 82003's watcher (group `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added mid-session).
+  - [x] **In-game:** log in with a team holding an avatar whose feature tags include 1055 and one without; achievement 82003's watcher (group `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher added mid-session).
 - [x] **QST-150** Multi-stage combat watchers (`COMBAT_MULTICOND_CONFIG_COMMON`, `WatcherEventStageNotify`): each listed stage adds to its count, and progress is the lowest (AND) or highest (OR) stage count.
   - unit-tested: player-watcher `and_logic_progress_is_the_lowest_stage_count`, `or_logic_progress_is_the_highest_stage_count`, `a_stage_outside_the_set_is_dropped`, `an_unknown_logic_keeps_the_count_but_not_the_progress`, `every_stage_reported_finishes_an_and_watcher`, `a_stage_report_leaves_other_kinds_alone`
   - [ ] **In-game:** with achievement 82276 (`LevelAbility_Combat_Achievement_Watcher_4`, stages 1, 2 and 3, AND) open, meet all three stages its level ability reports; the gate trace shows three `WatcherEventStageNotify` and 82276 completes only after the third.
@@ -10468,6 +10467,7 @@ Crates: player-watcher (`table/scene.rs`, `table/world.rs`, `table/dungeon.rs`, 
   - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`, `vehicle_dash_needs_its_type_dashing_at_least_its_seconds`; world-combat `a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock`; world-gadget `a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot`, `a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds`, `a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`, `only_leaving_a_skiff_dash_tells_its_whole_seconds`
   - [x] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
   - [ ] **In-game:** board a Sorush (gadget 45002001 to 45002003, vehicle type 3); hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
+    - FAIL 2026-12-03 B-26: console-spawned Sorush has empty vehicle_info (no owner); no F prompt, no VehicleInteractReq.
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
@@ -10514,6 +10514,7 @@ Crates: player-watcher (`stats.rs`, `table/stats.rs`), game (seam `watcher.rs`),
 - [x] **QST-179** `ABILITY_STATE_PASS_TIME` (the held time comes from CMB-15): a non-animal monster holding the state bit at least p1 ms (holds of 3 s or less reach no watcher).
   - unit-tested: player-watcher `ability_state_pass_time_counts_a_hold_of_its_state_bit_at_least_p1_long`, `a_hold_of_three_seconds_or_less_reaches_no_watcher`
   - [ ] **In-game:** with achievement 82019 (`ABILITY_STATE_PASS_TIME` 65536, 10000 ms) open, freeze a hilichurl (Hydro, then Cryo) and keep it frozen for more than 10 s; 82019 completes. A freeze of a few seconds leaves it open.
+    - FAIL 2026-12-03 B-25: Kokomi E + Ganyu Q freeze breaks within seconds, never held 10 s; no 82019 report.
 
 ### 9.25 Watcher kinds reported by other features
 Crates: player-watcher (`table.rs`), with the owning feature crates. Plans: 061 and each owner's plan. Milestone: M8.
@@ -11783,6 +11784,7 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
     Chasm: Underground Mines) whose group refreshes on a timer, travel back to Teyvat, relog
     there, then open its Enemies tab entry before entering that scene again; it shows as
     defeated with its respawn time, not alive.
+    - FAIL 2026-12-03 B-23: SLOW, after a Teyvat relog the Rsp marks the killed scene 5 places defeated with their refresh time, but the entry picked (Bathysmal Vishap, 38) has living places too, and boss 37's monsters do not spawn on arrival.
   - [x] **In-game:** on a fresh account, open the handbook's Enemies tab on an enemy whose groups
     the account has never loaded; its places show as alive with no respawn line, and the gate
     trace's `GetInvestigationMonsterRsp` gives those groups a `next_refresh_time` counted from 0
@@ -11796,13 +11798,14 @@ Crates: feature-exploration (`explore.rs`, `investigation.rs`), game (`seam/expl
   - [x] **In-game:** in the handbook's Enemies tab, open a world weekly boss (a group the
     `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` row lists); it shows its boss chest's resin cost
     and, while the week's discounted claims last, the discounted cost.
-  - [ ] **In-game:** defeat an Enemies tab monster whose group has no refresh policy (no
+  - [x] **In-game:** defeat an Enemies tab monster whose group has no refresh policy (no
     `refresh_id` in its block entry), then open its Enemies tab entry; the place shows defeated
     with no running respawn countdown, not one of hundreds of thousands of hours.
 - [x] **FEA-153** The Enemies tab's boss chest counts: the chest's `take_num` and the week's takes of it (7.2 fields 14 and 2).
   - unit-tested: game `an_enemy_with_a_boss_chest_lists_the_week_s_takes_of_its_take_num`, `a_place_s_info_carries_its_refresh_interval_and_boss_chest_counts`
   - [ ] **In-game:** claim a world boss's chest, then open that boss in the handbook's Enemies tab;
     its boss chest line shows one claim fewer left than its weekly maximum.
+    - FAIL 2026-12-03 B-24: Cryo Regisvine's chest claimed; the Rsp sends `boss_chest_num` 1 of `max_boss_chest_num` 100, but the page shows only the resin cost, no claims-left line.
 - [x] **FEA-154** Tracking an enemy marks it on the map; `InvestigationMonsterUpdateNotify` moves the mark to the next live place when it dies or its group is replaced, and stops at none.
   - unit-tested: feature-exploration `retracking_follows_a_living_best_place_and_stops_at_a_dead_one`, `a_tracked_enemy_is_marked_whatever_its_create_type`
   - partial: `MarkTargetInvestigationMonsterNotify` is partly mapped on 7.2
@@ -12132,7 +12135,7 @@ Crates: feature-exploration (`aranara.rs`, `group_link.rs`, `region_search.rs`, 
     another Enkanomiya waypoint: no notify comes and the group stays. Teleport back to Teyvat
     (scene 3): the notify comes again and the group is taken off the team.
     - FAIL 2026-12-03 V-1: every packet as expected, but no dark pressure or crystal meter drew at the waypoint, only a purple screen-edge tint. Fixed for rerun once the mapping in the waiting line lands: the notify now carries each var's base and maximum (official `fillVarList`), and the 7.2 mapping dropped `is_enabled`, so the client discarded the play.
-  - [ ] **In-game:** teleport to an Enkanomiya waypoint (scene 7); after `PostEnterSceneRsp` the
+  - [x] **In-game:** teleport to an Enkanomiya waypoint (scene 7); after `PostEnterSceneRsp` the
     gate trace shows `ServerGlobalValueChangeNotify` on the team entity for
     `SGV_MichiaeMatsuri_DarkPressure`, `SGV_MichiaeMatsuri_CrystalEnergy` (the crystal var) and
     `SGV_MichiaeMatsuri_CrystalLevel` (offering 4's level), and a `MichiaeMatsuri`
