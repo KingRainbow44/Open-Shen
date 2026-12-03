@@ -86,6 +86,27 @@ impl CreatureBuffs {
     pub(crate) fn sweep(&mut self, now_ms: u64) {
         self.buffs.retain(|held| !held.time.is_expired(now_ms));
     }
+
+    /// A timer due at the rewind may have fired first and found nothing, so this sweeps too.
+    fn rewind(&mut self, back_ms: u64, now_ms: u64) {
+        for held in &mut self.buffs {
+            if let BuffTime::Until(at) = &mut held.time {
+                *at = at.saturating_sub(back_ms);
+            }
+        }
+        self.sweep(now_ms);
+    }
+}
+
+/// A lowered admin offset: each buff keeps the time it had left, as its timer did.
+pub(crate) fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
+    let back = u64::try_from(rewound.back.as_millis()).unwrap_or(u64::MAX);
+    let now = world.resource::<WallClock>().now().0;
+
+    let mut holders = world.query::<&mut CreatureBuffs>();
+    for mut buffs in holders.iter_mut(world) {
+        buffs.rewind(back, now);
+    }
 }
 
 /// Official `CreatureBuffComp::addBuff`; `duration_ms` 0 takes the row's `time`.
@@ -170,7 +191,7 @@ mod tests {
     use crate::buff::testing::{
         EXTENDED, FOREVER, HEAL, HEAL_2, SHIELD, STACKED, insert_buff_data,
     };
-    use crate::testing::Scene;
+    use crate::testing::{START, Scene};
 
     const NOW: u64 = 1_000_000;
 
@@ -348,5 +369,38 @@ mod tests {
         };
         assert_eq!(info.server_buff_list, [buff]);
         assert!(scene.kinds().is_empty());
+    }
+
+    fn rewind(scene: &mut Scene, to: UnixMillis) {
+        let back = rewind_wall_clock(&mut scene.world, to);
+        on_clock_rewound(&mut scene.world, &WallClockRewound { back });
+    }
+
+    #[test]
+    fn a_creature_buff_keeps_the_time_it_had_left_across_a_rewind() {
+        let (mut scene, gadget) = stage(true);
+        add_creature_buff(&mut scene.world, gadget, HEAL, 0).unwrap();
+        pass(&mut scene, 10_000);
+
+        rewind(&mut scene, START);
+        pass(&mut scene, 20_999);
+        assert_eq!(ids(&scene, gadget), [HEAL]);
+        pass(&mut scene, 1);
+
+        assert_eq!(ids(&scene, gadget), []);
+    }
+
+    #[test]
+    fn a_creature_buff_due_at_a_rewind_still_goes() {
+        let (mut scene, gadget) = stage(true);
+        add_creature_buff(&mut scene.world, gadget, HEAL, 0).unwrap();
+        let due = UnixMillis(START.0 + 31_000);
+        scene.world.resource_mut::<WallClock>().set(due);
+
+        let back = rewind_wall_clock(&mut scene.world, UnixMillis(START.0 + 21_000));
+        fire_due(&mut scene.world, &mut |_| {});
+        on_clock_rewound(&mut scene.world, &WallClockRewound { back });
+
+        assert_eq!(ids(&scene, gadget), []);
     }
 }
