@@ -432,7 +432,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.7** Fall damage (2 tests): CMB-46, CMB-47
 - [ ] **CMB 7.8** Elemental energy and special gauges (1 test): CMB-53
 - [ ] **CMB 7.9** Stamina (3 tests): CMB-57, CMB-59, CMB-60
-- [ ] **CMB 7.10** Server buffs and satiation (3 tests): CMB-141, CMB-142, CMB-143
+- [ ] **CMB 7.10** Server buffs and satiation (4 tests): CMB-141, CMB-142, CMB-143
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72
 - [ ] **CMB 7.12** Elemental auras and reactions (3 tests): CMB-74
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153

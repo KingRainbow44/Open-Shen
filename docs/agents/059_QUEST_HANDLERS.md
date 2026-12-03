@@ -3769,7 +3769,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `LOCK_AVATAR_TEAM_V2` whatever the lock returns, and by the `_AND_LOCK_TEAM` grants (V2 too)
     once their lock holds; `UNLOCK_AVATAR_TEAM` (and V2) clears it.
   - Only official `ParentQuest::cancel` reads it: a cancel of a live parent holding the flag runs
-    player-core's `lock::unlock` after its event. `finish` and `fail` never read it, so a finished
+    player-core's `lock::unlock` after its event and before the parent update, the official order
+    (`fail` too sends its event first). `finish` and `fail` never read it, so a finished
     or failed parent keeps the lock until an unlock exec or a relog, as official; the older note
     that a finish or fail also releases it is corrected above.
   - Tests in `exec/trial.rs`: `cancelling_the_locking_parent_releases_the_team`,
@@ -3782,3 +3783,9 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   lock's shared grant path leaves it alone), and `drop_parent`'s cancel branch releasing the lock.
   The two cancel tests were seen failing before the release existed. In-game check under QST-68,
   not run.
+- [12-03-2026] Review fixes on `fix/player-quest-lock-team-release`: `drop_parent` raises the
+  event, releases the lock, then sends `FinishedParentQuestUpdateNotify`, as official `cancel` and
+  `fail`; no unit test can see that order, as the unlock sends no packet itself. New tests, each
+  seen failing against a wrong mark: `a_refused_lock_avatar_team_still_marks_the_parent`,
+  `the_batch_grant_marks_the_parent_only_once_every_grant_holds`,
+  `every_v2_locking_exec_marks_the_parent`. CMB-143's relog check is unticked, as its code changed.
