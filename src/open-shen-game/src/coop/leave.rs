@@ -198,6 +198,8 @@ fn quit_now(world: &mut World, host: Uid) {
     open_shen_world_gadget::play::on_quit_mp_mode(world);
     #[cfg(feature = "world-play")]
     open_shen_world_play::gallery::on_quit_mp_mode(world, host);
+    #[cfg(feature = "world-play")]
+    open_shen_world_play::scene_play::on_quit_mp_mode(world);
 
     let host = Recipient::Player(host);
     send(world, host.clone(), quit(QuitReason::HOST_NO_OTHER_PLAYER));

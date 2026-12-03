@@ -912,6 +912,27 @@ pub(crate) fn on_player_leaving(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `onWorldMpModeChangeEvent`, observed from the init: a single world interrupts each.
+pub fn on_quit_mp_mode(world: &mut World) {
+    if world.resource::<WorldState>().mode == WorldMode::Multi {
+        return;
+    }
+    let mut scenes = world.query::<(Entity, &ScenePlayBattles)>();
+    let running: Vec<(Entity, u32)> = scenes
+        .iter(world)
+        .flat_map(|(scene, battles)| {
+            let running = battles.0.iter().filter(|(_, held)| held.state.is_running());
+            running.map(move |(&play_id, _)| (scene, play_id))
+        })
+        .collect();
+
+    for (scene, play_id) in running {
+        if let Err(error) = interrupt(world, scene, play_id) {
+            debug!("scene play {play_id}: interrupt on the world turning single failed: {error}");
+        }
+    }
+}
+
 fn watching_battles(world: &mut World) -> Vec<(Entity, u32, BattleKind, BattleState)> {
     let mut scenes = world.query::<(Entity, &ScenePlayBattles)>();
     let battles = scenes.iter(world).flat_map(|(scene, battles)| {
@@ -1568,6 +1589,45 @@ mod tests {
         harness.advance(COUNT_PERIOD);
 
         assert_eq!(state(&harness), BattleState::Prepare);
+    }
+
+    #[test]
+    fn a_world_turning_single_interrupts_a_running_battle_and_a_multiplayer_one_keeps_it() {
+        let mut harness = Harness::new();
+        started(&mut harness);
+
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+        assert_eq!(state(&harness), BattleState::Start);
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        let interrupts = harness.sent::<ScenePlayBattleInterruptNotify>();
+        let states: Vec<u32> = interrupts
+            .iter()
+            .map(|(_, sent)| sent.interrupt_state)
+            .collect();
+        assert_eq!(states, [5]);
+    }
+
+    #[test]
+    fn a_world_turning_single_leaves_a_cleared_battle_alone() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        enable_direct(&mut harness);
+        let scene = harness.scene();
+        interrupt(&mut harness.world, scene, SCENE_PLAY).unwrap();
+        harness.settle();
+        harness.drain();
+
+        set_mode(&mut harness.world, WorldMode::Single);
+        on_quit_mp_mode(&mut harness.world);
+        harness.settle();
+
+        assert_eq!(state(&harness), BattleState::None);
+        assert!(harness.sent::<ScenePlayBattleInterruptNotify>().is_empty());
     }
 
     #[test]
