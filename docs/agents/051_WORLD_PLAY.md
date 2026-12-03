@@ -424,11 +424,11 @@ The play team entity, the born and safe point moves and the direct-to-bag reward
 play battle team entity, born moves and rewards". Not built: the reborn point a revive uses,
 cancelling the owner's match at the clear and the all-avatar-die observer. Joins, their watchers
 and ability groups, the immediate interrupt of a direct battle and the mp-mode observer are under
-"Scene play battle joins", which also says why the combat statistics are not built. The logout interrupt's
-settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and the queue
-drains after the extract (official feeds it before the save); no owned watcher counts an interrupt
-today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene play",
-FEA-384).
+"Scene play battle joins", which also says why the combat statistics are not built. The logout
+interrupt's settle reaches no watcher of the leaving owner: the `Leaving` hooks only queue, and
+the queue drains after the extract (official feeds it before the save); no owned watcher counts an
+interrupt today. Activity cond execs activate, open and close scene plays (071 "Mp play and scene
+play", FEA-384).
 
 ### As built against official 3.4 (agent)
 
@@ -2342,9 +2342,10 @@ start marks its battle started, the stop settles it with the outcome, cost time,
 and element scores, after `scored` has fed the battle's watchers and named each title (071's
 "Mp play battle" has the rules). Halfway joins and leaves and the stop out of multiplayer are
 071's too (official `onWorldPlayerChangeEvent` and `onWorldMpModeChangeEvent`, FEA-386). Not
-built: its uid infos carry no nickname or picture (world-gadget has no player profile). The per-gadget configs are
-server data (079 "Gadget play configs"). `GadgetPlayInfo` and `GadgetCrucibleInfo` keep their
-shared numbers in 7.2 (009 12-01), so `play_info` goes out on the base schema unchanged.
+built: its uid infos carry no nickname or picture (world-gadget has no player profile). The
+per-gadget configs are server data (079 "Gadget play configs"). `GadgetPlayInfo` and
+`GadgetCrucibleInfo` keep their shared numbers in 7.2 (009 12-01), so `play_info` goes out on the
+base schema unchanged.
 
 ### Instable spray buff gacha (build-first sprint, WLD-343)
 
@@ -2439,7 +2440,8 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   the world turning single (033's `quit_now`, after the last guest has gone) interrupts each
   running battle, whatever its kind; a world still multiplayer keeps it. `on_quit_mp_mode` reads
   the world's mode first, as official `isInMpMode`, and `interrupt` refuses a battle in None or
-  Stop, as official.
+  Stop, as official. It runs before the gallery stop, as official `setIsInMpMode` raises the
+  event before `SceneGalleryComp::onQuitMpMode`.
 - The play team entity a halfway join creates is under "Scene play battle team entity, born
   moves and rewards"; its reward goes to every world player at the win, a halfway joiner
   included, and none to a leaver (official `tryGrantReward` walks the world's players).
@@ -2453,7 +2455,8 @@ pub struct BattleWatchers {                    // the game seam's, no-ops until 
   `a_leave_from_a_direct_battle_of_two_exits_without_an_interrupt`,
   `a_direct_battle_is_interrupted_as_a_second_player_enters_the_world`,
   `a_world_turning_single_interrupts_a_running_battle_and_a_multiplayer_one_keeps_it`,
-  `a_world_turning_single_leaves_a_cleared_battle_alone`; resources
+  `a_world_turning_single_leaves_a_cleared_battle_alone`,
+  `a_world_turning_single_leaves_a_stopped_battle_to_its_clear`; resources
   `an_mp_play_takes_the_ability_groups_every_entry_of_it_lists`,
   `an_mp_play_s_watchers_skip_disused_rows_and_run_highest_priority_first` and the row parse
   tests; game `a_joiner_takes_the_play_s_watchers_afresh_and_its_finished_ones_are_read`,
@@ -3318,3 +3321,7 @@ None.
   observer is now built, as "Scene play battle joins" says, and the gadget play's stale "not
   built" line is corrected. Tests failed first against a `todo!()` stub. In-game check under
   WLD-413, not run.
+- [12-03-2026] (03:55:00) Review fixes on `feat/world-play-mp-halfway-join`: 033's `quit_now`
+  interrupts scene play battles before stopping galleries, as official; the single-world test
+  also checks the interrupted result, and a battle stopped but not yet cleared is left to its
+  clear. That test passes without the running filter too, as `interrupt` refuses Stop itself.
