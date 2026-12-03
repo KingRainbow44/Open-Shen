@@ -74,4 +74,6 @@ The `player-core/teams` part: team presets and the active team written into the 
   `is_specified`.
 - `talents.rs`: `rebuild` (official `TalentComp::onSceneTeamChange`): each field avatar's team
   proud skills (`isTeamTalent`) granted to the same player's other field avatars under
-  `AbilitySource::TeamTalent`, run with the resonance; a change asks for one more react pass.
+  `AbilitySource::TeamTalent`, run with the resonance; a change rebuilds the mate's `Talent`
+  source and scene info, sends `ProudSkillExtraLevelNotify` for each skill a team
+  `AddTalentExtraLevel` moved, and asks for one more react pass.

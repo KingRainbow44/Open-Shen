@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::daily::{DailyRules, begin_secs_by_open_day};
 use open_shen_player_core::item::{self, ActionReason, Cost};
+use open_shen_player_watcher::{self as watcher, Step, WatcherConfig};
 use open_shen_proto::game::activity_info::Detail;
 use open_shen_proto::game::{
     ActionReasonType, EquipRoguelikeRuneReq, EquipRoguelikeRuneRsp, RogueAvatarInfo,
@@ -15,7 +16,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     NewActivityActionType, NewActivityType, RogueStageRow, ShikigamiUnlockCond,
-    ShikigamiUnlockType, reward,
+    ShikigamiUnlockType, WatcherTriggerType, reward,
 };
 use open_shen_types::{Guid, ItemCount, ItemId, ItemLimitType, LifeState, Retcode, RewardId};
 use tracing::{debug, warn};
@@ -24,7 +25,7 @@ use crate::calendar::schedule_day_index;
 use crate::cond_exec::{CondAction, met_actions};
 use crate::dungeon_context::opening_of_type;
 use crate::ids::ActivityId;
-use crate::info::send_info;
+use crate::info::{send_coin_info, send_info};
 use crate::kind::ActivityKind;
 use crate::proto::{RoguelikeDetailBin, RoguelikeStageBin};
 use crate::record::{Activities, read_detail, write_detail};
@@ -235,8 +236,16 @@ pub fn upgrade_shikigami(
     )?;
     detail.shikigami.insert(group_id, level);
     write_detail(world, player, activity, &detail);
+
+    let kind = WatcherTriggerType::RogueShikigamiUpgrade;
+    watcher::report_with(world, player, kind, &(group_id, level), shikigami_step);
     send_info(world, player, activity);
     Ok(level)
+}
+
+/// Official `RogueShikigamiUpgradeWatcher`: `tryCorrectProgress` to the level of group p0.
+fn shikigami_step(config: &WatcherConfig, &(group_id, level): &(u32, u32)) -> Option<Step> {
+    (config.param(0) == Some(group_id)).then_some(Step::Set(level))
 }
 
 /// Official `onUpgradeRoguelikeShikigamiReq`: group and level only on success; 7.2 has no id.
@@ -356,6 +365,57 @@ pub fn take_first_pass_reward(
     Ok(())
 }
 
+/// Official `checkSubItemBatch` 0x86 (none open: `ACTIVITY_CLOSE`), then `checkSubActivityCoin`.
+pub(crate) fn check_coin_c(world: &World, player: Entity, count: u32) -> Result<(), Retcode> {
+    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
+    let (activity, _) = opening.ok_or(Retcode::ACTIVITY_CLOSE)?;
+    let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
+    if saved.map_or(0, |saved| saved.coin_c) < count {
+        return Err(Retcode::ROGUELIKE_COIN_C_NOT_ENOUGH);
+    }
+
+    Ok(())
+}
+
+/// Official `getActivityCoin` for coin C, `None` while no roguelike is open.
+pub(crate) fn coin_c(world: &World, player: Entity) -> Option<u32> {
+    let (activity, _) = opening_of_type(world, player, NewActivityType::RoguelikeDungeon)?;
+    let saved = read_detail::<RoguelikeDetailBin>(world, player, activity);
+
+    Some(saved.map_or(0, |saved| saved.coin_c))
+}
+
+/// Official `addActivityCoin` for coin C, as player-core's `grant` runs it; false when none added.
+pub(crate) fn add_coin_c(world: &mut World, player: Entity, count: u32) -> bool {
+    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
+    let Some((activity, _)) = opening else {
+        return false;
+    };
+    let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    let Some(coin_c) = saved.coin_c.checked_add(count) else {
+        return false;
+    };
+    saved.coin_c = coin_c;
+    write_detail(world, player, activity, &saved);
+
+    send_coin_info(world, player, activity);
+
+    true
+}
+
+/// Official `subActivityCoin` for coin C, run by player-core's `pay` once `check_coin_c` passed.
+pub(crate) fn spend_coin_c(world: &mut World, player: Entity, count: u32) {
+    let opening = opening_of_type(world, player, NewActivityType::RoguelikeDungeon);
+    let Some((activity, _)) = opening else {
+        return warn!("{count} roguelike coin C paid with no roguelike open");
+    };
+    let mut saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
+    saved.coin_c = saved.coin_c.saturating_sub(count);
+    write_detail(world, player, activity, &saved);
+
+    send_coin_info(world, player, activity);
+}
+
 /// Official `fillActivityCoinInfo`: coins A, B and C, A emptied when a run starts or ends.
 fn coins(world: &World, player: Entity, activity: ActivityId) -> BTreeMap<u32, u32> {
     let saved = read_detail::<RoguelikeDetailBin>(world, player, activity).unwrap_or_default();
@@ -468,10 +528,11 @@ fn team_info(world: &World, player: Entity, bin: &RoguelikeStageBin) -> RogueSho
 mod tests {
     use open_shen_player_core::avatar::mirror::{self, MirrorAvatar};
     use open_shen_player_core::basic::guid::next_guid;
+    use open_shen_player_watcher::{WatcherId, WatcherKind};
     use open_shen_proto::game::ActivityInfoNotify;
     use open_shen_resources::{
         ActivityEntryRow, ActivityTables, NewActivityRow, ResourcePack, RogueStageRow,
-        RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table, TypeName,
+        RoguelikeRuneRow, RoguelikeShikigamiRow, RoguelikeTables, Table, TriggerConfig, TypeName,
     };
 
     use open_shen_types::UnixMillis;
@@ -752,6 +813,34 @@ mod tests {
             held,
             BTreeMap::from([(COIN_A, 0), (COIN_B, 50), (COIN_C, 0)])
         );
+    }
+
+    #[test]
+    fn a_shikigami_upgrade_sets_its_groups_watchers_to_the_new_level() {
+        let mut harness = Harness::open_in(ROGUELIKE, shikigami_pack());
+        edit_detail(&mut harness, |detail| {
+            detail.coin_b = 1000;
+            detail.shikigami.insert(1, 1);
+        });
+        edit_detail(&mut harness, passed_stage_one);
+        let watch = |harness: &mut Harness, id: u32, group: &str| {
+            let mut trigger = TriggerConfig {
+                trigger: TypeName::Known(WatcherTriggerType::RogueShikigamiUpgrade),
+                params: Default::default(),
+            };
+            trigger.params[0] = group.into();
+            let id = WatcherId::new(WatcherKind::Activity, id);
+            let config = WatcherConfig::new(&trigger, 10);
+            watcher::add(&mut harness.world, harness.player, id, &config);
+            id
+        };
+        let own = watch(&mut harness, 1, "1");
+        let other = watch(&mut harness, 2, "2");
+
+        assert_eq!(upgrade(&mut harness, 1, 2), Ok(2));
+
+        let cur = |id| watcher::progress(&harness.world, harness.player, id).map(|p| p.cur);
+        assert_eq!((cur(own), cur(other)), (Some(2), Some(0)));
     }
 
     #[test]

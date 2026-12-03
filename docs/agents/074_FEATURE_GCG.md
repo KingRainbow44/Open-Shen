@@ -1447,7 +1447,9 @@ puzzle stages" below).
   and 7.2 leaves unmapped only toasts its retcode: 8536, 27561, 29455 and 29971, beside the pick
   replies 21488 and 25599 and the replay reply 2093 (its handler names `GCG_REPLAY_EXPIRE`). The
   activity module's dispatcher (0x14ED85190) holds about 60 more unmapped retcode-only replies.
-  Nothing static tells which one answers 330.
+  Nothing static tells which one answers 330. No v72 dump entry or override in the protocol
+  repository names `GCGPVEStartGameRsp`, and neither do the 6.5, 6.6 and 7.0 tables (12-02-2026),
+  so it stays client recovery (081 lists it missing).
   Live trace wanted: trace the card game module's packet dispatcher (`EFKFMKDLOLG.HPOPEGPLJIP`,
   0x1505D1CC0) and the activity module's (`FAADFHMCNDG.HGAPJLHBOGA`, 0x14ED85190) against the
   official server; press start on a card game PvE level and read the cmd id of the first
@@ -2432,10 +2434,12 @@ proves:
   7.2 ids; tests first.
 - [ ] Arena run duels: the arena match (`079#gcg-arena-match-pool`), the 7.2 request that queues
   it, and an `ARENA` business type through multi and the game glue. Blocked: server data (GCG-102).
-- [ ] PvE activity: the start from `GCGPVEStartGameReq` (330), the PvE settle with its score
-  and the activity's `GCGPVEDetailInfo` are built; the affixes' effects wait on
-  `079#gcg-pve-affix-skills`, a refusal's reply on a 7.2 id for `GCGPVEStartGameRsp`, and
-  `is_gcg_pve_mode_open` on what it gates. Blocked: server data and client recovery (GCG-103).
+- [ ] PvE activity: the start from `GCGPVEStartGameReq` (330), the PvE settle with its score,
+  the activity's `GCGPVEDetailInfo` and the Endless Swarm and puzzle stages are built; the
+  affixes' effects wait on `079#gcg-pve-affix-skills`, a refusal's reply on a 7.2 id for
+  `GCGPVEStartGameRsp`, `is_gcg_pve_mode_open` on what it gates and the stage start on its 7.2
+  request (client recovery); the Endless Swarm reserve lineup and round limit and the puzzles'
+  win conditions are engine rules not built. Blocked: server data and client recovery (GCG-103).
 - [x] Pick duels: `GcgPickDraftRow` and `GcgPickGroupRow` in resources, and `pick.rs`: the draft
   of one player against the AI seat (rounds, select, confirm, the AI's and the expiry's picks,
   detail, give up, the rejoin prompt) and its duel with the picked deck; tests first (GCG-104).
@@ -3588,3 +3592,10 @@ proves:
   now carries its mode open flag (`GCGAutoBattleCardDetailInfo.is_mode_open`, 7.2 1, the bool
   the page's open check reads at 0x38), true while its schedule opens the mode, as Heated Battle
   Mode's flag (062). In-game check under GCG-65, not run.
+- [12-02-2026] GCG-103 on `feat/feature-gcg-pve-stage-start`: the three parts left on GCG 12.4 are
+  client recovery. No v72 dump entry or override names `GCGPVEStartGameRsp`, the 12-01 static
+  reading found no request passing level type 12 or 13, and no static reader of the Endless Swarm
+  and puzzle details' `is_gcg_pve_mode_open` is traced, so nothing new is built: the stage start
+  stays on `GCGStartChallengeReq` (banked q368), no reply to 330 is sent and every mode flag is
+  sent true. 081 gains the `GCGPVEStartGameReq` and `GCGPVEStartGameRsp` rows. GCG-103 stays open
+  on the Endless Swarm and puzzle engine rules. In-game: one refusal check under GCG-103, not run.

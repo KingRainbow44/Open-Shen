@@ -216,7 +216,14 @@ and start empty in every world the player is restored into, a login included. A 
 attach ability trigger's group comes back the same way from the quick-use slot (official
 `WidgetThunderBirdFeather::onLogin`, `WidgetUseAttachAbilityTrigger::onLogin`). Then
 `WidgetSlotsChanged` goes out for the co-op view. `GetWidgetSlotRsp` lists quick use then attach
-avatar, an empty one as material 0, inactive (official `packSlotInfo`). Official
+avatar, an empty one as material 0, inactive (official `packSlotInfo`), a slotted one as
+`active::shown_active` (official `isActive`: a `Resident` widget always, an `Activity` one as its
+last check found). That check (official `WidgetBase::onCheckActiveTimer`): `active::arm`, on each
+slot change and on `Spawned`, keeps the found-active set (`ActiveChecks`, unsaved) to the slotted
+activity widgets, checks them at once and then each `CHECK_PERIOD` (1 s) with `is_active`, and
+each flip (`active::record`) sends `WidgetActiveChangeNotify` with the widget's slot data; a
+widget leaving its slot drops out silently. The slot change notify of an attach carries the same
+flag, after the check. Official
 `onLoseItemEvent` only touches an attach-ability-group widget in the quick-use slot, so a material
 reaching 0 keeps its slot here too. `GetWidgetQuickSlotListReq` (the 7.2 client's 6949 burst)
 answers with `quick_list` and its extra field; `SetWidgetQuickSlotListReq` stores both as sent.
@@ -1811,3 +1818,9 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   12-02), and no other message carries the count (Starlight's 7.0 protocol names it only on that
   notify, as `cur_week_capture_num`), so the client keeps no count a login send could fill.
   Whether official sends anything at login stays in 079 "Avatar net reset and refusal".
+- [12-02-2026] On `feat/feature-widget-active-check` (FEA-321): official's 1 s active check of a
+  slotted activity widget, design under Slots. One repeating timer per player stands in for
+  official's timer per widget, re-armed on each slot change, so a check's phase can shift by under
+  a second. `GetWidgetSlotRsp`, `AllWidgetDataNotify`, the co-op slot list and an attach's
+  `WidgetSlotChangeNotify` now carry the check's flag in place of a fixed `is_active`. Tests seen
+  failing on `todo!()` first. In-game check under FEA-321, not run.

@@ -734,15 +734,19 @@ calls").
     the caller's scene's tracks are cut. Refused with a
     debug line: a caller in no scene, a scene with no track in the pack (a domain), a speed or
     progress that is not finite or is negative, a route on none of the kept lines.
-  - The call place is the pack's scene route (the point, toward the next by the progress), or
-    the caller's current avatar when the pack lacks the route. The 7.2 client reads the id as a
-    curve, not a scene route (client recovery below), so the route lookup only stands in until
-    the curves are in the pack. The caller's own train in the
-    scene takes the state and moves its server position there, so the vision pass shows it
-    where it was called, its state in the appear; its viewers get `SnezhnayaTrainStateNotify`
-    (27003) with its entity id. With none, the overall row's gadget spawns there, its appear
-    carrying the state. One train per caller and scene, not saved; it despawns when its caller
-    leaves the scene (a scene change, a logout or leaving co-op), as a client gadget does.
+  - The call place is on the curve the route id names, as the 7.2 client places it (client
+    recovery below): the point, toward the next by the progress clamped to 0..1. The curves are
+    `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, optional, one row per curve: its `id`
+    (the `_groupID`), `sceneId` and `points`, each a position (`x`, `y`, `z`). An unknown field,
+    in a row or a point, fails the gadget area; a repeated id warns and keeps the first row. A
+    curve of another scene does not count. With no curve the train stands at the caller's current
+    avatar, never on a scene route of that id (below); no pack carries the curves yet, so a call
+    stands the train at the caller. The caller's own train in the scene takes the state and
+    moves its server position there, so the vision pass shows it where it was called, its state
+    in the appear; its viewers get `SnezhnayaTrainStateNotify` (27003) with its entity id. With
+    none, the overall row's gadget spawns there, its appear carrying the state. One train per caller
+    and scene, not saved; it despawns when its caller leaves the scene (a scene change, a logout or
+    leaving co-op), as a client gadget does.
   - The server moves the train only on a call. If the 7.2 client sends no move for the train
     while it runs, a ride further than its remote vision range from the call point drops it
     from the server's view (CMB-173's riding check).
@@ -758,7 +762,8 @@ calls").
     `_points`, each a `pos`, three more vectors (likely the curve handles and a normal) and a
     float. The pack's source has no curve of blocks 3712, 3713 and 3721, so the train curves
     still have to be extracted from the 7.2 client's assets; a converter then writes each
-    curve's points under its id. Scene routes share the numbering without being curves
+    curve's id, scene and point positions to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`,
+    which the server reads (12-02). Scene routes share the numbering without being curves
     (AstaPS's Routes hold an unrelated three-point route 371200008), so they are no substitute.
   - `start_time` counts on the scene time: the apply takes the client's clock (0x14E6A16D0), which
     the `SceneTimeNotify` handler (0x1507E0AB0) sets from `scene_time`, in ms, not unix ms.
@@ -767,12 +772,13 @@ calls").
 - Not built: the server moving the train entity along its route (the client runs it from the
   state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
-- Tests: resources (the row shapes, a bad route id, the lookups); world-ability (the action's
-  body); world-gadget (the call state, its refusals and line cap, the station state and its
-  switch, the route place, the spawn, the move with its position and viewers, a move out of
-  sight, one train per caller, the despawn on leaving, the 24039 handler and its refusal, no
-  train in a domain, a station train's appear); game (the switch in the preset). In-game:
-  CMB-173's checks.
+- Tests: resources (the row shapes, a bad route id, the lookups, the curves absent, written,
+  repeated or with an unknown field in a row or a point); world-ability (the action's body);
+  world-gadget (the call state, its refusals and line cap, the station state and its switch, the
+  place on a leg, the call on a curve and on a scene route with no curve, the spawn, the move
+  with its position and viewers, a move out of sight, one train per caller, the despawn on leaving,
+  the 24039 handler and its refusal, no train in a domain, a station train's appear); game (the
+  switch in the preset). In-game: CMB-173's checks.
 
 ### Human-dragon phlogiston ball pick
 
@@ -835,12 +841,22 @@ hides while operating. Official 3.4 has no operated entity, so the 7.2 client is
     the operating bar's class returns 2).
   - While operating, the bar reads the operated entity's own phlogiston (0x14D380950: the
     operated id's entity, read by 0x14A9E41A0 with kind `Self`).
-  - The mixin checks no authority and no player (12-02 r99): its add (slot 45 of the runtime
-    mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated id on
-    whichever client applies the modifier, so the operator is the player whose client applies it.
-  - Unrecovered: whether a modifier applied from a remote peer's invoke also runs its mixins on
-    the other clients, and so whether the reporting client (the saurian's authority peer) is
-    always the one operating. Until then `added_by` stands for the operator.
+  - The mixin's own add checks no authority and no player (12-02 r99): it (slot 45 of the
+    runtime mixin base, run once the owner entity's sync state is `HasSynced`) sets the operated
+    id whenever it runs; the MP ability plugin decides on which client it runs (next bullet).
+  - Only the saurian's authority client operates (12-02 r100). `OperateEntityMixin`'s config
+    (0x14EE4DA30, slot 8 of the config mixin base) declares `MixinMPBehavior` `AuthorityOnly`.
+    The MP ability plugin builds every mixin through the config's `MPCreateInstancedMixin`
+    (0x1534CFF80 calls slot 11, 0x14C840820): `Verbatim` builds the real mixin, `Mute` none, and
+    `AuthorityOnly` the real one only when the modifier's owner entity passes the client's
+    authority check (0x14C8408E0, the entity getter at vtable 0x508), else a pooled stand-in.
+    A forwarded `ADDED` (0x1534B9860) creates the modifier through the same create (0x14A5CED20)
+    and runs the same mixin add loop (0x14A5D2C20), so peers get the stand-in and never set
+    their operated id. A non-authority client that adds the modifier itself applies it the same
+    way and sends no invoke (0x14A5D2880); only the authority client's add (0x1534D1AC0) is
+    reported. So the client that reports `AbilityMetaModifierChange` `ADDED` is always the one
+    operating, and `added_by` is the operator. Only the client holding a saurian's authority
+    when the modifier is added operates it.
 - Design: world-ability's `AppliedModifier` gains `added_by: Option<Uid>`, the player whose
   `AbilityMetaModifierChange` added it. Resources gains `MixinKind::OperateEntity` (no params).
   World-gadget `operate.rs` registers its hooks:
@@ -3760,3 +3776,27 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   flag names another operator, so `operate.rs` keeps `added_by`. Whether other peers also run
   a remotely applied modifier's mixins stays a client recovery item on ACC-305's and ACC-306's
   checks.
+- [12-02-2026] Operated entities, remote modifier mixins (r100, ACC-305, ACC-306), static read of
+  the 7.2 client: `OperateEntityMixin` is `AuthorityOnly`, so only the client holding the
+  modifier owner's authority builds the real mixin, and only that client reports the add; a
+  forwarded add gives the other peers a stand-in ("Operated entities"). The reporting client is
+  always the operator, so `operate.rs`'s `added_by` stands with no code change; the co-op check
+  on ACC-305 loses its client recovery line.
+- [12-02-2026] Snezhnaya train curves (`feat/world-gadget-snezhnaya-train-curves`, CMB-173): the
+  server reads the 7.2 client's train curves from
+  `BinOutput/LevelDesign/SnezhnayaTrainCurves.json` (`SnezhnayaTrainTables::paths`, `path_in`;
+  empty when the pack lacks the file, the first row of a repeated id kept) and places a called
+  train on its curve, else at the caller, never on a scene route of the same id. No pack
+  carries the curves of blocks 3712, 3713 and 3721 yet: the extraction from the 7.2 client's
+  assets is still open, so CMB-173's call check keeps its client recovery line.
+  - Tests: resources `a_path_is_found_by_its_route_id_in_its_own_scene_only`,
+    `a_pack_without_train_curves_loads_them_empty`,
+    `train_curves_load_their_scene_and_points_by_route_id`,
+    `a_train_curve_with_an_unknown_field_fails_the_load`,
+    `a_train_curve_point_with_an_unknown_field_fails_the_load`,
+    `a_repeated_train_curve_keeps_the_first_and_the_load_goes_on`; world-gadget
+    `a_place_lies_between_its_point_and_the_next_by_the_clamped_progress` (was the route place
+    test), `a_call_on_a_curve_of_the_pack_brings_the_train_onto_the_curve`,
+    `a_call_brings_the_player_train_onto_its_curve_with_its_state_in_the_appear`,
+    `a_call_on_a_scene_route_with_no_curve_brings_the_train_to_the_caller`; each seen failing
+    first but the absent and unknown field loads, which the loader line passed from the start.

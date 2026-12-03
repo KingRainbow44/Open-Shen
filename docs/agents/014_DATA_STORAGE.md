@@ -267,6 +267,7 @@ MongoDB has no files: the same change maps the migration onto `src/mongo.rs` and
 | 0008 | `0008_offline_op_trimmed.sql` | 014 | `offline_op_trimmed` |
 | 0009 | `0009_account_name.sql` | 023 (DDL here) | `account_name` with index `account_name_account`, the triggers that fill it |
 | 0010 | `0010_offline_op_trimmed_request.sql` | 029 (DDL here) | `offline_op_trimmed_request` |
+| 0011 | `0011_player_finished_res_collections.sql` | 029 | `player.finished_res_collections` |
 
 ### Schema
 
@@ -422,7 +423,8 @@ CREATE TABLE offline_op_trimmed_request (
 );
 ```
 
-Promoted columns on `player` are `nickname` and `level` only (admin search and listing). The
+Promoted columns on `player` are `nickname` and `level` (admin search and listing), and
+`finished_res_collections` (029's uid lookup, for the token reply). The
 official row also promotes `exp`, `vip_point`, `json_data`, `extra_bin_data` and
 `before_login_bin_data`; we drop them because the envelope (015) carries everything and dbgate
 never needs to read inside it (agent).
@@ -1206,3 +1208,7 @@ In-game checks live in `docs/CATALOGUE.md` (14.10 and 14.11) under the feature e
   - STALE, the 6 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under PLT-124, PLT-125 and PLT-111, where their state lives (all open there; none was
     run in this task). The list now names the catalogue features.
+- [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): migration
+  0011 adds `player.finished_res_collections` on every SQL backend, MongoDB maps it as an array
+  field with `SCHEMA_VERSION` 11 (layout in 029). Test
+  `the_player_row_keeps_the_finished_res_collections_of_its_last_save`.

@@ -5,6 +5,8 @@ use open_shen_proto::game::Retcode;
 use open_shen_types::{Guid, ItemId};
 use tracing::warn;
 
+use super::AppliedVirtual;
+use super::grant::roguelike_coin_c;
 use crate::basic::props::{PlayerProp, queue_currency_notify};
 
 /// Materials, furniture and the currencies, one stack per item id.
@@ -51,11 +53,45 @@ impl ItemStacks {
     }
 }
 
-/// `ItemStacks::count` of the player, 0 when it has none.
+/// `ItemStacks::count` of the player, 0 when it has none; coin C is the open roguelike's.
 pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
+    if item == AppliedVirtual::RoguelikeCoinC.item_id() {
+        return roguelike_coin_c(world, player).unwrap_or(0);
+    }
+    if ActivityCoins::holds(item) {
+        let coins = world.get::<ActivityCoins>(player);
+        return coins.map_or(0, |coins| coins.get(item));
+    }
+
     world
         .get::<ItemStacks>(player)
         .map_or(0, |stacks| stacks.count(item))
+}
+
+/// Official activities' own coin counters, kept here so costs and grants can reach them.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActivityCoins(pub(crate) BTreeMap<ItemId, u32>);
+
+impl ActivityCoins {
+    /// Activity coins 7.2 avatar picks are priced in and no kind keeps; official has more.
+    pub const IDS: [ItemId; 8] = [
+        ItemId(115),
+        ItemId(127),
+        ItemId(128),
+        ItemId(137),
+        ItemId(139),
+        ItemId(151),
+        ItemId(152),
+        ItemId(190),
+    ];
+
+    pub fn holds(item: ItemId) -> bool {
+        Self::IDS.contains(&item)
+    }
+
+    pub fn get(&self, item: ItemId) -> u32 {
+        self.0.get(&item).copied().unwrap_or(0)
+    }
 }
 
 /// The official `wait_sub_*`: what is owed per currency; the stored count never goes below 0.

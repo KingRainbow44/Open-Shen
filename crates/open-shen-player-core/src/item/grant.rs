@@ -16,7 +16,7 @@ use super::notify::{
     send_store_change,
 };
 use super::output_limit::{check_output_limit, limit_output, roll_drop};
-use super::stacks::{CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
+use super::stacks::{ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
 use crate::avatar;
 use crate::basic::guid::next_guid;
@@ -236,6 +236,9 @@ pub fn check_grant(
             Some(class @ (ItemClass::Weapon | ItemClass::Reliquary)) => {
                 equipment.add(class, count, overflowed);
             }
+            Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoinC)) => {
+                check_roguelike_coin_c(world, player, count, overflowed)?;
+            }
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
             Some(ItemClass::Applied(AppliedVirtual::SlabToken)) => {
                 check_slab_tokens(world, player, count)?;
@@ -248,6 +251,13 @@ pub fn check_grant(
             )) => check_vintage_coins(world, player, item, count)?,
             Some(ItemClass::Applied(AppliedVirtual::AsterCredit | AppliedVirtual::AsterToken)) => {
                 check_aster_currency(world, player, item, count)?;
+            }
+            Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(_)))
+                if super::count(world, player, item)
+                    .checked_add(count)
+                    .is_none() =>
+            {
+                return Err(Retcode::ITEM_EXCEED_LIMIT);
             }
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
@@ -311,6 +321,36 @@ fn check_vintage_coins(
 ) -> Result<(), Retcode> {
     let check = world.get_resource::<VintageCoinCheck>();
     check.map_or(Ok(()), |check| (check.0)(world, player, item, count))
+}
+
+/// Official `getActivityCoin` and `addActivityCoin` for item 134; the roguelike kind installs it.
+#[derive(Resource, Clone, Copy)]
+pub struct RoguelikeCoinGrant {
+    /// `None` while no roguelike is open.
+    pub held: fn(&World, Entity) -> Option<u32>,
+    /// False when nothing was added: no roguelike open, or past `u32`.
+    pub add: fn(&mut World, Entity, u32) -> bool,
+}
+
+/// `None` while no roguelike is open or no feature installed `RoguelikeCoinGrant`.
+pub(super) fn roguelike_coin_c(world: &World, player: Entity) -> Option<u32> {
+    let grant = world.get_resource::<RoguelikeCoinGrant>()?;
+    (grant.held)(world, player)
+}
+
+/// Official `checkAddVirtualItem` 0x86: the roguelike open, then `checkAddActivityCoin`.
+fn check_roguelike_coin_c(
+    world: &World,
+    player: Entity,
+    count: u32,
+    overflowed: bool,
+) -> Result<(), Retcode> {
+    let held = roguelike_coin_c(world, player).ok_or(Retcode::ACTIVITY_CLOSE)?;
+    if overflowed || held.checked_add(count).is_none() {
+        return Err(Retcode::ROGUELIKE_COIN_C_EXCEED_LIMIT);
+    }
+
+    Ok(())
 }
 
 /// Official `checkAddVirtualItem`'s items 109 and 110 check; feature-activity installs it.
@@ -493,6 +533,9 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
         Some(ItemClass::Furniture) if virtual_furniture(&data, item) => 0,
         Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
+        Some(ItemClass::Applied(AppliedVirtual::RoguelikeCoinC)) => {
+            roguelike_coin_c(world, player).map_or(0, |held| u32::MAX - held)
+        }
         Some(ItemClass::Applied(_) | ItemClass::UsedOnGain) => u32::MAX,
         Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
             stack_room(world, player, item, class)
@@ -746,6 +789,20 @@ fn apply(
                 by_overflow_transform: false,
             });
         }
+        AppliedVirtual::ActivityCoin(_) => {
+            let mut entity = world.entity_mut(player);
+            let mut coins = entity.entry::<ActivityCoins>().or_default().into_mut();
+            let held = coins.get(item);
+            coins.0.insert(item, held.saturating_add(count));
+            report.obtained.push(ObtainedItem {
+                item_id: item,
+                count,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            });
+        }
+        AppliedVirtual::RoguelikeCoinC => add_roguelike_coin_c(world, player, count, report),
         AppliedVirtual::HomeExp => {
             warn!("{count} home exp lost: official `addVirtualItem` never adds it");
             report.lost.push(ItemCount { item, count });
@@ -773,6 +830,25 @@ fn apply(
             });
         }
     }
+}
+
+/// Official `addVirtualItem` 0x86: lost while no roguelike is open to take it.
+fn add_roguelike_coin_c(world: &mut World, player: Entity, count: u32, report: &mut GrantReport) {
+    let item = AppliedVirtual::RoguelikeCoinC.item_id();
+    let grant = world.get_resource::<RoguelikeCoinGrant>().copied();
+    if !grant.is_some_and(|grant| (grant.add)(world, player, count)) {
+        warn!("{count} roguelike coin C lost: no roguelike open to take it");
+        report.lost.push(ItemCount { item, count });
+        return;
+    }
+
+    report.obtained.push(ObtainedItem {
+        item_id: item,
+        count,
+        guid: None,
+        new: false,
+        by_overflow_transform: false,
+    });
 }
 
 /// Official `autoUseItem`, minus the bag: up to `use_count` is used and the rest is lost.
@@ -1675,6 +1751,63 @@ mod tests {
         assert_eq!(strict(&mut harness, &items(&[(credit, 6)])), Ok(()));
         let refused = Err(Retcode::ASTER_TOKEN_EXCEED_LIMIT);
         assert_eq!(strict(&mut harness, &items(&[(token, 6)])), refused);
+    }
+
+    #[derive(Resource)]
+    struct HeldCoinC(Option<u32>);
+
+    fn install_coin_c(harness: &mut Harness, held: Option<u32>) {
+        harness.world.insert_resource(HeldCoinC(held));
+        harness.world.insert_resource(RoguelikeCoinGrant {
+            held: |world, _| world.resource::<HeldCoinC>().0,
+            add: |world, _, count| {
+                let mut held = world.resource_mut::<HeldCoinC>();
+                let added = held.0.and_then(|coins| coins.checked_add(count));
+                held.0 = added.or(held.0);
+                added.is_some()
+            },
+        });
+    }
+
+    #[test]
+    fn roguelike_coin_c_is_refused_and_lost_while_no_roguelike_is_open() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let coin = AppliedVirtual::RoguelikeCoinC.item_id();
+        let closed = Err(Retcode::ACTIVITY_CLOSE);
+        let uninstalled = strict(&mut harness, &items(&[(coin, 1)]));
+        let uninstalled_room = room_for(&harness.world, player, coin);
+        install_coin_c(&mut harness, None);
+
+        let report = give(&mut harness, &[(coin, 3)]);
+
+        assert_eq!(uninstalled, closed);
+        assert_eq!(uninstalled_room, 0);
+        assert_eq!(strict(&mut harness, &items(&[(coin, 1)])), closed);
+        assert_eq!(room_for(&harness.world, player, coin), 0);
+        assert_eq!(report.lost, items(&[(coin, 3)]));
+        assert!(report.obtained.is_empty());
+        assert_eq!(count(&harness.world, player, coin), 0);
+    }
+
+    #[test]
+    fn roguelike_coin_c_is_added_counted_and_capped_through_the_installed_grant() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let coin = AppliedVirtual::RoguelikeCoinC.item_id();
+        install_coin_c(&mut harness, Some(10));
+        let past_u32 = strict(&mut harness, &items(&[(coin, u32::MAX - 9)]));
+        let room = room_for(&harness.world, player, coin);
+
+        let report = give(&mut harness, &[(coin, 5)]);
+
+        assert_eq!(past_u32, Err(Retcode::ROGUELIKE_COIN_C_EXCEED_LIMIT));
+        assert_eq!(room, u32::MAX - 10);
+        assert_eq!(strict(&mut harness, &items(&[(coin, room - 5)])), Ok(()));
+        assert_eq!(report.obtained.len(), 1);
+        assert_eq!(report.obtained[0].item_id, coin);
+        assert_eq!(report.obtained[0].count, 5);
+        assert_eq!(count(&harness.world, player, coin), 15);
     }
 
     #[test]

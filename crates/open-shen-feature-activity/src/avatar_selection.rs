@@ -110,7 +110,7 @@ mod tests {
     use crate::testing::*;
 
     const UNMET_COND: u32 = 1;
-    /// The Lantern Rite token, an activity's own virtual item no spend path counts yet.
+    /// An activity's own virtual coin, kept on `ActivityCoins`.
     const ACTIVITY_TOKEN: ItemId = ItemId(190);
 
     fn free_row(cond_id: u32, watchers: Vec<u32>) -> AvatarSelectionRow {
@@ -233,14 +233,23 @@ mod tests {
     }
 
     #[test]
-    fn a_pick_priced_in_an_activity_token_no_spend_covers_is_refused() {
+    fn a_pick_priced_in_an_activity_token_takes_the_tokens() {
         let mut harness = harness(priced_row(vec![ACTIVITY_TOKEN], vec![3]));
+        let short = pick(&mut harness, FIVE_GEMS);
+        let tokens = [ItemCount {
+            item: ACTIVITY_TOKEN,
+            count: 4,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut harness.world, harness.player, &tokens, reason);
+        harness.settle();
 
         let picked = pick(&mut harness, FIVE_GEMS);
 
-        assert_eq!(picked, Retcode::ITEM_COUNT_NOT_ENOUGH);
-        assert_eq!(harness.count(GEM), 0);
-        assert_eq!(harness.record(BANNER).selected_avatar_reward, None);
+        assert_eq!(short, Retcode::ITEM_COUNT_NOT_ENOUGH);
+        assert_eq!(picked, Retcode::SUCC);
+        assert_eq!(harness.count(ACTIVITY_TOKEN), 1);
+        assert_eq!(harness.count(GEM), 5);
     }
 
     #[test]

@@ -19,7 +19,9 @@ and fireworks.
   `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
 - `src/active.rs`: Official `checkIsWidgetActive`: `WidgetPlace`, the `WidgetPlaceRead` the seam
   installs, `is_active` (a resident widget always, an activity one by its active row: own scene
-  or the guest flag, then a started gallery, region, scene or city).
+  or the guest flag, then a started gallery, region, scene or city); the 1 s check of a slotted
+  activity widget (`arm` on slot changes and spawn, `record`, `WidgetActiveChangeNotify` on a
+  flip) and `shown_active`, the slot data's `is_active`.
 - `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
   unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
   `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`; the expiry
@@ -107,7 +109,7 @@ and fireworks.
   generator's or weather wizard's group follows the attach-avatar slot, a feather's, attach
   ability trigger's or quick hit tree's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget), `on_spawned` (official `onLogin`: each slot's group again in each world),
-  `slot_list`.
+  `slot_list` (each slot's `is_active` from `active::shown_active`).
 - `src/state.rs`: `WidgetState` (with the quick hit tree's unsaved armed flag), `AnchorPoint`,
   `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,

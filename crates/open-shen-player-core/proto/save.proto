@@ -223,6 +223,8 @@ message ItemCompBin {
   DropCountsBin reward_counts = 14;
   // Guarantee depot to its counts, the official `reliquary_guarantee_depot_list`.
   map<uint32, GuaranteeDepotBin> guarantee_depots = 15;
+  // Activity coin item id to its count, official `addActivityCoin` and its kin.
+  map<uint32, uint32> activity_coins = 16;
 }
 
 // Main prop id to its counts, the official `ReliquaryMainPropGuaranteeDataBin`.

@@ -1100,6 +1100,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
             ROWLESS_WATCHER,
         ],
         dungeons: vec![DUNGEON],
+        ..NewActivityRow::default()
     };
     let zero_banner = NewActivityRow {
         activity_id: ZERO_BANNER,

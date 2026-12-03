@@ -90,8 +90,10 @@ and info hooks, and the moderation callout.
   `equip_affix_list` (official `EquipComp::toClient`), and the same life state alone for
   player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
-  avatar's level from `AvatarCore`, for world-combat's damage recompute. The
-  `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for each avatar joining a
+  avatar's level from `AvatarCore`, for world-combat's damage recompute. On player-core's
+  `AvatarLevelUp` and `AvatarPromoted` it fills a living, summed avatar's HP (official
+  `setCurHpFull`). The `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for
+  each avatar joining a
   field on a team change or same-scene entry (official `notifySkillInfo`), to its own player
   only; on a full entry or relogin the `InfoHooks::entry_avatar_rows` hook puts it in the scene
   init rows after `PlayerGameTimeNotify` instead (official `notifySceneAndHostData`), and

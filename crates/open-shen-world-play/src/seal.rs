@@ -14,7 +14,7 @@ use open_shen_types::{ConfigId, EntityId, GroupId, LifeState, SceneId, Uid, Vec3
 use open_shen_world_combat::{AvatarDied, Life};
 use open_shen_world_gadget::{Gadget, GadgetType, MonsterDied};
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise, raise_now};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -276,9 +276,9 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     }
 }
 
-/// 039's `leaving` hook: the battle ends while the gadget's viewers still see it, as official.
+/// 039's `leaving` hook: ends in viewers' sight; only a direct despawn still has it listed.
 pub(crate) fn on_leaving(world: &mut World, gadget: Entity) {
-    end(world, gadget, false);
+    end_raising(world, gadget, false, raise_now);
 }
 
 const TICK: Duration = Duration::from_secs(1);
@@ -590,6 +590,10 @@ fn progress_notify(battle: &SealBattle) -> SealBattleProgressNotify {
 
 /// Official `battleEnd`: the battle goes first, then the group event, the notify and the event.
 fn end(world: &mut World, gadget: Entity, win: bool) {
+    end_raising(world, gadget, win, raise);
+}
+
+fn end_raising(world: &mut World, gadget: Entity, win: bool, raise: fn(&mut World, GroupEvent)) {
     let Some(battle) = world.resource_mut::<SealBattles>().0.remove(&gadget) else {
         return;
     };
@@ -890,6 +894,22 @@ mod tests {
         let ends = harness.sent::<SealBattleEndNotify>();
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].0, Recipient::Players(viewers));
+    }
+
+    #[test]
+    fn a_leaving_seal_runs_its_end_trigger_inside_the_despawn() {
+        let mut harness = Harness::new();
+        let gadget = seal(&mut harness);
+        start(&mut harness.world, gadget, OWNER, kill_monster(100)).unwrap();
+        harness.sequence();
+
+        let miss = VisionContext {
+            kind: VisionType::MISS,
+            param: 0,
+        };
+        despawn_entities(&mut harness.world, &[gadget], miss);
+
+        assert_eq!(harness.sequence(), ["9 19 91 0"]);
     }
 
     #[test]

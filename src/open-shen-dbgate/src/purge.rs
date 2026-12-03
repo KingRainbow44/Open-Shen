@@ -55,6 +55,7 @@ mod tests {
                 level: 1,
             },
             blob: SealedBlob::seal(BlobKind::Player, b"gone").unwrap(),
+            finished_res_collections: Vec::new(),
         };
         store.save_player(&write, UnixMillis(1)).await.unwrap();
         store

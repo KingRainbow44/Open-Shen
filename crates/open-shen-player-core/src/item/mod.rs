@@ -46,9 +46,10 @@ pub use exchange::on_mcoin_exchange_hcoin;
 pub use expire::on_take_material_delete_return;
 pub(crate) use grant::add_to_stack;
 pub use grant::{
-    AsterCurrencyCheck, GrantOrMail, GrantReport, ObtainedItem, SlabTokenCheck, VintageCoinCheck,
-    add_mcoin, check_drop_loose, check_grant, check_loose, grant, grant_equipment, grant_or_mail,
-    grant_or_send_mail, grant_with_stack_limit, loose_exceeded, room_for,
+    AsterCurrencyCheck, GrantOrMail, GrantReport, ObtainedItem, RoguelikeCoinGrant, SlabTokenCheck,
+    VintageCoinCheck, add_mcoin, check_drop_loose, check_grant, check_loose, grant,
+    grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit, loose_exceeded,
+    room_for,
 };
 pub use guarantee::{GuaranteeCount, MainPropGuarantees};
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
@@ -58,15 +59,16 @@ pub use output_limit::{
     ItemLimitRecord, ItemLimitRecords, RollError, count_output, limit_drop, roll_drop,
 };
 pub use pay::{
-    AsterCurrencySpend, Cost, CostToken, SlabTokenSpend, check_cost, check_equipment_cost, pay,
+    AsterCurrencySpend, Cost, CostToken, RoguelikeCoinSpend, SlabTokenSpend, check_cost,
+    check_equipment_cost, pay,
 };
 pub use persist::ITEMS;
 pub use relic_upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
 };
 pub use stacks::{
-    ChargeBackError, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, charge_back, count,
-    real_balance, set_debt,
+    ActivityCoins, ChargeBackError, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack,
+    charge_back, count, real_balance, set_debt,
 };
 pub use use_item::{
     ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
@@ -176,13 +178,17 @@ pub enum AppliedVirtual {
     /// Official `AsterActivity::addAsterCredit` and `addAsterToken`; the Aster kind keeps them.
     AsterCredit,
     AsterToken,
+    /// Official `RoguelikeDungeonActivity`'s coin C; the roguelike kind keeps it.
+    RoguelikeCoinC,
     /// A `ReputationCityExcelConfigData` `virtualItemId`; the city's feature adds the exp.
     CityReputationExp(ItemId),
+    /// One of `ActivityCoins::IDS`; kept on the player's `ActivityCoins`.
+    ActivityCoin(ItemId),
 }
 
 impl AppliedVirtual {
     /// The fixed ids only; a city's exp item comes from the city table.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::AvatarExp,
         Self::AdventureExp,
         Self::FetterExp,
@@ -199,6 +205,7 @@ impl AppliedVirtual {
         Self::VintageCoinC,
         Self::AsterCredit,
         Self::AsterToken,
+        Self::RoguelikeCoinC,
     ];
 
     /// The ids of official `PlayerItemComp::addVirtualItem`.
@@ -220,7 +227,8 @@ impl AppliedVirtual {
             Self::VintageCoinC => 150,
             Self::AsterCredit => 109,
             Self::AsterToken => 110,
-            Self::CityReputationExp(item) => item.0,
+            Self::RoguelikeCoinC => 134,
+            Self::CityReputationExp(item) | Self::ActivityCoin(item) => item.0,
         })
     }
 }
@@ -235,6 +243,9 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
         .find(|applied| applied.item_id() == id)
     {
         return Some(ItemClass::Applied(applied));
+    }
+    if ActivityCoins::holds(id) {
+        return Some(ItemClass::Applied(AppliedVirtual::ActivityCoin(id)));
     }
     if is_city_reputation_exp(pack, id) {
         return Some(ItemClass::Applied(AppliedVirtual::CityReputationExp(id)));

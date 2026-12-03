@@ -209,6 +209,10 @@ pub(crate) fn run_avatar_hidden_hooks(world: &mut World, avatar: Entity) {
 pub(crate) fn run_leaving_hooks(world: &mut World, entity: Entity) {
     let hooks = world.resource::<InfoHooks>().leaving.clone();
     for hook in hooks {
+        // A hook running Lua can take the entity out in a nested despawn.
+        if world.get::<InScene>(entity).is_none() {
+            return;
+        }
         hook(world, entity);
     }
 }

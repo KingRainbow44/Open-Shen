@@ -26,8 +26,9 @@ use open_shen_resources::{
     PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
     RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
     ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow,
-    SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, VehicleConfig,
-    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    SnezhnayaTrainPathRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag,
+    Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables,
+    WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -104,6 +105,8 @@ pub(crate) const PLAYER_TRAIN: GadgetId = GadgetId(73094085);
 /// Typed `CurveMoveGadget`, the scene 3 station train of a track over two curves.
 pub(crate) const STATION_TRAIN: GadgetId = GadgetId(73094006);
 pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
+/// A scene 3 train curve: (150, 0, 150), then 20 m along z, then 20 m along x.
+pub(crate) const TRAIN_PATH: u32 = 371200099;
 /// Typed `Vehicle`, 7.2's collaboration drillhead saurian, placed only by groups.
 pub(crate) const DRILLHEAD: GadgetId = GadgetId(45003012);
 pub(crate) const DRILLHEAD_JSON: &str = "Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01";
@@ -626,10 +629,20 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             route_ids: vec![371200039],
         },
     ];
+    let path = SnezhnayaTrainPathRow {
+        id: TRAIN_PATH,
+        scene_id: BIG_WORLD,
+        points: vec![
+            Vec3::new(150.0, 0.0, 150.0),
+            Vec3::new(150.0, 0.0, 170.0),
+            Vec3::new(170.0, 0.0, 170.0),
+        ],
+    };
     SnezhnayaTrainTables {
         overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
         tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
         curves: ResourceTable::from_rows("SnezhnayaTrackToCurve.json", curves).unwrap(),
+        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path]).unwrap(),
     }
 }
 

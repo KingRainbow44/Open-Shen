@@ -2187,8 +2187,8 @@ id) and `bargains` (field 9, official `bargain_price_map_`, by bargain id:
   param is unmet. `VINTAGE_STORE_ROUND` (`param[0]` below the store round) and
   `VINTAGE_STORE_ROUND_SETTLE` (inside a store settle) stay on the base's unknown reading, false,
   which is official's answer at store round 0.
-- `ActivityInfo.activity_coin_map` (7.2 field 1208) is the kind's `coins` hook; the base hook is
-  empty. `ActivityCoinInfoNotify` (7.2 command 2175) carries the activity, its schedule and the
+- `ActivityInfo.activity_coin_map` (7.2 field 1208) is the owned `ActivityCoins` coins ("Activity
+  coin map") overlaid by the kind's `coins` hook; the base hook is empty. `ActivityCoinInfoNotify` (7.2 command 2175) carries the activity, its schedule and the
   same map.
 - `detail`'s `market_info`, official `marketToClient`: `deal_info.trader_item_info_map` by trader
   id, each trader's `available_item_list` its demands in item order with `count` the row's `num`
@@ -5686,9 +5686,9 @@ the diary start is reachable only on the base schema.
   `079#roguelike-dungeon-weights`).
 - Run state: `RoguelikeDetailBin` gains official `RogueStageData` per stage
   (`RoguelikeStageBin`: pass, max passed level, coin C, explore and combat flags, the current
-  level, cached coins B and C, the next level and temporary leave flags, the team, the rune
-  counts, the weight row and dungeon), the shikigami levels and coins B and C (the kind's
-  `coins` hook answers 132 to 134 from them).
+  level, cached coins B and C, the next level and temporary leave flags, the team and its size
+  at entry (official `avatar_count`), the rune counts, the weight row and dungeon), the
+  shikigami levels and coins B and C (the kind's `coins` hook answers 132 to 134 from them).
 - Entry (`roguelike_run.rs` `start_stage`, game seam `roguelike.rs`):
   `RoguelikeSelectAvatarAndEnterDungeonReq` (9347, no reply command, so a refusal only logs) runs
   official `selectAvatarAndEnterInitDungeon`: own world and not in co-op, then no opening
@@ -7158,14 +7158,33 @@ All `on_request`, so notifies precede the response (020).
   needs equal, non-empty cost lists with no zero count (`FAIL`) and the items held
   (`ITEM_COUNT_NOT_ENOUGH` 609), which it takes; the pick is kept on the record and the reward
   granted through the reward output check. Every priced 7.2 row costs an activity's own
-  `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); only 122 has a spend
-  path (the slab kind's), so the rest refuse with 609 until the activity token spend task below
-  is built. The 7.2 rows lack `isNotConsumeItem`; official 3.4
-  sets it on exactly the rows without a cost, so a row with neither cost list is free (client
-  recovery would settle whether the 7.2 client still holds the column). The 7.2 rows'
+  `ITEM_VIRTUAL` token (115, 122, 127, 128, 134, 137, 139, 151, 152, 190); 122 goes through the
+  slab kind, 134 (coin C) through the roguelike kind, the rest through player-core's
+  `ActivityCoins` counter (activity token spend task below). The 7.2 rows lack `isNotConsumeItem`; official 3.4
+  sets it on exactly the rows without a cost, so a row with neither cost list is free. The 7.2
+  client holds no such column either (client recovery below). The 7.2 rows'
   `trialAvatarIdList` and a scrambled list on schedules 6010001 to 6016001 have no 3.4 reader.
   Official's load checks against other tables (the cond belongs to the activity, the watchers
   are its own, each reward holds one avatar card) are not run.
+- Client recovery (static read of the 7.2 client, 12-02 r100):
+  - `isNotConsumeItem` is server-only. The client's row (`AMFPCJKDGHF`) holds six lists, two ids,
+    the text hash and one bool, the layout of the 2.8 client's row whose one bool is `isBlocked`;
+    official 3.4's server row has both bools. A row without a cost reads 0 from the client's
+    cost lookup (0x14BD68530), so a free row needs no flag on the client either.
+  - The pick pages check the cost before sending, against the token count the client holds.
+    The shared pick page (0x147EAF080) compares its held count with the row's cost and shows a
+    "not enough" tip instead of the confirm dialog that sends `ActivitySelectAvatarCardReq`; its
+    count comes from the client's virtual item lookup (0x148450A90), which reads 122 from
+    activity type 1502's `ActivityInfo.activity_coin_map` (7.2 field 1208, which
+    `ActivityCoinInfoNotify` replaces, 0x14ED517C0), 130 from 2002's, 137 to 139 from 2402's and
+    190 from 6303's, and every other id (115, 127, 128, 134, 151, 152) from the held items. The
+    Channeler Slab page (0x152F4F5D0) reads 122 from type 1502's map itself. One page
+    (0x152F6F5B0) sends a one-reward row's pick with no check.
+  - So, outside that one page, a pick priced in 122, 130, 137, 139 or 190 is only sent once the
+    owning activity's info carries the token in its `activity_coin_map`. 137, 139 and 190 sit on
+    player-core's `ActivityCoins`, which shows in no activity's info yet, so the client refuses
+    those picks before sending. What fills the held count of the other ids is unread. The
+    server's own cost check stays, as official.
 
 Login burst, rank 2300: `ActivityScheduleInfoNotify` with `now_and_future`.
 
@@ -7648,6 +7667,43 @@ pub(crate) fn change_positions(world: &mut World, player: Entity, activity: Acti
   `a_record_held_from_before_its_*`); resources `a_stage_reads_its_7_2_shape`,
   `a_schedule_finds_only_its_own_stages_by_id`, `a_position_reads_its_7_2_shape`, the music row's
   watchers and the exec names. In-game: FEA-391, FEA-395, FEA-396, FEA-397.
+
+### Activity coin map (`activity_coin.rs`, b187, build-first sprint, FEA-339)
+
+Read against official 3.4 `PlayerItemComp::addVirtualItem` and `subVirtualItem`,
+`NewActivityExcelConfigMgr::findActivityIdByCoinType` and `BaseActivity::setInitialGeneralCoin`.
+The 7.2 client checks a priced avatar pick against `ActivityInfo.activity_coin_map` (7.2 field
+1208) of the activity owning the cost's coin and sends no request when short, so each coin on
+player-core's `ActivityCoins` has to show in its owner's info.
+
+```rust
+// resources, NewActivityRow
+#[serde(rename = "activityCoinIdList")]
+pub coins: Vec<ItemId>,
+// activity_coin.rs
+pub(crate) fn owned_coins(row: &NewActivityRow, held: impl Fn(ItemId) -> u32) -> BTreeMap<u32, u32>;
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent);
+```
+
+- Owner, as official: 115 belongs to `NEW_ACTIVITY_SEA_LAMP_NEW` (1302), 127 and 128 to
+  `NEW_ACTIVITY_BLITZ_RUSH` (2001), 137 and 139 to `NEW_ACTIVITY_SEA_LAMP_2_4` (2402), each the
+  class `addVirtualItem` routes it to; every other coin to the activity whose
+  `activityCoinIdList` holds it (official general coins: 151 and 152 on 2017, 190 on 2045,
+  `NEW_ACTIVITY_LANTERN_RITE_V6`, code 6303, the activity type the 7.2 client looks 190 up on).
+- `owned_coins`: every `ActivityCoins` coin the row owns, at its held count or 0, as
+  `setInitialGeneralCoin` lists each coin of the row from the start. `activity_info` fills it
+  into `activity_coin_map` before the kind's `coins`, which win on a shared key; every info send
+  (the login list, `ActivityInfoNotify`, the settle and schedule refresh) goes through it.
+- `on_player_event`: an `ItemsObtained` or `ItemsLost` carrying an `ActivityCoins` coin sends
+  `ActivityCoinInfoNotify` for each opening activity that owns it, as official `addActivityCoin`
+  and `subActivityCoin` do with their notify flag.
+- Not changed: the counter stays one per player, so it is not cleared when its activity ends and
+  a grant while the owner is closed still lands (062 Tasks, "Activity token spend").
+- Tests: resources `a_row_reads_the_coins_it_owns`; feature-activity
+  `a_typed_coin_belongs_to_its_class_and_a_listed_coin_to_its_row`,
+  `the_owner_s_info_carries_its_held_coins`,
+  `a_grant_or_a_payment_of_an_owned_coin_notifies_the_owner`,
+  `a_coin_no_open_activity_owns_notifies_nothing`. In-game: FEA-339.
 
 ## Persistence
 
@@ -8244,10 +8300,30 @@ most need an operator calendar entry, set through admin:
   exhibition cards are not built.
 - [x] `water_spirit.rs` and the two finish region search conds, as designed under "Region search
   plays and the water spirit kind" (FEA-173).
-- [ ] Activity token spend: count and take the activities' own `ITEM_VIRTUAL` tokens (115, 127,
-  128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, each through its
-  activity as 122 goes through the slab kind, so priced avatar picks succeed (FEA-339); tests
-  first.
+- [x] Activity token spend: count and take the activities' own `ITEM_VIRTUAL` tokens (115, 127,
+  128, 134, 137, 139, 151, 152, 190) in player-core's cost check and pay, so priced avatar picks
+  succeed (FEA-339). 134 is the roguelike's coin C: player-core's `RoguelikeCoinSpend`, installed
+  by the roguelike kind, checks and takes it from `RoguelikeDetailBin` (official
+  `RoguelikeDungeonActivity::checkSubActivityCoin` and `subActivityCoin`), and grants and
+  counts it through `RoguelikeCoinGrant` (roguelike coin C grants task below). The rest live on
+  one per-player counter,
+  player-core's `ActivityCoins`, saved with the items; official keeps each in its activity
+  (`addActivityCoin` and its kin), so the counts are not cleared when the activity ends, a grant
+  is not refused while its activity is closed (official refuses one when the activity is absent,
+  and 151 to 154 need it open). Each owner's info shows them and a change notifies it ("Activity
+  coin map").
+- [x] Roguelike coin C grants: official `addVirtualItem` 0x86 adds item 134 to the open
+  roguelike's coin C. Player-core's `RoguelikeCoinGrant { held, add }`, installed by the
+  roguelike kind: `held` is the open roguelike's `RoguelikeDetailBin` coin C, `None` while none
+  is open (official `findOpenningActivity`); `add` adds it and sends `ActivityCoinInfoNotify`
+  (official `addActivityCoin` with `is_notify`), false while none is open or past `u32`.
+  `check_grant` refuses 134 with `ACTIVITY_CLOSE` (860) while none is open and
+  `ROGUELIKE_COIN_C_EXCEED_LIMIT` (10036) past `u32` (official `checkAddActivityCoin`);
+  `room_for` answers 0 or `u32::MAX` less the count to agree; `item::count` reads `held` (0 while
+  closed); a grant `add` refuses is lost. `check_coin_c` answers `ACTIVITY_CLOSE` while none is
+  open, as official `checkSubItemBatch`. Unit tests: player-core over a stub grant (closed,
+  capped, added and counted), feature-activity over the roguelike harness (added, counted,
+  notified; refused and checked closed with none open). In-game: FEA-339's coin C pick check.
 
 ## Open questions
 
@@ -10004,3 +10080,41 @@ most need an operator calendar entry, set through admin:
   `bonus_activity_id` at 3 and a second uint32 at 1 that base has no field for; both are mapped
   in the protocol's 7.2 overrides, so the existing handlers answer a 7.2 claim. In-game check
   under FEA-243, not run.
+- [12-02-2026] (21:42:30) On `feat/player-core-activity-token-spend`: the activity token spend
+  task is built. Items 115, 127, 128, 134, 137, 139, 151, 152 and 190 classify as
+  `AppliedVirtual::ActivityCoin`; a grant adds to `ActivityCoins` (a sum past `u32` refuses
+  with `ITEM_EXCEED_LIMIT`), `count` reads it, a cost short of it answers
+  `ITEM_COUNT_NOT_ENOUGH` and pay takes it. Agent pick: one counter in player-core rather than one
+  per activity kind, since none of these activities has a kind yet; clearing on activity end and
+  showing the counts in each activity's info wait on those kinds. The failing run before the
+  implementation was cut by the run deadline; main's
+  `a_pick_priced_in_an_activity_token_no_spend_covers_is_refused` pinned the refusal it replaces.
+- [12-02-2026] (22:07:00) On `feat/player-core-activity-token-spend`: item 134 moved off
+  `ActivityCoins` to `AppliedVirtual::RoguelikeCoinC`, checked and taken through player-core's
+  `RoguelikeCoinSpend`, which the roguelike kind installs over its `RoguelikeDetailBin` coin C
+  (closed: `FAIL`, short: `ROGUELIKE_COIN_C_NOT_ENOUGH`, then `ActivityCoinInfoNotify`, as
+  official `subVirtualItem`); a priced pick still maps any cost refusal to 609. A grant of 134
+  stays refused with `FAIL` until an add path reaches the kind. The roguelike pick test ran
+  against `todo!()` stubs first.
+- [12-02-2026] (23:00:55) Client recovery (r100, FEA-339): the 7.2 client holds no
+  `isNotConsumeItem`, and its pick pages refuse to send a priced pick while the token count
+  they read is short of the row's cost: for 122, 130, 137 to 139 and 190 the owning activity's
+  `activity_coin_map`, for other ids the held items ("Handlers", avatar selection). The
+  free-row reading stands; the FEA-339 Lantern Rite check now waits on activity infos carrying
+  190, and its coin C check on what fills the held count of 134, both outside this docs-only
+  change.
+- [12-02-2026] (23:02:00) On `feat/feature-activity-roguelike-coin-c-grants`: item 134 grants
+  through player-core's new `RoguelikeCoinGrant`, which the roguelike kind installs over its
+  `RoguelikeDetailBin` coin C (Tasks, "Roguelike coin C grants"): `check_grant` answers
+  `ACTIVITY_CLOSE` with no roguelike open and `ROGUELIKE_COIN_C_EXCEED_LIMIT` past `u32`,
+  `room_for` agrees, `item::count` reads it, a grant adds it and sends `ActivityCoinInfoNotify`,
+  and `check_coin_c` answers `ACTIVITY_CLOSE` with none open. Coins A and B (132, 133), which
+  official adds the same way, still classify as no applied virtual item. Every new test ran
+  against `todo!()` stubs first; FEA-339 holds the in-game check.
+- [12-02-2026] (23:16:46) On `feat/feature-activity-coin-map` (FEA-339): built as designed
+  under "Activity coin map". Each `ActivityCoins` coin shows in the `activity_coin_map` of the
+  activity that owns it, by official 3.4's coin routing (115 to 1302, 127 and 128 to 2001, 137
+  and 139 to 2402) or the row's `activityCoinIdList` (151 and 152 on 2017, 190 on 2045, matching
+  the 7.2 client's lookup of 190 on type 6303), and a grant or payment of one sends
+  `ActivityCoinInfoNotify` for each opening owner. Coin C (134) is left to the roguelike kind.
+  In-game check under FEA-339, not run.

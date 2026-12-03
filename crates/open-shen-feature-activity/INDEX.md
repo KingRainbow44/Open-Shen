@@ -62,6 +62,10 @@ activity records, open and per-activity conds, activity watchers and score rewar
   group go out as `ChangeActivityAbilityGroups` (`AbilityGroupChange::Attach` on start and on
   each login of an opening record, `Detach` on settle and on the drop of an open record), for
   the seam's avatar filter call.
+- `src/activity_coin.rs`: Player-core's `ActivityCoins` by owning activity (official
+  `addVirtualItem`'s typed coins, else the row's `activityCoinIdList`): `owned_coins` for each
+  info's `activity_coin_map`, and `ActivityCoinInfoNotify` to each opening owner on a grant or
+  payment of one.
 - `src/arena_challenge.rs`: `ArenaLevel`, `opening_arena` and `level_gallery` (official
   `startArenaChallengeLevel`'s row and gallery, open day by arena id and extra level watcher
   checks) for the game seam's 7.2 arena requests; `ArenaChallengeKey`, `level_of_challenge`
@@ -371,7 +375,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `activity_cond_set_map`; a group the table lacks reads as a cond id), then, only for an
   activity none of whose groups the table holds, the conds a blossom refresh row pairs with it.
 - `src/info.rs`: `ActivityInfo` (a finished one never ends after now; recorded push tips listed;
-  the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
+  the owned `ActivityCoins` under the kind's activity coins; the content closed flag) and the schedule list built from a record; `send_info` for a kind's
   detail change, `send_coin_info` (`ActivityCoinInfoNotify`) for a coin change.
 - `src/irodori.rs`: The `IRODORI` kind (official `IrodoriActivity`, its flower themes, poetry,
   chess cards and entry, and master levels): the chess open exec through `on_exec`, the chess
@@ -546,7 +550,9 @@ activity records, open and per-activity conds, activity watchers and score rewar
   close execs and their login catch-up, `EquipRoguelikeRuneReq` (refused inside a level),
   `UpgradeRoguelikeShikigamiReq` (`upgrade_shikigami`, its unlock conds, coin B or an item),
   the coins and the detail (each stage's records, revise level and, in combat, team, level and
-  rune counts), and `take_first_pass_reward`.
+  rune counts), `take_first_pass_reward`, `check_coin_c` and `spend_coin_c`, which back
+  player-core's `RoguelikeCoinSpend`, and `coin_c` and `add_coin_c`, which back its
+  `RoguelikeCoinGrant`.
 - `src/roguelike_card.rs`: Official `RoguelikeMiscMgr`'s cards and curses: `draw_cards`
   (`doRoguelikeDungeonCardByLua`, the room's depot, the SSR guarantee), `refresh_cards` (coin A
   cost, free refreshes), `select_card` and `give_up_cards` (`CardRoomDone`: the room's `FINISH`),

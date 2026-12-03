@@ -379,11 +379,20 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list, the Abyss
   war states);
   `video_key_text`, the key as the decimal text 7.2 reads.
+- `occupancy.rs`: `Occupancy` (official `occupied_npc_map_` and its place twin: `register`,
+  `unregister`, `is_npc_occupied`, `all_npcs_free_for`), `NpcFacts` and `NpcSpot` (the NPC rows,
+  positions and conflict distance the caller supplies) and `waiting_order`, the order in which
+  unstarted `Waiting` steps take a freed exclusive NPC or place (official
+  `internalUnregisterResource`); `StepNpcs` and `npc_list` (a random step's filled lists),
+  `same_series`, `start_queue`, and the wiring on `HeldNpcs`: `npcs_free` (the start gate),
+  `hold`, `frees_npcs`, `release_on_rollback` and `release` (the `UnregisterResource` op, which
+  queues the freed steps' starts at the queue's front).
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
-  `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
-  `afterQuestOpProcessed`), `guarded`, `is_queued`, `is_accept_queued`, `is_remove_queued`, the
-  official `QuestOperator` queue and guard, with official's 1,000,000 op drain cap (cleared and
-  logged past it, where official asserts) and a warning once a drain passes 10,000.
+  `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
+  once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`, `is_queued`,
+  `is_accept_queued`, `is_remove_queued`, the official `QuestOperator` queue and guard, with
+  official's 1,000,000 op drain cap (cleared and logged past it, where official asserts) and a
+  warning once a drain passes 10,000.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
   chapters accepted into while pre-open and the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
@@ -407,8 +416,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
 - `random.rs`: Random parent quests after official `ParentQuestRandomInfo`: `roll` (weighted
   entrance and samples, the entrance filters, run-time ids, placeholder-filled rows), `accept`,
-  `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, and the `sub_row` and
-  `main_row` lookups the lifecycle and contents read a random step through.
+  `fail_and_remove`, `RandomQuests` (runtime only), `Rolled::pattern_ids`, the `sub_row` and
+  `main_row` lookups the lifecycle and contents read a random step through, and `step_npcs` and
+  `steps_naming`, each step's NPC lists and the steps naming an NPC.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene, group
   position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point,
   own world, city level, reputation request, Aranara state, activity cond, activity schedule,

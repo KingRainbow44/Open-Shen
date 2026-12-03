@@ -1898,9 +1898,10 @@ its permission node).
     `api::finished_res_collections` is official `getAllFinishQuestResCollection`: a collection
     whose mains have each finished once; one no main names never is. Unit tests in `api.rs` and a
     pack test. Official hands the list to `GetPlayerTokenRsp.finish_collection_id_list` through a
-    summary the game saves beside the player and dbgate reads at the token. The gate copies
-    `GetPlayerUidRsp.finish_collection_id_list` into the reply (027); not built: the dbgate column
-    the game writes on save and dbgate filling the lookup from it (029).
+    summary the game saves beside the player and dbgate reads at the token. The game's player
+    save sends it in `SavePlayerReq.finish_collection_id_list` (`save::row_summary`), dbgate keeps
+    it in the player row's `finished_res_collections` and answers it at the uid lookup (029), and
+    the gate copies `GetPlayerUidRsp.finish_collection_id_list` into the reply (027).
   - `RandomQuestRow.exclusive_npc_priority` loads (QST-297). Official copies it onto the random
     step's config and reads it only in `internalUnregisterResource`'s order of the steps waiting
     on a freed exclusive NPC (lower first). Not built: exclusive NPC and place occupancy. The
@@ -1908,3 +1909,75 @@ its permission node).
     holds them (the shared list empty on every step) and they will be seeded into the pack, so
     QST-297 waits on the occupancy code only (079 "Random tasks and encounter quests", dated
     line).
+- [12-02-2026] (21:22:14) `feat/player-quest-exclusive-npc-occupancy` (QST-297): exclusive NPC
+  occupancy after official 3.4's `PlayerQuestComp`.
+  - `RandomQuestRow` reads `exclusiveNpcList` and `sharedNpcList` as official's text (comma
+    separated ids or `{Name}` placeholders, filled and split on `,` at the main's accept, official
+    `replaceElemContent` and `splitToList`); an id list reads as the same text, an absent column
+    as empty, so the 7.2 rows load unchanged until the pack carries the 3.4 lists. A bare id reads
+    as that id, `null` as empty.
+  - `occupancy.rs`: `Occupancy` is official `occupied_npc_map_` and its place twin (NPC or place to
+    the started steps holding it, each NPC holder with its main, `registerOccupiedNpc`,
+    `unregisterOccupiedNpc`); `is_npc_occupied` is `isNpcOccupied(npc, quest)` and
+    `all_npcs_free_for` is `checkIsQuestNpcAllAvailable` over a step's exclusive and shared NPCs.
+    Official `getNpcOccupiedQuest`: the NPC is free when the asking step has no position for it;
+    otherwise a holder of another main occupies it when the NPC is daily, or when one of the
+    holder's positions shares a scene (not 0) and root with one of the asker's and lies under
+    `CONST_VALUE_NPC_CONFLICT_DISTANCE` on the plane. A holder of the same main never does.
+  - `NpcFacts` carries what that check reads outside the map, which player-quest does not load:
+    `NpcExcelConfigData.isDaily` and the const (both in the 7.2 rows), and official
+    `getNpcConfigPostion`, the step's NPC positions from its main's share config `quest_data`, a
+    random main's own NPC data, else a daily NPC's scene born positions. The wiring fills them.
+  - `waiting_order` is `internalUnregisterResource`'s candidate comparator: a step of the freeing
+    main's series first, then one with exclusive places, one with exclusive NPCs, one of the
+    freeing main itself, the lower `exclusive_npc_priority`, the earlier accept time, the lower
+    quest id. Official collects the candidates from every unstarted step listing a freed NPC or
+    place, exclusive or shared, then starts each that `canStartQuest` allows.
+  - Not built: filling the lists at a random main's accept (`random.rs`), registering at a step's
+    start, releasing at its finish, fail or removal (`tryRollbackSharedQuests` re-accepts the
+    shared steps of an unfinished one) and starting the waiting steps in the order above. The
+    start order is unsettled: official queues each allowed candidate (a step without exclusive
+    NPCs queues the rest of the set with it) and starts the queue back to front through
+    `startQuestImm`; whether the operator queue then runs it front to back needs the operator's
+    drain read, so the wiring waits on that read too.
+  - Unit tests in `occupancy.rs` and `random_quest.rs`; the in-game check under QST-297 waits on
+    the wiring and the pack seed.
+- [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): the game's
+  player save carries `finished_res_collections` to dbgate, which stores it on the player row and
+  answers it at the uid lookup, so `GetPlayerTokenRsp.finish_collection_id_list` is filled (029).
+  The in-game check under QST-295 stays open.
+- [12-02-2026] (23:22:00) `feat/player-quest-exclusive-npc-wiring` (QST-297): the exclusive NPC
+  occupancy wired into the random steps after official 3.4's `PlayerQuestComp`.
+  - Design: `random::build` fills each step's `StepNpcs` (exclusive and shared ids, priority) from
+    its row (`replaceElemContent`, then `splitToList` on `,`; a piece that is no id fails the roll,
+    as official fails `initChildQuestConfig`). `random::steps_naming` is official
+    `exclusive_npc_quest_map_` and `shared_npc_quest_map_`, read off the live random parents, so a
+    removed parent leaves both. `HeldNpcs` (runtime, on the player) keeps the `Occupancy` map and
+    the NPCs each started step registered.
+  - `start` (official `internalStartQuest`) leaves a step `Unstarted` while one of its NPCs is
+    occupied (`checkIsQuestNpcAllAvailable` in `canStartQuest`), and registers its exclusive NPCs
+    right after the list update (`Quest::onStart`). `trigger_post` queues `UnregisterResource` for
+    a step with exclusive NPCs after its accepts and cond-meet check (`triggerPostQuest`), so a
+    sibling step takes the freed NPC before another parent's, and a finish, a fail and a parent's
+    removal all release; a rollback's removal frees them without starting anyone
+    (`unregisterOccupiedResource` with `is_by_remove`).
+  - `UnregisterResource` (official `internalUnregisterResource`): nothing while the step still
+    runs; otherwise its NPCs are freed and every unstarted random step naming one of them is
+    sorted by `waiting_order` (`same_series` is `isSameParentQuestSeries`: two fixed mains of one
+    nonzero series). Each step that may start is queued, and the first startable one without
+    exclusive NPCs queues itself and every later candidate. Official then calls `startQuestImm` on
+    the list back to front; it puts each `Start` op at the queue's front and the operator drains
+    from the front, so the list runs in order ahead of the ops already queued (`ops::push_front`).
+    Official's list can name a step twice; each runs once here, the repeat being a no-op.
+  - NPC facts (official `getNpcConfigPostion`): the NPC's points in the share config `quest_data`
+    of the step (a random step's read under its template row and main, the only per-main NPC data
+    a random main has), `NpcRow.is_daily` (`NpcExcelConfigData.isDaily`) and
+    `CONST_VALUE_NPC_CONFLICT_DISTANCE`. Not built: a daily NPC's scene born positions (official
+    `findNpcBornConfig`); `SceneNpcBorn` is client data the pack holds, but its loader keeps only
+    the groups' suites, so such an NPC reads as free.
+  - Not built: `tryRollbackSharedQuests` and the occupancy of fixed quests. Official reads both
+    from `QuestExcelConfigData`'s own `exclusiveNpcList` and `sharedNpcList` (the static
+    `findSharedNpcQuests` index), which no random step enters and the quest rows do not load.
+    `notifyOccupiedQuest`, official's queued notify after the release, is not built either.
+  - Unit tests in `occupancy.rs`, `random.rs` and resources' `npc.rs`; the in-game check under
+    QST-297 waits on the steps' NPC lists (079 "Random tasks and encounter quests").

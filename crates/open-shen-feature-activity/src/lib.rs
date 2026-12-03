@@ -1,6 +1,7 @@
 //! Limited-time activities: the calendar copy, records, conds, watchers, scores and kinds.
 
 pub mod ability_group;
+mod activity_coin;
 pub mod arena_challenge;
 pub mod assist;
 pub mod aster;
@@ -106,8 +107,8 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::expedition::ExpeditionPathAvatars;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_core::item::{
-    AsterCurrencyCheck, AsterCurrencySpend, SlabTokenCheck, SlabTokenSpend, VintageCoinCheck,
-    WeaponSaleRatio,
+    AsterCurrencyCheck, AsterCurrencySpend, RoguelikeCoinGrant, RoguelikeCoinSpend, SlabTokenCheck,
+    SlabTokenSpend, VintageCoinCheck, WeaponSaleRatio,
 };
 use open_shen_player_quest::event::{
     BargainFinished, ParentQuestStateChanged, QuestGlobalVarChanged, QuestStateChanged,
@@ -188,6 +189,7 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(slab_loop::on_player_event);
     r.on_event::<PlayerEvent>(fleur_fair::on_player_event);
     r.on_event::<PlayerEvent>(aster::on_player_event);
+    r.on_event::<PlayerEvent>(activity_coin::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
     r.react(|schedule| {
         schedule.add_systems(lifecycle::recheck_after_quests.in_set(Phase::Feature));
@@ -298,6 +300,17 @@ fn init(world: &mut World, init: &WorldInit) {
             checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
         },
         pay: aster::spend,
+    });
+    world.insert_resource(RoguelikeCoinSpend {
+        check: |world, player, count| {
+            let checked = roguelike::check_coin_c(world, player, count);
+            checked.map_err(|code| open_shen_proto::game::Retcode(code.0))
+        },
+        pay: roguelike::spend_coin_c,
+    });
+    world.insert_resource(RoguelikeCoinGrant {
+        held: roguelike::coin_c,
+        add: roguelike::add_coin_c,
     });
     world.init_resource::<exhibition::ExhibitionReads>();
     if !world.contains_resource::<treasure_map::TreasureReads>() {

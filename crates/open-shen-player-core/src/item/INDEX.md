@@ -57,7 +57,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
   the output caps' check and `grant` their filter (`output_limit.rs`); it asks feature-activity's
-  `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110. `grant`
+  `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110, and checks
+  and adds roguelike coin C (134) through the roguelike kind's `RoguelikeCoinGrant` (no
+  roguelike open: `ACTIVITY_CLOSE`, `room_for` 0, a grant lost). `grant`
   loses Genesis; recharge adds it with `add_mcoin` (official `addMcoin`: debt first, props
   notify, no hint), the exchange adds Primogems with `add_hcoin` (official `addHcoin`, the same
   way). A material added records its expiry batch, and `grant` checks the added ids for expiry.
@@ -135,7 +137,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   obtain cut, then each line alone, a forbidden one left out, nothing counted) and `count_output`, each after the
   daily, weekly or monthly refresh; every cap forbids under `CONST_VALUE_OUTPUT_LIMIT_SWITCH`.
 - `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies,
-  materials, slab tokens (item 122, through feature-activity's `SlabTokenSpend`) and Aster
+  materials, `ActivityCoins`, slab tokens (item 122, through feature-activity's
+  `SlabTokenSpend`), roguelike coin C (134, through its `RoguelikeCoinSpend`) and Aster
   credit and token (109 and 110, through its `AsterCurrencySpend`; a short
   material is `ITEM_COUNT_NOT_ENOUGH`; a material spends its earliest expiry batches),
   `check_equipment_cost` for weapons and artifacts (owned, unlocked, not worn, named once; `pay`
@@ -158,7 +161,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `count`, `CurrencyDebt`,
   `set_debt` (the console's debt props), `charge_back` and `ChargeBackError` (official
   `subHcoinNegative`, the `ChargeBack` offline op's), `real_balance`, and `Currency` with its item
-  ids, props, debt props, and not-enough and exceed-limit retcodes.
+  ids, props, debt props, and not-enough and exceed-limit retcodes; `ActivityCoins`, the
+  activity coins 7.2 avatar picks are priced in that no kind keeps (115, 127, 128, 137, 139,
+  151, 152 and 190), which `count` reads; `count` reads coin C (134) through
+  `RoguelikeCoinGrant`.
 - `strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
   `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
   artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact

@@ -136,7 +136,7 @@ fn detach_avatar(world: &mut World, player: Entity, config: &WidgetConfig) -> Op
         op: WidgetSlotOp::DETACH,
         material: config.material,
     };
-    send_to(world, player, change_notify(change));
+    send_to(world, player, change_notify(change, true));
     let group = config.ability_group.clone()?;
     Some(WidgetEffect::AttachAbility {
         group,

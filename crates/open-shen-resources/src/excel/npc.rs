@@ -10,6 +10,8 @@ pub struct NpcRow {
     pub id: NpcId,
     /// The `NpcFirstMetExcelConfigData` id `MeetNpcReq` records; 0 for none.
     pub first_met_id: u32,
+    /// Official `getNpcOccupiedQuest`: a daily NPC a random step holds is occupied anywhere.
+    pub is_daily: bool,
 }
 
 impl Row for NpcRow {
@@ -56,12 +58,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_npc_row_is_keyed_by_its_id() {
+    fn an_npc_row_reads_its_id_and_daily_flag() {
         let rows: Vec<NpcRow> = serde_json::from_str(
-            r#"[{"campID": 2001, "id": 1, "jsonName": "StandOnly", "uniqueBodyId": 1}]"#,
+            r#"[{"campID": 2001, "id": 1, "jsonName": "StandOnly", "uniqueBodyId": 1},
+                {"id": 93, "isDaily": true}]"#,
         )
         .unwrap();
         assert_eq!(rows[0].key(), NpcId(1));
+        assert_eq!((rows[0].is_daily, rows[1].is_daily), (false, true));
     }
 
     #[test]

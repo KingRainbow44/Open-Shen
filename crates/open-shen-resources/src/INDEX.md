@@ -520,7 +520,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   types' tag by a listened ability value, official `getOverloadMonsterDropTag`).
 - `excel/multistage.rs`: `MultistageRow`, a multistage play type (scrambled 7.2 key) and whether
   its main group may unload.
-- `excel/npc.rs`: `NpcRow` with its `firstMetId`, `NpcFirstMetRow` and `check_first_mets`.
+- `excel/npc.rs`: `NpcRow` with its `firstMetId` and `isDaily`, `NpcFirstMetRow` and
+  `check_first_mets`.
 - `excel/op_activity.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, `BonusActivityRow` (conds, watcher and rewards), and the sign-in, op activity and bonus activity schedule
   overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load
@@ -550,7 +551,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/random_quest.rs`: 058's `RandomEntranceRow` (`RandomQuestEntranceExcelConfigData`, one
   row per template of an entrance) with `RandomQuestFilter` and `RandomQuestFilterType`, and the
   template rows: `RandomQuestRow` (`RandomQuestExcelConfigData`, params kept as text, with
-  `RandomQuestCond` and `RandomQuestContent`, and `exclusive_npc_priority`), `RandomTemplateRow` with `RandomQuestElem`, and
+  `RandomQuestCond` and `RandomQuestContent`, `exclusive_npc_priority`, and the
+  `exclusive_npc_list` and `shared_npc_list` text, read from text or an id list), `RandomTemplateRow` with `RandomQuestElem`, and
   `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
 - `excel/ranked_match.rs`: 062's `RankedMatchTables` (`RankedMatchLevelRow`, each level's gallery,
   from the four `ActivityRankedMatch*LevelExcelConfigData` tables) and `level_of_gallery`, the play
@@ -634,7 +636,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `open_day` (official `rewriteSheetConfig`) and `is_ahead_preview`.
 - `excel/snezhnaya_train.rs`: 045's `SnezhnayaTrainTables` (`GadgetTables::snezhnaya_trains`,
   each optional): the overall row's player train gadget (`player_train`), the station train
-  tracks (`track_of` by scene and gadget) and the track curves' route ids (`route_lines`).
+  tracks (`track_of` by scene and gadget), the track curves' route ids (`route_lines`) and the
+  7.2 client's train curves (`BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, `path_in`; a
+  repeated id warns and keeps the first row).
 - `excel/spice.rs`: 062's `SpiceTables` (`ActivitySpiceExcelConfigData` with `spice_of`, the
   stage rows' materials, fetter limit and open day).
 - `excel/sumo.rs`: 062's `SumoTables` (`ActivitySumoStageExcelConfigData`: each stage's schedule

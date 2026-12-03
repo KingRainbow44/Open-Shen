@@ -39,6 +39,7 @@ message LoadBlocksRsp {
 
 message SavePlayerReq {
   uint32 uid = 1; uint32 data_version = 2; string nickname = 3; uint32 level = 4; bytes blob = 5;
+  repeated uint32 finish_collection_id_list = 6;  // the player row's, read back at GetPlayerUidReq
 }
 message SavePlayerRsp { int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3; }
 
