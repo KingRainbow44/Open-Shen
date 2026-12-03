@@ -63,6 +63,7 @@ fn play_to_bin((&id, record): (&u32, &PlayRecord)) -> PlayRecordBin {
             .iter()
             .map(|(uid, &level)| (uid.0, level))
             .collect(),
+        source_activity: record.source_activity,
         ..PlayRecordBin::default()
     }
 }
@@ -99,6 +100,7 @@ fn play_from_bin(bin: PlayRecordBin) -> (u32, PlayRecord) {
             .into_iter()
             .map(|(uid, level)| (Uid(uid), level))
             .collect(),
+        source_activity: bin.source_activity,
         ..PlayRecord::default()
     };
     (bin.id, record)
@@ -129,6 +131,7 @@ mod tests {
             phase: 2,
             reward_remaining: vec![Uid(10001), Uid(20001)],
             reward_world_levels: BTreeMap::from([(Uid(10001), 8), (Uid(20001), 0)]),
+            source_activity: 2_015,
             ..PlayRecord::default()
         };
         let plays = PlayRecords {
