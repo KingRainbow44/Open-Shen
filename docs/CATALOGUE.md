@@ -11054,13 +11054,15 @@ Crates: feature-exploration (`blossom.rs`), script-feature-exploration (`blossom
     `BlossomBriefInfoNotify` (4404) and Mondstadt's ley line blossoms (refresh rows 1 and 2) stand
     at other camps, with no relog.
 - [x] **FEA-129** Blossom refresh conds: 7.2's `UNLOCK_ANY_AREA_IN_CITY` holds once any level 1 area of the city is unlocked (and the unlock reruns the refresh), a scene tag cond only while its tag is on, an activity cond only when every pair is met (and its change reruns the refresh).
-  - unit-tested: feature-exploration `a_city_area_cond_holds_once_any_level_1_area_of_the_city_is_unlocked`, `unlocking_a_city_area_places_its_city_area_refresh_at_once`, `a_scene_tag_cond_holds_only_while_its_tag_is_on`, `an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds`, `a_refresh_activity_cond_change_refreshes_and_another_cond_does_not`
+  - unit-tested: feature-exploration `a_city_area_cond_holds_once_any_level_1_area_of_the_city_is_unlocked`, `unlocking_a_city_area_places_its_city_area_refresh_at_once`, `an_area_unlock_outside_every_city_area_cond_does_not_refresh`, `a_due_refresh_with_no_free_camp_sends_nothing`, `a_scene_tag_cond_holds_only_while_its_tag_is_on`, `an_activity_cond_holds_only_when_every_pair_is_met_and_an_empty_one_holds`, `a_refresh_activity_cond_change_refreshes_and_another_cond_does_not`
   - [ ] **In-game:** at adventure rank 18 or more, with no Sumeru area unlocked, open the Sumeru
-    map: no ley line blossom shows there. Unlock a Sumeru area (its first Teleport Waypoint or
-    Statue of The Seven); without a relog the gate trace shows a `BlossomBriefInfoNotify` (4404)
-    and Sumeru's Wealth and Revelation blossoms (refresh rows 26 and 27) show on the map.
-  - [ ] **In-game:** at adventure rank 30, unlock a Statue of The Seven in Inazuma, then relog after
-    the next 04:00; ley line blossoms show on the Inazuma map, and none before the unlock.
+    map: no ley line blossom shows there. Unlock a Sumeru area (finish hidden quest 303's talk
+    30318, which unlocks area 20, or run `unlockmap @<uid>`); without a relog the gate trace shows
+    a `BlossomBriefInfoNotify` (4404) and Sumeru's Wealth and Revelation blossoms (refresh rows 26
+    and 27) show on the map.
+  - [ ] **In-game:** at adventure rank 30, unlock an Inazuma area (hidden quest 303's talk 30311,
+    which unlocks areas 11 and 16, or `unlockmap @<uid>`), then relog after the next 04:00; ley
+    line blossoms show on the Inazuma map, and none before the unlock.
   - [x] **In-game:** open activity 2005 (`open-shen-cli activity calendar set activity <schedule>
     2005 <start> <end>`) and log in before its cond 2005041 is met; once it is met, island blossom
     17 appears on the map at its camp without a relog (`BlossomBriefInfoNotify`), and when the cond

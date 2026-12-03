@@ -244,9 +244,11 @@ pub struct Camp { pub refresh_id: u32, pub round: u32, pub state: u32, pub progr
   opening and its cond met), rerun by official `onActivityCondMeet` and `onActivityCondExpire`.
   7.2's `UNLOCK_ANY_AREA_IN_CITY` (recovered under Tasks) names the row's own city: every 7.2 row
   carrying it has its `cityId` as the param, and each `CityConfigData.areaIdVec` of cities 3 to 8
-  lists only level 1 `WorldAreaConfigData` areas. The cond is newer than 3.4, so an area unlock
-  reruns the refresh at once (`PlayerEventKind::AreaUnlocked`), as official reruns it on the
-  change of each 3.4 cond (an agent pick; the 60 s check would place it within a minute). 7.2's
+  lists only level 1 `WorldAreaConfigData` areas. The cond is newer than 3.4. Official reruns the
+  refresh on level up, the finish of a row's quest, an activity cond change and a scene tag
+  change; rerunning it on the unlock of an area in a city some row's cond names
+  (`PlayerEventKind::AreaUnlocked`) is an agent pick (the 60 s check would place it within a
+  minute). 7.2's
   `BlossomOpen` has rows for cities 1 to 4, 11, 12 and 100 only, and official
   `checkCityBlossomIsOpen` fails a city without one, so cities 5 to 8 place no blossom of any
   type, their daily ones included. The guest brief info, `TO_BAG` rewards, scene tag conds and
