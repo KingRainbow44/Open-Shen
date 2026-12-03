@@ -763,8 +763,9 @@ unloaded group respawns living monsters at full HP, as official). `MONSTER_PARTS
 hp drop watermark in hundredths, for each live member monster with one but a pool tide's
 (046's `FromMonsterPool`, official `toBin` skips them); the group's load restores
 it to the monster its spawn creates and drops the rest with the gadget parts, as official
-`initEntity` clears `monster_bin_map_`. Not built: official `initEntity` also respawns a saved
-living monster outside the init suite.
+`initEntity` clears `monster_bin_map_`. A saved living monster outside the main suite comes back
+through 046's `persistent_extra` (WLD-148), as official `initEntity` respawns it, before that
+clear, so it takes its watermark too.
 
 ## Events and intents
 
@@ -1843,3 +1844,6 @@ feature each proves:
   already reads any scene's environment file, groupless fish are fish pool spawns and
   `CreateMonsterFaceAvatar` places group monsters, so neither is a zone. WLD-286 gains an unticked
   check for the later areas, waiting on the zones.
+- [12-03-2026] (02:08:04) Saved monsters outside the init suite: already built as 046's
+  `persistent_extra` (`respawn_saved_monsters`, WLD-148), which runs before the load's created
+  hooks forget the monster parts; the Persistence section no longer lists it as not built.
