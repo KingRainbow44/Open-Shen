@@ -874,7 +874,7 @@ pub(crate) fn check_ride_distance(
 fn checks_ride(state: MotionState, pos: Vec3) -> bool {
     match state {
         MotionState::NONE | MotionState::FIGHT | MotionState::LAND_SPEED => false,
-        // Official checks the avatar's previous spot instead, which world-scene overwrote.
+        // Official checks the avatar's kept x and z (039 movement step 4) instead; skipped here.
         MotionState::FALL_ON_GROUND => !(pos.x < f32::EPSILON && pos.z < f32::EPSILON),
         _ => true,
     }
