@@ -2624,12 +2624,17 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     world-scene `an_avatar_lagging_a_few_metres_outside_the_polygon_is_let_in`
   - [ ] **In-game:** WLD-75's sprint and glide check covers this margin; tick both together.
 - [x] **WLD-77** The world scene list (`PlayerWorldSceneInfoListNotify`) shows which scenes are
-  unlocked, resent on any unlock change; a home world sends none.
+  unlocked, resent on any unlock change; a home world sends none on a change, and on entry sends
+  each player its own big world's list (its unlocks and its own scene tags).
   - unit-tested: world-scene `scene_info_list_reads_is_locked_from_the_unlock_facts`,
     `an_unlock_fact_change_resends_the_scene_list_and_the_force_changes`,
     `a_scene_list_resend_is_handed_on_for_the_owners_home`,
     `the_first_unlock_facts_write_sends_nothing`, `a_home_world_builds_no_scene_list_on_an_unlock`,
-    `unlock_facts_before_the_scene_entry_send_nothing`
+    `unlock_facts_before_the_scene_entry_send_nothing`,
+    `a_home_world_entry_sends_the_visitor_its_own_big_world_scene_list`,
+    `a_home_owner_gets_the_tags_of_its_owned_world`,
+    `presence_carries_the_owned_worlds_tag_ops_without_a_transient_dungeons`,
+    `presence_keeps_the_loaded_own_world_tags_while_a_guest`
   - see also: ACC-196
   - [x] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
@@ -2637,6 +2642,10 @@ Crates: world-scene (`area.rs`), game seam (`facts.rs`). Plans: 039, 041, 057. M
     shows world scene 101 locked or does not offer it. `quest accept 7514807 --force`, then
     `quest finish 7514807` (its finish exec is `UNLOCK_PLAYER_WORLD_SCENE` 101); open the map, and
     its scene switch offers world scene 101, whose map opens. Relog; the map still offers it.
+  - [ ] **In-game:** on an account that has unlocked world scene 101, enter the Serenitea Pot; the
+    gate trace shows `PlayerWorldSceneInfoListNotify` (29592) in the entry burst with scene 3 and
+    101 unlocked, then leave the realm and open the map; its scene switch still offers world scene
+    101.
 - [x] **WLD-78** Scene forces (airflows, wind currents) unlock and lock for everyone in the scene at
   once (`SceneForceUnlockNotify`, `SceneForceLockNotify`), from the owner's record in a player scene
   and from the instance in a dungeon or home.
@@ -7630,9 +7639,10 @@ Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestone
 - [x] **CMB-37** An avatar's death zeroes its energy, resets its satiation and sets its motion back to `STANDBY`; the empty burst bar survives a revive and a relog.
   - unit-tested: world-combat `an_avatar_death_clears_its_energy`, `a_death_resets_satiation_and_says_so`
   - [x] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish; its burst bar is empty, and stays empty after a relog.
-- [x] **CMB-38** Life state changes notify the viewers and every scene player (`LifeStateChangeNotify`, `AvatarLifeStateChangeNotify` with server buffs); a revive sets HP before the state, takes at least 1 HP, and a kept revive leaves the HP untouched.
-  - unit-tested: world-combat `setting_the_same_life_state_fails_and_sends_nothing`, `death_zeroes_hp_then_notifies_viewers_and_every_scene_player`, `revive_sets_hp_before_the_state_and_notifies_revive`, `a_revive_takes_at_least_one_hp`, `a_kept_revive_leaves_the_dead_hp_and_sends_no_hp_notify`, `damage_kills_an_avatar_a_kept_revive_left_at_zero`, `revive_of_a_living_creature_fails`
+- [x] **CMB-38** Life state changes notify the viewers and every scene player (`LifeStateChangeNotify`, `AvatarLifeStateChangeNotify` with server buffs); a revive sets HP before the state, takes at least 1 HP, and a kept revive leaves the HP untouched. An ability revive names its reviver and carries the revived avatar's move seq plus 50, as a death does.
+  - unit-tested: world-combat `setting_the_same_life_state_fails_and_sends_nothing`, `death_zeroes_hp_then_notifies_viewers_and_every_scene_player`, `revive_sets_hp_before_the_state_and_notifies_revive`, `a_revive_takes_at_least_one_hp`, `a_kept_revive_leaves_the_dead_hp_and_sends_no_hp_notify`, `damage_kills_an_avatar_a_kept_revive_left_at_zero`, `revive_of_a_living_creature_fails`, `an_ability_revive_names_the_reviver_and_sends_the_last_move_seq_plus_fifty`, `the_die_animation_end_revive_names_its_source_in_the_life_notify`; world-ability `revive_dead_avatar_names_the_casting_avatar_in_the_life_notify`
   - [x] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the dish's HP and can be switched in.
+  - [ ] **In-game:** with Qiqi at constellation 6 in the party, let another party member fall, switch to Qiqi and use her burst; the gate trace shows `AvatarLifeStateChangeNotify` (21416) for the fallen avatar with `life_state` 3, `source_entity_id` Qiqi's entity id and a non-zero `move_reliable_seq`, and the avatar returns to the party and can be switched in.
 - [x] **CMB-39** Die invincibility: for the const window after an all-dead revive entry (player time) the team takes no damage.
   - unit-tested: world-combat `die_invincible_lasts_the_const_window_in_player_time`, `the_die_invincible_window_reads_the_const_table`, `die_invincible_avatars_take_no_damage`
   - [x] **In-game:** let the whole team die, revive at a statue; for about five seconds after the loading screen no monster hit lowers HP.
@@ -16198,10 +16208,10 @@ Crates: gate (`session/`, `udp.rs`, `table.rs`, `config.rs`, `metrics.rs`), kcp,
   - [ ] **In-game:** with `log_packets = true`, teleport to another waypoint; the client's still-unmapped 7.2 commands sent on scene load (cmd_id 9469, 1419, 7253 and 5863 together) each log one `undecodable client packet` line per send with their `cmd_id`, and the session keeps running.
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the login burst is under half of the KCP limit.
   - [x] **In-game:** with `log_packets = true` and the gate at `debug`, have a guest join a co-op world; the guest's `SceneTeamUpdateNotify` lines show `kind=` and a `body=`, and no `encoded elsewhere` line appears.
-- [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`) and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
-  - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
+- [x] **PLT-76** Per-session receive rate: official's 500 frames per 5000 ms window, judged by the first frame past the window and pro-rated; a flood is logged (`over the rate limit, kept`), told to the client in a `ServerLogNotify` and kept by default, closed with `PacketFreqTooHigh` only with `close_on_packet_flood`.
+  - unit-tested: gate `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`, `the_limit_is_pro_rated_to_how_long_the_window_ran`, `a_flood_keeps_the_session_by_default`, `a_flood_tells_the_client_in_a_server_log_before_the_judging_frame`, `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`, `limits_that_switch_the_rate_or_the_window_off_are_refused`
   - [x] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes; the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit` line.
-  - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
+  - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run `openstate all` on an account in the opening quests; the gate logs an `over the rate limit, kept` line, the gate trace shows `ServerLogNotify` (27739) with "Packet recv frequency exceeds max!" and the session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and the client shows a disconnect (record which prompt).
 - [x] **PLT-77** Per-command frequency limits (log, discard and disconnect thresholds per client command).
   - unit-tested: gate `a_command_without_a_row_always_passes`, `a_burst_past_the_discard_rate_drops_the_rest_of_its_window`, `the_packet_past_the_window_judges_it_against_each_rate`, `a_judged_window_starts_again_at_the_next_packet`, `a_cmd_frequency_row_loads_by_command_name_and_a_bad_one_is_refused`, `a_command_past_its_discard_rate_is_dropped_and_the_session_kept`
   - [ ] **In-game:** add `[gate.limits.cmd_frequency.PingReq]` with `discard_packet_freq_limit = 0.1` and log in; the session stays up, the gate warns `PingReq over its frequency limit, Discard` and `open_shen_gate_frames_dropped_total{reason="cmd_frequency"}` rises; with `disconnect_freq_limit = 0.1` instead the client is closed within one window.
