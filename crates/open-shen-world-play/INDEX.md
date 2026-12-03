@@ -234,8 +234,8 @@ seek, Irodori chess and mechanicus kinds.
   watchers and the groups); the play team entities (one per scene player from the prestart, a
   late entrant's own, `SyncScenePlayTeamEntityNotify` to the scene, kept through scene changes,
   deleted on a world leave and at the clear), the init's co-op switch and born transfer, the
-  count's and `force_back_to_born`'s pull back, the interrupt's safe point (saved in the owned
-  world when the owner is elsewhere) and `direct_rewards` granted through the game's
+  count's and `force_back_to_born`'s pull back, the interrupt's safe point (saved as the return
+  point and previous scene spot of an owner elsewhere) and `direct_rewards` granted through the game's
   `BattleRewards` hook into the result; the reborn point is not built.
 - `src/seal.rs`: Official `GadgetSealComp`: `SealBattles` by seal gadget, `start` with
   `SealParams` (keep alive, kill monster, energy charge with its kill charges and 50 m reach),

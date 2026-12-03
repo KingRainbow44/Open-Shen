@@ -17,6 +17,7 @@ use open_shen_world_ability::{
     attach_ability_groups, attach_avatar_ability_groups, detach_ability_groups,
     detach_avatar_ability_groups, init_play_team_abilities,
 };
+use open_shen_world_dungeon::ReturnPoint;
 use open_shen_world_group::api::member;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
@@ -30,15 +31,14 @@ use open_shen_world_scene::enter::{
 };
 use open_shen_world_scene::entity::{Transform, VisionContext, despawn_entities};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::location::SavedPresence;
 use open_shen_world_scene::movement::place_player;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::{
     PlayTeamEntity, play_team_entity_info, spawn_play_team_entity,
 };
-use open_shen_world_scene::world::{
-    SceneLocation, WorldMode, WorldState, notify_mp_mode, owned_world_mut, set_mode,
-};
+use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
 
 use crate::error::PlayError;
@@ -606,10 +606,10 @@ fn place_owner_at_safe_point(world: &mut World, scene: Entity, play: ScenePlayRe
         );
         return;
     };
-    let Some(owner) = world.get::<SceneRoot>(scene).map(|root| root.owner) else {
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
-    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+    let Some(player) = world.resource::<PlayerIndex>().get(root.owner) else {
         return;
     };
     let here = world
@@ -620,18 +620,19 @@ fn place_owner_at_safe_point(world: &mut World, scene: Entity, play: ScenePlayRe
         return;
     }
 
-    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
-        return;
-    };
-    let Some(mut owned) = owned_world_mut(world) else {
-        return;
-    };
-    owned.scenes.entry(scene_id).or_default().owner_location = Some(SceneLocation {
-        pos,
-        rot,
-        last_valid_pos: pos,
-        last_valid_rot: rot,
-    });
+    // Official's spot is what a domain quit and a relogin from elsewhere go back to.
+    if let Some(mut back) = world.get_mut::<ReturnPoint>(player)
+        && back.scene_id == root.id
+    {
+        back.pos = pos;
+        back.rot = rot;
+    }
+    if let Some(mut saved) = world.get_mut::<SavedPresence>(player)
+        && saved.prev_scene == Some(root.id)
+    {
+        saved.prev_pos = pos;
+        saved.prev_rot = rot;
+    }
 }
 
 /// Official `forcePlayerBackBornPos`, from the client's `ScenePlayOutofRegionNotify`.
@@ -1466,8 +1467,8 @@ mod tests {
     use open_shen_proto::game::WorldDataNotify;
     use open_shen_types::AvatarId;
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene, QuitReason, quit};
     use open_shen_world_scene::location::PlayerLocation;
-    use open_shen_world_scene::world::owned_world;
 
     use super::*;
     use crate::testing::*;
@@ -2229,28 +2230,43 @@ mod tests {
     }
 
     #[test]
-    fn an_interrupt_saves_the_safe_point_for_an_owner_in_another_scene() {
+    fn an_owner_in_a_domain_at_the_interrupt_leaves_it_for_the_safe_point() {
         let mut harness = Harness::new();
         harness.load_control_group();
         harness.add_guest();
         let scene = harness.scene();
         enable(&mut harness.world, scene, MOVING, BattleKind::Match).unwrap();
         harness.transfer(OWNER, OTHER_SCENE);
+        let owner = harness.player(OWNER);
+        let domain = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        let def = DungeonDef::resolve(harness.world.resource::<GameData>(), DUNGEON).unwrap();
+        harness
+            .world
+            .entity_mut(domain)
+            .insert(DungeonScene::new(def, OWNER, None));
+        let entrance = Vec3::new(9.0, 9.0, 9.0);
+        let back = ReturnPoint {
+            scene_id: BIG_WORLD,
+            pos: entrance,
+            rot: Vec3::ZERO,
+        };
+        let saved = SavedPresence {
+            prev_scene: Some(BIG_WORLD),
+            prev_pos: entrance,
+            ..SavedPresence::default()
+        };
+        harness.world.entity_mut(owner).insert((back, saved));
 
         interrupt(&mut harness.world, scene, MOVING_PLAY).unwrap();
-
-        let saved = owned_world(&harness.world)
-            .and_then(|owned| owned.scenes.get(&BIG_WORLD))
-            .and_then(|scene| scene.owner_location);
-        let safe = SceneLocation {
-            pos: REVIVE_POS,
-            rot: REVIVE_ROT,
-            last_valid_pos: REVIVE_POS,
-            last_valid_rot: REVIVE_ROT,
-        };
-        assert_eq!(saved, Some(safe));
-        let owner = harness.player(OWNER);
         let here = harness.world.get::<PlayerLocation>(owner).map(|at| at.pos);
+        quit(&mut harness.world, owner, QuitReason::Client).unwrap();
+
         assert_ne!(here, Some(REVIVE_POS));
+        assert_eq!(
+            landing(&harness, OWNER),
+            Some((REVIVE_POS, TransferReason::DungeonQuit))
+        );
+        let saved = harness.world.get::<SavedPresence>(owner).unwrap();
+        assert_eq!((saved.prev_pos, saved.prev_rot), (REVIVE_POS, REVIVE_ROT));
     }
 }
