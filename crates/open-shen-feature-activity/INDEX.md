@@ -563,7 +563,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   `reset_play`, `round_and_room`, and the unsaved `RogueDiaryRuntime` component. The scene side:
   the entry's preview scene check and `DungeonStart`, the load's dungeon check, the room group
   events as `RaiseRogueDiaryEvent` intents, the card buffs as `ChangeRogueDiaryBuffs` intents,
-  and the room monster lists over the `PoolMonsters` resource the seam fills.
+  and the room monster lists over the `PoolMonsters` resource the game's world preset builds.
 - `src/roguelike.rs`: The `ROGUELIKE_DUNGEON` kind (official `RoguelikeDungeonActivity`): open
   stages, unlocked and equipped runes, shikigami levels, coins A, B and C and its own content
   close flag in `RoguelikeDetailBin`, the default runes at start and login, the stage open and

@@ -1,12 +1,9 @@
 //! The rogue diary's dungeon side: its load and leave, room group events and card buffs.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
-
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::rogue_diary_run::{
-    ChangeRogueDiaryBuffs, PoolMonster, PoolMonsters, RaiseRogueDiaryEvent, RogueDiaryEvent,
-    on_dungeon_left, on_dungeon_loaded,
+    ChangeRogueDiaryBuffs, RaiseRogueDiaryEvent, RogueDiaryEvent, on_dungeon_left,
+    on_dungeon_loaded,
 };
 use open_shen_feature_activity::{AbilityGroupChange, ActivityDungeon};
 use open_shen_lua::ScriptEvent;
@@ -18,44 +15,18 @@ use open_shen_world_dungeon::DungeonScene;
 use open_shen_world_group::api::find_group;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
-use open_shen_world_group::pool_tide::MonsterPools;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
-    r.init_world(|world, _| {
-        let pools = pool_monsters(world.get_resource::<MonsterPools>());
-        world.insert_resource(pools);
-    });
     r.on_event(on_entered_dungeon);
     r.on_event(on_left_scene);
     // A logout despawns the player before its `LeftScene` drains.
     r.on_player(PlayerPhase::Leaving, on_dungeon_left);
     r.on_intent(raise_room_event);
     r.on_intent(change_buffs);
-}
-
-/// Official `fillRogueDiaryRoomInfo` reads pool monsters in config id order.
-fn pool_monsters(pools: Option<&MonsterPools>) -> PoolMonsters {
-    let Some(pools) = pools else {
-        return PoolMonsters::default();
-    };
-
-    let by_id = pools.0.iter().map(|(&pool_id, pool)| {
-        let mut monsters = pool.monsters.clone();
-        monsters.sort_by_key(|monster| monster.config_id);
-        let monsters = monsters
-            .iter()
-            .map(|monster| PoolMonster {
-                monster_id: monster.monster_id,
-                level: monster.level,
-            })
-            .collect();
-        (pool_id, monsters)
-    });
-    PoolMonsters(Arc::new(by_id.collect::<BTreeMap<_, _>>()))
 }
 
 /// Official `onPostEnterScene` of a rogue diary dungeon.
