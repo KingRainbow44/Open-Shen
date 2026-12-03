@@ -3982,7 +3982,7 @@ Crates: script (`fns/client.rs`). Plans: 053. Milestones: M2, M5.
     calls `AssignPlayerShowTemplateReminder` with template reminder 160 (3 s) and the reminder
     shows. Needs Lantern Rite scheduled with its salvage bundle 20104102 open, which loads the
     `dynamic_load` group.
-  - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group 220154001
+  - [x] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group 220154001
     (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder 214 shows, and
     walking into region 1008 clears it at once (`RevokePlayerShowTemplateReminder`, `is_revoke` at
     15 on 23631, sent to the whole scene).
