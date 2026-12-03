@@ -3259,6 +3259,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - [12-02-2026] FEA-386 and FEA-387: the pack now carries group 305001001 in scene 3's block 3003,
   but official 3.4 never registers that head group (071 "Mp play battle"), so it stays unloaded
   and its crucible gadget never spawns; loading it anyway waits on 071 open question 2.
+- [12-03-2026] FEA-386 and FEA-387: with `[game.groups] mp_play_head_groups` on, an open mp play
+  1 registers group 305001001, so its crucible gadget's `crucible_config` gives the 7.2 Crucible
+  its play. Every other 7.2 gadget's values are still missing.
 
 ### Gadget chain event groups
 

@@ -273,7 +273,7 @@ pub enum CommandError {
 | `time` | | `time set <RFC 3339> \| time shift <+-duration> \| time reset` | `command.time` | None | `Clock` | router, sdk (035) |
 | `suite` | | `suite <group_id> <suite_id>` | `command.suite` | Online | custom | 046 |
 | `dynamicgroup` | | `dynamicgroup reg <group_id>` | `command.dynamicgroup` | Online | custom | 046 |
-| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source]` | `command.group` | Online | custom | 046 |
+| `group` | | `group event <group_id> <EVENT_NAME> [param1] [param2] [param3] [source] \| group droptag <group_id> <config_id> <drop_tag> [level]` | `command.group` | Online | custom | 046, 048 |
 | `leveltag` | | `leveltag <level_tag_id>` | `command.leveltag` | Online | custom | 039 |
 | `dungeon` | | `dungeon <dungeon_id>` | `command.dungeon` | Online | custom | 050, 032 |
 | `dungeonteam` | | `dungeonteam <dungeon_id>` | `command.dungeonteam` | Online | custom | 050 |
@@ -461,6 +461,14 @@ target's scene, as for `suite`. The event name is a script `EventType` member, a
 on that group through `raise` with `uid` the target and the source as `source_name` (a quest
 event's source is its quest id, as 032's `NotifyGroupLua` sends it), and answers `raised
 <EVENT_NAME> on group <g>`.
+
+`group droptag <group_id> <config_id> <drop_tag> [level]` has no official GM twin either: it lets a
+tester try a common chest whose tag has no `Server/ChestDrop` row at its level, which no 7.2 chest
+has (every common tag has a row from level 1). The group must be loaded in the target's scene and
+the gadget standing (`group <g> has no gadget <c> standing` otherwise). 048's `set_chest_drop_tag`
+drops the chest's `chest_drop_id`, sets the tag and, when given, the level the row is picked at;
+any chest but a common one is refused (`gadget <c> of group <g> is not a common chest`). It
+answers `chest <c> of group <g> now drops <drop_tag>`; the change lasts until the chest respawns.
 
 `leveltag <level_tag_id>` is official GM `LEVEL_TAG CHANGE` (`procLevelTag`):
 `changeToTargetLevelTag` with `is_check_cd` false, its default, so 039's `change_level_tag` on the
@@ -1739,3 +1747,9 @@ None.
   usage. Both chats then answer 798 until the end (033, MP-75). Test
   `chatban_sets_the_end_from_now_and_off_lifts_it`, seen failing on a `todo!()` stub first.
   In-game check under MP-75, not run.
+- [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`: the custom `group droptag <group_id>
+  <config_id> <drop_tag> [level]` over 048's `set_chest_drop_tag` (WLD-224). Tests
+  `group_droptag_takes_a_group_a_chest_a_tag_and_an_optional_level`, and world-gadget's
+  `a_gm_drop_tag_replaces_the_chest_drop_and_a_level_below_its_rows_fails` and
+  `a_gm_drop_tag_leaves_a_boss_chest_alone`, seen failing on `todo!()` stubs first. In-game
+  check under WLD-224, not run.

@@ -4232,3 +4232,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_fight_or_none_move_never_trips_the_ride_distance`;
   `a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z` seen failing first.
   In-game check under WLD-400, not run.
+- [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`: `chest::set_chest_drop_tag`, a GM's
+  `drop_tag` (and level) on a common chest in place of its drop, for 034's `group droptag`
+  (WLD-224). Tests `a_gm_drop_tag_replaces_the_chest_drop_and_a_level_below_its_rows_fails` and
+  `a_gm_drop_tag_leaves_a_boss_chest_alone` seen failing on `todo!()` stubs first. In-game check
+  under WLD-224, not run.

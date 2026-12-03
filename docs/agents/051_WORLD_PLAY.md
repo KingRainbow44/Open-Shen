@@ -3468,3 +3468,6 @@ None.
   client has no class for `GalleryBalloonScoreNotify`, `GalleryFallScoreNotify` and
   `GalleryBrokenFloorFallNotify` (009 12-03), so the seven Stage A score notifies stay on the
   base schema; a blocker that cannot be obtained (7.2 behaviour).
+- [12-03-2026] (12:07:54) On `feat/game-waiting-builds-b`, docs only: WLD-202's Aster check loads
+  group 133001413 with 034's `dynamicgroup reg 133001413` (official GM `DYNAMICGROUP REG`), so it
+  no longer waits on a build. In-game check under WLD-202, not run.
