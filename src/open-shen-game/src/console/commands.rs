@@ -42,6 +42,7 @@ const ANNOUNCE_CHARS: RangeInclusive<usize> = 1..=500;
 const MAIL_ATTACHMENTS: RangeInclusive<usize> = 0..=10;
 pub(super) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
 pub(super) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
+pub(super) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
 
 /// The client's prop names carry it; `prop` takes a name with or without it.
 const PROP_PREFIX: &str = "PROP_";
@@ -96,7 +97,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "spawn",
             aliases: &[],
-            usage: "spawn monster <id> [count [level [affix_id...]]] | spawn gadget <id> [count]",
+            usage: "spawn monster <id> [count [level [affix_id...]]] [--ahead <m>] \
+                | spawn gadget <id> [count] [--ahead <m>]",
             summary: "spawn monsters or gadgets at the player",
             node: Some("command.spawn"),
             target: TargetRule::Online,
@@ -2148,6 +2150,14 @@ fn teleport(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgE
 
 /// A gadget has no level or affixes; level 0 travels for it.
 fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let ahead_m = args.option_u32("ahead")?.unwrap_or_default();
+    if !SPAWN_AHEAD_M.contains(&ahead_m) {
+        return Err(ArgError::OutOfRange {
+            what: "ahead",
+            min: i64::from(*SPAWN_AHEAD_M.start()),
+            max: i64::from(*SPAWN_AHEAD_M.end()),
+        });
+    }
     let (kind, name_kind, what) = match args.word("monster or gadget")? {
         "monster" => (SpawnKind::MONSTER, NameKind::Monster, "monster_id"),
         "gadget" => (SpawnKind::GADGET, NameKind::Gadget, "gadget_id"),
@@ -2170,6 +2180,7 @@ fn spawn(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
         count,
         level,
         affixes,
+        ahead_m,
         ..SpawnOp::default()
     })))
 }
@@ -2568,6 +2579,14 @@ mod tests {
         );
         let crowd = parse(spawn, "monster 21010101 51");
         assert!(matches!(crowd, Err(ArgError::OutOfRange { .. })));
+        let ahead = parse(spawn, "monster 28010101 --ahead 5 2");
+        let ahead_of = |op| match op {
+            Ok(admin_op::Op::Spawn(spawn)) => Some((spawn.count, spawn.ahead_m)),
+            _ => None,
+        };
+        assert_eq!(ahead_of(ahead), Some((2, 5)));
+        let far = parse(spawn, "gadget 70211101 --ahead 101");
+        assert!(matches!(far, Err(ArgError::OutOfRange { .. })));
     }
 
     #[test]

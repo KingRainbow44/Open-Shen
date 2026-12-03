@@ -809,7 +809,8 @@ mod tests {
         };
         assert_eq!(
             lines[0],
-            "spawn monster <id> [count [level [affix_id...]]] | spawn gadget <id> [count]"
+            "spawn monster <id> [count [level [affix_id...]]] [--ahead <m>] \
+             | spawn gadget <id> [count] [--ahead <m>]"
         );
         let LineResult::Reply(lines) = as_console("help") else {
             panic!("help replies");
