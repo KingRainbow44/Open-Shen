@@ -693,8 +693,8 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     whether the 7.2 client spends it from the rider's bar or from the saurian's own value
     (`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`) is unconfirmed; the pack only shows the phlogiston
     wind's `Team` refill applying while the team's `Natsaurus_Curent_Vehicle_Type` is 4
-    - waiting: client recovery (static read of the 7.2 client: which bar a saurian's `Auto` spend
-      lowers)
+    - waiting: client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto`
+      spend lowers)
   - partial: a vehicle's start value is a guess (the collaboration dragon's phlogiston ball pick
     is ACC-306)
     - waiting: server data (079 "Vehicle phlogiston start value")
@@ -719,7 +719,7 @@ Crates: player-core (`item/use_item.rs`, `item/cooldown.rs`), game (seam `item.r
     `value`, each from an `ONLY_SERVER` ability invoke with no argument.
   - [ ] **In-game:** stand in a Natlan phlogiston wind (gadget ability
     `PhlogistonwindChangePhlogiston_Team`); the bar fills by 9 per tick up to 100.
-    - waiting: client recovery (static read of the 7.2 client: whether the server adds `Add`
+    - waiting: client recovery (a runtime read of the 7.2 client: whether the server adds `Add`
       mode's `interval * speed` per tick; the client applies none of it, so it is built on that
       guess)
   - [ ] **In-game:** with prop 10054 at 100, operate a Natlan collaboration drillhead saurian
@@ -5408,8 +5408,8 @@ Crates: world-gadget (`client.rs`, `ability.rs`, `kill_self.rs`, `equip_parts.rs
   - [ ] **In-game:** with `open_shen_world_gadget=debug`, make a Magbeast gecko (ability
     `ConfigAbility_Monster_Magbeast_Gecko`) end itself, as when it flees; nothing drops where it
     vanishes, while one killed by hits drops its loot.
-    - waiting: client recovery (IDA: what 7.2 `KillSelf`'s `KKIEMHEJMHG` means; read as a drop
-      ban)
+    - blocked: server data (079 "Kill-self creature flag": whether a creature that ends itself
+      drops; the client never reads the flag)
 - [x] **WLD-267** Monster equip parts: a shield or weapon dropped or thrown leaves the monster's
   info, and a gadget created onto an equip part (a slime bomb) shows for every viewer
   (`TriggerCreateGadgetToEquipPartNotify`).
@@ -5906,8 +5906,8 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** with `[game.world.speed_check] enforce = true`, ride a Waverider off a high
     ledge onto water below; the avatar stays seated on the boat where it lands, and the gate
     trace shows no `ForceDragAvatarNotify` and no `VehicleInteractRsp` `OUT`.
-    - waiting: client recovery (static read of the 7.2 client: whether a vehicle landing carries x
-      and z at 0)
+    - waiting: client recovery (a runtime read of the 7.2 client: whether a vehicle landing sends
+      20 or 7.2's `MOTION_VEHICLE_FALL_ON_GROUND` 84, and whether its x and z are 0)
 - [x] **WLD-421** A vehicle move in `MOTION_DESTROY_VEHICLE` kills the vehicle through its HP
   (`CHANGE_HP_SUB_KILL_SELF`, no killer) and carries no rider; its riders get off as it leaves
   (official `processVehicleExtraMove`).
@@ -5917,7 +5917,7 @@ Crates: world-gadget (`vehicle.rs`), game seam (`scene.rs`). Plans: 048, 061. Mi
   - [ ] **In-game:** with the gate trace on, ride a Waverider until the client sends its move in
     `MOTION_DESTROY_VEHICLE`; the boat leaves dead, the avatar stands where it was, and the log
     shows the boat's death with reason `SubKillSelf`.
-    - waiting: client recovery (IDA: when the 7.2 client sends a vehicle move in
+    - waiting: client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in
       `MOTION_DESTROY_VEHICLE`)
 - [x] **WLD-294** Vehicle create and enter distance and cooldown checks, and the exit on a far
   teleport.
@@ -7599,9 +7599,11 @@ Crates: world-combat (`hp.rs`, `guard.rs`, `persist.rs`), world-ability (`state.
 - [x] **CMB-174** An ability heal (`HealHP`, debt repayment included), each `ReviveDeadAvatar` revive, a global main shield's absorb heal (under `recompute_damage`) and a revive after die send the target's viewers one `CombatInvocationsNotify` `BEING_HEALED_NTF` entry (official `notifyClientBeingHealed`): the caster, the target, the amount asked and the real heal (debt repaid plus HP healed), `TO_ALL`; item, elite shield and GM heals and server hook heals send none.
   - plan: 043, 045
   - unit-tested: world-combat `a_heal_without_debt_reports_what_it_asked_and_what_hp_took`, `a_heal_paying_a_debt_counts_the_repayment_as_real`, `an_overheal_reports_only_the_missing_hp_as_real`, `a_caster_with_no_id_is_source_zero`, `the_entry_goes_to_the_targets_viewers_only`, `the_die_animation_end_sends_the_revive_its_heal_entry`; world-ability `a_heal_sends_the_asked_and_real_heal_to_the_targets_viewers`, `an_avatar_heal_reports_what_the_debt_and_hp_took`, `a_skipped_heal_sends_no_entry`, `revive_dead_avatar_sends_each_revived_avatar_its_heal`, `only_a_team_main_shield_absorb_heal_sends_its_heal_entry`; proto-v72 `v72_being_healed_payload_takes_the_dump_numbering`
-  - waiting: client recovery (static: the 7.2 entry's `heal_tag` and its bool at 13)
+  - partial: the entry sends no heal tag; the 7.2 client's heal tag checks read the string at 2
+    (043 12-03)
   - [ ] **In-game:** with Bennett and Barbara in the team, take some damage, then heal with Bennett's burst field and Barbara's skill; the green heal numbers show over the healed teammates, and the gate trace's `CombatInvocationsNotify` carries argument 16 with the real heal at 9 no larger than the amount at 12.
-    - waiting: client recovery (the 7.2 float order at 9 and 12 is read from the dump's offsets)
+    - waiting: client recovery (a runtime read of the 7.2 client: which of the floats at 9 and 12
+      the heal number shows; both reach the client's heal events unchanged)
 - [x] **CMB-13** Limbo holds a creature at its HP threshold ratio and never below 1 HP; kill-self, summon and script damage ignore it, and abyss damage ignores it on a monster under `[game.combat] abyss_kill_limbo_monster` (on by default).
   - unit-tested: world-combat `limbo_keeps_hp_at_the_threshold_ratio`, `limbo_never_lets_hp_drop_below_one`, `kill_self_summon_and_script_damage_ignore_limbo`, `abyss_damage_ignores_limbo_on_a_monster_while_configured`; world-ability `a_limbo_modifier_pushes_and_pops_the_limbo_pile`, `the_threshold_ratio_is_the_highest_pile_index`
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition; its HP bar stops at the threshold during that phase and drops again after it.
@@ -7709,7 +7711,8 @@ Crates: world-combat (`recompute.rs`, `hit.rs`), world-ability (`exec/damage.rs`
   - partial: the readers the 7.2 client is known to have / its level getter's other readers not traced, so the hit recompute keeps the client's number
   - unit-tested: resources `the_area_level_override_mixin_reads_its_7_2_level_and_list_flag`; world-ability `a_held_override_sets_its_scene_s_area_level_until_removed`, `the_last_override_added_wins_and_the_one_before_returns_when_it_goes`, `an_unlisted_override_leaves_the_area_level_alone`, `an_override_whose_holder_left_the_scene_no_longer_counts`; world-gadget `an_element_level_co_reads_the_scene_s_area_level_override`, `a_player_level_type_ignores_the_area_level_override`
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `open_shen_world_gadget=debug`, stand in scene 3 and type `gallery start 89305 @<uid>` on stdin to start The Grey's level 3 gallery, whose team ability group `AbilityGroup_TheGrey_AreaLevelOverride_Team` holds `AreaLevelOverrideMixin` at level 20, then get hit by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers and the log has no "no element coeff row" line. `gallery stop 89305 @<uid>` ends it.
-    - waiting: client recovery (IDA: the overridden area level's untraced readers, 045 11-28-2026)
+    - waiting: client recovery (a runtime read of the 7.2 client: the overridden area level's
+      readers left untraced, 045 12-03)
 
 ### 7.5 Kills, deaths and life state
 Crates: world-combat (`kill.rs`, `life.rs`, `hp.rs`). Plans: 042, 043. Milestones: M3.
@@ -17330,8 +17333,7 @@ Crates: proto, world-scene, world-gadget, world-group, script-world-gadget. Plan
   - [ ] **In-game:** walk up to a monster whose group script set it a point array route; it walks the route from its first appear, which needs `SceneEntityAiInfo.monster_route` read at 9.
 - [x] **PRO-37** `MonsterAlertChangeNotify` (1568) carries the monster list, `is_alert` and the avatar's entity id.
   - unit-tested: proto-v72 `v72_monster_alert_change_notify_takes_the_client_numbering`
-  - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the client sends `MonsterAlertChangeNotify` (1568, client to server as official 3.4's handler takes it) with the hilichurl in `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
-    - waiting: client recovery (IDA: when the 7.2 client still sends `MonsterAlertChangeNotify`: hilichurls noticing the avatar sent none on 2026-11-27, and no server log since 11-24 holds one)
+  - [ ] **In-game:** walk up to a hilichurl until it notices the avatar; the 7.2 client sends no `MonsterAlertChangeNotify` (it builds none, 049 12-03), and the hilichurl's alert reaches the server through the AI sync list instead (WLD-307).
 - [x] **PRO-38** `EvtCreateGadgetNotify` (3100) carries a client-fired gadget's entity id at 7, its owners at 2 and 3 and its config at 9.
   - unit-tested: proto-v72 `v72_evt_create_gadget_notify_is_3100_with_the_recorded_numbering`, `v72_evt_create_gadget_notify_carries_the_camp_room_and_targets`
   - [x] **In-game:** stand near a hilichurl archer until it shoots; the gate trace shows `EvtCreateGadgetNotify` on 3100 with the arrow's entity id at 7, the hilichurl at 2 and 3 and the gadget config at 9, never an undecodable 3100.

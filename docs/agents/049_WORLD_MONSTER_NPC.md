@@ -1918,3 +1918,16 @@ feature each proves:
     `a_tag_dropping_monster_offers_its_id_tag_and_climate_area`,
     `a_monster_with_a_script_drop_id_offers_no_drop_tag`. In-game checks under WLD-425 and
     WLD-408, not run.
+- [12-03-2026] (17:10:00) WLD-422 on `fix/world-combat-client-recovery`, static read of the 7.2
+  client, docs only. The 7.2 `KillSelf` class (`BCDPLMJAAJD`) reads none of its bools in its own
+  methods (045's 11-29 reading: the client reads only the hide flag, the die state and the
+  duration), so `KKIEMHEJMHG` is a server-only flag and no read of the 7.2 client, static or at
+  run time, tells its meaning. The agent pick (a drop ban) stays; the blocker moves to server
+  data: an official kill of a creature that ends itself, as the Magbeast gecko fleeing, would
+  show whether it drops (079 "Kill-self creature flag").
+- [12-03-2026] (17:10:00) PRO-37 / WLD-307 on `fix/world-combat-client-recovery`, static read of
+  the 7.2 client: the 7.2 client builds no `MonsterAlertChangeNotify`. The 1568 class
+  (`KNOJNCCBNKB`) has a writer and no parser, and its type is referred to only by its own methods
+  and the command registry's id table; no generic method is instantiated over it. A monster's
+  alert reaches the server only through the AI sync list, which WLD-307 already reads, so the
+  notify handler stays for older clients and nothing changes.

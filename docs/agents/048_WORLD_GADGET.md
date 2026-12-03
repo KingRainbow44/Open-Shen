@@ -4232,3 +4232,11 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `a_fight_or_none_move_never_trips_the_ride_distance`;
   `a_landing_at_zero_checks_the_ride_distance_at_the_avatar_s_kept_x_and_z` seen failing first.
   In-game check under WLD-400, not run.
+- [12-03-2026] (17:10:00) WLD-400 and WLD-421 on `fix/world-combat-client-recovery`, static read
+  of the 7.2 client, docs only, neither settled. The 7.2 `MotionState` adds
+  `MOTION_VEHICLE_FALL_ON_GROUND` (84) and the other vehicle states (69 to 105) beside 3.4's
+  `MOTION_FALL_ON_GROUND` (20), and 039's `landing_pos` only rewrites 20; which of the two a
+  vehicle landing sends, and whether its x and z are 0, is not visible statically. The motion
+  sync's send (`HEBGFIMGIFF.KNENAAFDALP`, slot 38, an optional position per call) takes its state
+  from a field, and no code stores 20, 84 or `MOTION_DESTROY_VEHICLE` (50) into it as a constant,
+  so when the client sends a destroy move is not visible either. Both stay on a runtime read.
