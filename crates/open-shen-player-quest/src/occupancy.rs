@@ -13,7 +13,7 @@ use crate::notify;
 use crate::ops::{self, AcceptSource, QuestOp, RemoveKind, Tell};
 use crate::random::{self, is_random_parent, is_random_quest, plane_distance, substitute};
 use crate::scripts::QuestScripts;
-use crate::state::{QuestBook, QuestState};
+use crate::state::{QuestBook, QuestState, SubQuest};
 use crate::tables;
 
 const NPC_CONFLICT_DISTANCE: &str = "CONST_VALUE_NPC_CONFLICT_DISTANCE";
@@ -351,16 +351,40 @@ pub(crate) fn on_get_lacking_resource(
 fn lacking(world: &World, player: Entity, quest: QuestId) -> Option<Lacking> {
     let data = tables(world);
     let row = data.quest().subs.get(quest)?;
+
+    Some(lacking_in(world, player, quest, row.main, &row_npcs(row)))
+}
+
+fn lacking_in(
+    world: &World,
+    player: Entity,
+    quest: QuestId,
+    main: MainQuestId,
+    lists: &StepNpcs,
+) -> Lacking {
     let Some(held) = world.get::<HeldNpcs>(player) else {
-        return Some(Lacking::default());
+        return Lacking::default();
     };
 
-    let lists = row_npcs(row);
-    let lacking = with_facts(world, player, &data, |facts| {
-        held.occupancy.lacking(quest, row.main, &lists, facts)
-    });
+    let data = tables(world);
 
-    Some(lacking)
+    with_facts(world, player, &data, |facts| {
+        held.occupancy.lacking(quest, main, lists, facts)
+    })
+}
+
+/// Official `calcLackingNpcList` and `calcLackingPlaceList` in `Quest::toProto`: unstarted only.
+pub(crate) fn sent_lacking(
+    world: &World,
+    player: Entity,
+    quest: &SubQuest,
+) -> Option<wire::LackingResourceInfo> {
+    if quest.state != QuestState::Unstarted {
+        return None;
+    }
+
+    let lists = quest_npcs(world, player, quest.id)?;
+    lacking_in(world, player, quest.id, quest.main, &lists).proto()
 }
 
 /// Official `canStartQuest`'s place check, then `checkIsQuestNpcAllAvailable`.
@@ -1082,6 +1106,55 @@ mod tests {
 
         assert_eq!((rsp.retcode, rsp.quest_id), (Retcode::FAIL.0, unknown.0));
         assert_eq!(rsp.lacking_resource_info, None);
+    }
+
+    fn sent_quest(harness: &mut Harness, quest: QuestId) -> Option<wire::Quest> {
+        let updates: Vec<wire::QuestListUpdateNotify> = of(&harness.sent());
+        updates
+            .into_iter()
+            .flat_map(|update| update.quest_list)
+            .filter(|sent| sent.quest_id == quest.0)
+            .last()
+    }
+
+    #[test]
+    fn a_waiting_step_is_sent_with_the_npc_or_place_another_main_holds() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+        harness.sent();
+
+        accept(&mut harness, WAITER_QUEST, AcceptSource::Gm);
+        let waiter = sent_quest(&mut harness, WAITER_QUEST).unwrap();
+        accept(&mut harness, PLACE_WAITER, AcceptSource::Gm);
+        let place = sent_quest(&mut harness, PLACE_WAITER).unwrap();
+
+        let npcs = waiter.lacking_resource_info.unwrap();
+        assert_eq!(npcs.lacked_npc_list, [HELD_NPC.0]);
+        assert_eq!(npcs.lacked_npc_map.get(&HELD_NPC.0), Some(&HOLDER_QUEST.0));
+        let places = place.lacking_resource_info.unwrap();
+        assert_eq!(places.lacked_place_list, [HELD_PLACE]);
+        assert_eq!(
+            places.lacked_place_map.get(&HELD_PLACE),
+            Some(&HOLDER_QUEST.0)
+        );
+    }
+
+    #[test]
+    fn a_started_step_is_sent_without_lacking_lists() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+        accept(&mut harness, WAITER_QUEST, AcceptSource::Gm);
+        harness.sent();
+
+        harness.push(QuestOp::Finish {
+            quest: HOLDER_QUEST,
+        });
+
+        assert_eq!(state(&harness, WAITER_QUEST), Some(QuestState::Unfinished));
+        let waiter = sent_quest(&mut harness, WAITER_QUEST).unwrap();
+        assert_eq!(waiter.lacking_resource_info, None);
     }
 
     fn waiting(quest: u32, main: u32) -> Waiting {
