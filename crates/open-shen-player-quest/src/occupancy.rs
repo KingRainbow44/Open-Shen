@@ -50,6 +50,31 @@ pub struct Lacking {
     pub places: Vec<(u32, QuestId)>,
 }
 
+impl Lacking {
+    /// The 7.2 nested lists, left off when nothing is held.
+    pub fn proto(&self) -> Option<wire::LackingResourceInfo> {
+        if self.npcs.is_empty() && self.places.is_empty() {
+            return None;
+        }
+
+        Some(wire::LackingResourceInfo {
+            lacked_npc_list: self.npcs.iter().map(|(npc, _)| npc.0).collect(),
+            lacked_npc_map: self
+                .npcs
+                .iter()
+                .map(|(npc, holder)| (npc.0, holder.0))
+                .collect(),
+            lacked_place_list: self.places.iter().map(|(place, _)| *place).collect(),
+            lacked_place_map: self
+                .places
+                .iter()
+                .map(|(place, holder)| (*place, holder.0))
+                .collect(),
+            ..Default::default()
+        })
+    }
+}
+
 impl Occupancy {
     /// Official `registerOccupiedNpc` and `registerOccupiedPlace` for one step.
     pub fn register(&mut self, quest: QuestId, main: MainQuestId, npcs: &[NpcId], places: &[u32]) {
@@ -317,18 +342,7 @@ pub(crate) fn on_get_lacking_resource(
     wire::GetQuestLackingResourceRsp {
         retcode: Retcode::SUCC.0,
         quest_id: req.quest_id,
-        lacked_npc_list: lacking.npcs.iter().map(|(npc, _)| npc.0).collect(),
-        lacked_npc_map: lacking
-            .npcs
-            .iter()
-            .map(|(npc, holder)| (npc.0, holder.0))
-            .collect(),
-        lacked_place_list: lacking.places.iter().map(|(place, _)| *place).collect(),
-        lacked_place_map: lacking
-            .places
-            .iter()
-            .map(|(place, holder)| (*place, holder.0))
-            .collect(),
+        lacking_resource_info: lacking.proto(),
         ..Default::default()
     }
 }
@@ -1012,6 +1026,10 @@ mod tests {
         on_get_lacking_resource(&mut harness.world, &ctx, req)
     }
 
+    fn info(rsp: &wire::GetQuestLackingResourceRsp) -> wire::LackingResourceInfo {
+        rsp.lacking_resource_info.clone().unwrap_or_default()
+    }
+
     #[test]
     fn a_quest_lacks_the_npc_and_place_another_main_holds_whether_or_not_it_is_accepted() {
         let mut harness = Harness::new();
@@ -1025,11 +1043,13 @@ mod tests {
 
         for rsp in [&waiting, &unaccepted] {
             assert_eq!(rsp.retcode, Retcode::SUCC.0);
-            assert_eq!(rsp.lacked_npc_list, [HELD_NPC.0]);
-            assert_eq!(rsp.lacked_npc_map.get(&HELD_NPC.0), Some(&HOLDER_QUEST.0));
-            assert!(rsp.lacked_place_list.is_empty());
+            let lists = info(rsp);
+            assert_eq!(lists.lacked_npc_list, [HELD_NPC.0]);
+            assert_eq!(lists.lacked_npc_map.get(&HELD_NPC.0), Some(&HOLDER_QUEST.0));
+            assert!(lists.lacked_place_list.is_empty());
         }
         assert_eq!(unaccepted.quest_id, SECOND_WAITER.0);
+        let place = info(&place);
         assert_eq!(place.lacked_place_list, [HELD_PLACE]);
         assert_eq!(
             place.lacked_place_map.get(&HELD_PLACE),
@@ -1050,7 +1070,7 @@ mod tests {
         let rsp = ask(&mut harness, WAITER_QUEST);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
-        assert!(rsp.lacked_npc_list.is_empty() && rsp.lacked_npc_map.is_empty());
+        assert_eq!(rsp.lacking_resource_info, None);
     }
 
     #[test]
@@ -1061,7 +1081,7 @@ mod tests {
         let rsp = ask(&mut harness, unknown);
 
         assert_eq!((rsp.retcode, rsp.quest_id), (Retcode::FAIL.0, unknown.0));
-        assert!(rsp.lacked_npc_list.is_empty() && rsp.lacked_place_list.is_empty());
+        assert_eq!(rsp.lacking_resource_info, None);
     }
 
     fn waiting(quest: u32, main: u32) -> Waiting {
@@ -1352,6 +1372,22 @@ mod tests {
             (NpcId(100), holder),
         ];
         assert_eq!(lacking.npcs, expected);
+    }
+
+    #[test]
+    fn lacking_lists_go_out_as_lists_and_holder_maps_and_nothing_lacking_stays_off() {
+        let lacking = Lacking {
+            npcs: vec![(NpcId(5), QuestId(70)), (NpcId(5), QuestId(70))],
+            places: vec![(9, QuestId(71))],
+        };
+
+        let info = lacking.proto().unwrap();
+
+        assert_eq!(info.lacked_npc_list, [5, 5]);
+        assert_eq!(info.lacked_npc_map, BTreeMap::from([(5, 70)]));
+        assert_eq!(info.lacked_place_list, [9]);
+        assert_eq!(info.lacked_place_map, BTreeMap::from([(9, 71)]));
+        assert_eq!(Lacking::default().proto(), None);
     }
 
     #[test]
