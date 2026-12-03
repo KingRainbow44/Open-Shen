@@ -617,7 +617,6 @@ queued: builds, client recovery by method, then server data.
 - [ ] prerequisite (the rogue diary's scene side: the dungeon entry and its fight and repair gadgets): FEA-283 (test)
 - [ ] prerequisite (the 7.2 client has no winter camp gift, wish or accept request, 009 12-02): FEA-343
 - [ ] prerequisite (tower defense V4 activity 5313 is a limited one-off 6.4 event with no 7.2 schedule, and only it sets the towers' element level global value): CMB-128 (test)
-- [ ] prerequisite (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] server data (079 "Activity group loading execs": a limited event that never reruns): WLD-331, FEA-256
 - [ ] server data (079 "Aster mission rewards": a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Char amusement overall server fields": a limited event that never reruns): WLD-346, FEA-249
@@ -647,6 +646,7 @@ queued: builds, client recovery by method, then server data.
 - [ ] build (a third 7.2 client instance, set up as the second): WLD-404 (test)
 - [ ] build (the server loading group 305001001, the Crucible's head group with its gadget, which the live pack places in scene 3 block 3003): FEA-386 (test), FEA-387 (test)
 - [ ] build (the death zone play's start and timer, FEA-176): FEA-398 (test)
+- [ ] build (a console or test-only setup that gives a common chest a `drop_tag` with no `Server/ChestDrop` row at its level): WLD-224 (test)
 - [ ] client recovery (IDA: what fills the 7.2 client's held count of coin C (134), which its pick pages read before sending a priced pick): FEA-339 (test)
 - [ ] client recovery (IDA: 009 open question 5: the 7.2 ids of `PSPlayerApplyEnterMpReq` and `PlayerSetOnlyMPWithPSPlayerReq`): PRO-81 (test)
 - [ ] client recovery (IDA: which 7.2 screens send `FocusAvatarReq` and `AvatarChangeAnimHashReq`): ACC-296 (test), ACC-297 (test)
