@@ -297,6 +297,7 @@ mod tests {
             (died[0].drop, &died[0].drop_tag, died[0].kill_drop),
             (None, &None, None)
         );
+        assert!(died[0].activity_drop_owners.is_empty());
     }
 
     #[test]
