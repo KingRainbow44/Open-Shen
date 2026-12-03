@@ -385,6 +385,54 @@ mod tests {
         assert!(!lock::is_locked(&harness.world, harness.player));
     }
 
+    fn marks_main(harness: &Harness) -> bool {
+        let book = harness.world.get::<QuestBook>(harness.player).unwrap();
+        book.parent(MAIN).unwrap().lock_team
+    }
+
+    #[test]
+    fn a_refused_lock_avatar_team_still_marks_the_parent() {
+        let mut harness = Harness::with_live_quest();
+
+        let refused = run_exec(&mut harness, QUEST, MAIN, lock_avatar_team, &["0"]);
+
+        assert!(refused.is_err());
+        assert!(marks_main(&harness));
+    }
+
+    #[test]
+    fn the_batch_grant_marks_the_parent_only_once_every_grant_holds() {
+        let mut harness = Harness::with_live_quest();
+        let batch = grant_trial_avatar_batch_and_lock_team;
+
+        let refused = run_exec(&mut harness, QUEST, MAIN, batch, &["1,42"]);
+        let marked_after_refusal = marks_main(&harness);
+        run_exec(&mut harness, QUEST, MAIN, batch, &["1,2"]).unwrap();
+
+        assert!(refused.is_err());
+        assert!(!marked_after_refusal);
+        assert!(marks_main(&harness));
+    }
+
+    #[test]
+    fn every_v2_locking_exec_marks_the_parent() {
+        let mut lock = Harness::with_live_quest();
+        let mut grant = Harness::with_live_quest();
+        let mut batch = Harness::with_live_quest();
+        run_exec(&mut lock, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
+
+        let lock_v2 = lock_avatar_team_v2;
+        run_exec(&mut lock, QUEST, MAIN, lock_v2, &["1", "10000021"]).unwrap();
+        let grant_v2 = grant_trial_avatar_and_lock_team_v2;
+        run_exec(&mut grant, QUEST, MAIN, grant_v2, &["1", "1"]).unwrap();
+        let batch_v2 = grant_trial_avatar_batch_and_lock_team_v2;
+        run_exec(&mut batch, QUEST, MAIN, batch_v2, &["1", "1,2"]).unwrap();
+
+        assert!(marks_main(&lock));
+        assert!(marks_main(&grant));
+        assert!(marks_main(&batch));
+    }
+
     #[test]
     fn lock_avatar_team_with_no_avatar_to_lock_is_refused() {
         let mut harness = Harness::with_live_quest();
